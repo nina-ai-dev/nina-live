@@ -44,7 +44,10 @@ func newSetup(c Config, voiceKey string, b Backends, d *dialogue.Dialogue, a *Ap
 	if a.creds != nil {
 		s.UseCreds(a.creds) // the same Store as her Google backends: a sign-in reaches them
 	}
-	s.Say = func(text string) { go d.Do("say", text) }
+	// her narration of the setup goes to her screens (event setup_say), and the page says it with the browser's own
+	// speech (Chrome's; Firefox and a browser without it: the text alone): during a first setup there is no Gemini
+	// key yet, so no voice of hers to say it (the user, 2026-11-28)
+	s.Say = func(text string) { d.Log("setup_say", map[string]any{"text": text}) }
 	s.WhatsApp = func() setup.WhatsApp {
 		if a.wa == nil {
 			return nil

@@ -6,8 +6,10 @@ integrations one at a time, the way Home Assistant adds them, so a long setup is
 integration is a loop over its steps:
 
 1. the step's page opens in a new tab (Google Cloud's console, AI Studio, OpenRouter, Home Assistant);
-2. Nina says what to do there, word for word (her SAY). The narration goes on while the person works in
-   the other tab, and the screen shows only the step's short line (the full text on asking);
+2. Nina's narration says what to do there, word for word. It goes to her screens as the event `setup_say`,
+   and the page says it with the browser's own speech (Chrome's Web Speech API, an English voice); Firefox,
+   or a browser without speech, shows the text alone. Not her Gemini Live voice: a first setup has no Gemini
+   key yet (the user, 2026-11-28). The screen shows the step's short line (the full text on asking);
 3. the step's check proves it (the key answers, the sign-in gives its scopes, the device is linked), and
    a failed check says why and what to try (said, and shown);
 4. a step the person cannot do is skipped. That integration stays incomplete, and the others go on.

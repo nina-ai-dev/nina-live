@@ -685,7 +685,7 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 				}
 				asleep = false
 			}
-			if kind == "interim" || kind == "said" || kind == "" {
+			if kind == "interim" || kind == "said" || kind == "setup_say" || kind == "" { // setup_say: the setup's narration, for the page to say
 				continue
 			}
 			if _, ok := e["png"]; ok && (kind == "wa_status" || kind == "photos_pick") { // a link's QR: on her screens, not in the log
