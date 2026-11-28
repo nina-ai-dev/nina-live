@@ -48,6 +48,11 @@ type Env struct {
 	Config map[string]any // its config: nina.yaml plugins: [{name, path, config: {…}}]
 	Expand func(string) string
 	Logf   func(format string, args ...any)
+	// Last is the newest event of a kind in her log (its data; nil: none): a plugin's choices kept there
+	// (her setup's Google services: stream setup, kind services)
+	Last func(stream, kind string) map[string]any
+	// Log puts an event in her log (her setup's: stream setup)
+	Log func(stream, kind, key string, data map[string]any)
 }
 
 // Named is a list, a calendar or a weather source by its id and its name.
@@ -63,6 +68,44 @@ type Reader interface {
 	Forecast(ctx context.Context, id, kind string, n int) (string, error)
 }
 
+// Lists is a plugin's lists and calendars for her read tools (the weather stays the deployment's).
+type Lists interface {
+	Lists() []Named
+	Items(ctx context.Context, id, status string) ([]string, error)
+	Calendars() []Named
+	Events(ctx context.Context, id string, window time.Duration, n int) ([]string, error)
+}
+
+// Line is one keyed line of her silent context (a calendar's coming week, a list's open items).
+type Line struct{ Key, Text string }
+
+// PickerSession is a photo picking: its page (for the QR code), whether the person is done, until when.
+type PickerSession struct {
+	ID, URI string
+	Done    bool
+	Expires time.Time
+}
+
+// Photos is her albums with a picker: the person picks photos, she copies them into her own album.
+type Photos interface {
+	NewPicking(ctx context.Context) (PickerSession, error)
+	Picking(ctx context.Context, id string) (PickerSession, error)
+	CopyPicked(ctx context.Context, id, album string) (int, error)
+}
+
+// Video is one video found.
+type Video struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Channel string `json:"channel"`
+}
+
+// Videos is her screen tool's search and her own playlists.
+type Videos interface {
+	Search(ctx context.Context, words string, n int) ([]Video, error)
+	Playlist(ctx context.Context, name string) (id, title string, err error)
+}
+
 // Wiring is what plugins bring to her start. A part the deployment already has stays the deployment's; a
 // plugin fills one still empty, the first in the deployment's order.
 type Wiring struct {
@@ -70,6 +113,12 @@ type Wiring struct {
 	Reader Reader                                      // the read tools' lists, calendars, weather
 	Albums func(ctx context.Context) ([]string, error) // the photo albums her screen can show
 	Tools  []tasks.Tool                                // its tools, the voice's and the tasks' (added, not filled)
+	// AgendaHandles: the agenda domain's handles on the plugin's own lists and calendars (with Agenda)
+	AgendaHandles map[string]string
+	Lists         Lists                              // the read tools' lists and calendars (merged with the deployment's by part)
+	Lines         []func(ctx context.Context) []Line // what the plugin observes, for her silent context (added)
+	Photos        Photos                             // her albums with a picker
+	Videos        Videos                             // her screen tool's videos
 }
 
 var (
@@ -155,7 +204,8 @@ func Wire(ctx context.Context, active []Active, w *Wiring) []error {
 			errs = append(errs, fmt.Errorf("plugin %s: %w", a.Name(), err))
 			continue
 		}
-		if w.Agenda == nil {
+		tookAgenda := w.Agenda == nil && got.Agenda != nil
+		if tookAgenda {
 			w.Agenda = got.Agenda
 		}
 		if w.Reader == nil {
@@ -164,7 +214,20 @@ func Wire(ctx context.Context, active []Active, w *Wiring) []error {
 		if w.Albums == nil {
 			w.Albums = got.Albums
 		}
+		if tookAgenda && got.AgendaHandles != nil { // its handles go with its agenda
+			w.AgendaHandles = got.AgendaHandles
+		}
+		if w.Lists == nil {
+			w.Lists = got.Lists
+		}
+		if w.Photos == nil {
+			w.Photos = got.Photos
+		}
+		if w.Videos == nil {
+			w.Videos = got.Videos
+		}
 		w.Tools = append(w.Tools, got.Tools...)
+		w.Lines = append(w.Lines, got.Lines...)
 	}
 	return errs
 }

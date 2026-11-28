@@ -169,27 +169,6 @@ func checkGemini(ctx context.Context, s *Setup, value string) Result {
 		Hint: "Google refused that key. Copy it again from AI Studio, the whole of it, and paste it here."}
 }
 
-// checkYouTube: the key reads YouTube's video categories (1 unit of the day's quota).
-func checkYouTube(ctx context.Context, s *Setup, value string) Result {
-	k, given := keyOr(value, s.P.YouTube)
-	if k == "" {
-		return missing("the YouTube key", s.P.YouTube)
-	}
-	code, b, err := s.get(ctx, s.E.YouTube+"/videoCategories?part=id&regionCode=US", map[string]string{"x-goog-api-key": k})
-	switch {
-	case err != nil:
-		return Result{Detail: "YouTube is not reachable: " + err.Error()}
-	case code == 200:
-		return Result{OK: true, Detail: answers(given, "YouTube key")}
-	}
-	r := Result{Detail: "YouTube refused the key: " + googleError(code, b),
-		Hint: "Google refused that key for YouTube. Check that the YouTube Data API is enabled in the project, and that the key's restriction allows it."}
-	if strings.Contains(string(b), "SERVICE_DISABLED") || strings.Contains(string(b), "has not been used") {
-		r.Hint = "The YouTube Data API is not enabled in that key's project yet. Enable it, wait a minute, and check again."
-	}
-	return r
-}
-
 // checkOpenRouter: the key is OpenRouter's, with what is left of its limit.
 func checkOpenRouter(ctx context.Context, s *Setup, value string) Result {
 	k, given := keyOr(value, s.P.OpenRouter)
@@ -288,3 +267,39 @@ func query(kv ...string) string {
 	}
 	return q.Encode()
 }
+
+// The helpers an integration's own checks use (a plugin's: Google's keys and client).
+
+// Expand resolves ~/ in a path.
+func Expand(p string) string { return expand(p) }
+
+// ReadKey is a key file's key (the bare key, or NAME=key).
+func ReadKey(path string) string { return readKey(path) }
+
+// WriteFile writes a file a key or a client is kept in (0600, its directory made, the old kept as .prev).
+func WriteFile(path string, data []byte) error { return writeFile(path, data) }
+
+// KeyOr is the key given, else the one in path's file; given: it was given.
+func KeyOr(value, path string) (key string, given bool) { return keyOr(value, path) }
+
+// Get calls a far end (a check's: the key's service) and returns its status and body.
+func (s *Setup) Get(ctx context.Context, u string, h map[string]string) (int, []byte, error) {
+	return s.get(ctx, u, h)
+}
+
+// GoogleError is a Google API's error, in words.
+func GoogleError(code int, b []byte) string { return googleError(code, b) }
+
+// Missing is a check's result for a key not given and not kept.
+func Missing(what, path string) Result { return missing(what, path) }
+
+// Answers is a check's detail for a key that works (given now, or the one kept).
+func Answers(given bool, what string) string { return answers(given, what) }
+
+// CheckGemini: her Gemini key (given, or the one she has) answers.
+func CheckGemini(ctx context.Context, s *Setup, value string) Result {
+	return checkGemini(ctx, s, value)
+}
+
+// Query is a URL's query from key, value pairs.
+func Query(kv ...string) string { return query(kv...) }

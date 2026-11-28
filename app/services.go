@@ -2,15 +2,12 @@ package app
 
 import (
 	"context"
-	"fmt"
-	"strings"
 	"sync"
 	"time"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-live/agenda"
-	"github.com/nina-ai-dev/nina-live/creds"
-	"github.com/nina-ai-dev/nina-live/services/google"
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/services/weather"
 )
 
@@ -38,48 +35,31 @@ type Services struct {
 	} `yaml:"weather"`
 }
 
-// Direct puts the config's direct services into the backends (a part not configured keeps the one given).
-func Direct(c Config, b Backends) (Backends, error) { return DirectWith(c, b, nil) }
-
-// DirectWith is Direct with her Google credential (creds.Store, the one holder of the token; nil: one
-// opened at services.google.token).
-func DirectWith(c Config, b Backends, st *creds.Store) (Backends, error) {
+// Direct is her direct services over the deployment's backends: her plugins' (their lists and calendars, their
+// lines, their agenda: w, the registry's) and the weather from Met.no (services.weather).
+func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 	s := c.Services
-	r := &mixed{base: b.Reader}
+	r := &mixed{base: b.Reader, lists: w.Lists}
 	var lines []func(ctx context.Context) []line
-	var g *google.Client
-	if s.Agenda == "google" || s.Photos == "google" {
-		if st == nil {
-			if s.Google.Token == "" {
-				return b, fmt.Errorf("services: google needs services.google.token")
+	for _, f := range w.Lines {
+		f := f
+		lines = append(lines, func(ctx context.Context) []line {
+			var out []line
+			for _, l := range f(ctx) {
+				out = append(out, line{l.Key, l.Text})
 			}
-			st = creds.Open(expand(s.Google.Token))
-			if e := strings.TrimRight(s.Google.Endpoint, "/"); e != "" {
-				st.TokenURL, st.RevokeURL = e+"/token", e+"/revoke"
-			}
-		}
-		if st.Token() == nil {
-			return b, fmt.Errorf("services: google: not signed in (%s): her setup's Google sign-in", st.Path)
-		}
-		g = google.FromSource(st)
-		if e := strings.TrimRight(s.Google.Endpoint, "/"); e != "" {
-			g.CalendarURL, g.TasksURL, g.PhotosURL, g.PickerURL = e+"/calendar", e+"/tasks", e+"/photos", e+"/picker"
-		}
-	}
-	if s.Photos == "google" {
-		b.Albums, b.Photos = g.AlbumTitles, g
+			return out
+		})
 	}
 	o := &observer{base: b.Observed, poke: make(chan struct{}, 1)}
-	if s.Agenda == "google" {
-		b.Agenda = poked{g, o}
-		r.google, r.cals = g, s.Google.Calendars
-		lines = append(lines, r.agendaLines, r.listLines)
+	if w.Agenda != nil { // a plugin's agenda: its writes read again at once
+		b.Agenda = poked{w.Agenda, o}
 	}
 	if s.Weather != nil {
 		r.weather = &weather.Source{Lat: s.Weather.Lat, Lon: s.Weather.Lon, URL: s.Weather.URL}
 		lines = append(lines, r.weatherLines)
 	}
-	if len(lines) == 0 {
+	if len(lines) == 0 && w.Lists == nil {
 		return b, nil
 	}
 	b.Reader = r
@@ -95,58 +75,39 @@ func DirectWith(c Config, b Backends, st *creds.Store) (Backends, error) {
 	return b, nil
 }
 
-// mixed reads the lists and calendars from Google, the weather from Met.no, the rest from the base.
+// mixed reads the lists and calendars from a plugin's (Google's), the weather from Met.no, the rest from the base.
 type mixed struct {
 	base    Reader
-	google  *google.Client
-	cals    map[string]string
+	lists   registry.Lists
 	weather *weather.Source
 }
 
-func short() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), 10*time.Second)
-}
-
 func (m *mixed) Lists() []Named {
-	if m.google == nil {
+	if m.lists == nil {
 		return m.baseOr(func(r Reader) []Named { return r.Lists() })
 	}
-	ctx, cancel := short()
-	defer cancel()
-	ls, err := m.google.TaskLists(ctx)
-	if err != nil {
-		return nil
-	}
-	var out []Named
-	for _, l := range ls {
-		out = append(out, Named{ID: l.ID, Name: l.Title})
-	}
-	return out
+	return m.lists.Lists()
 }
 
 func (m *mixed) Items(ctx context.Context, id, status string) ([]string, error) {
-	if m.google == nil {
+	if m.lists == nil {
 		return m.base.Items(ctx, id, status)
 	}
-	return m.google.Items(ctx, id)
+	return m.lists.Items(ctx, id, status)
 }
 
 func (m *mixed) Calendars() []Named {
-	if m.google == nil {
+	if m.lists == nil {
 		return m.baseOr(func(r Reader) []Named { return r.Calendars() })
 	}
-	var out []Named
-	for id, n := range m.cals {
-		out = append(out, Named{ID: id, Name: n})
-	}
-	return out
+	return m.lists.Calendars()
 }
 
 func (m *mixed) Events(ctx context.Context, id string, window time.Duration, n int) ([]string, error) {
-	if m.google == nil {
+	if m.lists == nil {
 		return m.base.Events(ctx, id, window, n)
 	}
-	return m.google.Events(ctx, id, window, n)
+	return m.lists.Events(ctx, id, window, n)
 }
 
 func (m *mixed) Weathers() []Named {
@@ -173,43 +134,6 @@ func (m *mixed) baseOr(f func(Reader) []Named) []Named {
 // line is one keyed line of her silent context.
 type line struct{ key, text string }
 
-func (m *mixed) agendaLines(ctx context.Context) []line {
-	var out []line
-	for id, name := range m.cals { // as Home Assistant's observer words a calendar (acasa hass Observer.Line)
-		evs, err := m.google.Events(ctx, id, 7*24*time.Hour, 5)
-		if err != nil {
-			continue
-		}
-		t := name + ": nothing in the coming week"
-		if len(evs) > 0 {
-			t = name + ", the coming week: " + strings.Join(evs, "; ")
-		}
-		out = append(out, line{"calendar:" + id, t})
-	}
-	return out
-}
-
-// listLines: every task list with its open items, as Home Assistant's observer words a to-do list.
-func (m *mixed) listLines(ctx context.Context) []line {
-	ls, err := m.google.TaskLists(ctx)
-	if err != nil {
-		return nil
-	}
-	var out []line
-	for _, l := range ls {
-		items, err := m.google.Items(ctx, l.ID)
-		if err != nil {
-			continue
-		}
-		t := l.Title + ": empty"
-		if len(items) > 0 {
-			t = l.Title + ": " + strings.Join(items, ", ")
-		}
-		out = append(out, line{"list:" + l.ID, t})
-	}
-	return out
-}
-
 func (m *mixed) weatherLines(ctx context.Context) []line {
 	l, err := m.weather.Line(ctx)
 	if err != nil {
@@ -233,7 +157,7 @@ type observer struct {
 
 // poked is the agenda's backend whose writes make the observer read again at once.
 type poked struct {
-	*google.Client
+	agenda.Backend
 	o *observer
 }
 
@@ -248,13 +172,13 @@ func (p poked) after(err error) error {
 }
 
 func (p poked) CreateEvent(ctx context.Context, id, summary, start, end, note string) error {
-	return p.after(p.Client.CreateEvent(ctx, id, summary, start, end, note))
+	return p.after(p.Backend.CreateEvent(ctx, id, summary, start, end, note))
 }
 func (p poked) AddItem(ctx context.Context, id, summary, due, note string) error {
-	return p.after(p.Client.AddItem(ctx, id, summary, due, note))
+	return p.after(p.Backend.AddItem(ctx, id, summary, due, note))
 }
 func (p poked) RemoveItem(ctx context.Context, id, item string) error {
-	return p.after(p.Client.RemoveItem(ctx, id, item))
+	return p.after(p.Backend.RemoveItem(ctx, id, item))
 }
 
 func (o *observer) Lines() []string {
@@ -298,35 +222,4 @@ func (o *observer) Run(ctx context.Context, changed func(key, text string)) {
 		case <-o.poke:
 		}
 	}
-}
-
-// withChoice turns her Google backends on by the person's choice in her setup (kept in her log), without
-// editing her config: Calendar or Tasks chosen puts the agenda on Google, Photos her albums. Only with a
-// sign-in kept (st has a token), and only where her config names no backend for that part: what is not
-// chosen stays as before (Home Assistant's, or none). Taken at her start: a choice made later, at the next.
-func withChoice(c Config, chosen []string, st *creds.Store) Config {
-	if len(chosen) == 0 || st == nil || st.Token() == nil {
-		return c
-	}
-	has := map[string]bool{}
-	for _, id := range chosen {
-		has[id] = true
-	}
-	on := false
-	if (has["calendar"] || has["tasks"]) && c.Services.Agenda == "" {
-		c.Services.Agenda, on = "google", true
-		if len(c.Agenda) == 0 {
-			c.Agenda = agenda.GoogleDefault
-		}
-		if len(c.Services.Google.Calendars) == 0 {
-			c.Services.Google.Calendars = map[string]string{"primary": "your calendar"}
-		}
-	}
-	if has["photos"] && c.Services.Photos == "" {
-		c.Services.Photos, on = "google", true
-	}
-	if on {
-		c.Services.Google.Token = st.Path
-	}
-	return c
 }

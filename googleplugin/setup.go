@@ -1,4 +1,4 @@
-package setup
+package googleplugin
 
 import (
 	"context"
@@ -20,6 +20,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-live/creds"
 	"github.com/nina-ai-dev/nina-live/services/google"
+	"github.com/nina-ai-dev/nina-live/setup"
 )
 
 // Service is one of the person's Google services she may be let use: by the account's sign-in (its scopes)
@@ -58,7 +59,7 @@ var Scopes = func() []string {
 }()
 
 // Choose sets the services she may use (unknown ids or ones not offered yet: an error, nothing changed).
-func (s *Setup) Choose(ids []string) error {
+func (s *gs) Choose(ids []string) error {
 	var out []string
 	for _, id := range ids {
 		id = strings.ToLower(strings.TrimSpace(id))
@@ -74,17 +75,17 @@ func (s *Setup) Choose(ids []string) error {
 		}
 		out = append(out, id)
 	}
-	s.cmu.Lock()
-	s.chosen = out
-	s.cmu.Unlock()
+	s.g.cmu.Lock()
+	s.g.chosen = out
+	s.g.cmu.Unlock()
 	return nil
 }
 
 // Chosen: the services she may use.
-func (s *Setup) Chosen() []string {
-	s.cmu.Lock()
-	defer s.cmu.Unlock()
-	return append([]string(nil), s.chosen...)
+func (s *gs) Chosen() []string {
+	s.g.cmu.Lock()
+	defer s.g.cmu.Unlock()
+	return append([]string(nil), s.g.chosen...)
 }
 
 func service(id string) (Service, bool) {
@@ -96,7 +97,7 @@ func service(id string) (Service, bool) {
 	return Service{}, false
 }
 
-func (s *Setup) chose(id string) bool {
+func (s *gs) chose(id string) bool {
 	for _, c := range s.Chosen() {
 		if c == id {
 			return true
@@ -106,7 +107,7 @@ func (s *Setup) chose(id string) bool {
 }
 
 // scopes: the chosen services' permissions
-func (s *Setup) scopes() []string {
+func (s *gs) scopes() []string {
 	var out []string
 	for _, id := range s.Chosen() {
 		sv, _ := service(id)
@@ -115,11 +116,11 @@ func (s *Setup) scopes() []string {
 	return out
 }
 
-func (s *Setup) needsSignIn() bool { return len(s.scopes()) > 0 }
-func (s *Setup) needsKey() bool    { return s.chose("youtube") || s.chose("gemini") }
+func (s *gs) needsSignIn() bool { return len(s.scopes()) > 0 }
+func (s *gs) needsKey() bool    { return s.chose("youtube") || s.chose("gemini") }
 
 // moreAPIs: the APIs the chosen services need beyond personal mode's (Photos, YouTube, Gemini)
-func (s *Setup) moreAPIs() []string {
+func (s *gs) moreAPIs() []string {
 	var out []string
 	for _, id := range s.Chosen() {
 		sv, _ := service(id)
@@ -128,7 +129,7 @@ func (s *Setup) moreAPIs() []string {
 	return out
 }
 
-func (s *Setup) servicesView() []map[string]any {
+func (s *gs) servicesView() []map[string]any {
 	var out []map[string]any
 	for _, sv := range Services {
 		e := map[string]any{"id": sv.ID, "title": sv.Title, "why": sv.Why, "on": s.chose(sv.ID)}
@@ -174,8 +175,8 @@ func parseClient(b []byte) (client, error) {
 }
 
 // clients are the OAuth clients' files found (their names: no secret).
-func (s *Setup) clients() []string {
-	dir := expand(s.P.Clients)
+func (s *gs) clients() []string {
+	dir := setup.Expand(s.P.Clients)
 	if dir == "" {
 		return nil
 	}
@@ -196,20 +197,20 @@ func (s *Setup) clients() []string {
 }
 
 // theClient: the client chosen or pasted ("file:NAME": one found), else the one kept (s.P.Client)
-func (s *Setup) theClient(value string) (client, []byte, error) {
+func (s *gs) theClient(value string) (client, []byte, error) {
 	var b []byte
 	switch {
 	case strings.HasPrefix(value, "file:"):
 		name := filepath.Base(strings.TrimPrefix(value, "file:"))
 		var err error
-		if b, err = os.ReadFile(filepath.Join(expand(s.P.Clients), name)); err != nil {
+		if b, err = os.ReadFile(filepath.Join(setup.Expand(s.P.Clients), name)); err != nil {
 			return client{}, nil, fmt.Errorf("no client %s", name)
 		}
 	case value != "":
 		b = []byte(value)
 	default:
 		var err error
-		if b, err = os.ReadFile(expand(s.P.Client)); err != nil {
+		if b, err = os.ReadFile(setup.Expand(s.P.Client)); err != nil {
 			return client{}, nil, errors.New("no OAuth client yet")
 		}
 	}
@@ -217,26 +218,26 @@ func (s *Setup) theClient(value string) (client, []byte, error) {
 	return c, b, err
 }
 
-func (s *Setup) redirect() string { return fmt.Sprintf("http://localhost:%d/", s.SignInPort) }
+func (s *gs) redirect() string { return fmt.Sprintf("http://localhost:%d/", s.g.SignInPort) }
 
 // checkClient: an OAuth client given (or kept) that can do her sign-in.
-func checkClient(_ context.Context, s *Setup, value string) Result {
+func checkClient(_ context.Context, s *gs, value string) setup.Result {
 	c, _, err := s.theClient(value)
 	if err != nil {
 		if value == "" {
-			return Result{Detail: "no OAuth client kept yet"}
+			return setup.Result{Detail: "no OAuth client kept yet"}
 		}
-		return Result{Detail: err.Error(), Hint: "That is not the client's file. On the client's page, press Download JSON, open the file, and paste all of it."}
+		return setup.Result{Detail: err.Error(), Hint: "That is not the client's file. On the client's page, press Download JSON, open the file, and paste all of it."}
 	}
 	if c.kind != "desktop" { // Google's personal setup makes a Desktop app client; a Web client (an older setup's) is not this step's
 		if value == "" {
-			return Result{Detail: "the client kept is a " + c.kind + " client, not the Desktop app client Google's personal setup makes",
+			return setup.Result{Detail: "the client kept is a " + c.kind + " client, not the Desktop app client Google's personal setup makes",
 				Hint: "On Google's personal setup page press Continue, then copy that client's ID and secret here."}
 		}
-		return Result{Detail: "that is a " + c.kind + " client; this step needs the Desktop app client Google's personal setup makes",
+		return setup.Result{Detail: "that is a " + c.kind + " client; this step needs the Desktop app client Google's personal setup makes",
 			Hint: "Copy the client ID and secret from Google's personal setup page (Desktop app), not from another client."}
 	}
-	r := Result{OK: true, Detail: "an OAuth client (" + c.kind + " app)", Say: "I found your OAuth client."}
+	r := setup.Result{OK: true, Detail: "an OAuth client (" + c.kind + " app)", Say: "I found your OAuth client."}
 	if c.kind == "web" {
 		ok := false
 		for _, u := range c.Redirects {
@@ -252,12 +253,12 @@ func checkClient(_ context.Context, s *Setup, value string) Result {
 }
 
 // saveClient keeps the client pasted or chosen at s.P.Client.
-func saveClient(s *Setup, value string) error {
+func saveClient(s *gs, value string) error {
 	_, b, err := s.theClient(value)
 	if err != nil {
 		return err
 	}
-	return writeFile(s.P.Client, b)
+	return setup.WriteFile(s.P.Client, b)
 }
 
 type signin struct {
@@ -272,7 +273,7 @@ var identity = []string{"openid", "email"}
 // askScopes: what a sign-in asks for. Signed in already with this client: only the chosen scopes not yet
 // granted (Google adds them to the grant: include_granted_scopes), else all the chosen ones; the account's
 // address each time.
-func (s *Setup) askScopes(c client) []string {
+func (s *gs) askScopes(c client) []string {
 	want := s.scopes()
 	if t := s.store().Token(); t != nil && t.ClientID == c.ClientID && len(t.Scopes) > 0 {
 		if m := creds.Missing(t.Scopes, want); len(m) > 0 {
@@ -284,15 +285,15 @@ func (s *Setup) askScopes(c client) []string {
 
 // startSignIn listens on the loopback port for Google's redirect and puts the sign-in's page on her
 // screens (the person opens it in their own browser, on this machine: localhost).
-func (s *Setup) startSignIn(in *Integration, n int) error {
+func (s *gs) startSignIn(in *setup.Integration, n int) error {
 	c, _, err := s.theClient("")
 	if err != nil {
 		return errors.New("sign-in: " + err.Error() + " (the step before keeps it)")
 	}
 	s.stopSignIn()
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.SignInPort))
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.g.SignInPort))
 	if err != nil {
-		return fmt.Errorf("sign-in: port %d is busy (nina-google-auth running?): %w", s.SignInPort, err)
+		return fmt.Errorf("sign-in: port %d is busy (nina-google-auth running?): %w", s.g.SignInPort, err)
 	}
 	sb, vb := make([]byte, 16), make([]byte, 32)
 	rand.Read(sb)
@@ -300,10 +301,10 @@ func (s *Setup) startSignIn(in *Integration, n int) error {
 	si := &signin{redirect: s.redirect(), state: hex.EncodeToString(sb), verifier: base64.RawURLEncoding.EncodeToString(vb), asked: s.askScopes(c)}
 	sum := sha256.Sum256([]byte(si.verifier))
 	auth := s.E.GoogleAuth
-	if c.AuthURI != "" && s.E.GoogleAuth == Google().GoogleAuth {
+	if c.AuthURI != "" && s.E.GoogleAuth == setup.Google().GoogleAuth {
 		auth = c.AuthURI
 	}
-	si.url = auth + "?" + query("client_id", c.ClientID, "redirect_uri", si.redirect, "response_type", "code",
+	si.url = auth + "?" + setup.Query("client_id", c.ClientID, "redirect_uri", si.redirect, "response_type", "code",
 		"scope", strings.Join(si.asked, " "), "access_type", "offline", "prompt", "consent", "include_granted_scopes", "true",
 		"state", si.state, "code_challenge", base64.RawURLEncoding.EncodeToString(sum[:]), "code_challenge_method", "S256")
 	si.srv = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -316,29 +317,29 @@ func (s *Setup) startSignIn(in *Integration, n int) error {
 		fmt.Fprintf(w, "<!doctype html><meta name=viewport content='width=device-width'><body style='font:18px system-ui;padding:2em'>%s<p>You can close this tab: Nina goes on.</body>", htmlEscape(msg))
 		go func() { time.Sleep(500 * time.Millisecond); s.stopSignIn() }()
 	}), ReadHeaderTimeout: 10 * time.Second}
-	s.mu.Lock()
-	s.signin = si
-	s.mu.Unlock()
+	s.g.mu.Lock()
+	s.g.signin = si
+	s.g.mu.Unlock()
 	go si.srv.Serve(ln)
 	go func() { // no sign-in within 15 minutes: closed
 		time.Sleep(15 * time.Minute)
-		s.mu.Lock()
-		same := s.signin == si
-		s.mu.Unlock()
+		s.g.mu.Lock()
+		same := s.g.signin == si
+		s.g.mu.Unlock()
 		if same {
 			s.stopSignIn()
-			s.changed()
+			s.Notify()
 		}
 	}()
-	s.log("setup", map[string]any{"verb": "signin", "integration": in.ID, "step": in.Steps[n].ID})
+	s.Record("setup", map[string]any{"verb": "signin", "integration": in.ID, "step": in.Steps[n].ID})
 	return nil
 }
 
-func (s *Setup) stopSignIn() {
-	s.mu.Lock()
-	si := s.signin
-	s.signin = nil
-	s.mu.Unlock()
+func (s *gs) stopSignIn() {
+	s.g.mu.Lock()
+	si := s.g.signin
+	s.g.signin = nil
+	s.g.mu.Unlock()
 	if si != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		si.srv.Shutdown(ctx)
@@ -347,15 +348,15 @@ func (s *Setup) stopSignIn() {
 }
 
 // signedIn: Google's redirect: the code exchanged for the refresh token, kept, and checked.
-func (s *Setup) signedIn(c client, si *signin, q url.Values) string {
+func (s *gs) signedIn(c client, si *signin, q url.Values) string {
 	r := s.exchange(c, si, q)
 	if !r.OK && unreachable(r) {
 		// Google's token service not reachable from here now: on a phone, her app is in the background while the
 		// browser shows Google's page, and Android may keep it off the network (the Pixel, 2026-11-28: "lookup
 		// oauth2.googleapis.com: no such host"). The code stays good for minutes: tried again until she is back
 		// in front (or the network is), and the page says to go back to her.
-		s.log("setup", map[string]any{"verb": "signed_in", "ok": false, "detail": "pending: " + r.Detail})
-		s.say("Almost done. Go back to Nina, and I finish the sign-in.")
+		s.Record("setup", map[string]any{"verb": "signed_in", "ok": false, "detail": "pending: " + r.Detail})
+		s.Narrate("Almost done. Go back to Nina, and I finish the sign-in.")
 		go s.retryExchange(c, si, q)
 		return "Almost done: go back to Nina, she finishes the sign-in there."
 	}
@@ -363,17 +364,17 @@ func (s *Setup) signedIn(c client, si *signin, q url.Values) string {
 }
 
 // unreachable: the exchange failed for the network, not for Google's answer
-func unreachable(r Result) bool {
+func unreachable(r setup.Result) bool {
 	return strings.HasPrefix(r.Detail, "Google's token service is not reachable")
 }
 
 // retryExchange tries the code again every RetryEvery for up to RetryFor, then says how it went.
-func (s *Setup) retryExchange(c client, si *signin, q url.Values) {
-	every, until := s.RetryEvery, time.Now().Add(s.RetryFor)
+func (s *gs) retryExchange(c client, si *signin, q url.Values) {
+	every, until := s.g.RetryEvery, time.Now().Add(s.g.RetryFor)
 	if every <= 0 {
 		every = 3 * time.Second
 	}
-	if s.RetryFor <= 0 {
+	if s.g.RetryFor <= 0 {
 		until = time.Now().Add(5 * time.Minute)
 	}
 	for {
@@ -390,39 +391,33 @@ func (s *Setup) retryExchange(c client, si *signin, q url.Values) {
 }
 
 // signedInWith: a sign-in's outcome, on her screens, in her log and said.
-func (s *Setup) signedInWith(r Result) string {
-	s.mu.Lock()
-	if st := s.at; st != nil {
-		if in, ok := s.find(st.ID); ok && st.Step < len(in.Steps) && in.Steps[st.Step].Input == "signin" {
-			st.Result = &r
-		}
-	}
+func (s *gs) signedInWith(r setup.Result) string {
+	s.StepResult("signin", r)
 	if r.OK {
-		s.restart = true
+		s.WantRestart()
 	}
-	s.mu.Unlock()
-	s.log("setup", map[string]any{"verb": "signed_in", "ok": r.OK, "detail": r.Detail})
-	s.changed()
+	s.Record("setup", map[string]any{"verb": "signed_in", "ok": r.OK, "detail": r.Detail})
+	s.Notify()
 	if r.OK {
-		s.say("You are signed in, and your calendar, tasks and photos answer me. Come back to my settings and press Next.")
+		s.Narrate("You are signed in, and your calendar, tasks and photos answer me. Come back to my settings and press Next.")
 		return "Signed in: " + r.Detail + "."
 	}
 	if r.Hint != "" {
-		s.say(r.Hint)
+		s.Narrate(r.Hint)
 	}
 	return "Not signed in: " + r.Detail + "."
 }
 
-func (s *Setup) exchange(c client, si *signin, q url.Values) Result {
+func (s *gs) exchange(c client, si *signin, q url.Values) setup.Result {
 	if e := q.Get("error"); e != "" {
 		h := "Google stopped the sign-in. Start it again, and allow every box on the consent page."
 		if e == "access_denied" {
 			h = "The sign-in was refused. If Google said the app is not verified, press Advanced, then Go to the app; if the account is not a test user, add it on the Audience page or publish the app."
 		}
-		return Result{Detail: "Google said " + e, Hint: h}
+		return setup.Result{Detail: "Google said " + e, Hint: h}
 	}
 	tokenURL := s.E.GoogleToken
-	if c.TokenURI != "" && s.E.GoogleToken == Google().GoogleToken {
+	if c.TokenURI != "" && s.E.GoogleToken == setup.Google().GoogleToken {
 		tokenURL = c.TokenURI
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -433,7 +428,7 @@ func (s *Setup) exchange(c client, si *signin, q url.Values) Result {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := s.HTTP.Do(req)
 	if err != nil {
-		return Result{Detail: "Google's token service is not reachable: " + err.Error()}
+		return setup.Result{Detail: "Google's token service is not reachable: " + err.Error()}
 	}
 	defer resp.Body.Close()
 	var t struct {
@@ -445,7 +440,7 @@ func (s *Setup) exchange(c client, si *signin, q url.Values) Result {
 	}
 	json.NewDecoder(resp.Body).Decode(&t)
 	if t.Refresh == "" {
-		return Result{Detail: fmt.Sprintf("no refresh token (%s %s)", t.Error, t.Desc), Hint: "Google gave no lasting sign-in. Start the sign-in again."}
+		return setup.Result{Detail: fmt.Sprintf("no refresh token (%s %s)", t.Error, t.Desc), Hint: "Google gave no lasting sign-in. Start the sign-in again."}
 	}
 	granted := strings.Fields(t.Scope)
 	old := s.store().Token()
@@ -459,7 +454,7 @@ func (s *Setup) exchange(c client, si *signin, q url.Values) Result {
 		}
 	}
 	if len(lacking) > 0 {
-		return Result{Detail: "not allowed: " + strings.Join(lacking, ", "),
+		return setup.Result{Detail: "not allowed: " + strings.Join(lacking, ", "),
 			Hint: "Some boxes on Google's consent page were not ticked. Sign in again and tick all of them."}
 	}
 	nt := creds.Token{ClientID: c.ClientID, ClientSecret: c.ClientSecret, RefreshToken: t.Refresh, Scopes: granted,
@@ -468,30 +463,30 @@ func (s *Setup) exchange(c client, si *signin, q url.Values) Result {
 		nt.Account = old.Account
 	}
 	if err := s.store().Save(nt); err != nil {
-		return Result{Detail: "signed in, but the token could not be kept: " + err.Error()}
+		return setup.Result{Detail: "signed in, but the token could not be kept: " + err.Error()}
 	}
 	return s.googleAPIs(ctx)
 }
 
 // checkGoogle: her sign-in (the credential's health: none, invalid_grant, a chosen service's scope missing),
 // then each of Google's APIs she uses called with it.
-func checkGoogle(ctx context.Context, s *Setup, _ string) Result {
+func checkGoogle(ctx context.Context, s *gs, _ string) setup.Result {
 	h := s.store().Health(ctx)
 	switch h.State {
 	case "none":
-		return Result{Detail: "not signed in yet"}
+		return setup.Result{Detail: "not signed in yet"}
 	case "invalid_grant":
-		return Result{Detail: h.Detail, Hint: "Google has ended that sign-in. Sign in again."}
+		return setup.Result{Detail: h.Detail, Hint: "Google has ended that sign-in. Sign in again."}
 	case "scope_missing":
-		return Result{Detail: h.Detail, Hint: "You chose a service the sign-in does not cover yet. Sign in again: I ask only for what is missing."}
+		return setup.Result{Detail: h.Detail, Hint: "You chose a service the sign-in does not cover yet. Sign in again: I ask only for what is missing."}
 	case "error":
-		return Result{Detail: h.Detail}
+		return setup.Result{Detail: h.Detail}
 	}
 	return s.googleAPIs(ctx)
 }
 
 // googleAPIs: Calendar, Tasks and Photos called with her credential (what each said).
-func (s *Setup) googleAPIs(ctx context.Context) Result {
+func (s *gs) googleAPIs(ctx context.Context) setup.Result {
 	g := google.FromSource(s.store())
 	g.HTTP = s.HTTP
 	if e := strings.TrimRight(s.E.Google, "/"); e != "" {
@@ -511,9 +506,9 @@ func (s *Setup) googleAPIs(ctx context.Context) Result {
 	}
 	if _, err := s.store().AccessToken(ctx); err != nil { // the token's refresh tells first
 		if errors.Is(err, creds.ErrInvalidGrant) {
-			return Result{Detail: err.Error(), Hint: "Google has ended that sign-in. Sign in again."}
+			return setup.Result{Detail: err.Error(), Hint: "Google has ended that sign-in. Sign in again."}
 		}
-		return Result{Detail: err.Error()}
+		return setup.Result{Detail: err.Error()}
 	}
 	if s.chose("calendar") {
 		try("calendar", func() error { _, err := g.Events(ctx, "primary", 24*time.Hour, 1); return err })
@@ -525,14 +520,14 @@ func (s *Setup) googleAPIs(ctx context.Context) Result {
 		try("photos", func() error { _, err := g.Albums(ctx); return err })
 	}
 	if len(bad) > 0 {
-		r := Result{Detail: "works: " + strings.Join(ok, ", ") + "; fails: " + strings.Join(bad, "; ")}
+		r := setup.Result{Detail: "works: " + strings.Join(ok, ", ") + "; fails: " + strings.Join(bad, "; ")}
 		r.Hint = "Some of Google's services refused me. Enable their APIs in the project, then check again."
 		if len(ok) == 0 {
 			r.Detail = "fails: " + strings.Join(bad, "; ")
 		}
 		return r
 	}
-	r := Result{OK: true, Detail: "my Google account works: " + strings.Join(ok, ", ")}
+	r := setup.Result{OK: true, Detail: "my Google account works: " + strings.Join(ok, ", ")}
 	if t := s.store().Token(); t != nil && t.Account != "" {
 		r.Detail = "my Google account (" + t.Account + ") works: " + strings.Join(ok, ", ")
 	}
@@ -540,25 +535,23 @@ func (s *Setup) googleAPIs(ctx context.Context) Result {
 }
 
 // signOut: the sign-in revoked at Google, its file kept as .prev.
-func (s *Setup) signOut(ctx context.Context) error {
+func (s *gs) signOut(ctx context.Context) error {
 	err := s.store().SignOut(ctx)
 	if errors.Is(err, creds.ErrNone) { // nothing to sign out of: nothing changed
 		return errors.New("setup: not signed in to Google")
 	}
-	s.log("setup", map[string]any{"verb": "signout", "integration": "google", "ok": err == nil})
+	s.Record("setup", map[string]any{"verb": "signout", "integration": "google", "ok": err == nil})
 	if err != nil && !strings.HasPrefix(err.Error(), "Google's revocation") {
 		return err
 	}
-	s.mu.Lock()
-	s.status["google"] = Result{Detail: "signed out (the old sign-in kept as google-token.json.prev)"}
-	s.restart = true // her agenda and albums stop using it at her next start
-	s.mu.Unlock()
-	s.say("I have signed out of your Google account. Your calendar, tasks and photos are no longer mine until you sign in again.")
+	s.SetStatus("google", setup.Result{Detail: "signed out (the old sign-in kept as google-token.json.prev)"})
+	s.WantRestart() // her agenda and albums stop using it at her next start
+	s.Narrate("I have signed out of your Google account. Your calendar, tasks and photos are no longer mine until you sign in again.")
 	return err
 }
 
 // googleView: the sign-in as her screens show it (nothing secret)
-func (s *Setup) googleView() map[string]any {
+func (s *gs) googleView() map[string]any {
 	t := s.store().Token()
 	v := map[string]any{"signed_in": t != nil}
 	if t != nil {
@@ -574,7 +567,7 @@ func (s *Setup) googleView() map[string]any {
 		}
 		v["scopes"] = sc
 	}
-	if _, err := os.Stat(expand(s.P.Google) + ".prev"); err == nil {
+	if _, err := os.Stat(setup.Expand(s.P.Google) + ".prev"); err == nil {
 		v["prev"] = true
 	}
 	return v
@@ -611,7 +604,7 @@ func htmlEscape(s string) string {
 }
 
 // googleAct: the Google integration's own verbs (setup_services, setup_signout, setup_signin).
-func googleAct(ctx context.Context, s *Setup, verb, arg string) (bool, error) {
+func googleAct(ctx context.Context, s *gs, verb, arg string) (bool, error) {
 	switch verb {
 	case "services": // the Google services she may use ("calendar,tasks,photos")
 		if err := s.Choose(strings.Split(arg, ",")); err != nil {
@@ -633,16 +626,16 @@ func googleAct(ctx context.Context, s *Setup, verb, arg string) (bool, error) {
 }
 
 // googleViewOf: what the Google integration adds to the setup's view (under the setup's lock).
-func googleViewOf(s *Setup, v map[string]any) {
+func googleViewOf(s *gs, v map[string]any) {
 	v["google_services"] = s.servicesView()
 	v["google"] = s.googleView()
 }
 
 // clientsExtra, signinExtra: the client step's files found, the sign-in step's page (under the setup's lock).
-func clientsExtra(s *Setup, a map[string]any) { a["clients"] = s.clients() }
+func clientsExtra(s *gs, a map[string]any) { a["clients"] = s.clients() }
 
-func signinExtra(s *Setup, a map[string]any) {
-	if s.signin != nil {
-		a["signin"] = map[string]any{"url": s.signin.url, "redirect": s.signin.redirect}
+func signinExtra(s *gs, a map[string]any) {
+	if s.g.signin != nil {
+		a["signin"] = map[string]any{"url": s.g.signin.url, "redirect": s.g.signin.redirect}
 	}
 }

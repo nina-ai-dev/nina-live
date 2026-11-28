@@ -25,8 +25,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/nina-ai-dev/nina-live/creds"
 )
 
 // Result is what a check found.
@@ -106,14 +104,6 @@ type Setup struct {
 	Restart func()
 	// Log: what was done, for her log (no secrets)
 	Log func(kind string, data map[string]any)
-	// SignInPort: the loopback port of Google's redirect (http://localhost:PORT/, the OAuth client's)
-	SignInPort int
-	// RetryEvery, RetryFor: a sign-in whose code could not reach Google's token service is tried again this often,
-	// this long (0: 3 s, 5 minutes): a phone's app in the background while the browser shows Google
-	RetryEvery, RetryFor time.Duration
-	// Creds: her Google credential (creds.Store at P.Google), the one holder of the token: the setup's
-	// sign-in saves to it, its checks and sign-out go through it (the app gives the Store her backends use)
-	Creds *creds.Store
 
 	List []Integration
 
@@ -121,11 +111,8 @@ type Setup struct {
 	status  map[string]Result
 	at      *session
 	narrate bool
-	restart bool // a key written: she reads it at her next start
-	signin  *signin
+	restart bool            // a key written: she reads it at her next start
 	said    map[string]bool // integrations done by the person's word (their steps have no check: a project made)
-	cmu     sync.Mutex      // chosen's own (read from steps' When and Page, under mu or not)
-	chosen  []string        // the Google services the person lets her use (Services' ids)
 }
 
 type session struct {
@@ -138,32 +125,10 @@ type session struct {
 
 // New is the setup for these paths, with the integrations Nina knows.
 func New(p Paths) *Setup {
-	s := &Setup{P: p, E: Google(), HTTP: &http.Client{Timeout: 15 * time.Second}, SignInPort: 8765,
-		status: map[string]Result{}, narrate: true, said: map[string]bool{}, chosen: []string{"calendar", "tasks", "photos"}}
+	s := &Setup{P: p, E: Google(), HTTP: &http.Client{Timeout: 15 * time.Second},
+		status: map[string]Result{}, narrate: true, said: map[string]bool{}}
 	s.List = Integrations()
-	s.Creds = creds.Open(expand(p.Google))
-	s.Creds.Want = s.scopes
 	return s
-}
-
-// store is her credential with the setup's endpoints (the SITL's or a test's fake Google, set after New).
-func (s *Setup) store() *creds.Store {
-	if s.E.GoogleToken != "" {
-		s.Creds.TokenURL = s.E.GoogleToken
-	}
-	if s.E.GoogleRevoke != "" {
-		s.Creds.RevokeURL = s.E.GoogleRevoke
-	}
-	if s.HTTP != nil {
-		s.Creds.HTTP = s.HTTP
-	}
-	return s.Creds
-}
-
-// UseCreds: the credential store her Google backends use (the same Store, so a sign-in reaches them).
-func (s *Setup) UseCreds(c *creds.Store) {
-	c.Want = s.scopes
-	s.Creds = c
 }
 
 func (s *Setup) find(id string) (*Integration, bool) {

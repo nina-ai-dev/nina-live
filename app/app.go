@@ -27,7 +27,6 @@ import (
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-live/agenda"
 	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/creds"
 	"github.com/nina-ai-dev/nina-live/glow"
 	"github.com/nina-ai-dev/nina-live/hatools"
 	nlog "github.com/nina-ai-dev/nina-live/log"
@@ -38,7 +37,6 @@ import (
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/websearch"
 	"github.com/nina-ai-dev/nina-live/whatsapp"
-	"github.com/nina-ai-dev/nina-live/youtube"
 	"google.golang.org/genai"
 	"gopkg.in/yaml.v3"
 )
@@ -203,7 +201,6 @@ type (
 
 // App is Nina assembled: New opens her, Start sets her running, Dialogue is her voice.
 type App struct {
-	creds  *creds.Store      // her Google credential (the setup's sign-in, her Google backends)
 	active []registry.Active // her plugins with a Go part (the registry)
 	c      Config
 	b      Backends
@@ -249,27 +246,27 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		return nil, err
 	}
 	fail := func(err error) (*App, error) { L.Close(); return nil, err }
-	// her Google credential: the one holder of the token (creds), shared by her backends and her setup's sign-in
-	gst := creds.Open(expand(firstOf(c.Services.Google.Token, "~/.config/nina/google-token.json")))
-	if e := strings.TrimRight(c.Services.Google.Endpoint, "/"); e != "" { // the SITL's fake Google
-		gst.TokenURL, gst.RevokeURL = e+"/token", e+"/revoke"
-	}
-	c = withChoice(c, chosenServices(L), gst)       // the services chosen in her setup turn her Google backends on
-	if b, err = DirectWith(c, b, gst); err != nil { // the config's direct services over the deployment's backends
-		return fail(err)
-	}
-	// her plugins' Go parts (the registry, docs/design/registry.md): what the deployment left empty, theirs
-	listed := withInstalled(c.Plugins, c.PluginStore, stdlog.Printf)
-	active := activePlugins(listed, stdlog.Printf)
-	b = wirePlugins(ctx, b, active, stdlog.Printf)
+	// her plugins' Go parts (the registry, docs/design/registry.md): a plugin's part over the deployment's (Google's
+	// agenda over Home Assistant's, as her services were); a linked plugin the config does not list is listed, its
+	// config the deployment's old sections (services:, youtube:)
+	listed := withInstalled(withLinked(c), c.PluginStore, stdlog.Printf)
+	active := activePlugins(listed, L, stdlog.Printf)
+	var w registry.Wiring
+	b, w = wirePlugins(ctx, b, active, stdlog.Printf)
 	if len(active) > 0 {
 		stdlog.Printf("plugins: Go parts of %s", activeNames(active))
 	}
-	a := &App{c: c, b: b, L: L, creds: gst, active: active}
+	if b, err = Direct(c, b, w); err != nil { // the plugins' lists and lines, the weather, over the deployment's
+		return fail(err)
+	}
+	a := &App{c: c, b: b, L: L, active: active}
 
 	ents := agenda.Default
-	if len(c.Agenda) > 0 {
+	switch {
+	case len(c.Agenda) > 0:
 		ents = c.Agenda
+	case w.Agenda != nil && w.AgendaHandles != nil: // the plugin's agenda with its handles (Google's own lists)
+		ents = w.AgendaHandles
 	}
 	var ag *agenda.Host
 	if b.Agenda != nil {
@@ -340,10 +337,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		reads = append(reads, ws.Tool())
 	}
 	var stageLog func(string, map[string]any) // her screens, once her voice is (the stage's "stage" events)
-	yt, err := youtube.Load(expand(firstOf(c.YouTube.Key, "~/.config/nina/youtube.key")), c.YouTube.Playlists)
-	if err != nil {
-		stdlog.Printf("youtube: no API key (%v): her own playlists only, no search", err)
-	}
+	yt := w.Videos                            // her screen's videos: a plugin's (Google's YouTube), nil: none
 	var pick *tasks.Tool
 	if b.Photos != nil { // add_photos: the Picker's QR code on her screens, the picked photos into her album
 		pt := pickTool(b.Photos, func(kind string, d map[string]any) {
@@ -445,9 +439,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		stdlog.Printf("music: one knob with her voice (top %.0f dBFS, %.0f dB under her while anyone talks)", c.Music.Top, c.Music.Under)
 	}
 	a.Setup = newSetup(c, dcfg.Key, b, d, a, L)
-	a.Setup.List = append(a.Setup.List, registry.SetupIntegrations(a.active)...) // her plugins' steps beside her own
-	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged                  // each step and check: her screens told
-	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil {               // the plugin marketplaces (market.go): plugin_… actions
+	a.Setup.List = withIntegrations(a.Setup.List, registry.SetupIntegrations(a.active)) // her plugins' steps, before her channel
+	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged                         // each step and check: her screens told
+	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil {                      // the plugin marketplaces (market.go): plugin_… actions
 		k.MarketView, a.Market.Changed = a.Market.View, k.MarketChanged
 	}
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament

@@ -2,11 +2,10 @@ package app
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/creds"
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
 type baseReader struct{}
@@ -28,7 +27,7 @@ func (baseReader) Forecast(context.Context, string, string, int) (string, error)
 // Met.no leaves the lists and calendars to the deployment's reader; the agenda on Google needs a token.
 func TestServicesAreSwitchesPartByPart(t *testing.T) {
 	b := Backends{Reader: baseReader{}}
-	got, err := Direct(Config{}, b)
+	got, err := Direct(Config{}, b, registry.Wiring{})
 	if err != nil || got.Reader != b.Reader || got.Observed != nil {
 		t.Fatalf("no services: %v %v", got, err)
 	}
@@ -38,7 +37,7 @@ func TestServicesAreSwitchesPartByPart(t *testing.T) {
 		Lon float64 `yaml:"lon"`
 		URL string  `yaml:"url"`
 	}{45.75, 21.23, ""}
-	got, err = Direct(c, b)
+	got, err = Direct(c, b, registry.Wiring{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,45 +47,29 @@ func TestServicesAreSwitchesPartByPart(t *testing.T) {
 	if l := got.Reader.Lists(); len(l) != 1 || l[0].ID != "todo.shopping_list" {
 		t.Fatalf("lists: %v", l)
 	}
-	c.Services.Agenda = "google"
-	if _, err := Direct(c, b); err == nil {
-		t.Fatal("the agenda on Google without a token")
+	gl := googleLists{}
+	got, err = Direct(c, b, registry.Wiring{Lists: gl, Lines: []func(context.Context) []registry.Line{gl.lines}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	c.Services.Agenda, c.Services.Photos = "", "google"
-	if _, err := Direct(c, b); err == nil {
-		t.Fatal("the photos on Google without a token")
+	if l := got.Reader.Lists(); len(l) != 1 || l[0].ID != "g1" {
+		t.Fatalf("a plugin's lists over the deployment's: %v", l)
+	}
+	if w := got.Reader.Weathers(); len(w) != 1 || w[0].ID != "metno" {
+		t.Fatalf("the weather stays: %v", w)
 	}
 }
 
-// TestChoiceTurnsGoogleOn: the services chosen in her setup put the agenda and the albums on Google at her
-// start, only with a sign-in kept and only where her config names no backend; nothing chosen: as before.
-func TestChoiceTurnsGoogleOn(t *testing.T) {
-	dir := t.TempDir()
-	st := creds.Open(filepath.Join(dir, "google-token.json"))
-	var c Config
-	if got := withChoice(c, []string{"calendar", "photos"}, st); got.Services.Agenda != "" || got.Services.Photos != "" {
-		t.Fatalf("no sign-in: %+v", got.Services)
-	}
-	if err := st.Save(creds.Token{ClientID: "id", ClientSecret: "s", RefreshToken: "r"}); err != nil {
-		t.Fatal(err)
-	}
-	got := withChoice(c, []string{"calendar", "photos"}, st)
-	if got.Services.Agenda != "google" || got.Services.Photos != "google" || got.Services.Google.Token != st.Path ||
-		got.Agenda["my_tasks"] != "@default" || got.Services.Google.Calendars["primary"] == "" {
-		t.Fatalf("chosen: %+v %v", got.Services, got.Agenda)
-	}
-	if got := withChoice(c, []string{"tasks"}, st); got.Services.Photos != "" || got.Services.Agenda != "google" {
-		t.Fatalf("tasks only: %+v", got.Services)
-	}
-	c.Services.Agenda = "ha" // her config names one: kept
-	if got := withChoice(c, []string{"calendar"}, st); got.Services.Agenda != "ha" {
-		t.Fatalf("config's own kept: %+v", got.Services)
-	}
-	if got := withChoice(Config{}, nil, st); got.Services.Agenda != "" {
-		t.Fatalf("nothing chosen: %+v", got.Services)
-	}
-	b, err := DirectWith(withChoice(Config{}, []string{"photos"}, st), Backends{}, st)
-	if err != nil || b.Photos == nil || b.Albums == nil {
-		t.Fatalf("photos on Google: %v %v", b.Photos, err)
-	}
+type googleLists struct{}
+
+func (googleLists) Lists() []Named { return []Named{{ID: "g1", Name: "My Tasks"}} }
+func (googleLists) Items(context.Context, string, string) ([]string, error) {
+	return nil, nil
+}
+func (googleLists) Calendars() []Named { return []Named{{ID: "primary", Name: "your calendar"}} }
+func (googleLists) Events(context.Context, string, time.Duration, int) ([]string, error) {
+	return nil, nil
+}
+func (googleLists) lines(context.Context) []registry.Line {
+	return []registry.Line{{Key: "list:g1", Text: "My Tasks: empty"}}
 }

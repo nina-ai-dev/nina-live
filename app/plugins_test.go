@@ -76,11 +76,11 @@ func TestInstalledPluginsLoadBesideTheDeployments(t *testing.T) {
 // are empty.
 func TestTheAppWiresARegisteredPlugin(t *testing.T) {
 	registry.Register(appFake{})
-	act := activePlugins([]Plugin{{Name: "t-app-albums", Path: "~/x", Config: map[string]any{"a": 1}}, {Name: "unknown"}}, t.Logf)
+	act := activePlugins([]Plugin{{Name: "t-app-albums", Path: "~/x", Config: map[string]any{"a": 1}}, {Name: "unknown"}}, nil, t.Logf)
 	if len(act) != 1 || act[0].Env.Config["a"] != 1 || strings.HasPrefix(act[0].Env.Dir, "~") {
 		t.Fatalf("%+v", act)
 	}
-	b := wirePlugins(context.Background(), Backends{}, act, t.Logf)
+	b, _ := wirePlugins(context.Background(), Backends{}, act, t.Logf)
 	if b.Albums == nil || len(b.Tools) != 1 || b.Tools[0].Name != "t_tool" {
 		t.Fatalf("%+v", b)
 	}
