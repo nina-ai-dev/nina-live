@@ -194,3 +194,25 @@ func TestCronOf(t *testing.T) {
 		}
 	}
 }
+
+// A REPEAT without its when is refused before the rules take a slot (it was given eight every day).
+func TestARepeatWithoutItsWhenIsNotGivenOne(t *testing.T) {
+	for _, c := range []struct {
+		args map[string]any
+		ok   bool
+	}{
+		{map[string]any{"intent": "REPEAT", "subject": "wake me"}, false},
+		{map[string]any{"intent": "REPEAT", "at": "07:00", "every": "weekdays"}, true},
+		{map[string]any{"intent": "REPEAT", "at": "7 am"}, true}, // daily
+		{map[string]any{"intent": "REPEAT", "minutes": 30.0}, true},
+		{map[string]any{"intent": "REPEAT", "at": "07:00", "every": "fortnightly"}, false},
+		{map[string]any{"intent": "SET", "minutes": 5.0}, true},
+	} {
+		if got := Check("home_timers", c.args) == ""; got != c.ok {
+			t.Errorf("%v: passes %v, want %v (%q)", c.args, got, c.ok, Check("home_timers", c.args))
+		}
+	}
+	if Check("home_lights", map[string]any{"intent": "REPEAT"}) != "" {
+		t.Error("another card's call is not the timers'")
+	}
+}

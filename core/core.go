@@ -965,6 +965,9 @@ func (k *Core) WorldLines() []string {
 // Call is a card call (the voice's, a task's): the rules' outcome; one they answered done is the
 // person's habit, kept in the log (stream call) for "again" and "the usual".
 func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metishome.Outcome {
+	if msg := timers.Check(tool, args); msg != "" { // what the rules would take a slot for, and guess the rest
+		return metishome.Outcome{Status: "error", Text: msg}
+	}
 	from := k.Log.Last()
 	o := k.Home.Call(ctx, tool, args)
 	if o.Status == "done" && k.commanded(ctx, from) { // the house was told; a reading confirms it (B01-C02)

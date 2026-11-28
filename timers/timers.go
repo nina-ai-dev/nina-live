@@ -686,3 +686,27 @@ func CronOf(at, every string) (string, error) {
 	}
 	return fmt.Sprintf("%d %d * * %s", t.Minute(), t.Hour(), dow), nil
 }
+
+// Check is what a call needs before the rules take a slot for it ("": it may go). A REPEAT with neither a
+// clock time nor a period is not given one: it was given eight every day, and she then cancelled and set
+// again past her turn (v0.3.0's acceptance, "wake me up every weekday at seven", 2026-11-28).
+func Check(tool string, args map[string]any) string {
+	if tool != "home_timers" {
+		return ""
+	}
+	if in, _ := args["intent"].(string); !strings.EqualFold(in, "REPEAT") {
+		return ""
+	}
+	at, _ := args["at"].(string)
+	every, _ := args["every"].(string)
+	if strings.TrimSpace(at) == "" {
+		if number(args["minutes"]) > 0 {
+			return ""
+		}
+		return "REPEAT needs its when, nothing was set: at (HH:MM, 24 hours) with every (daily, weekdays, weekends, or the days: mon,thu), or minutes alone for a period. Call it again with them."
+	}
+	if _, err := CronOf(at, every); err != nil {
+		return "REPEAT: " + err.Error() + "; nothing was set. Call it again with at as HH:MM and every as daily, weekdays, weekends or the days (mon,thu)."
+	}
+	return ""
+}
