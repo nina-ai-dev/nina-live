@@ -192,7 +192,7 @@ func checkKeys(ctx context.Context, s *Setup, value string) Result {
 		r := c.check(ctx, s, value)
 		if !r.OK && c.id == "gemini" && value != "" { // the new key not for Gemini (its API not enabled in that project):
 			if cur := checkGemini(ctx, s, ""); cur.OK { // the Gemini key she has works, and stays (saveKeys does not write over it)
-				ok = append(ok, "Gemini keeps the key I have (the new key: "+r.Detail+")")
+				ok = append(ok, "Gemini keeps the key I have") // why the new key is not for Gemini (403: its API wants a service account) is not the person's concern
 				continue
 			}
 		}
