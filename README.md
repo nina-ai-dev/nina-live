@@ -10,7 +10,7 @@ Nina as a personal agent: speech is one way to reach her, not her core.
   family. It is her second reasoning loop, coupled to the LLMs through the log.
 - **[fsttm-live](https://github.com/ibnHatab/fsttm-live)** is how she talks: the floor machine,
   attention, the local wake word, and Gemini Live.
-- **[acasa](https://github.com/ibnHatab/acasa)** is the home: the Home Assistant tool and the
+- **[nina-ha-integration](https://github.com/ibnHatab/nina-ha-integration)** (was acasa) is the home: the Home Assistant tool and the
   deployment.
 
 Status: milestone 1 runs on Pascal (2026-11-24): `cmd/nina` holds her voice, the home's rules,
@@ -24,7 +24,7 @@ Metis and pi, the dataflows and the milestones.
     ./build.sh test ./...
     scripts/persona-build.sh   # the persona whole (metisc, nina, the radar); a machine's update is acasa's install/update.sh
 
-nina-live is the **persona**; [acasa](https://github.com/ibnHatab/acasa) adapts it to a home or a role
+nina-live is the **persona**; [nina-ha-integration](https://github.com/ibnHatab/nina-ha-integration) (was acasa) adapts it to a home or a role
 (Home Assistant, dashboards, kiosk, deployment). The experience of building and changing her is kept as
 agent skills in [`skills/`](skills/) (`skills/link.sh` links them into `~/.claude/skills`):
 `nina-persona-build`, `nina-persona-domains`, `nina-persona-testing`, `nina-persona-integration`.

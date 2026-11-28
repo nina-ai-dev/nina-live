@@ -73,10 +73,10 @@ needs the rules' gate: no calls, no messages sent, no payments.
 | Kitchen | Chef | experimental |
 
 **Nina with Home Assistant is a deployment variant, not a change to Home Assistant.** Home
-Assistant runs as it is. acasa becomes that variant's pages, which compose Nina (the presenter: her
-face, voice, cards) with Home Assistant's dashboards, plus its install scripts. What acasa holds of
+Assistant runs as it is. acasa, renamed nina-ha-integration (2026-11-28), becomes that variant's pages, which compose Nina (the presenter: her
+face, voice, cards) with Home Assistant's dashboards, plus its install scripts. What it holds of
 the Home Assistant plugin today (the MCP client, the device, the home map's reading) moves into the
-plugin.
+plugin, nina-ha-plugin.
 
 ## Certification
 
@@ -135,3 +135,22 @@ Missing: the plugin's manifest that names these parts, and the runtime that inst
 3. Home Assistant as a plugin: acasa's binding into it, the `home` adapter as its world extension,
    its domains certified as the home's goldens are today. acasa then holds the deployment's pages.
 4. Office Worker from book 2; Chef as an experiment.
+
+## Where they live (the user, 2026-11-28)
+
+The GitHub organization `nina-ai-dev` (its site: https://nina-ai-dev.github.io/). Metis stays in
+`metis-lang-dev`: Nina uses it.
+
+| Repo | Holds |
+|---|---|
+| nina-live | the runtime, the plugin registry |
+| fsttm-live | the voice |
+| nina-narratives | the persona's book and domains, the SITL, the deployments' compositions and certificates |
+| nina-pocket | the tablet app, Android built in as its plugin |
+| nina-ha-integration (was acasa) | the "Nina with Home Assistant" deployment: its pages, its install |
+| nina-ha-plugin | the Home Assistant plugin |
+| one repo per other plugin | Google Services, Communicator, Office Worker, Chef |
+
+A plugin repo: `plugin.yaml` (the manifest), `domains/` (its packages, scenarios, golden), `world/`,
+`skill/` (SKILL.md), `binding/` (a Go package, compiled in for now), `setup/`; its CI is the catalog's
+certification and the binding's tests, and a release tag carries its certificate.
