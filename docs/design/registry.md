@@ -36,7 +36,8 @@ without nina-live importing it.
    **3b-1 (done, bc7bc9a):** the setup engine's hooks. `Integration.Act`, `View` and `Close`, and `Step.Extra`,
    plus exported helpers. The engine's flow names no Google.
 
-   **3b-2 (the plan):**
+   **3b-2 (done, 33a1bf1; moved b16121d):** the plugin in nina-google-plugin `binding/` (with `google/`, `youtube/`,
+   `cmd/nina-google-auth`, `cmd/nina-photos`), linked by cmd/nina; certified as v0.4.0-rc1 against v0.3.0. Its plan was:
    - **The setup and the backends move together**, because one `creds.Store` holds her token for both the
      sign-in and her agenda.
    - **`Wiring` grows:**
