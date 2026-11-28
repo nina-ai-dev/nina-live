@@ -29,8 +29,12 @@ import (
 
 // Explainer narrates the trace.
 type Explainer struct {
-	Log     *nlog.Log
-	Root    string // the catalog (its domains' sources)
+	Log  *nlog.Log
+	Root string // the catalog (its domains' sources: read when Rules has none)
+	// Rules is a domain's rules as the runtime reads them from its loaded image (metishome Service.Script: each
+	// move's %% meaning, what it needs and leaves): a plugin shipped precompiled, or the tablet's image without
+	// its sources, is explained as one built here (2026-11-28). nil, or "": the sources under Root.
+	Rules   func(domain string) string
 	Ask     func(ctx context.Context, system, prompt string) (string, error)
 	Persona string     // Nina's character, before the narrator's instructions
 	WS      *Workspace // the Metis loop's workspace (.metis): where surprises are dropped for the loop
@@ -124,8 +128,10 @@ var (
 // Script is a domain's rules: name, meaning, before ⊸ after; its included bases too (the taste's
 // lifted rules, the director's base), each file once.
 func (x *Explainer) Script(domain string) string {
-	if s := x.imageScript(domain); s != "" { // what runs, and what a plugin shipped as a binary keeps
-		return s
+	if x.Rules != nil { // the runtime's own reading of what runs: its image's record, as a binary's DWARF
+		if s := x.Rules(domain); s != "" {
+			return "## " + domain + "\n" + s + "\n"
+		}
 	}
 	dir := filepath.Join(x.Root, "domains", domain)
 	main := filepath.Join(dir, domain+".llp")
@@ -297,85 +303,4 @@ func (x *Explainer) narrate(ctx context.Context, question string, lines []Line, 
 		sys = x.Persona + "\n\n# Explaining yourself\n\n" + System
 	}
 	return x.Ask(ctx, sys, p.String())
-}
-
-// imageScript is a domain's rules from the deployed image's own record of them, its member's sidecar.json (each
-// rule's name, its %% meaning, what it takes and what it leaves). As DWARF keeps a binary's lines, the image keeps
-// its rules' meanings: a plugin shipped precompiled, or the tablet's image without its sources, is narrated as one
-// built here (the user, 2026-11-28). "": no image with that member (the sources then).
-func (x *Explainer) imageScript(domain string) string {
-	var found []string
-	for _, pat := range []string{
-		filepath.Join(x.Root, "domains", "build", "*.image.*", "members", domain, "sidecar.json"), // the composition's
-		filepath.Join(x.Root, "domains", domain, "build", "*.image.*", "members", domain, "sidecar.json"),
-	} {
-		m, _ := filepath.Glob(pat)
-		found = append(found, m...)
-	}
-	newest, at := "", time.Time{}
-	for _, f := range found {
-		if fi, err := os.Stat(f); err == nil && fi.ModTime().After(at) {
-			newest, at = f, fi.ModTime()
-		}
-	}
-	if newest == "" {
-		return ""
-	}
-	b, err := os.ReadFile(newest)
-	if err != nil {
-		return ""
-	}
-	var sc struct {
-		Script []struct {
-			Clauses []struct {
-				Name     string `json:"name"`
-				Doc      string `json:"doc"`
-				Premises []term `json:"premises"`
-				Effects  []term `json:"effects"`
-			} `json:"clauses"`
-		} `json:"script"`
-	}
-	if json.Unmarshal(b, &sc) != nil {
-		return ""
-	}
-	var out strings.Builder
-	seen := map[string]bool{}
-	for _, s := range sc.Script {
-		for _, c := range s.Clauses {
-			if seen[c.Name] {
-				continue
-			}
-			seen[c.Name] = true
-			fmt.Fprintf(&out, "- %s: %q — %s ⊸ %s\n", c.Name, c.Doc, terms(c.Premises), terms(c.Effects))
-		}
-	}
-	if out.Len() == 0 {
-		return ""
-	}
-	return "## " + domain + "\n" + out.String()
-}
-
-// term is one atom of a rule's side in the image's record: kept ($: read, not used up), n times.
-type term struct {
-	Atom string `json:"atom"`
-	N    int    `json:"n"`
-	Kept bool   `json:"kept"`
-}
-
-func terms(ts []term) string {
-	if len(ts) == 0 {
-		return "()"
-	}
-	var p []string
-	for _, t := range ts {
-		a := t.Atom
-		if t.Kept {
-			a = "$" + a
-		}
-		if t.N > 1 {
-			a = fmt.Sprintf("%s ×%d", a, t.N)
-		}
-		p = append(p, a)
-	}
-	return strings.Join(p, " * ")
 }

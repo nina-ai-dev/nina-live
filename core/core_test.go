@@ -1111,3 +1111,16 @@ func rigWorldBeat() time.Duration {
 	d, _ := time.ParseDuration(os.Getenv("NINA_TEST_WORLD_BEAT"))
 	return d
 }
+
+// Her explainer reads a domain's rules as the runtime has them from its image (each move's %% meaning), not from
+// the sources: a plugin shipped precompiled is explained as one built here.
+func TestTheExplainerReadsTheImage(t *testing.T) {
+	r := newRig(t, tasks.Mechanisms{})
+	if r.k.Explain == nil {
+		t.Skip("no explainer in this rig")
+	}
+	s := r.k.Explain.Script("lights")
+	if !strings.Contains(s, "Script of lights") || !strings.Contains(s, "Which room?") {
+		t.Fatalf("the image's script: %.400s", s)
+	}
+}

@@ -97,12 +97,12 @@ type Core struct {
 	PluginsView func() any
 	// MarketView: the plugin marketplaces as her settings page shows them (the settings event's market; nil: none)
 	MarketView func() map[string]any
-	Cfg         Config
-	Log         *nlog.Log
-	World       *world.World
-	Home        *metishome.Service
-	Tasks       *tasks.Runner
-	Timers      *timers.Host
+	Cfg        Config
+	Log        *nlog.Log
+	World      *world.World
+	Home       *metishome.Service
+	Tasks      *tasks.Runner
+	Timers     *timers.Host
 	// View is the one view port: the rules' lines, the world's, the services' and what she is to say
 	// on her own reach the voice and the tasks through it (view/)
 	View   *view.Port
@@ -398,6 +398,9 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		}
 		k.Explain = &explain.Explainer{Log: c.Log, Root: c.Root, Ask: k.Tasks.Ask, Persona: c.Persona, Now: c.Now,
 			WS: &explain.Workspace{Dir: expandHome(ws)}}
+		if k.Home != nil {
+			k.Explain.Rules = k.Home.Script // the image's own record of its rules (a plugin without its sources)
+		}
 	}
 	return k, nil
 }
