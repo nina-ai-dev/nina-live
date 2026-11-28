@@ -29,6 +29,11 @@ jobs:
         with: {path: nina-live}
       - uses: actions/checkout@v4
         with: {repository: nina-ai-dev/nina-narratives, ref: main, path: nina-narratives}
+      # her plugins' packages: nina-narratives devices/<pkg> links ../../<plugin>/domains/<pkg> (2026-11-28)
+      - uses: actions/checkout@v4
+        with: {repository: nina-ai-dev/nina-ha-plugin, ref: main, path: nina-ha-plugin}
+      - uses: actions/checkout@v4
+        with: {repository: nina-ai-dev/nina-google-plugin, ref: main, path: nina-google-plugin}
       - uses: actions/checkout@v4
         with: {repository: metis-lang-dev/metis-lang, ref: '${{ env.PIN_METIS_LANG }}', path: perotheia-packages/metis-lang}
       - uses: actions/setup-go@v5
