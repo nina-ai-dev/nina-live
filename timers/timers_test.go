@@ -216,3 +216,16 @@ func TestARepeatWithoutItsWhenIsNotGivenOne(t *testing.T) {
 		t.Error("another card's call is not the timers'")
 	}
 }
+
+func TestTheWhenIsReadFromThePersonsWords(t *testing.T) {
+	for _, c := range []struct{ said, at, every string }{
+		{"Wake me up every weekday at seven.", "07:00", "weekdays"},
+		{"Every day at ten at night remind me to take my pills", "22:00", "daily"},
+		{"On weekends wake me at half past eight", "08:30", "weekends"},
+		{"Remind me to stretch", "", ""},
+	} {
+		if at, every := Suggest(c.said); at != c.at || every != c.every {
+			t.Errorf("%q: %q %q, want %q %q", c.said, at, every, c.at, c.every)
+		}
+	}
+}

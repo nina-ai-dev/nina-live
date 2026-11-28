@@ -710,3 +710,34 @@ func Check(tool string, args map[string]any) string {
 	}
 	return ""
 }
+
+// Suggest reads a REPEAT's when from the person's own words ("wake me up every weekday at seven": 07:00,
+// weekdays), for the refusal to say what to call again with: the model, stuck without them, had called
+// the same empty REPEAT again and again past her turn (2026-11-28). "": not found in the words.
+func Suggest(words string) (at, every string) {
+	w := " " + strings.ToLower(strings.Trim(words, " .!?")) + " "
+	for _, d := range []struct{ said, every string }{
+		{"weekday", "weekdays"}, {"workday", "weekdays"}, {"monday to friday", "weekdays"},
+		{"weekend", "weekends"}, {"every day", "daily"}, {"each day", "daily"}, {"daily", "daily"},
+		{"every morning", "daily"}, {"every night", "daily"}, {"every evening", "daily"},
+	} {
+		if strings.Contains(w, d.said) {
+			every = d.every
+			break
+		}
+	}
+	for rest := w; at == ""; { // each "at …" in turn ("at ten at night": the first)
+		i := strings.Index(rest, " at ")
+		if i < 0 {
+			break
+		}
+		rest = rest[i+3:]
+		f := strings.Fields(rest)
+		for n := min(len(f), 5); n > 0 && at == ""; n-- {
+			if t, err := clockTime(strings.Join(f[:n], " "), time.Now()); err == nil {
+				at = t.Format("15:04")
+			}
+		}
+	}
+	return at, every
+}

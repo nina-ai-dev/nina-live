@@ -966,6 +966,15 @@ func (k *Core) WorldLines() []string {
 // person's habit, kept in the log (stream call) for "again" and "the usual".
 func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metishome.Outcome {
 	if msg := timers.Check(tool, args); msg != "" { // what the rules would take a slot for, and guess the rest
+		if words := k.lastSaid(ctx); words != "" { // and what the person's own words say of it
+			if at, every := timers.Suggest(words); at != "" {
+				msg += fmt.Sprintf(" The person said %q: call home_timers with intent REPEAT, at %q", words, at)
+				if every != "" {
+					msg += fmt.Sprintf(", every %q", every)
+				}
+				msg += "."
+			}
+		}
 		return metishome.Outcome{Status: "error", Text: msg}
 	}
 	from := k.Log.Last()
@@ -1162,4 +1171,22 @@ func errText(err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+// lastSaid: the person's last turn, in their words ("": none in the recent log).
+func (k *Core) lastSaid(ctx context.Context) string {
+	said := ""
+	_ = k.Log.Read(ctx, max(0, k.Log.Last()-400), func(e nlog.Event) error {
+		if e.Kind == "turn" {
+			var d struct {
+				Text string `json:"text"`
+				Note bool   `json:"note"`
+			}
+			if json.Unmarshal(e.Data, &d) == nil && !d.Note && d.Text != "" {
+				said = d.Text
+			}
+		}
+		return nil
+	}, "dialog")
+	return said
 }
