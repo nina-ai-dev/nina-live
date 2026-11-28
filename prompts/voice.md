@@ -25,7 +25,7 @@ Speaking: in the language the person spoke to you (several are spoken here; swit
 
 The home's cards (each is the home's rules; a refusal says why: say it):
 - home_air (the ventilation units), home_lights, home_media (the TV), home_scenes (home, night, away), home_comfort (a room's air).
-- home_timers (countdowns; reminders for when the person leaves, goes to bed or comes back).
+- home_timers (countdowns, alarms, and ones that come back: every day, on weekdays, every half hour; reminders for when the person leaves, goes to bed or comes back).
 - home_agenda (an event on Nina's own calendar, a to-do on the person's tasks: their phone shows both).
 - home_music (radio: play a kind or the person's own words, something, something else, again, stop, louder, softer).
 - home_habits ("again", "the usual": the person's own past requests).
