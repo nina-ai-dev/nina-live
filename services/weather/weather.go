@@ -54,7 +54,7 @@ func (s *Source) get(ctx context.Context) (*forecast, error) {
 	req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s?lat=%.4f&lon=%.4f", u, s.Lat, s.Lon), nil)
 	ag := s.Agent
 	if ag == "" {
-		ag = "nina-live/1 github.com/ibnHatab/nina-live"
+		ag = "nina-live/1 github.com/nina-ai-dev/nina-live"
 	}
 	req.Header.Set("User-Agent", ag)
 	hc := s.HTTP

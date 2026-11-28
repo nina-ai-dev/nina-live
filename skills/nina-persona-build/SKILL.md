@@ -17,7 +17,7 @@ deployment or restart a service.
 | her binary `bin/nina` (+ `bin/nina-whatsapp`) | `cmd/nina`, the packages | `./build.sh` (cgo: metis-lang's `libmetis_rt`) |
 | the composition image | `catalog/domains/build/home.image.v-<hash>` (not committed) | `metisc build .` inside `./build.sh` |
 | the image's pinned hash | `catalog/domains/image.golden` (committed) | you, when a rules change is meant |
-| her voice | `github.com/ibnHatab/fsttm-live` (a Go module, pinned in go.mod) | `go get …@main` |
+| her voice | `github.com/nina-ai-dev/fsttm-live` (a Go module, pinned in go.mod) | `go get …@main` |
 | the radar | fsttm-live `cmd/radar` | `scripts/persona-build.sh` |
 
 Repos sit side by side under one root (`~/repo`): nina-live, fsttm-live, `perotheia-packages/metis-*`.
@@ -51,12 +51,12 @@ test` exports it — run them with `-v` once after a rules change to see PASS, n
 ```sh
 cd ../fsttm-live && go vet ./internal/... ./pkg/... ; go test -count=1 ./internal/... ./pkg/...   # each separately
 # merge fsttm-live to main and push, then here:
-GOPROXY=direct go get github.com/ibnHatab/fsttm-live@main && go mod tidy
+GOPROXY=direct go get github.com/nina-ai-dev/fsttm-live@main && go mod tidy
 ./build.sh test -count=1 ./... && ./build.sh
 ```
 
 For a quick live check before merging fsttm-live: `go mod edit -replace
-github.com/ibnHatab/fsttm-live=../fsttm-live`, build, test — and `go mod edit -dropreplace` before
+github.com/nina-ai-dev/fsttm-live=../fsttm-live`, build, test — and `go mod edit -dropreplace` before
 committing (never commit a replace).
 
 ## Toolchain

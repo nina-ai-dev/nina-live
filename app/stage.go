@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ibnHatab/nina-live/tasks"
-	"github.com/ibnHatab/nina-live/youtube"
+	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/youtube"
 )
 
 // screenTool: her screen's stage (acasa ha-ui: the Videos and Photos cards fly out large): the videos

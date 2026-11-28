@@ -3,8 +3,8 @@ package core
 import (
 	"sync"
 
-	"github.com/ibnHatab/nina-live/strain"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	"github.com/nina-ai-dev/nina-live/strain"
 )
 
 // Strain is an API error of one of her services (source: mind, voice, ears, search) read as

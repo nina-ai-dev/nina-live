@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ibnHatab/nina-live/creds"
-	"github.com/ibnHatab/nina-live/services/google"
+	"github.com/nina-ai-dev/nina-live/creds"
+	"github.com/nina-ai-dev/nina-live/services/google"
 )
 
 // Service is one of the person's Google services she may be let use: by the account's sign-in (its scopes)

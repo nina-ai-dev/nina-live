@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	nlog "github.com/ibnHatab/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
 // Explainer narrates the trace.

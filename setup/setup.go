@@ -26,7 +26,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ibnHatab/nina-live/creds"
+	"github.com/nina-ai-dev/nina-live/creds"
 )
 
 // Result is what a check found.

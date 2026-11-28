@@ -28,16 +28,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ibnHatab/nina-live/agenda"
-	"github.com/ibnHatab/nina-live/glow"
-	"github.com/ibnHatab/nina-live/habits"
-	"github.com/ibnHatab/nina-live/music"
-	"github.com/ibnHatab/nina-live/port"
-	"github.com/ibnHatab/nina-live/tasks"
-	"github.com/ibnHatab/nina-live/timers"
 	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+	"github.com/nina-ai-dev/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-live/glow"
+	"github.com/nina-ai-dev/nina-live/habits"
+	"github.com/nina-ai-dev/nina-live/music"
+	"github.com/nina-ai-dev/nina-live/port"
+	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/timers"
 )
 
 const (

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ibnHatab/nina-live/creds"
+	"github.com/nina-ai-dev/nina-live/creds"
 )
 
 type baseReader struct{}

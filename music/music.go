@@ -28,8 +28,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ibnHatab/nina-live/taste"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+	"github.com/nina-ai-dev/nina-live/taste"
 )
 
 // Genres are music.llp's offers (gx: the person's own words).

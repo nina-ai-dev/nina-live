@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ibnHatab/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // Server is one MCP server in Nina's config.

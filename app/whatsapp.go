@@ -6,9 +6,9 @@ import (
 	"math"
 	"strings"
 
-	"github.com/ibnHatab/nina-live/core"
-	"github.com/ibnHatab/nina-live/tasks"
-	"github.com/ibnHatab/nina-live/whatsapp"
+	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/whatsapp"
 )
 
 // waAnswer: a WhatsApp request to her task runner, as a quiet task (its result is the answer, no

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ibnHatab/nina-live/services/google"
+	"github.com/nina-ai-dev/nina-live/services/google"
 )
 
 type fakePhotos struct {

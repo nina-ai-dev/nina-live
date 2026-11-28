@@ -275,7 +275,7 @@ What changed from the first draft, after checking these flows:
 ## 5. fsttm-live's facade
 
 ```go
-package dialogue // github.com/ibnHatab/fsttm-live/pkg/dialogue
+package dialogue // github.com/nina-ai-dev/fsttm-live/pkg/dialogue
 
 type Config struct{ Audio, Models, Dialog, Wake …; Charter string }   // the dialogue's own settings
 type Tool   struct{ Decl *genai.FunctionDeclaration; Run func(ctx, args) map[string]any }
@@ -371,7 +371,7 @@ deployment.
 
 Decided (2026-11-24):
 
-- **nina-live** is a public repository under ibnHatab; fsttm-live is public too.
+- **nina-live** is a public repository in the nina-ai-dev organization; fsttm-live is public too.
 - **Go 1.26** for nina-live and fsttm-live (pi needs it). The toolchain comes through the
   module's `go` line.
 - **The conversations are kept, all of them,** for mining (F7): what people ask that nothing

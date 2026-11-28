@@ -7,9 +7,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/ibnHatab/fsttm-live/pkg/dialogue"
-	nlog "github.com/ibnHatab/nina-live/log"
-	"github.com/ibnHatab/nina-live/setup"
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
+	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/setup"
 )
 
 // newSetup is her guided setup on this machine's files (her config's, or where a new machine keeps
