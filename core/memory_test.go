@@ -40,7 +40,7 @@ func memoryCall(t *testing.T, tl tasks.Tool, args map[string]any) string {
 func TestMemoryAndRecall(t *testing.T) {
 	var mu sync.Mutex
 	var played []string
-	rigMusic = &music.Host{KeepAfter: 700 * time.Millisecond, SkipWithin: 300 * time.Millisecond,
+	rigMusic = &music.Host{KeepAfter: 500 * time.Millisecond, SkipWithin: 2 * time.Second, // kept, then left within the skip window
 		Backend: music.HA{Call: func(_ context.Context, domain, service string, data map[string]any) error {
 			mu.Lock()
 			defer mu.Unlock()
@@ -71,6 +71,7 @@ func TestMemoryAndRecall(t *testing.T) {
 	if s := memoryCall(t, r.k.MemoryTool(), map[string]any{"ask": "LAST"}); !strings.Contains(s, "Playing now: Jazz FM (jazz") {
 		t.Fatalf("LAST while jazz plays: %s", s)
 	}
+	// jazz kept, then left at once for rock: no skip (its evidence was in)
 	// rock, and the person says they dislike it: TELL
 	homeCall(t, r.k, "home_music", map[string]any{"intent": "PLAY", "genre": "rock", "words": "some rock"})
 	time.Sleep(200 * time.Millisecond)
@@ -89,7 +90,7 @@ func TestMemoryAndRecall(t *testing.T) {
 	}
 	likes := memoryCall(t, r.k.MemoryTool(), map[string]any{"ask": "LIKES", "kind": "music"})
 	liked, disliked, _ := strings.Cut(likes, "Not liked")
-	if !strings.Contains(liked, "Jazz FM") || !strings.Contains(disliked, "Rock FM") {
+	if !strings.Contains(liked, "Jazz FM") || !strings.Contains(disliked, "Rock FM") || strings.Contains(likes, "Unsure") {
 		t.Fatalf("LIKES: %s", likes)
 	}
 	// what was said, and what played, for recall; the question itself is no answer

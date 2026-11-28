@@ -114,7 +114,7 @@ func lastText(ps []played, now time.Time, playing *played) string {
 
 // likesText is LIKES's answer: the items the person likes (belief over a half) and dislikes, with the evidence.
 func likesText(rs []taste.Ranked, noun string) string {
-	var likes, dislikes []string
+	var likes, dislikes, mixed []string
 	for _, r := range rs {
 		name := r.Item.Name
 		if name == "" {
@@ -124,13 +124,16 @@ func likesText(rs []taste.Ranked, noun string) string {
 			name += " (" + strings.Join(r.Item.Tags, ", ") + ")"
 		}
 		line := fmt.Sprintf("%s: %.0f%% sure, from %d %s", name, r.P*100, r.N, plural(r.N, "time", "times"))
-		if r.P > 0.5 {
+		switch {
+		case r.P >= 0.55:
 			likes = append(likes, line)
-		} else if r.P < 0.5 {
+		case r.P <= 0.45:
 			dislikes = append(dislikes, line)
+		default:
+			mixed = append(mixed, line)
 		}
 	}
-	if len(likes)+len(dislikes) == 0 {
+	if len(likes)+len(dislikes) == 0 && len(mixed) == 0 {
 		return fmt.Sprintf("I have not learned which %s the person likes yet (I learn from what they keep on, skip, or tell me they love).", noun)
 	}
 	var b strings.Builder
@@ -139,6 +142,9 @@ func likesText(rs []taste.Ranked, noun string) string {
 	}
 	if len(dislikes) > 0 {
 		fmt.Fprintf(&b, "Not liked (skipped, or said so):\n- %s\n", strings.Join(dislikes, "\n- "))
+	}
+	if len(mixed) > 0 {
+		fmt.Fprintf(&b, "Unsure (kept and skipped as often):\n- %s\n", strings.Join(mixed, "\n- "))
 	}
 	return strings.TrimSpace(b.String())
 }
@@ -204,6 +210,7 @@ func (k *Core) MemoryTool() tasks.Tool {
 					d = 2
 				}
 				k.Taste.Prefer(st.ID(), k.Music.Context(), d)
+				k.Music.Told()
 				if liked {
 					return "done", fmt.Sprintf("Noted: the person loves %s; I'll choose it more.", stationLine(st, "", ""))
 				}
