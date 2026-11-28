@@ -609,3 +609,40 @@ func contains(l []string, x string) bool {
 func htmlEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(s)
 }
+
+// googleAct: the Google integration's own verbs (setup_services, setup_signout, setup_signin).
+func googleAct(ctx context.Context, s *Setup, verb, arg string) (bool, error) {
+	switch verb {
+	case "services": // the Google services she may use ("calendar,tasks,photos")
+		if err := s.Choose(strings.Split(arg, ",")); err != nil {
+			return true, err
+		}
+		s.Record("setup", map[string]any{"verb": "services", "integration": "google", "services": s.Chosen()})
+		s.Recheck(ctx, "services")
+		return true, nil
+	case "signout": // Google's sign-in revoked, its file kept as .prev
+		return true, s.signOut(ctx)
+	case "signin": // Google's sign-in started: its page for the person's browser
+		in, n, ok := s.Current()
+		if !ok || in.Steps[n].Input != "signin" {
+			return false, nil // not on a sign-in step: the engine says so
+		}
+		return true, s.startSignIn(in, n)
+	}
+	return false, nil
+}
+
+// googleViewOf: what the Google integration adds to the setup's view (under the setup's lock).
+func googleViewOf(s *Setup, v map[string]any) {
+	v["google_services"] = s.servicesView()
+	v["google"] = s.googleView()
+}
+
+// clientsExtra, signinExtra: the client step's files found, the sign-in step's page (under the setup's lock).
+func clientsExtra(s *Setup, a map[string]any) { a["clients"] = s.clients() }
+
+func signinExtra(s *Setup, a map[string]any) {
+	if s.signin != nil {
+		a["signin"] = map[string]any{"url": s.signin.url, "redirect": s.signin.redirect}
+	}
+}

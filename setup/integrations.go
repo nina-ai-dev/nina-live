@@ -59,7 +59,7 @@ func Integrations() []Integration {
 						"Publishing does not make anything public: it is still only your account. Press Done when it says In production."},
 			}},
 		{ID: "google", Title: "Google", Why: "your calendar, tasks and photos, YouTube's search and Gemini: the ones you choose",
-			Status: googleStatus,
+			Status: googleStatus, Act: googleAct, View: googleViewOf, Close: func(s *Setup) { s.stopSignIn() },
 			Steps: []Step{
 				{ID: "services", Title: "What I may use", Input: "services",
 					Text:  "Tick the Google services I may use. Gmail is not available yet.",
@@ -70,11 +70,11 @@ func Integrations() []Integration {
 					Say: "Google's personal setup page makes a new project for me, named personal-mode-app, and a Desktop app client. Name the client Nina, " +
 						"keep Use this client for an AI-powered agent ticked, tick that you agree to the Google API Services User Data Policy, and press Continue. " +
 						"Then copy the client ID and the client secret into my settings.",
-					Check: checkClient, Save: saveClient},
+					Check: checkClient, Save: saveClient, Extra: clientsExtra},
 				{ID: "apis", Title: "Enable the rest", When: func(s *Setup) bool { return len(s.moreAPIs()) > 0 }, Page: apisPage,
 					Text: "For Photos, YouTube or Gemini: check the project is yours, Next, Enable; then Done.",
 					Say:  "This page enables the APIs for the services you chose beyond the calendar and tasks. Check that the project is the one you just made, press Next, then Enable, and come back to press Done."},
-				{ID: "signin", Title: "Sign in with Google", Input: "signin", When: (*Setup).needsSignIn,
+				{ID: "signin", Title: "Sign in with Google", Input: "signin", When: (*Setup).needsSignIn, Extra: signinExtra,
 					Text:  "Sign in: allow every box. If it says the app is not verified: Advanced, Go to Nina.",
 					Say:   "Press Sign in with Google, choose your account and allow every box. If Google says the app is not verified, press Advanced, then Go to Nina.",
 					Check: checkGoogle},
