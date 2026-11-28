@@ -10,6 +10,7 @@ import (
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
 	_ "github.com/nina-ai-dev/nina-google-plugin/binding" // her Google Services plugin (registers google-services): the setup's Google steps, her Google backends
 	"github.com/nina-ai-dev/nina-live/app"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 func init() {
@@ -37,8 +38,10 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 	if err := app.LoadConfig(raw, &c); err != nil {
 		return nil, fmt.Errorf("her config: %w", err)
 	}
-	a, err := app.New(ctx, c, app.Backends{Device: app.NoDevice{}, Tools: deviceTools(),
-		Restart: func() { fmobile.Act("app.restart", nil) }}) // no devices: an empty house (nina/home.map.json)
+	a, err := app.New(ctx, c, app.Backends{Device: app.NoDevice{}, // no home devices: an empty house (nina/home.map.json)
+		Music:   androidMusic{},                              // the Android plugin: the app's media player is the music domain's backend
+		Tools:   []tasks.Tool{intentsTool()},                 // and its intents tool (opens things on the device)
+		Restart: func() { fmobile.Act("app.restart", nil) }}) // her app reopens itself after the setup wrote keys
 	if err != nil {
 		return nil, err
 	}
