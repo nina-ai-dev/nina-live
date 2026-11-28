@@ -11,15 +11,15 @@ import (
 
 type baseReader struct{}
 
-func (baseReader) Lists() []Named { return []Named{{"todo.shopping_list", "Shopping list"}} }
+func (baseReader) Lists() []Named { return []Named{{ID: "todo.shopping_list", Name: "Shopping list"}} }
 func (baseReader) Items(context.Context, string, string) ([]string, error) {
 	return []string{"Milk"}, nil
 }
-func (baseReader) Calendars() []Named { return []Named{{"calendar.nina", "Nina"}} }
+func (baseReader) Calendars() []Named { return []Named{{ID: "calendar.nina", Name: "Nina"}} }
 func (baseReader) Events(context.Context, string, time.Duration, int) ([]string, error) {
 	return nil, nil
 }
-func (baseReader) Weathers() []Named { return []Named{{"weather.home", "Home"}} }
+func (baseReader) Weathers() []Named { return []Named{{ID: "weather.home", Name: "Home"}} }
 func (baseReader) Forecast(context.Context, string, string, int) (string, error) {
 	return "today cloudy", nil
 }

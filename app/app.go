@@ -33,6 +33,7 @@ import (
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/music"
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/setup"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/websearch"
@@ -194,29 +195,23 @@ type Backends struct {
 	Restart func()
 }
 
-// Named is a list, a calendar or a weather source by its id and its name.
-type Named struct{ ID, Name string }
-
-// Reader reads what the read tools show (reading only: what changes them is a Metis package's command).
-type Reader interface {
-	Lists() []Named
-	Items(ctx context.Context, id, status string) ([]string, error)
-	Calendars() []Named
-	Events(ctx context.Context, id string, window time.Duration, n int) ([]string, error)
-	Weathers() []Named
-	Forecast(ctx context.Context, id, kind string, n int) (string, error)
-}
+// Named and Reader are the registry's (a plugin's backends are read by the same tools).
+type (
+	Named  = registry.Named
+	Reader = registry.Reader
+)
 
 // App is Nina assembled: New opens her, Start sets her running, Dialogue is her voice.
 type App struct {
-	creds *creds.Store // her Google credential (the setup's sign-in, her Google backends)
-	c     Config
-	b     Backends
-	L     *nlog.Log
-	K     *core.Core
-	D     *dialogue.Dialogue
-	wa    *whatsapp.Client
-	waLog func(string, map[string]any)
+	creds  *creds.Store      // her Google credential (the setup's sign-in, her Google backends)
+	active []registry.Active // her plugins with a Go part (the registry)
+	c      Config
+	b      Backends
+	L      *nlog.Log
+	K      *core.Core
+	D      *dialogue.Dialogue
+	wa     *whatsapp.Client
+	waLog  func(string, map[string]any)
 	// Setup: her guided setup (setup/): her keys, her Google account, her channels, from her settings
 	Setup  *setup.Setup
 	Market *marketUI // the plugin marketplaces on her screens (nil: plugin_store none)
@@ -263,7 +258,14 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err = DirectWith(c, b, gst); err != nil { // the config's direct services over the deployment's backends
 		return fail(err)
 	}
-	a := &App{c: c, b: b, L: L, creds: gst}
+	// her plugins' Go parts (the registry, docs/design/registry.md): what the deployment left empty, theirs
+	listed := withInstalled(c.Plugins, c.PluginStore, stdlog.Printf)
+	active := activePlugins(listed, stdlog.Printf)
+	b = wirePlugins(ctx, b, active, stdlog.Printf)
+	if len(active) > 0 {
+		stdlog.Printf("plugins: Go parts of %s", activeNames(active))
+	}
+	a := &App{c: c, b: b, L: L, creds: gst, active: active}
 
 	ents := agenda.Default
 	if len(c.Agenda) > 0 {
@@ -401,7 +403,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if err != nil {
 		return fail(err)
 	}
-	plugins := loadPlugins(withInstalled(c.Plugins, c.PluginStore, stdlog.Printf), stdlog.Printf) // their cards: served at /plugins/<name>/, told in the settings event
+	plugins := loadPlugins(listed, stdlog.Printf) // their cards: served at /plugins/<name>/, told in the settings event
 	if err := servePlugins(dcfg.Plugins, plugins); err != nil {
 		return fail(err)
 	}
@@ -443,8 +445,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		stdlog.Printf("music: one knob with her voice (top %.0f dBFS, %.0f dB under her while anyone talks)", c.Music.Top, c.Music.Under)
 	}
 	a.Setup = newSetup(c, dcfg.Key, b, d, a, L)
-	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged    // each step and check: her screens told
-	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil { // the plugin marketplaces (market.go): plugin_… actions
+	a.Setup.List = append(a.Setup.List, registry.SetupIntegrations(a.active)...) // her plugins' steps beside her own
+	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged                  // each step and check: her screens told
+	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil {               // the plugin marketplaces (market.go): plugin_… actions
 		k.MarketView, a.Market.Changed = a.Market.View, k.MarketChanged
 	}
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament

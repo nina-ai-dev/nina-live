@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,13 +12,15 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/nina-ai-dev/nina-live/market"
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
 // Plugin is one plugin of the deployment (docs/design/plugins.md): its registry name and its checkout, where
 // plugin.yaml is. Until nina-lead's registry, nina.yaml lists them (plugins: [{name, path}]).
 type Plugin struct {
-	Name string `yaml:"name"`
-	Path string `yaml:"path"`
+	Name   string         `yaml:"name"`
+	Path   string         `yaml:"path"`
+	Config map[string]any `yaml:"config"` // its own settings, given to its Go part (plugin.Env.Config)
 }
 
 // plugin is a plugin as her screens use it (docs/design/plugin-cards.md): where its web part is served and
@@ -156,4 +159,39 @@ func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plu
 		}
 	}
 	return out
+}
+
+// activePlugins are the deployment's plugins (and the installed ones) whose Go part the binary registered
+// (plugin.Register: nina-ha-integration's cmd/nina, the tablet's mobile/): the registry's (docs/design/registry.md).
+func activePlugins(list []Plugin, warn func(string, ...any)) []registry.Active {
+	var ls []registry.Listed
+	for _, p := range list {
+		ls = append(ls, registry.Listed{Name: p.Name, Dir: expand(p.Path), Config: p.Config})
+	}
+	return registry.Activate(ls, expand, warn)
+}
+
+// wirePlugins fills what the deployment's backends left empty from the active plugins' (their agenda, the read
+// tools' lists and calendars, the albums) and adds their tools.
+func wirePlugins(ctx context.Context, b Backends, active []registry.Active, warn func(string, ...any)) Backends {
+	w := registry.Wiring{Agenda: b.Agenda, Albums: b.Albums}
+	if b.Reader != nil {
+		w.Reader = b.Reader
+	}
+	for _, err := range registry.Wire(ctx, active, &w) {
+		warn("plugins: %v", err)
+	}
+	b.Agenda, b.Albums, b.Tools = w.Agenda, w.Albums, append(b.Tools, w.Tools...)
+	if w.Reader != nil {
+		b.Reader = w.Reader
+	}
+	return b
+}
+
+func activeNames(a []registry.Active) string {
+	var n []string
+	for _, x := range a {
+		n = append(n, x.Name())
+	}
+	return strings.Join(n, ", ")
 }

@@ -1,6 +1,9 @@
 package app
 
 import (
+	"context"
+	registry "github.com/nina-ai-dev/nina-live/plugin"
+	"github.com/nina-ai-dev/nina-live/tasks"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,7 +30,7 @@ func TestPluginCards(t *testing.T) {
 	h := mk("nina-ha-plugin", "name: home-assistant\n", "")
 	x := mk("other", "name: something-else\nweb: web/cards.json\n", `{}`)
 	var warned []string
-	ps := loadPlugins([]Plugin{{"google-services", g}, {"home-assistant", h}, {"wrong-name", x}}, func(f string, a ...any) { warned = append(warned, f) })
+	ps := loadPlugins([]Plugin{{Name: "google-services", Path: g}, {Name: "home-assistant", Path: h}, {Name: "wrong-name", Path: x}}, func(f string, a ...any) { warned = append(warned, f) })
 	if len(ps) != 1 || ps[0].Name != "google-services" || ps[0].Web != "/plugins/google-services/" || ps[0].Title != "Google" {
 		t.Fatalf("loaded: %+v", ps)
 	}
@@ -61,10 +64,33 @@ func TestInstalledPluginsLoadBesideTheDeployments(t *testing.T) {
 	  "weather": {"name": "weather", "marketplace": "side-dev", "path": "/p/weather"},
 	  "home-assistant": {"name": "home-assistant", "marketplace": "nina-plugins", "path": "/p/ha"}}`), 0o644)
 	got := withInstalled([]Plugin{{Name: "home-assistant", Path: "/repo/nina-ha-plugin"}}, root, t.Logf)
-	if len(got) != 2 || got[0].Path != "/repo/nina-ha-plugin" || got[1] != (Plugin{Name: "weather", Path: "/p/weather"}) {
+	if len(got) != 2 || got[0].Path != "/repo/nina-ha-plugin" || got[1].Name != "weather" || got[1].Path != "/p/weather" {
 		t.Fatalf("%+v", got)
 	}
 	if got := withInstalled(nil, "none", t.Logf); len(got) != 0 {
 		t.Fatalf("none: %+v", got)
 	}
+}
+
+// The app activates a listed plugin's registered Go part (the registry) and takes its backends where its own
+// are empty.
+func TestTheAppWiresARegisteredPlugin(t *testing.T) {
+	registry.Register(appFake{})
+	act := activePlugins([]Plugin{{Name: "t-app-albums", Path: "~/x", Config: map[string]any{"a": 1}}, {Name: "unknown"}}, t.Logf)
+	if len(act) != 1 || act[0].Env.Config["a"] != 1 || strings.HasPrefix(act[0].Env.Dir, "~") {
+		t.Fatalf("%+v", act)
+	}
+	b := wirePlugins(context.Background(), Backends{}, act, t.Logf)
+	if b.Albums == nil || len(b.Tools) != 1 || b.Tools[0].Name != "t_tool" {
+		t.Fatalf("%+v", b)
+	}
+}
+
+type appFake struct{}
+
+func (appFake) Name() string { return "t-app-albums" }
+func (appFake) Wire(ctx context.Context, env registry.Env, w *registry.Wiring) error {
+	w.Albums = func(context.Context) ([]string, error) { return []string{"a"}, nil }
+	w.Tools = append(w.Tools, tasks.Tool{Name: "t_tool"})
+	return nil
 }
