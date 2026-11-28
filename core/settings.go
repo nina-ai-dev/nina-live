@@ -222,6 +222,9 @@ func (k *Core) settingsNow() {
 	if k.SetupView != nil {
 		f["setup"] = k.SetupView()
 	}
+	if k.PluginsView != nil {
+		f["plugins"] = k.PluginsView()
+	}
 	l.Log("settings", f)
 }
 

@@ -93,12 +93,14 @@ type Core struct {
 	strainState
 	// SetupView: her guided setup as her screens show it (the settings event's setup; nil: none)
 	SetupView func() map[string]any
-	Cfg       Config
-	Log       *nlog.Log
-	World     *world.World
-	Home      *metishome.Service
-	Tasks     *tasks.Runner
-	Timers    *timers.Host
+	// PluginsView: the deployment's plugins as her screens add their cards (the settings event's plugins; nil: none)
+	PluginsView func() any
+	Cfg         Config
+	Log         *nlog.Log
+	World       *world.World
+	Home        *metishome.Service
+	Tasks       *tasks.Runner
+	Timers      *timers.Host
 	// View is the one view port: the rules' lines, the world's, the services' and what she is to say
 	// on her own reach the voice and the tasks through it (view/)
 	View   *view.Port
