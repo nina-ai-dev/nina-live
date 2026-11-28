@@ -380,7 +380,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 	}
 	// memory and recall (core/memory.go): the world's taste and what was said and played, the voice's and the tasks'
-	reads = append(reads, k.Recall(), k.MemoryTool())
+	reads = append(reads, k.Recall(), k.MemoryTool(), k.SurprisedTool())
 	if k.Tasks != nil {
 		reads = append(reads, k.ExplainTool()) // the voice's and the tasks' (the loop below)
 		for _, t := range reads {

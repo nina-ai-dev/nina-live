@@ -420,6 +420,15 @@ func (k *Core) timersContext() {
 // surprise is a surprise of the Metis runtime (a domain's) or of the world: in the log (stream
 // surprise), and, at most once every three minutes, narrated with the trace that led to it, as a note.
 func (k *Core) surprise(domain string, r map[string]any) {
+	k.surpriseSaid(domain, r, true)
+}
+
+// surpriseSaid: a surprise logged, dropped for the Metis loop, counted for her screen; and, when TELL, told to her
+// voice. In a conversation (the person spoke in the last two minutes) at once, as an important note: said on the
+// next free floor, and in her context meanwhile (the user, 2026-11-29: "feed surprise back to the LLM instantly";
+// an info note was filtered while she was awake, and the half-hour throttle kept most from her). Outside one, as
+// before: a word at most every half hour, the rest when asked.
+func (k *Core) surpriseSaid(domain string, r map[string]any, tell bool) {
 	now := k.Cfg.Now()
 	k.Log.Append(now, "surprise", "surprise", domain, "", r, 1)
 	if k.Explain != nil && k.Explain.WS != nil { // to the Metis loop's workspace, for the pi loop to take and rule
@@ -427,21 +436,29 @@ func (k *Core) surprise(domain string, r map[string]any) {
 			k.Log.Append(now, "surprise", "dropped", domain, "", map[string]string{"id": id}, 1)
 		}
 	}
+	talking := k.talkedWithin(context.Background(), 120)
 	k.mu.Lock()
 	k.unseen++
-	mention := now-k.lastSurprise >= 1800 // a word about it at most every half hour; the rest when asked
+	mention := talking || now-k.lastSurprise >= 1800 // in a conversation at once; else a word every half hour at most
 	if mention {
 		k.lastSurprise = now
 	}
 	k.mu.Unlock()
 	k.surprisesNow()
+	if !tell {
+		return
+	}
 	what := k.surpriseWords(r)
+	level := "info"
+	if talking {
+		level = "important"
+	}
 	if mention || what != "" {
 		if what != "" { // a device that did not do what it was told (B01-C02): she must not say it did
-			k.View.Say("surprise", "info", fmt.Sprintf("Something in the %s surprised you just now: %s. Do not say it did what was asked; "+
+			k.View.Say("surprise", level, fmt.Sprintf("Something in the %s surprised you just now: %s. Do not say it did what was asked; "+
 				"say so in a few words when the moment is quiet, and if asked.", domain, what))
 		} else {
-			k.View.Say("surprise", "info", fmt.Sprintf("Something in the %s surprised you just now (its rules did not expect it). Mention it in a few words when the moment is quiet; the person can ask what surprised you.", domain))
+			k.View.Say("surprise", level, fmt.Sprintf("Something in the %s surprised you just now (its rules did not expect it). Mention it in a few words when the moment is quiet; the person can ask what surprised you.", domain))
 		}
 	}
 }
@@ -1198,6 +1215,53 @@ func errText(err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+// talkedWithin: whether the person spoke (a turn of theirs, typed or heard) in the last S seconds.
+func (k *Core) talkedWithin(ctx context.Context, s float64) bool {
+	since := k.Cfg.Now() - s
+	found := false
+	_ = k.Log.Read(ctx, max(0, k.Log.Last()-400), func(e nlog.Event) error {
+		if e.Kind == "turn" && e.At >= since {
+			var d struct {
+				Note bool `json:"note"`
+			}
+			if json.Unmarshal(e.Data, &d) == nil && !d.Note {
+				found = true
+			}
+		}
+		return nil
+	}, "dialog")
+	return found
+}
+
+// SurprisedTool is the voice's own surprise (the user, 2026-11-29: "a contradiction heard in words is not a
+// surprise to her"): what the person says, or a tool answers, against what she believed (the world's lines in
+// her context, her memory). It is a surprise as the rules' and the world's are: logged (stream surprise), dropped
+// for the Metis loop to learn from, counted on her screen; she says it herself.
+func (k *Core) SurprisedTool() tasks.Tool {
+	return tasks.Tool{Name: "surprised", Domain: "surprise",
+		Description: "Call it the moment something contradicts what you believed: the person says a device is on and " +
+			"your home's lines say off; a tool said done and the person says it did not happen; a person you did not " +
+			"expect; a report against a sensor; something they tell you against what you remember. heard: what " +
+			"contradicts, in a few words; believed: what you believed. It records the surprise for the home to learn " +
+			"from. Then say plainly that it surprises you, and check or ask. Not for a plain new request.",
+		Parameters: map[string]any{"type": "object", "properties": map[string]any{
+			"heard":    map[string]any{"type": "string", "description": "what contradicts your belief, in a few words"},
+			"believed": map[string]any{"type": "string", "description": "what you believed"},
+			"about":    map[string]any{"type": "string", "description": "the device, room, person or thing it is about"}},
+			"required": []any{"heard", "believed"}},
+		Call: func(_ context.Context, a map[string]any) (string, string) {
+			heard, _ := a["heard"].(string)
+			believed, _ := a["believed"].(string)
+			about, _ := a["about"].(string)
+			if strings.TrimSpace(heard) == "" {
+				return "error", "heard: what contradicts your belief"
+			}
+			k.surpriseSaid("conversation", map[string]any{"kind": "heard", "heard": heard, "believed": believed, "key": about,
+				"why": fmt.Sprintf("heard %q, believed %q", heard, believed)}, false)
+			return "done", fmt.Sprintf("Recorded as a surprise: %s (you believed: %s). Say plainly that it surprises you, and check or ask.", heard, believed)
+		}}
 }
 
 // lastSaid: the person's last turn, in their words ("": none in the recent log).
