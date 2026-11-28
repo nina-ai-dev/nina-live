@@ -37,3 +37,8 @@ youtube:
   playlists:
     Claudia: PLSh0S6uPqqgA
 radar: false
+whatsapp:          # the person's number, linked from her setup (the QR on her screen); read only here: Pascal's Nina
+  enabled: true    # answers in the self-chat, and two answering would say everything twice (answer: self to make it this one)
+  answer: none
+  keep: [self]
+  store: ~/.local/share/nina/whatsapp.db   # outside the folders an app update replaces
