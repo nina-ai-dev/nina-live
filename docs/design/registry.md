@@ -33,6 +33,29 @@ without nina-live importing it.
    - `setup` then exports what a plugin's steps need, and loses its Google imports.
 
    cmd/nina and mobile/ link it.
+   **3b-1 (done, bc7bc9a):** the setup engine's hooks. `Integration.Act`, `View` and `Close`, and `Step.Extra`,
+   plus exported helpers. The engine's flow names no Google.
+
+   **3b-2 (the plan):**
+   - **The setup and the backends move together**, because one `creds.Store` holds her token for both the
+     sign-in and her agenda.
+   - **`Wiring` grows:**
+     - `Lists` (the read tools' lists and calendars, merged by part with the deployment's and the weather's in
+       the app's composition);
+     - `Agenda` (the app wraps it so an edit pokes the observer);
+     - `Lines` (what the plugin observes, for her silent context);
+     - `Photos` (the Picker, with `plugin.PickerSession`);
+     - `Videos` (her screen tool's search and playlists, with `plugin.Video`).
+   - **The plugin's state** holds its chosen services (read back from her log through `Env.Last`), the sign-in,
+     and its paths and endpoints.
+   - **Compatibility:** a deployment's `services.google` and `youtube` config sections list google-services and
+     are its config, so Pascal, the Pi and the tablet need no config change.
+   - **Moved into nina-google-plugin:** `services/google`, `youtube`, `setup/google.go` with the google_project,
+     google and youtube integrations, `cmd/nina-google-auth` and `cmd/nina-photos`. `creds` stays in nina-live:
+     it is the persona's OAuth token holder, and others may use it.
+   - **The binaries** (`cmd/nina`, `mobile/`) link `nina-google-plugin/binding`.
+   - **Checks:** the setup's Google tests move with it; a real-Nina check of the agenda and photos scenarios;
+     claudia re-tests the setup page on Pascal and the phone.
 3. **3c:** the same for Home Assistant: nina-ha-integration `hass/`, nina-live `hatools`/`mcp` into
    nina-ha-plugin `binding/`.
 4. **Then** the domains: a plugin's precompiled image linked under the director, so no catalog build happens
