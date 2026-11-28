@@ -112,7 +112,10 @@ type Config struct {
 		Answer  string        `yaml:"answer"`   // named (direct and named in groups) | self (only the number's own chat) | none
 		Keep    []string      `yaml:"keep"`     // chats kept: self, names, all (none: all)
 	} `yaml:"whatsapp"`
-	Radar *bool `yaml:"radar"` // the radar's distance aims her voice (default true); false where her speakers are not where it is
+	Radar *bool `yaml:"radar"`
+	// Plugins: the deployment's plugins (their registry names and checkouts: plugin.yaml there), whose cards her
+	// screens add (docs/design/plugin-cards.md); until nina-lead's registry reads them
+	Plugins []Plugin `yaml:"plugins"` // the radar's distance aims her voice (default true); false where her speakers are not where it is
 	// Services: the far ends she reaches directly, part by part (services.go: the agenda on Google, the weather on Met.no)
 	Services Services `yaml:"services"`
 	// Cards: the voice's home tools, "" one per package, "two" director and attended (cards.go, the redesign's step 5)
@@ -394,6 +397,14 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if err != nil {
 		return fail(err)
 	}
+	plugins := loadPlugins(c.Plugins, stdlog.Printf) // their cards: served at /plugins/<name>/, told in the settings event
+	if err := servePlugins(dcfg.Plugins, plugins); err != nil {
+		return fail(err)
+	}
+	if len(plugins) > 0 {
+		stdlog.Printf("plugins: cards of %s", pluginNames(plugins))
+	}
+	k.PluginsView = func() any { return pluginsView(plugins) }
 	if c.Persona != "" && c.Voice != "" { // the charter: Nina's character, then the voice's protocol
 		p, err1 := os.ReadFile(expand(c.Persona))
 		v, err2 := os.ReadFile(expand(c.Voice))
