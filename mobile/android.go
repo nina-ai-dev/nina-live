@@ -9,7 +9,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
-// The Android plugin (nina-pocket plugin.yaml: name android, kind endpoints, built into the app; the user,
+// The Android plugin (nina-pocket plugin.yaml: name nina-android, kind endpoints, built into the app; the user,
 // 2026-11-28: "android plugin goes directly with app ... respect interfaces ... media player and android
 // intents ... translation from nina llm intents to android intents"). Its parts meet the persona's interfaces:
 //
