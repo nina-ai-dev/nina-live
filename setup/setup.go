@@ -97,6 +97,9 @@ type Setup struct {
 	Log func(kind string, data map[string]any)
 	// SignInPort: the loopback port of Google's redirect (http://localhost:PORT/, the OAuth client's)
 	SignInPort int
+	// RetryEvery, RetryFor: a sign-in whose code could not reach Google's token service is tried again this often,
+	// this long (0: 3 s, 5 minutes): a phone's app in the background while the browser shows Google
+	RetryEvery, RetryFor time.Duration
 	// Creds: her Google credential (creds.Store at P.Google), the one holder of the token: the setup's
 	// sign-in saves to it, its checks and sign-out go through it (the app gives the Store her backends use)
 	Creds *creds.Store

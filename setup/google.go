@@ -349,6 +349,48 @@ func (s *Setup) stopSignIn() {
 // signedIn: Google's redirect: the code exchanged for the refresh token, kept, and checked.
 func (s *Setup) signedIn(c client, si *signin, q url.Values) string {
 	r := s.exchange(c, si, q)
+	if !r.OK && unreachable(r) {
+		// Google's token service not reachable from here now: on a phone, her app is in the background while the
+		// browser shows Google's page, and Android may keep it off the network (the Pixel, 2026-11-28: "lookup
+		// oauth2.googleapis.com: no such host"). The code stays good for minutes: tried again until she is back
+		// in front (or the network is), and the page says to go back to her.
+		s.log("setup", map[string]any{"verb": "signed_in", "ok": false, "detail": "pending: " + r.Detail})
+		s.say("Almost done. Go back to Nina, and I finish the sign-in.")
+		go s.retryExchange(c, si, q)
+		return "Almost done: go back to Nina, she finishes the sign-in there."
+	}
+	return s.signedInWith(r)
+}
+
+// unreachable: the exchange failed for the network, not for Google's answer
+func unreachable(r Result) bool {
+	return strings.HasPrefix(r.Detail, "Google's token service is not reachable")
+}
+
+// retryExchange tries the code again every RetryEvery for up to RetryFor, then says how it went.
+func (s *Setup) retryExchange(c client, si *signin, q url.Values) {
+	every, until := s.RetryEvery, time.Now().Add(s.RetryFor)
+	if every <= 0 {
+		every = 3 * time.Second
+	}
+	if s.RetryFor <= 0 {
+		until = time.Now().Add(5 * time.Minute)
+	}
+	for {
+		time.Sleep(every)
+		r := s.exchange(c, si, q)
+		if r.OK || !unreachable(r) || time.Now().After(until) {
+			if !r.OK && unreachable(r) {
+				r.Hint = "I could not reach Google to finish the sign-in. Check the network, then sign in again."
+			}
+			s.signedInWith(r)
+			return
+		}
+	}
+}
+
+// signedInWith: a sign-in's outcome, on her screens, in her log and said.
+func (s *Setup) signedInWith(r Result) string {
 	s.mu.Lock()
 	if st := s.at; st != nil {
 		if in, ok := s.find(st.ID); ok && st.Step < len(in.Steps) && in.Steps[st.Step].Input == "signin" {

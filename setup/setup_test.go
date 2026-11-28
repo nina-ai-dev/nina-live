@@ -15,6 +15,9 @@ import (
 	"testing"
 
 	"github.com/nina-ai-dev/nina-live/creds"
+	"io"
+	"net/http/httputil"
+	"time"
 )
 
 const (
@@ -597,5 +600,54 @@ func TestAKeyForYouTubeOnly(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "gemini.key"), []byte("AIza-dead\n"), 0o600) // no Gemini key that works: the step fails
 	if r := checkKeys(context.Background(), s, ytOnly); r.OK {
 		t.Errorf("no working Gemini key: %+v", r)
+	}
+}
+
+// TestSignInFinishesWhenGoogleIsReachable: the code came back but Google's token service was not reachable (a
+// phone's app in the background: no network for it); the page says to go back to her, and the code is tried
+// again until the service answers: then signed in, the token kept.
+func TestSignInFinishesWhenGoogleIsReachable(t *testing.T) {
+	s, dir, said := machine(t, strings.Join(Scopes[:5], " "))
+	cl := `{"installed":{"client_id":"id-1.apps","client_secret":"sec-1"}}`
+	os.WriteFile(filepath.Join(dir, "google-oauth-client.json"), []byte(cl), 0o600)
+	good, _ := url.Parse(s.E.GoogleToken)
+	ln, _ := net.Listen("tcp", "127.0.0.1:0") // a port with nothing on it yet: not reachable
+	addr := ln.Addr().String()
+	ln.Close()
+	s.E.GoogleToken = "http://" + addr + "/token"
+	s.RetryEvery, s.RetryFor = 20*time.Millisecond, 2*time.Second
+	do(t, s, "setup_add", "google")
+	for i := 0; i < 6 && active(s)["current"].(map[string]any)["id"] != "signin"; i++ {
+		if s.Action("setup_next", ""); active(s)["current"].(map[string]any)["id"] == "apis" {
+			do(t, s, "setup_done", "")
+		}
+	}
+	do(t, s, "setup_signin", "")
+	u, _ := url.Parse(active(s)["signin"].(map[string]any)["url"].(string))
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/?state=%s&code=the-code", s.SignInPort, u.Query().Get("state")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := new(strings.Builder)
+	io.Copy(body, resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(body.String(), "go back to Nina") {
+		t.Fatalf("the page: %q", body.String())
+	}
+	if !strings.Contains(strings.Join(*said, " "), "Go back to Nina") { // said before the retries start (they say nothing until the end)
+		t.Errorf("said: %q", *said)
+	}
+	ln, err = net.Listen("tcp", addr) // reachable again (she is in front): the token service answers there
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: good.Scheme, Host: good.Host})
+	go http.Serve(ln, proxy)
+	t.Cleanup(func() { ln.Close() })
+	for i := 0; i < 100 && s.Creds.Token() == nil; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if tk := s.Creds.Token(); tk == nil || tk.RefreshToken != "the-refresh" {
+		t.Fatalf("not signed in after the retries: %+v", tk)
 	}
 }
