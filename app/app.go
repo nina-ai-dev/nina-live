@@ -456,6 +456,22 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		if ok, err := a.Market.Action(action, arg); ok { // the plugin marketplaces' (plugin_…)
 			return true, err
 		}
+		if action == "music" { // her Music card's buttons (off Home Assistant): her music rules' own verbs, nothing else
+			verb := strings.ToUpper(strings.TrimSpace(arg))
+			switch verb {
+			case "SOMETHING", "AGAIN", "STOP", "LOUDER", "QUIETER":
+			default:
+				return true, fmt.Errorf("music: %q is not one of something, again, stop, louder, quieter", arg)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			o := k.Home.Call(ctx, "home_music", map[string]any{"intent": verb})
+			d.Log("music_button", map[string]any{"intent": verb, "status": o.Status, "text": o.Text}) // her screens: what it did
+			if o.Status == "error" {
+				return true, errors.New(o.Text)
+			}
+			return true, nil
+		}
 		if action == "pick_photos" { // a button's add_photos (its arg: the album; "" Nina's gallery)
 			if pick == nil {
 				return true, fmt.Errorf("photos: not enabled in her config (services.photos: google)")
@@ -512,7 +528,8 @@ func (a *App) Start(ctx context.Context) error {
 		return err
 	}
 	if b.Watch != nil {
-		go b.Watch(ctx, k.World.Apply, k.Observe)
+		v := newView(d.Log)
+		go b.Watch(ctx, k.World.Apply, func(key, text string) { k.Observe(key, text); v.set(key, text) })
 	}
 	go k.Run(ctx, c.Home.Beat)
 	return nil
@@ -711,7 +728,7 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 				}
 				asleep = false
 			}
-			if kind == "interim" || kind == "said" || kind == "setup_say" || kind == "" { // setup_say: the setup's narration, for the page to say
+			if kind == "interim" || kind == "said" || kind == "setup_say" || kind == "view" || kind == "" { // setup_say: the setup's narration, for the page to say; view: her screens' copy of her context lines
 				continue
 			}
 			if _, ok := e["png"]; ok && (kind == "wa_status" || kind == "photos_pick") { // a link's QR: on her screens, not in the log
