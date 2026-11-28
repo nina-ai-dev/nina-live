@@ -189,6 +189,12 @@ func checkKeys(ctx context.Context, s *Setup, value string) Result {
 			continue
 		}
 		r := c.check(ctx, s, value)
+		if !r.OK && c.id == "gemini" && value != "" { // the new key not for Gemini (its API not enabled in that project):
+			if cur := checkGemini(ctx, s, ""); cur.OK { // the Gemini key she has works, and stays (saveKeys does not write over it)
+				ok = append(ok, "Gemini keeps the key I have (the new key: "+r.Detail+")")
+				continue
+			}
+		}
 		if r.OK {
 			ok = append(ok, r.Detail)
 		} else {

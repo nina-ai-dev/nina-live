@@ -20,6 +20,7 @@ import (
 const (
 	goodKey = "AIza-good-key-0123456789"
 	newKey  = "AIza-new-key-9876543210"
+	ytOnly  = "AIza-youtube-only-0000000" // a personal project's key: YouTube enabled, Generative Language not
 	orKey   = "sk-or-v1-good"
 	haTok   = "ha-good-token"
 )
@@ -31,8 +32,12 @@ func far(t *testing.T, scope string) *httptest.Server {
 		key := r.Header.Get("x-goog-api-key")
 		bearer := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		switch p := r.URL.Path; {
+		case p == "/gemini/v1beta/models" && key == ytOnly:
+			w.WriteHeader(403)
+			fmt.Fprint(w, `{"error":{"status":"PERMISSION_DENIED","message":"Permission denied on the service."}}`)
+			return
 		case p == "/gemini/v1beta/models", p == "/youtube/videoCategories":
-			if key != goodKey && key != newKey {
+			if key != goodKey && key != newKey && key != ytOnly {
 				w.WriteHeader(400)
 				fmt.Fprint(w, `{"error":{"status":"INVALID_ARGUMENT","message":"API key not valid."}}`)
 				return
@@ -565,5 +570,32 @@ func TestDesktopClientOnly(t *testing.T) {
 	do(t, s, "setup_value", `{"installed":{"client_id":"d.apps","client_secret":"ds"}}`)
 	if r := active(s)["result"].(map[string]any); r["ok"] != true {
 		t.Errorf("a desktop client: %v", r)
+	}
+}
+
+// TestAKeyForYouTubeOnly: the personal project's key works for YouTube and Gemini refuses it (403, its API
+// not enabled there; Pascal, 2026-11-28): with a Gemini key that works, the step passes, the key is kept for
+// YouTube and her Gemini key is not touched.
+func TestAKeyForYouTubeOnly(t *testing.T) {
+	s, dir, _ := machine(t, strings.Join(Scopes[:5], " "))
+	if err := s.Choose([]string{"youtube", "gemini"}); err != nil {
+		t.Fatal(err)
+	}
+	r := checkKeys(context.Background(), s, ytOnly)
+	if !r.OK || !strings.Contains(r.Detail, "Gemini keeps the key I have") {
+		t.Fatalf("check: %+v", r)
+	}
+	if err := saveKeys(s, ytOnly); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "youtube.key")); strings.TrimSpace(string(b)) != ytOnly {
+		t.Errorf("youtube.key: %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "gemini.key")); strings.TrimSpace(string(b)) != goodKey {
+		t.Errorf("her Gemini key replaced: %q", b)
+	}
+	os.WriteFile(filepath.Join(dir, "gemini.key"), []byte("AIza-dead\n"), 0o600) // no Gemini key that works: the step fails
+	if r := checkKeys(context.Background(), s, ytOnly); r.OK {
+		t.Errorf("no working Gemini key: %+v", r)
 	}
 }
