@@ -1,5 +1,5 @@
 // Package nina (directory mobile/) embeds Nina in fsttm-live's Android app (bound with it: gomobile bind
-// github.com/ibnHatab/fsttm-live/pkg/mobile github.com/ibnHatab/nina-live/mobile). Proof stage
+// github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/nina-ai-dev/nina-live/mobile). Proof stage
 // (2026-11-27): the persona's checks, registered with the app's bridge, run pi's task loop and open
 // the home's composition on the device.
 package nina
@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	fmobile "github.com/ibnHatab/fsttm-live/pkg/mobile"
-	"github.com/ibnHatab/nina-live/tasks"
 	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
+	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
+	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/sky-valley/pi/ai"
 	"github.com/sky-valley/pi/ai/providers"
 )

@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ibnHatab/nina-live/mcp"
-	"github.com/ibnHatab/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/mcp"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // Caller is a backend's tools/call (an *mcp.Client).

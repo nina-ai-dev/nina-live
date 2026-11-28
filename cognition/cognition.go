@@ -22,7 +22,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/ibnHatab/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-live/agenda"
 )
 
 // Members are the cognition's members: the ones this host serves when the composition has them.

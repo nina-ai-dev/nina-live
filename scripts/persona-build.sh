@@ -21,7 +21,7 @@ REPOS="nina-live nina-narratives fsttm-live perotheia-packages/metis-lang peroth
        perotheia-packages/metis-agent perotheia-packages/metis-worlds"
 # her rules are nina-narratives' (catalog/domains links to ../../nina-narratives/devices since the redesign's
 # step 2): a machine installed before it gets the clone here
-[ -d "$R/nina-narratives/.git" ] || git clone -q https://github.com/ibnHatab/nina-narratives.git "$R/nina-narratives"
+[ -d "$R/nina-narratives/.git" ] || git clone -q https://github.com/nina-ai-dev/nina-narratives.git "$R/nina-narratives"
 moved=""
 if [ "$PULL" = 1 ]; then
   for d in $REPOS; do

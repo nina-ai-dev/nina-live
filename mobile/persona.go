@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/ibnHatab/fsttm-live/pkg/dialogue"
-	fmobile "github.com/ibnHatab/fsttm-live/pkg/mobile"
-	"github.com/ibnHatab/nina-live/app"
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
+	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
+	"github.com/nina-ai-dev/nina-live/app"
 )
 
 func init() {

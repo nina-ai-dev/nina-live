@@ -7,8 +7,8 @@ import (
 	stdlog "log"
 	"time"
 
-	"github.com/ibnHatab/nina-live/services/google"
-	"github.com/ibnHatab/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/services/google"
+	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/skip2/go-qrcode"
 )
 

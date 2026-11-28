@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ibnHatab/nina-live/services/google"
+	"github.com/nina-ai-dev/nina-live/services/google"
 )
 
 // Her screens' slideshow off Home Assistant (the user, 2026-11-28: the cards move to her own panel and the

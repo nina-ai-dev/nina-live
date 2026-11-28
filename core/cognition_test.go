@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ibnHatab/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // liveCatalog is ../catalog with its domains the live workspace's (nina-narratives workspaces/live/domains: the

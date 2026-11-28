@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	nlog "github.com/ibnHatab/nina-live/log"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+	nlog "github.com/nina-ai-dev/nina-live/log"
 	_ "modernc.org/sqlite"
 )
 

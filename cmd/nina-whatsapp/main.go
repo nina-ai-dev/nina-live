@@ -22,7 +22,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ibnHatab/nina-live/whatsapp"
+	"github.com/nina-ai-dev/nina-live/whatsapp"
 	"github.com/skip2/go-qrcode"
 )
 

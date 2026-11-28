@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/ibnHatab/nina-live/log"
-	"github.com/ibnHatab/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // TestANarrationOnTheModel: NINA_LIVE_API=1: the explainer on the backend's model (OpenRouter's

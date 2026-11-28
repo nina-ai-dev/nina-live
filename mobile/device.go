@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	fmobile "github.com/ibnHatab/fsttm-live/pkg/mobile"
-	"github.com/ibnHatab/nina-live/music"
-	"github.com/ibnHatab/nina-live/tasks"
+	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
+	"github.com/nina-ai-dev/nina-live/music"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // The device's own tools on the tablet (2026-11-27): the radio in the app's player (stations from

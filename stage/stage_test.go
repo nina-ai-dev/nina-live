@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ibnHatab/nina-live/services/google"
+	"github.com/nina-ai-dev/nina-live/services/google"
 )
 
 // next, previous, pause, play: on what the stage shows, a stage event of their own (no search)

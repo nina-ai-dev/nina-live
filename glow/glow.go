@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ibnHatab/nina-live/taste"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+	"github.com/nina-ai-dev/nina-live/taste"
 )
 
 // Outcomes are the package's outcome atoms.

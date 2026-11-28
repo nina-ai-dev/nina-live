@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ibnHatab/nina-live/agenda"
-	"github.com/ibnHatab/nina-live/creds"
-	"github.com/ibnHatab/nina-live/services/google"
-	"github.com/ibnHatab/nina-live/services/weather"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	"github.com/nina-ai-dev/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-live/creds"
+	"github.com/nina-ai-dev/nina-live/services/google"
+	"github.com/nina-ai-dev/nina-live/services/weather"
 )
 
 // Services is the config's services: the far ends Nina reaches directly instead of through a home's

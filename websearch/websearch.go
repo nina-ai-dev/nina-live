@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	nlog "github.com/ibnHatab/nina-live/log"
-	"github.com/ibnHatab/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/tasks"
 	"google.golang.org/genai"
 )
 

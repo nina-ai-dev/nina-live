@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ibnHatab/nina-live/creds"
+	"github.com/nina-ai-dev/nina-live/creds"
 	"io"
 	"net/http/httputil"
 	"time"

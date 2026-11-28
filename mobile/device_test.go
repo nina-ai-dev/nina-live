@@ -3,7 +3,7 @@ package nina
 import (
 	"testing"
 
-	"github.com/ibnHatab/nina-live/music"
+	"github.com/nina-ai-dev/nina-live/music"
 )
 
 func TestBestStation(t *testing.T) {

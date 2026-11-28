@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	nlog "github.com/ibnHatab/nina-live/log"
-	"github.com/ibnHatab/nina-live/persona"
+	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/persona"
 )
 
 type Settings struct {

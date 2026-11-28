@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	nlog "github.com/ibnHatab/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
 // TestTheTraceAndTheScripts: the trace is the log's story across domains (a request, the rules'
