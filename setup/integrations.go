@@ -79,9 +79,10 @@ func Integrations() []Integration {
 					Say:   "Press Sign in with Google, choose your account and allow every box. If Google says the app is not verified, press Advanced, then Go to Nina.",
 					Check: checkGoogle},
 				{ID: "key", Title: "An API key", Input: "secret", When: (*Setup).needsKey, URL: "https://console.cloud.google.com/apis/credentials",
-					Text: "Credentials: Create credentials, API key; copy it and paste it here. One key serves YouTube and Gemini.",
-					Say: "For YouTube and Gemini I need an API key from the same project. On the Credentials page press Create credentials, then API key, " +
-						"copy it and paste it into my settings.",
+					Text: "Credentials: Create credentials, API key; name it Nina, APIs: YouTube Data API v3 only; Create; copy it here. Gemini keeps its AI Studio key.",
+					Say: "For YouTube I need an API key from this project. On the Credentials page press Create credentials, then API key. Name it Nina, and under " +
+						"APIs that can be accessed using this key choose YouTube Data API v3, and only that one: Google wants a service account before a key may reach Gemini, " +
+						"and Gemini keeps the key I have. Press Create, copy the key, and paste it into my settings.",
 					Check: checkKeys, Save: saveKeys},
 			}},
 		{ID: "youtube", Title: "YouTube key", Hidden: true, Why: "videos found by search on her screen", Needs: []string{"google_project"}, Optional: true,

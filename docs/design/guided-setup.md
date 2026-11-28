@@ -81,6 +81,22 @@ screen. Still to settle on an EMPTY test account (the person's own browser): wha
 client's ID and secret shown, whether the sign-in then warns, and whether its refresh token outlives 7 days
 (the token file records `granted`; check it on or after 2026-12-05 and write the dated result here).
 
+### A fresh run through it (2026-11-28, evening, Pascal reset, the person's own account)
+
+- Personal mode onboarding: Continue (enabled once the name is set and the policy box ticked) created the
+  project **personal-mode-app** (a generated id) and the Desktop client **Nina**, then showed the client's ID
+  and secret with *Download JSON* and *OK*. No consent screen, no billing, no Audience or publishing step.
+- Enable the rest: one `flows/enableapi` page; *"You have successfully enabled: Photos Library API, Google
+  Photos Picker API, YouTube Data API v3, Gemini API"*.
+- Sign-in: the consent page had **no "unverified app" warning** (personal mode): *"personal-mode-app wants
+  access to your Google Account"*, with a *Select all* and a box per permission (calendar events, selected
+  photos, photos added by this app, add to the library, tasks). The loopback took the code; the token kept
+  with 7 scopes, the account and the time granted.
+- The API key: Google now **requires an API selection** (*"API selection required"*), and *"Service account
+  required: To use Agent Platform API or Gemini API, you must create an authorization key (auth key) by
+  binding this API key to a service account."* So the step's key is for **YouTube Data API v3 only**; Gemini
+  keeps her AI Studio key (the key step passes when that one works).
+
 The client step accepts only a Desktop app client (the personal path's): a Web client pasted is refused, and
 a Web client kept from an older setup shows as not this step's, never as a ✓.
 
