@@ -1,20 +1,27 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/market"
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
 // Plugin is one plugin of the deployment (docs/design/plugins.md): its registry name and its checkout, where
 // plugin.yaml is. Until nina-lead's registry, nina.yaml lists them (plugins: [{name, path}]).
 type Plugin struct {
-	Name string `yaml:"name"`
-	Path string `yaml:"path"`
+	Name   string         `yaml:"name"`
+	Path   string         `yaml:"path"`
+	Config map[string]any `yaml:"config"` // its own settings, given to its Go part (plugin.Env.Config)
 }
 
 // plugin is a plugin as her screens use it (docs/design/plugin-cards.md): where its web part is served and
@@ -33,6 +40,9 @@ type plugin struct {
 func loadPlugins(list []Plugin, warn func(string, ...any)) []plugin {
 	var out []plugin
 	for _, p := range list {
+		if p.Path == "" {
+			continue // linked into the binary, no checkout listed: its Go part only, no cards
+		}
 		root := expand(p.Path)
 		b, err := os.ReadFile(filepath.Join(root, "plugin.yaml"))
 		if err != nil {
@@ -118,6 +128,143 @@ func pluginNames(ps []plugin) string {
 	var n []string
 	for _, p := range ps {
 		n = append(n, p.Name)
+	}
+	return strings.Join(n, ", ")
+}
+
+// withInstalled is the deployment's plugins and, after them, the ones installed from marketplaces (nina-plugin:
+// market/), a name the deployment lists already staying the deployment's.
+func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plugin {
+	if store == "none" {
+		return list
+	}
+	st := market.Default()
+	if store != "" {
+		st.Root = expand(store)
+	}
+	in, err := st.Installed()
+	if err != nil {
+		warn("plugins: the installed ones (%s): %v", st.Root, err)
+		return list
+	}
+	have := map[string]bool{}
+	for _, p := range list {
+		have[p.Name] = true
+	}
+	out := append([]Plugin(nil), list...)
+	var names []string
+	for n := range in {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if !have[n] {
+			out = append(out, Plugin{Name: n, Path: in[n].Path})
+		}
+	}
+	return out
+}
+
+// activePlugins are the deployment's plugins (and the installed ones) whose Go part the binary registered
+// (plugin.Register: nina-ha-integration's cmd/nina, the tablet's mobile/): the registry's (docs/design/registry.md).
+// Each is given her log: its choices kept there (Last), its own events (Log).
+func activePlugins(list []Plugin, L *nlog.Log, warn func(string, ...any)) []registry.Active {
+	var ls []registry.Listed
+	for _, p := range list {
+		ls = append(ls, registry.Listed{Name: p.Name, Dir: expand(p.Path), Config: p.Config})
+	}
+	act := registry.Activate(ls, expand, warn)
+	for i := range act {
+		if L != nil {
+			act[i].Env.Last = func(stream, kind string) map[string]any { return lastOf(L, stream, kind) }
+			act[i].Env.Log = func(stream, kind, key string, data map[string]any) { L.Append(now(), stream, kind, key, "", data, 1) }
+		}
+	}
+	return act
+}
+
+// lastOf is the newest event of a kind in her log (its data; nil: none).
+func lastOf(L *nlog.Log, stream, kind string) map[string]any {
+	var last map[string]any
+	L.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Kind == kind {
+			var d map[string]any
+			if json.Unmarshal(e.Data, &d) == nil {
+				last = d
+			}
+		}
+		return nil
+	}, stream)
+	return last
+}
+
+// wirePlugins: the active plugins' backends over the deployment's (a part a plugin brings is the plugin's: Google's
+// agenda over Home Assistant's, as her direct services were), and their tools added; w is what they brought (their
+// lists and lines go to Direct, their agenda's handles to the agenda host).
+func wirePlugins(ctx context.Context, b Backends, active []registry.Active, warn func(string, ...any)) (Backends, registry.Wiring) {
+	var w registry.Wiring
+	for _, err := range registry.Wire(ctx, active, &w) {
+		warn("plugins: %v", err)
+	}
+	if w.Agenda != nil {
+		b.Agenda = w.Agenda
+	}
+	if w.Albums != nil {
+		b.Albums = w.Albums
+	}
+	if w.Photos != nil {
+		b.Photos = w.Photos
+	}
+	if w.Reader != nil {
+		b.Reader = w.Reader
+	}
+	b.Tools = append(b.Tools, w.Tools...)
+	return b, w
+}
+
+// withLinked is the config's plugins and each plugin linked into this binary (registered) that it does not list:
+// the binary chose to carry it. A linked plugin's config, where the deployment gives none, is from its old
+// sections (google-services: services: and youtube:, so a machine's config stays as it was).
+func withLinked(c Config) []Plugin {
+	out := append([]Plugin(nil), c.Plugins...)
+	have := map[string]int{}
+	for i, p := range out {
+		have[p.Name] = i
+	}
+	for _, n := range registry.Names() {
+		i, ok := have[n]
+		if !ok {
+			out = append(out, Plugin{Name: n})
+			i = len(out) - 1
+		}
+		if out[i].Config == nil {
+			out[i].Config = legacyConfig(c, n)
+		}
+	}
+	return out
+}
+
+// legacyConfig is a plugin's config from the deployment's old sections (nil: none).
+func legacyConfig(c Config, name string) map[string]any {
+	if name != "google-services" {
+		return nil
+	}
+	s := c.Services
+	m := map[string]any{"agenda": s.Agenda, "photos": s.Photos, "token": s.Google.Token, "endpoint": s.Google.Endpoint,
+		"youtube_key": c.YouTube.Key}
+	if len(s.Google.Calendars) > 0 {
+		m["calendars"] = s.Google.Calendars
+	}
+	if len(c.YouTube.Playlists) > 0 {
+		m["playlists"] = c.YouTube.Playlists
+	}
+	return m
+}
+
+func activeNames(a []registry.Active) string {
+	var n []string
+	for _, x := range a {
+		n = append(n, x.Name())
 	}
 	return strings.Join(n, ", ")
 }

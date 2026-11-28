@@ -25,8 +25,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/nina-ai-dev/nina-live/creds"
 )
 
 // Result is what a check found.
@@ -60,6 +58,9 @@ type Step struct {
 	When func(s *Setup) bool
 	// Page: the step's page made from the person's choices (nil: URL)
 	Page func(s *Setup) string
+	// Extra: what the step adds to the current step's view (the OAuth clients found, the sign-in's page),
+	// called with the setup's lock held: it must not call back into the setup
+	Extra func(s *Setup, a map[string]any)
 }
 
 // Integration is one thing added: a key, an account, a channel.
@@ -72,6 +73,14 @@ type Integration struct {
 	Steps     []Step
 	// Status: set and working now (nil: by its last step's check)
 	Status func(ctx context.Context, s *Setup) Result
+	// Act: the integration's own verbs (setup_VERB arg): handled false leaves them to the engine and the others.
+	// An integration from a plugin brings its own (Google's: services, signout, signin)
+	Act func(ctx context.Context, s *Setup, verb, arg string) (handled bool, err error)
+	// View: what the integration adds to the setup's view (Google's: google_services, google), called with the
+	// setup's lock held: it must not call back into the setup
+	View func(s *Setup, v map[string]any)
+	// Close: the guide closed (a sign-in server stopped)
+	Close func(s *Setup)
 }
 
 // WhatsApp is her WhatsApp channel as the setup sees it.
@@ -95,14 +104,6 @@ type Setup struct {
 	Restart func()
 	// Log: what was done, for her log (no secrets)
 	Log func(kind string, data map[string]any)
-	// SignInPort: the loopback port of Google's redirect (http://localhost:PORT/, the OAuth client's)
-	SignInPort int
-	// RetryEvery, RetryFor: a sign-in whose code could not reach Google's token service is tried again this often,
-	// this long (0: 3 s, 5 minutes): a phone's app in the background while the browser shows Google
-	RetryEvery, RetryFor time.Duration
-	// Creds: her Google credential (creds.Store at P.Google), the one holder of the token: the setup's
-	// sign-in saves to it, its checks and sign-out go through it (the app gives the Store her backends use)
-	Creds *creds.Store
 
 	List []Integration
 
@@ -110,11 +111,8 @@ type Setup struct {
 	status  map[string]Result
 	at      *session
 	narrate bool
-	restart bool // a key written: she reads it at her next start
-	signin  *signin
+	restart bool            // a key written: she reads it at her next start
 	said    map[string]bool // integrations done by the person's word (their steps have no check: a project made)
-	cmu     sync.Mutex      // chosen's own (read from steps' When and Page, under mu or not)
-	chosen  []string        // the Google services the person lets her use (Services' ids)
 }
 
 type session struct {
@@ -127,32 +125,10 @@ type session struct {
 
 // New is the setup for these paths, with the integrations Nina knows.
 func New(p Paths) *Setup {
-	s := &Setup{P: p, E: Google(), HTTP: &http.Client{Timeout: 15 * time.Second}, SignInPort: 8765,
-		status: map[string]Result{}, narrate: true, said: map[string]bool{}, chosen: []string{"calendar", "tasks", "photos"}}
+	s := &Setup{P: p, E: Google(), HTTP: &http.Client{Timeout: 15 * time.Second},
+		status: map[string]Result{}, narrate: true, said: map[string]bool{}}
 	s.List = Integrations()
-	s.Creds = creds.Open(expand(p.Google))
-	s.Creds.Want = s.scopes
 	return s
-}
-
-// store is her credential with the setup's endpoints (the SITL's or a test's fake Google, set after New).
-func (s *Setup) store() *creds.Store {
-	if s.E.GoogleToken != "" {
-		s.Creds.TokenURL = s.E.GoogleToken
-	}
-	if s.E.GoogleRevoke != "" {
-		s.Creds.RevokeURL = s.E.GoogleRevoke
-	}
-	if s.HTTP != nil {
-		s.Creds.HTTP = s.HTTP
-	}
-	return s.Creds
-}
-
-// UseCreds: the credential store her Google backends use (the same Store, so a sign-in reaches them).
-func (s *Setup) UseCreds(c *creds.Store) {
-	c.Want = s.scopes
-	s.Creds = c
 }
 
 func (s *Setup) find(id string) (*Integration, bool) {
@@ -208,19 +184,12 @@ func (s *Setup) act(ctx context.Context, verb, arg string) error {
 		s.mu.Lock()
 		s.at = nil
 		s.mu.Unlock()
-		s.stopSignIn()
-		return nil
-	case "services": // the Google services she may use ("calendar,tasks,photos")
-		if err := s.Choose(strings.Split(arg, ",")); err != nil {
-			return err
-		}
-		s.log("setup", map[string]any{"verb": "services", "integration": "google", "services": s.Chosen()})
-		if in, _, n, err := s.current(); err == nil && in.Steps[n].Input == "services" {
-			s.check(ctx, in, n, "")
+		for i := range s.List {
+			if c := s.List[i].Close; c != nil {
+				c(s)
+			}
 		}
 		return nil
-	case "signout": // Google's sign-in revoked, its file kept as .prev
-		return s.signOut(ctx)
 	case "restart":
 		s.mu.Lock()
 		need := s.restart
@@ -234,6 +203,13 @@ func (s *Setup) act(ctx context.Context, verb, arg string) error {
 		s.log("setup", map[string]any{"verb": "restart"})
 		go func() { time.Sleep(time.Second); s.Restart() }()
 		return nil
+	}
+	for i := range s.List { // an integration's own verbs (Google's services, signout, signin)
+		if a := s.List[i].Act; a != nil {
+			if ok, err := a(ctx, s, verb, arg); ok {
+				return err
+			}
+		}
 	}
 	in, st, n, err := s.current()
 	if err != nil {
@@ -283,8 +259,6 @@ func (s *Setup) act(ctx context.Context, verb, arg string) error {
 		st.Result = nil
 		s.mu.Unlock()
 		s.enter(ctx)
-	case "signin": // Google's sign-in started: its page for the person's browser
-		return s.startSignIn(in, n)
 	case "link": // her WhatsApp device: the QR on her screens
 		w := s.whatsApp()
 		if w == nil {
@@ -542,7 +516,12 @@ func (s *Setup) View() map[string]any {
 		}
 		list = append(list, e)
 	}
-	v := map[string]any{"integrations": list, "narrate": s.narrate, "restart": s.restart, "google_services": s.servicesView(), "google": s.googleView()}
+	v := map[string]any{"integrations": list, "narrate": s.narrate, "restart": s.restart}
+	for i := range s.List {
+		if f := s.List[i].View; f != nil {
+			f(s, v)
+		}
+	}
 	if st := s.at; st != nil {
 		in, _ := s.find(st.ID)
 		a := map[string]any{"integration": in.ID, "title": in.Title, "step": st.Step, "of": len(in.Steps), "done": st.Done}
@@ -561,11 +540,8 @@ func (s *Setup) View() map[string]any {
 			if st.Result != nil {
 				a["result"] = *st.Result
 			}
-			if step.Input == "client" {
-				a["clients"] = s.clients()
-			}
-			if step.Input == "signin" && s.signin != nil {
-				a["signin"] = map[string]any{"url": s.signin.url, "redirect": s.signin.redirect}
+			if step.Extra != nil {
+				step.Extra(s, a)
 			}
 		}
 		v["active"] = a
@@ -584,3 +560,55 @@ func (s *Setup) page(st Step) string {
 func (s *Setup) url(u string) string {
 	return strings.ReplaceAll(u, "{hass}", strings.TrimRight(s.P.HassURL, "/"))
 }
+
+// The engine's helpers for an integration's own code (a plugin's: its Act, its checks, its sign-in).
+
+// Narrate says text, when her narration is on.
+func (s *Setup) Narrate(text string) { s.say(text) }
+
+// Notify tells her screens the setup's view changed.
+func (s *Setup) Notify() { s.changed() }
+
+// Record puts what was done in her log (no secrets).
+func (s *Setup) Record(kind string, data map[string]any) { s.log(kind, data) }
+
+// SetStatus sets an integration's status (a sign-out: not working until signed in again).
+func (s *Setup) SetStatus(id string, r Result) {
+	s.mu.Lock()
+	s.status[id] = r
+	s.mu.Unlock()
+}
+
+// WantRestart: something written she reads at her start (a key, a sign-in): Restart is offered.
+func (s *Setup) WantRestart() {
+	s.mu.Lock()
+	s.restart = true
+	s.mu.Unlock()
+}
+
+// StepResult puts r on the current step when its input is input (a sign-in's outcome, come back later).
+func (s *Setup) StepResult(input string, r Result) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if st := s.at; st != nil {
+		if in, ok := s.find(st.ID); ok && st.Step < len(in.Steps) && in.Steps[st.Step].Input == input {
+			st.Result = &r
+		}
+	}
+}
+
+// Current is the integration being added and its current step's index (ok false: none).
+func (s *Setup) Current() (in *Integration, step int, ok bool) {
+	in, _, n, err := s.current()
+	return in, n, err == nil
+}
+
+// Recheck checks the current step again when its input is input (the person's choice changed what it needs).
+func (s *Setup) Recheck(ctx context.Context, input string) {
+	if in, _, n, err := s.current(); err == nil && in.Steps[n].Input == input {
+		s.check(ctx, in, n, "")
+	}
+}
+
+// Declared: the person said the integration is done (its steps have no check).
+func (s *Setup) Declared(id string) bool { return s.declared(id) }

@@ -1,0 +1,244 @@
+// Package plugin is Nina's plugin registry (docs/design/plugins.md, the way there, step 3; docs/design/registry.md).
+// A plugin's Go part (its binding) is linked by the deployment's binary, nina-ha-integration's cmd/nina or the
+// tablet's mobile/, and registers itself in its init:
+//
+//	func init() { plugin.Register(googlePlugin{}) }
+//
+// A registered part does nothing until the deployment lists the plugin (nina.yaml plugins:, or installed from a
+// marketplace): Active is those of the list that are registered. Each brings what its faces say, all optional:
+// Integrations (its steps in her guided setup) and Wire (its backends: her agenda, the read tools' lists and
+// calendars, the albums, its tools). Its domains are her composition's (certified in nina-narratives), its cards
+// its web/ (plugin-cards.md).
+//
+// The package is a leaf: it imports only packages below the app (agenda, setup, tasks), so a plugin's repository
+// imports it and nina-live never imports a plugin.
+package plugin
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/nina-ai-dev/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-live/setup"
+	"github.com/nina-ai-dev/nina-live/tasks"
+)
+
+// Plugin is a plugin's Go part: its name is its plugin.yaml name (the registry's key).
+type Plugin interface {
+	Name() string
+}
+
+// Integrations: the plugin's steps in her guided setup (its keys, its sign-in), beside her own.
+type Integrations interface {
+	Integrations() []setup.Integration
+}
+
+// Wirer: the plugin's backends, wired at her start.
+type Wirer interface {
+	Wire(ctx context.Context, env Env, w *Wiring) error
+}
+
+// Env is what a plugin is given at her start.
+type Env struct {
+	Name   string         // its name
+	Dir    string         // its checkout (plugin.yaml there); "" when the deployment lists none
+	Config map[string]any // its config: nina.yaml plugins: [{name, path, config: {…}}]
+	Expand func(string) string
+	Logf   func(format string, args ...any)
+	// Last is the newest event of a kind in her log (its data; nil: none): a plugin's choices kept there
+	// (her setup's Google services: stream setup, kind services)
+	Last func(stream, kind string) map[string]any
+	// Log puts an event in her log (her setup's: stream setup)
+	Log func(stream, kind, key string, data map[string]any)
+}
+
+// Named is a list, a calendar or a weather source by its id and its name.
+type Named struct{ ID, Name string }
+
+// Reader reads what her read tools show (reading only: what changes them is a domain's command).
+type Reader interface {
+	Lists() []Named
+	Items(ctx context.Context, id, status string) ([]string, error)
+	Calendars() []Named
+	Events(ctx context.Context, id string, window time.Duration, n int) ([]string, error)
+	Weathers() []Named
+	Forecast(ctx context.Context, id, kind string, n int) (string, error)
+}
+
+// Lists is a plugin's lists and calendars for her read tools (the weather stays the deployment's).
+type Lists interface {
+	Lists() []Named
+	Items(ctx context.Context, id, status string) ([]string, error)
+	Calendars() []Named
+	Events(ctx context.Context, id string, window time.Duration, n int) ([]string, error)
+}
+
+// Line is one keyed line of her silent context (a calendar's coming week, a list's open items).
+type Line struct{ Key, Text string }
+
+// PickerSession is a photo picking: its page (for the QR code), whether the person is done, until when.
+type PickerSession struct {
+	ID, URI string
+	Done    bool
+	Expires time.Time
+}
+
+// Photos is her albums with a picker: the person picks photos, she copies them into her own album.
+type Photos interface {
+	NewPicking(ctx context.Context) (PickerSession, error)
+	Picking(ctx context.Context, id string) (PickerSession, error)
+	CopyPicked(ctx context.Context, id, album string) (int, error)
+}
+
+// Video is one video found.
+type Video struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Channel string `json:"channel"`
+}
+
+// Videos is her screen tool's search and her own playlists.
+type Videos interface {
+	Search(ctx context.Context, words string, n int) ([]Video, error)
+	Playlist(ctx context.Context, name string) (id, title string, err error)
+}
+
+// Wiring is what plugins bring to her start. A part the deployment already has stays the deployment's; a
+// plugin fills one still empty, the first in the deployment's order.
+type Wiring struct {
+	Agenda agenda.Backend                              // her calendars and lists (the agenda domain's backend)
+	Reader Reader                                      // the read tools' lists, calendars, weather
+	Albums func(ctx context.Context) ([]string, error) // the photo albums her screen can show
+	Tools  []tasks.Tool                                // its tools, the voice's and the tasks' (added, not filled)
+	// AgendaHandles: the agenda domain's handles on the plugin's own lists and calendars (with Agenda)
+	AgendaHandles map[string]string
+	Lists         Lists                              // the read tools' lists and calendars (merged with the deployment's by part)
+	Lines         []func(ctx context.Context) []Line // what the plugin observes, for her silent context (added)
+	Photos        Photos                             // her albums with a picker
+	Videos        Videos                             // her screen tool's videos
+}
+
+var (
+	mu  sync.Mutex
+	reg = map[string]Plugin{}
+)
+
+// Register adds a plugin's Go part (in its init). A name registered twice is a build's mistake: it panics.
+func Register(p Plugin) {
+	mu.Lock()
+	defer mu.Unlock()
+	n := p.Name()
+	if n == "" {
+		panic("plugin: a plugin without a name")
+	}
+	if _, ok := reg[n]; ok {
+		panic(fmt.Sprintf("plugin: %q registered twice", n))
+	}
+	reg[n] = p
+}
+
+// Lookup is a registered plugin by name.
+func Lookup(name string) (Plugin, bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	p, ok := reg[name]
+	return p, ok
+}
+
+// Names are the registered plugins' names, sorted.
+func Names() []string {
+	mu.Lock()
+	defer mu.Unlock()
+	var out []string
+	for n := range reg {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Listed is one plugin the deployment lists: its name, its checkout, its config.
+type Listed struct {
+	Name   string
+	Dir    string
+	Config map[string]any
+}
+
+// Active is a listed plugin with its Go part registered.
+type Active struct {
+	Plugin
+	Env Env
+}
+
+// Activate are the listed plugins whose Go part is registered, in the list's order (a listed plugin with no Go part
+// brings its cards and domains only).
+func Activate(list []Listed, expand func(string) string, logf func(string, ...any)) []Active {
+	var out []Active
+	seen := map[string]bool{}
+	for _, l := range list {
+		if seen[l.Name] {
+			continue
+		}
+		seen[l.Name] = true
+		if p, ok := Lookup(l.Name); ok {
+			out = append(out, Active{p, Env{Name: l.Name, Dir: l.Dir, Config: l.Config, Expand: expand, Logf: logf}})
+		}
+	}
+	return out
+}
+
+// Wire wires each active plugin, in order, into w; a plugin's error is reported and the rest go on. A part a plugin
+// brings fills w's only when w's is still empty; tools are added.
+func Wire(ctx context.Context, active []Active, w *Wiring) []error {
+	var errs []error
+	for _, a := range active {
+		wr, ok := a.Plugin.(Wirer)
+		if !ok {
+			continue
+		}
+		var got Wiring
+		if err := wr.Wire(ctx, a.Env, &got); err != nil {
+			errs = append(errs, fmt.Errorf("plugin %s: %w", a.Name(), err))
+			continue
+		}
+		tookAgenda := w.Agenda == nil && got.Agenda != nil
+		if tookAgenda {
+			w.Agenda = got.Agenda
+		}
+		if w.Reader == nil {
+			w.Reader = got.Reader
+		}
+		if w.Albums == nil {
+			w.Albums = got.Albums
+		}
+		if tookAgenda && got.AgendaHandles != nil { // its handles go with its agenda
+			w.AgendaHandles = got.AgendaHandles
+		}
+		if w.Lists == nil {
+			w.Lists = got.Lists
+		}
+		if w.Photos == nil {
+			w.Photos = got.Photos
+		}
+		if w.Videos == nil {
+			w.Videos = got.Videos
+		}
+		w.Tools = append(w.Tools, got.Tools...)
+		w.Lines = append(w.Lines, got.Lines...)
+	}
+	return errs
+}
+
+// SetupIntegrations are the active plugins' steps in her guided setup, in order.
+func SetupIntegrations(active []Active) []setup.Integration {
+	var out []setup.Integration
+	for _, a := range active {
+		if in, ok := a.Plugin.(Integrations); ok {
+			out = append(out, in.Integrations()...)
+		}
+	}
+	return out
+}

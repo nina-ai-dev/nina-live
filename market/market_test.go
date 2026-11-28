@@ -1,0 +1,208 @@
+package market
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// repo makes a git repository at dir with these files committed; its HEAD.
+func repo(t *testing.T, dir string, files map[string]string) string {
+	t.Helper()
+	for p, c := range files {
+		f := filepath.Join(dir, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(args ...string) string {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		run("init", "-q", "-b", "main")
+	}
+	run("add", "-A")
+	run("commit", "-q", "-m", "c")
+	return run("rev-parse", "HEAD")
+}
+
+// A side developer's marketplace, added by the person: a plugin from its own repository (pinned at a commit), one
+// inside the marketplace's repository, one built into an app; installed by name, recorded, uninstalled.
+func TestAPluginInstallsFromAnotherMarketplace(t *testing.T) {
+	tmp := t.TempDir()
+	plug := filepath.Join(tmp, "weather-plugin")
+	pinned := repo(t, plug, map[string]string{"plugin.yaml": "name: weather\nversion: 0.2.0\nweb: web/cards.json\n",
+		"web/cards.json": `{"plugin": "weather", "pages": []}`})
+	repo(t, plug, map[string]string{"plugin.yaml": "name: weather\nversion: 0.3.0-dev\n"}) // after the pin: not installed
+	mk := filepath.Join(tmp, "side-market")
+	repo(t, mk, map[string]string{
+		ManifestPath: `{"name": "side-dev", "owner": {"name": "A side developer"}, "plugins": [
+		  {"name": "weather", "kind": "endpoints", "description": "the forecast", "source": {"source": "git", "url": "` + plug + `", "sha": "` + pinned + `"}},
+		  {"name": "chess", "kind": "knowledge", "source": "./plugins/chess"},
+		  {"name": "android", "source": {"source": "builtin", "app": "nina-pocket"}},
+		  {"name": "liar", "source": "./plugins/liar"}]}`,
+		"plugins/chess/plugin.yaml": "name: chess\nversion: 1.0.0\n",
+		"plugins/liar/plugin.yaml":  "name: somebody-else\n"})
+	s := &Store{Root: filepath.Join(tmp, "state")}
+	m, err := s.AddMarketplace(mk)
+	if err != nil || m.Name != "side-dev" || len(m.Plugins) != 4 {
+		t.Fatalf("add: %+v %v", m, err)
+	}
+	ids, _, err := s.Available()
+	if err != nil || strings.Join(ids, " ") != "android@side-dev chess@side-dev liar@side-dev weather@side-dev" {
+		t.Fatalf("available: %v %v", ids, err)
+	}
+	w, err := s.Install("weather@side-dev")
+	if err != nil || w.Commit != pinned || w.Version != "0.2.0" {
+		t.Fatalf("weather at its pinned commit: %+v %v", w, err)
+	}
+	if _, err := os.Stat(filepath.Join(w.Path, "web", "cards.json")); err != nil {
+		t.Fatal("its cards are in its checkout:", err)
+	}
+	c, err := s.Install("chess") // one marketplace lists it: the name alone will do
+	if err != nil || c.Version != "1.0.0" || len(c.Commit) != 40 {
+		t.Fatalf("chess from the marketplace's own repository: %+v %v", c, err)
+	}
+	if _, err := s.Install("android@side-dev"); err == nil || !strings.Contains(err.Error(), "built into nina-pocket") {
+		t.Fatal("a built-in plugin is not installed:", err)
+	}
+	if _, err := s.Install("liar"); err == nil || !strings.Contains(err.Error(), "somebody-else") {
+		t.Fatal("a plugin whose plugin.yaml names another is refused:", err)
+	}
+	in, _ := s.Installed()
+	if len(in) != 2 || in["weather"].Marketplace != "side-dev" {
+		t.Fatalf("installed: %+v", in)
+	}
+	if err := s.Uninstall("weather"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(w.Path); !os.IsNotExist(err) {
+		t.Fatal("its checkout is gone:", err)
+	}
+	if in, _ := s.Installed(); len(in) != 1 {
+		t.Fatalf("installed after: %+v", in)
+	}
+}
+
+// Two marketplaces listing one name: the person says which; a path leaving its marketplace is refused.
+func TestOneNameInTwoMarketplacesIsAskedWhich(t *testing.T) {
+	tmp := t.TempDir()
+	s := &Store{Root: filepath.Join(tmp, "state")}
+	for _, n := range []string{"one", "two"} {
+		d := filepath.Join(tmp, n)
+		repo(t, d, map[string]string{ManifestPath: `{"name": "` + n + `", "owner": {"name": "x"}, "plugins": [
+		  {"name": "notes", "source": "./notes"}, {"name": "escape", "source": "../../etc"}]}`,
+			"notes/plugin.yaml": "name: notes\n"})
+		if _, err := s.AddMarketplace(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Install("notes"); err == nil || !strings.Contains(err.Error(), "notes@one") {
+		t.Fatal("which marketplace:", err)
+	}
+	if _, err := s.Install("notes@two"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Install("escape@one"); err == nil || !strings.Contains(err.Error(), "leaves the marketplace") {
+		t.Fatal("a path out of the marketplace:", err)
+	}
+}
+
+func TestAListingIsChecked(t *testing.T) {
+	d := t.TempDir()
+	os.MkdirAll(filepath.Join(d, ".nina-plugin"), 0o755)
+	for _, bad := range []string{`{"name": "Bad Name", "plugins": []}`, `{"name": "m", "plugins": [{"name": "a", "source": "./a"}, {"name": "a", "source": "./b"}]}`} {
+		os.WriteFile(filepath.Join(d, ManifestPath), []byte(bad), 0o644)
+		if _, err := Read(d); err == nil {
+			t.Errorf("%s: read", bad)
+		}
+	}
+	if cloneURL("nina-ai-dev/nina-plugins") != "https://github.com/nina-ai-dev/nina-plugins.git" {
+		t.Error("owner/repo is GitHub's")
+	}
+}
+
+// A GitHub repository comes as its tarball (no git: the tablet app): its commit from the archive, its links kept
+// (relative), an archive leaving its folder refused.
+func TestAGitHubPluginComesAsItsTarball(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	tgz := func(files map[string]string, links map[string]string) []byte {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		w := tar.NewWriter(z)
+		w.WriteHeader(&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header", PAXRecords: map[string]string{"comment": sha}})
+		w.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "repo-" + sha[:7] + "/", Mode: 0o755})
+		for n, c := range files {
+			w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "repo-" + sha[:7] + "/" + n, Mode: 0o644, Size: int64(len(c))})
+			w.Write([]byte(c))
+		}
+		for n, to := range links {
+			w.WriteHeader(&tar.Header{Typeflag: tar.TypeSymlink, Name: "repo-" + sha[:7] + "/" + n, Linkname: to})
+		}
+		w.Close()
+		z.Close()
+		return b.Bytes()
+	}
+	market := tgz(map[string]string{ManifestPath: `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
+	  {"name": "google-services", "source": {"source": "github", "repo": "nina-ai-dev/nina-google-plugin", "ref": "main", "sha": "` + sha + `"}},
+	  {"name": "bad", "source": {"source": "github", "repo": "x/bad"}}]}`}, nil)
+	plugin := tgz(map[string]string{"plugin.yaml": "name: google-services\nversion: 0.1.0\n", "web/cards.json": "{}"},
+		map[string]string{"domains/shared": "../../nina-narratives/devices/shared"})
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		switch r.URL.Path {
+		case "/nina-ai-dev/nina-plugins/tar.gz/HEAD":
+			w.Write(market)
+		case "/nina-ai-dev/nina-google-plugin/tar.gz/" + sha:
+			w.Write(plugin)
+		case "/x/bad/tar.gz/HEAD":
+			var b bytes.Buffer
+			z := gzip.NewWriter(&b)
+			tw := tar.NewWriter(z)
+			tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "repo/../../escape", Mode: 0o644, Size: 1})
+			tw.Write([]byte("x"))
+			tw.Close()
+			z.Close()
+			w.Write(b.Bytes())
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	s := &Store{Root: t.TempDir(), Codeload: srv.URL, Git: "/no/git/here"}
+	if _, err := s.AddMarketplace(Official); err != nil {
+		t.Fatal(err)
+	}
+	in, err := s.Install("google-services")
+	if err != nil || in.Commit != sha || in.Version != "0.1.0" {
+		t.Fatalf("%+v %v (asked %v)", in, err, asked)
+	}
+	if to, err := os.Readlink(filepath.Join(in.Path, "domains", "shared")); err != nil || to != "../../nina-narratives/devices/shared" {
+		t.Fatalf("its link: %q %v", to, err)
+	}
+	if _, err := s.Install("bad"); err == nil || !strings.Contains(err.Error(), "leaves its folder") {
+		t.Fatal("an archive leaving its folder:", err)
+	}
+	k, _ := s.Marketplaces()
+	if k["nina-plugins"].From != Official {
+		t.Fatalf("%+v", k)
+	}
+}

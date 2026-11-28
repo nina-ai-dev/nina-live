@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/tasks"
-	"github.com/nina-ai-dev/nina-live/youtube"
 )
 
 // Tool: her screen's stage (acasa ha-ui: the Videos and Photos cards fly out large): the videos
@@ -16,7 +16,7 @@ import (
 //
 // albums lists the Google Photos albums there are (nil: not checked): an album asked for by name is
 // looked up first, so she knows when it is not there (the screen alone had said "no album").
-func Tool(yt *youtube.Client, albums func(context.Context) ([]string, error), stage func(map[string]any)) tasks.Tool {
+func Tool(yt registry.Videos, albums func(context.Context) ([]string, error), stage func(map[string]any)) tasks.Tool {
 	return tasks.Tool{Name: "screen", Domain: "screen",
 		Description: "Show something large on Nina's screen, over its right side, until it is closed: videos (her own playlist; " +
 			"or a YouTube search, from any channel: query; or a playlist by its name: playlist), photos (the gallery, or an album " +
@@ -65,6 +65,9 @@ func Tool(yt *youtube.Client, albums func(context.Context) ([]string, error), st
 			case "videos":
 				ev := map[string]any{"show": "videos"}
 				what := "her playlist"
+				if yt == nil && (str("query") != "" || str("playlist") != "") {
+					return "error", "no videos here: the Google plugin (its YouTube) is not on this machine"
+				}
 				switch {
 				case str("query") != "":
 					vs, err := yt.Search(ctx, str("query"), 10)

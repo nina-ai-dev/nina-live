@@ -7,7 +7,7 @@ import (
 	stdlog "log"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/services/google"
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/skip2/go-qrcode"
 )
@@ -15,11 +15,7 @@ import (
 // Photos is her photo albums on Google Photos with the Picker (services/google): the person picks photos from
 // the whole library, and she copies them into her own album, hers for good (the user, 2026-11-28: "we scan the
 // code, give the picker, and Nina relocates photos to her own album").
-type Photos interface {
-	NewPicking(ctx context.Context) (google.PickerSession, error)
-	Picking(ctx context.Context, id string) (google.PickerSession, error)
-	CopyPicked(ctx context.Context, id, album string) (int, error)
-}
+type Photos = registry.Photos
 
 // pickTool: add_photos. It opens a picking and puts its link on her screens as a QR code (event photos_pick),
 // answers at once, waits in the background for the person's Done (or the session's end), copies the picked
@@ -52,7 +48,7 @@ func pickTool(p Photos, show func(kind string, d map[string]any), note func(leve
 		}}
 }
 
-func waitPicking(p Photos, s google.PickerSession, album string, show func(string, map[string]any), note func(string, string)) {
+func waitPicking(p Photos, s registry.PickerSession, album string, show func(string, map[string]any), note func(string, string)) {
 	end := s.Expires
 	if end.IsZero() || time.Until(end) > 30*time.Minute {
 		end = time.Now().Add(30 * time.Minute)

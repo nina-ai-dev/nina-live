@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/services/google"
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
 type fakePhotos struct {
@@ -16,14 +16,14 @@ type fakePhotos struct {
 	copied string
 }
 
-func (f *fakePhotos) NewPicking(context.Context) (google.PickerSession, error) {
-	return google.PickerSession{ID: "s1", URI: "https://photos.google.com/picker/s1"}, nil
+func (f *fakePhotos) NewPicking(context.Context) (registry.PickerSession, error) {
+	return registry.PickerSession{ID: "s1", URI: "https://photos.google.com/picker/s1"}, nil
 }
-func (f *fakePhotos) Picking(context.Context, string) (google.PickerSession, error) {
+func (f *fakePhotos) Picking(context.Context, string) (registry.PickerSession, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.polls++
-	return google.PickerSession{ID: "s1", Done: f.polls >= 1}, nil
+	return registry.PickerSession{ID: "s1", Done: f.polls >= 1}, nil
 }
 func (f *fakePhotos) CopyPicked(_ context.Context, id, album string) (int, error) {
 	f.mu.Lock()

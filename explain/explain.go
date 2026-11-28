@@ -29,8 +29,12 @@ import (
 
 // Explainer narrates the trace.
 type Explainer struct {
-	Log     *nlog.Log
-	Root    string // the catalog (its domains' sources)
+	Log  *nlog.Log
+	Root string // the catalog (its domains' sources: read when Rules has none)
+	// Rules is a domain's rules as the runtime reads them from its loaded image (metishome Service.Script: each
+	// move's %% meaning, what it needs and leaves): a plugin shipped precompiled, or the tablet's image without
+	// its sources, is explained as one built here (2026-11-28). nil, or "": the sources under Root.
+	Rules   func(domain string) string
 	Ask     func(ctx context.Context, system, prompt string) (string, error)
 	Persona string     // Nina's character, before the narrator's instructions
 	WS      *Workspace // the Metis loop's workspace (.metis): where surprises are dropped for the loop
@@ -124,6 +128,11 @@ var (
 // Script is a domain's rules: name, meaning, before ⊸ after; its included bases too (the taste's
 // lifted rules, the director's base), each file once.
 func (x *Explainer) Script(domain string) string {
+	if x.Rules != nil { // the runtime's own reading of what runs: its image's record, as a binary's DWARF
+		if s := x.Rules(domain); s != "" {
+			return "## " + domain + "\n" + s + "\n"
+		}
+	}
 	dir := filepath.Join(x.Root, "domains", domain)
 	main := filepath.Join(dir, domain+".llp")
 	if domain == "director" {

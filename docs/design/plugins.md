@@ -103,11 +103,11 @@ certificates, and an upgrade is a gate. A plugin without that evidence stays exp
 | World: core and extension | metis-worlds `semworld` (generic) and `home` (the adapter) |
 | Certificate | the image goldens, the SITL's scenarios and gates |
 | Deployments | nina-narratives `workspaces/` (`home`, `office`, `live`), acasa's roles |
-| Bindings | acasa's Home Assistant over MCP, nina-live `services/google`, `whatsapp/` |
+| Bindings | nina-ha-integration's Home Assistant over MCP, nina-google-plugin `binding/` (Google's, 2026-11-28), nina-live `whatsapp/` |
 | Setup and cards | nina-live `setup/`, acasa's `nina-cards.js` |
 | Credentials | nina-live `creds` (claudia, 2026-11-28) |
 
-Missing: the plugin's manifest that names these parts, and the runtime that installs one.
+Missing: the runtime that installs a plugin's domains and bindings (the registry). Its manifest is `plugin.yaml`; installing from marketplaces: [marketplace.md](marketplace.md).
 
 ## The runtime's questions (nina-lead)
 

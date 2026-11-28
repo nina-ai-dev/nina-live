@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	stdlog "log"
 	"os"
 	"strings"
@@ -33,16 +32,8 @@ func newSetup(c Config, voiceKey string, b Backends, d *dialogue.Dialogue, a *Ap
 		HassToken:  b.HassToken,
 		SearXNG:    c.Search.SearXNG,
 	})
-	if chosen := chosenServices(L); chosen != nil {
-		if err := s.Choose(chosen); err != nil {
-			stdlog.Printf("setup: the services kept: %v", err)
-		}
-	}
 	if e := strings.TrimRight(c.Services.Google.Endpoint, "/"); e != "" { // the SITL's fake Google
 		s.E.GoogleToken, s.E.GoogleRevoke, s.E.Google = e+"/token", e+"/revoke", e
-	}
-	if a.creds != nil {
-		s.UseCreds(a.creds) // the same Store as her Google backends: a sign-in reaches them
 	}
 	// her narration of the setup goes to her screens (event setup_say), and the page says it with the browser's own
 	// speech (Chrome's; Firefox and a browser without it: the text alone): during a first setup there is no Gemini
@@ -79,18 +70,14 @@ func (w waLink) Linked() bool {
 
 func (w waLink) StartLink(ctx context.Context) error { return w.a.wa.StartLink(ctx) }
 
-// chosenServices: the Google services the person chose, as last kept in her log (stream setup, kind
-// services); nil: never chosen
-func chosenServices(L *nlog.Log) []string {
-	var chosen []string
-	L.Read(context.Background(), 0, func(e nlog.Event) error {
-		var d struct {
-			Services []string `json:"services"`
+// withIntegrations puts a plugin's integrations into her own list, before WhatsApp (her channel last: her settings
+// page shows Google, then WhatsApp, as before the plugins).
+func withIntegrations(own, plugins []setup.Integration) []setup.Integration {
+	for i, in := range own {
+		if in.ID == "whatsapp" {
+			out := append(append(append([]setup.Integration(nil), own[:i]...), plugins...), own[i:]...)
+			return out
 		}
-		if e.Kind == "services" && json.Unmarshal(e.Data, &d) == nil {
-			chosen = d.Services
-		}
-		return nil
-	}, "setup")
-	return chosen
+	}
+	return append(own, plugins...)
 }

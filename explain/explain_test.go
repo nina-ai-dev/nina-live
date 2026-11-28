@@ -46,3 +46,20 @@ func TestTheTraceAndTheScripts(t *testing.T) {
 		}
 	}
 }
+
+// A domain shipped as its image alone (a plugin's binary, the tablet's catalog): its rules come from the runtime's
+// reading of the image (Rules), as a binary's lines from its DWARF; the sources only when it has none.
+func TestTheScriptFromTheRuntimeFirst(t *testing.T) {
+	x := &Explainer{Root: t.TempDir(), Rules: func(d string) string {
+		if d == "lights" {
+			return "Script of lights (lights): lighting\n- vacant off: \"{R} has been vacant a while: I turn {L} off.\""
+		}
+		return ""
+	}}
+	if s := x.Script("lights"); !strings.Contains(s, "## lights\nScript of lights") || !strings.Contains(s, "vacant a while") {
+		t.Fatalf("the runtime's: %q", s)
+	}
+	if x.Script("air") != "" {
+		t.Fatal("neither the runtime nor the sources: nothing")
+	}
+}
