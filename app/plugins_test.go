@@ -53,3 +53,18 @@ func TestPluginCards(t *testing.T) {
 		t.Errorf("view: %v", v)
 	}
 }
+
+// The plugins installed from marketplaces load after the deployment's; a name in both stays the deployment's.
+func TestInstalledPluginsLoadBesideTheDeployments(t *testing.T) {
+	root := t.TempDir()
+	os.WriteFile(filepath.Join(root, "installed_plugins.json"), []byte(`{
+	  "weather": {"name": "weather", "marketplace": "side-dev", "path": "/p/weather"},
+	  "home-assistant": {"name": "home-assistant", "marketplace": "nina-plugins", "path": "/p/ha"}}`), 0o644)
+	got := withInstalled([]Plugin{{Name: "home-assistant", Path: "/repo/nina-ha-plugin"}}, root, t.Logf)
+	if len(got) != 2 || got[0].Path != "/repo/nina-ha-plugin" || got[1] != (Plugin{Name: "weather", Path: "/p/weather"}) {
+		t.Fatalf("%+v", got)
+	}
+	if got := withInstalled(nil, "none", t.Logf); len(got) != 0 {
+		t.Fatalf("none: %+v", got)
+	}
+}

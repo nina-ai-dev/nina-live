@@ -107,7 +107,7 @@ certificates, and an upgrade is a gate. A plugin without that evidence stays exp
 | Setup and cards | nina-live `setup/`, acasa's `nina-cards.js` |
 | Credentials | nina-live `creds` (claudia, 2026-11-28) |
 
-Missing: the plugin's manifest that names these parts, and the runtime that installs one.
+Missing: the runtime that installs a plugin's domains and bindings (the registry). Its manifest is `plugin.yaml`; installing from marketplaces: [marketplace.md](marketplace.md).
 
 ## The runtime's questions (nina-lead)
 

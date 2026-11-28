@@ -112,10 +112,13 @@ type Config struct {
 		Answer  string        `yaml:"answer"`   // named (direct and named in groups) | self (only the number's own chat) | none
 		Keep    []string      `yaml:"keep"`     // chats kept: self, names, all (none: all)
 	} `yaml:"whatsapp"`
-	Radar *bool `yaml:"radar"`
+	Radar *bool `yaml:"radar"` // the radar's distance aims her voice (default true); false where her speakers are not where it is
 	// Plugins: the deployment's plugins (their registry names and checkouts: plugin.yaml there), whose cards her
 	// screens add (docs/design/plugin-cards.md); until nina-lead's registry reads them
-	Plugins []Plugin `yaml:"plugins"` // the radar's distance aims her voice (default true); false where her speakers are not where it is
+	Plugins []Plugin `yaml:"plugins"`
+	// PluginStore: where nina-plugin keeps the plugins installed from marketplaces (default
+	// ~/.local/share/nina/plugins; "none": none loaded). They load beside Plugins; a name in both is Plugins'.
+	PluginStore string `yaml:"plugin_store"`
 	// Services: the far ends she reaches directly, part by part (services.go: the agenda on Google, the weather on Met.no)
 	Services Services `yaml:"services"`
 	// Cards: the voice's home tools, "" one per package, "two" director and attended (cards.go, the redesign's step 5)
@@ -397,7 +400,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if err != nil {
 		return fail(err)
 	}
-	plugins := loadPlugins(c.Plugins, stdlog.Printf) // their cards: served at /plugins/<name>/, told in the settings event
+	plugins := loadPlugins(withInstalled(c.Plugins, c.PluginStore, stdlog.Printf), stdlog.Printf) // their cards: served at /plugins/<name>/, told in the settings event
 	if err := servePlugins(dcfg.Plugins, plugins); err != nil {
 		return fail(err)
 	}

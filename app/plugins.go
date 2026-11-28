@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/nina-ai-dev/nina-live/market"
 )
 
 // Plugin is one plugin of the deployment (docs/design/plugins.md): its registry name and its checkout, where
@@ -120,4 +123,37 @@ func pluginNames(ps []plugin) string {
 		n = append(n, p.Name)
 	}
 	return strings.Join(n, ", ")
+}
+
+// withInstalled is the deployment's plugins and, after them, the ones installed from marketplaces (nina-plugin:
+// market/), a name the deployment lists already staying the deployment's.
+func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plugin {
+	if store == "none" {
+		return list
+	}
+	st := market.Default()
+	if store != "" {
+		st.Root = expand(store)
+	}
+	in, err := st.Installed()
+	if err != nil {
+		warn("plugins: the installed ones (%s): %v", st.Root, err)
+		return list
+	}
+	have := map[string]bool{}
+	for _, p := range list {
+		have[p.Name] = true
+	}
+	out := append([]Plugin(nil), list...)
+	var names []string
+	for n := range in {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if !have[n] {
+			out = append(out, Plugin{Name: n, Path: in[n].Path})
+		}
+	}
+	return out
 }
