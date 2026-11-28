@@ -85,7 +85,7 @@ type Setup struct {
 	P    Paths
 	E    Endpoints
 	HTTP *http.Client
-	// Say: her narration, spoken word for word (nil: none, the screen's text alone)
+	// Say: her narration, word for word (the app: to her screens, said by the page's browser speech; nil: none)
 	Say func(text string)
 	// Changed: the setup's view changed (her screens told: the settings event)
 	Changed func()

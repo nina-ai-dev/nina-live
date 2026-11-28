@@ -340,11 +340,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			if stageLog != nil {
 				stageLog(kind, d)
 			}
-		}, func(level, text string) {
-			if v := k.Voice(); v != nil {
-				v.Note(level, text)
-			}
-		})
+		}, func(level, text string) { k.View.Say("photos", level, text) })
 		pick = &pt
 		reads = append(reads, pt)
 	}
@@ -699,7 +695,7 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 				}
 				asleep = false
 			}
-			if kind == "interim" || kind == "said" || kind == "view" || kind == "" { // view: her screens' copy of her context lines
+			if kind == "interim" || kind == "said" || kind == "view" || kind == "setup_say" || kind == "" { // view, setup_say: for her screens only
 				continue
 			}
 			if _, png := e["png"]; png && (kind == "wa_status" || kind == "photos_pick") || kind == "album_photos" { // a link's QR, an album's hour-long URLs: on her screens, not in the log

@@ -6,8 +6,10 @@ integrations one at a time, the way Home Assistant adds them, so a long setup is
 integration is a loop over its steps:
 
 1. the step's page opens in a new tab (Google Cloud's console, AI Studio, OpenRouter, Home Assistant);
-2. Nina says what to do there, word for word (her SAY). The narration goes on while the person works in
-   the other tab, and the screen shows only the step's short line (the full text on asking);
+2. Nina's narration says what to do there, word for word. It goes to her screens as the event `setup_say`,
+   and the page says it with the browser's own speech (Chrome's Web Speech API, an English voice); Firefox,
+   or a browser without speech, shows the text alone. Not her Gemini Live voice: a first setup has no Gemini
+   key yet (the user, 2026-11-28). The screen shows the step's short line (the full text on asking);
 3. the step's check proves it (the key answers, the sign-in gives its scopes, the device is linked), and
    a failed check says why and what to try (said, and shown);
 4. a step the person cannot do is skipped. That integration stays incomplete, and the others go on.
@@ -80,6 +82,22 @@ Google API Services: User Data Policy."* before Continue. The page says nothing 
 screen. Still to settle on an EMPTY test account (the person's own browser): what Continue creates, the
 client's ID and secret shown, whether the sign-in then warns, and whether its refresh token outlives 7 days
 (the token file records `granted`; check it on or after 2026-12-05 and write the dated result here).
+
+### A fresh run through it (2026-11-28, evening, Pascal reset, the person's own account)
+
+- Personal mode onboarding: Continue (enabled once the name is set and the policy box ticked) created the
+  project **personal-mode-app** (a generated id) and the Desktop client **Nina**, then showed the client's ID
+  and secret with *Download JSON* and *OK*. No consent screen, no billing, no Audience or publishing step.
+- Enable the rest: one `flows/enableapi` page; *"You have successfully enabled: Photos Library API, Google
+  Photos Picker API, YouTube Data API v3, Gemini API"*.
+- Sign-in: the consent page had **no "unverified app" warning** (personal mode): *"personal-mode-app wants
+  access to your Google Account"*, with a *Select all* and a box per permission (calendar events, selected
+  photos, photos added by this app, add to the library, tasks). The loopback took the code; the token kept
+  with 7 scopes, the account and the time granted.
+- The API key: Google now **requires an API selection** (*"API selection required"*), and *"Service account
+  required: To use Agent Platform API or Gemini API, you must create an authorization key (auth key) by
+  binding this API key to a service account."* So the step's key is for **YouTube Data API v3 only**; Gemini
+  keeps her AI Studio key (the key step passes when that one works).
 
 The client step accepts only a Desktop app client (the personal path's): a Web client pasted is refused, and
 a Web client kept from an older setup shows as not this step's, never as a ✓.
