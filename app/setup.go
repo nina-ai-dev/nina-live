@@ -54,9 +54,12 @@ func newSetup(c Config, voiceKey string, b Backends, d *dialogue.Dialogue, a *Ap
 		}
 		return waLink{a}
 	}
-	s.Restart = func() {
-		stdlog.Print("setup: ending, to start again with her new keys (her service starts her)")
-		os.Exit(75) // EX_TEMPFAIL: systemd's Restart=on-failure starts her again
+	s.Restart = b.Restart
+	if s.Restart == nil {
+		s.Restart = func() {
+			stdlog.Print("setup: ending, to start again with her new keys (her service starts her)")
+			os.Exit(75) // EX_TEMPFAIL: systemd's Restart=on-failure starts her again
+		}
 	}
 	s.Log = func(kind string, data map[string]any) {
 		verb, _ := data["verb"].(string)

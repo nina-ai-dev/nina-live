@@ -185,6 +185,9 @@ type Backends struct {
 	// Tools: the deployment's own tools, the voice's and the tasks' (the tablet's radio, alarms and timers
 	// through its app; none at home). Until the plugin registry, where each integration brings its own.
 	Tools []tasks.Tool
+	// Restart: her process ended to start again with what her setup wrote (nil: exit 75, for systemd's
+	// Restart=on-failure; her app on a phone: it reopens itself)
+	Restart func()
 }
 
 // Named is a list, a calendar or a weather source by its id and its name.

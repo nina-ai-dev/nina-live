@@ -36,7 +36,8 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 	if err := app.LoadConfig(raw, &c); err != nil {
 		return nil, fmt.Errorf("her config: %w", err)
 	}
-	a, err := app.New(ctx, c, app.Backends{Device: app.NoDevice{}, Tools: deviceTools()}) // no devices: an empty house (nina/home.map.json)
+	a, err := app.New(ctx, c, app.Backends{Device: app.NoDevice{}, Tools: deviceTools(),
+		Restart: func() { fmobile.Act("app.restart", nil) }}) // no devices: an empty house (nina/home.map.json)
 	if err != nil {
 		return nil, err
 	}
