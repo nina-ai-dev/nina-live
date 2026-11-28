@@ -1,0 +1,174 @@
+package app
+
+import (
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/nina-ai-dev/nina-live/market"
+)
+
+// marketUI is the plugin marketplaces on her screens (the user, 2026-11-28: the tablet app needs a Go API; only a
+// Home Assistant machine runs nina-plugin). Her settings page sends plugin_… actions through /api/do and reads the
+// settings event's market: the marketplaces added, what they offer, what is installed, and whether a restart is
+// wanted to load or let go of what changed. The same store as nina-plugin's (market.Default, or plugin_store).
+type marketUI struct {
+	st      *market.Store
+	restart func()
+	Changed func()
+
+	mu      sync.Mutex
+	pending bool   // installed or uninstalled since her start: a restart loads it
+	last    string // the last action's outcome, in words
+}
+
+func newMarket(c Config, restart func()) *marketUI {
+	if c.PluginStore == "none" {
+		return nil
+	}
+	st := market.Default()
+	if c.PluginStore != "" {
+		st.Root = expand(c.PluginStore)
+	}
+	st.HTTP = &http.Client{Timeout: 90 * time.Second}
+	return &marketUI{st: st, restart: restart}
+}
+
+// Action is a plugin_… action ("": not the market's).
+//
+//	plugin_market_add FROM   (owner/repo, a git URL, a path)   plugin_market_remove NAME   plugin_market_update [NAME]
+//	plugin_install NAME[@MARKET]   plugin_uninstall NAME   plugin_restart   plugin_refresh
+func (m *marketUI) Action(action, arg string) (bool, error) {
+	if m == nil || !strings.HasPrefix(action, "plugin_") {
+		return false, nil
+	}
+	arg = strings.TrimSpace(arg)
+	var said string
+	var err error
+	switch action {
+	case "plugin_market_add":
+		var mk market.Marketplace
+		if mk, err = m.st.AddMarketplace(arg); err == nil {
+			said = fmt.Sprintf("%s added: %d plugins from %s", mk.Name, len(mk.Plugins), mk.Owner.Name)
+		}
+	case "plugin_market_remove":
+		if err = m.st.RemoveMarketplace(arg); err == nil {
+			said = arg + " removed"
+		}
+	case "plugin_market_update":
+		err = m.official()
+		known, _ := m.st.Marketplaces()
+		names := []string{arg}
+		if arg == "" {
+			names = names[:0]
+			for n := range known {
+				names = append(names, n)
+			}
+		}
+		for _, n := range names {
+			if err == nil {
+				_, err = m.st.UpdateMarketplace(n)
+			}
+		}
+		if err == nil {
+			said = "marketplaces up to date"
+		}
+	case "plugin_install":
+		if err = m.official(); err == nil {
+			var in market.Installed
+			if in, err = m.st.Install(arg); err == nil {
+				said = fmt.Sprintf("%s %s installed from %s: restart to load it", in.Name, in.Version, in.Marketplace)
+				m.mu.Lock()
+				m.pending = true
+				m.mu.Unlock()
+			}
+		}
+	case "plugin_uninstall":
+		if err = m.st.Uninstall(arg); err == nil {
+			said = arg + " uninstalled: restart to let it go"
+			m.mu.Lock()
+			m.pending = true
+			m.mu.Unlock()
+		}
+	case "plugin_restart":
+		if m.restart != nil {
+			go m.restart()
+		}
+		return true, nil
+	case "plugin_refresh":
+		err = m.official()
+	default:
+		return true, fmt.Errorf("no action %s", action)
+	}
+	m.mu.Lock()
+	if err != nil {
+		m.last = err.Error()
+	} else {
+		m.last = said
+	}
+	m.mu.Unlock()
+	if m.Changed != nil {
+		m.Changed()
+	}
+	return true, err
+}
+
+// official: the official marketplace is known from the first use on.
+func (m *marketUI) official() error {
+	known, err := m.st.Marketplaces()
+	if err != nil || len(known) > 0 {
+		return err
+	}
+	_, err = m.st.AddMarketplace(market.Official)
+	return err
+}
+
+// View is the settings event's market.
+func (m *marketUI) View() map[string]any {
+	if m == nil {
+		return nil
+	}
+	known, _ := m.st.Marketplaces()
+	installed, _ := m.st.Installed()
+	var mks []map[string]any
+	for _, n := range sortedKeys(known) {
+		mks = append(mks, map[string]any{"name": n, "from": known[n].From, "official": known[n].From == market.Official,
+			"commit": shortCommit(known[n].Commit)})
+	}
+	var ins []map[string]any
+	for _, n := range sortedKeys(installed) {
+		i := installed[n]
+		ins = append(ins, map[string]any{"name": n, "marketplace": i.Marketplace, "version": i.Version, "commit": shortCommit(i.Commit)})
+	}
+	ids, all, _ := m.st.Available()
+	var av []map[string]any
+	for _, id := range ids {
+		e := all[id]
+		name, mk, _ := strings.Cut(id, "@")
+		i, ok := installed[name]
+		av = append(av, map[string]any{"id": id, "name": name, "marketplace": mk, "kind": e.Kind, "version": e.Version,
+			"description": e.Description, "builtin": e.Source.Kind == "builtin", "installed": ok && i.Marketplace == mk})
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return map[string]any{"marketplaces": mks, "installed": ins, "available": av, "restart": m.pending, "last": m.last}
+}
+
+func sortedKeys[V any](mp map[string]V) []string {
+	var out []string
+	for k := range mp {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func shortCommit(c string) string {
+	if len(c) > 7 {
+		return c[:7]
+	}
+	return c
+}

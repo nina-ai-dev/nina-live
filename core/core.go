@@ -95,6 +95,8 @@ type Core struct {
 	SetupView func() map[string]any
 	// PluginsView: the deployment's plugins as her screens add their cards (the settings event's plugins; nil: none)
 	PluginsView func() any
+	// MarketView: the plugin marketplaces as her settings page shows them (the settings event's market; nil: none)
+	MarketView func() map[string]any
 	Cfg         Config
 	Log         *nlog.Log
 	World       *world.World

@@ -1,6 +1,11 @@
 package market
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -131,5 +136,73 @@ func TestAListingIsChecked(t *testing.T) {
 	}
 	if cloneURL("nina-ai-dev/nina-plugins") != "https://github.com/nina-ai-dev/nina-plugins.git" {
 		t.Error("owner/repo is GitHub's")
+	}
+}
+
+// A GitHub repository comes as its tarball (no git: the tablet app): its commit from the archive, its links kept
+// (relative), an archive leaving its folder refused.
+func TestAGitHubPluginComesAsItsTarball(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	tgz := func(files map[string]string, links map[string]string) []byte {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		w := tar.NewWriter(z)
+		w.WriteHeader(&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header", PAXRecords: map[string]string{"comment": sha}})
+		w.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "repo-" + sha[:7] + "/", Mode: 0o755})
+		for n, c := range files {
+			w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "repo-" + sha[:7] + "/" + n, Mode: 0o644, Size: int64(len(c))})
+			w.Write([]byte(c))
+		}
+		for n, to := range links {
+			w.WriteHeader(&tar.Header{Typeflag: tar.TypeSymlink, Name: "repo-" + sha[:7] + "/" + n, Linkname: to})
+		}
+		w.Close()
+		z.Close()
+		return b.Bytes()
+	}
+	market := tgz(map[string]string{ManifestPath: `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
+	  {"name": "google-services", "source": {"source": "github", "repo": "nina-ai-dev/nina-google-plugin", "ref": "main", "sha": "` + sha + `"}},
+	  {"name": "bad", "source": {"source": "github", "repo": "x/bad"}}]}`}, nil)
+	plugin := tgz(map[string]string{"plugin.yaml": "name: google-services\nversion: 0.1.0\n", "web/cards.json": "{}"},
+		map[string]string{"domains/shared": "../../nina-narratives/devices/shared"})
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		switch r.URL.Path {
+		case "/nina-ai-dev/nina-plugins/tar.gz/HEAD":
+			w.Write(market)
+		case "/nina-ai-dev/nina-google-plugin/tar.gz/" + sha:
+			w.Write(plugin)
+		case "/x/bad/tar.gz/HEAD":
+			var b bytes.Buffer
+			z := gzip.NewWriter(&b)
+			tw := tar.NewWriter(z)
+			tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "repo/../../escape", Mode: 0o644, Size: 1})
+			tw.Write([]byte("x"))
+			tw.Close()
+			z.Close()
+			w.Write(b.Bytes())
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	s := &Store{Root: t.TempDir(), Codeload: srv.URL, Git: "/no/git/here"}
+	if _, err := s.AddMarketplace(Official); err != nil {
+		t.Fatal(err)
+	}
+	in, err := s.Install("google-services")
+	if err != nil || in.Commit != sha || in.Version != "0.1.0" {
+		t.Fatalf("%+v %v (asked %v)", in, err, asked)
+	}
+	if to, err := os.Readlink(filepath.Join(in.Path, "domains", "shared")); err != nil || to != "../../nina-narratives/devices/shared" {
+		t.Fatalf("its link: %q %v", to, err)
+	}
+	if _, err := s.Install("bad"); err == nil || !strings.Contains(err.Error(), "leaves its folder") {
+		t.Fatal("an archive leaving its folder:", err)
+	}
+	k, _ := s.Marketplaces()
+	if k["nina-plugins"].From != Official {
+		t.Fatalf("%+v", k)
 	}
 }

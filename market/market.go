@@ -19,9 +19,13 @@
 package market
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -88,9 +92,10 @@ func (s *Source) UnmarshalJSON(b []byte) error {
 
 // Known is a marketplace added: where it comes from and its checkout.
 type Known struct {
-	From  string `json:"from"` // owner/repo, a git URL or a local path, as added
-	Dir   string `json:"dir"`
-	Added string `json:"added"`
+	From   string `json:"from"` // owner/repo, a git URL or a local path, as added
+	Dir    string `json:"dir"`
+	Commit string `json:"commit,omitempty"`
+	Added  string `json:"added"`
 }
 
 // Installed is a plugin installed from a marketplace.
@@ -103,11 +108,15 @@ type Installed struct {
 	Installed   string `json:"installed"`
 }
 
-// Store is the plugins' state under Root.
+// Store is the plugins' state under Root. It needs no git: a GitHub repository (owner/repo, a github source) comes
+// as its tarball over HTTPS (the tablet app has no git, 2026-11-28); a local path is copied; only a git source
+// (any other git URL) needs the git binary, where there is one (a Home Assistant machine).
 type Store struct {
-	Root string
-	Git  string // the git binary (default "git")
-	Now  func() time.Time
+	Root     string
+	Git      string       // the git binary (default "git"), for git sources only
+	HTTP     *http.Client // default http.DefaultClient
+	Codeload string       // GitHub's archives (default https://codeload.github.com)
+	Now      func() time.Time
 }
 
 // Default is the store at ~/.local/share/nina/plugins.
@@ -173,16 +182,25 @@ func (s *Store) Installed() (map[string]Installed, error) {
 	return m, s.load("installed_plugins.json", &m)
 }
 
-// cloneURL is where a marketplace or plugin is fetched from: owner/repo is GitHub's; a URL or a local path as given.
+// gitHub is owner/repo when from names a GitHub repository (owner/repo, or its https URL).
+func gitHub(from string) (string, bool) {
+	f := strings.TrimSuffix(strings.TrimPrefix(from, "https://github.com/"), ".git")
+	if strings.Count(f, "/") == 1 && !strings.ContainsAny(f, ":~") && !strings.HasPrefix(f, ".") && !strings.HasPrefix(f, "/") {
+		return f, true
+	}
+	return "", false
+}
+
+func local(from string) bool {
+	return strings.HasPrefix(from, "/") || strings.HasPrefix(from, ".") || strings.HasPrefix(from, "~")
+}
+
+// cloneURL is where a git source is fetched from (owner/repo is GitHub's).
 func cloneURL(from string) string {
-	if strings.Contains(from, "://") || strings.HasPrefix(from, "git@") || strings.HasPrefix(from, "/") ||
-		strings.HasPrefix(from, ".") || strings.HasPrefix(from, "~") {
-		return expand(from)
+	if r, ok := gitHub(from); ok {
+		return "https://github.com/" + r + ".git"
 	}
-	if strings.Count(from, "/") == 1 {
-		return "https://github.com/" + from + ".git"
-	}
-	return from
+	return expand(from)
 }
 
 func expand(p string) string {
@@ -228,7 +246,7 @@ func validName(n string) bool {
 	return true
 }
 
-// AddMarketplace adds the marketplace at from (owner/repo, a git URL or a local path): its checkout, its listing
+// AddMarketplace adds the marketplace at from (owner/repo, a git URL or a local path): its listing fetched and
 // read; its name is the listing's. Adding a marketplace is the person's choice of whom to trust.
 func (s *Store) AddMarketplace(from string) (Marketplace, error) {
 	tmp, err := os.MkdirTemp(s.ensure("marketplaces"), ".add-")
@@ -236,7 +254,8 @@ func (s *Store) AddMarketplace(from string) (Marketplace, error) {
 		return Marketplace{}, err
 	}
 	defer os.RemoveAll(tmp)
-	if _, err := s.git("", "clone", "-q", "--depth", "1", cloneURL(from), filepath.Join(tmp, "m")); err != nil {
+	commit, err := s.fetch(from, "", "", filepath.Join(tmp, "m"))
+	if err != nil {
 		return Marketplace{}, err
 	}
 	m, err := Read(filepath.Join(tmp, "m"))
@@ -255,7 +274,7 @@ func (s *Store) AddMarketplace(from string) (Marketplace, error) {
 	if err := os.Rename(filepath.Join(tmp, "m"), dir); err != nil {
 		return m, err
 	}
-	known[m.Name] = Known{From: from, Dir: dir, Added: s.now()}
+	known[m.Name] = Known{From: from, Dir: dir, Commit: commit, Added: s.now()}
 	return m, s.save("known_marketplaces.json", known)
 }
 
@@ -275,10 +294,29 @@ func (s *Store) UpdateMarketplace(name string) (Marketplace, error) {
 	if !ok {
 		return Marketplace{}, fmt.Errorf("no marketplace %q", name)
 	}
-	if _, err := s.git(k.Dir, "pull", "-q", "--ff-only"); err != nil {
+	tmp, err := os.MkdirTemp(s.ensure("marketplaces"), ".update-")
+	if err != nil {
 		return Marketplace{}, err
 	}
-	return Read(k.Dir)
+	defer os.RemoveAll(tmp)
+	commit, err := s.fetch(k.From, "", "", filepath.Join(tmp, "m"))
+	if err != nil {
+		return Marketplace{}, err
+	}
+	m, err := Read(filepath.Join(tmp, "m"))
+	if err != nil {
+		return m, err
+	}
+	if m.Name != name {
+		return m, fmt.Errorf("%s now calls itself %q", k.From, m.Name)
+	}
+	_ = os.RemoveAll(k.Dir)
+	if err := os.Rename(filepath.Join(tmp, "m"), k.Dir); err != nil {
+		return m, err
+	}
+	k.Commit = commit
+	known[name] = k
+	return m, s.save("known_marketplaces.json", known)
 }
 
 // RemoveMarketplace forgets a marketplace; the plugins installed from it stay until uninstalled.
@@ -364,44 +402,37 @@ func (s *Store) Install(spec string) (Installed, error) {
 	}
 	dir := filepath.Join(s.ensure(filepath.Join("cache", mk)), e.Name)
 	src := e.Source
+	var commit string
 	switch src.Kind {
 	case "builtin":
 		return Installed{}, fmt.Errorf("%s is built into %s: it comes with that app, not installed here", e.Name, src.App)
 	case "path":
 		p := filepath.Clean(filepath.Join(k.Dir, filepath.FromSlash(src.Path)))
-		if rel, err := filepath.Rel(k.Dir, p); err != nil || strings.HasPrefix(rel, "..") {
+		if rel, err := filepath.Rel(k.Dir, p); err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 			return Installed{}, fmt.Errorf("%s: its path %q leaves the marketplace", e.Name, src.Path)
 		}
 		_ = os.RemoveAll(dir)
-		if _, err := s.git("", "clone", "-q", k.Dir, dir+".m"); err != nil {
+		if err := copyDir(p, dir); err != nil {
 			return Installed{}, err
 		}
-		if err := os.Rename(filepath.Join(dir+".m", filepath.FromSlash(src.Path)), dir); err != nil {
-			os.RemoveAll(dir + ".m")
-			return Installed{}, err
-		}
-		os.RemoveAll(dir + ".m")
+		commit = k.Commit // its files are the marketplace's
 	case "github", "git":
 		from := src.URL
 		if src.Kind == "github" {
 			from = src.Repo
+			if _, ok := gitHub(from); !ok {
+				return Installed{}, fmt.Errorf("%s: github repo %q (owner/repo)", e.Name, from)
+			}
 		}
 		if from == "" {
 			return Installed{}, fmt.Errorf("%s: its source names no repository", e.Name)
 		}
 		_ = os.RemoveAll(dir)
-		args := []string{"clone", "-q"}
-		if src.Ref != "" {
-			args = append(args, "--branch", src.Ref)
+		c, err := s.fetch(from, src.Ref, src.SHA, dir)
+		if err != nil {
+			return Installed{}, fmt.Errorf("%s: %w", e.Name, err)
 		}
-		if _, err := s.git("", append(args, cloneURL(from), dir)...); err != nil {
-			return Installed{}, err
-		}
-		if src.SHA != "" {
-			if _, err := s.git(dir, "checkout", "-q", src.SHA); err != nil {
-				return Installed{}, fmt.Errorf("%s: its pinned commit: %w", e.Name, err)
-			}
-		}
+		commit = c
 	default:
 		return Installed{}, fmt.Errorf("%s: a source %q this Nina does not know", e.Name, src.Kind)
 	}
@@ -419,10 +450,6 @@ func (s *Store) Install(spec string) (Installed, error) {
 			err = fmt.Errorf("its plugin.yaml names %q", man.Name)
 		}
 		return Installed{}, fmt.Errorf("%s@%s is not a plugin of that name: %v", e.Name, mk, err)
-	}
-	commit, _ := s.git(dir, "rev-parse", "HEAD")
-	if src.Kind == "path" { // its files are the marketplace's: the marketplace's commit
-		commit, _ = s.git(k.Dir, "rev-parse", "HEAD")
 	}
 	in := Installed{Name: e.Name, Marketplace: mk, Version: firstOf(man.Version, e.Version), Commit: commit, Path: dir,
 		Installed: s.now()}
@@ -457,4 +484,162 @@ func (s *Store) Uninstall(name string) error {
 	delete(all, name)
 	_ = os.RemoveAll(in.Path)
 	return s.save("installed_plugins.json", all)
+}
+
+// fetch puts the repository from (owner/repo or its GitHub URL: the tarball; a local path: copied; another git
+// URL: cloned, git needed) at dst, at sha, else ref, else its default branch; its commit ("" when not known).
+func (s *Store) fetch(from, ref, sha, dst string) (string, error) {
+	if r, ok := gitHub(from); ok {
+		at := firstOf(sha, firstOf(ref, "HEAD"))
+		return s.tarball(firstOf(s.Codeload, "https://codeload.github.com")+"/"+r+"/tar.gz/"+at, dst)
+	}
+	if local(from) && ref == "" && sha == "" { // a local path at a ref or pinned: a clone, below
+		src := expand(from)
+		if err := copyDir(src, dst); err != nil {
+			return "", err
+		}
+		c, _ := s.git(src, "rev-parse", "HEAD") // where git is there, and it is a repository
+		return c, nil
+	}
+	g := firstOf(s.Git, "git")
+	if _, err := exec.LookPath(g); err != nil {
+		return "", fmt.Errorf("%s: a git source needs git on this machine (list it as github, or install git)", from)
+	}
+	args := []string{"clone", "-q"}
+	if ref != "" {
+		args = append(args, "--branch", ref)
+	}
+	if _, err := s.git("", append(args, cloneURL(from), dst)...); err != nil {
+		return "", err
+	}
+	if sha != "" {
+		if _, err := s.git(dst, "checkout", "-q", sha); err != nil {
+			return "", fmt.Errorf("its pinned commit: %w", err)
+		}
+	}
+	return s.git(dst, "rev-parse", "HEAD")
+}
+
+// tarball fetches a GitHub archive and puts its files at dst (its top folder dropped); its commit is the archive's
+// pax comment (git archive writes the commit there).
+func (s *Store) tarball(url, dst string) (string, error) {
+	c := s.HTTP
+	if c == nil {
+		c = http.DefaultClient
+	}
+	resp, err := c.Get(url)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("%s: %s", url, resp.Status)
+	}
+	z, err := gzip.NewReader(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", url, err)
+	}
+	return untar(z, dst)
+}
+
+// untar writes a tar's files under dst, its first path element dropped. A path leaving dst is refused, and
+// links are made last (a file is never written through one); a link must be relative.
+func untar(r io.Reader, dst string) (string, error) {
+	tr := tar.NewReader(r)
+	commit := ""
+	type link struct{ at, to string }
+	var links []link
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return "", err
+	}
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		if h.Typeflag == tar.TypeXGlobalHeader {
+			commit = h.PAXRecords["comment"]
+			continue
+		}
+		name := filepath.FromSlash(h.Name)
+		if i := strings.IndexRune(name, filepath.Separator); i >= 0 {
+			name = name[i+1:]
+		} else {
+			continue // the top folder itself
+		}
+		if name == "" {
+			continue
+		}
+		at := filepath.Join(dst, name)
+		if rel, err := filepath.Rel(dst, at); err != nil || strings.HasPrefix(rel, "..") {
+			return "", fmt.Errorf("the archive's %q leaves its folder", h.Name)
+		}
+		switch h.Typeflag {
+		case tar.TypeDir:
+			if err := os.MkdirAll(at, 0o755); err != nil {
+				return "", err
+			}
+		case tar.TypeReg:
+			if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+				return "", err
+			}
+			f, err := os.OpenFile(at, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(h.Mode)&0o755|0o644)
+			if err != nil {
+				return "", err
+			}
+			_, err = io.Copy(f, tr)
+			f.Close()
+			if err != nil {
+				return "", err
+			}
+		case tar.TypeSymlink:
+			if filepath.IsAbs(h.Linkname) {
+				return "", fmt.Errorf("the archive's link %q points at an absolute path", h.Name)
+			}
+			links = append(links, link{at, h.Linkname})
+		}
+	}
+	for _, l := range links {
+		if err := os.MkdirAll(filepath.Dir(l.at), 0o755); err != nil {
+			return "", err
+		}
+		_ = os.Remove(l.at)
+		if err := os.Symlink(l.to, l.at); err != nil {
+			return "", err
+		}
+	}
+	return commit, nil
+}
+
+// copyDir copies a directory (its links as links), never its .git.
+func copyDir(src, dst string) error {
+	return filepath.Walk(src, func(p string, fi os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		if rel == ".git" || strings.HasPrefix(rel, ".git"+string(filepath.Separator)) {
+			return filepath.SkipDir
+		}
+		at := filepath.Join(dst, rel)
+		switch {
+		case fi.Mode()&os.ModeSymlink != 0:
+			to, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(to, at)
+		case fi.IsDir():
+			return os.MkdirAll(at, 0o755)
+		default:
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(at, b, fi.Mode().Perm())
+		}
+	})
 }

@@ -31,3 +31,22 @@ her composition, and its bindings load, with the registry (plugins.md, the way t
 knowledge reaches her rules only certified in the composition, and its Go bindings are compiled in. So a
 marketplace plugin cannot run code in her core today. Its cards run on her screens, which is why a marketplace
 is added only by the person.
+
+## The API her screens use (the tablet: no git, no command line)
+
+The user: *"marketplace needs a Go API for the tablet app. Only ha integration can use cmd utils."*
+
+- **`market.Store`** is the Go API: `AddMarketplace`, `UpdateMarketplace`, `RemoveMarketplace`, `Available`,
+  `Install`, `Uninstall`, `Installed`.
+  - It needs no git. A GitHub repository (owner/repo, or a `github` source) comes as its tarball from
+    codeload.github.com, and its commit is the archive's own.
+  - A local path is copied.
+  - Only a `git` source (any other git URL) needs the git binary, so the official listing uses `github` sources.
+- **Her panel** (app/market.go) gives her settings page the same operations as `plugin_…` actions through
+  `/api/do`, and a `market` field in the settings event.
+  - Actions: `plugin_market_add FROM`, `plugin_market_remove NAME`, `plugin_market_update [NAME]`,
+    `plugin_install NAME[@MARKET]`, `plugin_uninstall NAME`, `plugin_restart`, `plugin_refresh`.
+  - The view: `{marketplaces: [{name, from, official, commit}], available: [{id, name, marketplace, kind,
+    version, description, builtin, installed}], installed: [{name, marketplace, version, commit}], restart, last}`.
+    `restart` is true once something was installed or uninstalled; `last` is the last action's outcome, in words.
+- **`nina-plugin`** is the same store from the command line, for a Home Assistant machine.

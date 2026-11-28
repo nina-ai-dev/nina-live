@@ -222,6 +222,11 @@ func (k *Core) settingsNow() {
 	if k.SetupView != nil {
 		f["setup"] = k.SetupView()
 	}
+	if k.MarketView != nil {
+		if v := k.MarketView(); v != nil {
+			f["market"] = v
+		}
+	}
 	if k.PluginsView != nil {
 		f["plugins"] = k.PluginsView()
 	}
@@ -230,6 +235,9 @@ func (k *Core) settingsNow() {
 
 // SetupChanged: her guided setup changed (a step, a check): her screens told.
 func (k *Core) SetupChanged() { k.settingsNow() }
+
+// MarketChanged: a marketplace added or a plugin installed: her screens told.
+func (k *Core) MarketChanged() { k.settingsNow() }
 
 // loadSettings applies the last settings from the log (at the start).
 func (k *Core) loadSettings(ctx context.Context) {

@@ -218,7 +218,8 @@ type App struct {
 	wa    *whatsapp.Client
 	waLog func(string, map[string]any)
 	// Setup: her guided setup (setup/): her keys, her Google account, her channels, from her settings
-	Setup *setup.Setup
+	Setup  *setup.Setup
+	Market *marketUI // the plugin marketplaces on her screens (nil: plugin_store none)
 }
 
 // LoadConfig reads nina.yaml into the persona's Config (yaml: its own sections; a deployment reads its own).
@@ -442,9 +443,15 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		stdlog.Printf("music: one knob with her voice (top %.0f dBFS, %.0f dB under her while anyone talks)", c.Music.Top, c.Music.Under)
 	}
 	a.Setup = newSetup(c, dcfg.Key, b, d, a, L)
-	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged // each step and check: her screens told
-	d.OnAction = func(action, arg string) (bool, error) {       // her settings from her screens: name, persona, temperament
+	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged    // each step and check: her screens told
+	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil { // the plugin marketplaces (market.go): plugin_… actions
+		k.MarketView, a.Market.Changed = a.Market.View, k.MarketChanged
+	}
+	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament
 		if ok, err := a.Setup.Action(action, arg); ok { // her guided setup's (setup_…)
+			return true, err
+		}
+		if ok, err := a.Market.Action(action, arg); ok { // the plugin marketplaces' (plugin_…)
 			return true, err
 		}
 		if action == "pick_photos" { // a button's add_photos (its arg: the album; "" Nina's gallery)
