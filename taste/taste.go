@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"sort"
 	"sync"
 	"time"
 
@@ -159,4 +160,48 @@ func (c *Character) Events(at float64) []semhome.Event {
 		out = append(out, semhome.Event{At: at, Kind: "prior", Value: p.Tag, Pref: &sw.Context{Part: p.Part, Mood: p.Mood}, Delta: p.L})
 	}
 	return out
+}
+
+// Ranked is an item and the belief that the person wants it now, with how much evidence there is.
+type Ranked struct {
+	Item sw.Item
+	P    float64
+	N    int
+}
+
+// Top are the items of KIND the person has given evidence about (kept, skipped, said they love), the likeliest
+// wanted first in context C: what the person likes and dislikes, as the world believes it.
+func Top(t *sw.Taste, kind string, c sw.Context, now float64) []Ranked {
+	var out []Ranked
+	for id, it := range t.Items {
+		if it.Kind != kind {
+			continue
+		}
+		p, n := t.Score(id, c, now)
+		if n == 0 {
+			continue
+		}
+		out = append(out, Ranked{Item: *it, P: p, N: n})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].P != out[j].P {
+			return out[i].P > out[j].P
+		}
+		return out[i].Item.ID < out[j].Item.ID
+	})
+	return out
+}
+
+// Top: the world's taste of KIND in C (Top).
+func (w *World) Top(kind string, c sw.Context) []Ranked {
+	w.Home.W.Lock()
+	defer w.Home.W.Unlock()
+	return Top(w.Home.W.Taste, kind, c, w.now())
+}
+
+// Top: the memory's taste of KIND in C (Top).
+func (m *Memory) Top(kind string, c sw.Context) []Ranked {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return Top(m.T, kind, c, m.now())
 }

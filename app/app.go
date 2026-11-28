@@ -94,6 +94,9 @@ type Config struct {
 		Under     float64  `yaml:"under"`     // dB under her voice while anyone talks (default 10)
 		Curve     string   `yaml:"curve"`     // the player's volume law: mpd (software mixer) | pulse (MPD's mixer_type hardware on PulseAudio)
 		Languages []string `yaml:"languages"` // the stations' languages this place listens to (Radio Browser's: english, romanian…; empty: any)
+		// the taste's evidence: a station on this long is kept, one left within this is skipped (0: 10 min, 90 s)
+		KeepAfter  time.Duration `yaml:"keep_after"`
+		SkipWithin time.Duration `yaml:"skip_within"`
 	} `yaml:"music"`
 	// YouTube (youtube/): her screen's videos found by search (an API key), her own playlists by name
 	YouTube struct {
@@ -277,6 +280,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		mu = &music.Host{Backend: b.Music}
 		// stations in the place's languages first (2026-11-26)
 		mu.Languages = c.Music.Languages
+		mu.KeepAfter, mu.SkipWithin = c.Music.KeepAfter, c.Music.SkipWithin
 	}
 	var gl *glow.Host
 	if b.Glow != nil {
@@ -375,8 +379,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 		}
 	}
+	// memory and recall (core/memory.go): the world's taste and what was said and played, the voice's and the tasks'
+	reads = append(reads, k.Recall(), k.MemoryTool())
 	if k.Tasks != nil {
-		k.Tasks.AddTool(k.Recall())
 		reads = append(reads, k.ExplainTool()) // the voice's and the tasks' (the loop below)
 		for _, t := range reads {
 			k.Tasks.AddTool(t)

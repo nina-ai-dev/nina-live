@@ -262,7 +262,12 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		fresh.Backend, fresh.Search, fresh.Now, fresh.KeepAfter, fresh.SkipWithin = mh.Backend, mh.Search, mh.Now, mh.KeepAfter, mh.SkipWithin
 		fresh.Languages = mh.Languages
 		fresh.Taste = k.Taste // the person's taste: the semantic world's
-		fresh.Save = func(e music.Event) { c.Log.Append(c.Now(), "music", e.Kind, e.Genre, "", e, 1) }
+		fresh.Save = func(e music.Event) {
+			ev, err := c.Log.Append(c.Now(), "music", e.Kind, e.Genre, "", e, 1)
+			if err == nil && e.Kind == "tuned" { // what played, for recall as what was said (memory.go)
+				c.Log.Episode(ev, playedEpisode(e))
+			}
+		}
 		k.Music = fresh
 		if hosts == nil {
 			hosts = map[string]metishome.HostSpec{}
@@ -1033,21 +1038,36 @@ func (k *Core) HomeTools() []tasks.Tool {
 
 // Recall is the episodes' search as a task's tool (what was said and done before).
 func (k *Core) Recall() tasks.Tool {
-	return tasks.Tool{Name: "recall", Description: "Search what was said and done before (the conversation's and the tasks' history): words to find; the most recent first.",
-		Parameters: map[string]any{"type": "object", "properties": map[string]any{"query": map[string]any{"type": "string", "description": "the words to look for"}},
+	return tasks.Tool{Name: "recall", Domain: "memory", Description: "Search what was said and played before (what the person said, what Nina answered, " +
+		"the stations that played; kept across restarts): the key words to find (a name, a day, a thing: \"Friday\", " +
+		"\"plumber\"), any of them; the most recent first. For the person's taste and the last music, memory.",
+		Parameters: map[string]any{"type": "object", "properties": map[string]any{"query": map[string]any{"type": "string", "description": "the key words to look for"}},
 			"required": []any{"query"}},
 		Call: func(ctx context.Context, args map[string]any) (string, string) {
 			q, _ := args["query"].(string)
-			eps, err := k.Log.Recall(ctx, q, 5)
+			fq := ftsQuery(q)
+			if fq == "" {
+				return "error", "say the key words to look for (a name, a day, a thing)"
+			}
+			eps, err := k.Log.Recall(ctx, fq, 12)
 			if err != nil {
 				return "error", err.Error()
 			}
-			if len(eps) == 0 {
-				return "done", "nothing found"
-			}
+			said := k.lastSaid(ctx) // the question itself is the latest episode: not an answer to it
 			var b strings.Builder
+			n := 0
 			for _, e := range eps {
-				fmt.Fprintf(&b, "%s (%s): %s\n", time.Unix(int64(e.At), 0).Format("Mon 15:04"), e.Kind, e.Text)
+				if n == 6 {
+					break
+				}
+				if said != "" && strings.EqualFold(strings.TrimSpace(e.Text), strings.TrimSpace(said)) && k.Cfg.Now()-e.At < 120 {
+					continue
+				}
+				fmt.Fprintf(&b, "%s (%s): %s\n", time.Unix(int64(e.At), 0).Format("Mon 2 Jan 15:04"), e.Kind, e.Text)
+				n++
+			}
+			if n == 0 {
+				return "done", "nothing found"
 			}
 			return "done", strings.TrimSpace(b.String())
 		}}

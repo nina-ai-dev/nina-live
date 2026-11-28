@@ -667,6 +667,23 @@ func (h *Host) Busy() (playing, talking bool) {
 	return h.cur != nil, h.talking
 }
 
+// Playing is the station playing now, its genre and the person's words for it (ok false: nothing plays).
+func (h *Host) Playing() (st Station, genre, words string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.cur == nil {
+		return Station{}, "", "", false
+	}
+	return h.cur.station, h.cur.genre, h.cur.words, true
+}
+
+// Context is the taste's context now (the time of day, the mood).
+func (h *Host) Context() sw.Context {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.context()
+}
+
 // Link is the one knob (the user, 2026-11-25: as on an Echo, one sound knob for the music and
 // her voice; apart, the music can drown what she hears and says). The music is set in dB from her
 // voice's level: the mood's offset over it (lively 0, calm -6, sleep -12, night -18), and while
