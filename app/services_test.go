@@ -37,7 +37,7 @@ func TestServicesAreSwitchesPartByPart(t *testing.T) {
 		Lat float64 `yaml:"lat"`
 		Lon float64 `yaml:"lon"`
 		URL string  `yaml:"url"`
-	}{45.75, 21.23, ""}
+	}{59.91, 10.75, ""}
 	got, err = Direct(c, b, registry.Wiring{})
 	if err != nil {
 		t.Fatal(err)

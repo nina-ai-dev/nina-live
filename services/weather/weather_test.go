@@ -33,7 +33,7 @@ func TestMetNoInHomeAssistantsWords(t *testing.T) {
 		w.Write([]byte(body))
 	}))
 	defer srv.Close()
-	s := &Source{Lat: 45.75, Lon: 21.23, URL: srv.URL, Now: func() time.Time { return start.Add(8 * time.Hour) }}
+	s := &Source{Lat: 59.91, Lon: 10.75, URL: srv.URL, Now: func() time.Time { return start.Add(8 * time.Hour) }}
 	f, err := s.Forecast(context.Background(), "daily", 5)
 	if err != nil {
 		t.Fatal(err)
