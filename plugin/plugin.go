@@ -135,7 +135,17 @@ type Lists interface {
 }
 
 // Line is one keyed line of her silent context (a calendar's coming week, a list's open items).
-type Line struct{ Key, Text string }
+type Line struct {
+	Key, Text string
+	Items     []Item // a list's items one by one, for her screens (a numbered list with their times); her context keeps Text
+}
+
+// Item is one item of a list line: its text and when it was put there (or last changed; zero: not known).
+type Item struct {
+	Text string    `json:"text"`
+	At   time.Time `json:"at,omitempty"`
+	Due  string    `json:"due,omitempty"` // its due date, as the list gives it
+}
 
 // PickerSession is a photo picking: its page (for the QR code), whether the person is done, until when.
 type PickerSession struct {

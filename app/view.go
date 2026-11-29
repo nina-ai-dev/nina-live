@@ -2,6 +2,8 @@ package app
 
 import (
 	"sort"
+
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"sync"
 	"time"
 )
@@ -16,6 +18,7 @@ type view struct {
 	lines map[string]string
 	due   bool
 	emit  func(kind string, data map[string]any)
+	items func(key string) []registry.Item // a list line's items (nil: none)
 	every time.Duration
 }
 
@@ -49,9 +52,14 @@ func (v *view) send() {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	ls := make([]map[string]string, len(keys))
+	ls := make([]map[string]any, len(keys))
 	for i, k := range keys {
-		ls[i] = map[string]string{"key": k, "text": v.lines[k]}
+		ls[i] = map[string]any{"key": k, "text": v.lines[k]}
+		if v.items != nil {
+			if it := v.items(k); len(it) > 0 {
+				ls[i]["items"] = it
+			}
+		}
 	}
 	v.mu.Unlock()
 	v.emit("view", map[string]any{"lines": ls})
