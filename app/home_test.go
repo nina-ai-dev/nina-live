@@ -1,0 +1,20 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// The charter says the home's rooms from its map, in the slots' order; no map, nothing.
+func TestTheCharterSaysTheHomesRoomsFromItsMap(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "home.map.json")
+	os.WriteFile(p, []byte(`{"rooms": {"_doc": "x", "r10": {"name": "attic"}, "r2": {"name": "bedroom"},
+		"r1": {"name": "living room"}, "r5": {"words": ["office", "study"]}}}`), 0o644)
+	if got, want := homeLine(p), "The home has a living room, a bedroom, an office and an attic."; got != want {
+		t.Fatalf("%q, want %q", got, want)
+	}
+	if got := homeLine(filepath.Join(t.TempDir(), "none.json")); got != "" {
+		t.Fatalf("no map: %q", got)
+	}
+}

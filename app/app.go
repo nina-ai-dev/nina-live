@@ -428,6 +428,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		p, err1 := os.ReadFile(expand(c.Persona))
 		v, err2 := os.ReadFile(expand(c.Voice))
 		if err1 == nil && err2 == nil {
+			// the home's rooms, from its map (one charter for every home, the user's 2026-11-29 discovery)
+			v = []byte(strings.ReplaceAll(string(v), "{{home}}", homeLine(filepath.Join(root, "world", "home.map.json"))))
 			path := filepath.Join(filepath.Dir(expand(c.Log)), "charter.md")
 			if os.WriteFile(path, append(append(p, "\n\n"...), v...), 0o644) == nil {
 				dcfg.Charter = path

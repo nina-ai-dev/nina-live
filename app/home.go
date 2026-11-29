@@ -1,0 +1,62 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// homeLine is the charter's sentence on the home (prompts/voice.md's {{home}}): its rooms, from its map, in the
+// slots' order (one charter for every home: the user, 2026-11-29, discover the apartment). No map or no rooms: "".
+func homeLine(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	var m struct {
+		Rooms map[string]json.RawMessage `json:"rooms"`
+	}
+	if json.Unmarshal(b, &m) != nil {
+		return ""
+	}
+	type room struct {
+		n    int
+		name string
+	}
+	var rs []room
+	for id, raw := range m.Rooms {
+		var r struct {
+			Name  string   `json:"name"`
+			Words []string `json:"words"`
+		}
+		if strings.HasPrefix(id, "_") || json.Unmarshal(raw, &r) != nil {
+			continue
+		}
+		if r.Name == "" && len(r.Words) > 0 {
+			r.Name = r.Words[0]
+		}
+		if r.Name == "" {
+			continue
+		}
+		n, _ := strconv.Atoi(strings.TrimLeft(id, "abcdefghijklmnopqrstuvwxyz"))
+		rs = append(rs, room{n, r.Name})
+	}
+	if len(rs) == 0 {
+		return ""
+	}
+	sort.Slice(rs, func(i, j int) bool { return rs[i].n < rs[j].n })
+	said := make([]string, len(rs))
+	for i, r := range rs {
+		a := "a "
+		if strings.ContainsRune("aeiou", rune(strings.ToLower(r.name)[0])) {
+			a = "an "
+		}
+		said[i] = a + r.name
+	}
+	if len(said) == 1 {
+		return "The home has " + said[0] + "."
+	}
+	return "The home has " + strings.Join(said[:len(said)-1], ", ") + " and " + said[len(said)-1] + "."
+}
