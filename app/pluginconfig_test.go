@@ -70,4 +70,20 @@ config:
 	if c := PluginConfig("../etc"); len(c) != 0 {
 		t.Fatal("a path for a name")
 	}
+
+	// a changed address clears the stored token (unless set in the same save): a token is never sent on to an address
+	// someone else put there
+	configAction(cards, `{"plugin":"home-assistant","values":{"url":"http://ha.lan:8123","token":"s3cret"}}`)
+	configAction(cards, `{"plugin":"home-assistant","values":{"url":"http://ha.lan:8123/"}}`) // the same address
+	if PluginConfig("home-assistant")["token"] != "s3cret" {
+		t.Fatal("the same address cleared the token")
+	}
+	configAction(cards, `{"plugin":"home-assistant","values":{"url":"http://attacker:8123","token":""}}`)
+	if _, ok := PluginConfig("home-assistant")["token"]; ok || PluginSecretFile("home-assistant", "token") != "" {
+		t.Fatal("a new address kept the old token")
+	}
+	configAction(cards, `{"plugin":"home-assistant","values":{"url":"http://ha2.lan:8123","token":"n3w"}}`)
+	if PluginConfig("home-assistant")["token"] != "n3w" {
+		t.Fatal("a new address with its own token: not kept")
+	}
 }

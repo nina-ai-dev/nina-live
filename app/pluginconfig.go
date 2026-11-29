@@ -103,7 +103,8 @@ func PluginConfig(name string) map[string]string {
 }
 
 // savePluginConfig keeps what the person set for a plugin: only its declared keys; a url must be http(s); a secret
-// left empty keeps the one there ("-" clears it). Plain values in config.yaml, each secret in its own file.
+// left empty keeps the one there ("-" clears it), unless a url changes: then every secret not set anew is cleared.
+// Plain values in config.yaml, each secret in its own file.
 func savePluginConfig(name string, fields []ConfigField, values map[string]string) error {
 	if !pluginName.MatchString(name) {
 		return fmt.Errorf("no plugin %q", name)
@@ -124,6 +125,24 @@ func savePluginConfig(name string, fields []ConfigField, values map[string]strin
 	plain := map[string]string{}
 	if b, err := os.ReadFile(filepath.Join(dir, "config.yaml")); err == nil {
 		yaml.Unmarshal(b, &plain)
+	}
+	// a new address needs its secrets again: a changed url clears the plugin's stored secrets unless this same save
+	// sets them (her panel takes actions from the LAN: a token must never be sent on to an address someone else put
+	// there; nina-lead's review, 2026-11-29)
+	moved := false
+	for k, v := range values {
+		if f := known[k]; f.Kind == "url" && strings.TrimRight(strings.TrimSpace(v), "/") != plain[k] {
+			moved = true
+		}
+	}
+	if moved {
+		for _, f := range fields {
+			if v := strings.TrimSpace(values[f.Key]); f.Kind == "secret" && (v == "" || v == "-") {
+				if err := os.Remove(filepath.Join(dir, f.Key)); err != nil && !os.IsNotExist(err) {
+					return err
+				}
+			}
+		}
 	}
 	for k, v := range values {
 		f, v := known[k], strings.TrimSpace(v)
