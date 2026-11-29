@@ -258,3 +258,16 @@ func configAction(cards []pluginSettings, arg string) (string, error) {
 	}
 	return "", fmt.Errorf("%s has no settings here", a.Plugin)
 }
+
+// PluginSecretFile is the file holding one of a plugin's secrets on this machine ("" when not set): for a backend
+// that reads its token from a file (nina-ha-integration's Home Assistant client).
+func PluginSecretFile(name, key string) string {
+	if !pluginName.MatchString(name) || !configKey.MatchString(key) {
+		return ""
+	}
+	p := filepath.Join(pluginConfigDir(name), key)
+	if st, err := os.Stat(p); err != nil || st.IsDir() || st.Size() == 0 {
+		return ""
+	}
+	return p
+}

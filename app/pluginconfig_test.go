@@ -52,6 +52,9 @@ config:
 	if c := PluginConfig("home-assistant"); c["url"] != "http://ha.lan:8123" || c["token"] != "s3cret" {
 		t.Fatalf("PluginConfig: %v", c)
 	}
+	if f := PluginSecretFile("home-assistant", "token"); !strings.HasSuffix(f, "/.config/nina/plugins/home-assistant/token") {
+		t.Fatalf("the secret's file: %q", f)
+	}
 	configAction(cards, `{"plugin":"home-assistant","values":{"token":""}}`) // empty: kept
 	if PluginConfig("home-assistant")["token"] != "s3cret" {
 		t.Fatal("an empty secret cleared it")
