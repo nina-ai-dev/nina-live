@@ -242,12 +242,12 @@ func Discover(reg Registries, prev *Map, ov Overrides) (*Map, Report) {
 		if domain(e.ID) != "light" || e.Platform == "group" {
 			continue
 		}
-		w := []string{e.friendly}
+		w := []string{e.friendly} // the first word is her name for it ("the living room ceiling light"): the clearest first
 		if !endsLikeALight(e.friendly) {
-			w = append(w, e.friendly+" light")
+			w = []string{e.friendly + " light", e.friendly}
 		}
 		if own := lower(firstOf(e.Name, e.Original)); own != "" && e.Area != "" && e.Area != e.dev.Area {
-			w = append(w, own) // placed in another room than its device: the device's name would mislead
+			w = append([]string{own}, w...) // placed in another room than its device: the device's name would mislead
 		}
 		w = inRoom(w, e.area, "light", count[e.area] == 1)
 		lights = append(lights, item{key: e.ID, area: e.area, words: uniq(append(w, ov.Words[e.ID]...))})
@@ -280,9 +280,9 @@ func Discover(reg Registries, prev *Map, ov Overrides) (*Map, Report) {
 		if name == "" {
 			name = strings.ReplaceAll(x.prefix, "_", " ")
 		}
-		w := []string{name}
+		w := []string{name} // "the lab ventilation", not "the lab" (Pascal, 2026-11-29: "I start the lab")
 		if !strings.Contains(name, "ventilation") && !strings.Contains(name, "recuperator") {
-			w = append(w, name+" ventilation", name+" fan")
+			w = []string{name + " ventilation", name, name + " fan"}
 		}
 		for _, noun := range []string{"ventilation", "vent", "fan", "recuperator"} {
 			w = inRoom(w, x.e.area, noun, ucount[x.e.area] == 1)
