@@ -9,7 +9,8 @@ import (
 )
 
 // homeLine is the charter's sentence on the home (prompts/voice.md's {{home}}): its rooms, from its map, in the
-// slots' order (one charter for every home: the user, 2026-11-29, discover the apartment). No map or no rooms: "".
+// slots' order, each with its other words (her state lines name a room by its name: "the lab ventilation" was
+// unknown to her once the charter's hand-written "a lab" went, Pascal 2026-11-29) (one charter for every home: the user, 2026-11-29, discover the apartment). No map or no rooms: "".
 func homeLine(path string) string {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -22,8 +23,9 @@ func homeLine(path string) string {
 		return ""
 	}
 	type room struct {
-		n    int
-		name string
+		n     int
+		name  string
+		other []string // its other words: the lab is the living room (her state lines name it by its name)
 	}
 	var rs []room
 	for id, raw := range m.Rooms {
@@ -41,7 +43,13 @@ func homeLine(path string) string {
 			continue
 		}
 		n, _ := strconv.Atoi(strings.TrimLeft(id, "abcdefghijklmnopqrstuvwxyz"))
-		rs = append(rs, room{n, r.Name})
+		var other []string
+		for _, w := range r.Words {
+			if !strings.EqualFold(w, r.Name) {
+				other = append(other, w)
+			}
+		}
+		rs = append(rs, room{n, r.Name, other})
 	}
 	if len(rs) == 0 {
 		return ""
@@ -54,6 +62,9 @@ func homeLine(path string) string {
 			a = "an "
 		}
 		said[i] = a + r.name
+		if len(r.other) > 0 {
+			said[i] += " (also called " + strings.Join(r.other, ", ") + ")"
+		}
 	}
 	if len(said) == 1 {
 		return "The home has " + said[0] + "."
