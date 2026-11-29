@@ -1,11 +1,15 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
 // A plugin's settings card: its declared fields, kept in the machine's files (a secret in its own, mode 600, never
@@ -86,4 +90,36 @@ config:
 	if PluginConfig("home-assistant")["token"] != "n3w" {
 		t.Fatal("a new address with its own token: not kept")
 	}
+}
+
+// her Settings' Test: the plugin's own check, with its settings as saved now
+func TestAPluginsTest(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "p")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte("name: t-tester\ntest: plugin_test\nconfig:\n  - {key: url, kind: url}\n"), 0o644)
+	registry.Register(testerFake{})
+	_, cards := withPluginConfig([]Plugin{{Name: "t-tester", Path: dir}})
+	if len(cards) != 1 || !cards[0].Test {
+		t.Fatalf("its card's test: %+v", cards)
+	}
+	if v, _ := json.Marshal(settingsView(cards)); !strings.Contains(string(v), `"test":true`) {
+		t.Fatalf("the view: %s", v)
+	}
+	configAction(cards, `{"plugin":"t-tester","values":{"url":"http://ha.lan:8123"}}`)
+	got, err := testPlugin(context.Background(), []Plugin{{Name: "t-tester", Path: dir}}, "t-tester")
+	if err != nil || got != "reached http://ha.lan:8123" {
+		t.Fatalf("its test: %q %v", got, err)
+	}
+	if _, err := testPlugin(context.Background(), nil, "nobody"); err == nil {
+		t.Fatal("a plugin without a Go part tested")
+	}
+}
+
+type testerFake struct{}
+
+func (testerFake) Name() string { return "t-tester" }
+func (testerFake) Test(_ context.Context, env registry.Env) (string, error) {
+	return fmt.Sprintf("reached %v", env.Config["url"]), nil
 }

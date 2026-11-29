@@ -36,6 +36,13 @@ type Integrations interface {
 	Integrations() []setup.Integration
 }
 
+// Tester: the plugin's own check of its settings, from her Settings' Test (plugin.yaml test:): with what the person
+// saved (env.Config read again), reach its service and say what was found ("connected to Home Assistant 2026.11:
+// 3 rooms, 1 light, 2 ventilation units"), changing nothing. An error says what is wrong in the person's words.
+type Tester interface {
+	Test(ctx context.Context, env Env) (string, error)
+}
+
 // Wirer: the plugin's backends, wired at her start.
 type Wirer interface {
 	Wire(ctx context.Context, env Env, w *Wiring) error

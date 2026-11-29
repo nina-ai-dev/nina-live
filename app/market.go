@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"sort"
@@ -19,9 +20,10 @@ type marketUI struct {
 	st        *market.Store
 	restart   func()
 	Changed   func()
-	has       []string         // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
-	settings  []pluginSettings // the plugins' settings cards (pluginconfig.go)
-	discovery string           // the last home discovery's report (home.discovery.json; "": no discovery)
+	has       []string                                               // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
+	settings  []pluginSettings                                       // the plugins' settings cards (pluginconfig.go)
+	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
+	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
 
 	mu      sync.Mutex
 	pending bool   // installed or uninstalled since her start: a restart loads it
@@ -102,6 +104,14 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			m.pending = true
 			m.mu.Unlock()
 		}
+	case "plugin_test": // her Settings' Test: the plugin's own check with what was saved, changing nothing
+		if m.test == nil {
+			err = fmt.Errorf("no test here")
+			break
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		said, err = m.test(ctx, arg)
+		cancel()
 	case "plugin_restart":
 		if m.restart != nil {
 			go m.restart()

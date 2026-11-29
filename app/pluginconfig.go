@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -11,6 +12,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
 // A plugin's own settings (the user, 2026-11-29: "plugins ... should have their own card in the settings ... the
@@ -232,9 +235,21 @@ func withPluginConfig(list []Plugin) ([]Plugin, []pluginSettings) {
 			}
 			out[i].Config = c
 		}
-		cards = append(cards, pluginSettings{Name: p.Name, Fields: fields, Dir: expand(p.Path)})
+		cards = append(cards, pluginSettings{Name: p.Name, Fields: fields, Dir: expand(p.Path), Test: hasTest(expand(p.Path))})
 	}
 	return out, cards
+}
+
+// hasTest: its plugin.yaml names a test (test: plugin_test).
+func hasTest(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
+	if err != nil {
+		return false
+	}
+	var m struct {
+		Test string `yaml:"test"`
+	}
+	return yaml.Unmarshal(b, &m) == nil && m.Test != ""
 }
 
 // pluginSettings is a plugin's settings card.
@@ -242,6 +257,7 @@ type pluginSettings struct {
 	Name   string
 	Fields []ConfigField
 	Dir    string
+	Test   bool // its plugin.yaml names a test (her Settings' Test button)
 }
 
 // settingsView: the cards as her screens show them; a secret only as set or not, never its value.
@@ -259,7 +275,7 @@ func settingsView(cards []pluginSettings) []map[string]any {
 			}
 			fs = append(fs, v)
 		}
-		out = append(out, map[string]any{"name": c.Name, "fields": fs})
+		out = append(out, map[string]any{"name": c.Name, "fields": fs, "test": c.Test})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i]["name"].(string) < out[j]["name"].(string) })
 	return out
@@ -296,4 +312,30 @@ func PluginSecretFile(name, key string) string {
 		return ""
 	}
 	return p
+}
+
+// testPlugin runs a plugin's own check (registry.Tester) with its settings as saved now (read again, since the person
+// may have just saved them), whether or not it is active yet: a plugin installed but not restarted can be tested.
+func testPlugin(ctx context.Context, list []Plugin, name string) (string, error) {
+	p, ok := registry.Lookup(name)
+	if !ok {
+		return "", fmt.Errorf("%s has no test in this Nina", name)
+	}
+	t, ok := p.(registry.Tester)
+	if !ok {
+		return "", fmt.Errorf("%s has no test", name)
+	}
+	env := registry.Env{Name: name, Expand: expand, Logf: func(string, ...any) {}, Config: map[string]any{}}
+	for _, l := range list {
+		if l.Name == name {
+			env.Dir = expand(l.Path)
+			for k, v := range l.Config {
+				env.Config[k] = v
+			}
+		}
+	}
+	for k, v := range PluginConfig(name) { // as saved now
+		env.Config[k] = v
+	}
+	return t.Test(ctx, env)
 }
