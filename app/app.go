@@ -244,10 +244,14 @@ func Run(ctx context.Context, c Config, b Backends) error {
 		return err
 	}
 	a.L.Append(now(), "sys", "start", "", "", map[string]any{"code": code(), "replay": a.K.Report}, 1)
-	if err := a.D.Run(ctx); err != nil {
-		stdlog.Printf("the dialogue: %v", err)
+	derr := a.D.Run(ctx)
+	if derr != nil {
+		stdlog.Printf("the dialogue: %v", derr)
 	}
 	a.L.Append(now(), "sys", "stop", "", "", nil, 1)
+	if derr != nil && ctx.Err() == nil { // not a stop: an error, so her service starts her again (a DNS blip at her
+		return fmt.Errorf("the dialogue: %w", derr) // start, 2026-11-29 on Pascal, left her down: she exited 0)
+	}
 	return nil
 }
 
