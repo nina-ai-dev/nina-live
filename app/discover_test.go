@@ -71,3 +71,20 @@ func TestHerPluginsViewListsTheHomesCandidates(t *testing.T) {
 		t.Fatalf("candidates: %v", seen)
 	}
 }
+
+// With home.discover and nothing to discover from (no home's plugin, a tablet without one), the catalog's map until a
+// discovery has written one.
+func TestNoHomesPluginTheCatalogsMap(t *testing.T) {
+	t.Setenv("METIS_HOME_MAP", "")
+	dir := t.TempDir()
+	var c Config
+	c.Log, c.Home.Root, c.Home.Discover = filepath.Join(dir, "nina.db"), filepath.Join(dir, "catalog"), true
+	path, err := HomeMap(context.Background(), c, nil)
+	if err != nil || path != filepath.Join(dir, "catalog", "world", "home.map.json") || os.Getenv("METIS_HOME_MAP") != path {
+		t.Fatalf("%s %v", path, err)
+	}
+	os.WriteFile(filepath.Join(dir, "home.map.json"), []byte("{}"), 0o644)
+	if path, _ := HomeMap(context.Background(), c, nil); path != filepath.Join(dir, "home.map.json") {
+		t.Fatalf("the last discovery's: %s", path)
+	}
+}

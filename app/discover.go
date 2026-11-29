@@ -31,10 +31,16 @@ func MapPath(c Config) string {
 // path is also metis-agent's ($METIS_HOME_MAP: the rules' host reads the same map). It returns the path.
 func HomeMap(ctx context.Context, c Config, fetch func(context.Context) (discover.Registries, error)) (string, error) {
 	path := MapPath(c)
-	os.Setenv("METIS_HOME_MAP", path)
 	if !c.Home.Discover || fetch == nil {
+		if c.Home.Discover && c.Home.Map == "" { // nothing to discover from (no home's plugin): the last discovery's map, else the catalog's
+			if _, err := os.Stat(path); err != nil {
+				path = filepath.Join(Expand(c.Home.Root), "world", "home.map.json")
+			}
+		}
+		os.Setenv("METIS_HOME_MAP", path)
 		return path, nil
 	}
+	os.Setenv("METIS_HOME_MAP", path)
 	prev := readMap(path)
 	if prev == nil {
 		prev = readMap(filepath.Join(Expand(c.Home.Root), "world", "home.map.json"))
