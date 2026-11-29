@@ -16,10 +16,11 @@ import (
 // settings event's market: the marketplaces added, what they offer, what is installed, and whether a restart is
 // wanted to load or let go of what changed. The same store as nina-plugin's (market.Default, or plugin_store).
 type marketUI struct {
-	st      *market.Store
-	restart func()
-	Changed func()
-	has     []string // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
+	st       *market.Store
+	restart  func()
+	Changed  func()
+	has      []string         // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
+	settings []pluginSettings // the plugins' settings cards (pluginconfig.go)
 
 	mu      sync.Mutex
 	pending bool   // installed or uninstalled since her start: a restart loads it
@@ -94,6 +95,12 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			m.pending = true
 			m.mu.Unlock()
 		}
+	case "plugin_config": // a plugin's settings card saved
+		if said, err = configAction(m.settings, arg); err == nil {
+			m.mu.Lock()
+			m.pending = true
+			m.mu.Unlock()
+		}
 	case "plugin_restart":
 		if m.restart != nil {
 			go m.restart()
@@ -155,7 +162,8 @@ func (m *marketUI) View() map[string]any {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return map[string]any{"marketplaces": mks, "installed": ins, "available": av, "restart": m.pending, "last": m.last, "has": m.has}
+	return map[string]any{"marketplaces": mks, "installed": ins, "available": av, "restart": m.pending, "last": m.last, "has": m.has,
+		"settings": settingsView(m.settings)}
 }
 
 func sortedKeys[V any](mp map[string]V) []string {

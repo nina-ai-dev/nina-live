@@ -270,6 +270,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// agenda over Home Assistant's, as her services were); a linked plugin the config does not list is listed, its
 	// config the deployment's old sections (services:, youtube:)
 	listed := withInstalled(withLinked(c, removedPlugins(c.PluginStore, stdlog.Printf)), c.PluginStore, stdlog.Printf)
+	listed, settings := withPluginConfig(listed) // each plugin's own settings (her Settings' cards) into its config
 	active := activePlugins(listed, L, stdlog.Printf)
 	var w registry.Wiring
 	home := b // the deployment's own backends, before a plugin's are put over them
@@ -496,7 +497,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.Setup.List = withIntegrations(a.Setup.List, registry.SetupIntegrations(a.active)) // her plugins' steps, before her channel
 	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged                         // each step and check: her screens told
 	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil {                      // the plugin marketplaces (market.go): plugin_… actions
-		a.Market.has = b.Has // what the deployment has, for the plugins\' needs
+		a.Market.has = b.Has // what the deployment has, for the plugins' needs
+		a.Market.settings = settings
 		k.MarketView, a.Market.Changed = a.Market.View, k.MarketChanged
 	}
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament
