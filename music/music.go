@@ -81,6 +81,11 @@ type Host struct {
 	Moods      map[string][]string // mood → the tags a station of that mood carries (catalog/character.yaml)
 	// Link ties the music's loudness to her voice's (nil: a volume of its own, ducked to 0.3 of it).
 	Link *Link
+	// OnVideoOver: a station chosen while a video plays with its sound (the person's latest choice): the video is
+	// closed (one sound at a time; its end then finds the station playing). OnAudible: the radio is heard or not
+	// (playing and not paused for a video), for her voice's program audio. Either may be nil.
+	OnVideoOver func()
+	OnAudible   func(on bool)
 
 	mu       sync.Mutex
 	last     map[string]Station // part → the station played last at that time of day
@@ -99,6 +104,9 @@ type Host struct {
 	left     *current // the station just left within SkipWithin
 	stations map[string]Station
 	moodBind map[string]Station // mood → the station mood_pick(M, O) stands for
+	videoOn  bool               // a video with its sound plays on one of her screens (Video)
+	hushed   bool               // the radio paused for it (the rules' yield, until resume)
+	audible  bool               // what OnAudible was last told
 }
 
 type current struct {
@@ -295,7 +303,7 @@ func (h *Host) Tick(map[string]int) []string {
 		}
 	}
 	sort.Strings(out)
-	if h.cur != nil && !h.cur.counted && h.now().Sub(h.cur.at) >= h.keepAfter() {
+	if h.cur != nil && !h.cur.counted && !h.hushed && h.now().Sub(h.cur.at) >= h.keepAfter() { // paused: not kept
 		h.cur.counted = true
 		out = append(out, "+kept("+h.cur.genre+")")
 	}
@@ -382,7 +390,23 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		h.leaving()
 		h.cur = nil
 		h.mu.Unlock()
+		h.tellAudible()
 		go h.call("media_player", "media_stop", nil)
+	case "yield": // a video with its sound: the radio waits, paused (one sound at a time)
+		h.mu.Lock()
+		h.hushed = true
+		h.mu.Unlock()
+		h.tellAudible()
+		go h.call("media_player", "media_stop", nil) // a live stream: stopped, and played again live at resume
+	case "resume": // the video is over: the station again (the stream live, where the radio is now)
+		h.mu.Lock()
+		was, cur := h.hushed, h.cur
+		h.hushed = false
+		h.mu.Unlock()
+		h.tellAudible()
+		if was && cur != nil {
+			go h.call("media_player", "play_media", map[string]any{"media_content_type": "music", "media_content_id": cur.station.URL})
+		}
 	case "up", "down":
 		if h.Link != nil && h.Link.Knob != nil { // one knob: louder music is a louder Nina too
 			step := 1
@@ -440,7 +464,8 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 func (h *Host) leaving() {
 	// a station kept (on for KeepAfter) or that the person said they love or dislike (Told) is no skip when left:
 	// its evidence is in (2026-11-29, the SITL: lofi kept, then left for rock within 90 s of its start, came out 50 %)
-	if h.cur != nil && !h.cur.counted && h.now().Sub(h.cur.at) < h.skipWithin() {
+	// nor one paused for a video: what the person left then was the video's silence, not the station
+	if h.cur != nil && !h.cur.counted && !h.hushed && h.now().Sub(h.cur.at) < h.skipWithin() {
 		h.left = h.cur
 		h.pend = append(h.pend, "+skipped("+h.cur.genre+")")
 	}
@@ -525,9 +550,51 @@ func (h *Host) tune(g, words string, st Station) {
 	h.cur = &current{genre: g, words: words, station: st, at: h.now()}
 	h.record(Event{Kind: "tuned", Genre: g, Part: taste.Part(h.now()), Words: words, Station: st})
 	v := h.volume()
+	over := h.videoOn && h.OnVideoOver != nil
+	h.hushed = false // chosen now: heard now (a video over it is closed)
 	h.mu.Unlock()
+	if over {
+		h.OnVideoOver()
+	}
+	h.tellAudible()
 	h.call("media_player", "play_media", map[string]any{"media_content_type": "music", "media_content_id": st.URL})
 	h.call("media_player", "volume_set", map[string]any{"volume_level": v})
+}
+
+// Video: a video with its sound plays on one of her screens (on), or none does any more. Its edges go to the rules
+// (video_started, video_ended): they pause the radio and bring it back (yield, resume).
+func (h *Host) Video(on bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.videoOn == on {
+		return
+	}
+	h.videoOn = on
+	if on {
+		h.pend = append(h.pend, "+video_started")
+	} else {
+		h.pend = append(h.pend, "+video_ended")
+	}
+}
+
+// Audible: the radio is heard (a station playing, not paused for a video).
+func (h *Host) Audible() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.cur != nil && !h.hushed
+}
+
+// tellAudible tells OnAudible when the radio's being heard changed. Not with h.mu held.
+func (h *Host) tellAudible() {
+	h.mu.Lock()
+	on := h.cur != nil && !h.hushed
+	f := h.OnAudible
+	changed := on != h.audible
+	h.audible = on
+	h.mu.Unlock()
+	if changed && f != nil {
+		f(on)
+	}
 }
 
 func norm(s string) string {

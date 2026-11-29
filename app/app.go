@@ -210,14 +210,15 @@ type (
 
 // App is Nina assembled: New opens her, Start sets her running, Dialogue is her voice.
 type App struct {
-	active []registry.Active // her plugins with a Go part (the registry)
-	c      Config
-	b      Backends
-	L      *nlog.Log
-	K      *core.Core
-	D      *dialogue.Dialogue
-	wa     *whatsapp.Client
-	waLog  func(string, map[string]any)
+	active   []registry.Active // her plugins with a Go part (the registry)
+	c        Config
+	b        Backends
+	L        *nlog.Log
+	K        *core.Core
+	D        *dialogue.Dialogue
+	programs *programs // what plays with its sound (program.go)
+	wa       *whatsapp.Client
+	waLog    func(string, map[string]any)
 	// Setup: her guided setup (setup/): her keys, her Google account, her channels, from her settings
 	Setup  *setup.Setup
 	Market *marketUI // the plugin marketplaces on her screens (nil: plugin_store none)
@@ -456,6 +457,29 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		d.OnDuck = func(bool) { k.Music.Follow() } // a person over her: the music down with her at once
 		stdlog.Printf("music: one knob with her voice (top %.0f dBFS, %.0f dB under her while anyone talks)", c.Music.Top, c.Music.Under)
 	}
+	// one sound at a time (program.go): the radio and her screens' videos; her voice in program audio while either is heard
+	var videoTo func(bool)
+	if k.Music != nil {
+		videoTo = k.Music.Video
+	}
+	a.programs = newPrograms(videoTo, func(on bool) {
+		arg := "off"
+		if on {
+			arg = "on"
+		}
+		if err := d.Do("program", arg); err != nil {
+			stdlog.Printf("program audio: %v", err)
+		}
+	})
+	if k.Music != nil {
+		k.Music.OnAudible = a.programs.Radio
+		k.Music.OnVideoOver = func() { // a station chosen over a video: the person's latest choice, the video closed
+			if stageLog != nil {
+				stageLog("stage", map[string]any{"show": "close", "why": "music"})
+			}
+		}
+	}
+	go a.programs.Every(ctx.Done())
 	a.Setup = newSetup(c, dcfg.Key, b, d, a, L)
 	a.Setup.List = withIntegrations(a.Setup.List, registry.SetupIntegrations(a.active)) // her plugins' steps, before her channel
 	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged                         // each step and check: her screens told
@@ -498,6 +522,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 			d.Log("weather_series", map[string]any{"hours": hs, "lat": b.Weather.Lat, "lon": b.Weather.Lon, "source": "MET Norway (api.met.no), CC BY 4.0"})
 			return true, nil
+		}
+		if action == "stage_audio" { // a screen's stage: a video playing with its sound, or not ("SCREEN on|off")
+			return true, a.programs.Action(arg)
 		}
 		if action == "pick_photos" { // a button's add_photos (its arg: the album; "" Nina's gallery)
 			if pick == nil {
