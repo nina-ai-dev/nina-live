@@ -742,10 +742,10 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 			if kind == "interim" || kind == "said" || kind == "setup_say" || kind == "view" || kind == "" { // setup_say: the setup's narration, for the page to say; view: her screens' copy of her context lines
 				continue
 			}
-			if _, ok := e["png"]; ok && (kind == "wa_status" || kind == "photos_pick") { // a link's QR: on her screens, not in the log
+			if _, png := e["png"]; png && (kind == "wa_status" || kind == "photos_pick") || kind == "album_photos" { // a link's QR, an album's hour-long URLs: on her screens, not in the log
 				c := map[string]any{}
 				for k, v := range e {
-					if k != "png" {
+					if k != "png" && k != "photos" {
 						c[k] = v
 					}
 				}
