@@ -52,3 +52,15 @@ func TestWhatsAppSectionIsTheCommunicationPluginsConfig(t *testing.T) {
 		t.Fatal("an empty list given")
 	}
 }
+
+// Not enabled there, the section's store still names where the plugin keeps it (a SITL's own store).
+func TestAnOffSectionStillPlacesTheStore(t *testing.T) {
+	var c Config
+	if m := legacyConfig(c, "communication"); m != nil {
+		t.Fatalf("no section: %v", m)
+	}
+	c.WhatsApp.Store = "/run/x/wa.db"
+	if m := legacyConfig(c, "communication"); m["store"] != "/run/x/wa.db" || m["enabled"] != nil {
+		t.Fatalf("%v", m)
+	}
+}

@@ -252,6 +252,9 @@ func legacyConfig(c Config, name string) map[string]any {
 	if name == "communication" { // WhatsApp: whatsapp: as it was (not enabled there: the plugin's own defaults, installed is on)
 		w := c.WhatsApp
 		if !w.Enabled {
+			if w.Store != "" { // its store's place still the deployment's (a SITL's own: never the machine's real one)
+				return map[string]any{"store": w.Store}
+			}
 			return nil
 		}
 		// answer: the old default (named) kept explicit, since the plugin's own default is self (a fresh install answers
