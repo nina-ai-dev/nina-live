@@ -77,6 +77,7 @@ type Config struct {
 	Tasks           *tasks.Config     // nil: no System 2 (its Tools, World, Log, Note and Now are filled here)
 	Timers          bool              // the timers package (catalog/domains/timers), its host rebuilt from the log (always when Composed: the composition has it)
 	Agenda          *agenda.Host      // the agenda package's host (writes through Home Assistant); nil when Composed: one that writes nothing
+	Map             string            // the home's map (home.map.json; "": Root/world/home.map.json): discovered, or written by hand
 	Persona         string            // Nina's character (prompts/nina.md's text): the explainer's voice
 	Character       string            // the home's character (default Root/character.yaml): the taste's priors, loaded when it changes
 	Glow            *glow.Host        // the glow package's host (the bedroom light through Alexa); nil when Composed: one that reaches nothing
@@ -349,9 +350,12 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	for _, p := range c.Packages {
 		members = append(members, world.Member{Name: p, Manifest: filepath.Join(c.Root, "domains", p, "domain.yaml")})
 	}
-	k.names = mapNames(filepath.Join(c.Root, "world", "home.map.json"))
+	if c.Map == "" {
+		c.Map = filepath.Join(c.Root, "world", "home.map.json")
+	}
+	k.names = mapNames(c.Map)
 	var err error
-	k.World, k.Report, err = world.Open(ctx, c.Log, world.Config{Map: filepath.Join(c.Root, "world", "home.map.json"),
+	k.World, k.Report, err = world.Open(ctx, c.Log, world.Config{Map: c.Map,
 		Members: members, Code: c.Code, Every: c.CheckpointEvery, Now: c.Now})
 	if err != nil {
 		return nil, fmt.Errorf("the world: %w", err)

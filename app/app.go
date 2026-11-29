@@ -55,6 +55,12 @@ type Config struct {
 		Composed        bool          `yaml:"composed"`
 		WorldBeat       time.Duration `yaml:"world_beat"` // the semantic world's own clock (0: the rules' beat)
 		Route           string        `yaml:"route"`      // director: every card's intent through the director (the redesign's step 4); "" straight to the card
+		// the home's map (discover/): Map, where it is (default: <root>/world/home.map.json, or with Discover
+		// <log's dir>/home.map.json); Discover, from Home Assistant's registries at each start (the user,
+		// 2026-11-29); Overrides, the person's corrections to it (words to add, ids to leave out; YAML)
+		Map       string `yaml:"map"`
+		Discover  bool   `yaml:"discover"`
+		Overrides string `yaml:"overrides"`
 	} `yaml:"home"`
 	Dialogue string `yaml:"dialogue"`
 	// Persona is Nina's character, put before the voice's protocol and the task runner's charter
@@ -304,7 +310,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err := os.ReadFile(expand(c.Persona)); err == nil && c.Persona != "" {
 		persona = string(b)
 	}
-	cc := core.Config{Persona: persona, Agenda: ag, Music: mu, Glow: gl, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
+	cc := core.Config{Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Glow: gl, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
 		Levels: c.Levels, Now: now}
 	if c.Tasks.Enabled {
@@ -429,7 +435,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		v, err2 := os.ReadFile(expand(c.Voice))
 		if err1 == nil && err2 == nil {
 			// the home's rooms, from its map (one charter for every home, the user's 2026-11-29 discovery)
-			v = []byte(strings.ReplaceAll(string(v), "{{home}}", homeLine(filepath.Join(root, "world", "home.map.json"))))
+			v = []byte(strings.ReplaceAll(string(v), "{{home}}", homeLine(MapPath(c))))
 			path := filepath.Join(filepath.Dir(expand(c.Log)), "charter.md")
 			if os.WriteFile(path, append(append(p, "\n\n"...), v...), 0o644) == nil {
 				dcfg.Charter = path
