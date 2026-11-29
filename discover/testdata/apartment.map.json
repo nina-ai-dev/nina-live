@@ -25,8 +25,8 @@
     "l13": {"room":"r8","words":["hallway light"],"entity":"light.hallway"}
   },
   "units": {
-    "u1": {"room":"r1","words":["living room recuperator","living room ventilation","lounge ventilation"],"prefix":"living_room_recuperator"},
-    "u2": {"room":"r2","words":["bedroom recuperator","bedroom ventilation","master bedroom ventilation"],"prefix":"bedroom_recuperator"}
+    "u1": {"room":"r1","words":["living room recuperator","living room ventilation","lounge ventilation","living room vent","lounge vent","living room fan","lounge fan","lounge recuperator"],"prefix":"living_room_recuperator"},
+    "u2": {"room":"r2","words":["bedroom recuperator","bedroom ventilation","master bedroom ventilation","bedroom vent","master bedroom vent","bedroom fan","master bedroom fan","master bedroom recuperator"],"prefix":"bedroom_recuperator"}
   },
   "tvs": {
     "t1": {"room":"r1","words":["lg tv","living room tv","lounge tv"],"entity":"media_player.lg_tv"},

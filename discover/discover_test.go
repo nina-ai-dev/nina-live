@@ -114,3 +114,19 @@ func contains(xs []string, x string) bool {
 	}
 	return false
 }
+
+// A ventilation unit's own sensors (the air it moves) and an outside one are not the room's thermometer (Pascal's
+// recuperators report the outside air's temperature).
+func TestARecuperatorsOutsideAirIsNotTheRoomsTemperature(t *testing.T) {
+	temp := map[string]any{"device_class": "temperature"}
+	reg := Registries{Areas: []Area{{ID: "bedroom", Name: "Bedroom"}}, Devices: []Device{{ID: "v", Area: "bedroom", Name: "badriom"}},
+		Entities: []Entity{{ID: "fan.badriom_supply_fan", Device: "v"}, {ID: "fan.badriom_extract_fan", Device: "v"},
+			{ID: "sensor.badriom_outside_temperature", Device: "v"}, {ID: "sensor.badriom_room_temperature", Device: "v"},
+			{ID: "sensor.balcony_outdoor_temperature", Area: "bedroom"}},
+		States: []State{{ID: "sensor.badriom_outside_temperature", Attributes: temp}, {ID: "sensor.badriom_room_temperature", Attributes: temp},
+			{ID: "sensor.balcony_outdoor_temperature", Attributes: temp}}}
+	m, _ := Discover(reg, nil, Overrides{})
+	if len(m.Thermometers) != 0 || len(m.Units) != 1 || !contains(m.Units["u1"].Words, "bedroom fan") || !contains(m.Units["u1"].Words, "badriom ventilation") {
+		t.Errorf("thermometers %v units %+v", m.Thermometers, m.Units)
+	}
+}

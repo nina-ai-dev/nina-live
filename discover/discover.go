@@ -280,7 +280,13 @@ func Discover(reg Registries, prev *Map, ov Overrides) (*Map, Report) {
 		if name == "" {
 			name = strings.ReplaceAll(x.prefix, "_", " ")
 		}
-		w := inRoom([]string{name}, x.e.area, "ventilation", ucount[x.e.area] == 1)
+		w := []string{name}
+		if !strings.Contains(name, "ventilation") && !strings.Contains(name, "recuperator") {
+			w = append(w, name+" ventilation", name+" fan")
+		}
+		for _, noun := range []string{"ventilation", "vent", "fan", "recuperator"} {
+			w = inRoom(w, x.e.area, noun, ucount[x.e.area] == 1)
+		}
 		units = append(units, item{key: x.prefix, area: x.e.area, words: uniq(append(w, ov.Words["fan."+x.prefix+"_supply_fan"]...))})
 	}
 
@@ -335,9 +341,18 @@ func Discover(reg Registries, prev *Map, ov Overrides) (*Map, Report) {
 		}
 	}
 
-	// the sensors of each room: its presence (occupancy over motion) and its thermometer
+	// the sensors of each room: its presence (occupancy over motion) and its thermometer. A ventilation unit's own
+	// sensors measure the air it moves, and an outside one the weather: neither is the room's (Pascal's recuperators'
+	// outside temperature was taken for their rooms', 2026-11-29)
+	unitDev := map[string]bool{}
+	for _, x := range us {
+		unitDev[x.e.Device] = x.e.Device != ""
+	}
 	occupied, moved := map[string]string{}, map[string]string{}
 	for _, e := range ents {
+		if unitDev[e.Device] || outside(e.ID+" "+e.friendly) {
+			continue
+		}
 		r, ok := roomSlot[e.area]
 		if !ok {
 			continue
@@ -471,6 +486,16 @@ func friendly(e Entity, d Device, st State) string {
 		en = e.Original
 	}
 	return lower(strings.TrimSpace(dn + " " + en))
+}
+
+func outside(s string) bool {
+	s = strings.ToLower(s)
+	for _, w := range []string{"outside", "outdoor", "exhaust", "intake", "supply", "extract"} {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
 }
 
 func endsLikeALight(s string) bool {
