@@ -20,12 +20,12 @@ func screenTool(yt registry.Videos, albums func(context.Context) ([]string, erro
 	return tasks.Tool{Name: "screen", Domain: "screen",
 		Description: "Show something large on Nina's screen, over its right side, until it is closed: videos (her own playlist; " +
 			"or a YouTube search, from any channel: query; or a playlist by its name: playlist), photos (the gallery, or an album " +
-			"by its name: album), or close what is shown; while something is shown: next, previous, pause or play on it (the next " +
-			"video or photo: next, not home_media). Only when the person asks to see videos or photos, to step through or pause " +
-			"them, or to close them.",
+			"by its name: album), the weather forecast as a graph (weather: whenever the person asks about the weather or the " +
+			"forecast, show it while you answer), or close what is shown; while something is shown: next, previous, pause or play " +
+			"on it (the next video or photo: next, not home_media). Videos and photos only when the person asks to see them.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
-			"show": map[string]any{"type": "string", "enum": []any{"videos", "photos", "close", "next", "previous", "pause", "play"},
-				"description": "videos, photos, close; or next, previous, pause, play on what is shown"},
+			"show": map[string]any{"type": "string", "enum": []any{"videos", "photos", "weather", "close", "next", "previous", "pause", "play"},
+				"description": "videos, photos, weather, close; or next, previous, pause, play on what is shown"},
 			"query":    map[string]any{"type": "string", "description": "videos: what to search YouTube for (a topic, a channel, a song)"},
 			"playlist": map[string]any{"type": "string", "description": "videos: a playlist's name (hers, or a public one)"},
 			"album":    map[string]any{"type": "string", "description": "photos: an album's name"},
@@ -36,6 +36,9 @@ func screenTool(yt registry.Videos, albums func(context.Context) ([]string, erro
 			case "close":
 				stage(map[string]any{"show": "close"})
 				return "done", "closed"
+			case "weather": // her forecast graph on her screens (the user, 2026-11-29: asking is the only way to see it)
+				stage(map[string]any{"show": "weather"})
+				return "done", "the forecast graph is on the screen; say the weather in a few words"
 			case "next", "previous", "pause", "play": // on what the stage shows (its ⏭ ⏮ ⏸ ▶)
 				stage(map[string]any{"show": str("show")})
 				return "done", map[string]string{"next": "the next one is on the screen", "previous": "the previous one is on the screen",
@@ -94,7 +97,7 @@ func screenTool(yt registry.Videos, albums func(context.Context) ([]string, erro
 				stage(ev)
 				return "done", "on the screen: " + what + "; the person can close it with ✕"
 			}
-			return "error", "show: videos, photos or close"
+			return "error", "show: videos, photos, weather or close"
 		}}
 }
 
