@@ -114,8 +114,8 @@ type Report struct {
 	Bound    []string `json:"bound"`   // "l3 light.bedroom_ceiling (bedroom)"
 	Skipped  []string `json:"skipped"` // "light.old_lamp: disabled"
 	Overflow []string `json:"overflow,omitempty"`
-	// Candidates is every room and device discovery saw, bound or not, for her settings' "what Nina may control"
-	// (2026-11-29): a checkbox is an entry of Overrides.Exclude (Entity, or a room's area, or a unit's Device)
+	// Candidates is every room and device discovery saw, bound or not, for her settings' "what she controls" (read
+	// only: Home Assistant's token decides what she may reach; the deployment's own home.overrides exclude stays)
 	Candidates []Candidate `json:"candidates"`
 }
 

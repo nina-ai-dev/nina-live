@@ -50,26 +50,16 @@ func TestTheHomeMapIsDiscoveredAtTheStart(t *testing.T) {
 	}
 }
 
-// What her settings leave out (the home-assistant plugin's exclude) is not in the map, and her plugins' view lists
-// every candidate with it.
-func TestHerSettingsLeaveADeviceOutOfTheMap(t *testing.T) {
+// Her plugins' view lists every candidate the last discovery saw (read only).
+func TestHerPluginsViewListsTheHomesCandidates(t *testing.T) {
 	t.Setenv("METIS_HOME_MAP", "")
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	os.MkdirAll(filepath.Join(home, ".config/nina/plugins/home-assistant"), 0o700)
-	os.WriteFile(filepath.Join(home, ".config/nina/plugins/home-assistant/config.yaml"), []byte("exclude: \"light.hall, light.none\"\n"), 0o600)
 	dir := t.TempDir()
 	var c Config
 	c.Log, c.Home.Root, c.Home.Discover = filepath.Join(dir, "nina.db"), filepath.Join(dir, "catalog"), true
-	reg := discover.Registries{Areas: []discover.Area{{ID: "hall", Name: "Hall"}, {ID: "kitchen", Name: "Kitchen"}},
-		Entities: []discover.Entity{{ID: "light.hall", Area: "hall"}, {ID: "light.kitchen", Area: "kitchen"}}}
-	path, err := HomeMap(context.Background(), c, func(context.Context) (discover.Registries, error) { return reg, nil })
-	if err != nil {
+	reg := discover.Registries{Areas: []discover.Area{{ID: "kitchen", Name: "Kitchen"}},
+		Entities: []discover.Entity{{ID: "light.kitchen", Area: "kitchen"}}}
+	if _, err := HomeMap(context.Background(), c, func(context.Context) (discover.Registries, error) { return reg, nil }); err != nil {
 		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(path)
-	if strings.Contains(string(b), "light.hall") || !strings.Contains(string(b), "light.kitchen") {
-		t.Fatalf("the map:\n%s", b)
 	}
 	v := homeView(filepath.Join(dir, "home.discovery.json"))
 	cs, _ := v["candidates"].([]discover.Candidate)
@@ -77,10 +67,7 @@ func TestHerSettingsLeaveADeviceOutOfTheMap(t *testing.T) {
 	for _, x := range cs {
 		seen[x.Entity] = x.Status
 	}
-	if seen["light.hall"] != "excluded" || seen["light.kitchen"] != "bound" || seen["kitchen"] != "bound" {
+	if seen["light.kitchen"] != "bound" || seen["kitchen"] != "bound" {
 		t.Fatalf("candidates: %v", seen)
-	}
-	if ex, _ := v["exclude"].([]string); len(ex) != 2 {
-		t.Fatalf("exclude: %v", v["exclude"])
 	}
 }

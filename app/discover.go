@@ -7,7 +7,6 @@ import (
 	stdlog "log"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/nina-ai-dev/nina-live/discover"
 	"gopkg.in/yaml.v3"
@@ -50,9 +49,6 @@ func HomeMap(ctx context.Context, c Config, fetch func(context.Context) (discove
 			return path, fmt.Errorf("home.overrides %s: %w", c.Home.Overrides, err)
 		}
 	}
-	// what her settings left out ("what Nina may control": the home-assistant plugin's exclude, ids comma separated):
-	// left out of the map, so her rules do not know it and she cannot switch it (the actuation policy, 2026-11-29)
-	ov.Exclude = append(ov.Exclude, splitIDs(PluginConfig("home-assistant")["exclude"])...)
 	reg, err := fetch(ctx)
 	if err != nil {
 		if _, serr := os.Stat(path); serr == nil {
@@ -147,18 +143,8 @@ func writeIfChanged(path string, b []byte) error {
 	return os.Rename(tmp, path)
 }
 
-// splitIDs is a comma separated list of ids.
-func splitIDs(s string) []string {
-	var out []string
-	for _, x := range strings.Split(s, ",") {
-		if x = strings.TrimSpace(x); x != "" {
-			out = append(out, x)
-		}
-	}
-	return out
-}
-
-// homeView is the last discovery for her settings: every candidate and what is left out (the market view's home).
+// homeView is the last discovery for her settings: every candidate, read only (the market view's home: what she
+// controls; the user, 2026-11-29: Home Assistant's token decides what she may reach, not a filter of hers).
 func homeView(path string) map[string]any {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -168,5 +154,5 @@ func homeView(path string) map[string]any {
 	if json.Unmarshal(b, &rep) != nil {
 		return nil
 	}
-	return map[string]any{"candidates": rep.Candidates, "exclude": splitIDs(PluginConfig("home-assistant")["exclude"])}
+	return map[string]any{"candidates": rep.Candidates}
 }
