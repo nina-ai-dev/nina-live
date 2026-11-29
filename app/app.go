@@ -194,6 +194,9 @@ type Backends struct {
 	// Restart: her process ended to start again with what her setup wrote (nil: exit 75, for systemd's
 	// Restart=on-failure; her app on a phone: it reopens itself)
 	Restart func()
+	// Has: what this deployment has, for the plugins' needs (market Entry.Needs): "hass" (Pascal: Home Assistant),
+	// "android" (her app); her screens hide a marketplace's plugin whose needs are not all here
+	Has []string
 }
 
 // Named and Reader are the registry's (a plugin's backends are read by the same tools).
@@ -454,6 +457,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.Setup.List = withIntegrations(a.Setup.List, registry.SetupIntegrations(a.active)) // her plugins' steps, before her channel
 	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged                         // each step and check: her screens told
 	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil {                      // the plugin marketplaces (market.go): plugin_… actions
+		a.Market.has = b.Has // what the deployment has, for the plugins\' needs
 		k.MarketView, a.Market.Changed = a.Market.View, k.MarketChanged
 	}
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament

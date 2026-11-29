@@ -64,6 +64,9 @@ type Entry struct {
 	Source      Source `json:"source"`
 	Certificate string `json:"certificate,omitempty"` // where its owner's certificate is (a release asset)
 	Homepage    string `json:"homepage,omitempty"`
+	// Needs: what the deployment must have for it to work ("hass": a Home Assistant; "android": her app on a phone or
+	// tablet); her screens hide a plugin whose needs the deployment lacks
+	Needs []string `json:"needs,omitempty"`
 }
 
 // Source is where a plugin is: "./path" inside the marketplace's repository, or {source: github, repo}, {source:

@@ -19,6 +19,7 @@ type marketUI struct {
 	st      *market.Store
 	restart func()
 	Changed func()
+	has     []string // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
 
 	mu      sync.Mutex
 	pending bool   // installed or uninstalled since her start: a restart loads it
@@ -150,11 +151,11 @@ func (m *marketUI) View() map[string]any {
 		name, mk, _ := strings.Cut(id, "@")
 		i, ok := installed[name]
 		av = append(av, map[string]any{"id": id, "name": name, "marketplace": mk, "kind": e.Kind, "version": e.Version,
-			"description": e.Description, "builtin": e.Source.Kind == "builtin", "installed": ok && i.Marketplace == mk})
+			"description": e.Description, "builtin": e.Source.Kind == "builtin", "installed": ok && i.Marketplace == mk, "needs": e.Needs})
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return map[string]any{"marketplaces": mks, "installed": ins, "available": av, "restart": m.pending, "last": m.last}
+	return map[string]any{"marketplaces": mks, "installed": ins, "available": av, "restart": m.pending, "last": m.last, "has": m.has}
 }
 
 func sortedKeys[V any](mp map[string]V) []string {
