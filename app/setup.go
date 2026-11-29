@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	stdlog "log"
 	"os"
 	"strings"
@@ -39,11 +38,13 @@ func newSetup(c Config, voiceKey string, b Backends, d *dialogue.Dialogue, a *Ap
 	// speech (Chrome's; Firefox and a browser without it: the text alone): during a first setup there is no Gemini
 	// key yet, so no voice of hers to say it (the user, 2026-11-28)
 	s.Say = func(text string) { d.Log("setup_say", map[string]any{"text": text}) }
-	s.WhatsApp = func() setup.WhatsApp {
-		if a.wa == nil {
-			return nil
+	s.WhatsApp = func() setup.WhatsApp { // her channel, a plugin's (the communication plugin's WhatsApp)
+		for _, ch := range a.chans {
+			if w, ok := ch.(setup.WhatsApp); ok {
+				return w
+			}
 		}
-		return waLink{a}
+		return nil
 	}
 	s.Restart = b.Restart
 	if s.Restart == nil {
@@ -60,24 +61,8 @@ func newSetup(c Config, voiceKey string, b Backends, d *dialogue.Dialogue, a *Ap
 	return s
 }
 
-// waLink is her WhatsApp as the setup links it.
-type waLink struct{ a *App }
-
-func (w waLink) Linked() bool {
-	linked, _ := w.a.wa.Info()["linked"].(bool)
-	return linked
-}
-
-func (w waLink) StartLink(ctx context.Context) error { return w.a.wa.StartLink(ctx) }
-
-// withIntegrations puts a plugin's integrations into her own list, before WhatsApp (her channel last: her settings
-// page shows Google, then WhatsApp, as before the plugins).
+// withIntegrations is her own integrations, then her plugins' (in the plugins' order: Google's, then the
+// communication plugin's WhatsApp, as her settings page showed them before the plugins).
 func withIntegrations(own, plugins []setup.Integration) []setup.Integration {
-	for i, in := range own {
-		if in.ID == "whatsapp" {
-			out := append(append(append([]setup.Integration(nil), own[:i]...), plugins...), own[i:]...)
-			return out
-		}
-	}
-	return append(own, plugins...)
+	return append(append([]setup.Integration(nil), own...), plugins...)
 }

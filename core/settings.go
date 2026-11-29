@@ -66,7 +66,7 @@ func (k *Core) Action(action, arg string) (bool, error) {
 		w := k.WhatsApp
 		k.mu.Unlock()
 		if w == nil {
-			return true, fmt.Errorf("whatsapp: not enabled in her config (whatsapp.enabled)")
+			return true, fmt.Errorf("whatsapp: off (install the communication plugin from her Plugins card)")
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()

@@ -7,7 +7,7 @@
 // A registered part does nothing until the deployment lists the plugin (nina.yaml plugins:, or installed from a
 // marketplace): Active is those of the list that are registered. Each brings what its faces say, all optional:
 // Integrations (its steps in her guided setup) and Wire (its backends: her agenda, the read tools' lists and
-// calendars, the albums, its tools). Its domains are her composition's (certified in nina-narratives), its cards
+// calendars, the albums, its tools, its channels). Its domains are her composition's (certified in nina-narratives), its cards
 // its web/ (plugin-cards.md).
 //
 // The package is a leaf: it imports only packages below the app (agenda, setup, tasks), so a plugin's repository
@@ -53,6 +53,24 @@ type Env struct {
 	Last func(stream, kind string) map[string]any
 	// Log puts an event in her log (her setup's: stream setup)
 	Log func(stream, kind, key string, data map[string]any)
+	// Task runs a goal as a quiet task of hers (its result is the caller's: a channel's answer, no NOTE); an error
+	// while she has no task runner. Callable once she runs (her channels' answers), not during Wire.
+	Task func(ctx context.Context, goal string) (string, error)
+	// Event puts an event on her screens' stream (a card's); dropped before her screens listen
+	Event func(kind string, data map[string]any)
+	// Changed: something of the plugin's changed by itself (a channel linked, its groups read): her settings redrawn
+	Changed func()
+	// Strain: an outside service failed the plugin, or answered again (err nil), for her strain, by its source's name
+	// ("whatsapp": her models busy for an answer)
+	Strain func(source string, err error)
+}
+
+// Channel is a messaging channel a plugin brings (the communication plugin's WhatsApp): opened in Wire, started
+// with her (Start, once her screens listen; it connects in the background and returns). One that is also her
+// settings' WhatsApp (core.WhatsAppShows) or her setup's (setup.WhatsApp) is given to them.
+type Channel interface {
+	Name() string
+	Start(ctx context.Context)
 }
 
 // Named is a list, a calendar or a weather source by its id and its name.
@@ -119,6 +137,7 @@ type Wiring struct {
 	Lines         []func(ctx context.Context) []Line // what the plugin observes, for her silent context (added)
 	Photos        Photos                             // her albums with a picker
 	Videos        Videos                             // her screen tool's videos
+	Channels      []Channel                          // her messaging channels (added)
 }
 
 var (
@@ -228,6 +247,7 @@ func Wire(ctx context.Context, active []Active, w *Wiring) []error {
 		}
 		w.Tools = append(w.Tools, got.Tools...)
 		w.Lines = append(w.Lines, got.Lines...)
+		w.Channels = append(w.Channels, got.Channels...)
 	}
 	return errs
 }

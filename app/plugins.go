@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	stdlog "log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -233,16 +234,39 @@ func withLegacy(c Config, list []Plugin) []Plugin {
 		linked[n] = true
 	}
 	out := append([]Plugin(nil), list...)
+	comm := false
 	for i, p := range out {
 		if linked[p.Name] && p.Config == nil {
 			out[i].Config = legacyConfig(c, p.Name)
 		}
+		comm = comm || p.Name == "communication"
+	}
+	if c.WhatsApp.Enabled && !comm { // WhatsApp is the communication plugin's since 2026-11-29: installed first
+		stdlog.Printf("whatsapp: whatsapp.enabled, but the communication plugin is not installed: install it from her Plugins card")
 	}
 	return out
 }
 
 // legacyConfig is a plugin's config from the deployment's old sections (nil: none).
 func legacyConfig(c Config, name string) map[string]any {
+	if name == "communication" { // WhatsApp: whatsapp: as it was (not enabled there: the plugin's own defaults, installed is on)
+		w := c.WhatsApp
+		if !w.Enabled {
+			return nil
+		}
+		// answer: the old default (named) kept explicit, since the plugin's own default is self (a fresh install answers
+		// only in the person's own chat)
+		m := map[string]any{"enabled": w.Enabled, "store": w.Store, "answer": firstOf(w.Answer, "named"), "per_hour": w.PerHour}
+		if w.MinGap > 0 {
+			m["min_gap"] = w.MinGap.String()
+		}
+		for k, v := range map[string][]string{"names": w.Names, "show": w.Show, "keep": w.Keep} {
+			if len(v) > 0 {
+				m[k] = v
+			}
+		}
+		return m
+	}
 	if name != "google-services" {
 		return nil
 	}

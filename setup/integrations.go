@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// Integrations are what Nina herself can be given: her keys, her channel (WhatsApp), Home Assistant. A plugin
-// brings its own (Google's: nina-google-plugin), put before WhatsApp by the app; her settings page shows the
-// ones not hidden (Google and WhatsApp, 2026-11-28).
+// Integrations are what Nina herself can be given: her keys, Home Assistant. A plugin brings its own (Google's:
+// nina-google-plugin; WhatsApp's: nina-communication-plugin, since 2026-11-29), after these; her settings page shows
+// the ones not hidden (Google and WhatsApp). A step whose Input is "whatsapp" links Setup.WhatsApp (its "link" verb).
 func Integrations() []Integration {
 	return []Integration{
 		{ID: "gemini", Title: "Gemini key", Hidden: true, Why: "her voice, her ears and her tasks: without it she cannot talk",
@@ -43,15 +43,6 @@ func Integrations() []Integration {
 					"so I can never spend more than you allow. Copy the key at once, it is shown only once, and paste it into my settings.",
 				Check: checkOpenRouter, Save: saveKey(func(p Paths) string { return p.OpenRouter }, "OPENROUTER_API_KEY"),
 			}}},
-		{ID: "whatsapp", Title: "WhatsApp", Why: "her own chat on your number: messages to and from her", Optional: true,
-			Status: now(checkWhatsApp),
-			Steps: []Step{{
-				ID: "link", Title: "Link her as a device", Input: "whatsapp",
-				Text: "Show the code; on the phone: WhatsApp, Settings, Linked devices, Link a device; scan it.",
-				Say: "Press Show the code. Then on your phone open WhatsApp, go to Settings, Linked devices, and press Link a device. Point the phone at the code on my screen. " +
-					"When it is linked I will say so.",
-				Check: checkWhatsApp,
-			}}},
 		{ID: "home_assistant", Title: "Home Assistant", Hidden: true, Why: "the home's devices and sensors (lights, climate, music, presence)", Optional: true,
 			Steps: []Step{{
 				ID: "token", Title: "A long-lived token", Input: "secret", URL: "{hass}/profile/security",
@@ -61,17 +52,6 @@ func Integrations() []Integration {
 				Check: checkHass, Save: saveKey(func(p Paths) string { return p.HassToken }, ""),
 			}}},
 	}
-}
-
-func checkWhatsApp(_ context.Context, s *Setup, _ string) Result {
-	w := s.whatsApp()
-	if w == nil {
-		return Result{Detail: "WhatsApp is not enabled in her config (whatsapp.enabled)"}
-	}
-	if w.Linked() {
-		return Result{OK: true, Detail: "my device is linked"}
-	}
-	return Result{Detail: "not linked yet"}
 }
 
 // now is a step's check as an integration's status (what is there now).

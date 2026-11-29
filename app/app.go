@@ -37,7 +37,6 @@ import (
 	"github.com/nina-ai-dev/nina-live/setup"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/websearch"
-	"github.com/nina-ai-dev/nina-live/whatsapp"
 	"google.golang.org/genai"
 	"gopkg.in/yaml.v3"
 )
@@ -222,9 +221,9 @@ type App struct {
 	L        *nlog.Log
 	K        *core.Core
 	D        *dialogue.Dialogue
-	programs *programs // what plays with its sound (program.go)
-	wa       *whatsapp.Client
-	waLog    func(string, map[string]any)
+	programs *programs          // what plays with its sound (program.go)
+	hooks    *pluginHooks       // what her plugins call back once she runs
+	chans    []registry.Channel // her plugins' messaging channels (the communication plugin's WhatsApp)
 	// Setup: her guided setup (setup/): her keys, her Google account, her channels, from her settings
 	Setup  *setup.Setup
 	Market *marketUI // the plugin marketplaces on her screens (nil: plugin_store none)
@@ -272,6 +271,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	listed := withLegacy(c, withInstalled(c.Plugins, c.PluginStore, stdlog.Printf)) // listed or installed: a linked one is off until then
 	listed, settings := withPluginConfig(listed)                                    // each plugin's own settings (her Settings' cards) into its config
 	active := activePlugins(listed, L, stdlog.Printf)
+	hooks := &pluginHooks{}
+	hooks.give(active)
 	var w registry.Wiring
 	home := b // the deployment's own backends, before a plugin's are put over them
 	b, w = wirePlugins(ctx, b, active, stdlog.Printf)
@@ -281,7 +282,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err = Direct(c, b, w); err != nil { // the plugins' lists and lines, the weather, over the deployment's
 		return fail(err)
 	}
-	a := &App{c: c, b: b, L: L, active: active}
+	a := &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels}
 
 	ents := agenda.Default
 	switch {
@@ -344,6 +345,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	strainCore.Store(k)
 	a.K = k
+	hooks.useCore(k)        // her plugins' answers through her task runner
 	k.Observed = b.Observed // the integrations' lines (at home: Home Assistant's weather, lists, calendars, timers, people, players)
 	var reads []tasks.Tool
 	if b.Reader != nil {
@@ -383,27 +385,6 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			stageLog("stage", d)
 		}
 	}))
-	if c.WhatsApp.Enabled && k.Tasks != nil {
-		w := c.WhatsApp
-		wc, err := whatsapp.Open(ctx, whatsapp.Config{Store: expand(firstOf(w.Store, "~/.local/share/nina/whatsapp.db")), Names: w.Names,
-			Show: w.Show, MinGap: w.MinGap, PerHour: w.PerHour, Answer: waAnswer(k), Mode: w.Answer, Keep: w.Keep,
-			Log: func(kind string, d map[string]any) {
-				if a.waLog != nil {
-					a.waLog(kind, d)
-				}
-			},
-			Changed: k.WhatsAppChanged,
-			Strain:  func(err error) { strainOf("whatsapp", err) }})
-		if err != nil {
-			stdlog.Printf("whatsapp: %v", err)
-		} else {
-			a.wa = wc // linked or not: her screens can link it (the WhatsApp card)
-			reads = append(reads, waReadTool(wc))
-			if !wc.LoggedIn() {
-				stdlog.Printf("whatsapp: not linked yet (her WhatsApp card: Link a device; or nina-whatsapp link-qr)")
-			}
-		}
-	}
 	// memory and recall (core/memory.go): the world's taste and what was said and played, the voice's and the tasks'
 	reads = append(reads, k.Recall(), k.MemoryTool(), k.SurprisedTool())
 	if k.Tasks != nil {
@@ -558,38 +539,19 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	return a, nil
 }
 
-// Start sets her running: her WhatsApp, the radar, the dialogue's log and plugins, the house's states into
+// Start sets her running: her channels (WhatsApp), the radar, the dialogue's log and plugins, the house's states into
 // her world, her beat.
 func (a *App) Start(ctx context.Context) error {
 	c, b, k, d, L := a.c, a.b, a.K, a.D, a.L
 	if b.Presence != nil && (c.Radar == nil || *c.Radar) { // the radar's distance aims her voice (radar: false where her speakers are not where it is)
 		go b.Presence(ctx, k.Presence)
 	}
-	wa := a.wa
-	if wa != nil { // her screens hear of WhatsApp now; then it connects
-		a.waLog = func(kind string, data map[string]any) { d.Log(kind, data) }
-		k.UseWhatsApp(wa)  // her settings' groups on her screen
-		if wa.LoggedIn() { // connected by its link otherwise (StartLink, from her screen)
-			// in the background, again after a failure (a DNS hiccup at the start had left her offline, and
-			// its 10 s dial had held her panel's start: her settings were said before it listened, 2026-11-27)
-			go func() {
-				wait := 10 * time.Second
-				for {
-					err := wa.Connect(ctx)
-					if err == nil {
-						stdlog.Printf("whatsapp: connected (answers: %s; keeps %v; shows %v)", firstOf(c.WhatsApp.Answer, "named"), c.WhatsApp.Keep, c.WhatsApp.Show)
-						return
-					}
-					stdlog.Printf("whatsapp: %v (again in %s)", err, wait)
-					select {
-					case <-ctx.Done():
-						return
-					case <-time.After(wait):
-					}
-					wait = min(2*wait, 5*time.Minute)
-				}
-			}()
+	a.hooks.setEvent(func(kind string, data map[string]any) { d.Log(kind, data) }) // her screens hear her channels now
+	for _, ch := range a.chans {
+		if w, ok := ch.(core.WhatsAppShows); ok {
+			k.UseWhatsApp(w) // her settings' groups on her screen
 		}
+		ch.Start(ctx) // it connects in the background
 	}
 	go logDialogue(ctx, d, L, k.Floor, k.Woke)
 	go func() { a.Setup.Refresh(ctx); k.SetupChanged() }() // what this machine has: each integration checked

@@ -262,7 +262,7 @@ func (s *Setup) act(ctx context.Context, verb, arg string) error {
 	case "link": // her WhatsApp device: the QR on her screens
 		w := s.whatsApp()
 		if w == nil {
-			return errors.New("whatsapp: not enabled in her config (whatsapp.enabled)")
+			return errors.New("whatsapp: off (install the communication plugin from her Plugins card)")
 		}
 		return w.StartLink(ctx)
 	default:
