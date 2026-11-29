@@ -94,3 +94,29 @@ func (appFake) Wire(ctx context.Context, env registry.Env, w *registry.Wiring) e
 	w.Tools = append(w.Tools, tasks.Tool{Name: "t_tool"})
 	return nil
 }
+
+// A plugin linked into the binary is on unless the person uninstalled it; the deployment's own list still wins.
+func TestAnUninstalledLinkedPluginStaysOff(t *testing.T) {
+	registry.Register(linkedFake{})
+	has := func(ps []Plugin, n string) bool {
+		for _, p := range ps {
+			if p.Name == n {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(withLinked(Config{}, nil), "t-linked") {
+		t.Fatal("linked and never uninstalled: off")
+	}
+	if has(withLinked(Config{}, map[string]bool{"t-linked": true}), "t-linked") {
+		t.Fatal("uninstalled: still on")
+	}
+	if !has(withLinked(Config{Plugins: []Plugin{{Name: "t-linked"}}}, map[string]bool{"t-linked": true}), "t-linked") {
+		t.Fatal("listed by the deployment: off")
+	}
+}
+
+type linkedFake struct{}
+
+func (linkedFake) Name() string { return "t-linked" }

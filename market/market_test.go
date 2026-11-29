@@ -206,3 +206,33 @@ func TestAGitHubPluginComesAsItsTarball(t *testing.T) {
 		t.Fatalf("%+v", k)
 	}
 }
+
+// uninstalling remembers the plugin as removed (a linked Go part stays off); installing it again forgets that
+func TestUninstallIsRemembered(t *testing.T) {
+	tmp := t.TempDir()
+	mk := filepath.Join(tmp, "m")
+	repo(t, mk, map[string]string{ManifestPath: `{"name": "m", "owner": {"name": "x"}, "plugins": [{"name": "chess", "source": "./plugins/chess"}]}`,
+		"plugins/chess/plugin.yaml": "name: chess\nversion: 1.0.0\n"})
+	s := &Store{Root: filepath.Join(tmp, "state")}
+	if _, err := s.AddMarketplace(mk); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Install("chess"); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := s.Removed(); r["chess"] {
+		t.Fatal("installed: removed")
+	}
+	if err := s.Uninstall("chess"); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := s.Removed(); !r["chess"] {
+		t.Fatal("uninstalled: not remembered")
+	}
+	if _, err := s.Install("chess"); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := s.Removed(); r["chess"] {
+		t.Fatal("installed again: still removed")
+	}
+}

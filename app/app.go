@@ -269,7 +269,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// her plugins' Go parts (the registry, docs/design/registry.md): a plugin's part over the deployment's (Google's
 	// agenda over Home Assistant's, as her services were); a linked plugin the config does not list is listed, its
 	// config the deployment's old sections (services:, youtube:)
-	listed := withInstalled(withLinked(c), c.PluginStore, stdlog.Printf)
+	listed := withInstalled(withLinked(c, removedPlugins(c.PluginStore, stdlog.Printf)), c.PluginStore, stdlog.Printf)
 	active := activePlugins(listed, L, stdlog.Printf)
 	var w registry.Wiring
 	home := b // the deployment's own backends, before a plugin's are put over them

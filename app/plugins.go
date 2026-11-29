@@ -132,6 +132,22 @@ func pluginNames(ps []plugin) string {
 	return strings.Join(n, ", ")
 }
 
+// removedPlugins is the plugins the person uninstalled, from the store (none when there is no store).
+func removedPlugins(store string, warn func(string, ...any)) map[string]bool {
+	if store == "none" {
+		return nil
+	}
+	st := market.Default()
+	if store != "" {
+		st.Root = expand(store)
+	}
+	r, err := st.Removed()
+	if err != nil {
+		warn("plugins: the removed ones (%s): %v", st.Root, err)
+	}
+	return r
+}
+
 // withInstalled is the deployment's plugins and, after them, the ones installed from marketplaces (nina-plugin:
 // market/), a name the deployment lists already staying the deployment's.
 func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plugin {
@@ -223,9 +239,10 @@ func wirePlugins(ctx context.Context, b Backends, active []registry.Active, warn
 }
 
 // withLinked is the config's plugins and each plugin linked into this binary (registered) that it does not list:
-// the binary chose to carry it. A linked plugin's config, where the deployment gives none, is from its old
-// sections (google-services: services: and youtube:, so a machine's config stays as it was).
-func withLinked(c Config) []Plugin {
+// the binary chose to carry it, unless the person uninstalled it (the store's removed: it stays off until installed
+// again; one the deployment lists stays, the deployment's own choice). A linked plugin's config, where the deployment
+// gives none, is from its old sections (google-services: services: and youtube:, so a machine's config stays as it was).
+func withLinked(c Config, removed map[string]bool) []Plugin {
 	out := append([]Plugin(nil), c.Plugins...)
 	have := map[string]int{}
 	for i, p := range out {
@@ -233,6 +250,9 @@ func withLinked(c Config) []Plugin {
 	}
 	for _, n := range registry.Names() {
 		i, ok := have[n]
+		if !ok && removed[n] {
+			continue // uninstalled: its Go part off though linked
+		}
 		if !ok {
 			out = append(out, Plugin{Name: n})
 			i = len(out) - 1

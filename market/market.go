@@ -464,7 +464,10 @@ func (s *Store) Install(spec string) (Installed, error) {
 		return in, fmt.Errorf("%s is installed already, from %s: uninstall it first", e.Name, old.Marketplace)
 	}
 	all[e.Name] = in
-	return in, s.save("installed_plugins.json", all)
+	if err := s.save("installed_plugins.json", all); err != nil {
+		return in, err
+	}
+	return in, s.forget(e.Name) // installed again: no longer removed
 }
 
 func firstOf(a, b string) string {
@@ -486,7 +489,51 @@ func (s *Store) Uninstall(name string) error {
 	}
 	delete(all, name)
 	_ = os.RemoveAll(in.Path)
-	return s.save("installed_plugins.json", all)
+	if err := s.save("installed_plugins.json", all); err != nil {
+		return err
+	}
+	return s.remember(name)
+}
+
+// Removed is the plugins the person uninstalled (removed_plugins.json): one whose Go part is linked into the binary
+// stays off until it is installed again (the app's withLinked), though the binary carries it.
+func (s *Store) Removed() (map[string]bool, error) {
+	var names []string
+	if err := s.load("removed_plugins.json", &names); err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, n := range names {
+		out[n] = true
+	}
+	return out, nil
+}
+
+func (s *Store) remember(name string) error {
+	r, err := s.Removed()
+	if err != nil {
+		return err
+	}
+	r[name] = true
+	return s.saveRemoved(r)
+}
+
+func (s *Store) forget(name string) error {
+	r, err := s.Removed()
+	if err != nil || !r[name] {
+		return err
+	}
+	delete(r, name)
+	return s.saveRemoved(r)
+}
+
+func (s *Store) saveRemoved(r map[string]bool) error {
+	names := []string{}
+	for n := range r {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return s.save("removed_plugins.json", names)
 }
 
 // fetch puts the repository from (owner/repo or its GitHub URL: the tarball; a local path: copied; another git
