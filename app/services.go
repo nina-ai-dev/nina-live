@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"maps"
+	"strings"
 	"sync"
 	"time"
 
@@ -80,20 +82,75 @@ type mixed struct {
 	base    Reader
 	lists   registry.Lists
 	weather *weather.Source
+	home    Reader          // the deployment's reader, for the lists it keeps (kept)
+	kept    map[string]bool // the deployment's lists read beside a plugin's (the household's shopping list)
+}
+
+// keep reads the deployment's list ID beside the plugin's (keepShopping).
+func (m *mixed) keep(home Reader, id string) {
+	if m.kept == nil {
+		m.kept = map[string]bool{}
+	}
+	m.home, m.kept[id] = home, true
 }
 
 func (m *mixed) Lists() []Named {
 	if m.lists == nil {
 		return m.baseOr(func(r Reader) []Named { return r.Lists() })
 	}
-	return m.lists.Lists()
+	out := m.lists.Lists()
+	if m.home != nil {
+		for _, l := range m.home.Lists() {
+			if m.kept[l.ID] {
+				out = append(out, l)
+			}
+		}
+	}
+	return out
 }
 
 func (m *mixed) Items(ctx context.Context, id, status string) ([]string, error) {
 	if m.lists == nil {
 		return m.base.Items(ctx, id, status)
 	}
+	if m.kept[id] {
+		return m.home.Items(ctx, id, status)
+	}
 	return m.lists.Items(ctx, id, status)
+}
+
+// keepShopping: the household's shopping list stays the deployment's (Home Assistant's todo.shopping_list) when a
+// plugin's agenda takes the rest by the person's choice (Google's tasks and calendar). Before (Pascal, 2026-11-29),
+// the shopping list went to a Google Tasks list titled "Shopping list" that the account did not have: what she
+// added was refused and the list could not be read. The writes go by id: a Home Assistant entity to the
+// deployment's backend, the rest to the plugin's.
+func keepShopping(ents map[string]string, plugin, home agenda.Backend) (map[string]string, agenda.Backend) {
+	out := maps.Clone(ents)
+	out["shopping"] = agenda.Default["shopping"]
+	return out, routed{plugin: plugin, home: home}
+}
+
+// routed is the agenda's writes by id (keepShopping).
+type routed struct{ plugin, home agenda.Backend }
+
+func (r routed) pick(id string) agenda.Backend {
+	if strings.HasPrefix(id, "todo.") || strings.HasPrefix(id, "calendar.") {
+		return r.home
+	}
+	return r.plugin
+}
+
+func (r routed) CreateEvent(ctx context.Context, id, summary, start, end, note string) error {
+	return r.pick(id).CreateEvent(ctx, id, summary, start, end, note)
+}
+func (r routed) AddItem(ctx context.Context, id, summary, due, note string) error {
+	return r.pick(id).AddItem(ctx, id, summary, due, note)
+}
+func (r routed) RemoveItem(ctx context.Context, id, item string) error {
+	return r.pick(id).RemoveItem(ctx, id, item)
+}
+func (r routed) Items(ctx context.Context, id string) ([]string, error) {
+	return r.pick(id).Items(ctx, id)
 }
 
 func (m *mixed) Calendars() []Named {

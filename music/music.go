@@ -438,7 +438,9 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 
 // leaving: the station playing is left; within SkipWithin, it was skipped. Holds h.mu.
 func (h *Host) leaving() {
-	if h.cur != nil && h.now().Sub(h.cur.at) < h.skipWithin() {
+	// a station kept (on for KeepAfter) or that the person said they love or dislike (Told) is no skip when left:
+	// its evidence is in (2026-11-29, the SITL: lofi kept, then left for rock within 90 s of its start, came out 50 %)
+	if h.cur != nil && !h.cur.counted && h.now().Sub(h.cur.at) < h.skipWithin() {
 		h.left = h.cur
 		h.pend = append(h.pend, "+skipped("+h.cur.genre+")")
 	}
@@ -665,6 +667,33 @@ func (h *Host) Busy() (playing, talking bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.cur != nil, h.talking
+}
+
+// Playing is the station playing now, its genre and the person's words for it (ok false: nothing plays).
+func (h *Host) Playing() (st Station, genre, words string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.cur == nil {
+		return Station{}, "", "", false
+	}
+	return h.cur.station, h.cur.genre, h.cur.words, true
+}
+
+// Told: the person said what they think of the station playing (memory's TELL): its evidence is theirs, so it is
+// neither kept nor skipped by the clock afterwards.
+func (h *Host) Told() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.cur != nil {
+		h.cur.counted = true
+	}
+}
+
+// Context is the taste's context now (the time of day, the mood).
+func (h *Host) Context() sw.Context {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.context()
 }
 
 // Link is the one knob (the user, 2026-11-25: as on an Echo, one sound knob for the music and

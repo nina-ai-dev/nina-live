@@ -1,0 +1,261 @@
+package core
+
+// Memory and recall as the voice's tools (the user, 2026-11-29: what the semantic world can answer, linked to her
+// tools; "the last music playing and other preferences"). The world keeps the person's taste (semworld.Taste: the
+// items the domains offer and the evidence about them, kept, skipped, said); the log keeps what played (stream
+// music, kind tuned) and what was said (the episodes). Until now only the hosts read the taste, inside their rules
+// (favourite(O), mood_pick), and recall was the task runner's alone: the voice could neither say what played last
+// nor what the person likes, nor learn a "I love this station" said to her.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/music"
+	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/taste"
+)
+
+// played is one tuned event of the music's stream.
+type played struct {
+	At    float64
+	Event music.Event
+}
+
+// lastPlayed: the stations the music's log tuned, the latest first, each once (at most N).
+func lastPlayed(ctx context.Context, L *nlog.Log, n int) []played {
+	var all []played
+	_ = L.Read(ctx, 0, func(e nlog.Event) error {
+		if e.Kind != "tuned" {
+			return nil
+		}
+		var m music.Event
+		if json.Unmarshal(e.Data, &m) == nil && m.Station.URL != "" {
+			all = append(all, played{At: e.At, Event: m})
+		}
+		return nil
+	}, "music")
+	seen := map[string]bool{}
+	var out []played
+	for i := len(all) - 1; i >= 0 && len(out) < n; i-- {
+		id := all[i].Event.Station.ID()
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, all[i])
+	}
+	return out
+}
+
+// stationLine: a station as she says it (its name, the genre, the person's words).
+func stationLine(st music.Station, genre, words string) string {
+	s := st.Name
+	if s == "" {
+		s = "a station"
+	}
+	var about []string
+	if genre != "" {
+		about = append(about, genre)
+	}
+	if words != "" && !strings.EqualFold(words, genre) {
+		about = append(about, fmt.Sprintf("asked for as %q", words))
+	}
+	if len(about) > 0 {
+		s += " (" + strings.Join(about, ", ") + ")"
+	}
+	return s
+}
+
+// when: a time as she says it, relative to NOW.
+func when(at float64, now time.Time) string {
+	t := time.Unix(int64(at), 0).In(now.Location())
+	switch d := now.Sub(t); {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%d minutes ago", int(d.Minutes()))
+	case t.YearDay() == now.YearDay() && t.Year() == now.Year():
+		return "today at " + t.Format("15:04")
+	case now.Sub(t) < 7*24*time.Hour:
+		return t.Format("Monday 15:04")
+	}
+	return t.Format("2 January 15:04")
+}
+
+// lastText is LAST's answer: what plays now, and what played before.
+func lastText(ps []played, now time.Time, playing *played) string {
+	var b strings.Builder
+	if playing != nil {
+		fmt.Fprintf(&b, "Playing now: %s.\n", stationLine(playing.Event.Station, playing.Event.Genre, playing.Event.Words))
+	}
+	n := 0
+	for _, p := range ps {
+		if playing != nil && p.Event.Station.ID() == playing.Event.Station.ID() {
+			continue
+		}
+		if n == 0 {
+			b.WriteString("Played before, the latest first:\n")
+		}
+		fmt.Fprintf(&b, "- %s: %s\n", when(p.At, now), stationLine(p.Event.Station, p.Event.Genre, p.Event.Words))
+		n++
+	}
+	if b.Len() == 0 {
+		return "Nothing has played yet: no music in my memory."
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// likesText is LIKES's answer: the items the person likes (belief over a half) and dislikes, with the evidence.
+func likesText(rs []taste.Ranked, noun string) string {
+	var likes, dislikes, mixed []string
+	for _, r := range rs {
+		name := r.Item.Name
+		if name == "" {
+			name = r.Item.ID
+		}
+		if len(r.Item.Tags) > 0 {
+			name += " (" + strings.Join(r.Item.Tags, ", ") + ")"
+		}
+		line := fmt.Sprintf("%s: %.0f%% sure, from %d %s", name, r.P*100, r.N, plural(r.N, "time", "times"))
+		switch {
+		case r.P >= 0.55:
+			likes = append(likes, line)
+		case r.P <= 0.45:
+			dislikes = append(dislikes, line)
+		default:
+			mixed = append(mixed, line)
+		}
+	}
+	if len(likes)+len(dislikes) == 0 && len(mixed) == 0 {
+		return fmt.Sprintf("I have not learned which %s the person likes yet (I learn from what they keep on, skip, or tell me they love).", noun)
+	}
+	var b strings.Builder
+	if len(likes) > 0 {
+		fmt.Fprintf(&b, "Liked %s, the most first:\n- %s\n", noun, strings.Join(likes, "\n- "))
+	}
+	if len(dislikes) > 0 {
+		fmt.Fprintf(&b, "Not liked (skipped, or said so):\n- %s\n", strings.Join(dislikes, "\n- "))
+	}
+	if len(mixed) > 0 {
+		fmt.Fprintf(&b, "Unsure (kept and skipped as often):\n- %s\n", strings.Join(mixed, "\n- "))
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+// MemoryTool is the world's taste and the music's history as the voice's tool: LAST, LIKES and TELL (the person
+// says they love or dislike what plays: evidence in the world, as a kept or skipped station is).
+func (k *Core) MemoryTool() tasks.Tool {
+	return tasks.Tool{Name: "memory", Domain: "memory",
+		Description: "What Nina remembers of the person's taste and of the music (her semantic world's taste, kept across " +
+			"restarts). LAST: what is playing and what played before, the latest first (\"what was I listening to?\", " +
+			"\"what was that station?\"). LIKES: what the person likes and dislikes, learned from what they kept on, skipped " +
+			"or told her (kind music: stations; kind light: the light colours). TELL: the person says they love (liked " +
+			"true) or dislike (liked false) the music playing now (\"I love this station\"). To play the same again, the " +
+			"music card's AGAIN. KEEP: a fact the person asks you to remember (\"remember that my sister's birthday is " +
+			"on March 3rd\", a name, a habit): kept in your memory for recall; not a reminder at a time (timers) nor " +
+			"one for the next conversation (keep_in_mind). For what was said before, recall.",
+		Parameters: map[string]any{"type": "object", "properties": map[string]any{
+			"ask":   map[string]any{"type": "string", "enum": []any{"LAST", "LIKES", "TELL", "KEEP"}},
+			"fact":  map[string]any{"type": "string", "description": "KEEP: the fact, in the person's words"},
+			"kind":  map[string]any{"type": "string", "enum": []any{"music", "light"}, "description": "LIKES: what of (default music)"},
+			"liked": map[string]any{"type": "boolean", "description": "TELL: true, they love it; false, they dislike it"}},
+			"required": []any{"ask"}},
+		Call: func(ctx context.Context, a map[string]any) (string, string) {
+			ask, _ := a["ask"].(string)
+			now := time.Unix(0, int64(k.Cfg.Now()*1e9))
+			switch strings.ToUpper(ask) {
+			case "LAST":
+				var cur *played
+				if k.Music != nil {
+					if st, g, w, ok := k.Music.Playing(); ok {
+						cur = &played{Event: music.Event{Station: st, Genre: g, Words: w}}
+					}
+				}
+				return "done", lastText(lastPlayed(ctx, k.Log, 5), now, cur)
+			case "LIKES":
+				if k.Taste == nil || k.Taste.Home == nil {
+					return "error", "no world: no taste kept"
+				}
+				kind, noun := "station", "stations"
+				if a["kind"] == "light" {
+					kind, noun = "colour", "light colours"
+				}
+				c := sw.Context{Part: taste.Part(now)}
+				if k.Music != nil {
+					c = k.Music.Context()
+				}
+				return "done", likesText(k.Taste.Top(kind, c), noun)
+			case "TELL":
+				if k.Music == nil || k.Taste == nil || k.Taste.Home == nil {
+					return "refused", "no music here"
+				}
+				st, _, _, ok := k.Music.Playing()
+				if !ok {
+					return "refused", "nothing is playing now: tell me while it plays"
+				}
+				liked, _ := a["liked"].(bool)
+				d := -2.0
+				if liked {
+					d = 2
+				}
+				k.Taste.Prefer(st.ID(), k.Music.Context(), d)
+				k.Music.Told()
+				if liked {
+					return "done", fmt.Sprintf("Noted: the person loves %s; I'll choose it more.", stationLine(st, "", ""))
+				}
+				return "done", fmt.Sprintf("Noted: the person does not like %s; I'll choose it less.", stationLine(st, "", ""))
+			case "KEEP":
+				fact, _ := a["fact"].(string)
+				if strings.TrimSpace(fact) == "" {
+					return "error", "fact: what to remember, in the person's words"
+				}
+				ev, err := k.Log.Append(k.Cfg.Now(), "memory", "fact", "", "", map[string]any{"fact": fact}, 1)
+				if err != nil {
+					return "error", err.Error()
+				}
+				k.Log.Episode(ev, "the person asked me to remember: "+fact)
+				return "done", fmt.Sprintf("Kept in my memory: %q (recall finds it).", fact)
+			}
+			return "error", "ask is LAST, LIKES, TELL or KEEP"
+		}}
+}
+
+// stop words: what an FTS query of the person's question would match everywhere.
+var stop = map[string]bool{"the": true, "and": true, "what": true, "did": true, "you": true, "was": true, "were": true,
+	"tell": true, "told": true, "about": true, "that": true, "this": true, "with": true, "for": true, "have": true,
+	"had": true, "said": true, "say": true, "ask": true, "asked": true, "nina": true, "when": true, "who": true, "how": true,
+	"remember": true, "please": true, "can": true, "could": true, "from": true, "your": true, "are": true, "is": true}
+
+// ftsQuery: the words of Q as an FTS5 query (each word quoted, any of them), without the punctuation FTS5 would read
+// as its own syntax ("what's" was an error) and without the words every turn has. "" when no word is left.
+func ftsQuery(q string) string {
+	var ws []string
+	seen := map[string]bool{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(q), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if len([]rune(w)) < 3 || stop[w] || seen[w] {
+			continue
+		}
+		seen[w] = true
+		ws = append(ws, `"`+w+`"`)
+	}
+	return strings.Join(ws, " OR ")
+}
+
+// playedEpisode: a tuned station as an episode's text (recall finds what played as it finds what was said).
+func playedEpisode(e music.Event) string {
+	return "played " + stationLine(e.Station, e.Genre, e.Words)
+}

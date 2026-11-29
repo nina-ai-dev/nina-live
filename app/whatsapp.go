@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -68,15 +69,27 @@ func waLine(m whatsapp.Msg, me string) string {
 // group say?"); read only.
 func waReadTool(wa *whatsapp.Client) tasks.Tool {
 	return tasks.Tool{Name: "whatsapp_read", Domain: "whatsapp",
-		Description: "The last messages of one of Nina's WhatsApp chats (a group, or a person who wrote to her), oldest first. Read only.",
+		Description: "The last messages of one of Nina's WhatsApp chats (a group, or a person who wrote to her), oldest first. " +
+			"Without a chat (\"any new WhatsApp messages?\"): the chats someone wrote in during the last day, each with its " +
+			"latest message, the newest first; never guess a chat's name. Read only.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
-			"chat":  map[string]any{"type": "string", "description": "the group's or the person's name"},
-			"count": map[string]any{"type": "integer", "description": "how many messages (default 15)"}}, "required": []any{"chat"}},
+			"chat":  map[string]any{"type": "string", "description": "the group's or the person's name, as the person said it; leave it out for what is new"},
+			"count": map[string]any{"type": "integer", "description": "how many messages (default 15)"}}},
 		Call: func(ctx context.Context, a map[string]any) (string, string) {
 			name, _ := a["chat"].(string)
 			n := 15
 			if f, ok := a["count"].(float64); ok && f > 0 {
 				n = int(math.Min(f, 50))
+			}
+			if strings.TrimSpace(name) == "" { // what is new: each chat's latest
+				var out []string
+				for _, m := range wa.Latest(time.Now().Add(-24*time.Hour), 10) {
+					out = append(out, firstOf(m.ChatName, "a chat")+": "+strings.TrimPrefix(waLine(m, "Nina"), "- "))
+				}
+				if len(out) == 0 {
+					return "done", "no new WhatsApp messages in the last day"
+				}
+				return "done", "New in the last day, the newest first:\n" + strings.Join(out, "\n")
 			}
 			chat := wa.ByName(name)
 			if chat == "" {

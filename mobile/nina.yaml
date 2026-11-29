@@ -42,5 +42,7 @@ whatsapp:          # the person's number, linked from her setup (the QR on her s
   answer: none
   keep: [self]
   store: ~/.local/share/nina/whatsapp.db   # outside the folders an app update replaces
+services:          # her direct services: the weather from Met.no for her place (no key; no Home Assistant here)
+  weather: {lat: 45.75, lon: 21.23}
 plugins:           # her plugins' cards on her screens (nina-live docs/design/plugin-cards.md): the app ships them in plugins/
   - {name: google-services, path: ~/plugins/nina-google-plugin}

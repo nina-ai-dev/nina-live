@@ -581,6 +581,29 @@ func (c *Client) Recent(chat string, n int) []Msg {
 	return out
 }
 
+// Latest: the chats someone else wrote in since SINCE, each by its latest message from them, the newest first (at
+// most n): "any new WhatsApp messages?" without a chat named.
+func (c *Client) Latest(since time.Time, n int) []Msg {
+	rows, err := c.db.Query(`SELECT id, chat, chat_name, sender, sender_name, at, text, kind, from_me, addressed FROM nina_messages m
+		WHERE from_me = 0 AND at >= ? AND at = (SELECT max(at) FROM nina_messages WHERE chat = m.chat AND from_me = 0)
+		ORDER BY at DESC LIMIT ?`, since.Unix(), n)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []Msg
+	for rows.Next() {
+		var m Msg
+		var at int64
+		var me, to int
+		if rows.Scan(&m.ID, &m.Chat, &m.ChatName, &m.Sender, &m.SenderName, &at, &m.Text, &m.Kind, &me, &to) == nil {
+			m.At, m.FromMe, m.Addressed = time.Unix(at, 0), me == 1, to == 1
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // ByName: a chat's JID from its name (a group's, or a person's in a direct chat), the latest.
 func (c *Client) ByName(name string) string {
 	var chat string

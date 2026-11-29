@@ -2,7 +2,6 @@ package nina
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,17 +34,15 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 	if err != nil {
 		return nil, fmt.Errorf("her config: %w", err)
 	}
-	if err := relocateImages(filepath.Join(files, "catalog", "domains")); err != nil {
-		return nil, fmt.Errorf("her rules' image: %w", err)
-	}
 	var c app.Config
 	if err := app.LoadConfig(raw, &c); err != nil {
 		return nil, fmt.Errorf("her config: %w", err)
 	}
 	a, err := app.New(ctx, c, app.Backends{Device: app.NoDevice{}, // no home devices: an empty house (nina/home.map.json)
-		Music:   androidMusic{},                              // the Android plugin: the app's media player is the music domain's backend
-		Tools:   []tasks.Tool{intentsTool()},                 // and its intents tool (opens things on the device)
-		Restart: func() { fmobile.Act("app.restart", nil) }}) // her app reopens itself after the setup wrote keys
+		Music:   androidMusic{},              // the Android plugin: the app's media player is the music domain's backend
+		Tools:   []tasks.Tool{intentsTool()}, // and its intents tool (opens things on the device)
+		Restart: func() { fmobile.Act("app.restart", nil) },
+		Has:     []string{"android"}}) // for the plugins' needs: her app on a phone or tablet, no Home Assistant // her app reopens itself after the setup wrote keys
 	if err != nil {
 		return nil, err
 	}
@@ -53,51 +50,4 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 		return nil, err
 	}
 	return a.D, nil
-}
-
-// relocateImages points each built image's members at the packages as the app has them (catalog/domains/<name>).
-// The image's lock records each member's folder as the path it was built from (the build machine's checkout);
-// the runtime reads a member's card (intent.yaml: its verbs) from there, and finding none it takes no intents
-// (2026-11-29, the tablet: "this domain takes no intents" for music and timers). The rest of the lock is kept.
-func relocateImages(domains string) error {
-	locks, _ := filepath.Glob(filepath.Join(domains, "build", "*.image.v-*", "image.lock"))
-	for _, lock := range locks {
-		b, err := os.ReadFile(lock)
-		if err != nil {
-			return err
-		}
-		var l map[string]any
-		if err := json.Unmarshal(b, &l); err != nil {
-			return fmt.Errorf("%s: %w", lock, err)
-		}
-		members, _ := l["members"].(map[string]any)
-		changed := false
-		for name, m := range members {
-			mm, _ := m.(map[string]any)
-			dir, _ := mm["dir"].(map[string]any)
-			if dir == nil {
-				continue
-			}
-			want := filepath.Join(domains, name)
-			if have, _ := dir["path"].(string); have == want {
-				continue
-			}
-			if _, err := os.Stat(filepath.Join(want, "domain.yaml")); err != nil {
-				continue // not a package the app carries: left as built
-			}
-			dir["path"] = want
-			changed = true
-		}
-		if !changed {
-			continue
-		}
-		out, err := json.MarshalIndent(l, "", "  ")
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(lock, out, 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
 }

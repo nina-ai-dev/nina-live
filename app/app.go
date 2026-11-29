@@ -95,6 +95,9 @@ type Config struct {
 		Under     float64  `yaml:"under"`     // dB under her voice while anyone talks (default 10)
 		Curve     string   `yaml:"curve"`     // the player's volume law: mpd (software mixer) | pulse (MPD's mixer_type hardware on PulseAudio)
 		Languages []string `yaml:"languages"` // the stations' languages this place listens to (Radio Browser's: english, romanian…; empty: any)
+		// the taste's evidence: a station on this long is kept, one left within this is skipped (0: 10 min, 90 s)
+		KeepAfter  time.Duration `yaml:"keep_after"`
+		SkipWithin time.Duration `yaml:"skip_within"`
 	} `yaml:"music"`
 	// YouTube (youtube/): her screen's videos found by search (an API key), her own playlists by name
 	YouTube struct {
@@ -192,6 +195,9 @@ type Backends struct {
 	// Restart: her process ended to start again with what her setup wrote (nil: exit 75, for systemd's
 	// Restart=on-failure; her app on a phone: it reopens itself)
 	Restart func()
+	// Has: what this deployment has, for the plugins' needs (market Entry.Needs): "hass" (Pascal: Home Assistant),
+	// "android" (her app); her screens hide a marketplace's plugin whose needs are not all here
+	Has []string
 }
 
 // Named and Reader are the registry's (a plugin's backends are read by the same tools).
@@ -253,6 +259,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	listed := withInstalled(withLinked(c), c.PluginStore, stdlog.Printf)
 	active := activePlugins(listed, L, stdlog.Printf)
 	var w registry.Wiring
+	home := b // the deployment's own backends, before a plugin's are put over them
 	b, w = wirePlugins(ctx, b, active, stdlog.Printf)
 	if len(active) > 0 {
 		stdlog.Printf("plugins: Go parts of %s", activeNames(active))
@@ -268,6 +275,12 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		ents = c.Agenda
 	case w.Agenda != nil && w.AgendaHandles != nil: // the plugin's agenda with its handles (Google's own lists)
 		ents = w.AgendaHandles
+		if home.Agenda != nil && b.Agenda != nil { // the household's shopping list stays the deployment's (services.go)
+			ents, b.Agenda = keepShopping(ents, b.Agenda, home.Agenda)
+			if m, ok := b.Reader.(*mixed); ok && home.Reader != nil {
+				m.keep(home.Reader, ents["shopping"])
+			}
+		}
 	}
 	var ag *agenda.Host
 	if b.Agenda != nil {
@@ -278,6 +291,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		mu = &music.Host{Backend: b.Music}
 		// stations in the place's languages first (2026-11-26)
 		mu.Languages = c.Music.Languages
+		mu.KeepAfter, mu.SkipWithin = c.Music.KeepAfter, c.Music.SkipWithin
 	}
 	var gl *glow.Host
 	if b.Glow != nil {
@@ -376,8 +390,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 		}
 	}
+	// memory and recall (core/memory.go): the world's taste and what was said and played, the voice's and the tasks'
+	reads = append(reads, k.Recall(), k.MemoryTool(), k.SurprisedTool())
 	if k.Tasks != nil {
-		k.Tasks.AddTool(k.Recall())
 		reads = append(reads, k.ExplainTool()) // the voice's and the tasks' (the loop below)
 		for _, t := range reads {
 			k.Tasks.AddTool(t)
@@ -443,6 +458,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.Setup.List = withIntegrations(a.Setup.List, registry.SetupIntegrations(a.active)) // her plugins' steps, before her channel
 	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged                         // each step and check: her screens told
 	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil {                      // the plugin marketplaces (market.go): plugin_… actions
+		a.Market.has = b.Has // what the deployment has, for the plugins' needs
 		k.MarketView, a.Market.Changed = a.Market.View, k.MarketChanged
 	}
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament
@@ -451,6 +467,22 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		if ok, err := a.Market.Action(action, arg); ok { // the plugin marketplaces' (plugin_…)
 			return true, err
+		}
+		if action == "music" { // her Music card's buttons (off Home Assistant): her music rules' own verbs, nothing else
+			verb := strings.ToUpper(strings.TrimSpace(arg))
+			switch verb {
+			case "SOMETHING", "AGAIN", "STOP", "LOUDER", "QUIETER":
+			default:
+				return true, fmt.Errorf("music: %q is not one of something, again, stop, louder, quieter", arg)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			o := k.Home.Call(ctx, "home_music", map[string]any{"intent": verb})
+			d.Log("music_button", map[string]any{"intent": verb, "status": o.Status, "text": o.Text}) // her screens: what it did
+			if o.Status == "error" {
+				return true, errors.New(o.Text)
+			}
+			return true, nil
 		}
 		if action == "pick_photos" { // a button's add_photos (its arg: the album; "" Nina's gallery)
 			if pick == nil {
@@ -708,7 +740,7 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 				}
 				asleep = false
 			}
-			if kind == "interim" || kind == "said" || kind == "view" || kind == "setup_say" || kind == "" { // view, setup_say: for her screens only
+			if kind == "interim" || kind == "said" || kind == "setup_say" || kind == "view" || kind == "" { // setup_say: the setup's narration, for the page to say; view: her screens' copy of her context lines
 				continue
 			}
 			if _, png := e["png"]; png && (kind == "wa_status" || kind == "photos_pick") || kind == "album_photos" { // a link's QR, an album's hour-long URLs: on her screens, not in the log
