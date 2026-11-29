@@ -48,7 +48,7 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 		lines = append(lines, func(ctx context.Context) []line {
 			var out []line
 			for _, l := range f(ctx) {
-				out = append(out, line{l.Key, l.Text})
+				out = append(out, line{l.Key, l.Text, l.Items})
 			}
 			return out
 		})
@@ -68,6 +68,7 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 	b.Reader = r
 	o.parts = lines
 	b.Observed = o.Lines
+	b.ViewItems = o.Items // her screens' lists, item by item
 	watch := b.Watch
 	b.Watch = func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string)) {
 		go o.Run(ctx, line)
@@ -190,7 +191,10 @@ func (m *mixed) baseOr(f func(Reader) []Named) []Named {
 }
 
 // line is one keyed line of her silent context.
-type line struct{ key, text string }
+type line struct {
+	key, text string
+	items     []registry.Item
+}
 
 func (m *mixed) weatherLines(ctx context.Context) []line {
 	l, err := m.weather.Line(ctx)
@@ -200,7 +204,7 @@ func (m *mixed) weatherLines(ctx context.Context) []line {
 	if f, err := m.weather.Forecast(ctx, "daily", 3); err == nil && f != "" { // the next days too, as Home Assistant's line
 		l += "; " + f
 	}
-	return []line{{"weather", l}}
+	return []line{{key: "weather", text: l}}
 }
 
 // observer polls the direct services' lines (five minutes; the weather's own cache is half an hour) and
@@ -211,6 +215,14 @@ type observer struct {
 	poke  chan struct{} // a write to the agenda: read again now (Home Assistant's line followed the list's state)
 	mu    sync.Mutex
 	now   map[string]string
+	items map[string][]registry.Item
+}
+
+// Items is a line's items as last read (a list's, for her screens).
+func (o *observer) Items(key string) []registry.Item {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.items[key]
 }
 
 // poked is the agenda's backend whose writes make the observer read again at once.
@@ -267,6 +279,12 @@ func (o *observer) Run(ctx context.Context, changed func(key, text string)) {
 				}
 				was := o.now[l.key]
 				o.now[l.key] = l.text
+				if l.items != nil {
+					if o.items == nil {
+						o.items = map[string][]registry.Item{}
+					}
+					o.items[l.key] = l.items
+				}
 				o.mu.Unlock()
 				if was != l.text && changed != nil {
 					changed(l.key, l.text)

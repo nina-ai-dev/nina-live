@@ -197,6 +197,8 @@ type Backends struct {
 	// Watch runs until ctx ends: the house's states folded into her world (apply), the integrations'
 	// lines as they change (line)
 	Watch func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string))
+	// ViewItems: a list line's items for her screens (the direct services' lists: a numbered list with their times)
+	ViewItems func(key string) []registry.Item
 	// Presence runs until ctx ends: the radar's presence and distance (her voice's aim)
 	Presence func(ctx context.Context, set func(core.Presence))
 	Albums   func(ctx context.Context) ([]string, error) // the photo albums her screen can show
@@ -573,6 +575,7 @@ func (a *App) Start(ctx context.Context) error {
 	}
 	if b.Watch != nil {
 		v := newView(d.Log)
+		v.items = b.ViewItems
 		go b.Watch(ctx, k.World.Apply, func(key, text string) { k.Observe(key, text); v.set(key, text) })
 	}
 	go k.Run(ctx, c.Home.Beat)
