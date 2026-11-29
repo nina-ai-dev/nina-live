@@ -84,3 +84,12 @@ func TestAVideoPausesTheRadio(t *testing.T) {
 		t.Fatalf("off: audible %v, told %v", h.Audible(), heard)
 	}
 }
+
+// Her rules had nothing on (a station still playing from before her restart): their stop stops the player all the same.
+func TestStopWhenHerRulesHadNothingOn(t *testing.T) {
+	be := &recBackend{}
+	h := New(nil)
+	h.Backend = be
+	h.OnEvent("off_none", nil, nil)
+	be.wait(t, "stop")
+}

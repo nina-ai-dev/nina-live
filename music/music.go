@@ -385,6 +385,9 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		}
 		h.mu.Unlock()
 		go h.tune(b["O"], strings.TrimSpace(words), st)
+	case "off_none": // her rules had nothing on, but the player may still play (a station from before her restart, 2026-11-29:
+		// "the ■ is there, but it doesn't stop the music"): it stops all the same
+		go h.call("media_player", "media_stop", nil)
 	case "off", "away":
 		h.mu.Lock()
 		h.leaving()
