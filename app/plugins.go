@@ -132,22 +132,6 @@ func pluginNames(ps []plugin) string {
 	return strings.Join(n, ", ")
 }
 
-// removedPlugins is the plugins the person uninstalled, from the store (none when there is no store).
-func removedPlugins(store string, warn func(string, ...any)) map[string]bool {
-	if store == "none" {
-		return nil
-	}
-	st := market.Default()
-	if store != "" {
-		st.Root = expand(store)
-	}
-	r, err := st.Removed()
-	if err != nil {
-		warn("plugins: the removed ones (%s): %v", st.Root, err)
-	}
-	return r
-}
-
 // withInstalled is the deployment's plugins and, after them, the ones installed from marketplaces (nina-plugin:
 // market/), a name the deployment lists already staying the deployment's.
 func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plugin {
@@ -238,27 +222,20 @@ func wirePlugins(ctx context.Context, b Backends, active []registry.Active, warn
 	return b, w
 }
 
-// withLinked is the config's plugins and each plugin linked into this binary (registered) that it does not list:
-// the binary chose to carry it, unless the person uninstalled it (the store's removed: it stays off until installed
-// again; one the deployment lists stays, the deployment's own choice). A linked plugin's config, where the deployment
-// gives none, is from its old sections (google-services: services: and youtube:, so a machine's config stays as it was).
-func withLinked(c Config, removed map[string]bool) []Plugin {
-	out := append([]Plugin(nil), c.Plugins...)
-	have := map[string]int{}
-	for i, p := range out {
-		have[p.Name] = i
-	}
+// withLegacy gives each plugin in the list (the deployment's and the installed ones) whose Go part this binary carries
+// its config from the old sections where the deployment gives none (google-services: services: and youtube:, so a
+// machine's config stays as it was). A plugin linked into the binary but neither listed nor installed is off: the
+// binary carries its code, the marketplace turns it on (the user, 2026-11-29: "why Google Services is built-in? Only
+// the Android plugin should be built in"); only the app's own plugin comes with it.
+func withLegacy(c Config, list []Plugin) []Plugin {
+	linked := map[string]bool{}
 	for _, n := range registry.Names() {
-		i, ok := have[n]
-		if !ok && removed[n] {
-			continue // uninstalled: its Go part off though linked
-		}
-		if !ok {
-			out = append(out, Plugin{Name: n})
-			i = len(out) - 1
-		}
-		if out[i].Config == nil {
-			out[i].Config = legacyConfig(c, n)
+		linked[n] = true
+	}
+	out := append([]Plugin(nil), list...)
+	for i, p := range out {
+		if linked[p.Name] && p.Config == nil {
+			out[i].Config = legacyConfig(c, p.Name)
 		}
 	}
 	return out
