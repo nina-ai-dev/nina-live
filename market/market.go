@@ -71,8 +71,8 @@ type Entry struct {
 
 // Source is where a plugin is: "./path" inside the marketplace's repository, or {source: github, repo}, {source:
 // git, url}, each with a ref and an optional pinned commit (sha), or {source: builtin, app[, repo, path, ref, sha]} (it
-// ships inside an app; repo and path name its data part, installed from here to upgrade it without a new app) (it ships inside an
-// app: Android in nina-pocket).
+// ships inside an app, Android in nina-pocket; repo and path name its data part, installed from here to upgrade it
+// without a new app).
 type Source struct {
 	Kind string `json:"source"`
 	Path string `json:"path,omitempty"`
