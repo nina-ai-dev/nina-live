@@ -498,6 +498,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged                         // each step and check: her screens told
 	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil {                      // the plugin marketplaces (market.go): plugin_… actions
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
+		a.Market.st.Has = b.Has
 		a.Market.settings = settings
 		k.MarketView, a.Market.Changed = a.Market.View, k.MarketChanged
 	}

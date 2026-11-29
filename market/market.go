@@ -70,7 +70,8 @@ type Entry struct {
 }
 
 // Source is where a plugin is: "./path" inside the marketplace's repository, or {source: github, repo}, {source:
-// git, url}, each with a ref and an optional pinned commit (sha), or {source: builtin, app} (it ships inside an
+// git, url}, each with a ref and an optional pinned commit (sha), or {source: builtin, app[, repo, path, ref, sha]} (it
+// ships inside an app; repo and path name its data part, installed from here to upgrade it without a new app) (it ships inside an
 // app: Android in nina-pocket).
 type Source struct {
 	Kind string `json:"source"`
@@ -120,6 +121,7 @@ type Store struct {
 	HTTP     *http.Client // default http.DefaultClient
 	Codeload string       // GitHub's archives (default https://codeload.github.com)
 	Now      func() time.Time
+	Has      []string // what the deployment has (nil: not checked): an install needing more is refused
 }
 
 // Default is the store at ~/.local/share/nina/plugins.
@@ -403,12 +405,49 @@ func (s *Store) Install(spec string) (Installed, error) {
 	if err != nil {
 		return Installed{}, err
 	}
+	if s.Has != nil { // what this deployment has (the app's Backends.Has): a plugin needing more is refused here too
+		have := map[string]bool{}
+		for _, h := range s.Has {
+			have[h] = true
+		}
+		for _, n := range e.Needs {
+			if !have[n] {
+				return Installed{}, fmt.Errorf("%s needs %s, which this Nina has not (%s)", e.Name, n, strings.Join(s.Has, ", "))
+			}
+		}
+	}
 	dir := filepath.Join(s.ensure(filepath.Join("cache", mk)), e.Name)
 	src := e.Source
 	var commit string
 	switch src.Kind {
 	case "builtin":
-		return Installed{}, fmt.Errorf("%s is built into %s: it comes with that app, not installed here", e.Name, src.App)
+		// its code ships in the app; what installs from here is its data part, where the entry names one (a GitHub
+		// repository and a folder in it: the Android plugin's intent table, tool text, cards), so the app's plugin is
+		// upgraded without a new app (the user, 2026-11-29)
+		if src.Repo == "" {
+			return Installed{}, fmt.Errorf("%s is built into %s: it comes with that app, not installed here", e.Name, src.App)
+		}
+		if _, ok := gitHub(src.Repo); !ok {
+			return Installed{}, fmt.Errorf("%s: github repo %q (owner/repo)", e.Name, src.Repo)
+		}
+		tmp := dir + ".src"
+		_ = os.RemoveAll(tmp)
+		_ = os.RemoveAll(dir)
+		c, err := s.fetch(src.Repo, src.Ref, src.SHA, tmp)
+		if err != nil {
+			return Installed{}, fmt.Errorf("%s: %w", e.Name, err)
+		}
+		sub := filepath.Clean(filepath.Join(tmp, filepath.FromSlash(src.Path)))
+		if rel, err := filepath.Rel(tmp, sub); err != nil || strings.HasPrefix(rel, "..") {
+			os.RemoveAll(tmp)
+			return Installed{}, fmt.Errorf("%s: its path %q leaves its repository", e.Name, src.Path)
+		}
+		err = copyDir(sub, dir)
+		os.RemoveAll(tmp)
+		if err != nil {
+			return Installed{}, err
+		}
+		commit = c
 	case "path":
 		p := filepath.Clean(filepath.Join(k.Dir, filepath.FromSlash(src.Path)))
 		if rel, err := filepath.Rel(k.Dir, p); err != nil || rel == "." || strings.HasPrefix(rel, "..") {

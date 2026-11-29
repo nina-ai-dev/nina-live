@@ -236,3 +236,66 @@ func TestUninstallIsRemembered(t *testing.T) {
 		t.Fatal("installed again: still removed")
 	}
 }
+
+// a plugin built into an app installs its data part from the repository and folder its entry names (the app's code
+// stays the app's); an install needing what this Nina has not is refused
+func TestABuiltinPluginsDataPart(t *testing.T) {
+	const sha = "89abcdef0123456789abcdef0123456789abcdef"
+	tgz := func(files map[string]string) []byte {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		w := tar.NewWriter(z)
+		w.WriteHeader(&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header", PAXRecords: map[string]string{"comment": sha}})
+		for n, c := range files {
+			w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "app-" + sha[:7] + "/" + n, Mode: 0o644, Size: int64(len(c))})
+			w.Write([]byte(c))
+		}
+		w.Close()
+		z.Close()
+		return b.Bytes()
+	}
+	market := tgz(map[string]string{ManifestPath: `{"name": "nina-plugins", "owner": {"name": "x"}, "plugins": [
+	  {"name": "nina-android", "needs": ["android", "android-actions/1"], "source": {"source": "builtin", "app": "nina-pocket", "repo": "o/nina-pocket", "path": "plugin", "sha": "` + sha + `"}},
+	  {"name": "old-android", "source": {"source": "builtin", "app": "nina-pocket"}},
+	  {"name": "far", "source": {"source": "builtin", "app": "nina-pocket", "repo": "o/nina-pocket", "path": "../../etc", "sha": "` + sha + `"}}]}`})
+	app := tgz(map[string]string{"plugin/plugin.yaml": "name: nina-android\nversion: 0.2.0\n", "plugin/intents.json": `{"intents": {}}`,
+		"nina/persona.go": "package nina", "build.sh": "#!/bin/sh"})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/o/m/tar.gz/HEAD":
+			w.Write(market)
+		case "/o/nina-pocket/tar.gz/" + sha:
+			w.Write(app)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	s := &Store{Root: t.TempDir(), Codeload: srv.URL, Has: []string{"hass"}}
+	if _, err := s.AddMarketplace("o/m"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Install("nina-android"); err == nil || !strings.Contains(err.Error(), "needs android") {
+		t.Fatalf("on a Nina without android: %v", err)
+	}
+	s.Has = []string{"android", "android-actions/1"}
+	in, err := s.Install("nina-android")
+	if err != nil || in.Version != "0.2.0" || in.Commit != sha {
+		t.Fatalf("its data part: %+v %v", in, err)
+	}
+	if _, err := os.Stat(filepath.Join(in.Path, "intents.json")); err != nil {
+		t.Fatal("intents.json not installed")
+	}
+	if _, err := os.Stat(filepath.Join(in.Path, "persona.go")); err == nil {
+		t.Fatal("the app's code came with it")
+	}
+	if es, _ := os.ReadDir(filepath.Dir(in.Path)); len(es) != 1 {
+		t.Fatalf("left behind: %v", es)
+	}
+	if _, err := s.Install("old-android"); err == nil {
+		t.Fatal("a builtin with no data part installed")
+	}
+	if _, err := s.Install("far"); err == nil {
+		t.Fatal("a data path leaving its repository installed")
+	}
+}
