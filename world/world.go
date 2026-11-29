@@ -236,6 +236,7 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 		}
 		rep.Genesis = true
 	}
+	w.Home.Live(w.now()) // live time begins: a mood set from now on is new (mood_new), the replayed one is not
 	if c.SnapshotEvery > 0 {
 		n, err := w.snapshot(w.now())
 		if err != nil {
