@@ -59,6 +59,7 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 	}
 	if s.Weather != nil {
 		r.weather = &weather.Source{Lat: s.Weather.Lat, Lon: s.Weather.Lon, URL: s.Weather.URL}
+		b.Weather = r.weather // her weather card's meteogram (the weather_series action)
 		lines = append(lines, r.weatherLines)
 	}
 	if len(lines) == 0 && w.Lists == nil {

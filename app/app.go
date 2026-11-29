@@ -33,6 +33,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/music"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
+	"github.com/nina-ai-dev/nina-live/services/weather"
 	"github.com/nina-ai-dev/nina-live/setup"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/websearch"
@@ -197,6 +198,8 @@ type Backends struct {
 	// Has: what this deployment has, for the plugins' needs (market Entry.Needs): "hass" (Pascal: Home Assistant),
 	// "android" (her app); her screens hide a marketplace's plugin whose needs are not all here
 	Has []string
+	// Weather: Met.no for her place (services.weather; set by Direct): her weather card's meteogram (weather_series)
+	Weather *weather.Source
 }
 
 // Named and Reader are the registry's (a plugin's backends are read by the same tools).
@@ -483,6 +486,19 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 			return true, nil
 		}
+		if action == "weather_series" { // her weather card's meteogram: the hourly forecast as an event (not in the log)
+			if b.Weather == nil {
+				return true, fmt.Errorf("weather: no place for the forecast (services.weather: lat, lon in her config)")
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			hs, err := b.Weather.Series(ctx)
+			if err != nil {
+				return true, err
+			}
+			d.Log("weather_series", map[string]any{"hours": hs, "lat": b.Weather.Lat, "lon": b.Weather.Lon, "source": "MET Norway (api.met.no), CC BY 4.0"})
+			return true, nil
+		}
 		if action == "pick_photos" { // a button's add_photos (its arg: the album; "" Nina's gallery)
 			if pick == nil {
 				return true, fmt.Errorf("photos: not enabled in her config (services.photos: google)")
@@ -739,7 +755,7 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 				}
 				asleep = false
 			}
-			if kind == "interim" || kind == "said" || kind == "setup_say" || kind == "view" || kind == "" { // setup_say: the setup's narration, for the page to say; view: her screens' copy of her context lines
+			if kind == "interim" || kind == "said" || kind == "setup_say" || kind == "view" || kind == "weather_series" || kind == "" { // setup_say: the setup's narration, for the page to say; view: her screens' copy of her context lines
 				continue
 			}
 			if _, png := e["png"]; png && (kind == "wa_status" || kind == "photos_pick") || kind == "album_photos" { // a link's QR, an album's hour-long URLs: on her screens, not in the log

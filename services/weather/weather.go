@@ -1,7 +1,9 @@
 // Package weather is the forecast without Home Assistant: Met.no's locationforecast (the source Home
 // Assistant's own met integration reads), its symbols named with Home Assistant's conditions so the lines
 // are the same words (the redesign's Google services, s-b478fe59). No key; Met.no asks for an identifying
-// User-Agent (a generic one: no personal data).
+// User-Agent (a generic one: no personal data). The complete forecast (2026-11-29, her weather card's meteogram):
+// the clouds by height, humidity, dew point, pressure, wind; one request serves her lines and the graph, kept
+// until Met.no's Expires (its terms: no identical request before that) and then asked again with If-Modified-Since.
 package weather
 
 import (
@@ -19,14 +21,15 @@ import (
 // Source is one place's forecast.
 type Source struct {
 	Lat, Lon float64
-	URL      string // default Met.no's compact locationforecast 2.0
+	URL      string // default Met.no's complete locationforecast 2.0
 	HTTP     *http.Client
 	Now      func() time.Time
 	Agent    string // the User-Agent
 
 	mu    sync.Mutex
 	cache *forecast
-	at    time.Time
+	until time.Time // Met.no's Expires (at least 30 minutes): no request before
+	mod   string    // its Last-Modified, for If-Modified-Since
 }
 
 type point struct {
@@ -34,6 +37,32 @@ type point struct {
 	Temp float64
 	Sym  string  // the next hours' symbol
 	Rain float64 // the next hour's precipitation (mm)
+	hour Hour    // everything Met.no gave for this time (Series)
+}
+
+// Hour is one time of the forecast as her weather card draws it (Series). Met.no gives hours for the next two
+// or three days, then six-hour steps: Hours says which (the precipitation's period), and what Met.no does not
+// give for a place or a step is absent, never zero.
+type Hour struct {
+	Time  time.Time `json:"t"`
+	Temp  float64   `json:"temp"`            // °C
+	Feels float64   `json:"feels"`           // °C: the wind chill when cold and windy, the heat index when hot and humid
+	Dew   *float64  `json:"dew,omitempty"`   // °C
+	Hum   *float64  `json:"hum,omitempty"`   // %
+	Cloud *float64  `json:"cloud,omitempty"` // %: all, and by height (low, medium, high)
+	Low   *float64  `json:"low,omitempty"`
+	Mid   *float64  `json:"mid,omitempty"`
+	High  *float64  `json:"high,omitempty"`
+	Pres  *float64  `json:"pres,omitempty"` // hPa at sea level
+	Wind  *float64  `json:"wind,omitempty"` // m/s
+	Gust  *float64  `json:"gust,omitempty"` // m/s
+	Dir   *float64  `json:"dir,omitempty"`  // degrees, where the wind comes from
+	Fog   *float64  `json:"fog,omitempty"`  // %
+	UV    *float64  `json:"uv,omitempty"`   // the clear sky's UV index
+	Rain  *float64  `json:"rain,omitempty"` // mm over the next Hours hours
+	PoP   *float64  `json:"pop,omitempty"`  // % chance of precipitation (where Met.no gives it)
+	Hours int       `json:"h,omitempty"`    // 1 or 6: the step this time's symbol and precipitation cover
+	Sym   string    `json:"sym,omitempty"`  // Met.no's symbol_code
 }
 
 type forecast struct{ points []point }
@@ -41,17 +70,21 @@ type forecast struct{ points []point }
 func (s *Source) get(ctx context.Context) (*forecast, error) {
 	now := s.now()
 	s.mu.Lock()
-	if s.cache != nil && now.Sub(s.at) < 30*time.Minute {
+	if s.cache != nil && now.Before(s.until) {
 		c := s.cache
 		s.mu.Unlock()
 		return c, nil
 	}
+	mod := s.mod
 	s.mu.Unlock()
 	u := s.URL
 	if u == "" {
-		u = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+		u = "https://api.met.no/weatherapi/locationforecast/2.0/complete"
 	}
 	req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s?lat=%.4f&lon=%.4f", u, s.Lat, s.Lon), nil)
+	if mod != "" && s.cache != nil {
+		req.Header.Set("If-Modified-Since", mod)
+	}
 	ag := s.Agent
 	if ag == "" {
 		ag = "nina-live/1 github.com/nina-ai-dev/nina-live"
@@ -66,6 +99,22 @@ func (s *Source) get(ctx context.Context) (*forecast, error) {
 		return nil, fmt.Errorf("weather: %w", err)
 	}
 	defer resp.Body.Close()
+	keep := func() time.Time { // Met.no's Expires, at least half an hour from now
+		u := now.Add(30 * time.Minute)
+		if e, err := http.ParseTime(resp.Header.Get("Expires")); err == nil && e.After(u) {
+			u = e
+		}
+		return u
+	}
+	if resp.StatusCode == http.StatusNotModified {
+		s.mu.Lock()
+		c := s.cache
+		s.until = keep()
+		s.mu.Unlock()
+		if c != nil {
+			return c, nil
+		}
+	}
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("weather: Met.no %s", resp.Status)
 	}
@@ -76,25 +125,23 @@ func (s *Source) get(ctx context.Context) (*forecast, error) {
 				Data struct {
 					Instant struct {
 						Details struct {
-							Temp float64 `json:"air_temperature"`
+							Temp  float64  `json:"air_temperature"`
+							Dew   *float64 `json:"dew_point_temperature"`
+							Hum   *float64 `json:"relative_humidity"`
+							Cloud *float64 `json:"cloud_area_fraction"`
+							Low   *float64 `json:"cloud_area_fraction_low"`
+							Mid   *float64 `json:"cloud_area_fraction_medium"`
+							High  *float64 `json:"cloud_area_fraction_high"`
+							Pres  *float64 `json:"air_pressure_at_sea_level"`
+							Wind  *float64 `json:"wind_speed"`
+							Gust  *float64 `json:"wind_speed_of_gust"`
+							Dir   *float64 `json:"wind_from_direction"`
+							Fog   *float64 `json:"fog_area_fraction"`
+							UV    *float64 `json:"ultraviolet_index_clear_sky"`
 						}
 					}
-					Next1 *struct {
-						Summary struct {
-							Symbol string `json:"symbol_code"`
-						}
-						Details struct {
-							Rain float64 `json:"precipitation_amount"`
-						}
-					} `json:"next_1_hours"`
-					Next6 *struct {
-						Summary struct {
-							Symbol string `json:"symbol_code"`
-						}
-						Details struct {
-							Rain float64 `json:"precipitation_amount"`
-						}
-					} `json:"next_6_hours"`
+					Next1 *next `json:"next_1_hours"`
+					Next6 *next `json:"next_6_hours"`
 				}
 			}
 		}
@@ -104,22 +151,76 @@ func (s *Source) get(ctx context.Context) (*forecast, error) {
 	}
 	f := &forecast{}
 	for _, t := range r.Properties.Timeseries {
-		p := point{Time: t.Time, Temp: t.Data.Instant.Details.Temp}
+		d := t.Data.Instant.Details
+		p := point{Time: t.Time, Temp: d.Temp}
+		h := Hour{Time: t.Time, Temp: d.Temp, Dew: d.Dew, Hum: d.Hum, Cloud: d.Cloud, Low: d.Low, Mid: d.Mid, High: d.High,
+			Pres: d.Pres, Wind: d.Wind, Gust: d.Gust, Dir: d.Dir, Fog: d.Fog, UV: d.UV}
 		switch {
 		case t.Data.Next1 != nil:
 			p.Sym, p.Rain = t.Data.Next1.Summary.Symbol, t.Data.Next1.Details.Rain
+			h.Hours, h.Rain, h.PoP = 1, &t.Data.Next1.Details.Rain, t.Data.Next1.Details.PoP
 		case t.Data.Next6 != nil:
 			p.Sym, p.Rain = t.Data.Next6.Summary.Symbol, t.Data.Next6.Details.Rain/6
+			h.Hours, h.Rain, h.PoP = 6, &t.Data.Next6.Details.Rain, t.Data.Next6.Details.PoP
 		}
+		h.Sym = p.Sym
+		h.Feels = FeelsLike(d.Temp, d.Hum, d.Wind)
+		p.hour = h
 		f.points = append(f.points, p)
 	}
 	if len(f.points) == 0 {
 		return nil, fmt.Errorf("weather: Met.no gave no forecast")
 	}
 	s.mu.Lock()
-	s.cache, s.at = f, now
+	s.cache, s.until, s.mod = f, keep(), resp.Header.Get("Last-Modified")
 	s.mu.Unlock()
 	return f, nil
+}
+
+// next is a step's summary and precipitation (next_1_hours, next_6_hours).
+type next struct {
+	Summary struct {
+		Symbol string `json:"symbol_code"`
+	}
+	Details struct {
+		Rain float64  `json:"precipitation_amount"`
+		PoP  *float64 `json:"probability_of_precipitation"`
+	}
+}
+
+// Series is the forecast from this hour on, every time Met.no gives (hours, then six-hour steps): her weather
+// card's meteogram.
+func (s *Source) Series(ctx context.Context) ([]Hour, error) {
+	f, err := s.get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	from := s.now().Truncate(time.Hour)
+	var out []Hour
+	for _, p := range f.points {
+		if !p.Time.Before(from) {
+			out = append(out, p.hour)
+		}
+	}
+	return out, nil
+}
+
+// FeelsLike is the temperature as it feels: the wind chill (Environment Canada's) at 10 °C and under with wind
+// over 4.8 km/h, the heat index (Rothfusz's) at 27 °C and over, else the temperature.
+func FeelsLike(temp float64, hum, wind *float64) float64 {
+	if wind != nil {
+		if v := *wind * 3.6; temp <= 10 && v > 4.8 {
+			p := math.Pow(v, 0.16)
+			return 13.12 + 0.6215*temp - 11.37*p + 0.3965*temp*p
+		}
+	}
+	if hum != nil && temp >= 27 {
+		t, r := temp*9/5+32, *hum
+		hi := -42.379 + 2.04901523*t + 10.14333127*r - 0.22475541*t*r - 0.00683783*t*t - 0.05481717*r*r +
+			0.00122874*t*t*r + 0.00085282*t*r*r - 0.00000199*t*t*r*r
+		return (hi - 32) * 5 / 9
+	}
+	return temp
 }
 
 func (s *Source) now() time.Time {
