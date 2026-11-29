@@ -121,6 +121,16 @@ type Config struct {
 		Keep    []string      `yaml:"keep"`     // chats kept: self, names, all (none: all)
 	} `yaml:"whatsapp"`
 	Radar *bool `yaml:"radar"` // the radar's distance aims her voice (default true); false where her speakers are not where it is
+	// Hass: the deployment's Home Assistant, the home-assistant plugin's config when its settings give no address and
+	// token of their own (the old section, as whatsapp: is the communication plugin's)
+	Hass struct {
+		URL   string `yaml:"url"`
+		Token string `yaml:"token"` // its file
+		// Via: "mcp", Home Assistant only through its MCP server (the deployment's own wiring, acasa cmd/nina); "" its
+		// REST and websocket API (the plugin's)
+		Via    string `yaml:"via"`
+		Server string `yaml:"server"`
+	} `yaml:"hass"`
 	// Plugins: the deployment's plugins (their registry names and checkouts: plugin.yaml there), whose cards her
 	// screens add (docs/design/plugin-cards.md); until nina-lead's registry reads them
 	Plugins []Plugin `yaml:"plugins"`
@@ -268,8 +278,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// her plugins' Go parts (the registry, docs/design/registry.md): a plugin's part over the deployment's (Google's
 	// agenda over Home Assistant's, as her services were), for the plugins the config lists or the person installed;
 	// their config, where none is given, the deployment's old sections (services:, youtube:)
-	listed := withLegacy(c, withInstalled(c.Plugins, c.PluginStore, stdlog.Printf)) // listed or installed: a linked one is off until then
-	listed, settings := withPluginConfig(listed)                                    // each plugin's own settings (her Settings' cards) into its config
+	listed, settings := pluginList(c) // listed or installed (a linked one is off until then), each with its config
 	active := activePlugins(listed, L, stdlog.Printf)
 	hooks := &pluginHooks{}
 	hooks.give(active)
@@ -481,7 +490,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
 		a.Market.st.Has = b.Has
 		a.Market.settings = settings
-		a.Market.test = func(ctx context.Context, name string) (string, error) { return testPlugin(ctx, listed, name) }
+		a.Market.test = func(ctx context.Context, name string) (string, error) { return testPlugin(ctx, c, listed, name) }
 		if c.Home.Discover { // the home's candidates in her plugins' view (what she controls, read only)
 			a.Market.discovery = filepath.Join(filepath.Dir(MapPath(c)), "home.discovery.json")
 		}

@@ -108,11 +108,11 @@ func TestAPluginsTest(t *testing.T) {
 		t.Fatalf("the view: %s", v)
 	}
 	configAction(cards, `{"plugin":"t-tester","values":{"url":"http://ha.lan:8123"}}`)
-	got, err := testPlugin(context.Background(), []Plugin{{Name: "t-tester", Path: dir}}, "t-tester")
+	got, err := testPlugin(context.Background(), Config{}, []Plugin{{Name: "t-tester", Path: dir}}, "t-tester")
 	if err != nil || got != "reached http://ha.lan:8123" {
 		t.Fatalf("its test: %q %v", got, err)
 	}
-	if _, err := testPlugin(context.Background(), nil, "nobody"); err == nil {
+	if _, err := testPlugin(context.Background(), Config{}, nil, "nobody"); err == nil {
 		t.Fatal("a plugin without a Go part tested")
 	}
 }

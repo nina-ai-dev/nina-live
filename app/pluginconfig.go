@@ -316,7 +316,7 @@ func PluginSecretFile(name, key string) string {
 
 // testPlugin runs a plugin's own check (registry.Tester) with its settings as saved now (read again, since the person
 // may have just saved them), whether or not it is active yet: a plugin installed but not restarted can be tested.
-func testPlugin(ctx context.Context, list []Plugin, name string) (string, error) {
+func testPlugin(ctx context.Context, c Config, list []Plugin, name string) (string, error) {
 	p, ok := registry.Lookup(name)
 	if !ok {
 		return "", fmt.Errorf("%s has no test in this Nina", name)
@@ -336,6 +336,9 @@ func testPlugin(ctx context.Context, list []Plugin, name string) (string, error)
 	}
 	for k, v := range PluginConfig(name) { // as saved now
 		env.Config[k] = v
+	}
+	if name == "home-assistant" { // its address and token: the settings' pair, else the old section's
+		env.Config = hassPair(env.Config, legacyConfig(c, name))
 	}
 	return t.Test(ctx, env)
 }

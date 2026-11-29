@@ -21,7 +21,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+
 	"github.com/nina-ai-dev/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-live/discover"
+	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/setup"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -41,6 +47,33 @@ type Integrations interface {
 // 3 rooms, 1 light, 2 ventilation units"), changing nothing. An error says what is wrong in the person's words.
 type Tester interface {
 	Test(ctx context.Context, env Env) (string, error)
+}
+
+// Home: the plugin is the home's integration (Home Assistant's: nina-ha-plugin). Before her start, discovery reads
+// its registries (Registries: nil, nil for a home it cannot list: the map as written); then, over the home's map,
+// WireHome gives the home's far ends (app.WithHome; the deployment's own parts stay the deployment's).
+type Home interface {
+	Registries(ctx context.Context, env Env) (*discover.Registries, error)
+	WireHome(ctx context.Context, env Env, m *semhome.Map, mapPath string, h *HomeWiring) error
+}
+
+// HomeWiring is what the home's integration brings, every part optional.
+type HomeWiring struct {
+	Has      []string         // what the deployment then has, for the plugins' needs ("hass")
+	Device   metishome.Device // the home's devices (her rules' commands)
+	Agenda   agenda.Backend   // her lists and calendars there
+	Music    music.Backend    // its media players
+	Glow     func(ctx context.Context, commands []string) error
+	Publish  func(state string, attrs map[string]any) // her persona, where the home's screens show it
+	Reader   Reader                                   // the read tools' lists, calendars, weather
+	Observed func() []string                          // its lines for her silent context
+	// Watch: the home's readings into her world (apply), and its lines (line), until ctx ends
+	Watch    func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string))
+	Presence func(ctx context.Context, set func(core.Presence)) // a radar's
+	Albums   func(ctx context.Context) ([]string, error)
+	Tools    []tasks.Tool
+	// URL and TokenFile: where it is and its token's file, for her setup's check
+	URL, TokenFile string
 }
 
 // Wirer: the plugin's backends, wired at her start.
