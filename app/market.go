@@ -158,7 +158,8 @@ func (m *marketUI) View() map[string]any {
 		name, mk, _ := strings.Cut(id, "@")
 		i, ok := installed[name]
 		av = append(av, map[string]any{"id": id, "name": name, "marketplace": mk, "kind": e.Kind, "version": e.Version,
-			"description": e.Description, "builtin": e.Source.Kind == "builtin", "installed": ok && i.Marketplace == mk, "needs": e.Needs})
+			"description": e.Description, "builtin": e.Source.Kind == "builtin", "installed": ok && i.Marketplace == mk, "needs": e.Needs,
+			"upgradable": e.Source.Kind == "builtin" && e.Source.Repo != ""}) // a builtin whose data part installs from here
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
