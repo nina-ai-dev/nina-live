@@ -19,8 +19,10 @@ func TestTheHomeMapIsDiscoveredAtTheStart(t *testing.T) {
 	root := filepath.Join(dir, "catalog")
 	os.MkdirAll(filepath.Join(root, "world"), 0o755)
 	// the hand-written map put the kitchen light on l7
+	// (with a hand-written map's notes, which a section of the map's form cannot read: the slots read all the same)
 	os.WriteFile(filepath.Join(root, "world", "home.map.json"), []byte(`{"rooms": {"r4": {"name": "kitchen"}},
-		"lights": {"l7": {"room": "r4", "entity": "light.kitchen", "words": ["kitchen light"]}}}`), 0o644)
+		"lights": {"l7": {"room": "r4", "entity": "light.kitchen", "words": ["kitchen light"]}, "l1": {"room": "r4", "entity": null}},
+		"thermometers": {"r4": null, "_note": "not wired"}, "radar": {"r4": null}}`), 0o644)
 	os.WriteFile(filepath.Join(dir, "over.yaml"), []byte("words: {kitchen: [galley]}\n"), 0o644)
 	var c Config
 	c.Log, c.Home.Root, c.Home.Discover, c.Home.Overrides = filepath.Join(dir, "nina.db"), root, true, filepath.Join(dir, "over.yaml")

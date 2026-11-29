@@ -75,16 +75,60 @@ func HomeMap(ctx context.Context, c Config, fetch func(context.Context) (discove
 	return path, nil
 }
 
+// readMap is a previous map, for its slots: section by section, a section that does not read (a hand-written map's
+// notes among its entries: Pascal's "_note" in thermometers) left out, never the whole map (it was, 2026-11-29: the
+// discovery then gave every room a new slot).
 func readMap(path string) *discover.Map {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil
 	}
-	var m discover.Map
-	if json.Unmarshal(b, &m) != nil {
+	var secs map[string]json.RawMessage
+	if json.Unmarshal(b, &secs) != nil {
 		return nil
 	}
-	return &m
+	m := &discover.Map{}
+	each := func(name string, put func(k string, raw json.RawMessage) error) {
+		var raw map[string]json.RawMessage
+		if json.Unmarshal(secs[name], &raw) != nil {
+			return
+		}
+		for k, v := range raw {
+			if len(k) > 0 && k[0] != '_' {
+				_ = put(k, v)
+			}
+		}
+	}
+	m.Rooms, m.Lights, m.Units, m.TVs = map[string]discover.Room{}, map[string]discover.Dev{}, map[string]discover.Unit{}, map[string]discover.Dev{}
+	each("rooms", func(k string, v json.RawMessage) error {
+		var r discover.Room
+		err := json.Unmarshal(v, &r)
+		m.Rooms[k] = r
+		return err
+	})
+	each("lights", func(k string, v json.RawMessage) error {
+		var d discover.Dev
+		err := json.Unmarshal(v, &d)
+		m.Lights[k] = d
+		return err
+	})
+	each("units", func(k string, v json.RawMessage) error {
+		var u discover.Unit
+		err := json.Unmarshal(v, &u)
+		m.Units[k] = u
+		return err
+	})
+	each("tvs", func(k string, v json.RawMessage) error {
+		var d discover.Dev
+		err := json.Unmarshal(v, &d)
+		m.TVs[k] = d
+		return err
+	})
+	var th map[string]any
+	if json.Unmarshal(secs["thresholds"], &th) == nil {
+		m.Thresholds = th
+	}
+	return m
 }
 
 // writeIfChanged: the same map is not written again (its time is the world's genesis' witness).
