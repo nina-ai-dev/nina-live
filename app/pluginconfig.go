@@ -67,7 +67,14 @@ func configFields(dir string) []ConfigField {
 }
 
 // pluginConfigDir is where a plugin's settings are kept on this machine.
-func pluginConfigDir(name string) string { return expand("~/.config/nina/plugins/" + name) }
+// pluginConfigDir is a plugin's settings folder: ~/.config/nina/plugins/<name>, or under $NINA_PLUGIN_CONFIG (a SITL's
+// own: its settings saves never reach the machine's real ones)
+func pluginConfigDir(name string) string {
+	if d := os.Getenv("NINA_PLUGIN_CONFIG"); d != "" {
+		return filepath.Join(d, name)
+	}
+	return expand("~/.config/nina/plugins/" + name)
+}
 
 var pluginName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 

@@ -114,6 +114,61 @@ type Report struct {
 	Bound    []string `json:"bound"`   // "l3 light.bedroom_ceiling (bedroom)"
 	Skipped  []string `json:"skipped"` // "light.old_lamp: disabled"
 	Overflow []string `json:"overflow,omitempty"`
+	// Candidates is every room and device discovery saw, bound or not, for her settings' "what Nina may control"
+	// (2026-11-29): a checkbox is an entry of Overrides.Exclude (Entity, or a room's area, or a unit's Device)
+	Candidates []Candidate `json:"candidates"`
+}
+
+// Candidate is one room or device as discovery saw it.
+type Candidate struct {
+	Entity string `json:"entity"`           // its Home Assistant id (a room: its area; a ventilation unit: its supply fan)
+	Device string `json:"device,omitempty"` // its device (a unit's: excluding it leaves the unit out)
+	Kind   string `json:"kind"`             // room, light, ventilation, tv, media, sensor, heating, switch, cover, …
+	Room   string `json:"room,omitempty"`   // its room's name
+	Name   string `json:"name,omitempty"`   // her name for it
+	Slot   string `json:"slot,omitempty"`   // the rules' slot it is bound to (bound)
+	Status string `json:"status"`           // bound | excluded | skipped | overflow | unsupported (no rules for its kind yet)
+	Reason string `json:"reason,omitempty"` // why not bound
+}
+
+// kindOf is a device's kind for her settings.
+func kindOf(id string, st State) string {
+	switch d := domain(id); d {
+	case "fan":
+		return "ventilation"
+	case "media_player":
+		if isTV(id, st) {
+			return "tv"
+		}
+		return "media"
+	case "binary_sensor":
+		return "sensor"
+	case "climate", "water_heater":
+		return "heating"
+	default:
+		return d
+	}
+}
+
+// actuators no rules bind yet: listed (unsupported) so her settings can show what the home has
+var unsupported = map[string]bool{"climate": true, "water_heater": true, "switch": true, "cover": true, "lock": true,
+	"vacuum": true, "valve": true, "humidifier": true, "siren": true}
+
+// candidate is a bound or unbound device of a section.
+func candidate(section string, it item, room, slot, status, reason string) Candidate {
+	c := Candidate{Entity: it.key, Room: room, Slot: slot, Status: status, Reason: reason, Device: it.device}
+	if len(it.words) > 0 {
+		c.Name = it.words[0]
+	}
+	switch section {
+	case "lights":
+		c.Kind = "light"
+	case "units":
+		c.Kind, c.Entity = "ventilation", "fan."+it.key+"_supply_fan"
+	case "tvs":
+		c.Kind = "tv"
+	}
+	return c
 }
 
 // the unnamed words: a kind's device named without its room (the rules' la, ua)
@@ -129,6 +184,7 @@ var thresholds = map[string]any{"vacant_after_s": []float64{600, 0}, "outside_co
 type item struct {
 	key, area, name string
 	words           []string
+	device          string // its device (a candidate's)
 }
 
 // Discover maps reg onto the slots, prev's bindings kept (nil: none), with ov's corrections.
@@ -156,6 +212,7 @@ func Discover(reg Registries, prev *Map, ov Overrides) (*Map, Report) {
 	for _, a := range reg.Areas {
 		if excluded[a.ID] {
 			rep.Skipped = append(rep.Skipped, a.ID+": excluded")
+			rep.Candidates = append(rep.Candidates, Candidate{Entity: a.ID, Kind: "room", Name: lower(a.Name), Status: "excluded", Reason: "excluded"})
 			continue
 		}
 		w := []string{lower(a.Name)}
@@ -198,13 +255,25 @@ func Discover(reg Registries, prev *Map, ov Overrides) (*Map, Report) {
 			}
 		}
 		if why != "" {
-			if wanted(e.ID) {
-				rep.Skipped = append(rep.Skipped, e.ID+": "+why)
+			if wanted(e.ID) || unsupported[domain(e.ID)] {
+				if wanted(e.ID) {
+					rep.Skipped = append(rep.Skipped, e.ID+": "+why)
+				}
+				st := "skipped"
+				if why == "excluded" {
+					st = "excluded"
+				}
+				rep.Candidates = append(rep.Candidates, Candidate{Entity: e.ID, Device: e.Device, Kind: kindOf(e.ID, states[e.ID]),
+					Room: lower(areas[area].Name), Name: friendly(e, d, states[e.ID]), Status: st, Reason: why})
 			}
 			continue
 		}
 		if area == "" {
 			continue
+		}
+		if unsupported[domain(e.ID)] {
+			rep.Candidates = append(rep.Candidates, Candidate{Entity: e.ID, Device: e.Device, Kind: kindOf(e.ID, states[e.ID]),
+				Room: lower(areas[area].Name), Name: friendly(e, d, states[e.ID]), Status: "unsupported", Reason: "no rules for " + domain(e.ID) + " yet"})
 		}
 		ents = append(ents, ent{Entity: e, area: area, friendly: friendly(e, d, states[e.ID]), dev: d})
 	}
@@ -250,7 +319,7 @@ func Discover(reg Registries, prev *Map, ov Overrides) (*Map, Report) {
 			w = append([]string{own}, w...) // placed in another room than its device: the device's name would mislead
 		}
 		w = inRoom(w, e.area, "light", count[e.area] == 1)
-		lights = append(lights, item{key: e.ID, area: e.area, words: uniq(append(w, ov.Words[e.ID]...))})
+		lights = append(lights, item{key: e.ID, area: e.area, words: uniq(append(w, ov.Words[e.ID]...)), device: e.Device})
 	}
 
 	// the ventilation units: a device's supply and extract fans (fan.<prefix>_supply_fan, fan.<prefix>_extract_fan),
@@ -287,7 +356,7 @@ func Discover(reg Registries, prev *Map, ov Overrides) (*Map, Report) {
 		for _, noun := range []string{"ventilation", "vent", "fan", "recuperator"} {
 			w = inRoom(w, x.e.area, noun, ucount[x.e.area] == 1)
 		}
-		units = append(units, item{key: x.prefix, area: x.e.area, words: uniq(append(w, ov.Words["fan."+x.prefix+"_supply_fan"]...))})
+		units = append(units, item{key: x.prefix, area: x.e.area, words: uniq(append(w, ov.Words["fan."+x.prefix+"_supply_fan"]...)), device: x.e.Device})
 	}
 
 	// the TVs: a media player whose device class is tv
@@ -303,7 +372,7 @@ func Discover(reg Registries, prev *Map, ov Overrides) (*Map, Report) {
 			continue
 		}
 		w := inRoom([]string{e.friendly}, e.area, "tv", tcount[e.area] == 1)
-		tvs = append(tvs, item{key: e.ID, area: e.area, words: uniq(append(w, ov.Words[e.ID]...))})
+		tvs = append(tvs, item{key: e.ID, area: e.area, words: uniq(append(w, ov.Words[e.ID]...)), device: e.Device})
 	}
 
 	// the slots: prev's bindings kept, the new in order to the lowest free one
@@ -317,6 +386,7 @@ func Discover(reg Registries, prev *Map, ov Overrides) (*Map, Report) {
 	for _, r := range rooms {
 		if s, ok := roomSlot[r.key]; ok {
 			m.Rooms[s] = Room{Name: r.name, Words: r.words, Area: r.key}
+			rep.Candidates = append(rep.Candidates, Candidate{Entity: r.key, Kind: "room", Name: r.name, Slot: s, Status: "bound"})
 		}
 	}
 	placed := func(it item) (string, bool) { s, ok := roomSlot[it.area]; return s, ok }
@@ -338,6 +408,7 @@ func Discover(reg Registries, prev *Map, ov Overrides) (*Map, Report) {
 			r, _ := placed(it)
 			sec.put(s, r, it)
 			rep.Bound = append(rep.Bound, fmt.Sprintf("%s %s (%s)", s, it.key, roomName[it.area]))
+			rep.Candidates = append(rep.Candidates, candidate(sec.name, it, roomName[it.area], s, "bound", ""))
 		}
 	}
 
@@ -423,6 +494,11 @@ func bind(section string, items []item, prev map[string]string, rep *Report) map
 		}
 		if _, ok := out[it.key]; !ok {
 			rep.Overflow = append(rep.Overflow, fmt.Sprintf("%s %s: the rules have %d slots", section, it.key, pool.N))
+			if section != "rooms" {
+				rep.Candidates = append(rep.Candidates, candidate(section, it, "", "", "overflow", fmt.Sprintf("the rules have %d slots", pool.N)))
+			} else {
+				rep.Candidates = append(rep.Candidates, Candidate{Entity: it.key, Kind: "room", Name: it.name, Status: "overflow", Reason: fmt.Sprintf("the rules have %d slots", pool.N)})
+			}
 		}
 	}
 	return out

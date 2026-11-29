@@ -16,11 +16,12 @@ import (
 // settings event's market: the marketplaces added, what they offer, what is installed, and whether a restart is
 // wanted to load or let go of what changed. The same store as nina-plugin's (market.Default, or plugin_store).
 type marketUI struct {
-	st       *market.Store
-	restart  func()
-	Changed  func()
-	has      []string         // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
-	settings []pluginSettings // the plugins' settings cards (pluginconfig.go)
+	st        *market.Store
+	restart   func()
+	Changed   func()
+	has       []string         // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
+	settings  []pluginSettings // the plugins' settings cards (pluginconfig.go)
+	discovery string           // the last home discovery's report (home.discovery.json; "": no discovery)
 
 	mu      sync.Mutex
 	pending bool   // installed or uninstalled since her start: a restart loads it
@@ -163,8 +164,14 @@ func (m *marketUI) View() map[string]any {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return map[string]any{"marketplaces": mks, "installed": ins, "available": av, "restart": m.pending, "last": m.last, "has": m.has,
+	v := map[string]any{"marketplaces": mks, "installed": ins, "available": av, "restart": m.pending, "last": m.last, "has": m.has,
 		"settings": settingsView(m.settings)}
+	if m.discovery != "" {
+		if h := homeView(m.discovery); h != nil {
+			v["home"] = h // the home's candidates for "what Nina may control" (the home-assistant plugin's exclude)
+		}
+	}
+	return v
 }
 
 func sortedKeys[V any](mp map[string]V) []string {

@@ -481,6 +481,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
 		a.Market.st.Has = b.Has
 		a.Market.settings = settings
+		if c.Home.Discover { // the home's candidates in her plugins' view (what Nina may control)
+			a.Market.discovery = filepath.Join(filepath.Dir(MapPath(c)), "home.discovery.json")
+		}
 		k.MarketView, a.Market.Changed = a.Market.View, k.MarketChanged
 	}
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament
