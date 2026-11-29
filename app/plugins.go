@@ -258,45 +258,48 @@ func pluginList(c Config) ([]Plugin, []pluginSettings) {
 	listed, settings := withPluginConfig(listed)
 	for i, p := range listed {
 		if p.Name == "home-assistant" {
-			listed[i].Config = hassPair(listed[i].Config, legacyConfig(c, p.Name))
+			listed[i].Config = hassConfig(listed[i].Config, c)
 		}
 	}
 	return listed, settings
 }
 
-// hassPair: Home Assistant's address and token from its settings card (both, the token its secret's file), else the
-// old section's: the two together or neither. The settings' address only with the settings' own token, never with
-// nina.yaml's (a token must not go to an address set from her panel, which takes actions from the LAN; nina-lead's
-// review, 2026-11-29).
-func hassPair(cfg, legacy map[string]any) map[string]any {
+// hassConfig: Home Assistant's address and token, its plugin's (the user, 2026-11-29: Home Assistant is a plugin on
+// every installation, the integration too; the integration is only her pages in it). The address: its settings', else
+// the deployment's default (nina.yaml hass.url: the local socket, http://127.0.0.1:8123), else that. The token: its
+// settings' only (its secret file), never nina.yaml's: she asks the person to make one (her Settings: Home Assistant).
+func hassConfig(cfg map[string]any, c Config) map[string]any {
 	out := map[string]any{}
 	for k, v := range cfg {
 		out[k] = v
 	}
-	u := PluginConfig("home-assistant")["url"]
-	if f := PluginSecretFile("home-assistant", "token"); u != "" && f != "" {
-		out["url"], out["token"] = u, f
-		return out
-	}
-	delete(out, "url")
 	delete(out, "token")
-	for _, k := range []string{"url", "token"} {
-		if v, ok := legacy[k]; ok {
-			out[k] = v
-		}
+	u := PluginConfig("home-assistant")["url"]
+	if u == "" {
+		u = c.Hass.URL
+	}
+	if u == "" {
+		u = "http://127.0.0.1:8123"
+	}
+	out["url"] = u
+	if f := PluginSecretFile("home-assistant", "token"); f != "" {
+		out["token"] = f
 	}
 	return out
 }
 
+// hassTokenFile is where her Home Assistant token is kept: the plugin's secret (her Settings' card and her setup save it).
+func hassTokenFile() string { return filepath.Join(pluginConfigDir("home-assistant"), "token") }
+
 // legacyConfig is a plugin's config from the deployment's old sections (nil: none).
 func legacyConfig(c Config, name string) map[string]any {
-	if name == "home-assistant" { // hass: as it was, and what the home did before the plugin (its persona sensor, the
-		// Echo's glow, the radar, the photo albums): a machine's config stays as it was
+	if name == "home-assistant" { // what the home did before the plugin where hass: is set (its persona sensor, the
+		// Echo's glow, the radar, the photo albums); its address and token are the plugin's (hassConfig)
 		if c.Hass.URL == "" || c.Hass.Via == "mcp" {
 			return nil
 		}
-		return map[string]any{"url": c.Hass.URL, "token": c.Hass.Token, "persona_sensor": "sensor.nina_persona",
-			"glow_script": "alexa_quiet", "radar": "sensor.nina_viewer", "albums": true}
+		return map[string]any{"persona_sensor": "sensor.nina_persona", "glow_script": "alexa_quiet",
+			"radar": "sensor.nina_viewer", "albums": true}
 	}
 	if name == "communication" { // WhatsApp: whatsapp: as it was (not enabled there: the plugin's own defaults, installed is on)
 		w := c.WhatsApp

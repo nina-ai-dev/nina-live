@@ -37,23 +37,36 @@ func WithHome(ctx context.Context, c Config, b Backends) (Backends, error) {
 			}
 			return *r, nil
 		}
+		b = withHassSetup(b, a.Env.Config)
 		path, err := HomeMap(ctx, c, fetch)
-		if err != nil {
-			return b, err
-		}
-		m, err := semhome.LoadMap(path)
-		if err != nil {
-			return b, fmt.Errorf("the home's map %s: %w", path, err)
+		var m *semhome.Map
+		if err == nil {
+			m, err = semhome.LoadMap(path)
 		}
 		var hw registry.HomeWiring
-		if err := h.WireHome(ctx, a.Env, m, path, &hw); err != nil {
-			return b, fmt.Errorf("plugin %s: %w", a.Name(), err)
+		if err == nil {
+			err = h.WireHome(ctx, a.Env, m, path, &hw)
+		}
+		if err != nil { // no home yet (its token not made, Home Assistant away at a first start): she starts, and says so
+			stdlog.Printf("home: %s: %v: no home until it is set (her Settings: %s)", a.Name(), err, a.Name())
+			break
 		}
 		stdlog.Printf("home: %s (%s)", a.Name(), path)
 		return homeOver(b, hw), nil
 	}
-	_, err := HomeMap(ctx, c, nil) // no home's plugin: the map as written (its path for the rules' host)
+	_, err := HomeMap(ctx, c, nil) // no home: the map as written, or the last discovery's (its path for the rules' host)
 	return b, err
+}
+
+// withHassSetup: her setup's Home Assistant step checks and saves the plugin's address and token.
+func withHassSetup(b Backends, cfg map[string]any) Backends {
+	if b.HassURL == "" {
+		b.HassURL, _ = cfg["url"].(string)
+	}
+	if b.HassToken == "" {
+		b.HassToken = hassTokenFile()
+	}
+	return b
 }
 
 // homeOver fills the deployment's empty parts with the home's.

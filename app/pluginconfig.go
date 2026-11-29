@@ -337,8 +337,8 @@ func testPlugin(ctx context.Context, c Config, list []Plugin, name string) (stri
 	for k, v := range PluginConfig(name) { // as saved now
 		env.Config[k] = v
 	}
-	if name == "home-assistant" { // its address and token: the settings' pair, else the old section's
-		env.Config = hassPair(env.Config, legacyConfig(c, name))
+	if name == "home-assistant" { // its address (its settings', else the deployment's default) and its token
+		env.Config = hassConfig(env.Config, c)
 	}
 	return t.Test(ctx, env)
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,19 +66,57 @@ func TestTheHomesPluginGivesHerTheHome(t *testing.T) {
 
 type androidLike struct{ music.HA }
 
-// Home Assistant's address and token: the settings' pair, or the old section's, never one of each.
-func TestHassPair(t *testing.T) {
+// Home Assistant's address: its settings', else the deployment's default, else the local socket; its token: its
+// settings' only, never nina.yaml's.
+func TestHassConfig(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	legacy := map[string]any{"url": "http://old", "token": "/old.token"}
-	if got := hassPair(map[string]any{"url": "http://typed"}, legacy); got["url"] != "http://old" || got["token"] != "/old.token" {
-		t.Fatalf("an address without its token: %v", got)
+	var c Config
+	c.Hass.URL, c.Hass.Token = "http://homeassistant.local:8123", "/old.token"
+	got := hassConfig(map[string]any{"token": "/old.token"}, c)
+	if got["url"] != "http://homeassistant.local:8123" || got["token"] != nil {
+		t.Fatalf("no settings: %v", got)
+	}
+	if got := hassConfig(nil, Config{}); got["url"] != "http://127.0.0.1:8123" {
+		t.Fatalf("no address anywhere: %v", got)
 	}
 	d := filepath.Join(home, ".config/nina/plugins/home-assistant")
 	os.MkdirAll(d, 0o700)
 	os.WriteFile(filepath.Join(d, "config.yaml"), []byte("url: http://typed\n"), 0o600)
 	os.WriteFile(filepath.Join(d, "token"), []byte("t"), 0o600)
-	if got := hassPair(nil, legacy); got["url"] != "http://typed" || got["token"] != filepath.Join(d, "token") {
-		t.Fatalf("the settings' pair: %v", got)
+	if got := hassConfig(nil, c); got["url"] != "http://typed" || got["token"] != filepath.Join(d, "token") {
+		t.Fatalf("the settings': %v", got)
 	}
+}
+
+// Its token not made yet, she starts with no home (said), and her setup saves the token where the plugin reads it.
+func TestNoTokenNoHomeShestarts(t *testing.T) {
+	t.Setenv("METIS_HOME_MAP", "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := t.TempDir()
+	var c Config
+	c.Log, c.Home.Root, c.Home.Discover, c.PluginStore = filepath.Join(dir, "nina.db"), filepath.Join(dir, "catalog"), true, "none"
+	c.Plugins = []Plugin{{Name: "t-nohome"}}
+	registry.Register(failHome{})
+	b, err := WithHome(context.Background(), c, Backends{Device: NoDevice{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.Device.(NoDevice); !ok {
+		t.Fatalf("a device without a home: %T", b.Device)
+	}
+	if os.Getenv("METIS_HOME_MAP") != filepath.Join(dir, "catalog", "world", "home.map.json") {
+		t.Fatalf("map: %s", os.Getenv("METIS_HOME_MAP"))
+	}
+}
+
+type failHome struct{}
+
+func (failHome) Name() string { return "t-nohome" }
+func (failHome) Registries(context.Context, registry.Env) (*discover.Registries, error) {
+	return nil, errors.New("Home Assistant's address and token are not set")
+}
+func (failHome) WireHome(context.Context, registry.Env, *semhome.Map, string, *registry.HomeWiring) error {
+	return errors.New("no token")
 }

@@ -12,17 +12,31 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// MapPath is the home's map: home.map, else with home.discover the discovered one beside her log, else the
-// catalog's own (<root>/world/home.map.json, written by hand).
+// MapPath is the home's map as she reads it: home.map, else with home.discover the discovered one beside her log
+// (until one is discovered, the catalog's: a first start with nothing to discover from, the tablet's without Home
+// Assistant), else the catalog's own (<root>/world/home.map.json, written by hand).
 func MapPath(c Config) string {
+	p := mapTarget(c)
+	if c.Home.Map == "" && c.Home.Discover {
+		if _, err := os.Stat(p); err != nil {
+			return catalogMap(c)
+		}
+	}
+	return p
+}
+
+// mapTarget is where discovery writes the map (home.map, else beside her log), and where she reads it once written.
+func mapTarget(c Config) string {
 	switch {
 	case c.Home.Map != "":
 		return Expand(c.Home.Map)
 	case c.Home.Discover:
 		return filepath.Join(filepath.Dir(Expand(c.Log)), "home.map.json")
 	}
-	return filepath.Join(Expand(c.Home.Root), "world", "home.map.json")
+	return catalogMap(c)
 }
+
+func catalogMap(c Config) string { return filepath.Join(Expand(c.Home.Root), "world", "home.map.json") }
 
 // HomeMap is the home's map before anything reads it (the deployment calls it first: its Home Assistant client
 // lists the registries). With home.discover it discovers the home from fetch's registries (discover.Discover): the
@@ -30,20 +44,16 @@ func MapPath(c Config) string {
 // discovery's, else the catalog's hand-written one). Home Assistant not answering: the last map stays. The map's
 // path is also metis-agent's ($METIS_HOME_MAP: the rules' host reads the same map). It returns the path.
 func HomeMap(ctx context.Context, c Config, fetch func(context.Context) (discover.Registries, error)) (string, error) {
-	path := MapPath(c)
-	if !c.Home.Discover || fetch == nil {
-		if c.Home.Discover && c.Home.Map == "" { // nothing to discover from (no home's plugin): the last discovery's map, else the catalog's
-			if _, err := os.Stat(path); err != nil {
-				path = filepath.Join(Expand(c.Home.Root), "world", "home.map.json")
-			}
-		}
+	if !c.Home.Discover || fetch == nil { // nothing to discover from: the map she reads (MapPath: the last discovery's, else the catalog's)
+		path := MapPath(c)
 		os.Setenv("METIS_HOME_MAP", path)
 		return path, nil
 	}
+	path := mapTarget(c)
 	os.Setenv("METIS_HOME_MAP", path)
 	prev := readMap(path)
 	if prev == nil {
-		prev = readMap(filepath.Join(Expand(c.Home.Root), "world", "home.map.json"))
+		prev = readMap(catalogMap(c))
 	}
 	var ov discover.Overrides
 	if c.Home.Overrides != "" {
