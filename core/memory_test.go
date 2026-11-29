@@ -109,6 +109,12 @@ func TestMemoryAndRecall(t *testing.T) {
 		t.Fatalf("recall jazz (what played): %s", got)
 	}
 
+	// a fact to keep: recall finds it
+	memoryCall(t, r.k.MemoryTool(), map[string]any{"ask": "KEEP", "fact": "my sister's birthday is on March 3rd"})
+	if got := memoryCall(t, r.k.Recall(), map[string]any{"query": "when is my sister's birthday?"}); !strings.Contains(got, "March 3rd") {
+		t.Fatalf("recall a kept fact: %s", got)
+	}
+
 	// a restart: the same log, the same memory
 	r.stop()
 	time.Sleep(300 * time.Millisecond)

@@ -255,6 +255,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	listed := withInstalled(withLinked(c), c.PluginStore, stdlog.Printf)
 	active := activePlugins(listed, L, stdlog.Printf)
 	var w registry.Wiring
+	home := b // the deployment's own backends, before a plugin's are put over them
 	b, w = wirePlugins(ctx, b, active, stdlog.Printf)
 	if len(active) > 0 {
 		stdlog.Printf("plugins: Go parts of %s", activeNames(active))
@@ -270,6 +271,12 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		ents = c.Agenda
 	case w.Agenda != nil && w.AgendaHandles != nil: // the plugin's agenda with its handles (Google's own lists)
 		ents = w.AgendaHandles
+		if home.Agenda != nil && b.Agenda != nil { // the household's shopping list stays the deployment's (services.go)
+			ents, b.Agenda = keepShopping(ents, b.Agenda, home.Agenda)
+			if m, ok := b.Reader.(*mixed); ok && home.Reader != nil {
+				m.keep(home.Reader, ents["shopping"])
+			}
+		}
 	}
 	var ag *agenda.Host
 	if b.Agenda != nil {

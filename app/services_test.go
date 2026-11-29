@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,4 +73,49 @@ func (googleLists) Events(context.Context, string, time.Duration, int) ([]string
 }
 func (googleLists) lines(context.Context) []registry.Line {
 	return []registry.Line{{Key: "list:g1", Text: "My Tasks: empty"}}
+}
+
+type recAgenda struct {
+	who  string
+	adds *[]string
+}
+
+func (r recAgenda) CreateEvent(_ context.Context, id, summary, _, _, _ string) error {
+	*r.adds = append(*r.adds, r.who+" event "+id+" "+summary)
+	return nil
+}
+func (r recAgenda) AddItem(_ context.Context, id, summary, _, _ string) error {
+	*r.adds = append(*r.adds, r.who+" add "+id+" "+summary)
+	return nil
+}
+func (r recAgenda) RemoveItem(_ context.Context, id, item string) error {
+	*r.adds = append(*r.adds, r.who+" remove "+id+" "+item)
+	return nil
+}
+func (r recAgenda) Items(context.Context, string) ([]string, error) { return nil, nil }
+
+// TestTheShoppingListStaysTheHouseholds: with Google's agenda by the person's choice, the shopping list is still the
+// deployment's (Home Assistant's), written there and read there beside Google's lists; the tasks and calendar Google's.
+func TestTheShoppingListStaysTheHouseholds(t *testing.T) {
+	var adds []string
+	ents, be := keepShopping(map[string]string{"my_tasks": "@default", "shopping": "Shopping list", "nina_cal": "primary"},
+		recAgenda{"google", &adds}, recAgenda{"home", &adds})
+	if ents["shopping"] != "todo.shopping_list" || ents["my_tasks"] != "@default" {
+		t.Fatalf("handles: %v", ents)
+	}
+	ctx := context.Background()
+	be.AddItem(ctx, ents["shopping"], "milk", "", "")
+	be.AddItem(ctx, ents["my_tasks"], "call the plumber", "", "")
+	be.CreateEvent(ctx, ents["nina_cal"], "dinner", "", "", "")
+	if strings.Join(adds, "; ") != "home add todo.shopping_list milk; google add @default call the plumber; google event primary dinner" {
+		t.Fatalf("writes: %v", adds)
+	}
+	got, err := Direct(Config{}, Backends{Reader: baseReader{}}, registry.Wiring{Lists: googleLists{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got.Reader.(*mixed).keep(baseReader{}, "todo.shopping_list")
+	if l := got.Reader.Lists(); len(l) != 2 || l[0].ID != "g1" || l[1].ID != "todo.shopping_list" {
+		t.Fatalf("lists: Google's and the household's: %v", l)
+	}
 }

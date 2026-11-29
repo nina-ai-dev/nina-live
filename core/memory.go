@@ -165,9 +165,12 @@ func (k *Core) MemoryTool() tasks.Tool {
 			"\"what was that station?\"). LIKES: what the person likes and dislikes, learned from what they kept on, skipped " +
 			"or told her (kind music: stations; kind light: the light colours). TELL: the person says they love (liked " +
 			"true) or dislike (liked false) the music playing now (\"I love this station\"). To play the same again, the " +
-			"music card's AGAIN. For what was said before, recall.",
+			"music card's AGAIN. KEEP: a fact the person asks you to remember (\"remember that my sister's birthday is " +
+			"on March 3rd\", a name, a habit): kept in your memory for recall; not a reminder at a time (timers) nor " +
+			"one for the next conversation (keep_in_mind). For what was said before, recall.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
-			"ask":   map[string]any{"type": "string", "enum": []any{"LAST", "LIKES", "TELL"}},
+			"ask":   map[string]any{"type": "string", "enum": []any{"LAST", "LIKES", "TELL", "KEEP"}},
+			"fact":  map[string]any{"type": "string", "description": "KEEP: the fact, in the person's words"},
 			"kind":  map[string]any{"type": "string", "enum": []any{"music", "light"}, "description": "LIKES: what of (default music)"},
 			"liked": map[string]any{"type": "boolean", "description": "TELL: true, they love it; false, they dislike it"}},
 			"required": []any{"ask"}},
@@ -215,8 +218,19 @@ func (k *Core) MemoryTool() tasks.Tool {
 					return "done", fmt.Sprintf("Noted: the person loves %s; I'll choose it more.", stationLine(st, "", ""))
 				}
 				return "done", fmt.Sprintf("Noted: the person does not like %s; I'll choose it less.", stationLine(st, "", ""))
+			case "KEEP":
+				fact, _ := a["fact"].(string)
+				if strings.TrimSpace(fact) == "" {
+					return "error", "fact: what to remember, in the person's words"
+				}
+				ev, err := k.Log.Append(k.Cfg.Now(), "memory", "fact", "", "", map[string]any{"fact": fact}, 1)
+				if err != nil {
+					return "error", err.Error()
+				}
+				k.Log.Episode(ev, "the person asked me to remember: "+fact)
+				return "done", fmt.Sprintf("Kept in my memory: %q (recall finds it).", fact)
 			}
-			return "error", "ask is LAST, LIKES or TELL"
+			return "error", "ask is LAST, LIKES, TELL or KEEP"
 		}}
 }
 
