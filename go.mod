@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/metis-lang-dev/metis-agent/go v0.0.0-20261128233646-8baf17d55b90
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261128025148-f1091e48d589
-	github.com/nina-ai-dev/fsttm-live v0.0.0-20261129000101-09cc5b79e52d
+	github.com/nina-ai-dev/fsttm-live v0.0.0-20261129094043-ab048f0e2d89
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/sky-valley/pi v1.6.32
 	go.mau.fi/whatsmeow v0.0.0-20261125185702-10b99a98616e
@@ -52,7 +52,7 @@ require (
 	go.opencensus.io v0.24.0 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
