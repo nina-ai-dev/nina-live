@@ -5,7 +5,7 @@
 # The cycles are fiction used for their shape (classical biorhythms, the moon), not a model of anyone.
 # Read by nina-live/persona; tuned by its 365-day simulation (go test ./persona -run Year -v).
 
-epoch: 2026-11-24          # her activation: day 0 of her cycles
+epoch: 2000-01-01          # her birthday (the user, 2026-11-29): day 0 of her cycles, so each day has its own look and mood
 
 # the oscillators: sin(2πt/period + phase), t in days since the epoch (cos: phase + π/2)
 cycles:
