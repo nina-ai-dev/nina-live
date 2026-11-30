@@ -43,7 +43,11 @@ import (
 
 // Config is nina.yaml (the persona's part: a deployment's own sections beside it, as acasa's hass).
 type Config struct {
-	Log  string `yaml:"log"`
+	Log string `yaml:"log"`
+	// Backups: her log copied each day to backups/ beside it, the newest Keep kept (0: 7; negative: none)
+	Backups struct {
+		Keep int `yaml:"keep"`
+	} `yaml:"backups"`
 	Home struct {
 		Root            string        `yaml:"root"`
 		Metisc          string        `yaml:"metisc"`
@@ -272,6 +276,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if err := os.MkdirAll(filepath.Dir(expand(c.Log)), 0o755); err != nil {
 		return nil, err
 	}
+	if name, err := restoreAsked(expand(c.Log), time.Now()); err != nil { // a backup asked for from her settings
+		stdlog.Printf("backup: restore: %v", err)
+	} else if name != "" {
+		stdlog.Printf("backup: her log restored from %s (the one replaced kept beside it)", name)
+	}
 	L, err := nlog.Open(expand(c.Log))
 	if err != nil {
 		return nil, err
@@ -498,6 +507,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		k.MarketView, a.Market.Changed = a.Market.View, k.MarketChanged
 	}
+	if backupKeep(c) > 0 {
+		logPath := expand(c.Log)
+		k.BackupsView = func() any { return listBackups(logPath) }
+	}
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament
 		if ok, err := a.Setup.Action(action, arg); ok { // her guided setup's (setup_…)
 			return true, err
@@ -534,6 +547,23 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			d.Log("weather_series", map[string]any{"hours": hs, "lat": b.Weather.Lat, "lon": b.Weather.Lon, "source": "MET Norway (api.met.no), CC BY 4.0"})
 			return true, nil
 		}
+		if action == "backup_now" || action == "backup_restore" { // her settings' backups card
+			if c.Backups.Keep < 0 {
+				return true, errors.New("backup: off in her config (backups.keep)")
+			}
+			if action == "backup_restore" {
+				if err := askRestore(expand(c.Log), strings.TrimSpace(arg)); err != nil {
+					return true, err
+				}
+				d.Log("backup", map[string]any{"restore_next_start": strings.TrimSpace(arg)})
+				k.BackupsChanged()
+				return true, nil
+			}
+			bk, err := backupNow(L, expand(c.Log), backupKeep(c), time.Now())
+			d.Log("backup", map[string]any{"name": bk.Name, "size": bk.Size, "err": errString(err)})
+			k.BackupsChanged()
+			return true, err
+		}
 		if action == "stage_audio" { // a screen's stage: a video playing with its sound, or not ("SCREEN on|off")
 			return true, a.programs.Action(arg)
 		}
@@ -569,6 +599,15 @@ func (a *App) Start(ctx context.Context) error {
 		ch.Start(ctx) // it connects in the background
 	}
 	go logDialogue(ctx, d, L, k.Floor, k.Heed, k.Woke)
+	if keep := backupKeep(c); keep > 0 { // her memory copied each day
+		go runBackups(ctx, L, expand(c.Log), keep, func(bk Backup, err error) {
+			if err != nil {
+				stdlog.Printf("backup: %v", err)
+			}
+			d.Log("backup", map[string]any{"name": bk.Name, "size": bk.Size, "err": errString(err)})
+			k.BackupsChanged()
+		})
+	}
 	go func() { a.Setup.Refresh(ctx); k.SetupChanged() }() // what this machine has: each integration checked
 	if err := d.StartPlugins(ctx); err != nil {
 		return err

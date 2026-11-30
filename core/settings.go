@@ -230,11 +230,17 @@ func (k *Core) settingsNow() {
 	if k.PluginsView != nil {
 		f["plugins"] = k.PluginsView()
 	}
+	if k.BackupsView != nil {
+		f["backups"] = k.BackupsView()
+	}
 	l.Log("settings", f)
 }
 
 // SetupChanged: her guided setup changed (a step, a check): her screens told.
 func (k *Core) SetupChanged() { k.settingsNow() }
+
+// BackupsChanged: a backup made, or a restore asked for: her screens told.
+func (k *Core) BackupsChanged() { k.settingsNow() }
 
 // MarketChanged: a marketplace added or a plugin installed: her screens told.
 func (k *Core) MarketChanged() { k.settingsNow() }

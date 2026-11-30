@@ -98,12 +98,14 @@ type Core struct {
 	PluginsView func() any
 	// MarketView: the plugin marketplaces as her settings page shows them (the settings event's market; nil: none)
 	MarketView func() map[string]any
-	Cfg        Config
-	Log        *nlog.Log
-	World      *world.World
-	Home       *metishome.Service
-	Tasks      *tasks.Runner
-	Timers     *timers.Host
+	// BackupsView: her memory's backups for her settings (newest first; nil: none kept)
+	BackupsView func() any
+	Cfg         Config
+	Log         *nlog.Log
+	World       *world.World
+	Home        *metishome.Service
+	Tasks       *tasks.Runner
+	Timers      *timers.Host
 	// View is the one view port: the rules' lines, the world's, the services' and what she is to say
 	// on her own reach the voice and the tasks through it (view/)
 	View   *view.Port
