@@ -1,0 +1,7 @@
+% onto/action: the action lifecycle that crosses between the persona and any domain. Declarations only.
+catalog onto_action 1.
+types (act thing).
+namespace onto_action produce (dyn).
+pred propose(act, thing) : onto_action.     % the persona asks a domain for an action on a thing
+pred settled(act, thing) : onto_action.     % the domain: done and confirmed by a reading
+pred declined(act, thing) : onto_action.    % the domain: not possible now, or not allowed

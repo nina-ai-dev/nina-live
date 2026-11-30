@@ -1,0 +1,26 @@
+% The deployment's ontology (level 3): it completes the upper ontology's types and states its tables. Generated
+% from the home's map and the domains' manifests in a real deployment; written by hand here.
+catalog capacity 1.
+include "../onto/upper.llp".
+type domain {coffee initiative}.
+type place {kitchen hallway}.
+type party {resident guest nina}.
+type thing {machine cup1 cup2}.
+type class {physical device appliance coffee_machine vessel cup}.
+type capability {brewable fillable}.
+type act {brew}.
+type role {owner visitor agent}.
+class_of(machine, coffee_machine).
+class_of(cup1, cup).
+class_of(cup2, cup).
+is_a(coffee_machine, appliance).
+is_a(appliance, device).
+is_a(device, physical).
+is_a(cup, vessel).
+is_a(vessel, physical).
+has(coffee_machine, brewable).
+has(vessel, fillable).
+applies(brew, brewable).
+may(owner, brew).
+may(agent, brew).
+offers(coffee, brew).

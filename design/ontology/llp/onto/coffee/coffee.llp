@@ -1,0 +1,44 @@
+% coffee: a domain written against the ontology (illustrative; no home has it). Its static ontology is the
+% capacity's tables; its dynamic ontology is its own linear state; its actions follow the shared lifecycle.
+catalog coffee 1.
+provenance text "design sketch: the investigation's coffee machine, in LLP" "2026-12-01".
+layers (dyn).
+stages (serve).
+include "../onto/action.llp".
+include "../onto/person.llp".
+include "../shared/capacity.llp".
+namespace coffee produce (dyn).
+
+% ── dynamic ontology: linear state, this domain its only writer ──
+pred standby(thing) : coffee.          % the machine, per the belief the host keeps
+pred heating(thing) : coffee.
+pred water : coffee.                   % a resource: one token per cup of water left
+pred cup_empty(thing) : coffee.
+pred cup_coffee(thing) : coffee.
+% ── readings (the semantic world's levels) ──
+pred acting(role) : coffee.            % who asks: the role of the party the request came from
+pred brewed(thing) : coffee.           % the host, once: a reading confirms the brew
+pred timed_out(thing) : coffee.        % the host, once: no reading within the grace
+% ── the action in flight ──
+pred pending(act, thing, thing) : coffee.    % asked of the machine, for a cup: not done yet
+pred cmd_brew(thing) : coffee.               % the person's own request, by voice (the cup)
+pred done(act) : coffee.
+pred refused(act) : coffee.
+
+stage serve {
+  %% I start a coffee in {C}: asked of {T}, not made yet.
+  brew_start [dyn] : propose(brew, C) * $class_of(T, K) * $under(K, appliance) * $has(K, brewable) * $acting(R) * $may(R, brew)
+      * standby(T) * water * cup_empty(C) -o heating(T) * pending(brew, T, C).
+  %% The coffee in {C} is made.
+  brew_confirm [dyn] : pending(brew, T, C) * brewed(T) * heating(T) -o standby(T) * cup_coffee(C) * settled(brew, C).
+  %% {T} did not report a coffee: the water and the cup are as they were.
+  brew_lost [dyn] : pending(brew, T, C) * timed_out(T) * heating(T) -o standby(T) * water * cup_empty(C) * declined(brew, C).
+  %% I can't: a visitor may not use the machine.
+  brew_not_allowed [dyn] : propose(brew, C) * $acting(visitor) -o declined(brew, C).
+  %% The person asks for a coffee in {C}.
+  ask [dyn] : ask_coffee * cmd_brew(C) -o propose(brew, C).
+}
+#init standby(machine) 1
+#init water 2
+#init cup_empty(cup1) 1
+#init cup_empty(cup2) 1

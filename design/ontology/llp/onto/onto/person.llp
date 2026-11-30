@@ -1,0 +1,4 @@
+% onto/person: the person's intents to a card, through the director. Declarations only.
+catalog onto_person 1.
+namespace onto_person produce (dyn).
+pred ask_coffee : onto_person.

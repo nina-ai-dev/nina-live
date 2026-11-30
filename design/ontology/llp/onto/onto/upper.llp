@@ -1,0 +1,14 @@
+% onto/upper: the upper ontology's types and tables. Declarations only: every deployment's capacity completes
+% the types and states the facts. The same in a home, an office and on a phone.
+catalog onto_upper 1.
+types (thing place party class capability act role domain).
+
+bwd class_of(thing, class).            % object instance -> object type
+bwd is_a(class, class).                % the taxonomy, one step
+bwd under(class, class).               % ... and its closure
+bwd has(class, capability).           % an object type implements an interface
+bwd applies(act, capability).        % an action type belongs to an interface
+bwd may(role, act).                  % the security policy
+bwd offers(domain, act).             % which domain carries an action type out
+under(X, Y) :- is_a(X, Y).
+under(X, Z) :- is_a(X, Y), under(Y, Z).

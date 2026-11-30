@@ -1,0 +1,7 @@
+display: her initiative
+line: "initiative: a sketch of a persona member written over the ontology only"
+voice: line
+program: initiative.llp
+clock: {beats: 1}
+shared: {propose: out, settled: in, declined: in}
+world: {in: [], out: [came_home, welcome]}

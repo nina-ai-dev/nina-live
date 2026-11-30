@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nina's ontology abstraction</title>
+<style>
+/* VOICE work: a design for review, plain and exact
+   IDEA a component datasheet: what it is, how it connects, its limits, what was measured
+   PICTURE the layers: shared ontology on top, a persona member and a domain joined only through the director and the semantic world
+   COLOUR cobalt strip and tool, white ground, pale zones, coral only for what is missing or wrong
+   TYPE the reader's system sans throughout, so the page loads nothing
+   LAYOUT title strip; summary, then the layer drawing full width; then ruled sections and tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1c,#eceffb);--mut:light-dark(#465069,#a9b2ce);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#c6d0f0,#2d3758);--co:light-dark(#1240e0,#8ea6ff);--strip:light-dark(#1240e0,#0f2c9c);--bad:light-dark(#b3261e,#ff9a8d)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:system-ui,sans-serif;font-weight:700;line-height:1.1;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4vw,46px);max-width:34ch}
+h2{font-size:clamp(25px,2.6vw,32px);margin-bottom:14px;max-width:30ch}
+h3{font-size:19px;margin:34px 0 10px}
+p,ul,ol{max-width:72ch;margin:0 0 14px}
+li{margin-bottom:6px}
+a{color:var(--co)}
+a:focus-visible,summary:focus-visible,button:focus-visible{outline:3px solid var(--co);outline-offset:2px}
+.in{max-width:1240px;margin:0 auto}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.strip{background:var(--strip);color:#fff;padding-block:clamp(24px,3vw,40px)}
+.strip p{margin:12px 0 0;max-width:80ch;color:#e3e9ff}
+.zone{background:var(--zone)}
+nav{border-bottom:1px solid var(--line);background:var(--bg);padding-inline:max(5vw,16px)}
+nav .in{display:flex;gap:4px 22px;white-space:nowrap}
+nav a{flex:none;padding:12px 0;font-size:14px;font-weight:500;text-decoration:none}
+nav a:hover{text-decoration:underline}
+.scroll{overflow-x:auto}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,48px);align-items:start}
+.lead{font-size:18px;line-height:1.5}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(20px,4vw,56px);align-items:start}
+figure{margin:0}
+figure svg{display:block;width:100%;height:auto}
+figcaption{font-size:14px;color:var(--mut);margin-top:10px;max-width:72ch}
+.narrow{display:none}
+.small{max-width:440px}
+svg text{fill:currentColor;font-family:system-ui,sans-serif;font-size:14px}
+svg .s{font-size:12.5px;fill:var(--mut)}
+svg .b{font-weight:600}
+svg .w{fill:#fff}
+svg .box{fill:var(--zone);stroke:var(--line)}
+svg .tool{fill:var(--strip)}
+svg .ln{stroke:var(--mut);stroke-width:1.2;fill:none;opacity:.55}
+svg .hot{stroke:var(--co);stroke-width:3;fill:none}
+svg .miss{stroke:var(--bad);stroke-width:2;stroke-dasharray:4 3;fill:none}
+svg .ar{stroke:currentColor;stroke-width:1.6;fill:none}
+table{border-collapse:collapse;width:100%;margin-bottom:18px;font-size:14.5px;line-height:1.45}
+th{text-align:start;font-weight:600;padding:8px 14px 8px 0;border-bottom:2px solid var(--ink);vertical-align:bottom}
+td{padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{white-space:nowrap;text-align:end;font-variant-numeric:tabular-nums}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{font-size:.9em;overflow-wrap:anywhere}
+td code{overflow-wrap:break-word}
+pre{background:var(--zone);border:1px solid var(--line);padding:14px 16px;margin:10px 0 14px;overflow-x:auto;font-size:13px;line-height:1.5}
+.zone pre{background:var(--bg)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border:1px solid currentColor;color:var(--co);white-space:nowrap}
+.tag.x{color:var(--bad)}
+.bad{color:var(--bad);font-weight:600}
+.note{font-size:14px;color:var(--mut)}
+details{margin:0 0 14px}
+summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:2}}
+@media(max-width:999px){.top,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top figure{order:-1}.wide{display:none}.narrow{display:block}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}}
+</style></head><body>
+
+<header class="band strip"><div class="in">
+<h1>Nina's ontology is a shared layer above her domains. The director and the semantic world join them to her persona.</h1>
+<p>Ontology abstraction: a design for the user's review, 1 December 2026 (claudia, subject <span style="white-space:nowrap">s-968cccb5</span>). Design only. All LLP here is illustrative and was compiled with metisc; nothing is deployed. The earlier page, with the inventory and the <code>world</code> tool, is <a href="https://claude.ai/artifact/WTNM41fgWjb5uv2kppfWV9" style="color:#fff">here</a>.</p>
+</div></header>
+<nav aria-label="Sections"><div class="in scroll">
+<a href="#layers">Layers</a><a href="#map">Palantir's terms</a><a href="#deploy">Where each part lives</a><a href="#domain">What a domain declares</a><a href="#link">Link to the persona</a><a href="#world">Semantic world</a><a href="#cross">Across domains</a><a href="#limits">Limits and decisions</a>
+</div></nav>
+<main>
+<section class="band" id="layers"><div class="in">
+<p class="lead">The ontology shouldn't live in any device package. It is a small set of shared declarations: abstract types, tables over them, and one action lifecycle. A deployment fills in the types. Each domain is written against them, and her persona's packages use nothing else.</p>
+<div class="two"><div>
+<p>Four mechanisms that Metis already has carry the whole design:</p>
+<ul>
+<li><b>Abstract types</b> (<code>types (thing place party …)</code>): one name means one type in every package. The deployment's capacity file gives them members once.</li>
+<li><b>Interface packages:</b> the only place a predicate that crosses packages may be declared. Each has a nature (signal, resource or report) that the linker checks.</li>
+<li><b>The director:</b> its routing table is derived by the linker from the interfaces and each package's manifest. It is where authorisation belongs.</li>
+<li><b>The semantic world's ports:</b> real-world input, quantised into levels and one-time edges that rules read. Instances and their properties live here.</li>
+</ul></div>
+<div><p><b>I built this as a small composition and it links into one image:</b> an upper ontology, a capacity, a director, one domain (the investigation's coffee machine) and one persona member. The persona member contains no coffee vocabulary. The linker rejects the three ways I tried to break the boundary.</p>
+<p class="note">The coffee machine is an example only. No home has it, and home5 is not involved.</p></div></div>
+<figure style="margin-top:22px"><div class="scroll"><svg viewBox="0 0 900 470" style="min-width:680px" role="img" aria-label="Layers: the upper ontology and the capacity on top; a persona member and a domain below, joined through the director by propose, settled and declined; the semantic world underneath gives both of them levels and edges and takes the domain's commands.">
+<defs><marker id="b1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker><marker id="b2" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--co)"/></marker></defs>
+<rect class="tool" x="10" y="8" width="880" height="62"/><text class="w b" x="26" y="34" style="font-size:16px">Upper ontology: the same everywhere</text><text class="w" x="26" y="56">abstract types · tables (class, capability, act, role) · the action lifecycle's vocabulary</text>
+<rect class="box" x="10" y="84" width="880" height="54"/><text class="b" x="26" y="107">Capacity: one per deployment</text><text class="s" x="26" y="126">gives the types their members and the tables their facts; generated from the map and the plugins</text>
+<path class="ar" d="M150 138V176" marker-end="url(#b1)"/><path class="ar" d="M450 138V176" marker-end="url(#b1)"/><path class="ar" d="M750 138V176" marker-end="url(#b1)"/>
+<text class="s" x="158" y="161">included</text><text class="s" x="458" y="161">included</text><text class="s" x="758" y="161">included</text>
+<rect class="box" x="10" y="178" width="280" height="150"/><text class="b" x="26" y="203">Persona member</text><text class="s" x="26" y="222">level 2, e.g. initiative</text><text x="26" y="252">Rules over act, thing,</text><text x="26" y="272">party and outcomes only.</text><text class="s" x="26" y="300">No device, room or</text><text class="s" x="26" y="316">plugin is named here.</text>
+<rect class="box" x="350" y="178" width="200" height="150"/><text class="b" x="366" y="203">Director</text><text class="s" x="366" y="222">level 3</text><text x="366" y="252">Routes by kind.</text><text x="366" y="272">Table derived by</text><text x="366" y="292">the linker.</text><text class="s" x="366" y="316">Never acts itself.</text>
+<rect class="box" x="610" y="178" width="280" height="150"/><text class="b" x="626" y="203">Domain</text><text class="s" x="626" y="222">level 3, e.g. coffee</text><text x="626" y="252">Its own linear state and</text><text x="626" y="272">rules. Carries acts out.</text><text class="s" x="626" y="300">Private state stays</text><text class="s" x="626" y="316">private (checked).</text>
+<path class="hot" d="M290 226H348" marker-end="url(#b2)"/><path class="hot" d="M550 226H608" marker-end="url(#b2)"/>
+<path class="ar" d="M610 290H552" marker-end="url(#b1)"/><path class="ar" d="M350 290H292" marker-end="url(#b1)"/>
+<text class="b" x="319" y="216" text-anchor="middle" style="font-size:12.5px">propose</text><text class="b" x="579" y="216" text-anchor="middle" style="font-size:12.5px">propose</text>
+<text class="s" x="320" y="308" text-anchor="middle">settled,</text><text class="s" x="320" y="323" text-anchor="middle">declined</text><text class="s" x="580" y="308" text-anchor="middle">settled,</text><text class="s" x="580" y="323" text-anchor="middle">declined</text>
+<rect class="box" x="10" y="392" width="880" height="68"/><text class="b" x="26" y="417">Semantic world</text><text class="s" x="26" y="437">instances, their properties as beliefs with a source and an age, links between them; quantised into ports</text>
+<path class="ar" d="M110 392V330" marker-end="url(#b1)"/><text class="s" x="118" y="366">levels, edges</text>
+<path class="ar" d="M640 392V330" marker-end="url(#b1)"/><text class="s" x="648" y="358">levels, edges,</text><text class="s" x="648" y="374">confirmations</text>
+<path class="ar" d="M872 330V390" marker-end="url(#b1)"/><text class="s" x="864" y="366" text-anchor="end">commands</text>
+</svg></div>
+<figcaption>The persona and a domain never share a predicate of their own. What crosses between them is declared in the upper ontology and routed by the director; what they both know about the world comes up through the semantic world's ports. The drawing matches the composition in <code>llp/<wbr>onto/</code>.</figcaption></figure>
+</div></section>
+
+<section class="band zone" id="map"><div class="in">
+<h2>Palantir's terms, as Metis forms</h2>
+<p>This is the investigation's table with each row made concrete. "Built" means it is in the compiled sketch; "exists" means Nina has it today; "proposed" means neither.</p>
+<table class="stack"><thead><tr><th>Palantir<th>In Nina<th>Form<th>Status</thead><tbody>
+<tr><td>Object type<td>A class<td>A constant of <code>class</code>; <code>is_a(class, class)</code> and its closure <code>under</code><td><span class="tag">built</span>
+<tr><td>Object instance<td>A thing, place or party<td>A constant of <code>thing</code>, <code>place</code> or <code>party</code>, with <code>class_of(thing, class)</code>; the same id is an entry in the semantic world<td><span class="tag">built</span>
+<tr><td>Property<td>A belief about an instance<td>A variable of the world's entry, read by rules as a level (<code>$power(on, T)</code>); never a number<td><span class="tag">exists</span>
+<tr><td>Link type<td>A relation between instances<td>Fixed: a <code>bwd</code> table. Per deployment: a reading the host keeps from the world, read with <code>$</code><td><span class="tag">exists</span>
+<tr><td>Interface<td>A capability<td>A constant of <code>capability</code>; <code>has(class, capability)</code>. A rule written over a capability serves every class that has it.<td><span class="tag">built</span>
+<tr><td>Derived property<td>An inferred predicate<td>Fixed: a Horn rule over tables (<code>under</code>). Changing: a package's conclusion, which other packages read back as a level<td><span class="tag">built</span> / <span class="tag">exists</span>
+<tr><td>Action type<td>An act and its transition<td>A constant of <code>act</code> with <code>applies(act, capability)</code> and <code>offers(domain, act)</code>; the domain's rule that takes <code>propose(act, thing)</code> is its precondition and effect<td><span class="tag">built</span>
+<tr><td>Function<td>A host effect<td>The domain's Go host: it performs the command and reports back. Outside the rules.<td><span class="tag">exists</span>
+<tr><td>Security policy<td>Authorisation<td><code>may(role, act)</code>, joined with a reading of who asks (<code>$acting(role)</code>)<td><span class="tag">built</span>; who is speaking is <span class="tag x">not known today</span>
+<tr><td>Data integration<td>Plugins and sensors<td>A plugin's world contract: its ports, edges, commands and receipts<td><span class="tag">exists</span> for cognition
+<tr><td>AIP agent<td>Her voice and task models<td>They call cards and, later, the <code>world</code> tool<td><span class="tag">exists</span>
+<tr><td>Operational workflow<td>The trace<td>Fired rules, in the event log<td><span class="tag">exists</span>
+<tr><td>Ontology SDK<td>The read API<td>The <code>world</code> tool from the earlier page. Its index is exactly these tables.<td><span class="tag">proposed</span>
+</tbody></table>
+<p class="note">The ontology's object types are called <code>class</code> because the director already uses <code>kind</code> for the kinds of message it routes.</p>
+</div></section>
+
+<section class="band" id="deploy"><div class="in">
+<h2>Where each part lives</h2>
+<table class="stack"><thead><tr><th>Part<th>Contains<th>Lives in<th>Written by<th>Fixed when</thead><tbody>
+<tr><td><b>Upper ontology</b> (level 1)<td>Abstract types; table signatures; the closure rule; the action lifecycle's crossing predicates and their natures<td>With her persona: beside the cognition's interfaces in <code>nina-narratives</code>, found by every package through <code>METIS_HOME</code><td>By hand, rarely. A change is a new key for every image.<td>Persona release
+<tr><td><b>Persona ontology</b> (level 2)<td>Her packages: commitments, attention, initiative and the rest, as lifted domains over the abstract types; the interfaces between them<td>With her persona, as today<td>From the books, through the loop<td>Persona release
+<tr><td><b>Domain ontology</b><td>The classes, capabilities and acts a plugin brings; its private linear state; its rules; its world contract<td>In the plugin's own <code>domains/<wbr>&lt;pkg&gt;/</code><td>The plugin's author<td>Plugin release
+<tr><td><b>Capacity</b> (level 3)<td>Members of every abstract type; <code>class_of</code>, <code>is_a</code>, <code>has</code>, <code>applies</code>, <code>offers</code>, <code>may</code><td>The composition's capacity file, one per deployment<td>Generated: instances from the home's map, the rest merged from each installed plugin's fragment<td>Image build
+<tr><td><b>Director</b> (level 3)<td>Which package handles which kind; the planner; detours<td>The composition<td>Derived by the linker; a hand-written one must agree<td>Image build
+<tr><td><b>Semantic world</b><td>Instances, properties as beliefs, links, pending commands; ports<td>The runtime, rebuilt from the event log<td>Sensors, commands, reports and conclusions, as events<td>Continuously
+</tbody></table>
+<p>The home and an office differ only in the last four rows. Her persona's packages are the same files in both, because they name nothing below level 1.</p>
+<p><b>Two things here are not built:</b> the generator that merges plugin fragments into one capacity (today's generator writes the map's slots only), and delivery of the upper ontology through <code>METIS_HOME</code> (the sketch uses relative includes).</p>
+</div></section>
+
+<section class="band zone" id="domain"><div class="in">
+<h2>What a domain declares: static, dynamic, action</h2>
+<p><span class="tag">compiled with metisc</span> <span class="tag">illustrative, not deployed</span> The investigation's three steps, in real LLP. Full files: <code>llp/<wbr>onto/</code>.</p>
+<h3>Static ontology: tables, in the capacity</h3>
+<div class="two"><div>
+<pre tabindex="0">type thing {machine cup1 cup2}.
+type class {physical device appliance coffee_machine
+            vessel cup}.
+class_of(machine, coffee_machine).
+class_of(cup1, cup).
+is_a(coffee_machine, appliance).
+is_a(appliance, device).
+is_a(device, physical).
+has(coffee_machine, brewable).
+applies(brew, brewable).
+offers(coffee, brew).
+may(owner, brew).</pre></div>
+<div><ul>
+<li>There is no <code>!</code> in LLP. A fact that never changes at runtime is a <code>bwd</code> table: any rule may read it any number of times, and no rule can consume it.</li>
+<li>The hierarchy is one Horn rule in the upper ontology: <code>under(X, Z) :- is_a(X, Y), under(Y, Z).</code> A rule may then ask <code>under(K, appliance)</code>.</li>
+<li>Where a thing is, and anything else that differs per home and may change, is not a table. It is a reading from the semantic world.</li>
+</ul></div></div>
+<h3>Dynamic ontology: linear state the domain alone writes</h3>
+<div class="two"><div>
+<pre tabindex="0">pred standby(thing) : coffee.
+pred heating(thing) : coffee.
+pred water : coffee.          % one token per cup left
+pred cup_empty(thing) : coffee.
+pred cup_coffee(thing) : coffee.
+#init standby(machine) 1
+#init water 2</pre></div>
+<div><ul>
+<li>A quantity is a number of tokens. The investigation's <code>water_available(succ(N))</code> becomes two <code>water</code> atoms; a brew consumes one. LLP has no arithmetic and doesn't need it here.</li>
+<li>None of these predicates is in an interface package, so no other package can read them. The linker checks that.</li>
+</ul></div></div>
+<h3>Action: asked, then confirmed or lost</h3>
+<pre tabindex="0">%% I start a coffee in {C}: asked of {T}, not made yet.
+brew_start [dyn] : propose(brew, C) * $class_of(T, K) * $under(K, appliance) * $has(K, brewable)
+    * $acting(R) * $may(R, brew) * standby(T) * water * cup_empty(C)
+    -o heating(T) * pending(brew, T, C).
+%% The coffee in {C} is made.
+brew_confirm [dyn] : pending(brew, T, C) * brewed(T) * heating(T)
+    -o standby(T) * cup_coffee(C) * settled(brew, C).
+%% {T} did not report a coffee: the water and the cup are as they were.
+brew_lost [dyn] : pending(brew, T, C) * timed_out(T) * heating(T)
+    -o standby(T) * water * cup_empty(C) * declined(brew, C).
+%% I can't: a visitor may not use the machine.
+brew_not_allowed [dyn] : propose(brew, C) * $acting(visitor) -o declined(brew, C).</pre>
+<table class="stack"><thead><tr><th>Case, run with metisc<th>Rules fired<th>End state</thead><tbody>
+<tr><td>The owner asks; a reading confirms<td><code>brew_start</code>, <code>brew_confirm</code><td>Coffee in the cup, one water left, <code>settled(brew, cup1)</code>
+<tr><td>The owner asks; no reading yet<td><code>brew_start</code><td><code>pending(brew, machine, cup1)</code>; nothing says "done"
+<tr><td>The owner asks; no reading in time<td><code>brew_start</code>, <code>brew_lost</code><td>Water back to two, cup empty, <code>declined</code>
+<tr><td>A visitor asks<td><code>brew_not_allowed</code><td>Nothing changed, <code>declined</code>
+</tbody></table>
+<p>The three reads at the start of <code>brew_start</code> are the ontology at work: the rule names no machine. It takes any thing whose class is under <code>appliance</code> and has the <code>brewable</code> capability. <code>pending</code> is a linear atom, so an asked action can't be counted as done, and can't be confirmed twice.</p>
+<p class="note">One case has no rule: asking with no water left. A rule can't test that something is absent, so the host must publish <code>tank_empty</code> as a reading of its own, as today's packages do for <code>unit_missing</code>.</p>
+</div></section>
+
+<section class="band" id="link"><div class="in">
+<h2>How a domain links to her persona</h2>
+<div class="two"><div>
+<p>This persona member offers what the person likes when they come home. It is the whole file's rules:</p>
+<pre tabindex="0">%% Someone came home: I ask for {A} on {T}.
+offer [dyn] : came_home * $welcome(A, T) * $offers(D, A)
+    -o propose(A, T).
+%% {A} on {T} is done.
+note_done [dyn] : settled(A, T) -o thanks(A, T).
+%% {A} on {T} did not happen.
+note_declined [dyn] : declined(A, T) -o sorry(A, T).</pre>
+<p>It mentions an act, a thing and a domain only as variables. Install a different plugin that offers a different act, and this file doesn't change.</p></div>
+<div><p><b>The director's table came from the linker</b>, not from me:</p>
+<pre tabindex="0">specialist(coffee).
+planner(initiative).
+handles(coffee, ask_coffee).
+handles(coffee, propose).
+handles(initiative, declined).
+handles(initiative, settled).</pre>
+<p>It was derived from two things: the interface package that declares <code>propose</code>, <code>settled</code> and <code>declined</code>, and each package's manifest line saying which of them it takes and gives.</p></div></div>
+<h3>The boundary is checked at build time</h3>
+<table class="stack"><thead><tr><th>What I tried<th>The linker's answer</thead><tbody>
+<tr><td>A domain declares the crossing predicates itself, without the interface package<td><span class="tag x">I10</span> "shared propose belongs to onto_action, which coffee does not include"
+<tr><td>A persona member reads the domain's private <code>cup_coffee</code><td><span class="tag x">I1</span> <span class="tag x">I3</span> <span class="tag x">I10</span> private state isn't shared, has no producer for the reader, and isn't in an interface package
+<tr><td>A director whose table leaves out <code>handles(coffee, propose)</code><td><span class="tag x">L17</span> "the derivation has handles(coffee,propose), the hand director does not"
+</tbody></table>
+<h3>The four ways across, and when to use each</h3>
+<table class="stack"><thead><tr><th>Direction<th>Mechanism<th>Use it for</thead><tbody>
+<tr><td>Persona to domain<td>A signal in the action interface, routed by the director: <code>propose(act, thing)</code><td>Asking for something to be done
+<tr><td>Domain to persona<td>A signal back: <code>settled</code>, <code>declined</code><td>The outcome of what was asked
+<tr><td>World to both<td>A port: a level (<code>$power(on, T)</code>) or a one-time edge (<code>came_home</code>, <code>brewed(T)</code>)<td>Anything that is the case, or just happened
+<tr><td>Any package to all<td>A conclusion written to the world, read back by others as a level<td>A derived fact others need, such as the home's mode
+</tbody></table>
+<p>State is never shared directly. If two packages need the same fact, it goes through the world, which also gives it a source and an age.</p>
+</div></section>
+
+<section class="band zone" id="world"><div class="in">
+<h2>The semantic world: where instances live</h2>
+<p>The rules hold classes, capabilities and transitions. The semantic world holds the instances and what is believed about them, and turns the real world into the levels and edges rules can read. It already has typed entries (place, thing, agent, device, quantity, inferred), a place each belongs to, attributes, and beliefs with a source and an age. I propose five additions, <b>none built</b>:</p>
+<table class="stack"><thead><tr><th>Addition<th>What it gives the ontology<th>Builds on</thead><tbody>
+<tr><td>Each entry carries its <code>class</code><td>The world becomes the instance registry. The capacity's <code>thing</code> members and <code>class_of</code> facts are generated from it, so the two can't disagree.<td>The entry's kind and attributes
+<tr><td>Typed links between entries<td>Relations other than "is in": supplies, serves, belongs to. Offered as readings.<td>The entry's <code>in</code> field
+<tr><td>A generic confirmation edge: <code>confirmed(act, thing)</code>, <code>timed_out(act, thing)</code><td>One asked-then-done lifecycle for every domain. The sketch's <code>brewed</code> and <code>timed_out</code> are this, for one machine.<td>The command's prediction, its grace period and the surprise when no reading comes
+<tr><td>One observation shape: source, subject, property, value, when seen, valid until, confidence<td>Any plugin can report about any thing. The roadmap's RC2 item 1.<td>The existing reading, report and conclude events
+<tr><td>Who is asking: <code>acting(role)</code><td>The security policy has something to join with.<td><span class="tag x">Nothing yet</span>: Nina doesn't identify the speaker. Until then every request is the household's.
+</tbody></table>
+<p><b>A rule for ports:</b> a port is keyed by a <code>thing</code> or a <code>place</code>, never by a domain's own type. Then a persona package can read the level of any thing, whichever plugin brought it.</p>
+</div></section>
+
+<section class="band" id="cross"><div class="in">
+<h2>Inference across domains</h2>
+<p>A cross-domain behaviour is a persona rule over the shared types, fed by ports from two or more domains. No domain knows about another. The first row is the one I built.</p>
+<table class="stack"><thead><tr><th>The investigation's pair<th>Persona package<th>Reads<th>Emits</thead><tbody>
+<tr><td>Cooking and presence<td>initiative<td><code>came_home</code>; <code>$welcome(act, thing)</code> from taste; <code>$offers(domain, act)</code><td><code>propose(act, thing)</code> <span class="tag">built</span>
+<tr><td>Commitments and time<td>commitments<td>A <code>due</code> edge from the world's schedule; <code>settled</code> as proof<td>Late, kept
+<tr><td>Presence and attention<td>attention<td>Presence levels by place; the floor<td>Speak now, wait or save it
+<tr><td>Weather and calendar<td>initiative<td>A rain level; an event's <code>due</code> edge, set earlier by its travel time<td>A suggestion to leave earlier
+<tr><td>Shopping and inventory<td>initiative<td>Stock levels by thing; what a recipe needs, as a table<td>A suggestion to add an item
+<tr><td>News and interests<td>curiosity<td>An observation's topic, as a class; interest levels<td>A topic offer to attention
+</tbody></table>
+<p class="note">Rows two to six are designs, not sketches. Each needs a port that doesn't exist yet.</p>
+</div></section>
+
+<section class="band zone" id="limits"><div class="in">
+<h2>Limits, and what I need from you</h2>
+<h3>Limits I ran into</h3>
+<ul>
+<li><b>One variable, one type.</b> A package with its own instance type, such as <code>light</code>, can't pass a light where a <code>thing</code> is expected. Either the package is written over <code>thing</code> directly, or it adds a bridge table. A constant may be a member of both types, and that compiles (<code>llp/<wbr>limits/<wbr>bridge.llp</code>). New domains should use <code>thing</code>.</li>
+<li><b>Types are finite and closed at build.</b> A new thing needs a spare slot or a new image. A new class always needs a new image.</li>
+<li><b>Grounding grows with <code>thing</code>.</b> A rule over two things has one ground copy per pair. I haven't measured this at a real home's size.</li>
+<li><b>One planner per composition.</b> Results go to the planner, so the persona member that receives outcomes must be it, or sit behind it. The live composition already hit this.</li>
+<li><b>The sketch's director is hand-written</b> to match the derivation, which the linker calls transitional. I didn't run the composition on the tick, only each package alone and the link.</li>
+</ul>
+<h3>Decisions</h3>
+<table class="stack"><thead><tr><th>Decision<th>I recommend<th>Why</thead><tbody>
+<tr><td>Where does the upper ontology live?<td>With her persona, beside the cognition's interfaces<td>It is part of who she is in every deployment, and plugins must depend on it, not own it.
+<tr><td>How big should level 1 start?<td>Eight types, seven tables, three crossing predicates, as in the sketch<td>The investigation's fifteen upper domains are mostly level 2 packages. Add a type only when two packages need to agree on it.
+<tr><td>Should existing device packages be rewritten over <code>thing</code>?<td>No. Bridge them when a persona package first needs them.<td>They are certified as they are, and a bridge table is a few generated facts.
+<tr><td>Does asking go through the director even inside one image?<td>Yes, always<td>It is the one place a policy can refuse, and the route is then in the trace.
+</tbody></table>
+<h3>Files</h3>
+<p>In <code>design/<wbr>ontology/</code> on the <code>design/<wbr>ontology</code> branch: <code>llp/<wbr>onto/</code> (the composition), <code>check/<wbr>onto.sh</code> and <code>check/<wbr>onto-results.txt</code> (the build, six runs and three refusals). <code>director_domain.llp</code> there is a copy of the catalog's director base.</p>
+</div></section>
+</main>
+<script>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){c.dataset.l=c.closest('table').rows[0].cells[c.cellIndex]?.textContent||''}}</script>
+</body></html>

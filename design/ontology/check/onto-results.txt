@@ -1,0 +1,45 @@
+== build the composition
+link composition.yaml
+director director hand (transitional) planner initiative kinds ask_coffee declined propose settled
+  specialist(coffee).
+  planner(initiative).
+  handles(coffee, ask_coffee).
+  handles(coffee, propose).
+  handles(initiative, declined).
+  handles(initiative, settled).
+warning L17 a hand-written direct: director (transitional); the image runs it, generated: false
+interface 0 error(s), 0 warning(s)
+image onto_demo v-…
+build reused 0 [] compiled 3 [director coffee initiative]
+result 0 error(s), 1 warning(s)
+== coffee: the owner asks, a reading confirms
+T 1 brew_start[C=cup1,T=machine,K=coffee_machine,R=owner] brew_confirm[T=machine,C=cup1]
+F 1 (done) acting(owner):1 cup_coffee(cup1):1 cup_empty(cup2):1 settled(brew,cup1):1 standby(machine):1 water:1
+== coffee: the owner asks, no reading yet
+T 1 brew_start[C=cup1,T=machine,K=coffee_machine,R=owner]
+F 1 (done) acting(owner):1 cup_empty(cup2):1 heating(machine):1 pending(brew,machine,cup1):1 water:1
+== coffee: the owner asks, no reading in time
+T 1 brew_start[C=cup1,T=machine,K=coffee_machine,R=owner] brew_lost[T=machine,C=cup1]
+F 1 (done) acting(owner):1 cup_empty(cup1):1 cup_empty(cup2):1 declined(brew,cup1):1 standby(machine):1 water:2
+== coffee: a visitor asks
+T 1 brew_not_allowed[C=cup1]
+F 1 (done) acting(visitor):1 cup_empty(cup1):1 cup_empty(cup2):1 declined(brew,cup1):1 standby(machine):1 water:2
+== coffee: asked by voice, through the director's kind
+T 1 ask[C=cup2] brew_start[C=cup2,T=machine,K=coffee_machine,R=agent] brew_confirm[T=machine,C=cup2]
+F 1 (done) acting(agent):1 cup_coffee(cup2):1 cup_empty(cup1):1 settled(brew,cup2):1 standby(machine):1 water:1
+== initiative: someone comes home
+T 1 offer[A=brew,T=cup1,D=coffee]
+F 1 (done) propose(brew,cup1):1 welcome(brew,cup1):1
+== refused: a domain that declares the shared vocabulary itself
+error I10 coffee: shared propose belongs to onto_action, which coffee does not include
+error I10 coffee: shared settled belongs to onto_action, which coffee does not include
+error I10 coffee: shared declined belongs to onto_action, which coffee does not include
+== refused: a persona member that reads a domain's private state
+error L17 link-roles: the derivation has handles(initiative,cup_coffee), the hand director does not
+error I1 coffee: declares cup_coffee without listing it; shared by initiative
+error I3 initiative: in cup_coffee has no producer (no member's out, not world.out, not produced by director)
+error I10 initiative: shared cup_coffee is declared by initiative itself (initiative/initiative.llp), not by an interface package
+== refused: a director whose routing table disagrees with the interfaces
+error L17 link-roles: the derivation has handles(coffee,propose), the hand director does not
+== limits/bridge.llp
+Q powered(l2) 1/1

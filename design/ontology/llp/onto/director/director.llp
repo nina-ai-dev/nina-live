@@ -1,0 +1,17 @@
+% The deployment's director (illustrative). Its routing table is derived by the linker from the members' manifests
+% and the ontology's interface packages; a hand-written one must agree with the derivation.
+catalog director 1.
+provenance text "design sketch: the director of the ontology demo" "2026-12-01".
+include "../director_domain.llp".
+include "../shared/capacity.llp".
+type kind {ask_coffee propose settled declined}.
+specialist(coffee).
+planner(initiative).
+handles(coffee, ask_coffee).
+handles(coffee, propose).
+handles(initiative, declined).
+handles(initiative, settled).
+#init active(initiative) 1
+#init attention(initiative) 1
+#init fresh 1
+#init inactive(coffee) 1
