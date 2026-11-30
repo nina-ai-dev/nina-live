@@ -186,3 +186,13 @@ Still open, as the review says:
 One more for the architect: `metisc` crashes (`Fatal error: exception Not_found`) on a rule that compares a variable
 with a constant, `R <> already`. Spec 00's grammar allows `VARIDENT "<>" ident`. The prototype uses a table
 (`failure(reason)`) instead.
+
+## 10. After nina-lead's second check (d1fa1c6)
+
+- **`within` was one step only**, as nina-lead read. Fixed: `within(X, Z) :- is_a(X, Y), within(Y, Z).` and a third
+  level (`thing` above `device`). A rule that needs a `thing` fires for a `light`. **run**
+- **The metisc crash, exact file:** `llp/limits/distinct_constant.llp`. `--diagnostics` is clean; `--run` and
+  `--wire` end with `Fatal error: exception Not_found`.
+- **Added to the open list:** a reason on a success rule (`turn_on: cannot`) and a misleading reason
+  (`on_already: unreachable`) are accepted, and an empty bridge passes. The per-act contract test must cover each
+  rule's reason as well as the confirming reading.
