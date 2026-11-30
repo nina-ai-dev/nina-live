@@ -86,6 +86,9 @@ type Host struct {
 	// (playing and not paused for a video), for her voice's program audio. Either may be nil.
 	OnVideoOver func()
 	OnAudible   func(on bool)
+	// ResumeAfter: the quiet between a video's end and the radio again (default 2 s, the user, 2026-11-30: "music
+	// restored after video closed, put pause 2 sec"); a video again or the radio off within it: no radio then.
+	ResumeAfter time.Duration
 
 	mu       sync.Mutex
 	last     map[string]Station // part → the station played last at that time of day
@@ -106,7 +109,8 @@ type Host struct {
 	stations map[string]Station
 	moodBind map[string]Station // mood → the station mood_pick(M, O) stands for
 	videoOn  bool               // a video with its sound plays on one of her screens (Video)
-	hushed   bool               // the radio paused for it (the rules' yield, until resume)
+	hushed   bool               // the radio paused for it (the rules' yield, until resume and its pause)
+	hushGen  int                // each yield and resume: a pending resume's play is the latest's only
 	audible  bool               // what OnAudible was last told
 }
 
@@ -409,18 +413,23 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 	case "yield": // a video with its sound: the radio waits, paused (one sound at a time)
 		h.mu.Lock()
 		h.hushed = true
+		h.hushGen++ // a resume still in its pause: not played
 		h.mu.Unlock()
 		h.tellAudible()
 		go h.call("media_player", "media_stop", nil) // a live stream: stopped, and played again live at resume
-	case "resume": // the video is over: the station again (the stream live, where the radio is now)
+	case "resume": // the video is over: the station again (the stream live, where the radio is now), after a pause
 		h.mu.Lock()
-		was, cur := h.hushed, h.cur
-		h.hushed = false
-		h.mu.Unlock()
-		h.tellAudible()
-		if was && cur != nil {
-			go h.call("media_player", "play_media", map[string]any{"media_content_type": "music", "media_content_id": cur.station.URL})
+		if !h.hushed {
+			h.mu.Unlock()
+			return
 		}
+		h.hushGen++
+		gen, wait := h.hushGen, h.ResumeAfter
+		h.mu.Unlock()
+		if wait == 0 {
+			wait = 2 * time.Second
+		}
+		time.AfterFunc(wait, func() { h.unhush(gen) })
 	case "up", "down":
 		if h.Link != nil && h.Link.Knob != nil { // one knob: louder music is a louder Nina too
 			step := 1
@@ -588,6 +597,23 @@ func (h *Host) Video(on bool) {
 		h.pend = append(h.pend, "+video_started")
 	} else {
 		h.pend = append(h.pend, "+video_ended")
+	}
+}
+
+// unhush ends a video's pause after its quiet: the station again, unless a video came back (a newer yield) or the
+// radio was turned off meanwhile.
+func (h *Host) unhush(gen int) {
+	h.mu.Lock()
+	if gen != h.hushGen || !h.hushed {
+		h.mu.Unlock()
+		return
+	}
+	h.hushed = false
+	cur := h.cur
+	h.mu.Unlock()
+	h.tellAudible()
+	if cur != nil {
+		h.call("media_player", "play_media", map[string]any{"media_content_type": "music", "media_content_id": cur.station.URL})
 	}
 }
 

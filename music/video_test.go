@@ -33,7 +33,7 @@ func (b *recBackend) wait(t *testing.T, s string) {
 }
 
 // One sound at a time, the host's side: a video's edges go to the rules once each; their yield stops the stream
-// and resume plays the station again live; the radio's being heard is told; a station chosen over a video closes it.
+// and resume plays the station again live after a pause; the radio's being heard is told; a station chosen over a video closes it.
 func TestAVideoPausesTheRadio(t *testing.T) {
 	be := &recBackend{}
 	h := New(nil)
@@ -65,8 +65,25 @@ func TestAVideoPausesTheRadio(t *testing.T) {
 	if out := h.Tick(nil); slices.Index(out, "+video_ended") < 0 {
 		t.Fatalf("the end's edge: %q", out)
 	}
+	h.ResumeAfter = 50 * time.Millisecond // the quiet before the station again (2 s by default)
+	plays := func() int {
+		be.mu.Lock()
+		defer be.mu.Unlock()
+		n := 0
+		for _, o := range be.ops {
+			if o == "play http://jazz" {
+				n++
+			}
+		}
+		return n
+	}
 	h.OnEvent("resume", nil, nil)
-	be.wait(t, "play http://jazz")
+	if h.Audible() || plays() != 1 {
+		t.Fatalf("resumed without its pause: audible %v, %q", h.Audible(), be.ops)
+	}
+	for i := 0; i < 100 && plays() < 2; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
 	if !h.Audible() || !slices.Equal(heard, []bool{true, false, true}) {
 		t.Fatalf("back: audible %v, told %v", h.Audible(), heard)
 	}

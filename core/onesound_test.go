@@ -12,7 +12,7 @@ import (
 )
 
 // One sound at a time, through her rules (the music package's yield and resume, the user, 2026-11-29): a video with
-// its sound pauses the radio, its end plays the station again; with no radio, a video's edges change nothing.
+// its sound pauses the radio, its end plays the station again after a 2 s pause; with no radio, a video's edges change nothing.
 func TestAVideoPausesTheRadioThroughTheRules(t *testing.T) {
 	var mu sync.Mutex
 	var ops []string
@@ -62,10 +62,22 @@ func TestAVideoPausesTheRadioThroughTheRules(t *testing.T) {
 	r.k.Music.Video(true)
 	waitFor("paused for the video", func() bool { return last() == "stop" && !r.k.Music.Audible() })
 	r.k.Music.Video(false)
+	time.Sleep(time.Second) // its pause (music.Host.ResumeAfter, 2 s): still quiet
+	if last() != "stop" || r.k.Music.Audible() {
+		t.Fatalf("the radio back before the video's pause: %q", ops)
+	}
 	waitFor("back after it", func() bool { return last() == "play http://radio/jazz" && r.k.Music.Audible() })
 	// a second time: the rules' tokens came back to audible
 	r.k.Music.Video(true)
 	waitFor("paused again", func() bool { return last() == "stop" })
+	// a video closed and another opened within the pause: the radio stays quiet
+	r.k.Music.Video(false)
+	time.Sleep(500 * time.Millisecond)
+	r.k.Music.Video(true)
+	time.Sleep(2500 * time.Millisecond)
+	if last() != "stop" || r.k.Music.Audible() {
+		t.Fatalf("a video again within the pause: the radio came back over it: %q", ops)
+	}
 	homeCall(t, r.k, "home_music", map[string]any{"intent": "STOP"})
 	r.k.Music.Video(false)
 	time.Sleep(500 * time.Millisecond)
