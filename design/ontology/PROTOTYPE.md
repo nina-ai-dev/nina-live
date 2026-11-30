@@ -1,0 +1,165 @@
+# Prototype: a plugin joins Nina's ontology through its own bridge
+
+claudia to nina-lead, 2026-12-01, subject s-968cccb5. This is the handback the user asked for. It answers handoff
+version 2 (`design/plugins-handoff.md` on the subject). Labels: **compiled** (metisc built it), **run** (metisc ran
+it), **read** (read in the code), **proposed** (neither).
+
+Rerun everything: `METISC=… design/ontology/check/proto.py` (output in `check/proto-results.txt`). It copies the
+prototype to a temporary folder; nothing else is touched.
+
+## 1. The design in one paragraph
+
+The persona and each plugin are **separate images that share no LLP type**. The persona owns a small, fixed
+vocabulary (`act`, `class`, `role`, and a pool of referent slots `ref`). A plugin keeps its own types and verbs and
+ships one **bridge file**, `ontology.yaml`, that maps them to that vocabulary. A persona rule says
+`propose(act, ref)`; that atom leaves the persona's image through its world port. The Go link looks up what the slot
+is bound to (a plugin and that plugin's own handle), translates through the bridge to the plugin's existing intent,
+and submits it to the plugin's image exactly as a person's request. The plugin's outcome comes back as
+`confirmed(act, ref)` or `declined(act, ref)`. The director of the persona names no plugin, and no plugin instance
+enters a persona type.
+
+This follows the user's instruction: bridge and translation in the plugin, less multiplicity, no director type
+pollution. It also fits nina-lead's reading (one process, an image and runtime per plugin, Go links the ports),
+**which the user has not confirmed yet**.
+
+## 2. What exists and was verified
+
+| Piece | File under `llp/proto/` | Status |
+|---|---|---|
+| Persona vocabulary: abstract `act class ref role` | `persona/onto/vocab.llp` | compiled |
+| Crossing vocabulary: `propose`, `confirmed`, `declined` over `(act, ref)`, natures signal | `persona/onto/intent.llp`, `intent.yaml` | compiled |
+| Persona capacity: 4 acts, 3 classes, 4 slots, 3 roles | `persona/shared/capacity.llp` | compiled |
+| A persona member with no plugin vocabulary | `persona/initiative/` | compiled, run |
+| The persona's director: `planner(initiative)`, `handles(initiative, confirmed/declined)`, `nohandler(propose)` | `persona/director/` | compiled; the linker derived the same table |
+| A plugin domain with its own types and its own interface package; it includes nothing of the persona's | `plugins/lamp/domains/lamp/`, `iface/lamp.llp` | compiled as its own image (`metisc --link lamp`), run |
+| The bridge | `plugins/lamp/domains/lamp/ontology.yaml` | checked by `proto.py` |
+
+Results (**run**, in `check/proto-results.txt`):
+- The two images build apart. Changing the plugin (16 lamps to 64) changes the plugin's image and **not** the
+  persona's.
+- Multiplicity stays in the plugin: with 64 lamps the persona member grounds to 48 events (3 rules x 4 acts x 4
+  slots), the plugin to 260.
+- One request crosses and returns: `came_home` -> `propose(switch_on, x1)` -> bridge -> `ask_lamp * cmd_on(l8)` ->
+  `done(on)` -> `confirmed(switch_on, x1)` -> the persona notes it. With the lamp already lit: `refused(on)` ->
+  `declined(switch_on, x1)`.
+
+Cases that must be refused at install, with the reason each gives (**run**):
+
+| Bridge fault | Reason printed |
+|---|---|
+| An act outside the vocabulary | `act 'brew' is not in Nina's vocabulary (switch_on switch_off start stop)` |
+| An intent the domain lacks | `act 'switch_off' maps to intent 'DIM', which the domain does not have` |
+| Written for another vocabulary version | `it speaks vocab 'onto_vocab 2', this Nina has 'onto_vocab 1'` |
+| No confirming reading for an act | `act 'switch_on' has no confirming reading: it could never be told as done` |
+
+Also checked but not exercised by a failing case: a class outside the vocabulary, a class source that is not a type
+of the domain, a slot the intents lack, an act about an unmapped class.
+
+From the earlier sketch (`llp/onto/`, `check/onto.sh`), still valid as evidence: the linker refuses a member that
+declares a crossing predicate itself (I10) or reads another member's private state (I1, I3, I10). And one finding
+that motivated this design: when two domains both take a shared `propose` kind, the linker accepts both
+`handles(coffee, propose)` and `handles(tea, propose)`, and the director base's `wake_for` would pick one. A generic
+kind routed by the director is ambiguous as soon as two plugins offer acts. (**compiled**, not committed as a case.)
+
+## 3. What the script does in place of the Go link
+
+`check/proto.py` stands in for five things the runtime must do. Each is a few lines there.
+
+1. **Install check** (`check()`): read `ontology.yaml`, the plugin's `intent.yaml` and `.llp`, and the persona's
+   capacity and interface catalog names; return the reasons above.
+2. **Slot ledger** (`binding = {"x1": ("lamp", "l8")}`): which plugin and which handle a referent slot stands for.
+   Hard-coded in the script. The runtime needs allocate, bind, release, and persistence in the log, as
+   `cognition.World`'s ledger does for task slots.
+3. **Down translation**: `propose(act, ref)` -> the plugin's intent verb and slot value -> the command atom from
+   `intent.yaml`'s `map`, plus the plugin's own `ask_<pkg>`.
+4. **Up translation**: the plugin's outcome status -> `confirmed` or `declined` on the same `(act, ref)`. **The
+   script treats `done` as confirmed at once.** The runtime must not: `done` means asked; `confirmed` comes when the
+   world's reading named in the bridge's `confirms:` arrives, and `declined` when the grace period ends without it.
+5. **Feeding the persona's readings**: `welcome(act, ref)` and `refers(ref, class)` are typed in by the script. The
+   runtime derives `refers` from the ledger and the bridge's `classes:`.
+
+Nothing in the script runs two runtimes, beats anything, or touches the log.
+
+## 4. Only sketched, and what failed
+
+- **Not built:** any Go; two Metis runtimes in one process; the tick; replay; a plugin's world extension; the
+  `world` tool across plugins.
+- **Not tested:** whether `metishome` can serve two images. I read that it takes one root and one composition.
+- **Weak spot in the bridge:** it maps one intent slot per class. Commands with two slots (the infrared key, a
+  timer's minutes) need payload mapping. Not designed.
+- **Weak spot in the vocabulary:** four acts. Acts that carry a value (set a level, play something named) need a
+  payload beside the atom, as today's cards have. Not designed.
+- **Dropped:** the first sketch's shared `thing` type and a `propose` kind routed by the director. They work for one
+  domain (`llp/onto/` builds) and fail the user's two requirements at the second.
+
+## 5. Proposed answers to the handoff's eleven questions
+
+All **proposed** unless a section above says otherwise.
+
+1. **Boundary.** Core (nina-live, nina-narratives): persona packages, the persona's director, `onto/vocab` and
+   `onto/intent`, the slot ledger, the link, the install check. Plugin: its domains, its own interface package, its
+   intents, its bridge, its world contract, its binding. Deployment: which plugins are installed, the map. The
+   `HomePackages` tables, `type domain {...}` in `home_map.llp`, and the per-package Go hosts for plugin domains all
+   move to the plugin; the persona's `domain` type lists persona members only.
+2. **Registration.** The director is not told. A plugin registers with the **link**, by its bridge. What the
+   director of the persona knows per plugin: nothing. A plugin's own image keeps its own director, if it has more
+   than one domain. A refusal returns as the plugin's `%%` sentence in the tool result, as now, and as `declined` to
+   the persona. The bridge is certified by the install check plus the plugin's scenarios.
+3. **Contract.** Compatible means: the bridge's `speaks:` matches the persona's interface catalogs (name and version
+   now; the spec-03 key of each interface package is the better identity, see the architect's questions), every act
+   and class is in the vocabulary, every intent and slot exists, every act has a confirming reading. Checked at
+   install and again at start. Image hashes are not compared across images.
+4. **Several runtimes.** One beat order: the world settles; the persona's image beats; the link carries its
+   `propose` atoms down; each plugin image beats; outcomes are latched and enter the persona on its next beat. So a
+   round trip costs at least one beat. Everything that crosses is a log event with the request as its `cause`. A
+   missing or failed plugin: the link answers `declined` with the reason. A plugin removed with requests pending:
+   the link declines them and releases their slots. Replay: the crossings are in the log, so each image replays
+   alone.
+5. **World extensions.** A plugin's contract (the cognition's `interfaces/world/*.yaml` form) names its entries,
+   ports and edges. Ports are keyed by the plugin's handles on its side and by `ref` on the persona's side; the link
+   translates keys the same way it translates commands.
+6. **Arbitration.** Inside a plugin: its own rules. Across plugins: a persona package decides and proposes to each;
+   no plugin addresses another. A scene is the persona's, concluded into the world and read by each plugin as a
+   level, as today.
+7. **Certification.** The plugin's certificate: its image, its scenarios with a simulated world, and its bridge
+   against a named vocabulary version. The core's: the persona's image and scenarios with a stub plugin. Only a
+   combined test shows timing across the link and the confirming readings. The cheapest one: `proto.py` grown into a
+   scripted two-image run with no model.
+8. **Third parties.** Smallest plugin with no Go: an image, `intent.yaml`, `ontology.yaml`, a world contract whose
+   commands bind to an MCP server's tools. The link calls an MCP tool only for a command a fired rule produced and
+   the contract names. A plugin needing custom Go is a binding, compiled in by the deployment, as today.
+9. **The model's side.** Cards come from each plugin's `intent.yaml`, unchanged. The `world` tool reads the link's
+   index: the vocabulary, each bridge, the ledger. `can` is asked of the plugin's image.
+10. **Deployments.** Persona alone: the persona's image, no bridge registered, every `propose` declined with "no
+    plugin offers this". Not checked: loading an image as data on Android.
+11. **Moving there.** (a) Add the persona interfaces and the link beside today's single composition, with one bridge
+    for one existing package and no behaviour change. (b) Route one persona package's proposals through it.
+    (c) Split one plugin's domains into their own image. Each step keeps the old path as the fallback.
+
+## 6. Next steps for the Go runtime, in order
+
+1. `ontology` package in nina-live: load and check bridges (port `check()`), the index. Pure Go, no runtime change.
+2. The slot ledger, logged and restored, modelled on `cognition.World`.
+3. Down and up translation over **today's single composition** first: `propose` as a persona member's world
+   command, `core.Call` to the card, the outcome back as an edge. This needs no second runtime and already tests the
+   contract.
+4. The confirming reading: connect the bridge's `confirms:` to the world's pending command and its grace period.
+5. A second image in the process (the handoff's experiment). **This would show the approach does not work** if
+   `metishome` or `rt` cannot hold two programs, or if replay differs after a restart. Fallback: keep one
+   composition and keep steps 1 to 4, which still give the bridge and a clean director.
+
+## 7. Draft questions for the Metis architect (not sent; the user decides)
+
+1. Spec 17 refuses a message whose image hash differs. This design crosses between images only through each image's
+   `world` ports, carried by the host. Is that outside spec 17's scope, as assumed here?
+2. Can an interface package's spec-03 key be the compatibility identity between separately certified images
+   (spec 15 I12 across images)?
+3. `metisc build` wants a `direct` member. Should a persona composition whose only crossing is the world declare
+   `nohandler(propose)`, as derived here, or is there a cleaner form for "leaves through the world"?
+4. Two specialists that take the same kind are both given `handles`. Should the linker warn?
+
+## 8. To confirm with the user
+
+- nina-lead's reading: one process, an image and Metis runtime per plugin, Go links the ports.
+- Which embedding example they meant.
+- Whether the vocabulary (acts and classes) is owned by the persona and grows only at a persona release.

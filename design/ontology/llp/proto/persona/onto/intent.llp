@@ -1,0 +1,7 @@
+% onto/intent: what crosses between a persona member and the world about an action. Declarations only.
+catalog onto_intent 1.
+types (act class ref).
+namespace onto_intent produce (dyn).
+pred propose(act, ref) : onto_intent.      % the persona: do this act on what the slot refers to
+pred confirmed(act, ref) : onto_intent.    % the world, once: a reading shows it done
+pred declined(act, ref) : onto_intent.     % the world, once: refused by the plugin's rules, or no reading in time

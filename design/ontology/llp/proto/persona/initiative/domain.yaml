@@ -1,0 +1,7 @@
+display: her initiative
+line: "initiative: a prototype persona member over the ontology's vocabulary"
+voice: line
+program: initiative.llp
+clock: {beats: 1}
+shared: {propose: out, confirmed: in, declined: in}
+world: {in: [], out: [came_home, welcome, refers]}

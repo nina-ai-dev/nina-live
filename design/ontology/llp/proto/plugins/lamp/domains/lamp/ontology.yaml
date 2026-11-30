@@ -1,0 +1,12 @@
+# lamp's place in Nina's ontology: the plugin's bridge. Read by the runtime's ontology index, never by the rules.
+plugin: lamp
+speaks: {vocab: onto_vocab 1, intent: onto_intent 1}   # the persona interfaces this bridge was written against
+domain: lamp
+classes:
+  light: {is: light, slot: device}         # this domain's handle type -> an upper class; the intent slot that names one
+acts:
+  switch_on:  {class: light, intent: "ON"}
+  switch_off: {class: light, intent: "OFF"}
+confirms:                                    # the world's reading that settles each act (asked is not done)
+  switch_on:  {var: power, value: "on"}
+  switch_off: {var: power, value: "off"}

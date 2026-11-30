@@ -1,0 +1,9 @@
+verbs:
+  - {verb: "ON", meaning: "turn one lamp on"}
+  - {verb: "OFF", meaning: "turn one lamp off"}
+slots:
+  device: string
+map:
+  - {verb: "ON", atom: "cmd_on({device:light})", act: "on"}
+  - {verb: "OFF", atom: "cmd_off({device:light})", act: "off"}
+outcomes: {done: done, refused: refused}

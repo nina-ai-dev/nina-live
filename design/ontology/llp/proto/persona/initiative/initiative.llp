@@ -1,0 +1,22 @@
+% initiative: a persona member (prototype). Its whole world is acts and referent slots.
+catalog initiative 1.
+provenance text "prototype: an offer when someone comes home, over the ontology's vocabulary" "2026-12-01".
+layers (dyn).
+stages (serve).
+include "../onto/intent.llp".
+include "../shared/capacity.llp".
+namespace initiative produce (dyn).
+pred came_home : initiative.            % the semantic world's edge
+pred welcome(act, ref) : initiative.    % a reading: what the person likes on arriving, bound to a slot by the runtime
+pred refers(ref, class) : initiative.   % a reading: the class of what a slot refers to
+pred waiting(act, ref) : initiative.
+pred thanks(act, ref) : initiative.
+pred sorry(act, ref) : initiative.
+stage serve {
+  %% Someone came home: I ask for {A} on {X}.
+  offer [dyn] : came_home * $welcome(A, X) * $refers(X, device) -o propose(A, X) * waiting(A, X).
+  %% {A} on {X} is done.
+  note_done [dyn] : waiting(A, X) * confirmed(A, X) -o thanks(A, X).
+  %% {A} on {X} did not happen.
+  note_declined [dyn] : waiting(A, X) * declined(A, X) -o sorry(A, X).
+}

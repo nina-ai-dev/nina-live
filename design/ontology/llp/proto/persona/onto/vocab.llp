@@ -1,0 +1,5 @@
+% onto/vocab: the persona's ontology vocabulary. Small and fixed at a persona release: no plugin adds a member.
+% act and class are upper names a plugin maps its own verbs and types to; ref is a pool of referent slots, each bound
+% by the runtime to one thing of one plugin while the persona is concerned with it (as the task slots are).
+catalog onto_vocab 1.
+types (act class ref role).
