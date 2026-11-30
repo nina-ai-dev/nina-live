@@ -30,15 +30,12 @@ func tool(t *testing.T, assist, config *fake, name string) func(map[string]any) 
 func TestTheToolsReachTheirBackends(t *testing.T) {
 	a, c := &fake{}, &fake{}
 	set := tool(t, a, c, "ha_automation")
-	if st, _ := set(map[string]any{"action": "set", "config": map[string]any{"alias": "x"}}); st != "done" || c.name != "ha_config_set_automation" || c.args["MandatoryBPS"] != false || c.args["entity_id"] != nil {
-		t.Fatalf("set: %s %v", c.name, c.args)
-	}
-	set(map[string]any{"action": "set", "id": "automation.x", "config": map[string]any{"alias": "x"}})
-	if c.args["entity_id"] != "automation.x" {
-		t.Fatalf("replace: %v", c.args)
-	}
-	if st, _ := set(map[string]any{"action": "remove"}); st != "error" {
-		t.Fatal("remove without an id")
+	// writes refused until a rule gates them (an automation switches devices later, outside her rules): nothing sent
+	for _, act := range []string{"set", "remove", "set-gated"} {
+		c.name = ""
+		if st, text := set(map[string]any{"action": act, "id": "automation.x", "config": map[string]any{"alias": "x"}}); st == "done" || c.name != "" {
+			t.Fatalf("%s: %s %q, sent %q", act, st, text, c.name)
+		}
 	}
 	set(map[string]any{"action": "runs", "id": "automation.x"})
 	if c.name != "ha_get_automation_traces" {

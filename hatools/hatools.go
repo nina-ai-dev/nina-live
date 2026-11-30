@@ -87,7 +87,7 @@ func find(c Caller) tasks.Tool {
 
 func automation(c Caller) tasks.Tool {
 	return tasks.Tool{Name: "ha_automation", Domain: "home",
-		Description: "Home Assistant's automations. list: by words; get: one's whole configuration; set: create one (no id) or replace one (its id) with a whole configuration (alias, description, triggers, conditions, actions, mode), get it first when changing; remove: delete one; runs: its last runs (did it fire, what happened).",
+		Description: "Home Assistant's automations, to read: list: by words; get: one's whole configuration; runs: its last runs (did it fire, what happened). Writing one (set, remove) is not hers yet: say so, and that the person can do it in Home Assistant.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"action": map[string]any{"type": "string", "enum": []string{"list", "get", "set", "remove", "runs"}},
 			"id":     map[string]any{"type": "string", "description": "the automation's entity_id (automation.x); set: omit to create"},
@@ -105,21 +105,10 @@ func automation(c Caller) tasks.Tool {
 					return "error", "get: the automation's id"
 				}
 				return result(c.Call(ctx, "ha_config_get_automation", map[string]any{"entity_id": id}))
-			case "set":
-				cfg, _ := a["config"].(map[string]any)
-				if len(cfg) == 0 {
-					return "error", "set: the whole configuration (alias, triggers, actions)"
-				}
-				args := map[string]any{"config": cfg, "MandatoryBPS": false}
-				if id != "" {
-					args["entity_id"] = id
-				}
-				return result(c.Call(ctx, "ha_config_set_automation", args))
-			case "remove":
-				if id == "" {
-					return "error", "remove: the automation's id"
-				}
-				return result(c.Call(ctx, "ha_config_remove_automation", map[string]any{"entity_id": id}))
+			case "set", "remove":
+				// an automation acts on devices later, outside her rules (the user's policy, 2026-11-29: anything
+				// physical goes through her rules): no writes until a rule gates them (the roadmap's #9)
+				return "refused", "Writing Home Assistant's automations is not mine yet: anything that switches a device goes through my rules, and automations have no rule of mine. You can make or change it in Home Assistant itself."
 			case "runs":
 				if id == "" {
 					return "error", "runs: the automation's id"
