@@ -1,21 +1,20 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nina's operational ontology</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap">
 <style>
 /* VOICE work: a design for review, plain and exact
    IDEA a component datasheet: what it is, how it connects, its limits, what was measured
    PICTURE one question's route through one tool to the four stores that already exist
    COLOUR cobalt strip and tool, white ground, pale zones, coral only for what is missing or wrong
-   TYPE Space Grotesk heads, Inter text
+   TYPE the reader's system sans throughout, so the page loads nothing
    LAYOUT title strip; answer beside the route on a laptop, stacked on a phone; then ruled sections and tables */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1c,#eceffb);--mut:light-dark(#465069,#a9b2ce);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#c6d0f0,#2d3758);--co:light-dark(#1240e0,#8ea6ff);--strip:light-dark(#1240e0,#0f2c9c);--bad:light-dark(#b3261e,#ff9a8d)}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:64px}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;letter-spacing:-.02em;text-wrap:balance;margin:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:system-ui,sans-serif;font-weight:700;line-height:1.1;letter-spacing:-.02em;text-wrap:balance;margin:0}
 h1{font-size:clamp(32px,4vw,46px);max-width:34ch}
 h2{font-size:clamp(25px,2.6vw,32px);margin-bottom:14px;max-width:30ch}
 h3{font-size:19px;margin:34px 0 10px}
@@ -41,7 +40,7 @@ figure svg{display:block;width:100%;height:auto}
 figcaption{font-size:14px;color:var(--mut);margin-top:10px;max-width:72ch}
 .narrow{display:none}
 .small{max-width:440px}
-svg text{fill:currentColor;font-family:Inter,system-ui,sans-serif;font-size:14px}
+svg text{fill:currentColor;font-family:system-ui,sans-serif;font-size:14px}
 svg .s{font-size:12.5px;fill:var(--mut)}
 svg .b{font-weight:600}
 svg .w{fill:#fff}
