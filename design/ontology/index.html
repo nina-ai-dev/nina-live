@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nina's operational ontology</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap">
+<style>
+/* VOICE work: a design for review, plain and exact
+   IDEA a component datasheet: what it is, how it connects, its limits, what was measured
+   PICTURE one question's route through one tool to the four stores that already exist
+   COLOUR cobalt strip and tool, white ground, pale zones, coral only for what is missing or wrong
+   TYPE Space Grotesk heads, Inter text
+   LAYOUT title strip; answer beside the route on a laptop, stacked on a phone; then ruled sections and tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1c,#eceffb);--mut:light-dark(#465069,#a9b2ce);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#c6d0f0,#2d3758);--co:light-dark(#1240e0,#8ea6ff);--strip:light-dark(#1240e0,#0f2c9c);--bad:light-dark(#b3261e,#ff9a8d)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4vw,46px);max-width:34ch}
+h2{font-size:clamp(25px,2.6vw,32px);margin-bottom:14px;max-width:30ch}
+h3{font-size:19px;margin:34px 0 10px}
+p,ul,ol{max-width:72ch;margin:0 0 14px}
+li{margin-bottom:6px}
+a{color:var(--co)}
+a:focus-visible,summary:focus-visible,button:focus-visible{outline:3px solid var(--co);outline-offset:2px}
+.in{max-width:1240px;margin:0 auto}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.strip{background:var(--strip);color:#fff;padding-block:clamp(24px,3vw,40px)}
+.strip p{margin:12px 0 0;max-width:80ch;color:#e3e9ff}
+.zone{background:var(--zone)}
+nav{border-bottom:1px solid var(--line);background:var(--bg);padding-inline:max(5vw,16px)}
+nav .in{display:flex;gap:4px 22px;white-space:nowrap}
+nav a{flex:none;padding:12px 0;font-size:14px;font-weight:500;text-decoration:none}
+nav a:hover{text-decoration:underline}
+.scroll{overflow-x:auto}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,48px);align-items:start}
+.lead{font-size:18px;line-height:1.5}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(20px,4vw,56px);align-items:start}
+figure{margin:0}
+figure svg{display:block;width:100%;height:auto}
+figcaption{font-size:14px;color:var(--mut);margin-top:10px;max-width:72ch}
+.narrow{display:none}
+.small{max-width:440px}
+svg text{fill:currentColor;font-family:Inter,system-ui,sans-serif;font-size:14px}
+svg .s{font-size:12.5px;fill:var(--mut)}
+svg .b{font-weight:600}
+svg .w{fill:#fff}
+svg .box{fill:var(--zone);stroke:var(--line)}
+svg .tool{fill:var(--strip)}
+svg .ln{stroke:var(--mut);stroke-width:1.2;fill:none;opacity:.55}
+svg .hot{stroke:var(--co);stroke-width:3;fill:none}
+svg .miss{stroke:var(--bad);stroke-width:2;stroke-dasharray:4 3;fill:none}
+svg .ar{stroke:currentColor;stroke-width:1.6;fill:none}
+table{border-collapse:collapse;width:100%;margin-bottom:18px;font-size:14.5px;line-height:1.45}
+th{text-align:start;font-weight:600;padding:8px 14px 8px 0;border-bottom:2px solid var(--ink);vertical-align:bottom}
+td{padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{white-space:nowrap;text-align:end;font-variant-numeric:tabular-nums}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{font-size:.9em;overflow-wrap:anywhere}
+td code{overflow-wrap:break-word}
+pre{background:var(--zone);border:1px solid var(--line);padding:14px 16px;margin:10px 0 14px;overflow-x:auto;font-size:13px;line-height:1.5}
+.zone pre{background:var(--bg)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border:1px solid currentColor;color:var(--co);white-space:nowrap}
+.tag.x{color:var(--bad)}
+.bad{color:var(--bad);font-weight:600}
+.note{font-size:14px;color:var(--mut)}
+details{margin:0 0 14px}
+summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:2}}
+@media(max-width:999px){.top,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top figure{order:-1}.wide{display:none}.narrow{display:block}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}}
+</style></head><body>
+
+<header class="band strip"><div class="in">
+<h1>Nina already has most of an operational ontology. Her Flash model needs a way to ask it.</h1>
+<p>Linear-logic operational ontology: a design for the user's review, 1 December 2026 (claudia, subject <span style="white-space:nowrap">s-968cccb5</span>). Design only: nothing here is deployed, and no package was changed. Examples use the test apartment, home5.</p>
+</div></header>
+
+<nav aria-label="Sections"><div class="in scroll">
+<a href="#decide">Decisions</a><a href="#exists">What exists</a><a href="#design">The ontology</a><a href="#ask">How Flash asks</a><a href="#gaps">Gaps and borrowings</a><a href="#plan">Plan</a><a href="#found">Problems found</a><a href="#unsure">Unsure</a>
+</div></nav>
+
+<main>
+<section class="band"><div class="in top">
+<div>
+<p class="lead">Her rules say what can happen and why not. Her belief store (the semantic world) says what is the case and how sure she is. Her map names things, and her event log says what happened. Together they cover most of the investigation's fifth stage.</p>
+<p>Three things are missing:</p>
+<ul>
+<li><b>A way to ask.</b> I propose one read-only tool, <code>world</code>, with five asks. Its answers come from the rules, the beliefs, the map and the log, with no model call.</li>
+<li><b>Links that are dropped today.</b> On a refusal the rules work out a typed blocker, but Nina gets only a sentence. The log has a <code>cause</code> column, and nothing fills it in.</li>
+<li><b>Two concepts,</b> observations and promises. The roadmap already plans both for RC2.</li>
+</ul>
+<p><b>First milestone:</b> <code>what</code> and <code>can</code> for lights, air and comfort in home5. I checked the hard part on the current rules. For a ventilation unit that answers and whose power level is known, exactly one rule takes each command in all 432 combinations of state and command. The same holds for lights (8 of 8) and comfort (24 of 24).</p>
+</div>
+<figure>
+<svg class="wide" viewBox="0 0 720 384" role="img" aria-label="A person asks whether the bedroom ventilation can be boosted. The Flash model calls the world tool with the ask can, which reads beliefs and rules, and the answer says it is stopped. The other four asks read the map, beliefs, rules and log.">
+<defs><marker id="a1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
+<rect class="box" x="4" y="16" width="200" height="60"/><text x="16" y="41">“Can you boost the</text><text x="16" y="61">bedroom ventilation?”</text>
+<path class="ar" d="M104 76V122" marker-end="url(#a1)"/>
+<rect class="box" x="4" y="124" width="200" height="56"/><text class="b" x="16" y="148">Her Flash model</text><text class="s" x="16" y="167">asks instead of guessing</text>
+<path class="ar" d="M204 140H268" marker-end="url(#a1)"/><text class="b" x="236" y="131" text-anchor="middle">can</text>
+<path class="ln" d="M424 122L518 48M424 122L518 140M424 162L518 48M424 162L518 232M424 242L518 140M424 242L518 324M424 282L518 232M424 282L518 324"/>
+<path class="hot" d="M424 202L518 140M424 202L518 232"/>
+<rect class="tool" x="270" y="60" width="154" height="264"/><text class="w b" x="286" y="90" style="font-size:18px">world</text>
+<text class="w" x="286" y="127">what is it?</text><text class="w" x="286" y="167">how is it related?</text><rect x="278" y="184" width="138" height="34" fill="#fff"/><text class="b" x="286" y="206" style="fill:#1240e0">can it be done?</text><text class="w" x="286" y="247">what is pending?</text><text class="w" x="286" y="287">why?</text>
+<rect class="box" x="520" y="18" width="196" height="60"/><text class="b" x="534" y="43">Map</text><text class="s" x="534" y="63">rooms, devices, words</text>
+<rect class="box" x="520" y="110" width="196" height="60"/><text class="b" x="534" y="135">Beliefs</text><text class="s" x="534" y="155">levels, sources, ages</text>
+<rect class="box" x="520" y="202" width="196" height="60"/><text class="b" x="534" y="227">Rules</text><text class="s" x="534" y="247">the image's ground rules</text>
+<rect class="box" x="520" y="294" width="196" height="60"/><text class="b" x="534" y="319">Event log</text><text class="s" x="534" y="339">what happened, and when</text>
+<path class="ar" d="M270 304H206" marker-end="url(#a1)"/>
+<rect class="box" x="4" y="252" width="200" height="104"/><text class="b" x="16" y="277">Not now</text><text x="16" y="299">It is stopped.</text><text x="16" y="319">Start it first.</text><text class="s" x="16" y="342">nothing was switched</text>
+<path class="ar" d="M104 252V182" marker-end="url(#a1)"/>
+</svg>
+<svg class="narrow" viewBox="0 0 340 486" role="img" aria-label="A person asks whether the bedroom ventilation can be boosted. The Flash model calls the world tool with the ask can, which reads rules and beliefs, and the answer says it is stopped.">
+<defs><marker id="a4" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
+<rect class="box" x="1" y="4" width="338" height="40"/><text x="14" y="29">“Can you boost the bedroom ventilation?”</text>
+<path class="ar" d="M170 44V66" marker-end="url(#a4)"/>
+<rect class="box" x="1" y="68" width="338" height="40"/><text class="b" x="14" y="93">Her Flash model calls world, can</text>
+<path class="ar" d="M170 108V130" marker-end="url(#a4)"/>
+<rect class="tool" x="1" y="132" width="338" height="228"/><text class="w b" x="14" y="160" style="font-size:18px">world</text>
+<text class="w" x="14" y="195">what is it?</text><text class="w" x="326" y="195" text-anchor="end">map, beliefs</text>
+<text class="w" x="14" y="231">how is it related?</text><text class="w" x="326" y="231" text-anchor="end">map, rules</text>
+<rect x="6" y="246" width="328" height="34" fill="#fff"/><text class="b" x="14" y="268" style="fill:#1240e0">can it be done?</text><text class="b" x="326" y="268" text-anchor="end" style="fill:#1240e0">rules, beliefs</text>
+<text class="w" x="14" y="305">what is pending?</text><text class="w" x="326" y="305" text-anchor="end">beliefs, log</text>
+<text class="w" x="14" y="341">why?</text><text class="w" x="326" y="341" text-anchor="end">log, rules</text>
+<path class="ar" d="M170 360V382" marker-end="url(#a4)"/>
+<rect class="box" x="1" y="384" width="338" height="92"/><text class="b" x="14" y="410">Not now</text><text x="14" y="433">It is stopped. Start it first.</text><text class="s" x="14" y="460">nothing was switched</text>
+</svg>
+<figcaption>One question's route, in bold. Every ask reads stores Nina already keeps. Resolving the person's words to a device always goes through the map. The tool itself is proposed. The outcome shown is what the current <code>air</code> rules give for a stopped unit.</figcaption>
+</figure>
+</div></section>
+
+<section class="band zone" id="decide"><div class="in">
+<h2>Four decisions for you</h2>
+<table class="stack"><thead><tr><th>Decision<th>I recommend<th>Why</thead><tbody>
+<tr><td><b>One tool or five?</b><td>One tool, <code>world</code>, with the ask as an enum.<td>It's one declaration to carry in every session. <code>narrate</code> and <code>keep_in_mind</code> already work this way.
+<tr><td><b>May <code>can</code> be a check before acting?</b><td>No. It only answers questions. To do something, Flash calls the card.<td>ARCHITECTURE.md §3.3 settled this: checking and then acting runs the rules twice, and the world can change in between. The card call stays the only check.
+<tr><td><b>Where do promises live?</b><td>In the <code>commitments</code> package, extended through the loop. Don't add a second owner.<td>It already keeps a ledger and gets its reminders said through <code>attention</code>. Two owners of "what is owed" would disagree.
+<tr><td><b>Fix the rule gaps before milestone 1?</b><td>Yes, as separate changes: <a href="#found">the first two problems below</a>.<td>Otherwise <code>can</code> would report "no rule covers this" for some air commands, and repeat that a humid room is comfortable.
+</tbody></table>
+</div></section>
+
+<section class="band" id="exists"><div class="in">
+<h2>What exists: her packages already encode an ontology</h2>
+<p>I read the tree that is deployed, <code>pascal-main</code>. Paths are relative to it, with these short forms:</p>
+<ul><li><code>ha/</code>: <code>nina-ha-plugin/<wbr>domains/</code></li><li><code>dev/</code>: <code>nina-narratives/<wbr>devices/</code></li><li><code>cog/</code>: <code>nina-narratives/<wbr>cognition/</code></li><li><code>live/</code>: <code>nina-narratives/<wbr>workspaces/<wbr>live/<wbr>domains/</code></li><li><code>sw/</code>: the semantic world's Go code, <code>perotheia-packages/<wbr>metis-worlds/<wbr>libs/<wbr>semantic-world/<wbr>go/</code></li><li><code>agent/</code>: <code>perotheia-packages/<wbr>metis-agent/<wbr>go/</code></li></ul>
+
+<h3>Things: typed slots, filled for each home</h3>
+<table class="stack"><thead><tr><th>Type<th>Members<th>What fills it<th>File</thead><tbody>
+<tr><td>Room<td><code>r1..r8</code>, <code>rx</code> (no such room)<td>The home's map, written by hand or by discovery. home5 uses all eight.<td><code>ha/<wbr>shared/<wbr>home_map.llp</code>
+<tr><td>Light<td><code>l1..l16</code>, <code>lx</code> (no such light), <code>la</code> (a light named without its room)<td>The map. Rules about a slot the map doesn't use never fire.<td><code>ha/<wbr>shared/<wbr>home_map.llp</code>
+<tr><td>Ventilation unit<td><code>u1..u8</code>, <code>ux</code>, <code>ua</code><td>The map<td><code>ha/<wbr>shared/<wbr>home_map.llp</code>
+<tr><td>TV, infrared device<td><code>t1..t4</code>, <code>tx</code>; <code>ir1..ir4</code>, <code>irx</code><td>The map<td><code>ha/<wbr>shared/<wbr>home_map.llp</code>
+<tr><td>Home mode, home mood<td>home, night, away; calm, cozy, focus, lively, sleep, wake, none<td>Fixed. The <code>scenes</code> package decides the current ones.<td><code>ha/<wbr>shared/<wbr>home_world.llp</code>
+<tr><td>Calendar or list<td>Two calendars Nina may write, one she only reads, three task lists<td>Her config<td><code>dev/<wbr>agenda/<wbr>agenda.llp</code>
+<tr><td>Timer<td><code>k1..k6</code>. The words and times stay outside the rules.<td>The timers host<td><code>dev/<wbr>timers/<wbr>timers.llp</code>
+<tr><td>Offer<td>Nine genres and seven colours, plus "the person's own words" for each<td>Fixed. The host binds each to a real item.<td><code>ha/<wbr>shared/<wbr>offers.llp</code>
+<tr><td>Task to keep in mind<td><code>k1..k8</code> (a separate type from timers). The words are in a ledger.<td>The cognition host<td><code>live/<wbr>capacity.llp</code>
+<tr><td>Domain<td>The twelve packages of the devices composition<td>Fixed<td><code>ha/<wbr>shared/<wbr>home_map.llp</code>
+</tbody></table>
+
+<h3>Facts: what changes, and who may change it</h3>
+<p>LLP has no <code>!</code>. A fact that never changes is a <code>bwd</code> table. A current fact is a linear atom: reading it with <code>$</code> leaves it in place, and without <code>$</code> the rule uses it up.</p>
+<table class="stack"><thead><tr><th>Kind of fact<th>In LLP<th>Examples<th>Who changes it<th>File</thead><tbody>
+<tr><td><b>Fixed relation</b><td><code>bwd</code>, compiled in<td><code>writable(target)</code>, <code>tasklist(target)</code>; <code>repeatable(domain)</code>, <code>once(domain)</code>; <code>steadies(moment, temper)</code>; <code>alternatives(issue, reason, reason)</code><td>A new image only<td><code>dev/<wbr>agenda/<wbr>agenda.llp</code>, <code>dev/<wbr>habits/<wbr>habits.llp</code>, <code>dev/<wbr>temperament/<wbr>temperament.llp</code>, <code>cog/<wbr>situations_domain.llp</code>
+<tr><td><b>Topology</b><td>Linear, read with <code>$</code><td><code>light_in(light, room)</code>, <code>unit_in</code>, <code>has_unit</code> or <code>no_unit</code><td>The host, from the map. It isn't <code>bwd</code>, so one image serves every home.<td><code>ha/<wbr>shared/<wbr>home_world.llp</code>
+<tr><td><b>Reading</b><td>One member of a family holds for each thing<td><code>day</code> or <code>night</code>; <code>unit_ok</code> or <code>unit_missing</code>; <code>occupied</code>, <code>empty</code>, <code>vacant</code> or <code>unsensed</code><td>The host, every beat<td><code>ha/<wbr>shared/<wbr>home_world.llp</code>
+<tr><td><b>Belief</b><td>A level atom, read with <code>$</code>; the number stays outside<td><code>power(off | unconfirmed | on, unit)</code>; <code>presence(…, room)</code>; <code>chill</code>, <code>heat</code>, <code>damp</code>; <code>outside</code>; <code>home_mode(no | yes, scene)</code><td>The semantic world. If it doesn't know, there's no atom.<td>each package's <code>domain.yaml</code>; <code>sw/<wbr>semworld/<wbr>ports.go</code>
+<tr><td><b>Linear state</b><td>Rules use it up and make a new one<td><code>light_lit</code> and <code>light_dark</code>; <code>mode(scene)</code>; a timer's <code>free</code>, <code>counting</code>, <code>waiting</code>; <code>ledger(task, phase)</code><td>The package's rules. The host corrects a light's state every beat.<td>each package's <code>.llp</code>
+<tr><td><b>Event</b><td>An atom used once<td><code>entered(room)</code>, <code>left_home</code>, <code>came_home</code>, <code>due(timer)</code>, <code>floor</code>, <code>arrived(task)</code><td>The host, once per event<td><code>ha/<wbr>shared/<wbr>home_world.llp</code>, <code>dev/<wbr>timers/<wbr>timers.llp</code>, <code>cog/<wbr>interfaces/<wbr>world/<wbr>*.yaml</code>
+<tr><td><b>Request and outcome</b><td>A <code>cmd_*</code> atom becomes an outcome, and the rule's <code>%%</code> line is its sentence<td><code>done</code>, <code>refused</code>, <code>said</code>, <code>ok</code>, <code>no</code>; unasked: <code>advise_*</code>, <code>suggest*</code>, <code>noted</code><td>The package's rules<td>each package's <code>.llp</code> and <code>intent.yaml</code>
+</tbody></table>
+
+<h3>Actions: 48 verbs across twelve packages</h3>
+<table class="stack"><thead><tr><th>Package<th>Verbs<th>Needs<th>Changes<th>Can refuse because<th>File</thead><tbody>
+<tr><td>lights<td>on, off<td>The opposite state, and the light answers<td><code>light_lit</code> or <code>light_dark</code>, at once<td>already so, not answering, no such light, which room<td><code>ha/<wbr>lights/<wbr>lights.llp</code>, <code>lights_which.llp</code>
+<tr><td>air<td>on, off, night, boost, normal, heater on/off, winter on/off<td>The unit answers. On, off, night, boost and heater on also need a sure power level.<td>The mode, the heater or winter mode at once. The fans' power waits for a reading.<td>already so, stopped, <b>not confirmed yet</b>, not answering, no such unit, which room<td><code>ha/<wbr>air/<wbr>air.llp</code>, <code>air_which.llp</code>
+<tr><td>media<td>on, off, louder, quieter, infrared key<td>The TV answers; volume needs it on<td><code>tv_on</code> or <code>tv_off</code>, at once<td>already so, off, not answering, no such TV, no infrared remote<td><code>ha/<wbr>media/<wbr>media.llp</code>
+<tr><td>comfort<td>query<td>A thermometer level<td>Nothing; it only advises<td>no thermometer, reading too old, no such room<td><code>ha/<wbr>comfort/<wbr>comfort.llp</code>
+<tr><td>scenes<td>night, away, home, mood<td>A different mode now; a mood always works<td>The home's mode or mood, as a conclusion other packages read<td>already in that mode<td><code>ha/<wbr>scenes/<wbr>scenes.llp</code>
+<tr><td>timers<td>set, alarm, repeat, remind, cancel, query<td>A free slot for a new one<td>The slot's state<td>all six are in use<td><code>dev/<wbr>timers/<wbr>timers.llp</code>
+<tr><td>agenda<td>event, to-do, remove<td>A target of the right kind that she may write<td>Nothing in the rules. The host writes it, then may report <code>failed</code>.<td>the person's own calendar, wrong kind of target<td><code>dev/<wbr>agenda/<wbr>agenda.llp</code>
+<tr><td>music<td>play, something, again, stop, louder, quieter<td>Depends on whether something is playing<td>What's playing, at once<td>nothing playing, already on<td><code>dev/<wbr>music/<wbr>music.llp</code>, <code>dev/<wbr>taste_domain.llp</code>
+<tr><td>glow (a colour light)<td>colour, something, again, off, brighter, dimmer<td>Dimming needs the light on<td>The colour, at once<td>the light is off, already on<td><code>dev/<wbr>glow/<wbr>glow.llp</code>, <code>dev/<wbr>taste_domain.llp</code>
+<tr><td>habits<td>again, usual<td>A past call. Calendar and list calls are never repeated.<td>Replays a past call<td>No refusal. If it can't repeat, it says so a beat later.<td><code>dev/<wbr>habits/<wbr>habits.llp</code>
+<tr><td>temperament<td>moment, mood, be yourself<td>Nothing; every case has a rule<td>The mood she holds, so only how she speaks<td>No refusals<td><code>dev/<wbr>temperament/<wbr>temperament.llp</code>
+<tr><td>escalate<td>hand over a goal<td>Fewer than two tasks running, hourly budget left<td>Starts a task, when the setting is on<td>two tasks running, budget used up, no task runner<td><code>dev/<wbr>escalate/<wbr>escalate.llp</code>
+</tbody></table>
+
+<h3>Links between packages</h3>
+<table class="stack"><thead><tr><th>Link<th>What crosses<th>File</thead><tbody>
+<tr><td>Director to a package<td>Twelve <code>ask_*</code> intents, when intent routing is on. The director forwards them and never acts itself.<td><code>ha/<wbr>iface/<wbr>home.llp</code>, <code>dev/<wbr>director/<wbr>director.llp</code>
+<tr><td>Scenes to packages, through the world<td>The home's mode (lights, air, media, music, timers) and mood (music, glow), read as levels. Each package acts once per change.<td>each <code>domain.yaml</code>; <code>ha/<wbr>lights/<wbr>lights_fan.llp</code>
+<tr><td>Shared readings<td>Comfort reads units' power and heater readings. That lets it say "its ventilation is stopped".<td><code>ha/<wbr>comfort/<wbr>comfort.llp</code>
+<tr><td>Commitments and attention<td><code>reminder_offer</code> one way, <code>uttered</code> the other<td><code>cog/<wbr>interfaces/<wbr>members/<wbr>reminders.llp</code>
+<tr><td>Curiosity to attention<td><code>topic_offer</code><td><code>cog/<wbr>interfaces/<wbr>members/<wbr>research.llp</code>
+<tr><td>Shared rule bases<td>Taste (used by music and glow) and the director's routing. Each package that uses one supplies its own types.<td><code>dev/<wbr>taste_domain.llp</code>, <code>dev/<wbr>director_domain.llp</code>
+</tbody></table>
+
+<h3>Cognition: written, mostly waiting for input</h3>
+<p>Seven cognition packages are in the <code>live</code> composition. In <code>pascal-main</code>, <code>nina-live/<wbr>catalog/<wbr>domains</code> links to <code>devices</code> instead, and <code>devices</code> has none of them. Even in <code>live</code>, the runtime sends them only two kinds of event: the floor when a conversation opens, and the four <code>keep_in_mind</code> reports (<code>nina-live/<wbr>cognition/<wbr>cognition.go</code>).</p>
+<table class="stack"><thead><tr><th>Package<th>Concepts it already has<th>Gets events from the runtime?<th>File</thead><tbody>
+<tr><td>commitments<td>A task is ready, queued, spoken or closed; plan changes need consent; invitations; a follow-up counts only with a receipt<td>The four reports. Plans and invitations: none.<td><code>cog/<wbr>commitments_domain.llp</code>
+<tr><td>attention<td>One voice to share; a queue for the floor; present but too busy to listen<td>The floor, and "done" reports<td><code>cog/<wbr>attention_domain.llp</code>
+<tr><td>situations<td>A mismatch, its possible explanations, and a sourced report accepted as the current one; who took a reading, and where<td>No<td><code>cog/<wbr>situations_domain.llp</code>
+<tr><td>social<td>Privacy boundaries, allowed channels, consent to show or credit something<td>No<td><code>cog/<wbr>social_domain.llp</code>
+<tr><td>curiosity<td>A research budget; an idea kept apart from a weak implementation; a note offered at an opening; verified sources<td>No<td><code>cog/<wbr>curiosity_domain.llp</code>
+<tr><td>self_model<td>A gap after an outage; knowing something only indirectly; restoring settings only with permission<td>No<td><code>cog/<wbr>self_model_domain.llp</code>
+<tr><td>persona<td>Quiet expression; a promised notice still goes out when she is quiet<td>No<td><code>cog/<wbr>persona_domain.llp</code>
+</tbody></table>
+
+<h3>The event log: good provenance, with gaps</h3>
+<p>Each row has <code>seq</code>, <code>at</code>, <code>stream</code>, <code>kind</code>, <code>key</code>, <code>cause</code> and JSON data (<code>nina-live/<wbr>log/<wbr>log.go</code>).</p>
+<table class="stack"><thead><tr><th>Stream<th>What it records<th>Limit for "why?"<th>File</thead><tbody>
+<tr><td><code>world</code><td>Readings, commands (written before the device call), reports, conclusions, schedules and settles<td class="bad">Rows before each snapshot are deleted, except the genesis rows.<td><code>nina-live/<wbr>world/<wbr>world.go</code>
+<tr><td><code>reasoning</code><td>Each outcome or thing a rule noticed: a line, a status and text<td>No rule name, blocker or request id. A "failed" result isn't recorded.<td><code>nina-live/<wbr>core/<wbr>core.go</code>
+<tr><td><code>call</code><td>Tool calls that ended as <code>done</code>, kept for habits<td>Refused calls aren't here.<td><code>nina-live/<wbr>core/<wbr>core.go</code>
+<tr><td><code>dialog</code>, <code>episodes</code><td>What was heard and said. <code>recall</code> searches the episodes index.<td>Not linked to what it caused<td><code>nina-live/<wbr>app/<wbr>app.go</code>
+<tr><td><code>tick</code>, <code>surprise</code>, <code>task</code>, <code>view</code><td>Director routing, surprises, task steps, and lines passed to the voice or tasks<td>Ordered by time only<td><code>nina-live/<wbr>core/<wbr>core.go</code>, <code>tasks/<wbr>tasks.go</code>
+<tr><td><code>timers</code>, <code>agenda</code>, <code>music</code>, <code>habits</code>, <code>cognition</code>, <code>memory</code><td>Each feature's own history<td>Each has its own shape<td><code>nina-live/<wbr>core/<wbr>core.go</code>, <code>core/<wbr>memory.go</code>
+</tbody></table>
+<p>A search of every log write in <code>nina-live</code> found <b>none that sets <code>cause</code></b>. <code>narrate</code> gets around this by sending a window of time-ordered lines, plus the rules, to a model.</p>
+</div></section>
+
+<section class="band zone" id="design"><div class="in">
+<h2>The design: three levels, and one rule for what goes in LLP</h2>
+<p class="lead"><b>A concept goes into LLP only when a rule needs to read or change it.</b> Everything else goes in an index, built from the image, the <code>intent.yaml</code> and <code>domain.yaml</code> files, the interfaces and the map. The index is a view of the packages, so it can't drift into a second source of truth.</p>
+<p>The only hand-written part is a short file, <code>kinds.yaml</code>, that maps each type and predicate to an upper concept. A build check fails if one has no mapping.</p>
+
+<h3>Level 1: upper concepts, the same in every deployment</h3>
+<table class="stack"><thead><tr><th>Concept<th>How it's held<th>Status</thead><tbody>
+<tr><td>Kind of thing<td>Index: "a light is a device". LLP can hold this too, over <i>kinds</i> but not things (see <a href="#gaps">Gaps</a>).<td><span class="tag">new index</span>
+<tr><td>Thing, place<td>Slots and map entries. Where a thing is stays a <code>$</code>-read topology fact.<td><span class="tag">exists</span>
+<tr><td>Party (person, Nina, a service)<td>Slots, with names kept outside the rules<td><span class="tag">partly exists</span>
+<tr><td>Fixed relation<td><code>bwd</code> table<td><span class="tag">exists</span>
+<tr><td>Observation<td>A log row. Rules get it as a one-use event, or as belief levels.<td><span class="tag">to design, RC2 item 1</span>
+<tr><td>Belief<td>A probability in the semantic world, and a level in LLP<td><span class="tag">exists</span>
+<tr><td>State<td>A linear atom that only one package's rules change<td><span class="tag">exists</span>
+<tr><td>Action<td>A verb, its <code>cmd_*</code> atom and the rules that take it. Those rules <i>are</i> its preconditions and effects.<td><span class="tag">exists</span>
+<tr><td>Outcome<td>Done, refused or said, with its <code>%%</code> sentence. A refusal also has a blocker.<td><span class="tag">exists; blocker dropped</span>
+<tr><td>Promise<td>A linear lifecycle: pending, late, kept or cancelled<td><span class="tag">new, RC2 item 2</span>
+<tr><td>Time<td>The world's schedule, which sends <code>due</code> events. Rules never compare times.<td><span class="tag">exists</span>
+<tr><td>Cause and source<td>The log's <code>cause</code> column and each belief's source<td><span class="tag x">column empty</span>
+</tbody></table>
+<p class="note">The investigation's other upper concepts aren't upper-level here. Preferences already live in the taste model. Goals are tasks or promises. Attention, communication and social rules belong to level 2.</p>
+
+<h3>Level 2: Nina as a personal agent</h3>
+<table class="stack"><thead><tr><th>Area<th>Use this<th>Still needed</thead><tbody>
+<tr><td>Promises and commitments<td><code>commitments</code> and its ledger<td>Who owes it, when it's due, and what proves it was done
+<tr><td>Attention and initiative<td><code>attention</code>, plus <code>advise_*</code> and <code>suggest*</code><td>Presence, the hour and urgency as inputs (RC2 item 3)
+<tr><td>Evidence<td><code>situations</code><td>Real mismatches, from surprises and observations
+<tr><td>Memory and taste<td>Episodes, <code>recall</code>, <code>memory</code> and the taste model<td>Nothing for this design
+<tr><td>Discretion<td><code>social</code><td>A check on who may hear an answer, before <code>world</code> is used in any chat (RC2 item 4)
+<tr><td>Curiosity<td><code>curiosity</code>, with its budget and openings<td>A source to read from (RC3 item 8)
+<tr><td>Herself<td><code>self_model</code>, <code>persona</code>, <code>temperament</code> and the strain port<td>Links from strain and outages into <code>self_model</code>; the list of what she can do comes from the index
+</tbody></table>
+
+<h3>Level 3: the deployment</h3>
+<p>A deployment is a <b>map</b>, a <b>capacity</b> (its types and slots), a <b>director</b> and its <b>packages</b>. Home and office differ in these four, not in levels 1 and 2. So I wouldn't create a <code>nina-ontology</code> repository with a folder per concept. It would copy what the packages already say.</p>
+
+<h3>Asked and done</h3>
+<p>This exists, but it isn't the same everywhere. When Nina switches a mapped device, the world records her command before the device call. The voice model is then told to say it was asked, not that it runs. Within the rules, though, air waits for a reading before it treats the fans as on or off, while lights and TVs change state at once and are corrected later.</p>
+<div class="two"><div>
+<p>The numbers show how this works. I ran the semantic world on a scratch copy with home5's map:</p>
+<table class="stack"><thead><tr><th>What happened<th>P(on)<th>Level at 0.05 and 0.95</thead><tbody>
+<tr><td>Bedroom recuperator: off for five readings per fan<td class="n">0.007<td>off
+<tr><td>Nina commands it on<td class="n">0.900<td><b>unconfirmed</b>
+<tr><td>…and one reading agrees<td class="n">0.991<td>on
+<tr><td>…or no reading comes within 15 s<td class="n">0.900<td>unconfirmed, marked unsure, plus a surprise
+<tr><td>Switched on by hand: first fan reports<td class="n">0.943<td><b>unconfirmed</b>
+<tr><td>…and the second fan reports<td class="n">0.992<td>on
+<tr><td>Desk lamp (one entity) switched on by hand: one reading<td class="n">0.943<td><b>unconfirmed</b>, if lights used this level
+</tbody></table></div>
+<div><p><b>What this means for the design:</b></p>
+<ul><li>The 0.95 threshold separates a command (0.90) from a confirmed reading (0.99).</li>
+<li>"Unconfirmed" can also mean "read only once". The level can't tell the two apart, but the belief's <b>source</b> can. So <code>pending</code> must check that the source is a command.</li>
+<li>Don't give lights this level without changing its thresholds. A hand-switched lamp could stay unconfirmed until its next reading.</li></ul></div></div>
+
+<h3>What she knows, and how she knows it</h3>
+<table class="stack"><thead><tr><th>The investigation's term<th>What Nina should use<th>In the rules</thead><tbody>
+<tr><td><code>observed(P, Source)</code><td>A log row: a reading, a person's report, or a plugin's observation<td>A one-use event, or a level
+<tr><td><code>believes(P)</code>, <code>confidence(P, C)</code><td>The probability, source and age in the semantic world<td>A level, never the number
+<tr><td><code>verified(P)</code><td>A policy for each fact: a high enough level <i>and</i> an accepted source. For <code>power</code>, today's level alone does this.<td>A level. If a rule needs the source too, add a port that combines both.
+<tr><td><code>inferred(P, Rule)</code><td>The <code>conclude</code> event, which keeps the package and the rule. It's never counted as new evidence.<td>The conclusion, or a level read from it
+<tr><td><code>hypothesized(P)</code><td><code>candidate(issue, reason)</code> in <code>situations</code><td>Linear, until a report is accepted
+<tr><td><code>contradicts(P, Q)</code><td>A surprise from the world or the runtime, or one the voice records with <code>surprised</code><td>Later, a <code>discrepancy</code> event for <code>situations</code>
+<tr><td><code>valid_at(P, T)</code><td>An observation's "seen at" and "valid until" times, in the log<td>A <code>due</code> event when it expires
+<tr><td><code>unknown(P)</code><td>No level atom, returned by the tool as <code>unknown</code><td>A separate reading when a rule needs it, such as <code>untracked</code> or <code>unsensed</code>. <b>A missing atom never means "no".</b>
+</tbody></table>
+<p>Today there are three confidence scales. Each package has its own level thresholds. The voice's port uses <code>unsure</code>, <code>likely</code> and <code>sure</code>, split at 0.5 and 0.9. The world's own sentences use cut-offs of 0.6, 0.8 and 0.95. <code>world</code> should use the rules' level wherever a rule reads that fact, so Flash and the rules don't disagree.</p>
+
+<h3>Time and provenance</h3>
+<ul>
+<li><b>Order and time:</b> <code>seq</code> is the order Nina recorded things in, and <code>at</code> is world time. An observation adds when it was seen and how long it stays valid. That's Graphiti's useful idea, two separate timelines, without adding Graphiti.</li>
+<li><b>Cause:</b> each row points to the row that led to it. A request causes a call, the call causes an outcome, and an outcome that acts causes a command. The reading that confirms the command, or the surprise if none does, points back to it.</li>
+<li><b>Keep the links:</b> because <code>world</code> rows are deleted at snapshots, copy a short row for each command, confirmation and surprise into a new stream that's kept.</li>
+</ul>
+
+<h3>A promise lifecycle, as a linear-logic sketch</h3>
+<div class="two"><div>
+<p><span class="tag">compiled with metisc</span> <span class="tag">illustrative, not deployed</span></p>
+<p>A promise is a good fit for linear logic: it's owed exactly once, and only the right kind of evidence settles it. A table says which evidence counts, so "she said she sent it" can't turn into "it was done".</p>
+<pre tabindex="0">bwd settles(evidence_kind).     % a reading, a receipt
+bwd only_says(evidence_kind).   % somebody's word
+invariant one_state (open_slot pending late) : 4.
+
+%% {D} kept {P}.
+keep [dyn] : pending(P, D) * evidence(P, E) * settles(E)
+  -o open_slot(P) * kept(P, D).
+%% {P} was said to be done, and nothing shows it yet.
+say_only [dyn] : $pending(P, D) * evidence(P, E) * only_says(E)
+  -o unproven(P).
+%% The time for {P} has passed: {D} is late with it.
+lapse [dyn] : due(P) * pending(P, D)
+  -o late(P, D) * lapsed(P, D).</pre>
+<p class="note">Excerpt. The full file is <code>llp/<wbr>promise_domain.llp</code>.</p>
+<ul>
+<li><b>Runs:</b> in three small cases with five seeds each, a receipt keeps the promise, a word leaves it pending, and a due time makes it late. All fifteen runs agree.</li>
+<li><b>Invariant:</b> the compiler checks that every rule preserves the total across the three states. I removed the freed slot from <code>keep</code> as a test, and it was rejected with <code>invariant-broken</code>. The invariant covers the total for all four slots. Each rule also keeps the same <code>P</code>, so each slot stays in one state.</li>
+<li><b>Coverage:</b> of 18 pairs of input and slot state, one rule takes 15 and none takes the other three. Those are a new promise on a slot in use (two pairs) and a second <code>due</code> for one already late. The host must not send either.</li>
+</ul></div>
+<figure class="small"><svg viewBox="0 0 360 290" role="img" aria-label="A promise slot moves from open to pending when taken on, and from pending to late when its time passes. Settling evidence or cancelling returns it to open. Somebody's word changes nothing.">
+<defs><marker id="a2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
+<rect class="box" x="112" y="8" width="126" height="42"/><text class="b" x="175" y="34" text-anchor="middle">open slot</text>
+<rect class="box" x="112" y="120" width="126" height="42"/><text class="b" x="175" y="146" text-anchor="middle">pending</text>
+<rect class="box" x="112" y="232" width="126" height="42"/><text class="b" x="175" y="258" text-anchor="middle">late</text>
+<path class="ar" d="M205 120V52" marker-end="url(#a2)"/><path class="ar" d="M145 50V118" marker-end="url(#a2)"/><path class="ar" d="M145 162V230" marker-end="url(#a2)"/>
+<path class="ar" d="M238 253H342V29H240" marker-end="url(#a2)"/>
+<path class="ar" d="M112 130H92V152H110" marker-end="url(#a2)"/><path class="ar" d="M112 242H92V264H110" marker-end="url(#a2)"/>
+<text class="s" x="138" y="88" text-anchor="end">take_on</text><text class="s" x="138" y="200" text-anchor="end">lapse</text>
+<text class="s" x="212" y="80">keep,</text><text class="s" x="212" y="96">cancel</text>
+<text class="s" x="334" y="190" text-anchor="end">keep_late,</text><text class="s" x="334" y="206" text-anchor="end">cancel_late</text>
+<text class="s" x="86" y="145" text-anchor="end">say_only</text><text class="s" x="86" y="249" text-anchor="end">say_only</text><text class="s" x="86" y="265" text-anchor="end">_late</text>
+</svg><figcaption>The sketch's states and rules. Somebody's word leaves a promise where it was. "Kept" and "cancelled" are outcomes to record, not states to stay in. Not drawn: the rules that drop news arriving after a promise is settled.</figcaption></figure></div>
+</div></section>
+
+<section class="band" id="ask"><div class="in">
+<h2>How Flash asks: one tool, five asks, small typed answers</h2>
+<p>This is the agentic RAG part. Flash chooses what to ask, gets a small answer from the rules and the records, and may ask one more thing before it speaks. It never reads rule text or raw log rows.</p>
+<table class="stack"><thead><tr><th>Ask<th>Answers<th>Reads<th>Returns</thead><tbody>
+<tr><td><code>what</code><td>"What's in the bedroom?" "Is the desk lamp on?"<td>Map, beliefs, index<td>Kind, place, level, source and age; or what a room contains
+<tr><td><code>related</code><td>"How is the recuperator related to the bedroom?"<td>Map, interfaces, manifests, <code>bwd</code> tables<td>Direct links only, from a fixed list: in, contains, reads, acts on, may write, waits for. Otherwise, "no direct link".
+<tr><td><code>can</code><td>"Can you boost it?" "Why can't you?"<td>Ground rules, and the package's current atoms<td>For each verb: possible, or not, with the rule's sentence, the blocker and what it needs
+<tr><td><code>pending</code><td>"What are you waiting for?" "What did I ask you to keep?"<td>Beliefs whose source is a command, timers, the ledger, tasks; later, promises<td>What it is, who owes it, since when, when it's due, and its state
+<tr><td><code>why</code><td>"Why did the lamp go off?" "Why did you refuse?"<td>Log links and the rule's sentence<td>Up to five linked steps. A missing link is returned as <code>not recorded</code>.
+</tbody></table>
+
+<h3>An example: the declaration and one answer</h3>
+<div class="two"><div>
+<p><span class="tag">illustrative, not built</span></p>
+<pre tabindex="0">world(
+  ask:   what | related | can | pending | why,
+  about: "the thing, in the person's words",
+  to:    "related only: the other thing",
+  verb:  "can only: one action, if asked"
+)</pre>
+<p>For <code>can</code> about "bedroom ventilation" with the verb BOOST, when the unit is stopped:</p>
+<pre tabindex="0">{"status": "answered",
+ "about": "bedroom recuperator",
+ "verb": "BOOST", "possible": false,
+ "say": "I can't boost: the bedroom recuperator
+         is stopped. Start it first.",
+ "blocker": "stopped", "needs": "power on",
+ "as_of": "now"}</pre></div>
+<div><p><b>How <code>can</code> works out its answer.</b> The compiled image holds the package's ground rules. Each lists what it uses, reads and produces. <code>can</code> does the following:</p>
+<ol><li>Copy the package's current atoms and add the command to the copy.</li><li>Find the rule that could take it. That gives the outcome and the sentence.</li><li>If it's a refusal, find the closest rule that would do it, and list what that rule lacks.</li></ol>
+<p>It never runs the rules, so nothing changes. My check does this for real: for this stopped unit, <code>night_stopped</code> and <code>boost_stopped</code> refuse, and both verbs lack <code>power(on,u2)</code>. Blockers and alternatives come from code that already exists, though no home package I read defines any alternatives yet.</p>
+<p>If no rule takes the command, or more than one could, the answer says so. It never picks one.</p></div></div>
+
+<h3>Rules for Flash</h3>
+<ol>
+<li><b>To do something, call its card.</b> Don't ask <code>can</code> first.</li>
+<li><b>To talk about state, possibility, promises or reasons, ask,</b> and say only what comes back.</li>
+<li><b>Say "I don't know" for <code>unknown</code>,</b> and "I have no record" for <code>not recorded</code>. Neither means "no".</li>
+<li><b>If several things match, ask the person which one,</b> as the rules already do for "the light".</li>
+<li><b>Ask at most twice per spoken turn.</b> Anything longer goes to the task runner, which uses the same tool.</li>
+</ol>
+
+<h3>Keeping it small enough for Flash</h3>
+<p>These are <b>targets to measure in milestone 1</b>, not results:</p>
+<table class="stack"><thead><tr><th>Part<th>Target<th>If it goes over</thead><tbody>
+<tr><td>Tool declaration<td>Under 1,200 characters<td>Shorten the descriptions, not the answers
+<tr><td>One answer<td>Under 600 characters, at most six items<td>Return the first six and a count of the rest; asking about one verb or thing narrows it
+<tr><td>Model calls inside the tool<td>None<td>Longer stories stay with <code>narrate</code>, which calls a model
+<tr><td>Time to answer<td>Under 100 ms<td>Build the index at startup, and never call Home Assistant
+</tbody></table>
+<p><b>Where it would live:</b> the rule check in metis-agent, beside <code>Script</code>, which already reads rules from the loaded image. The tool itself goes in nina-live, so the voice and the tasks share it. metis-agent already has "why" and "what is this rule waiting for" reads, but Nina's service doesn't expose them. They cover one package and an in-memory trace, so they help to build <code>can</code>, but they don't replace log links for <code>why</code>.</p>
+<p><b>MCP is only a transport.</b> If outside clients need these answers later, the same functions can be exposed over MCP. Inside Nina, they're plain function calls.</p>
+<p><b>Privacy:</b> keep <code>world</code> out of WhatsApp and other group chats until discretion (RC2 item 4) can limit who hears an answer. An answer can reveal when someone is home, even when the question sounds harmless.</p>
+</div></section>
+
+<section class="band zone" id="gaps"><div class="in">
+<h2>Gaps and borrowings</h2>
+<h3>What LLP can't express as the investigation writes it</h3>
+<p>I tried each of the first five with <code>metisc</code>. The small test files are in <code>llp/<wbr>limits/</code>.</p>
+<table class="stack"><thead><tr><th>Idea<th>What metisc says<th>Do this instead</thead><tbody>
+<tr><td><code>!room(kitchen)</code><td><span class="tag x">lex error</span> bad character <code>!</code><td>A <code>bwd</code> fact if it never changes. For a fact that becomes true and stays true, use an atom whose producer spends a one-time permission (metis-catalog's Ceptre port recipe).
+<tr><td>Every light and unit is a device<td><span class="tag x">var-type-conflict</span> a variable has one type<td>Keep one rule per type. Put "is a device" in the index.
+<tr><td>A hierarchy of kinds<td><span class="tag">compiles</span> Horn rules follow "is a" links. In the test, a light is physical and a room isn't.<td>Use it only if a rule needs it; otherwise, the index
+<tr><td>Someone or something new<td><span class="tag x">rhs-var-unbound</span> a rule can't invent an individual<td>The host gives it a free slot, as timers and the ledger do.
+<tr><td>Is this time later than that one?<td><span class="tag x">lex error</span> there's no <code>&gt;</code><td>The world's schedule sends a <code>due</code> event.
+<tr><td>Probability<td>Not tried here. Spec 16 lets <code>metisc --evaluate</code> combine beliefs with a program's choices.<td>Rules read levels. Use the instrument for design-time questions such as "how likely is this promise to be late?", and only once there's data for it.
+<tr><td>Open-world OWL: existential restrictions, "same as"<td>Not tried here. Types are finite, and there's no reasoning about unknown individuals.<td>Return <code>unknown</code>. Resolve names in the map, with no OWL reasoner.
+<tr><td>Rules that learn themselves<td>A metis-loop gate, not a language limit<td>Discover facts automatically. A rule or kind change needs the loop and a person's approval.
+</tbody></table>
+
+<h3>Vocabularies: borrow the names, not the systems</h3>
+<p>Use these names in the index and in exports. Don't load the ontologies at runtime.</p>
+<table class="stack"><thead><tr><th>Source<th>Worth mapping<th>To Nina's<th>Status when I checked</thead><tbody>
+<tr><td><a href="https://www.w3.org/TR/vocab-ssn/">SOSA/SSN</a><td>Observation, feature of interest, observable property, result, phenomenon time, result time, sensor, actuation<td>The observation's subject, property, value, times and source; a device command as an actuation<td>W3C Recommendation, 2017. I couldn't confirm a later edition.
+<tr><td><a href="https://saref.etsi.org/core/">SAREF core</a><td>Device, property, state<td>The map's devices and their states<td>Version 4.1.1. I read the names of Function, Command and Observation only in a summary. Check them before use.
+<tr><td><a href="https://www.w3.org/TR/owl-time/">OWL-Time</a><td>Instant, interval, before, during<td>"Seen at", "valid until", "due"; compared in the index or host, never in a rule<td>Candidate Recommendation Draft, 2022, so not final
+<tr><td><a href="https://www.w3.org/TR/prov-o/">PROV-O</a><td>Entity, activity, agent, was generated by, used, was informed by, was associated with<td>A rule firing is an activity. A conclusion is an entity it generated. <code>cause</code> maps to "was informed by", and the source maps to the agent.<td>W3C Recommendation, 2013
+<tr><td>Schema.org, SKOS, FOAF, Wikidata<td>Nothing for milestones 1 to 5<td><td>Not checked
+</tbody></table>
+
+<h3>What not to do</h3>
+<ul>
+<li><b>Don't add a graph database or GraphRAG now.</b> One home has few entities, and the map and index already hold the links. GraphRAG is for large collections of documents. Reconsider it when Nina has a reading list (RC3 item 8).</li>
+<li><b>Don't let Flash write to the ontology.</b> It can report what it heard. A report is weak evidence, never a fact.</li>
+<li><b>Don't put every news fact into LLP.</b> Types are finite and grounding grows with them. The investigation's venison story would be an observation with a source, offered through <code>curiosity</code>. A rule needs only its topic and how sure she is, never an atom for each claim.</li>
+<li><b>Don't copy other systems' confidence numbers into rules,</b> and don't treat model confidence as evidence.</li>
+</ul>
+
+<details><summary>Which of the investigation's outside claims hold up</summary>
+<p>I had each page fetched and read on 1 December 2026. I didn't rely on the claims I couldn't confirm.</p>
+<table class="stack"><thead><tr><th>Claim<th>What the page shows</thead><tbody>
+<tr><td>Palantir combines data, logic, actions and security<td><b>Confirmed</b> on its <a href="https://www.palantir.com/docs/foundry/architecture-center/ontology-system">ontology page</a>. Its <a href="https://www.palantir.com/docs/foundry/action-types/submission-criteria">submission criteria</a>, formerly called validations, decide whether an action can be submitted. They're the closest match to a rule's preconditions.
+<tr><td>Palantir's November 2026 announcements<td><b>Partly.</b> <a href="https://www.palantir.com/docs/foundry/announcements">The page</a> has Ontology SQL (12 November) and the AIP Insight beta (19 November). Pilot's item (24 November) is about opening and changing existing apps, and doesn't describe generating new ones. Interface actions and Palantir MCP aren't on the page. Derived properties appear only as something AIP Insight doesn't support yet.
+<tr><td>AWS separates neural interpretation from symbolic reasoning<td><b>Not confirmed.</b> <a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/semantic-layer-agentic-ai-ontology-reasoning-virtual-knowledge-graph/semantic-layer-agentic-ai-ontology-reasoning-virtual-knowledge-graph.html">The page</a> says it <i>combines</i> them, along with ontologies, validation and agent orchestration. The page returned only a summary of the guide.
+<tr><td>Graphiti tracks valid and recorded times, keeps sources, invalidates old facts and supports Gemini<td><b>Confirmed</b> by the <a href="https://arxiv.org/abs/2501.13956">Zep paper</a> and <a href="https://github.com/getzep/graphiti">README</a>; the paper doesn't mention Gemini. It uses a model when adding facts. I couldn't tell whether its default search uses one.
+<tr><td>FalkorDB can discover an ontology, propose additions and serve over MCP<td><b>Confirmed</b> in its <a href="https://github.com/FalkorDB/GraphRAG-SDK">README</a> and changelog. The changelog lists MCP in 1.6.0 (2 November 2026), and versions 1.7.0 and 1.7.1 on 23 and 24 November.
+<tr><td>Linear logic treats facts as resources<td><b>Confirmed</b> for resource use, by the <a href="https://plato.stanford.edu/entries/logic-linear/">Stanford Encyclopedia</a>. The text read didn't use "state change" for this.
+<tr><td>Martens' Ceptre shows this works for interactive worlds<td><b>Partly.</b> <a href="https://www.cs.cmu.edu/~cmartens/thesis/">The thesis page</a> describes Ceptre as a language for interactive narratives, games and simulations. The thesis PDF wasn't read. The details of how Ceptre maps to LLP come from metis-catalog's port recipe.
+<tr><td>The NPR story and the video<td>Not checked, and not used as evidence. The story's only use here is as an example.
+</tbody></table></details>
+</div></section>
+
+<section class="band" id="plan"><div class="in">
+<h2>Plan: start read-only, then add promises</h2>
+<p>The roadmap says promises come before presence, and this plan follows that order. Milestones 1 to 3 aren't roadmap items, but they make RC2's first three items easier to inspect and test. Each milestone is its own change, with a switch to turn it off.</p>
+<table class="stack"><thead><tr><th>Milestone<th>What gets built<th>How it's certified<th>Roadmap</thead><tbody>
+<tr><td><b>1. What and can</b><td><code>world</code> with two asks, for lights, air and comfort. The index and <code>kinds.yaml</code>. Refusals keep their reason, blocker and alternatives all the way to Nina.<td>See the four checks below.<td>Not listed; supports the rest
+<tr><td><b>2. Related and pending</b><td>Direct links, plus what's already pending: unconfirmed commands, timers, the ledger if cognition is on, and tasks<td>Every item matches its source. In home5, a device that never confirms appears as waiting for confirmation and later as a surprise.<td>Groundwork for RC2 item 2
+<tr><td><b>3. Why</b><td>Set <code>cause</code> from request to reading, log refused and failed calls, and keep a short command history when <code>world</code> rows are deleted. Then add <code>why</code>.<td>For each home5 action and refusal, <code>why</code> returns the expected chain. It still does after a restart. A missing link is never invented.<td>Groundwork for RC2 item 7, Today
+<tr><td><b>4. Observations</b><td>One shape: source, subject, when seen, valid until and confidence. Plugins and reports use it. Rules get an event or a level, and nothing wakes a model by itself.<td>Replay gives the same world. Expired and conflicting observations have their own scenarios.<td>RC2 item 1
+<tr><td><b>5. Promises</b><td>The lifecycle above, added to <code>commitments</code> through the loop. <code>pending</code> includes promises.<td>The loop's gates and the invariant. Scenarios cover kept, late, cancelled and "somebody only said so".<td>RC2 item 2
+<tr><td><b>6. Attention</b><td>Presence, the hour, urgency and late promises decide whether to speak now, wait or save it. <code>why</code> explains the choice.<td>The existing attention scenarios, plus presence ones in home5<td>RC2 item 3
+<tr><td><b>Later</b><td>Links across domains, such as rain and a walk; reading-list topics; opportunities that expire. Use in chats only after discretion.<td>One small rule and one scenario at a time<td>RC2 item 4; RC3 items 8 to 10
+</tbody></table>
+
+<div class="two"><div>
+<h3>The four checks for milestone 1</h3>
+<ol>
+<li><b><code>can</code> matches the real call.</b> In a simulation, for every lights, air and comfort verb in every state my check covers, compare <code>can</code> with what the same call does from the same state. Every pair must match, including those where no rule takes the command.</li>
+<li><b>It never acts.</b> Asking any question writes no <code>command</code> event and leaves the world's hash the same.</li>
+<li><b>The real Nina, home5, three runs of each scenario:</b>
+<ul><li>Asked whether she can boost the stopped bedroom ventilation, she says it's stopped, and no device is called.</li><li>Asked what's in the office, she names only devices on the map.</li><li>Asked whether the kitchen is humid, she says she doesn't know. home5 has no humidity sensor there.</li><li>Told to turn on the desk lamp, she calls its card without asking <code>can</code> first.</li></ul></li>
+<li><b>It helps.</b> Run the same questions on the same model with and without <code>world</code>. Count false claims, unnecessary calls, characters and response time. If false claims don't fall, stop and revisit the design.</li>
+</ol></div>
+<figure class="small"><svg viewBox="0 0 360 372" role="img" aria-label="Five log rows: the request, the call, the outcome, the command, and the reading or surprise. The causal links between them are missing today; milestone 3 adds them.">
+<defs><marker id="a3" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" style="fill:var(--bad)"/></marker></defs>
+<g><rect class="box" x="1" y="6" width="230" height="48"/><text class="b" x="14" y="27">Request</text><text class="s" x="14" y="44">dialog</text></g>
+<g><rect class="box" x="1" y="84" width="230" height="48"/><text class="b" x="14" y="105">Call</text><text class="s" x="14" y="122">call (only if done)</text></g>
+<g><rect class="box" x="1" y="162" width="230" height="48"/><text class="b" x="14" y="183">Outcome</text><text class="s" x="14" y="200">reasoning</text></g>
+<g><rect class="box" x="1" y="240" width="230" height="48"/><text class="b" x="14" y="261">Command, if any</text><text class="s" x="14" y="278">world (later deleted)</text></g>
+<g><rect class="box" x="1" y="318" width="230" height="48"/><text class="b" x="14" y="339">Reading or surprise</text><text class="s" x="14" y="356">world or surprise</text></g>
+<g style="color:var(--bad)"><path class="miss" d="M116 84V56" marker-end="url(#a3)"/><path class="miss" d="M116 162V134" marker-end="url(#a3)"/><path class="miss" d="M116 240V212" marker-end="url(#a3)"/><path class="miss" d="M116 318V290" marker-end="url(#a3)"/></g>
+<text class="s" x="126" y="74">cause</text><text class="s" x="126" y="152">cause</text><text class="s" x="126" y="230">cause</text><text class="s" x="126" y="308">cause</text>
+<text x="246" y="182">Missing</text><text x="246" y="201">today;</text><text x="246" y="220">added in</text><text x="246" y="239">milestone 3</text>
+</svg><figcaption>What <code>why</code> needs: each row points back to the one that led to it. The dashed links don't exist today. Command rows are written before the device call, but can be deleted at a later snapshot.</figcaption></figure></div>
+</div></section>
+
+<section class="band zone" id="found"><div class="in">
+<h2>Problems I found in today's code</h2>
+<p>I haven't changed any of these. Each needs its own fix, and rule changes go through the loop.</p>
+<table class="stack"><thead><tr><th>Problem<th>What the person would notice<th>How I know</thead><tbody>
+<tr><td><b>Some air commands have no rule when a unit isn't answering.</b> One example is boost while the unit is believed on.<td>By the code, she says the rules haven't decided yet, and no outcome follows. The runtime does report that no rule took the command, but with the status <code>failed</code>. The home service doesn't count that as final, so the call times out, and the failure isn't logged.<td>The current rules' ground output. With a known power level and a unit that isn't answering, 126 pairs of state and command have no rule. Another 188 have no power level, as before a first reading. Some of these combinations may never occur. I followed the <code>failed</code> status through <code>agent/<wbr>internal/<wbr>dagent/<wbr>replier.go</code> and <code>agent/<wbr>pkg/<wbr>metishome/<wbr>metishome.go</code>. <b>I didn't run it in Nina.</b>
+<tr><td><b>A humid room can be called comfortable.</b> The query checks for cold and warm, never damp. Yet the verb says it covers humidity.<td>Asked about a humid room that's neither cold nor warm, she says it's comfortable.<td>The current rules' ground output: with <code>damp(humid,r2)</code>, the rule is <code>ask_comfy</code>.
+<tr><td><b>Refusal details are dropped.</b> The runtime works out a reason, a blocker and alternatives, but a call returns only <code>status</code> and <code>text</code>, and the log keeps only a line, status and text.<td>Flash has to read the blocker out of a sentence.<td>Read in <code>replier.go</code>, <code>metishome.go</code> and <code>nina-live/<wbr>core/<wbr>core.go</code>
+<tr><td><b>Nothing sets <code>cause</code>,</b> and <code>call</code> leaves out refused calls.<td>"Why did you refuse?" can't be linked back to the request.<td>Searched every log write in <code>nina-live</code>
+<tr><td><b>"Asked, not done" doesn't cover everything.</b> Only mapped devices write a world <code>command</code>. The music, colour light and agenda hosts don't.<td>The voice isn't told to say "asked" for those, even when it can't know the action worked.<td>Read in <code>agent/<wbr>internal/<wbr>host/<wbr>homesem.go</code> and <code>core.go</code>. I found no other command writes in <code>nina-live</code> or <code>agent/<wbr>internal/<wbr>host</code>.
+</tbody></table>
+</div></section>
+
+<section class="band" id="unsure"><div class="in">
+<h2>What I'm unsure about</h2>
+<ul>
+<li><b>Whether this helps Flash.</b> I haven't tested a model with <code>world</code>. Milestone 1's fourth check decides whether to go on.</li>
+<li><b>How complete <code>can</code> is.</b> My check covers one unit, one light and one room, using the states I listed, some of which may never happen. It sees only the rules, not extra checks in the Go hosts. The real version also has to handle rules that could act first, such as turning off a light in an empty room. Milestone 1's first check is there to catch that.</li>
+<li><b>Promise timing.</b> If proof and the due time arrive in the same beat, the sketch can choose either order. The host should deliver the proof first, or the rules need an order. The loop should decide which.</li>
+<li><b>Which cognition packages should run,</b> and when. The source links to a composition without them. I didn't check how the running Nina is configured.</li>
+<li><b>How to copy the world's history.</b> Milestone 3 needs a small kept stream, but I haven't measured how large it would grow.</li>
+<li><b>Where the test apartment is.</b> home5 isn't in the <code>pascal-main</code> tree or the main narratives checkout. I used the copy on the <code>sitl-home5</code> branch, which has to be available before milestone 1 can be certified.</li>
+</ul>
+<h3>Files behind this page</h3>
+<p>In <code>design/<wbr>ontology/</code> on the <code>design/<wbr>ontology</code> branch:</p>
+<ul>
+<li><code>index.html</code>: this page.</li>
+<li><code>llp/</code>: the promise sketch, its three cases, and the tests of LLP's limits. All of it is illustrative and checked with metisc. Four of the five limit tests are meant to fail.</li>
+<li><code>check/<wbr>run.sh</code>, <code>can.py</code> and <code>results.txt</code>: the rule checks and their output. They're for this design, not runtime code.</li>
+<li><code>check/<wbr>beliefs_test.go.txt</code>: the test behind the probability table. I ran it on a scratch copy of the semantic world. <code>run.sh</code> doesn't include it.</li>
+</ul>
+</div></section>
+</main>
+<script>{const label=()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){c.dataset.l=c.closest('table').rows[0].cells[c.cellIndex]?.textContent||''}};label()}</script>
+</body></html>

@@ -1,0 +1,27 @@
+package home
+import ("testing";"fmt")
+func zst(id, s string) HAState { return HAState{EntityID: id, State: s, Attributes: map[string]any{}} }
+func TestDesignBeliefs(t *testing.T) {
+	m, err := LoadMap("home5.json"); if err != nil { t.Fatal(err) }
+	mk := func() (*Home, *float64) {
+		h := New(m, DefaultParams); now := 1000.0
+		for i := 0; i < 5; i++ { for _, f := range []string{"supply", "extract"} { h.Ingest(zst("fan.bedroom_recuperator_"+f+"_fan", "off"), now) }; now += 60; h.Settle(now) }
+		return h, &now
+	}
+	p := func(h *Home) float64 { return h.W.Var("u2", "power").P("on") }
+	h, now := mk()
+	fmt.Printf("after long off: %.4f src %s\n", p(h), h.W.Var("u2","power").Src.Kind)
+	h.Ingest(zst("fan.bedroom_recuperator_supply_fan", "on"), *now+1); fmt.Printf("by hand, supply fan on: %.4f\n", p(h))
+	h.Settle(*now+2)
+	h.Ingest(zst("fan.bedroom_recuperator_extract_fan", "on"), *now+3); fmt.Printf("by hand, extract fan on too: %.4f\n", p(h))
+	h, now = mk()
+	h.Command("u2", "power", "on", *now+1); fmt.Printf("commanded on: %.4f src %s\n", p(h), h.W.Var("u2","power").Src.Kind)
+	h.Ingest(zst("fan.bedroom_recuperator_supply_fan", "on"), *now+3); fmt.Printf("then one confirming reading: %.4f src %s\n", p(h), h.W.Var("u2","power").Src.Kind)
+	h, now = mk()
+	h.Command("u2", "power", "on", *now+1); h.Settle(*now+20)
+	fmt.Printf("commanded on, no reading for 19 s: %.4f unsure %v surprises %v\n", p(h), h.W.Var("u2","power").Unsure, len(h.W.Surprises))
+	// a light: one entity, one reading
+	h = New(m, DefaultParams); n := 1000.0
+	for i := 0; i < 5; i++ { h.Ingest(zst("light.desk_lamp", "off"), n); n += 60; h.Settle(n) }
+	h.Ingest(zst("light.desk_lamp", "on"), n+1); fmt.Printf("a light on by hand, one reading: %.4f\n", h.W.Var("l8","power").P("on"))
+}

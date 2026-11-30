@@ -1,0 +1,17 @@
+catalog supertype 1.
+% "every light and every unit is a device": one predicate over two types.
+layers (dyn).
+namespace w produce (dyn).
+stages (serve).
+type light {l1 l2}.
+type unit {u1 u2}.
+type device {}.
+pred powered(device) : w.
+pred lit(light) : w.
+pred running(unit) : w.
+stage serve {
+  %% A lit light is powered.
+  from_light [dyn] : lit(X) -o powered(X).
+  %% A running unit is powered.
+  from_unit [dyn] : running(X) -o powered(X).
+}
