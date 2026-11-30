@@ -95,6 +95,7 @@ type Host struct {
 	favID    string  // their items' ids
 	altID    string
 	talking  bool
+	heeding  bool // she attends (her name heard, awake): the music stays down, through the turns' gaps
 	vol      float64
 	ducked   bool    // the floor is held: the music under her voice
 	off      float64 // linked: the music's dB over her voice (the mood's; 0 lively)
@@ -159,6 +160,16 @@ func (h *Host) Talking(on bool) {
 	h.mu.Unlock()
 }
 
+// Heeding: she attends, from her name heard for as long as she is awake (fsttm-live's "heeding"). The music is
+// ducked all that while, as while anyone talks (the user, 2026-11-30: "when the wake word is detected the music
+// should go down and keep down while Nina is awake"; it came up in every gap between turns, and burst between her
+// name and her waking).
+func (h *Host) Heeding(on bool) {
+	h.mu.Lock()
+	h.heeding = on
+	h.mu.Unlock()
+}
+
 func (h *Host) context() sw.Context {
 	return sw.Context{Part: taste.Part(h.now()), Mood: h.Mood}
 }
@@ -199,7 +210,7 @@ func (h *Host) Tick(map[string]int) []string {
 	defer h.mu.Unlock()
 	c := h.context()
 	want := map[string]bool{}
-	if h.talking {
+	if h.talking || h.heeding {
 		want["talking"] = true
 	} else {
 		want["floor_free"] = true

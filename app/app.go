@@ -568,7 +568,7 @@ func (a *App) Start(ctx context.Context) error {
 		}
 		ch.Start(ctx) // it connects in the background
 	}
-	go logDialogue(ctx, d, L, k.Floor, k.Woke)
+	go logDialogue(ctx, d, L, k.Floor, k.Heed, k.Woke)
 	go func() { a.Setup.Refresh(ctx); k.SetupChanged() }() // what this machine has: each integration checked
 	if err := d.StartPlugins(ctx); err != nil {
 		return err
@@ -748,7 +748,7 @@ func voiceStrain(kind string, e map[string]any) {
 
 // logDialogue writes the dialogue's events to the log (stream dialog) and indexes what was
 // heard and said for recall.
-func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func()) {
+func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), heed func(bool), woke func()) {
 	ch, cancel := d.Subscribe()
 	defer cancel()
 	asleep := true // the voice logs wake for every line typed; a conversation opens only from her sleep
@@ -765,6 +765,10 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 			if kind == "floor" && floor != nil {
 				to, _ := e["to"].(string)
 				floor(to)
+			}
+			if kind == "heeding" && heed != nil {
+				on, _ := e["on"].(bool)
+				heed(on)
 			}
 			switch kind {
 			case "sleep":

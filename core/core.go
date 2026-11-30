@@ -803,6 +803,14 @@ func (k *Core) Floor(to string) {
 	}
 }
 
+// Heed is the voice's attention: her name heard, or awake (fsttm-live's "heeding"): the music's rules keep the music
+// down all that while.
+func (k *Core) Heed(on bool) {
+	if k.Music != nil {
+		k.Music.Heeding(on)
+	}
+}
+
 // SetVoice gives the core its voice (the dialogue is made after the core: its tools are the core's).
 // Presence is the radar's reading (the Pi's LD2410C, fsttm-live cmd/radar: sensor.nina_viewer).
 type Presence struct {

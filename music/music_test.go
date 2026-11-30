@@ -2,6 +2,7 @@ package music
 
 import (
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -63,5 +64,25 @@ func TestSpeaks(t *testing.T) {
 	}
 	if !(&Host{}).speaks(Station{Name: "any"}) {
 		t.Error("no languages set: any station")
+	}
+}
+
+// Heeding (her name heard, awake) holds the music down as talking does, through the turns' gaps (the user,
+// 2026-11-30: "keep down while Nina is awake").
+func TestHeedingIsTalkingForTheDuck(t *testing.T) {
+	h := New(nil)
+	h.Tick(nil)
+	h.Heeding(true)
+	if out := h.Tick(nil); !slices.Contains(out, "+talking") || !slices.Contains(out, "-floor_free") {
+		t.Fatalf("her name heard, the music not down: %q", out)
+	}
+	h.Talking(true)
+	h.Talking(false) // a gap between turns, she still awake
+	if out := h.Tick(nil); slices.Contains(out, "+floor_free") {
+		t.Fatalf("up in a gap while she is awake: %q", out)
+	}
+	h.Heeding(false)
+	if out := h.Tick(nil); !slices.Contains(out, "+floor_free") {
+		t.Fatalf("asleep, the music not back: %q", out)
 	}
 }
