@@ -1021,7 +1021,7 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	from := k.Log.Last()
 	o := k.Home.Call(ctx, tool, args)
 	if o.Status == "done" && k.commanded(ctx, from) { // the house was told; a reading confirms it (B01-C02)
-		o.Text += " (Sent to the device: not confirmed until it reports back. Say it was asked, not that it runs.)"
+		o.Text += " (" + SentNote + ")"
 	}
 	if o.Status == "done" && tool != "home_habits" {
 		hc := habits.Call{Tool: tool, Args: args, At: k.Cfg.Now()}
@@ -1031,6 +1031,21 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		}
 	}
 	return o
+}
+
+// SentNote is for the voice model only: a call that switched a device is asked, not done, until a reading confirms it
+// (B01-C02). ToolResult moves it out of the text her screens show (the user, 2026-11-30: the popup showed it).
+const SentNote = "Sent to the device: not confirmed until it reports back. Say it was asked, not that it runs."
+
+// ToolResult is a tool's answer as the voice model receives it and her log keeps it: the person-facing text, and
+// apart from it the model's note (SentNote), which her popups and cards never show.
+func ToolResult(status, text string) map[string]any {
+	r := map[string]any{"status": status, "text": text}
+	if i := strings.Index(text, " ("+SentNote+")"); i >= 0 {
+		r["text"] = text[:i] + text[i+len(SentNote)+3:]
+		r["note"] = SentNote
+	}
+	return r
 }
 
 // commanded: whether the world took a device command since log row FROM (a call that switched something).

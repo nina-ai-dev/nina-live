@@ -145,16 +145,14 @@ func twoCards(k *core.Core, reads []tasks.Tool, delegate *genai.FunctionDeclarat
 			}
 			args["intent"] = a["intent"]
 			musicWords(t.Name, args)
-			status, text := t.Call(ctx, args)
-			return map[string]any{"status": status, "text": text}
+			return core.ToolResult(t.Call(ctx, args))
 		},
 	}
 	for _, t := range reads {
 		t := t
 		decls = append(decls, &genai.FunctionDeclaration{Name: t.Name, Description: t.Description, ParametersJsonSchema: t.Parameters})
 		funcs[t.Name] = func(ctx context.Context, args map[string]any) map[string]any {
-			status, text := t.Call(ctx, args)
-			return map[string]any{"status": status, "text": text}
+			return core.ToolResult(t.Call(ctx, args))
 		}
 	}
 	if delegate != nil {
