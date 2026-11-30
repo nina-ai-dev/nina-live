@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/metis-lang-dev/metis-agent/go v0.0.0-20261129124621-95bd00985c07
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261129225507-ba7617c7cad4
-	github.com/nina-ai-dev/fsttm-live v0.0.0-20261130184201-a5310c5f6350
+	github.com/nina-ai-dev/fsttm-live v0.0.0-20261130191122-bdd60d256f5a
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/sky-valley/pi v1.6.32
 	go.mau.fi/whatsmeow v0.0.0-20261125185702-10b99a98616e
