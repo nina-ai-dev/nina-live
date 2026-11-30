@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nina's plugins and ontology</title>
+<style>
+/* VOICE work: a design for review, plain and exact
+   IDEA a component datasheet: what it is, how it connects, its limits, what was measured
+   PICTURE two images side by side with the link between them: a request going down through the bridge, an outcome coming back
+   COLOUR cobalt strip and tool, white ground, pale zones, coral only for what is missing or wrong
+   TYPE the reader's system sans throughout, so the page loads nothing
+   LAYOUT title strip; summary, then the layer drawing full width; then ruled sections and tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1c,#eceffb);--mut:light-dark(#465069,#a9b2ce);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#c6d0f0,#2d3758);--co:light-dark(#1240e0,#8ea6ff);--strip:light-dark(#1240e0,#0f2c9c);--bad:light-dark(#b3261e,#ff9a8d)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:system-ui,sans-serif;font-weight:700;line-height:1.1;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4vw,46px);max-width:34ch}
+h2{font-size:clamp(25px,2.6vw,32px);margin-bottom:14px;max-width:30ch}
+h3{font-size:19px;margin:34px 0 10px}
+p,ul,ol{max-width:72ch;margin:0 0 14px}
+li{margin-bottom:6px}
+a{color:var(--co)}
+a:focus-visible,summary:focus-visible,button:focus-visible{outline:3px solid var(--co);outline-offset:2px}
+.in{max-width:1240px;margin:0 auto}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.strip{background:var(--strip);color:#fff;padding-block:clamp(24px,3vw,40px)}
+.strip p{margin:12px 0 0;max-width:80ch;color:#e3e9ff}
+.zone{background:var(--zone)}
+nav{border-bottom:1px solid var(--line);background:var(--bg);padding-inline:max(5vw,16px)}
+nav .in{display:flex;gap:4px 22px;white-space:nowrap}
+nav a{flex:none;padding:12px 0;font-size:14px;font-weight:500;text-decoration:none}
+nav a:hover{text-decoration:underline}
+.scroll{overflow-x:auto}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,48px);align-items:start}
+.lead{font-size:18px;line-height:1.5}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(20px,4vw,56px);align-items:start}
+figure{margin:0}
+figure svg{display:block;width:100%;height:auto}
+figcaption{font-size:14px;color:var(--mut);margin-top:10px;max-width:72ch}
+.narrow{display:none}
+.small{max-width:440px}
+svg text{fill:currentColor;font-family:system-ui,sans-serif;font-size:14px}
+svg .s{font-size:12.5px;fill:var(--mut)}
+svg .b{font-weight:600}
+svg .w{fill:#fff}
+svg .box{fill:var(--zone);stroke:var(--line)}
+svg .tool{fill:var(--strip)}
+svg .ln{stroke:var(--mut);stroke-width:1.2;fill:none;opacity:.55}
+svg .hot{stroke:var(--co);stroke-width:3;fill:none}
+svg .miss{stroke:var(--bad);stroke-width:2;stroke-dasharray:4 3;fill:none}
+svg .ar{stroke:currentColor;stroke-width:1.6;fill:none}
+table{border-collapse:collapse;width:100%;margin-bottom:18px;font-size:14.5px;line-height:1.45}
+th{text-align:start;font-weight:600;padding:8px 14px 8px 0;border-bottom:2px solid var(--ink);vertical-align:bottom}
+td{padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{white-space:nowrap;text-align:end;font-variant-numeric:tabular-nums}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{font-size:.9em;overflow-wrap:anywhere}
+td code{overflow-wrap:break-word}
+pre{background:var(--zone);border:1px solid var(--line);padding:14px 16px;margin:10px 0 14px;overflow-x:auto;font-size:13px;line-height:1.5}
+.zone pre{background:var(--bg)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border:1px solid currentColor;color:var(--co);white-space:nowrap}
+.tag.x{color:var(--bad)}
+.bad{color:var(--bad);font-weight:600}
+.note{font-size:14px;color:var(--mut)}
+details{margin:0 0 14px}
+summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:2}}
+@media(max-width:999px){.top,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top figure{order:-1}.wide{display:none}.narrow{display:block}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}}
+</style></head><body>
+
+<header class="band strip"><div class="in">
+<h1>Each plugin is its own image and brings a bridge to Nina's vocabulary. Her persona's image never changes when a plugin does.</h1>
+<p>Plugins and ontology, combined: a design and prototype for the user's review, 1 December 2026 (claudia, subject <span style="white-space:nowrap">s-968cccb5</span>). The prototype's LLP is illustrative and was built with metisc. No Go was written and nothing is deployed.</p>
+</div></header>
+<nav aria-label="Sections"><div class="in scroll">
+<a href="#decide">Decisions</a><a href="#how">How it works</a><a href="#proved">What was verified</a><a href="#walk">One plugin, start to finish</a><a href="#third">A plugin with no Go</a><a href="#answers">The eleven questions</a><a href="#next">Next steps</a><a href="#architect">For the Metis architect</a><a href="#pages">Earlier pages</a>
+</div></nav>
+<main>
+<section class="band" id="decide"><div class="in">
+<h2>Four decisions for you</h2>
+<table class="stack"><thead><tr><th>Decision<th>I recommend<th>Why</thead><tbody>
+<tr><td><b>Is this the architecture?</b> One Nina process; each plugin its own image, certificate and Metis runtime; Go links their ports.<td>Yes. The prototype assumes it.<td>It is how I and nina-lead read your messages, and you haven't confirmed it. The first three Go steps work either way.
+<tr><td><b>Who owns the vocabulary</b> of acts and classes?<td>Her persona. It grows only at a persona release; installing a plugin adds nothing to it.<td>This is what keeps her image and her director unchanged when plugins come and go.
+<tr><td><b>Which embedding example</b> did you mean for running a plugin's runtime inside Go?<td>I don't know. nina-lead's guess is metis-agent's <code>Domain</code>, <code>Register</code> and <code>Attach</code>.<td>It decides how step 5 below is built.
+<tr><td><b>What gets built first?</b><td>The bridge and the link over today's single composition, then a second image.<td>The bridge is useful and testable without a second runtime. The second runtime is the risky part.
+</tbody></table>
+</div></section>
+
+<section class="band zone" id="how"><div class="in">
+<h2>How it works</h2>
+<div class="two"><div>
+<p class="lead">Her persona speaks a small fixed vocabulary. A plugin keeps its own types and verbs, and ships one bridge file that maps them to that vocabulary. Go translates between the two.</p>
+<ul>
+<li><b>The vocabulary</b> is four small types her persona owns: <code>act</code>, <code>class</code>, <code>role</code>, and <code>ref</code>, a pool of referent slots.</li>
+<li><b>A referent slot</b> stands for one thing of one plugin while her persona is concerned with it. Go keeps the binding, as it keeps the words of a kept-in-mind task today.</li>
+<li><b>A persona rule</b> says <code>propose(act, ref)</code>. It names no plugin, device or room.</li>
+<li><b>The bridge</b> says which of the plugin's verbs carries out each act, on which of its types, and which reading confirms it.</li>
+<li><b>The director</b> of her persona is told nothing about any plugin. A request leaves her image through its world port.</li>
+</ul></div>
+<div><p>The bridge for the prototype's lamp plugin, complete:</p>
+<pre tabindex="0">plugin: lamp
+speaks: {vocab: onto_vocab 1, intent: onto_intent 1}
+domain: lamp
+classes:
+  light: {is: light, slot: device}
+acts:
+  switch_on:  {class: light, intent: "ON"}
+  switch_off: {class: light, intent: "OFF"}
+confirms:
+  switch_on:  {var: power, value: "on"}
+  switch_off: {var: power, value: "off"}</pre>
+<p class="note">The rules never read this file. It is for the install check and the link.</p></div></div>
+<figure style="margin-top:20px"><div class="scroll"><svg viewBox="0 0 900 330" style="min-width:700px" role="img" aria-label="The persona's image on the left proposes an act on a referent slot. The link in the middle looks up the slot, translates through the plugin's bridge and submits the plugin's own request to the plugin's image on the right. The outcome returns as confirmed or declined once the semantic world's reading arrives.">
+<defs><marker id="c1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker><marker id="c2" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--co)"/></marker></defs>
+<rect class="box" x="10" y="10" width="250" height="200"/><text class="b" x="26" y="36">Her persona's image</text><text class="s" x="26" y="55">nina-live, nina-narratives</text><text x="26" y="88">Rules over act, class,</text><text x="26" y="108">role and ref only.</text><text class="s" x="26" y="140">Its director names</text><text class="s" x="26" y="156">no plugin.</text><text class="s" x="26" y="188">Certified by itself.</text>
+<rect class="tool" x="330" y="10" width="240" height="200"/><text class="w b" x="346" y="36">The link (Go)</text><text class="w" x="346" y="68">slot ledger: x1 is lamp's l8</text><text class="w" x="346" y="92">bridge: switch_on is ON</text><text class="w" x="346" y="116">waits for the reading</text><text class="w" x="346" y="150" style="font-size:12.5px">checks every bridge at install</text><text class="w" x="346" y="168" style="font-size:12.5px">logs each crossing with its cause</text>
+<rect class="box" x="640" y="10" width="250" height="200"/><text class="b" x="656" y="36">The plugin's image</text><text class="s" x="656" y="55">its own repository</text><text x="656" y="88">Its own types, verbs,</text><text x="656" y="108">rules and refusals.</text><text class="s" x="656" y="140">Includes nothing of</text><text class="s" x="656" y="156">her persona's.</text><text class="s" x="656" y="188">Certified by its owner.</text>
+<path class="hot" d="M260 78H328" marker-end="url(#c2)"/><path class="hot" d="M570 78H638" marker-end="url(#c2)"/>
+<text class="b" x="294" y="68" text-anchor="middle" style="font-size:12px">propose</text><text class="b" x="604" y="68" text-anchor="middle" style="font-size:10.5px">cmd_on(l8)</text>
+<path class="ar" d="M640 172H572" marker-end="url(#c1)"/><path class="ar" d="M330 172H262" marker-end="url(#c1)"/>
+<text class="s" x="605" y="192" text-anchor="middle" style="font-size:10.5px">done, refused</text><text class="s" x="295" y="190" text-anchor="middle" style="font-size:11.5px">confirmed,</text><text class="s" x="295" y="204" text-anchor="middle" style="font-size:11.5px">declined</text>
+<rect class="box" x="10" y="262" width="880" height="58"/><text class="b" x="26" y="286">Semantic world</text><text class="s" x="26" y="305">readings as beliefs; the confirming reading turns "asked" into "confirmed", and its absence into "declined"</text>
+<path class="ar" d="M450 262V212" marker-end="url(#c1)"/><text class="s" x="458" y="242">reading, or none in time</text>
+<path class="ar" d="M765 210V260" marker-end="url(#c1)"/><text class="s" x="773" y="242">command</text>
+</svg></div>
+<figcaption>The two images share no type and no predicate. Everything that crosses goes through the link, which translates in both directions using the plugin's bridge. The prototype has both images and the bridge; a script plays the link.</figcaption></figure>
+</div></section>
+
+<section class="band" id="proved"><div class="in">
+<h2>What was verified</h2>
+<p>One command reruns all of it: <code>design/<wbr>ontology/<wbr>check/<wbr>proto.py</code>. Its output is in <code>check/<wbr>proto-results.txt</code>.</p>
+<table class="stack"><thead><tr><th>Claim<th>Result<th>Status</thead><tbody>
+<tr><td>The persona and the plugin build as two separate images<td>Both build. The plugin includes none of the persona's files.<td><span class="tag">compiled</span>
+<tr><td>A plugin change doesn't touch her image<td>Going from 16 lamps to 64 changes the plugin's image hash and leaves the persona's identical.<td><span class="tag">compiled</span>
+<tr><td>Multiplicity stays in the plugin<td>With 64 lamps her persona member grounds to 48 events (3 rules, 4 acts, 4 slots). The plugin grounds to 260.<td><span class="tag">compiled</span>
+<tr><td>A request crosses and returns<td><code>came_home</code>, then <code>propose(switch_on, x1)</code>, the bridge, <code>cmd_on(l8)</code>, <code>done(on)</code>, <code>confirmed(switch_on, x1)</code>, and her persona notes it<td><span class="tag">run</span>
+<tr><td>A refusal returns too<td>With the lamp already lit: <code>refused(on)</code>, then <code>declined(switch_on, x1)</code><td><span class="tag">run</span>
+<tr><td>Her director needs no plugin entry<td>The linker derived <code>nohandler(propose)</code> and handlers for the two outcomes only.<td><span class="tag">compiled</span>
+<tr><td>A request kind shared by two plugins is ambiguous<td>The linker accepts <code>handles</code> for both, and the director base would pick one. This is why the earlier sketch's shared kind was dropped.<td><span class="tag">compiled</span>
+</tbody></table>
+<h3>Bridges that are refused at install, and the reason given</h3>
+<table class="stack"><thead><tr><th>Fault<th>Reason printed</thead><tbody>
+<tr><td>An act outside the vocabulary<td>act 'brew' is not in Nina's vocabulary (switch_on switch_off start stop)
+<tr><td>An intent the plugin's domain lacks<td>act 'switch_off' maps to intent 'DIM', which the domain does not have
+<tr><td>Written for another vocabulary version<td>it speaks vocab 'onto_vocab 2', this Nina has 'onto_vocab 1'
+<tr><td>No confirming reading<td>act 'switch_on' has no confirming reading: it could never be told as done
+</tbody></table>
+<p><b>Not built or tested:</b> any Go, two Metis runtimes in one process, the tick, replay after a restart, a plugin's world extension. The script also counts "done" as confirmed at once; the real link must wait for the reading.</p>
+</div></section>
+
+<section class="band zone" id="walk"><div class="in">
+<h2>One plugin, from install to removal</h2>
+<p>The lamp plugin of the prototype. Steps marked proposed are the link's work, not yet written.</p>
+<table class="stack"><thead><tr><th>Moment<th>What happens<th>Status</thead><tbody>
+<tr><td><b>Install</b><td>The plugin's folder arrives: its image, intents, bridge and world contract. The link checks the bridge against her vocabulary and the plugin's own intents. A fault refuses the install with its reason, and nothing is switched on.<td>Check: <span class="tag">run</span> Install: <span class="tag x">proposed</span>
+<tr><td><b>Start</b><td>Her persona's image loads as always. The plugin's image loads beside it. The bridge is checked again. Her voice gets the plugin's cards from its intents, as today.<td><span class="tag x">proposed</span>
+<tr><td><b>A request by voice</b><td>Unchanged: the card's call goes to the plugin's image, and its rules answer done or refused.<td><span class="tag">read</span> (today's path)
+<tr><td><b>A request from her persona</b><td>A persona rule proposes an act on a slot. The link finds the slot's plugin and handle, translates, and submits the plugin's own request. The log records the crossing with the proposal as its cause.<td>Translation: <span class="tag">run</span> Log: <span class="tag x">proposed</span>
+<tr><td><b>Asked, then confirmed</b><td>The plugin's rule answers done and its command goes out. The link holds the request as asked until the reading named in the bridge arrives, then gives her persona <code>confirmed</code>.<td><span class="tag x">proposed</span>
+<tr><td><b>A refusal</b><td>The plugin's rule refuses with its own sentence. Her persona gets <code>declined</code>; the sentence is kept for her voice. No reading in time is also <code>declined</code>.<td>Refusal: <span class="tag">run</span> Timeout: <span class="tag x">proposed</span>
+<tr><td><b>Removal</b><td>The link declines every request still pending for the plugin, releases its slots, and drops its cards. Her persona's image is the same one as before the install.<td><span class="tag x">proposed</span> (same image: <span class="tag">compiled</span>)
+</tbody></table>
+</div></section>
+
+<section class="band" id="third"><div class="in">
+<h2>A third-party plugin with no Go code</h2>
+<div class="two"><div>
+<p>The smallest useful plugin is five files and a server:</p>
+<table class="stack"><thead><tr><th>File<th>Says</thead><tbody>
+<tr><td><code>plugin.yaml</code><td>Name, version, what it is for
+<tr><td>The image<td>Its certified rules, compiled by its owner
+<tr><td><code>intent.yaml</code><td>Its verbs and slots, which become its card
+<tr><td><code>ontology.yaml</code><td>The bridge to her vocabulary
+<tr><td>A world contract<td>Its readings, and each command bound to one tool of an MCP server
+</tbody></table></div>
+<div><p><b>What keeps the server from acting around the rules:</b></p>
+<ul>
+<li>The link calls a tool only when one of the plugin's rules has fired a command, and only the tool the contract binds to that command.</li>
+<li>The server's tools are not given to her voice or her tasks.</li>
+<li>A tool's result is a report, never "confirmed". Confirmation needs the reading the bridge names.</li>
+</ul>
+<p><b>What the person trusts:</b> the plugin's owner and its certificate. <b>What Nina verifies:</b> the bridge, the contract's tool names against the server's list, and the image's hash against the certificate.</p>
+<p class="note">All of this section is proposed. A plugin that needs custom Go stays a binding compiled in by the deployment, as today.</p></div></div>
+</div></section>
+
+<section class="band zone" id="answers"><div class="in">
+<h2>The eleven questions from the plugin handoff</h2>
+<p>Proposed answers, short. The handback file has them in full.</p>
+<table class="stack"><thead><tr><th>Question<th>Answer</thead><tbody>
+<tr><td>1. Boundary<td><b>Core:</b> her persona's packages and director, the vocabulary, the slot ledger, the link, the install check. <b>Plugin:</b> its domains, interface, intents, bridge, world contract, binding. <b>Deployment:</b> which plugins, and the map. The package tables now in metis-agent, the <code>domain</code> type in the home's map file and the per-package Go hosts move to the plugin.
+<tr><td>2. Registration<td>A plugin registers with the link by its bridge. Her director is not told.
+<tr><td>3. Contract<td>The bridge names the vocabulary version it was written for; every act, class, intent and slot must exist; every act needs a confirming reading. Checked at install and at start. Image hashes are never compared across images.
+<tr><td>4. Several runtimes<td>One order per beat: the world settles, her image beats, the link carries proposals down, each plugin beats, outcomes enter her image on its next beat. Every crossing is a log event, so each image replays alone.
+<tr><td>5. World extensions<td>A plugin's contract names its readings and commands. The link translates their keys between the plugin's handles and her slots, as it does for requests.
+<tr><td>6. Arbitration<td>Inside a plugin, its own rules. Across plugins, a persona package decides and proposes to each. No plugin addresses another.
+<tr><td>7. Certification<td>The plugin's certificate covers its image, its scenarios and its bridge against a named vocabulary version. The core's covers her image with a stub plugin. Timing across the link needs a combined run, scripted and without a model.
+<tr><td>8. Third parties<td>See the section above.
+<tr><td>9. The model's side<td>Cards still come from each plugin's intents. The <code>world</code> tool reads the link's index: the vocabulary, the bridges and the ledger.
+<tr><td>10. Deployments<td>Persona alone: no bridge registered, and every proposal is declined with "no plugin offers this". Loading an image as data on Android is not checked.
+<tr><td>11. Moving there<td>Add the vocabulary and the link beside today's composition; give one existing package a bridge; then split one plugin into its own image. Each step keeps the old path as the way back.
+</tbody></table>
+</div></section>
+
+<section class="band" id="next"><div class="in">
+<h2>Next steps, and what would stop this</h2>
+<ol>
+<li><b>Bridge loading and checking in Go</b>, as a small package. It changes nothing that runs.</li>
+<li><b>The slot ledger</b>, logged and restored, modelled on the kept-in-mind ledger.</li>
+<li><b>Translation both ways over today's single composition.</b> This tests the contract without a second runtime.</li>
+<li><b>The confirming reading</b>, connected to the world's pending command and its grace period.</li>
+<li><b>A second image in the process.</b></li>
+</ol>
+<p><b>What would show the approach doesn't work:</b> the Go embedding can't hold two Metis programs in one process, or a restart from the log gives a different result with two images. The fallback is one composition with steps 1 to 4, which still gives the bridge and a director free of plugin types.</p>
+<h3>Known weak spots</h3>
+<ul>
+<li>The bridge maps one slot per class. Commands with two slots, or with a value such as a level or a name, need a payload mapping that isn't designed.</li>
+<li>The prototype's vocabulary has four acts. The real one needs choosing with care, because every plugin depends on it.</li>
+<li>Four referent slots is a guess. Too few and proposals wait; too many and her persona's rules ground larger.</li>
+</ul>
+</div></section>
+
+<section class="band zone" id="architect"><div class="in">
+<h2>Draft questions for the Metis architect</h2>
+<p>Not sent. You decide whether and when.</p>
+<ol>
+<li>Spec 17 refuses a message whose image hash differs. Here images exchange atoms only through each image's world ports, carried by the host. Is that outside spec 17's scope, as assumed?</li>
+<li>Can an interface package's own key be the compatibility identity between separately certified images?</li>
+<li>For a composition whose request leaves through the world, the linker derives <code>nohandler(propose)</code>. Is there a cleaner way to say "this kind leaves through the world"?</li>
+<li>Two specialists that take the same kind both get a <code>handles</code> row. Should the linker warn?</li>
+</ol>
+</div></section>
+
+<section class="band" id="pages"><div class="in">
+<h2>What happens to the two earlier pages</h2>
+<table class="stack"><thead><tr><th>Page<th>Carries over<th>Replaced</thead><tbody>
+<tr><td><a href="https://claude.ai/artifact/WTNM41fgWjb5uv2kppfWV9">Nina's operational ontology</a><td>The inventory, the <code>world</code> tool and its five asks, the promise lifecycle, the notes on outside vocabularies<td>Its plan's order. The bridge and link now come first.
+<tr><td><a href="https://claude.ai/artifact/HtSjm4tDo8yxBPJowMXcyS">Nina's ontology abstraction</a><td>The three levels, the Palantir mapping, the asked-then-confirmed lifecycle, the semantic world's additions<td>The shared <code>thing</code> type, a request kind routed by the director, and one image for persona and domain. They work for one domain and break your two requirements at the second.
+</tbody></table>
+<p>Files: <code>design/<wbr>ontology/<wbr>PROTOTYPE.md</code> (the handback to nina-lead), <code>llp/<wbr>proto/</code>, <code>check/<wbr>proto.py</code>, on branch <code>design/<wbr>ontology</code>, not pushed.</p>
+</div></section>
+</main>
+<script>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){c.dataset.l=c.closest('table').rows[0].cells[c.cellIndex]?.textContent||''}}</script>
+</body></html>
