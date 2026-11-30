@@ -108,10 +108,14 @@ github.com/metis-lang-dev/metis-agent/go v0.0.0-20261128233646-8baf17d55b90 h1:N
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261128233646-8baf17d55b90/go.mod h1:y/duAVygzqdTyF5u/Ia5meCTSEvPcAENfzHh2uh0GeM=
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261129124621-95bd00985c07 h1:bt4nJXxVXODY6VHVA+BHOwa/miOjSLWAEFs4xncB1lQ=
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261129124621-95bd00985c07/go.mod h1:y/duAVygzqdTyF5u/Ia5meCTSEvPcAENfzHh2uh0GeM=
+github.com/metis-lang-dev/metis-agent/go v0.0.0-20261130235119-db3b6a227867 h1:9Ff6GOk2dH+sCAp5ElJfi0k4gTaYO6OE8nKA/kLuIAs=
+github.com/metis-lang-dev/metis-agent/go v0.0.0-20261130235119-db3b6a227867/go.mod h1:y/duAVygzqdTyF5u/Ia5meCTSEvPcAENfzHh2uh0GeM=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261128025148-f1091e48d589 h1:YqR3Hy3DCCexQBui4i1V2WxmNK8ekAjDdCM90GaH+0c=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261128025148-f1091e48d589/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261129225507-ba7617c7cad4 h1:fVkoVeuW1wvg6TOr23hy4i8BJ5JXZpdc8eHY6AaCJOA=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261129225507-ba7617c7cad4/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
+github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261130235227-22f68bc36fb3 h1:aPE53TiERdNyigZ1r9xp4NL/MHNQNfrzGPEnomAL4Gc=
+github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261130235227-22f68bc36fb3/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
 github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL47Hk=
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261128180100-080cda4a7ff7 h1:QIYcq8fCkqzhr41GfL/biMyAvSqloP1yz0ZIw5m3NEw=
