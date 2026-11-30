@@ -448,8 +448,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 		}
 	}
+	defaults := dcfg.Prefs
 	L.Read(ctx, 0, func(e nlog.Event) error {
-		var p dialogue.Prefs
+		p := defaults // the config's: a setting newer than the one saved keeps its default (the phone's noise
+		// filter, 2026-11-30, read as off from settings saved before it existed)
 		if e.Kind == "set" && json.Unmarshal(e.Data, &p) == nil {
 			dcfg.Prefs = p
 		}
