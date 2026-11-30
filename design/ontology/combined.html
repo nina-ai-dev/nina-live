@@ -93,10 +93,10 @@ summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
 <div class="two"><div>
 <p class="lead">Her persona speaks a small fixed vocabulary. A plugin keeps its own types and verbs, and ships one bridge file that maps them to that vocabulary. Go translates between the two.</p>
 <ul>
-<li><b>The vocabulary</b> is four small types her persona owns: <code>act</code>, <code>class</code>, <code>role</code>, and <code>ref</code>, a pool of referent slots.</li>
+<li><b>The vocabulary</b> is five small types her persona owns: <code>act</code>, <code>class</code>, <code>role</code>, <code>reason</code>, and <code>ref</code>, a pool of referent slots. Her persona also owns the table saying a light is a device.</li>
 <li><b>A referent slot</b> stands for one thing of one plugin while her persona is concerned with it. Go keeps the binding, as it keeps the words of a kept-in-mind task today.</li>
 <li><b>A persona rule</b> says <code>propose(act, ref)</code>. It names no plugin, device or room.</li>
-<li><b>The bridge</b> says which of the plugin's verbs carries out each act, on which of its types, and which reading confirms it.</li>
+<li><b>The bridge</b> says which of the plugin's verbs carries out each act, on which of its types, which reading confirms it, and what each refusal means in her reasons.</li>
 <li><b>The director</b> of her persona is told nothing about any plugin. A request leaves her image through its world port.</li>
 </ul></div>
 <div><p>The bridge for the prototype's lamp plugin, complete:</p>
@@ -108,6 +108,9 @@ classes:
 acts:
   switch_on:  {class: light, intent: "ON"}
   switch_off: {class: light, intent: "OFF"}
+reasons:
+  on_already: already
+  off_already: already
 confirms:
   switch_on:  {var: power, value: "on"}
   switch_off: {var: power, value: "off"}</pre>
@@ -134,9 +137,9 @@ confirms:
 <table class="stack"><thead><tr><th>Claim<th>Result<th>Status</thead><tbody>
 <tr><td>The persona and the plugin build as two separate images<td>Both build. The plugin includes none of the persona's files.<td><span class="tag">compiled</span>
 <tr><td>A plugin change doesn't touch her image<td>Going from 16 lamps to 64 changes the plugin's image hash and leaves the persona's identical.<td><span class="tag">compiled</span>
-<tr><td>Multiplicity stays in the plugin<td>With 64 lamps her persona member grounds to 48 events (3 rules, 4 acts, 4 slots). The plugin grounds to 260.<td><span class="tag">compiled</span>
+<tr><td>Multiplicity stays in the plugin<td>With 64 lamps her persona member grounds to 160 events, the same as with 16. The plugin grounds to 260.<td><span class="tag">compiled</span>
 <tr><td>A request crosses and returns<td><code>came_home</code>, then <code>propose(switch_on, x1)</code>, the bridge, <code>cmd_on(l8)</code>, <code>done(on)</code>, <code>confirmed(switch_on, x1)</code>, and her persona notes it<td><span class="tag">run</span>
-<tr><td>A refusal returns too<td>With the lamp already lit: <code>refused(on)</code>, then <code>declined(switch_on, x1)</code><td><span class="tag">run</span>
+<tr><td>A refusal returns too<td>With the lamp already lit: <code>refused(on)</code>, then <code>declined(switch_on, x1, already)</code>, and her persona treats it as fine, not as a failure<td><span class="tag">run</span>
 <tr><td>Her director needs no plugin entry<td>The linker derived <code>nohandler(propose)</code> and handlers for the two outcomes only.<td><span class="tag">compiled</span>
 <tr><td>A request kind shared by two plugins is ambiguous<td>The linker accepts <code>handles</code> for both, and the director base would pick one. This is why the earlier sketch's shared kind was dropped.<td><span class="tag">compiled</span>
 </tbody></table>
@@ -146,7 +149,19 @@ confirms:
 <tr><td>An intent the plugin's domain lacks<td>act 'switch_off' maps to intent 'DIM', which the domain does not have
 <tr><td>Written for another vocabulary version<td>it speaks vocab 'onto_vocab 2', this Nina has 'onto_vocab 1'
 <tr><td>No confirming reading<td>act 'switch_on' has no confirming reading: it could never be told as done
+<tr><td>Doesn't say which interfaces it speaks<td>it speaks vocab 'nothing', this Nina has 'onto_vocab 1'
+<tr><td>A reason outside the vocabulary<td>reason 'busy' is not in Nina's vocabulary (already cannot unreachable not_allowed unconfirmed no_plugin)
 </tbody></table>
+<h3>What nina-lead's review found</h3>
+<p>nina-lead reran the check with identical output, then probed the install check. Three gaps are fixed in the prototype; two are open.</p>
+<table class="stack"><thead><tr><th>Finding<th>Now</thead><tbody>
+<tr><td>The request only worked because the script typed in the class <code>device</code>; the bridge says <code>light</code><td><span class="tag">fixed</span> Her persona owns a class table, and the rule reads through it. The run now uses the bridge's own class.
+<tr><td>"Already on" came back as a plain decline, and her persona was sorry about it<td><span class="tag">fixed</span> A decline carries one of six reasons. The bridge maps each refusing rule to one.
+<tr><td>A bridge that didn't say which interfaces it speaks was accepted<td><span class="tag">fixed</span> Both are required.
+<tr><td><b>A bridge with on and off swapped is accepted.</b> The check compares names, not what an act does.<td><span class="tag x">open</span> Each act needs a test in the plugin's certificate: after the act, its confirming reading holds, run on the plugin's own rules with a simulated world.
+<tr><td>A confirming reading that doesn't exist, or the wrong one, is accepted<td><span class="tag x">open</span> Needs the plugin's world contract, which the prototype doesn't have.
+</tbody></table>
+<p><b>Not ready as a contract for third parties</b> until the two open rows are settled.</p>
 <p><b>Not built or tested:</b> any Go, two Metis runtimes in one process, the tick, replay after a restart, a plugin's world extension. The script also counts "done" as confirmed at once; the real link must wait for the reading.</p>
 </div></section>
 

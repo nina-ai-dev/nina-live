@@ -11,12 +11,15 @@ pred welcome(act, ref) : initiative.    % a reading: what the person likes on ar
 pred refers(ref, class) : initiative.   % a reading: the class of what a slot refers to
 pred waiting(act, ref) : initiative.
 pred thanks(act, ref) : initiative.
-pred sorry(act, ref) : initiative.
+pred sorry(act, ref, reason) : initiative.
+pred fine(act, ref) : initiative.
 stage serve {
   %% Someone came home: I ask for {A} on {X}.
-  offer [dyn] : came_home * $welcome(A, X) * $refers(X, device) -o propose(A, X) * waiting(A, X).
+  offer [dyn] : came_home * $welcome(A, X) * $refers(X, C) * within(C, device) -o propose(A, X) * waiting(A, X).
   %% {A} on {X} is done.
   note_done [dyn] : waiting(A, X) * confirmed(A, X) -o thanks(A, X).
-  %% {A} on {X} did not happen.
-  note_declined [dyn] : waiting(A, X) * declined(A, X) -o sorry(A, X).
+  %% {A} on {X} was already so: nothing to be sorry about.
+  note_already [dyn] : waiting(A, X) * declined(A, X, already) -o fine(A, X).
+  %% {A} on {X} did not happen: {R}.
+  note_declined [dyn] : waiting(A, X) * declined(A, X, R) * failure(R) -o sorry(A, X, R).
 }

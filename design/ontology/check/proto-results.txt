@@ -4,15 +4,17 @@ persona image built; plugin image built; they share no file but the plugin's ont
 accepted
 offers: switch_on on a light, switch_off on a light
 == one request across the two images (the Go link's part done here)
-persona: offer[A=switch_on,X=x1] -> ['propose(switch_on,x1)', 'waiting(switch_on,x1)']
+persona: offer[A=switch_on,X=x1,C=light] -> ['propose(switch_on,x1)', 'waiting(switch_on,x1)']
 link: propose(switch_on,x1) -> plugin lamp, intent ON, device=l8 -> ask_lamp * cmd_on(l8)
 plugin (the lamp is dark): turn_on[L=l8] -> done(on); link: confirmed(switch_on,x1); persona: note_done[A=switch_on,X=x1] -> ['thanks(switch_on,x1)']
-plugin (the lamp is already lit): on_already[L=l8] -> refused(on); link: declined(switch_on,x1); persona: note_declined[A=switch_on,X=x1] -> ['sorry(switch_on,x1)']
+plugin (the lamp is already lit): on_already[L=l8] -> refused(on); link: declined(switch_on,x1,already); persona: note_already[A=switch_on,X=x1] -> ['fine(switch_on,x1)']
 == refused at install, with the reason
 an act Nina's vocabulary lacks: act 'brew' is not in Nina's vocabulary (switch_on switch_off start stop); act 'brew' has no confirming reading: it could never be told as done
 an intent the domain lacks: act 'switch_off' maps to intent 'DIM', which the domain does not have
 written for another vocabulary version: it speaks vocab 'onto_vocab 2', this Nina has 'onto_vocab 1'
 no confirming reading: act 'switch_on' has no confirming reading: it could never be told as done
+says nothing of what it speaks: it speaks vocab 'nothing', this Nina has 'onto_vocab 1'; it speaks intent 'nothing', this Nina has 'onto_intent 1'
+a reason Nina's vocabulary lacks: reason 'busy' is not in Nina's vocabulary (already cannot unreachable not_allowed unconfirmed no_plugin)
 == a plugin changes; the persona's image does not
 plugin image changed: True | persona image unchanged: True
-ground events with 64 lamps: the persona's initiative 48 | the plugin's lamp 260
+ground events with 64 lamps: the persona's initiative 160 | the plugin's lamp 260

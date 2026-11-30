@@ -2,4 +2,7 @@
 % act and class are upper names a plugin maps its own verbs and types to; ref is a pool of referent slots, each bound
 % by the runtime to one thing of one plugin while the persona is concerned with it (as the task slots are).
 catalog onto_vocab 1.
-types (act class ref role).
+types (act class ref role reason).
+bwd failure(reason).                % a reason that means it did not happen (not: it was already so)
+bwd is_a(class, class).            % one step up
+bwd within(class, class).          % a class and everything above it (a class is within itself)

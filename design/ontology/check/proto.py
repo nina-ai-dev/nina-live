@@ -47,7 +47,14 @@ def check(persona, pdir):
     voc = types(os.path.join(persona, "shared", "capacity.llp"))
     own = types(os.path.join(pdir, onto["domain"] + ".llp"))
     have = {"vocab": catalog(os.path.join(persona, "onto", "vocab.llp")), "intent": catalog(os.path.join(persona, "onto", "intent.llp"))}
-    why = [f"it speaks {k} '{v}', this Nina has '{have[k]}'" for k, v in onto["speaks"].items() if have.get(k) != v]
+    speaks = onto.get("speaks") or {}
+    why = [f"it speaks {k} '{speaks.get(k, 'nothing')}', this Nina has '{v}'" for k, v in have.items() if speaks.get(k) != v]
+    rules = set(re.findall(r"^\s*(\w+) \[\w+\] :", open(os.path.join(pdir, onto["domain"] + ".llp")).read(), re.M))
+    for r, reason in (onto.get("reasons") or {}).items():
+        if r not in rules:
+            why.append(f"reason for '{r}', which is not a rule of {onto['domain']}")
+        if reason not in voc["reason"]:
+            why.append(f"reason '{reason}' is not in Nina's vocabulary ({' '.join(voc['reason'])})")
     verbs = {m["verb"]: m["atom"] for m in intent["map"]}
     for t, c in onto["classes"].items():
         if t not in own:
@@ -101,7 +108,8 @@ def main():
 
     print("== one request across the two images (the Go link's part done here)")
     binding = {"x1": ("lamp", "l8")}     # the runtime's ledger: a referent slot -> a plugin's own handle
-    fired, st = run(os.path.join(persona, "initiative", "initiative.llp"), ["came_home", "welcome(switch_on,x1)", "refers(x1,device)"], tmp, "p1")
+    cls = bridge["classes"]["light"]["is"]   # refers(x1, light): from the bridge, not typed in; the persona's table lifts it to device
+    fired, st = run(os.path.join(persona, "initiative", "initiative.llp"), ["came_home", "welcome(switch_on,x1)", f"refers(x1,{cls})"], tmp, "p1")
     print("persona:", fired, "->", sorted(k for k in st if k.startswith(("propose", "waiting"))))
     act, ref = re.match(r"propose\((\w+),(\w+)\)", next(k for k in st if k.startswith("propose"))).groups()
     plugin, handle = binding[ref]
@@ -112,15 +120,18 @@ def main():
         fired, st = run(os.path.join(lampd, "lamp", "lamp.llp"), ["ask_lamp", atom, state], tmp, "l1")
         outcome = next(k for k in st if k.startswith(("done", "refused")))
         # asked is not done: a done command is confirmed only by the world's reading (here: taken as read)
-        back = f"confirmed({act},{ref})" if outcome.startswith("done") else f"declined({act},{ref})"
+        rule = fired.split("[")[0]
+        back = f"confirmed({act},{ref})" if outcome.startswith("done") else f"declined({act},{ref},{bridge['reasons'].get(rule, 'cannot')})"
         fired2, st2 = run(os.path.join(persona, "initiative", "initiative.llp"), [f"waiting({act},{ref})", back], tmp, "p2")
-        print(f"plugin ({label}): {fired} -> {outcome}; link: {back}; persona: {fired2} -> {sorted(k for k in st2 if k.startswith(('thanks', 'sorry')))}")
+        print(f"plugin ({label}): {fired} -> {outcome}; link: {back}; persona: {fired2} -> {sorted(k for k in st2 if k.startswith(('thanks', 'sorry', 'fine')))}")
 
     print("== refused at install, with the reason")
     for label, edit in (("an act Nina's vocabulary lacks", lambda o: o["acts"].update(brew={"class": "light", "intent": "ON"})),
                         ("an intent the domain lacks", lambda o: o["acts"]["switch_off"].update(intent="DIM")),
                         ("written for another vocabulary version", lambda o: o["speaks"].update(vocab="onto_vocab 2")),
-                        ("no confirming reading", lambda o: o["confirms"].pop("switch_on"))):
+                        ("no confirming reading", lambda o: o["confirms"].pop("switch_on")),
+                        ("says nothing of what it speaks", lambda o: o.pop("speaks")),
+                        ("a reason Nina's vocabulary lacks", lambda o: o["reasons"].update(on_already="busy"))):
         bad = os.path.join(tmp, "bad"); shutil.rmtree(bad, ignore_errors=True); shutil.copytree(os.path.join(lampd, "lamp"), bad)
         o = yaml.safe_load(open(os.path.join(bad, "ontology.yaml"))); edit(o); yaml.safe_dump(o, open(os.path.join(bad, "ontology.yaml"), "w"))
         print(f"{label}: " + "; ".join(check(persona, bad)[1]))

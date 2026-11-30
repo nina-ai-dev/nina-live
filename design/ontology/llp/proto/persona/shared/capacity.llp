@@ -6,3 +6,15 @@ type act {switch_on switch_off start stop}.
 type class {device light appliance}.
 type ref {x1 .. x4}.
 type role {owner visitor agent}.
+type reason {already cannot unreachable not_allowed unconfirmed no_plugin}.
+failure(cannot).
+failure(unreachable).
+failure(not_allowed).
+failure(unconfirmed).
+failure(no_plugin).
+is_a(light, device).
+is_a(appliance, device).
+within(device, device).
+within(light, light).
+within(appliance, appliance).
+within(X, Y) :- is_a(X, Y).

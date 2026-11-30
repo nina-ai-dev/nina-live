@@ -7,6 +7,9 @@ classes:
 acts:
   switch_on:  {class: light, intent: "ON"}
   switch_off: {class: light, intent: "OFF"}
+reasons:                                     # each refusing rule -> one of Nina's reasons
+  on_already: already
+  off_already: already
 confirms:                                    # the world's reading that settles each act (asked is not done)
   switch_on:  {var: power, value: "on"}
   switch_off: {var: power, value: "off"}

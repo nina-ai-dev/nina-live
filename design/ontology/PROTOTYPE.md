@@ -163,3 +163,26 @@ All **proposed** unless a section above says otherwise.
 - nina-lead's reading: one process, an image and Metis runtime per plugin, Go links the ports.
 - Which embedding example they meant.
 - Whether the vocabulary (acts and classes) is owned by the persona and grows only at a persona release.
+
+## 9. After nina-lead's review (review/nina-lead-prototype.md), 2026-12-01
+
+Fixed in the prototype and rerun (`check/proto-results.txt`):
+- **The class relation.** The persona owns `is_a(class, class)` and `within(class, class)` (`onto/vocab.llp`, facts
+  in the capacity). The rule reads `$refers(X, C) * within(C, device)`. The run now feeds `refers(x1, light)`, the
+  class the bridge gives, and fires. **run**
+- **Reasons cross.** `declined(act, ref, reason)` with `type reason {already cannot unreachable not_allowed
+  unconfirmed no_plugin}`. The bridge's `reasons:` maps each refusing rule to one; an unmapped rule is `cannot`.
+  "Already lit" now ends in `fine`, not `sorry`. **run**
+- **`speaks:` is required** for both interfaces; a reason outside the vocabulary and a reason for a rule the domain
+  lacks are refused. **run**
+- The persona member now grounds to 160 events (it was 48); still the same for 16 and 64 lamps.
+
+Still open, as the review says:
+- **A bridge with swapped meaning is accepted** (`switch_on` -> OFF). Proposed: each act gets a contract test in the
+  plugin's certificate: on the plugin's own rules and a simulated world, after the act its `confirms:` reading holds.
+- **Confirming readings are not checked against anything.** Needs the plugin's world contract in the prototype.
+- A plugin with no acts should say its kind, so an empty bridge cannot pass by accident.
+
+One more for the architect: `metisc` crashes (`Fatal error: exception Not_found`) on a rule that compares a variable
+with a constant, `R <> already`. Spec 00's grammar allows `VARIDENT "<>" ident`. The prototype uses a table
+(`failure(reason)`) instead.
