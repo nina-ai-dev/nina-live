@@ -1,0 +1,24 @@
+== recall: Nina's own log.Recall and ftsQuery, and variants without embeddings
+case kind       today (log.Recall)  ranked (bm25)       ranked + porter     ranked, trigram     
+same words      5/5                 5/5                 5/5                 5/5                 
+no diacritics   1/1                 1/1                 1/1                 1/1                 
+word form       0/6                 0/6                 3/6                 0/6                 
+other words     0/6                 0/6                 0/6                 1/6                 
+other language  0/3                 0/3                 0/3                 0/3                 
+busy word       0/2                 2/2                 2/2                 2/2                 
+missed today: word form: "plumbers"; word form: "allergies"; word form: "parking"; word form: "servicing the boilers"; word form: "bicicletei"; word form: "vizite"; other words: "leaking faucet"; other words: "nut-free dinner"; other words: "musical instrument"; other words: "where did I leave the vehicle"; other words: "seafood place"; other words: "lumină pe coridor"; other language: "light bulbs"; other language: "bike repair"; other language: "instalator"; busy word: "kitchen tiles colour"; busy word: "kitchen tiles we chose"
+== sqlite-vec in Nina's SQLite driver, beside FTS5 (x86_64, 32 cores)
+sqlite-vec v0.1.9, SQLite 3.54.1: 5000 vectors of 384: knn k=12 median 1.8 ms, max 4.6 ms; nearest is itself 30/30; fts5 in the same file: 5000 rows; file 8 MB
+sqlite-vec v0.1.9, SQLite 3.54.1: 50000 vectors of 384: knn k=12 median 20.4 ms, max 27.5 ms; nearest is itself 30/30; fts5 in the same file: 50000 rows; file 83 MB
+builds for linux/arm64 without cgo
+builds for android/arm64 without cgo
+== relevance.llp (leaving, at home)
+Q fetch(calendar) 3/3
+Q fetch(kept_in_mind) 3/3
+Q unknown(windows) 3/3
+Q withheld(calendar) 0/3
+== the same, asked in a group chat
+Q fetch(calendar) 0/3
+Q fetch(kept_in_mind) 0/3
+Q unknown(windows) 0/3
+Q withheld(calendar) 3/3

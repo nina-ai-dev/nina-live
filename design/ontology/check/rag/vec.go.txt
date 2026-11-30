@@ -1,0 +1,97 @@
+// A design check (synthetic data only): sqlite-vec inside Nina's pinned SQLite driver, beside FTS5.
+package main
+
+import (
+	"database/sql"
+	"encoding/binary"
+	"fmt"
+	"math"
+	"math/rand"
+	"os"
+	"sort"
+	"time"
+
+	_ "modernc.org/sqlite"
+	_ "modernc.org/sqlite/vec"
+)
+
+const dim = 384
+
+func blob(v []float32) []byte {
+	b := make([]byte, 4*len(v))
+	for i, x := range v {
+		binary.LittleEndian.PutUint32(b[4*i:], math.Float32bits(x))
+	}
+	return b
+}
+func vec(r *rand.Rand) []float32 {
+	v, n := make([]float32, dim), 0.0
+	for i := range v {
+		v[i] = float32(r.NormFloat64())
+		n += float64(v[i] * v[i])
+	}
+	for i := range v {
+		v[i] /= float32(math.Sqrt(n))
+	}
+	return v
+}
+func must(err error) {
+	if err != nil {
+		fmt.Println("ERR", err)
+		os.Exit(1)
+	}
+}
+func main() {
+	r := rand.New(rand.NewSource(1))
+	for _, n := range []int{5000, 50000} {
+		f := fmt.Sprintf("t%d.db", n)
+		os.Remove(f)
+		db, err := sql.Open("sqlite", f)
+		must(err)
+		db.SetMaxOpenConns(1)
+		var ver, sv string
+		must(db.QueryRow("select vec_version(), sqlite_version()").Scan(&ver, &sv))
+		_, err = db.Exec("PRAGMA journal_mode=WAL; CREATE VIRTUAL TABLE episodes USING fts5(text, kind, at UNINDEXED, seq UNINDEXED); CREATE VIRTUAL TABLE episode_vec USING vec0(embedding float[384] distance_metric=cosine)")
+		must(err)
+		tx, _ := db.Begin()
+		var all [][]float32
+		for i := 1; i <= n; i++ {
+			v := vec(r)
+			all = append(all, v)
+			_, err = tx.Exec("INSERT INTO episode_vec(rowid, embedding) VALUES (?,?)", i, blob(v))
+			must(err)
+			_, err = tx.Exec("INSERT INTO episodes(text,kind,at,seq) VALUES (?,?,?,?)", fmt.Sprintf("synthetic line %d", i), "dialog.turn", i, i)
+			must(err)
+		}
+		must(tx.Commit())
+		var ds []float64
+		hits := 0
+		for q := 0; q < 30; q++ {
+			k := r.Intn(n)
+			t := time.Now()
+			rows, err := db.Query("SELECT rowid, distance FROM episode_vec WHERE embedding MATCH ? AND k = 12 ORDER BY distance", blob(all[k]))
+			must(err)
+			first := 0
+			for rows.Next() {
+				var id int
+				var d float64
+				must(rows.Scan(&id, &d))
+				if first == 0 {
+					first = id
+				}
+			}
+			rows.Close()
+			ds = append(ds, float64(time.Since(t).Microseconds())/1000)
+			if first == k+1 {
+				hits++
+			}
+		}
+		sort.Float64s(ds)
+		var fts int
+		must(db.QueryRow(`SELECT count(*) FROM episodes WHERE episodes MATCH '"synthetic"'`).Scan(&fts))
+		db.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
+		st, _ := os.Stat(f)
+		fmt.Printf("sqlite-vec %s, SQLite %s: %d vectors of %d: knn k=12 median %.1f ms, max %.1f ms; nearest is itself %d/30; fts5 in the same file: %d rows; file %.0f MB\n", ver, sv, n, dim, ds[15], ds[29], hits, fts, float64(st.Size())/1e6)
+		db.Close()
+	}
+}
