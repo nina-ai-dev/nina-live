@@ -101,6 +101,7 @@ github.com/metis-lang-dev/metis-agent v0.2.0/go.mod h1:ydf5tcw1HpHmbY6WVmTLGcmmL
 github.com/metis-lang-dev/metis-agent v0.2.1-0.20261128233646-8baf17d55b90 h1:xmrWLf90m8Pcg/T+1wZNl1iWePnC2P/6v3q6yOPbHio=
 github.com/metis-lang-dev/metis-agent v0.2.1-0.20261129124621-95bd00985c07 h1:yWZAn8WD3KdOSY+tgp/0Doyw5uhndSGLvG8X0uUu2Xo=
 github.com/metis-lang-dev/metis-agent v0.2.1-0.20261201162603-960b3bbfa63a h1:IlytMUKMZ0SgHCPq1jhRRCavEXPTi3MxIbmrBIULqJ8=
+github.com/metis-lang-dev/metis-agent v0.2.1-0.20261201163435-65b6a7b2928d h1:23h+GkfSXYfMXBkYFtC0YsJhireESnCjnc7+9rpJG40=
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261128153557-961e00909032 h1:wFxC6M8N3rK6iJHBUpVMtT9ecWtKt6pQnt/jdYxQbY4=
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261128153557-961e00909032/go.mod h1:y/duAVygzqdTyF5u/Ia5meCTSEvPcAENfzHh2uh0GeM=
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261128210352-b6178ffc5c54 h1:qv9vxxnXbHP/Cq2SxGK7dnPK0Qag/oR/oiMV1BZA0dI=
@@ -115,6 +116,8 @@ github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201142147-21c4c836fff2 h1:0
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201142147-21c4c836fff2/go.mod h1:y/duAVygzqdTyF5u/Ia5meCTSEvPcAENfzHh2uh0GeM=
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201162603-960b3bbfa63a h1:sE5Vlpc0ebWS3cCUH1oEz3+piMbHxlHaDU81zycmBtw=
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201162603-960b3bbfa63a/go.mod h1:y/duAVygzqdTyF5u/Ia5meCTSEvPcAENfzHh2uh0GeM=
+github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201163435-65b6a7b2928d h1:vPx0UpIccADxhYhnme9ED0ihUb41LDUqtOoRiYRZ3I8=
+github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201163435-65b6a7b2928d/go.mod h1:y/duAVygzqdTyF5u/Ia5meCTSEvPcAENfzHh2uh0GeM=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261128025148-f1091e48d589 h1:YqR3Hy3DCCexQBui4i1V2WxmNK8ekAjDdCM90GaH+0c=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261128025148-f1091e48d589/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261129225507-ba7617c7cad4 h1:fVkoVeuW1wvg6TOr23hy4i8BJ5JXZpdc8eHY6AaCJOA=
