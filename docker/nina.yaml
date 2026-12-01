@@ -13,7 +13,19 @@ levels: {result: context, event: info, surprise: info, error: context}
 persona: /opt/nina/prompts/nina.md
 voice: /opt/nina/prompts/voice.md
 plugin_store: /data/.local/share/nina/plugins   # as nina-plugin keeps them
-tasks: {enabled: false}       # background tasks, search and narration are off until the person turns them on
+# background tasks are on (the user, 2026-12-01), and "why did you do that?" with them: Gemini only, with the person's
+# own key, read at each use. With no key yet she starts without, and says so. Search and narration are off.
+tasks:
+  enabled: true
+  provider: google
+  model: gemini-3.8-flash
+  key: /data/keys/gemini.key
+  fallback:
+    - {provider: google, model: gemini-3.5-flash, key: /data/keys/gemini.key}
+    - {provider: google, model: gemini-3.5-flash-lite, key: /data/keys/gemini.key}
+    - {provider: google, model: gemini-3.1-flash-lite, key: /data/keys/gemini.key}
+  max_turns: 10
+  timeout: 5m
 search: {enabled: false}
 narration: {enabled: false}
 radar: false

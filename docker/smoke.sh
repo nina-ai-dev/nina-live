@@ -26,6 +26,11 @@ docker exec "$ID" bash -c 'timeout 3 bash -c "exec 3<>/dev/tcp/1.1.1.1/443"' 2>/
 for p in /api/state /nina/shell.html /nina/setup.html /nina/nina-card.js; do page "$p"; done
 sleep 12; [ "$(docker inspect "$ID" --format '{{.State.Running}} {{.RestartCount}}')" = "true 0" ] || fail "she did not stay up with no key and no network"
 echo "ok: up with no key and no network"
+curl -fsS -m 5 "http://$IP:8770/api/state" | python3 -c '
+import json, sys
+m = json.load(sys.stdin)["facts"]["settings"].get("task_models") or {}
+assert m.get("active") and all(x.startswith("google/") for x in m["all"]), m
+print("ok: tasks are on with no key, and Gemini only:", len(m["all"]), "models")' || fail "her task models are not Gemini only, or tasks are off"
 docker logs "$ID" 2>&1 | grep -q 'composed true' || fail "her rules are not composed"
 docker exec "$ID" test -s /data/nina.db || fail "no memory in /data"
 docker exec "$ID" sh -c 'touch /opt/nina/x 2>/dev/null' && fail "/opt/nina can be written" || echo "ok: /opt/nina cannot be written"
