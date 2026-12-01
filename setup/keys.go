@@ -118,7 +118,11 @@ func (s *Setup) get(ctx context.Context, u string, h map[string]string) (int, []
 	for k, v := range h {
 		req.Header.Set(k, v)
 	}
-	resp, err := s.HTTP.Do(req)
+	client := *s.HTTP
+	if req.Header.Get("x-goog-api-key") != "" { // no redirect: Go would send this header on to another host
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0, nil, err
 	}

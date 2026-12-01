@@ -3,27 +3,42 @@ package app
 import (
 	stdlog "log"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/narration"
 	"github.com/nina-ai-dev/nina-live/setup"
 )
+
+// openRouterFile is the file of OpenRouter's key where this device's own config names OpenRouter (a model of her tasks,
+// or her narration) and that file; else "". There is no default: one left from before would be sent to OpenRouter by
+// the check at every start, on a device that does not use it (the Android app; claudia's review, 2026-12-02).
+func openRouterFile(c Config) string {
+	if c.Tasks.Provider == "openrouter" && c.Tasks.Key != "" {
+		return c.Tasks.Key
+	}
+	for _, f := range c.Tasks.Fallback {
+		if f.Provider == "openrouter" && f.Key != "" {
+			return f.Key
+		}
+	}
+	if p := c.Narration.Provider; p == narration.OpenRouter || p == narration.Auto {
+		return c.Narration.Key
+	}
+	return ""
+}
 
 // newSetup is her guided setup on this machine's files (her config's, or where a new machine keeps
 // them: ~/.config/nina). Her narration is said word for word (the dialogue's SAY); her screens hear of
 // it in the settings event; what was done goes to her log (stream setup), nothing secret in it.
 func newSetup(c Config, voiceKey string, b Backends, d *dialogue.Dialogue, a *App, L *nlog.Log) *setup.Setup {
-	or := ""
-	for _, f := range c.Tasks.Fallback {
-		if f.Provider == "openrouter" && or == "" {
-			or = f.Key
-		}
-	}
+	or := openRouterFile(c)
 	s := setup.New(setup.Paths{
 		Gemini:     firstOf(voiceKey, firstOf(c.Tasks.Key, "~/.config/nina/gemini.key")),
 		YouTube:    firstOf(c.YouTube.Key, "~/.config/nina/youtube.key"),
-		OpenRouter: firstOf(or, "~/.config/nina/openrouter.env"),
+		OpenRouter: or,
 		Google:     firstOf(c.Services.Google.Token, "~/.config/nina/google-token.json"),
 		Client:     "~/.config/nina/google-oauth-client.json",
 		Clients:    "~/.config/nina",
@@ -31,6 +46,9 @@ func newSetup(c Config, voiceKey string, b Backends, d *dialogue.Dialogue, a *Ap
 		HassToken:  b.HassToken,
 		SearXNG:    c.Search.SearXNG,
 	})
+	if or == "" { // not a step here at all: neither checked at a start (a hidden one is), nor found by an action
+		s.List = slices.DeleteFunc(s.List, func(in setup.Integration) bool { return in.ID == "openrouter" })
+	}
 	if e := strings.TrimRight(c.Services.Google.Endpoint, "/"); e != "" { // the SITL's fake Google
 		s.E.GoogleToken, s.E.GoogleRevoke, s.E.Google = e+"/token", e+"/revoke", e
 	}

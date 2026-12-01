@@ -180,3 +180,26 @@ func TestSetChain(t *testing.T) {
 		t.Fatalf("back: %v", active)
 	}
 }
+
+// An OpenRouter model chosen before, on a device whose config now names none: it is not taken, whatever key the
+// environment has, and her config's models stay in use (her settings then put them back).
+func TestAnOldOpenRouterChoiceIsNotTaken(t *testing.T) {
+	t.Setenv("OPENROUTER_API_KEY", "made-up-old-key")
+	key := filepath.Join(t.TempDir(), "key")
+	os.WriteFile(key, []byte("made-up"), 0o600)
+	r, err := New(Config{Provider: "google", Model: "gemini-3.8-flash", KeyFile: key, System: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetChain([]string{"openrouter/deepseek/deepseek-v4.1-flash"}); err == nil {
+		t.Error("an OpenRouter model was taken")
+	}
+	if err := r.SetChain([]string{"google/gemini-3.8-flash", "openrouter/any-model"}); err == nil {
+		t.Error("an OpenRouter model was taken after Google's")
+	}
+	for _, a := range r.chain() {
+		if string(a.model.Provider) != "google" {
+			t.Errorf("a task may use %s", modelKey(a.model))
+		}
+	}
+}
