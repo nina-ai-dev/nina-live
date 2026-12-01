@@ -157,6 +157,9 @@ func TestGoogleWithNoAnswerTellsTheRows(t *testing.T) {
 		"401":            {status(401, "MADE UP"), 1, true},
 		"403":            {status(403, "MADE UP"), 1, true},
 		"404":            {status(404, "MADE UP"), 1, true},
+		"408":            {status(408, "MADE UP"), 3, false},
+		"413":            {status(413, "MADE UP"), 1, false},
+		"422":            {status(422, "MADE UP"), 1, false},
 		"429":            {status(429, "MADE UP"), 3, false},
 		"429, says 70 s": {status(429, `{"error":{"details":[{"@type":"x"},{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"70s"}]}}`), 1, false},
 		"429, says days": {status(429, `{"error":{"details":[{"retryDelay":"99h"}]}}`), 1, false},
@@ -422,5 +425,86 @@ func TestGoogleIsNotThrottled(t *testing.T) {
 	}
 	if got != chains || f.calls() < 2 {
 		t.Errorf("%d of %d chains told, in %d calls", got, chains, f.calls())
+	}
+}
+
+// A redirect is not followed, on any host: Go would send x-goog-api-key on to another one, and take its answer for
+// Gemma's (claudia's review, run). It is no answer, and nothing of where it points is kept.
+func TestGoogleIsNeverRedirected(t *testing.T) {
+	quick(t)
+	for _, code := range []int{301, 302, 303, 307, 308} {
+		for _, host := range []string{"localhost", "127.0.0.1"} { // another host, and the same
+			var mu sync.Mutex
+			var got []string
+			other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				mu.Lock()
+				got = append(got, r.Method+" key="+r.Header.Get("x-goog-api-key")+" "+string(b))
+				mu.Unlock()
+				saying(`{"text":"MADE UP"}`)(w, r)
+			}))
+			to := strings.Replace(other.URL, "127.0.0.1", host, 1) + "/THE-OTHER-PLACE"
+			n, f, _ := googled(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Location", to)
+				w.WriteHeader(code)
+			})
+			n.tell(context.Background(), [][]Row{chainOf(t)})
+			told := n.last(t)
+			mu.Lock()
+			if len(got) != 0 {
+				t.Errorf("%d to %s: it was followed: %.80q", code, host, got)
+			}
+			mu.Unlock()
+			if f.calls() != 1 || told.Model != "" || told.Err == "" || !strings.Contains(told.Text, "hall light") {
+				t.Errorf("%d to %s: %d calls, %+v", code, host, f.calls(), told)
+			}
+			kept, _ := os.ReadFile(n.Cfg.File)
+			b, _ := json.Marshal([]any{told, n.Status()})
+			for _, no := range []string{fakeKey, "THE-OTHER-PLACE", "MADE UP"} {
+				if strings.Contains(string(b)+string(kept), no) {
+					t.Errorf("%d to %s: %q is kept", code, host, no)
+				}
+			}
+			if n.HTTP.CheckRedirect != nil {
+				t.Error("the other providers' client was changed")
+			}
+			other.Close()
+		}
+	}
+}
+
+// The key never goes out in clear text: https, or this machine (a test).
+func TestGoogleNeedsHTTPS(t *testing.T) {
+	for url, ok := range map[string]bool{
+		"https://generativelanguage.googleapis.com/v1beta": true, "http://127.0.0.1:1/x": true, "http://localhost:1": true, "http://[::1]:1": true,
+		"http://generativelanguage.googleapis.com/v1beta": false, "http://192.168.1.2": false, "http://localhost.example.com": false,
+		"ftp://127.0.0.1": false, "//127.0.0.1": false, "127.0.0.1:1": false, "": false, "https://": false,
+	} {
+		if got := safeForKey(url); got != ok {
+			t.Errorf("%q: %v, want %v", url, got, ok)
+		}
+	}
+	n, f, _ := googled(t, saying(`{"text":"Told."}`))
+	n.Cfg.GoogleURL = "http://nina.invalid/v1beta"
+	n.tell(context.Background(), [][]Row{chainOf(t)})
+	if got := n.last(t); f.calls() != 0 || got.Where != "here" || !strings.Contains(got.Err, "https") {
+		t.Errorf("%d calls, %+v", f.calls(), got)
+	}
+}
+
+// Switched off, or away from Google, just before the call is made: it is not made, and nothing is shown.
+func TestGoogleSwitchedOffJustBeforeACall(t *testing.T) {
+	for _, change := range []string{`{"on":false}`, `{"provider":"local"}`, ""} {
+		n, f, _ := googled(t, saying(`{"text":"Told."}`))
+		beforeCall = func() {
+			if change != "" {
+				n.Action(change)
+			}
+		}
+		n.tell(context.Background(), [][]Row{chainOf(t)})
+		beforeCall = nil
+		if want := map[bool]int{true: 1, false: 0}[change == ""]; f.calls() != want || len(n.history) != want {
+			t.Errorf("%q: %d calls, %d told, want %d (with none: the control)", change, f.calls(), len(n.history), want)
+		}
 	}
 }

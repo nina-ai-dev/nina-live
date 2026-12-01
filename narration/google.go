@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -88,6 +90,9 @@ func (n *Narrator) askGoogle(ctx context.Context, model, system, user string) (t
 	if n.refusal() != "" {
 		return "", false, false, 0, errors.New("google: not asked: it refused the key or the request")
 	}
+	if !safeForKey(n.Cfg.GoogleURL) {
+		return "", false, false, 0, errors.New("google: not asked: its address must be https")
+	}
 	part := func(s string) []map[string]string { return []map[string]string{{"text": s}} }
 	body, _ := json.Marshal(map[string]any{
 		"systemInstruction": map[string]any{"parts": part(system)},
@@ -103,7 +108,9 @@ func (n *Narrator) askGoogle(ctx context.Context, model, system, user string) (t
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", key)
-	resp, err := n.HTTP.Do(req)
+	client := *n.HTTP // a copy: never a redirect, on any host. Go would send the key's header on to another one
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
 	var b []byte
 	if err == nil {
 		defer resp.Body.Close()
@@ -118,7 +125,13 @@ func (n *Narrator) askGoogle(ctx context.Context, model, system, user string) (t
 		return "", true, true, 0, errors.New(strings.ReplaceAll(fmt.Sprintf("google: no answer: %v", err), key, "[key]"))
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return "", true, true, retryDelay(b), errors.New("google: " + resp.Status)
-	case resp.StatusCode/100 == 4:
+	case resp.StatusCode/100 == 3:
+		return "", true, false, 0, fmt.Errorf("google: a redirect (%d), not followed", resp.StatusCode)
+	case resp.StatusCode == http.StatusRequestTimeout:
+		return "", true, true, 0, errors.New("google: " + resp.Status)
+	case !slices.Contains([]int{400, 401, 403, 404}, resp.StatusCode) && resp.StatusCode/100 == 4: // this request's (413: too big)
+		return "", true, false, 0, errors.New("google: " + resp.Status)
+	case resp.StatusCode/100 == 4: // the key's, or the model's: every request would end so
 		n.mu.Lock()
 		n.refused, n.refusedWhy = key, "Google refused it ("+resp.Status+"): check the Gemini key, then save these settings again"
 		n.mu.Unlock()
@@ -130,6 +143,15 @@ func (n *Narrator) askGoogle(ctx context.Context, model, system, user string) (t
 	text, err = geminiText(b)
 	return text, true, false, 0, err
 }
+
+// safeForKey: the key may be sent there: https, or http on this machine (a test's).
+func safeForKey(addr string) bool {
+	u, err := url.Parse(addr)
+	return err == nil && u.Hostname() != "" && (u.Scheme == "https" || u.Scheme == "http" && loopback(addr))
+}
+
+// beforeCall is a test's, just before a call is registered (nil: none).
+var beforeCall func()
 
 // retryDelay is how long a 429 says to wait (its RetryInfo); 0 when it does not say.
 func retryDelay(b []byte) time.Duration {

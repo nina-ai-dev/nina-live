@@ -488,8 +488,16 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 	case Google:
 		var sent bool
 		c, cancel := context.WithCancel(ctx)
+		if beforeCall != nil {
+			beforeCall()
+		}
 		n.mu.Lock()
-		n.call = cancel
+		if !n.set.On || n.set.Provider != Google { // switched off, or away from Google, since it was looked at
+			n.mu.Unlock()
+			cancel()
+			return
+		}
+		n.call = cancel // from here on a switch ends the call
 		n.mu.Unlock()
 		if text, sent, err = n.speakGoogle(c, st.Model, Instructions, u.String()); !sent {
 			t.Where = "here" // nothing left the device
