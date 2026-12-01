@@ -337,3 +337,32 @@ so lift them to the new architecture first. Rerun: `RC=~/repo/redesign/rc2 METIS
 image); the runtime's intake maps a card's verb to its offer and, in the copy flow, sends the director a
 `noted(act, class)` after a done outcome. With the link off nothing changes. The golden then shows whether the
 existing scenarios hold with the link on.
+
+## 15. Which repository owns each domain (checked on disk), 2026-12-01
+
+The user: use the plugin repositories' domains, not remnants in nina-narratives; check before trusting the documents.
+`check/lift.py` now reads each domain from the repository that owns it and files the bridges by plugin
+(`llp/lift/bridges/<plugin>/<domain>/ontology.yaml`). Checked on `~/repo/redesign/rc2`. **run**
+
+| Owner | Repository | Domains | Its own golden |
+|---|---|---|---|
+| home-assistant | nina-ha-plugin `domains/` | lights, air, media, comfort, scenes | all five as pinned |
+| google-services | nina-google-plugin `domains/` | agenda | as pinned |
+| persona | nina-narratives `devices/` | timers, music, habits, glow, temperament, escalate (and the director) | see below |
+
+- **No duplicates:** nina-narratives `devices/` holds **links** to the six plugin packages, not copies. The lift read
+  the plugins' own files.
+- **The plugins are not self-contained.** In both plugin repositories `domains/shared` and `domains/iface` are links
+  back into nina-narratives `devices/`. So the home's types (rooms, lights, the list of all twelve packages) and the
+  interface every package includes are owned by nina-narratives, and a plugin cannot be built from its own
+  repository alone. Its CI builds it inside nina-narratives. This is the gap between the documents ("to move here" in
+  `plugin.yaml`) and the code.
+- **nina-narratives `devices/images.golden` is stale.** It was last changed on 2026-11-27, still lists `persona`
+  (renamed `temperament`), and its hashes for timers, music, habits and glow differ from what builds today.
+  temperament and escalate have no per-package golden. Only the whole composition's `image.golden` (d2fcfed3f8d9) is
+  current, and that one matches.
+- **Possibly misplaced:** `glow` (a colour light driven through Home Assistant) and `music` (a player reached through
+  Home Assistant) live with the persona's packages. Whether they belong to the Home Assistant plugin is the user's
+  call.
+
+Adding the bridges changes none of the twelve package images or the composition image.

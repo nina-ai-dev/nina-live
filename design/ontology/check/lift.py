@@ -115,23 +115,37 @@ def main():
     print("== her lifted image:", "builds" if image(persona, "build", ".") != "FAILED" else "FAILED")
     v = Vocab(persona)
     print(f"   vocabulary: {len(v.acts)} acts, {len(v.classes)} classes ({v.speaks['vocab']})")
-    dev = os.path.join(tmp, "devices")
-    sh("cp", "-rL", os.path.join(RC, "nina-narratives", "devices"), dev)
-    for junk in ("build", ".metis"):
-        shutil.rmtree(os.path.join(dev, junk), ignore_errors=True)
+    # each domain is read from the repository that owns it, never through nina-narratives' links
+    OWNERS = {"home-assistant": ("nina-ha-plugin/domains", "lights air media comfort scenes".split()),
+              "google-services": ("nina-google-plugin/domains", ["agenda"]),
+              "persona": ("nina-narratives/devices", "timers music habits glow temperament escalate".split())}
+    print("\n== where each domain lives (checked on disk, not from the manifests)")
+    place = {}
+    for plugin, (rel, ds) in OWNERS.items():
+        root = os.path.join(RC, rel)
+        for d in ds:
+            assert not os.path.islink(os.path.join(root, d)), f"{rel}/{d} is a link"
+            place[d] = (plugin, os.path.join(root, d))
+        back = [x for x in ("shared", "iface") if os.path.islink(os.path.join(root, x))]
+        print(f"{plugin:16}{rel}: {' '.join(ds)}" + (f"   (its {' and '.join(back)} are links into {os.path.relpath(os.path.realpath(os.path.join(root, back[0])), RC).split(os.sep)[0]}: not self-contained)" if back else ""))
+    links = sorted(d for d in os.listdir(os.path.join(RC, "nina-narratives", "devices")) if os.path.islink(os.path.join(RC, "nina-narratives", "devices", d)))
+    print(f"nina-narratives/devices holds links, not copies, for: {' '.join(links)}")
     kit = os.path.join(tmp, "kitchen"); shutil.copytree(os.path.join(LIFT, "..", "kitchen", "plugins", "kitchen", "domains", "kitchen"), kit)
-    pkgs = "lights air media comfort scenes timers agenda music habits glow temperament escalate".split()
+    place["kitchen"] = ("kitchen-plugin", kit)
+    pkgs = [d for _, (_, ds) in OWNERS.items() for d in ds]
     print("\n== each domain's bridge, checked as an install would")
-    print(f"{'domain':13}{'verbs':>6}{'offered':>9}{'its own':>9}{'refusals':>10}{'with a reason':>15}  result")
+    print(f"{'plugin':17}{'domain':13}{'verbs':>6}{'offered':>9}{'its own':>9}{'refusals':>10}{'with a reason':>15}  result")
     bridges, tot = {}, dict(verbs=0, offered=0, own=0)
     for p in pkgs + ["kitchen"]:
-        pdir = kit if p == "kitchen" else os.path.join(dev, p)
-        b, why, n = check(v, pdir, os.path.join(LIFT, "bridges", p, "ontology.yaml"))
+        plugin, pdir = place[p]
+        b, why, n = check(v, pdir, os.path.join(LIFT, "bridges", plugin, p, "ontology.yaml"))
+        if b.get("plugin") != plugin.replace("kitchen-plugin", "kitchen"):
+            why.append(f"the bridge names plugin '{b.get('plugin')}', it is filed under '{plugin}'")
         bridges[p] = b
         for k in tot:
             tot[k] += n[k]
-        print(f"{p:13}{n['verbs']:>6}{n['offered']:>9}{n['own']:>9}{n['refusing']:>10}{n['reasons']:>15}  " + ("accepted" if not why else "REFUSED: " + "; ".join(why)))
-    print(f"{'all':13}{tot['verbs']:>6}{tot['offered']:>9}{tot['own']:>9}")
+        print(f"{plugin:17}{p:13}{n['verbs']:>6}{n['offered']:>9}{n['own']:>9}{n['refusing']:>10}{n['reasons']:>15}  " + ("accepted" if not why else "REFUSED: " + "; ".join(why)))
+    print(f"{'all':30}{tot['verbs']:>6}{tot['offered']:>9}{tot['own']:>9}")
 
     print("\n== can the link always tell who carries an act out?")
     seen, clash = {}, []
@@ -150,21 +164,36 @@ def main():
     for (a, c), x in sorted(multi.items()):
         print(f"  {a} on a {c}: " + "; ".join(f"{p} {w or '(no condition: the default)'}" for p, w in x))
 
-    print("\n== no certified image changes when the bridges are added")
-    before = {p: image(dev, "--link", p) for p in pkgs}
+    print("\n== no certified image changes when the bridges are added (each plugin built from its own repository)")
+    for plugin, (rel, ds) in OWNERS.items():
+        root = os.path.join(tmp, "repo-" + plugin)
+        sh("cp", "-rL", os.path.join(RC, rel), root)     # -L: the plugin's shared/ and iface/ links are followed
+        for junk in ("build", ".metis"):
+            shutil.rmtree(os.path.join(root, junk), ignore_errors=True)
+        for d in ds:
+            shutil.rmtree(os.path.join(root, d, "build"), ignore_errors=True)
+        before = {d: image(root, "--link", d) for d in ds}
+        for d in ds:
+            shutil.copy(os.path.join(LIFT, "bridges", plugin, d, "ontology.yaml"), os.path.join(root, d, "ontology.yaml"))
+            shutil.rmtree(os.path.join(root, d, "build"), ignore_errors=True)
+        after = {d: image(root, "--link", d) for d in ds}
+        gf = os.path.join(RC, rel, "images.golden")
+        golden = dict(re.findall(r"^image (\w+) (v-\w+)", open(gf).read(), re.M)) if os.path.exists(gf) else {}
+        for d in ds:
+            g = golden.get(d)
+            print(f"{plugin:17}{d:13}{after[d]:16}" + ("same with and without its bridge" if before[d] == after[d] and after[d] != "FAILED" else "CHANGED BY THE BRIDGE") +
+                  ("; as its golden pins" if g == after[d] else f"; its golden says {g}: DIFFERS" if g else "; no golden of its own in that repository"))
+    dev = os.path.join(tmp, "devices")
+    sh("cp", "-rL", os.path.join(RC, "nina-narratives", "devices"), dev)
+    for junk in ("build", ".metis"):
+        shutil.rmtree(os.path.join(dev, junk), ignore_errors=True)
     whole0 = image(dev, "build", ".")
     for p in pkgs:
-        shutil.copy(os.path.join(LIFT, "bridges", p, "ontology.yaml"), os.path.join(dev, p, "ontology.yaml"))
-        shutil.rmtree(os.path.join(dev, p, "build"), ignore_errors=True)
+        shutil.copy(os.path.join(LIFT, "bridges", place[p][0], p, "ontology.yaml"), os.path.join(dev, p, "ontology.yaml"))
     shutil.rmtree(os.path.join(dev, "build"), ignore_errors=True)
-    after = {p: image(dev, "--link", p) for p in pkgs}
     whole1 = image(dev, "build", ".")
-    golden = dict(re.findall(r"^image (\w+) (v-\w+)", open(os.path.join(RC, "nina-ha-plugin", "domains", "images.golden")).read(), re.M))
     whole_golden = open(os.path.join(RC, "nina-narratives", "devices", "image.golden")).read().strip()
-    same = [p for p in pkgs if before[p] == after[p] and before[p] != "FAILED"]
-    print(f"package images the same with and without their bridge: {len(same)} of {len(pkgs)}" + ("" if len(same) == len(pkgs) else "  DIFFER: " + ", ".join(p for p in pkgs if p not in same)))
-    print("against the plugin's golden: " + ", ".join(f"{p} {'as pinned' if after[p] == g else 'DIFFERS (' + after[p] + ' / ' + g + ')'}" for p, g in golden.items()))
-    print(f"the home composition's image: {whole1}; the same without the bridges: {whole0 == whole1}; its golden says {whole_golden}: {'as pinned' if whole_golden.endswith(whole1[2:]) or whole_golden == whole1 else 'DIFFERS'}")
+    print(f"the home composition (nina-narratives devices): {whole1}; the same without the bridges: {whole0 == whole1}; its golden says {whole_golden}: {'as pinned' if whole_golden.endswith(whole1[2:]) else 'DIFFERS'}")
     shutil.rmtree(tmp)
 
 

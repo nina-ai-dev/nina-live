@@ -1,5 +1,5 @@
 # agenda's bridge (nina-google-plugin domains/agenda). The rules are unchanged.
-plugin: google
+plugin: google-services
 speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
 domain: agenda
 offers:
