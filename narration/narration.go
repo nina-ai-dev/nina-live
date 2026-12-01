@@ -1,0 +1,644 @@
+// Package narration tells, as it happens, what Nina's domain models do and why (narration Part B, subject
+// s-968cccb5, 2026-12-01): her trace rows, grouped into chains (a request and what came of it; a reading and
+// what she concluded), each told in one or two plain sentences by a LOCAL model, with the rows and the rules
+// it came from kept beside it. That link is the accountability: a sentence opens to its rules and rows.
+//
+// Source: the trace rows as her log keeps them, read as they are appended (Log.Subscribe):
+//   - reasoning: a member's reply, with the rule that fired (its name and bindings), its line and status
+//   - tick: the director's routing (tick-relay goal), its beats (tick-director), a question to it and its
+//     answer (tick-question), a request it holds (tick-held), a card, an error
+//   - surprise: a reading a rule did not expect
+//   - dialog tool (home_*): the person's request, with its outcome
+//
+// Dropped: the clock's beats with nothing fired (tick-relay status, tick-status), the world's settles and
+// states, the dialog's other rows (the person's own words are not narrated).
+//
+// Model: the machine's Ollama only; nothing of the trace leaves the machine. Every domain's whole rule record
+// (Script: the image's record) is the system prompt, given once and kept resident (the same prefix on every
+// call: the model's cache keeps it); each chain's rows are the user turn. When chains come faster than the
+// model tells them, the waiting ones are told together, as one batch, and the card says so: none is dropped.
+package narration
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	nlog "github.com/nina-ai-dev/nina-live/log"
+)
+
+// Config is nina.yaml's narration: section.
+type Config struct {
+	Enabled bool   `yaml:"enabled"`
+	URL     string `yaml:"url"`      // Ollama (default http://127.0.0.1:11434)
+	Model   string `yaml:"model"`    // default gpt-oss:20b
+	Think   string `yaml:"think"`    // the model's thinking: low, medium, high, true, false (default low)
+	File    string `yaml:"file"`     // one line per chain (default narration.jsonl beside the log)
+	Quiet   string `yaml:"quiet"`    // a chain ends after this long with no row (default 1.5s)
+	Batch   int    `yaml:"batch"`    // chains waiting before they are told together (default 2)
+	NumCtx  int    `yaml:"num_ctx"`  // the model's context (default 32768: every script, 13k tokens, and a chain)
+	Lang    string `yaml:"language"` // the person's language (default English)
+}
+
+// Row is one trace row of a chain.
+type Row struct {
+	Seq    int64   `json:"seq"`
+	At     float64 `json:"at"`
+	Domain string  `json:"domain"`
+	Kind   string  `json:"kind"`           // request, rule, route, director, question, held, surprise, card, error
+	Rule   string  `json:"rule,omitempty"` // the rule that fired, with its bindings (light_on[L=l1])
+	Status string  `json:"status,omitempty"`
+	Text   string  `json:"text"` // the row as the model reads it
+}
+
+// Rule is a rule a chain's rows name, with its entry in its domain's script.
+type Rule struct {
+	Domain string `json:"domain"`
+	Name   string `json:"name"`
+	Entry  string `json:"entry"`
+}
+
+// Told is one narrated chain (or batch of chains): the card's item and the file's line.
+type Told struct {
+	At      float64 `json:"at"`       // the chain's first row
+	End     float64 `json:"end"`      // its last row
+	Told    float64 `json:"told"`     // when the sentence was ready
+	Lag     float64 `json:"lag_s"`    // told - end: how far behind the narration runs
+	ModelMS float64 `json:"model_ms"` // the model's time for it
+	Text    string  `json:"text"`
+	SeqFrom int64   `json:"seq_from"`
+	SeqTo   int64   `json:"seq_to"`
+	Chains  int     `json:"chains"`  // chains told in it (more than 1: a batch)
+	Batched bool    `json:"batched"` // the model was behind: several chains told together
+	Kind    string  `json:"kind"`    // request, refusal, doubt, held, surprise, reading
+	Rows    []Row   `json:"rows"`
+	Rules   []Rule  `json:"rules"`
+	Model   string  `json:"model"`
+	Err     string  `json:"error,omitempty"`
+}
+
+// Narrator follows the log and tells its chains.
+type Narrator struct {
+	Log     *nlog.Log
+	Rules   func(domain string) string // a domain's script (Explainer.Rules: the image's record)
+	Domains []string                   // the domains whose scripts are resident
+	Emit    func(kind string, data map[string]any)
+	Cfg     Config
+	HTTP    *http.Client
+
+	mu      sync.Mutex
+	open    []Row
+	timer   *time.Timer
+	queue   [][]Row
+	wake    chan struct{}
+	history []Told
+	system  string
+}
+
+func (n *Narrator) defaults() {
+	if n.Cfg.URL == "" {
+		n.Cfg.URL = "http://127.0.0.1:11434"
+	}
+	if n.Cfg.Model == "" {
+		n.Cfg.Model = "gpt-oss:20b"
+	}
+	if n.Cfg.Think == "" {
+		n.Cfg.Think = "low"
+	}
+	if n.Cfg.Batch <= 0 {
+		n.Cfg.Batch = 2
+	}
+	if n.Cfg.NumCtx <= 0 {
+		n.Cfg.NumCtx = 32768
+	}
+	if n.Cfg.Lang == "" {
+		n.Cfg.Lang = "English"
+	}
+	if n.HTTP == nil {
+		n.HTTP = &http.Client{Timeout: 5 * time.Minute}
+	}
+	n.wake = make(chan struct{}, 1)
+}
+
+func (n *Narrator) quiet() time.Duration {
+	if d, err := time.ParseDuration(n.Cfg.Quiet); err == nil && d > 0 {
+		return d
+	}
+	return 1500 * time.Millisecond
+}
+
+// Instructions is the narrator's doctrine, before the scripts.
+const Instructions = `You tell a person, as it happens, what the domain models of their home did and why: lights, air, media, music, scenes and the rest, coordinated by a director.
+
+Each domain has a script below: its moves (rules), each with its meaning in quotes (also the line the domain says when it fires), what it needs and what it leaves.
+
+You get a chain of trace rows: what the person asked (request), each rule that fired (with the domain, the move's name, its bindings and its line), the director carrying a wish from one domain to another (route), a question the director was asked and its answer (question), a request held back (held), a reading no rule expected (surprise).
+
+Tell the chain in ONE or TWO short plain sentences, in the person's language: what started it (their request, a reading, the clock) and what came of it, and why, using the moves' meanings. Speak as the home, in the first person ("I turned off…").
+- Never say a step the rows do not show. Never add a reason the rows and the moves' meanings do not give.
+- Name only what the rows name, in their words: never a room, a device or a person the rows do not name (a move's meaning in the scripts tells what it does, not which thing it did it to).
+- Say a thing was done only when a row's line says the home did it ("I turn…", "I switch…"). A line that says a thing is so (the light is off), was already so (already off, stopped: nothing to do), has nothing to do, or "gets its wish" (the scene passed on to it: what came of it is in its later rows) is not an action: never turn it into one.
+- A refusal, a doubt, a held request and a surprise are said as such, plainly.
+- Each rule row is marked did (the home acted: its line is in the first person) or noticed (a state it saw or passed on). Only a did row is something you did. For example, "the night scene: the bedroom recuperator gets its wish" then "the bedroom recuperator is stopped: nothing to quiet for the night" means it was left as it was: never that it was set to night mode.
+- Group what repeats ("I turned off the six lights that were on; the rest were already off"), naming things as the rows name them.
+- No rule names, no underscores, no ids like l3 or r2, no lists, no markup. Only the sentences.`
+
+func (n *Narrator) systemPrompt() string {
+	if n.system != "" {
+		return n.system
+	}
+	var b strings.Builder
+	b.WriteString(Instructions + "\n\n# The scripts\n\n")
+	for _, d := range n.Domains {
+		if s := n.Rules(d); s != "" {
+			b.WriteString(s + "\n\n")
+		}
+	}
+	n.system = b.String()
+	return n.system
+}
+
+// SystemChars is the resident prompt's size (the card's footnote, the report).
+func (n *Narrator) SystemChars() int { return len(n.systemPrompt()) }
+
+// Run follows the log until ctx ends.
+func (n *Narrator) Run(ctx context.Context) {
+	n.defaults()
+	n.systemPrompt()
+	go n.teller(ctx)
+	go n.warm(ctx)
+	evs := n.Log.Subscribe(4096)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case e, ok := <-evs:
+			if !ok {
+				return
+			}
+			if r, ok := rowOf(e); ok {
+				n.add(r)
+			}
+		}
+	}
+}
+
+// warm loads the model with the scripts resident, before the first chain.
+func (n *Narrator) warm(ctx context.Context) {
+	t0 := time.Now()
+	_, err := n.speak(ctx, "Nothing has happened yet. Answer only: ready.")
+	fmt.Fprintf(os.Stderr, "narration: %s warmed with %d chars resident in %.1fs (%v)\n", n.Cfg.Model, len(n.system), time.Since(t0).Seconds(), err)
+}
+
+// rowOf is the trace row of a log event, if it is one the narration takes.
+func rowOf(e nlog.Event) (Row, bool) {
+	var d map[string]any
+	if json.Unmarshal(e.Data, &d) != nil {
+		return Row{}, false
+	}
+	s := func(k string) string { v, _ := d[k].(string); return v }
+	r := Row{Seq: e.Seq, At: e.At}
+	switch e.Stream {
+	case "reasoning":
+		r.Domain, r.Kind, r.Rule, r.Status = e.Key, "rule", s("rule"), s("status")
+		move := ""
+		if r.Rule != "" {
+			base, binds, _ := strings.Cut(r.Rule, "[")
+			move = " [noticed] by move " + strings.ReplaceAll(base, "_", " ")
+			if did(firstNonEmpty(s("text"), s("line"))) {
+				move = " [did] by move " + strings.ReplaceAll(base, "_", " ")
+			}
+			if binds != "" {
+				move += " [" + binds
+			}
+		}
+		r.Text = fmt.Sprintf("%s (%s%s)%s: %s", r.Domain, e.Kind, map[bool]string{true: ", " + r.Status, false: ""}[r.Status != ""], move, firstNonEmpty(s("text"), s("line")))
+		return r, true
+	case "dialog":
+		name := s("name")
+		if e.Kind != "tool" || !strings.HasPrefix(name, "home_") {
+			return r, false
+		}
+		args, _ := json.Marshal(d["args"])
+		res, _ := d["result"].(map[string]any)
+		st, _ := res["status"].(string)
+		ms, _ := d["ms"].(float64)
+		r.At = e.At - ms/1000
+		r.Domain, r.Kind, r.Status = strings.TrimPrefix(name, "home_"), "request", st
+		r.Text = fmt.Sprintf("request: the person asked %s %s (answered %s)", r.Domain, args, st)
+		return r, true
+	case "surprise":
+		b, _ := json.Marshal(d)
+		r.Domain, r.Kind = e.Key, "surprise"
+		r.Text = fmt.Sprintf("surprise (%s): %.400s", e.Key, b)
+		return r, true
+	case "tick":
+		switch e.Kind {
+		case "tick-relay":
+			if d["what"] != "goal" {
+				return r, false // the clock's status lines
+			}
+			r.Domain, r.Kind = "director", "route"
+			r.Text = fmt.Sprintf("route: the director carried %v to %v", firstNonEmpty(fmt.Sprint(d["goal"]), fmt.Sprint(d["kind"])), d["domain"])
+			return r, true
+		case "tick-director":
+			eff, _ := json.Marshal(d["effects"])
+			if string(eff) == "null" || string(eff) == "[]" {
+				return r, false // a beat that changed nothing
+			}
+			r.Domain, r.Kind = "director", "director"
+			r.Text = fmt.Sprintf("director: on %v it concluded %s%s", d["arrival"], eff, map[bool]string{true: fmt.Sprintf(" (outcome %v)", d["outcome"]), false: ""}[d["outcome"] != nil])
+			return r, true
+		case "tick-question":
+			b, _ := json.Marshal(d)
+			r.Domain, r.Kind = fmt.Sprint(d["director"]), "question"
+			r.Text = fmt.Sprintf("question to the director: %.400s", b)
+			return r, true
+		case "tick-held":
+			r.Domain, r.Kind = s("domain"), "held"
+			r.Text = fmt.Sprintf("held: %s's %s waits (%s)", s("domain"), s("rule"), s("why"))
+			return r, true
+		case "tick-error":
+			b, _ := json.Marshal(d)
+			r.Domain, r.Kind = s("domain"), "error"
+			r.Text = fmt.Sprintf("error: %.300s", b)
+			return r, true
+		}
+	}
+	return r, false
+}
+
+func (n *Narrator) add(r Row) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if r.Kind == "request" && len(n.open) > 0 && !hasRequest(n.open) && r.At-n.open[len(n.open)-1].At > 0.2 {
+		// a request starts its own chain (its rows were not yet open: it is logged when it is answered)
+		n.closeLocked()
+	}
+	n.open = append(n.open, r)
+	if n.timer != nil {
+		n.timer.Stop()
+	}
+	n.timer = time.AfterFunc(n.quiet(), func() {
+		n.mu.Lock()
+		n.closeLocked()
+		n.mu.Unlock()
+	})
+}
+
+func hasRequest(rs []Row) bool {
+	for _, r := range rs {
+		if r.Kind == "request" {
+			return true
+		}
+	}
+	return false
+}
+
+func (n *Narrator) closeLocked() {
+	if len(n.open) == 0 {
+		return
+	}
+	ch := n.open
+	n.open = nil
+	sort.SliceStable(ch, func(i, j int) bool { return ch[i].At < ch[j].At })
+	n.queue = append(n.queue, ch)
+	select {
+	case n.wake <- struct{}{}:
+	default:
+	}
+}
+
+// teller tells the queued chains, one call at a time; when several wait, together.
+func (n *Narrator) teller(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-n.wake:
+		}
+		for {
+			n.mu.Lock()
+			if len(n.queue) == 0 {
+				n.mu.Unlock()
+				break
+			}
+			var batch [][]Row
+			if len(n.queue) >= n.Cfg.Batch {
+				batch, n.queue = n.queue, nil
+			} else {
+				batch, n.queue = n.queue[:1], n.queue[1:]
+			}
+			n.mu.Unlock()
+			n.tell(ctx, batch)
+		}
+	}
+}
+
+func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
+	var rows []Row
+	for _, c := range chains {
+		rows = append(rows, c...)
+	}
+	t := Told{At: rows[0].At, End: rows[len(rows)-1].At, SeqFrom: rows[0].Seq, SeqTo: rows[0].Seq, Chains: len(chains),
+		Batched: len(chains) > 1, Rows: rows, Rules: n.rulesOf(rows), Kind: kindOf(rows), Model: n.Cfg.Model}
+	for _, r := range rows {
+		if r.Seq < t.SeqFrom {
+			t.SeqFrom = r.Seq
+		}
+		if r.Seq > t.SeqTo {
+			t.SeqTo = r.Seq
+		}
+	}
+	var u strings.Builder
+	if len(chains) > 1 {
+		fmt.Fprintf(&u, "%d chains came close together; tell them together, in order, in at most three sentences.\n\n", len(chains))
+	}
+	u.WriteString("The chain's rows, oldest first (a move that fired many times is one line, with each of its lines):\n")
+	for _, g := range grouped(rows) {
+		u.WriteString(g + "\n")
+	}
+	fmt.Fprintf(&u, "\nTell this chain to the person in %s, in one or two sentences.", n.Cfg.Lang)
+	t0 := time.Now()
+	text, err := n.speak(ctx, u.String())
+	t.ModelMS = float64(time.Since(t0).Microseconds()) / 1000
+	t.Told = float64(time.Now().UnixNano()) / 1e9
+	t.Lag = t.Told - t.End
+	t.Text = strings.TrimSpace(text)
+	if err != nil {
+		t.Err = err.Error()
+	}
+	if t.Text == "" { // no model: the lines themselves, so nothing is lost
+		var ls []string
+		for _, r := range rows {
+			ls = append(ls, r.Text)
+		}
+		t.Text = strings.Join(ls, " · ")
+	}
+	n.publish(t)
+}
+
+// grouped: the rows as the model reads them, a move that fired three times or more in a domain as one line
+// with each of its lines (a night scene's 13 lights: one line, not 13), at the place of its first firing.
+func grouped(rows []Row) []string {
+	rows = thin(rows)
+	type key struct{ dom, base string }
+	count := map[key]int{}
+	for _, r := range rows {
+		if r.Rule != "" {
+			base, _, _ := strings.Cut(r.Rule, "[")
+			count[key{r.Domain, base}]++
+		}
+	}
+	var out []string
+	done := map[key]bool{}
+	for _, r := range rows {
+		hm := time.Unix(int64(r.At), 0).Format("15:04:05")
+		if r.Rule == "" {
+			out = append(out, hm+" "+r.Text)
+			continue
+		}
+		base, _, _ := strings.Cut(r.Rule, "[")
+		k := key{r.Domain, base}
+		if count[k] < 3 {
+			out = append(out, hm+" "+r.Text)
+			continue
+		}
+		if done[k] {
+			continue
+		}
+		done[k] = true
+		var lines []string
+		for _, x := range rows {
+			if xb, _, _ := strings.Cut(x.Rule, "["); x.Domain == r.Domain && xb == base {
+				_, t, _ := strings.Cut(x.Text, ": ")
+				lines = append(lines, t)
+			}
+		}
+		label := "noticed"
+		if strings.Contains(r.Text, "[did]") {
+			label = "did"
+		}
+		out = append(out, fmt.Sprintf("%s %s: move %s [%s] fired %d times: %s", hm, r.Domain, strings.ReplaceAll(base, "_", " "), label, count[k], strings.Join(lines, " | ")))
+	}
+	return out
+}
+
+// did: a rule's line in the first person is something the home did ("I turn the hall light off"); any other
+// line is a state it saw or passed on ("the desk lamp was already off", "the night scene: X gets its wish").
+// The catalog's own convention for its lines.
+func did(line string) bool {
+	return firstPerson.MatchString(line)
+}
+
+// firstPerson: "I turn…" at the start of the line or of a clause ("Nobody has been in the hall for a while:
+// I turn the hall light off.")
+var firstPerson = regexp.MustCompile(`(^|[:;.,] )I(['’]|\s)`)
+
+// thin is the rows the model reads (the card keeps them all): a noticed row whose thing (its rule's first
+// binding) a later row of the same domain speaks of is left out, as a step that row completes (a scene passed
+// on to a light, then what the light did with it); the director's routes of one wish are one line. Measured
+// 2026-12-01: with every row, gpt-oss:20b (low) told "the night scene: X gets its wish" as X switched.
+func thin(rows []Row) []Row {
+	first := func(r Row) string {
+		_, b, ok := strings.Cut(r.Rule, "[")
+		if !ok {
+			return ""
+		}
+		b, _, _ = strings.Cut(strings.TrimSuffix(b, "]"), ",")
+		return b
+	}
+	var out, routes []Row
+	for i, r := range rows {
+		if r.Kind == "route" {
+			routes = append(routes, r)
+			continue
+		}
+		if fb := first(r); r.Rule != "" && fb != "" && !strings.Contains(r.Text, "[did]") {
+			later := false
+			for _, x := range rows[i+1:] {
+				if x.Domain == r.Domain && first(x) == fb {
+					later = true
+					break
+				}
+			}
+			if later {
+				continue
+			}
+		}
+		out = append(out, r)
+	}
+	if len(routes) > 0 {
+		goal, _, _ := strings.Cut(strings.TrimPrefix(routes[0].Text, "route: the director carried "), " to ")
+		var to []string
+		for _, x := range routes {
+			_, d, _ := strings.Cut(strings.TrimPrefix(x.Text, "route: the director carried "), " to ")
+			to = append(to, d)
+		}
+		at := 0
+		if len(out) > 0 && out[0].Kind == "request" {
+			at = 1
+		}
+		r := routes[0]
+		r.Text = "route: the director carried " + goal + " to " + strings.Join(to, ", ")
+		out = append(out[:at], append([]Row{r}, out[at:]...)...)
+	}
+	return out
+}
+
+// rulesOf: the rules the rows name, each once, in order, with their entries.
+func (n *Narrator) rulesOf(rows []Row) []Rule {
+	var out []Rule
+	seen := map[string]bool{}
+	scripts := map[string][]string{}
+	for _, r := range rows {
+		if r.Rule == "" {
+			continue
+		}
+		base, _, _ := strings.Cut(r.Rule, "[")
+		k := r.Domain + "/" + base
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		if scripts[r.Domain] == nil {
+			scripts[r.Domain] = strings.Split(n.Rules(r.Domain), "\n")
+		}
+		entry := ""
+		w := strings.ReplaceAll(base, "_", " ")
+		for _, l := range scripts[r.Domain] {
+			t := strings.TrimSpace(l)
+			if strings.HasPrefix(t, "- move "+w+":") || strings.HasPrefix(t, "- move "+w+" (") || strings.HasPrefix(t, "- move "+w+",") {
+				entry = strings.TrimPrefix(t, "- ")
+				break
+			}
+		}
+		out = append(out, Rule{Domain: r.Domain, Name: base, Entry: entry})
+	}
+	return out
+}
+
+// kindOf: what the chain is, for the card (a refusal, a doubt, a held request and a surprise said as such).
+func kindOf(rows []Row) string {
+	k := "reading"
+	for _, r := range rows {
+		switch {
+		case r.Kind == "surprise":
+			return "surprise"
+		case r.Kind == "held":
+			k = "held"
+		case r.Status == "refused" || r.Status == "failed" || r.Kind == "error":
+			if k != "held" {
+				k = "refusal"
+			}
+		case r.Kind == "request" && k == "reading":
+			k = "request"
+		}
+	}
+	return k
+}
+
+func (n *Narrator) publish(t Told) {
+	n.mu.Lock()
+	n.history = append(n.history, t)
+	if len(n.history) > 12 {
+		n.history = n.history[len(n.history)-12:]
+	}
+	hist := append([]Told(nil), n.history...)
+	n.mu.Unlock()
+	if n.Cfg.File != "" {
+		if f, err := os.OpenFile(n.Cfg.File, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+			b, _ := json.Marshal(t)
+			f.Write(append(b, '\n'))
+			f.Close()
+		}
+	}
+	if n.Emit != nil {
+		b, _ := json.Marshal(map[string]any{"item": t, "history": hist, "model": n.Cfg.Model, "resident_chars": len(n.system)})
+		var m map[string]any
+		json.Unmarshal(b, &m)
+		n.Emit("narration", m)
+	}
+}
+
+// speak is one turn on Ollama's chat: the resident scripts as the system message (the same prefix every
+// time: Ollama keeps its cache), the chain as the user's; kept loaded.
+func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
+	// thinking: gpt-oss's "low" (measured 2026-12-01 on a night scene, 13k tokens resident: 0.7 s warm, 60
+	// tokens); this machine's qwen3:4b is the thinking build, which writes its thinking into the answer when
+	// told not to think and thought 2,500 tokens (33 s) without an answer when let
+	var think any = n.Cfg.Think
+	switch n.Cfg.Think {
+	case "true":
+		think = true
+	case "false":
+		think = false
+	}
+	body, _ := json.Marshal(map[string]any{"model": n.Cfg.Model, "stream": true, "think": think, "keep_alive": "60m",
+		"options":  map[string]any{"num_ctx": n.Cfg.NumCtx, "temperature": 0.2, "num_predict": 2000},
+		"messages": []map[string]string{{"role": "system", "content": n.system}, {"role": "user", "content": user}}})
+	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(n.Cfg.URL, "/")+"/api/chat", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := n.HTTP.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return "", fmt.Errorf("ollama: %s", resp.Status)
+	}
+	var out strings.Builder
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	for sc.Scan() {
+		var ch struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(sc.Bytes(), &ch) != nil {
+			continue
+		}
+		if ch.Error != "" {
+			return out.String(), fmt.Errorf("ollama: %s", ch.Error)
+		}
+		out.WriteString(ch.Message.Content)
+	}
+	return stripThink(out.String()), sc.Err()
+}
+
+func stripThink(s string) string {
+	for {
+		i := strings.Index(s, "<think>")
+		if i < 0 {
+			return s
+		}
+		j := strings.Index(s[i:], "</think>")
+		if j < 0 {
+			return s[:i]
+		}
+		s = s[:i] + s[i+j+len("</think>"):]
+	}
+}
+
+func firstNonEmpty(xs ...string) string {
+	for _, x := range xs {
+		if strings.TrimSpace(x) != "" {
+			return x
+		}
+	}
+	return ""
+}

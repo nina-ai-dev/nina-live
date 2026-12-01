@@ -32,6 +32,7 @@ import (
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/music"
+	"github.com/nina-ai-dev/nina-live/narration"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/services/weather"
 	"github.com/nina-ai-dev/nina-live/setup"
@@ -124,7 +125,9 @@ type Config struct {
 		Answer  string        `yaml:"answer"`   // named (direct and named in groups) | self (only the number's own chat) | none
 		Keep    []string      `yaml:"keep"`     // chats kept: self, names, all (none: all)
 	} `yaml:"whatsapp"`
-	Radar *bool `yaml:"radar"` // the radar's distance aims her voice (default true); false where her speakers are not where it is
+	// Narration: what her domains did and why, told as it happens by a local model, on its card (narration/)
+	Narration narration.Config `yaml:"narration"`
+	Radar     *bool            `yaml:"radar"` // the radar's distance aims her voice (default true); false where her speakers are not where it is
 	// Hass: the deployment's Home Assistant, the home-assistant plugin's config when its settings give no address and
 	// token of their own (the old section, as whatsapp: is the communication plugin's)
 	Hass struct {
@@ -619,6 +622,21 @@ func (a *App) Start(ctx context.Context) error {
 		v.items = b.ViewItems
 		go b.Watch(ctx, k.World.Apply, func(key, text string) { k.Observe(key, text); v.set(key, text) })
 	}
+	if c.Narration.Enabled && k.Explain != nil && k.Explain.Rules != nil {
+		nc := c.Narration
+		if nc.File == "" {
+			nc.File = filepath.Join(filepath.Dir(expand(c.Log)), "narration.jsonl")
+		}
+		var doms []string
+		if es, err := os.ReadDir(filepath.Join(expand(c.Home.Root), "domains")); err == nil {
+			for _, e := range es {
+				if e.IsDir() && k.Explain.Rules(e.Name()) != "" {
+					doms = append(doms, e.Name())
+				}
+			}
+		}
+		go (&narration.Narrator{Log: L, Rules: k.Explain.Rules, Domains: doms, Emit: d.Log, Cfg: nc}).Run(ctx)
+	}
 	go k.Run(ctx, c.Home.Beat)
 	return nil
 }
@@ -819,7 +837,7 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 				}
 				asleep = false
 			}
-			if kind == "interim" || kind == "said" || kind == "setup_say" || kind == "view" || kind == "weather_series" || kind == "" { // setup_say: the setup's narration, for the page to say; view: her screens' copy of her context lines
+			if kind == "interim" || kind == "said" || kind == "setup_say" || kind == "view" || kind == "weather_series" || kind == "narration" || kind == "" { // setup_say: the setup's narration, for the page to say; view: her screens' copy of her context lines; narration: its own file (narration.jsonl)
 				continue
 			}
 			if _, png := e["png"]; png && (kind == "wa_status" || kind == "photos_pick") || kind == "album_photos" { // a link's QR, an album's hour-long URLs: on her screens, not in the log
