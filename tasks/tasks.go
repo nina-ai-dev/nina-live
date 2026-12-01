@@ -17,6 +17,7 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -85,7 +86,6 @@ type Config struct {
 // Runner holds the running tasks.
 type Runner struct {
 	cfg   Config
-	key   string
 	model *ai.Model
 	alts  []alt // the fallbacks: Ask's, and a task's when its model is overloaded
 	// active: the chain in use, set from her screens (SetChain: a subset of the configured models, in
@@ -93,7 +93,7 @@ type Runner struct {
 	cmu    sync.Mutex
 	active []alt
 	hot    map[string]time.Time // a model that answered "overloaded": skipped until then (5 min)
-	keys   map[string]string    // the API keys by provider
+	files  map[string]string    // the API keys' files by provider ("" the environment), read at each use
 	mu     sync.Mutex
 	n      int
 	live   map[string]*Task
@@ -127,8 +127,7 @@ func New(c Config) (*Runner, error) {
 	if m == nil {
 		return nil, fmt.Errorf("tasks: no model %s/%s in pi's catalog", c.Provider, c.Model)
 	}
-	key, err := Key(m.Provider, c.KeyFile)
-	if err != nil {
+	if err := startKey(string(m.Provider), c.KeyFile); err != nil {
 		return nil, err
 	}
 	if c.MaxTurns <= 0 {
@@ -140,7 +139,7 @@ func New(c Config) (*Runner, error) {
 	if c.Now == nil {
 		c.Now = func() float64 { return float64(time.Now().UnixNano()) / 1e9 }
 	}
-	r := &Runner{cfg: c, key: key, model: m, live: map[string]*Task{}, keys: map[string]string{string(m.Provider): key}}
+	r := &Runner{cfg: c, model: m, live: map[string]*Task{}, files: map[string]string{string(m.Provider): c.KeyFile}}
 	for _, f := range c.Fallbacks {
 		fm := f.ModelValue
 		if fm == nil {
@@ -149,13 +148,12 @@ func New(c Config) (*Runner, error) {
 		if fm == nil {
 			return nil, fmt.Errorf("tasks: no fallback model %s/%s in pi's catalog", f.Provider, f.Model)
 		}
-		fk, err := Key(fm.Provider, f.KeyFile)
-		if err != nil {
+		if err := startKey(string(fm.Provider), f.KeyFile); err != nil {
 			return nil, fmt.Errorf("tasks: fallback %s/%s: %w", f.Provider, f.Model, err)
 		}
-		r.alts = append(r.alts, alt{fm, fk})
-		if _, ok := r.keys[string(fm.Provider)]; !ok {
-			r.keys[string(fm.Provider)] = fk
+		r.alts = append(r.alts, alt{fm, f.KeyFile})
+		if _, ok := r.files[string(fm.Provider)]; !ok {
+			r.files[string(fm.Provider)] = f.KeyFile
 		}
 	}
 	if r.cfg.AskTry <= 0 {
@@ -166,8 +164,31 @@ func New(c Config) (*Runner, error) {
 
 type alt struct {
 	model *ai.Model
-	key   string
+	file  string // its key's file ("" the environment)
 }
+
+// key is its API key as its file has it now; "" when there is none yet. Keys are read at each use, as her voice's is: a
+// person saves them after her first start (her setup), and the optional ones (the Android app's OpenRouter key, a
+// fallback) maybe never. Read once at the start, a missing one kept her from starting at all (2026-12-01).
+func (a alt) key() string {
+	k, err := Key(string(a.model.Provider), a.file)
+	if err != nil {
+		return ""
+	}
+	return k
+}
+
+// startKey: what is wrong with a key at the start. One whose file is not there yet is not: it may be saved later.
+func startKey(provider, file string) error {
+	_, err := Key(provider, file)
+	if file != "" && errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// ErrNoKey: none of the models tasks may use has a key yet.
+var ErrNoKey = errors.New("I have no API key for this yet: save one on my setup page")
 
 func (r *Runner) log(kind, key string, data any) {
 	if r.cfg.Log != nil {
@@ -201,8 +222,23 @@ func (r *Runner) Delegate(goal, level string) *Task {
 	return t
 }
 
-// chain: the chain in use: her screens' (SetChain), else the model, then its fallbacks.
+// chain: the models of the chosen chain that have a key now; none has one: all of it (a request then ends as ErrNoKey).
 func (r *Runner) chain() []alt {
+	all := r.chosen()
+	var ready []alt
+	for _, a := range all {
+		if a.key() != "" {
+			ready = append(ready, a)
+		}
+	}
+	if len(ready) == 0 {
+		return all
+	}
+	return ready
+}
+
+// chosen: the chain in use: her screens' (SetChain), else the model, then its fallbacks.
+func (r *Runner) chosen() []alt {
 	r.cmu.Lock()
 	defer r.cmu.Unlock()
 	if r.active != nil {
@@ -211,14 +247,14 @@ func (r *Runner) chain() []alt {
 	return r.configured()
 }
 
-func (r *Runner) configured() []alt { return append([]alt{{r.model, r.key}}, r.alts...) }
+func (r *Runner) configured() []alt { return append([]alt{{r.model, r.cfg.KeyFile}}, r.alts...) }
 
 // Models: the configured models (the choices: provider/id) and the chain in use, in order.
 func (r *Runner) Models() (all, active []string) {
 	for _, a := range r.configured() {
 		all = append(all, modelKey(a.model))
 	}
-	for _, a := range r.chain() {
+	for _, a := range r.chosen() {
 		active = append(active, modelKey(a.model))
 	}
 	return all, active
@@ -269,18 +305,18 @@ func (r *Runner) another(name string) (alt, bool) {
 	if !ok || id == "" {
 		return alt{}, false
 	}
-	key, ok := r.keys[prov]
+	file, ok := r.files[prov]
 	if !ok {
 		return alt{}, false
 	}
 	if m := ai.GetModel(prov, id); m != nil {
-		return alt{m, key}, true
+		return alt{m, file}, true
 	}
 	for _, a := range r.configured() {
 		if string(a.model.Provider) == prov {
 			m := *a.model
 			m.ID, m.Name = id, id
-			return alt{&m, key}, true
+			return alt{&m, file}, true
 		}
 	}
 	return alt{}, false
@@ -431,10 +467,15 @@ func failedTurn(m agent.AgentMessage) bool {
 
 // keyOf is the API key for a provider (the first model's, the fallbacks').
 func (r *Runner) keyOf(provider string) string {
-	if k, ok := r.keys[provider]; ok {
-		return k
+	file, ok := r.files[provider]
+	if !ok {
+		provider, file = string(r.model.Provider), r.cfg.KeyFile
 	}
-	return r.key
+	k, err := Key(provider, file)
+	if err != nil {
+		return ""
+	}
+	return k
 }
 
 // overloaded is a provider's failure that another model may not have (Google's "high demand", a
@@ -491,6 +532,10 @@ func (r *Runner) run(t *Task) {
 	ctx, cancel := context.WithTimeout(context.Background(), r.cfg.Timeout)
 	defer cancel()
 	try := func() agent.AgentState {
+		if t.chain[t.start].key() == "" {
+			t.Err = ErrNoKey // no model is asked without one
+			return t.Agent.State()
+		}
 		t.Err = r.watched(ctx, t, func(c context.Context) error { return t.Agent.Prompt(c, t.Goal) })
 		st := t.Agent.State()
 		if t.Err == nil && st.ErrorMessage != "" { // the provider's error ends the run on its state, not as an error
@@ -499,7 +544,7 @@ func (r *Runner) run(t *Task) {
 		return st
 	}
 	st := try()
-	if r.cfg.Strain != nil {
+	if r.cfg.Strain != nil && !errors.Is(t.Err, ErrNoKey) { // a missing key says nothing about her
 		r.cfg.Strain(t.Err)
 	}
 	// the model overloaded: the task goes on with the next model (tasks.fallback, as Ask's), from its
@@ -781,6 +826,9 @@ func Key(provider, file string) (string, error) {
 // narration of a trace). Logged (stream task, kind ask).
 func (r *Runner) Ask(ctx context.Context, system, prompt string) (string, error) {
 	chain := r.chain()
+	if chain[0].key() == "" {
+		return "", ErrNoKey
+	}
 	var out string
 	var err error
 	for i, m := range chain {
@@ -809,7 +857,7 @@ func (r *Runner) Ask(ctx context.Context, system, prompt string) (string, error)
 func (r *Runner) ask1(ctx context.Context, m alt, system, prompt string, retries int) (string, error) {
 	a := agent.NewAgent(agent.AgentOptions{
 		InitialState: &agent.AgentState{SystemPrompt: system, Model: m.model},
-		GetApiKey:    func(string) string { return m.key },
+		GetApiKey:    func(string) string { return m.key() },
 		MaxRetries:   retries,
 	})
 	err := a.Prompt(ctx, prompt)
