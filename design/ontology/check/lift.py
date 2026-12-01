@@ -120,15 +120,18 @@ def main():
               "google-services": ("nina-google-plugin/domains", ["agenda"]),
               "persona": ("nina-narratives/devices", "timers music habits glow temperament escalate".split())}
     print("\n== where each domain lives (checked on disk, not from the manifests)")
+    # the user, 2026-12-01: glow is managed by Home Assistant (its package has not moved yet); music is the persona's
+    FILED = {"glow": "home-assistant"}
     place = {}
     for plugin, (rel, ds) in OWNERS.items():
         root = os.path.join(RC, rel)
         for d in ds:
             assert not os.path.islink(os.path.join(root, d)), f"{rel}/{d} is a link"
-            place[d] = (plugin, os.path.join(root, d))
+            place[d] = (FILED.get(d, plugin), os.path.join(root, d))
         back = [x for x in ("shared", "iface") if os.path.islink(os.path.join(root, x))]
         print(f"{plugin:16}{rel}: {' '.join(ds)}" + (f"   (its {' and '.join(back)} are links into {os.path.relpath(os.path.realpath(os.path.join(root, back[0])), RC).split(os.sep)[0]}: not self-contained)" if back else ""))
     links = sorted(d for d in os.listdir(os.path.join(RC, "nina-narratives", "devices")) if os.path.islink(os.path.join(RC, "nina-narratives", "devices", d)))
+    print("to move: glow's package is in nina-narratives; its bridge is filed under home-assistant, where the user says it belongs")
     print(f"nina-narratives/devices holds links, not copies, for: {' '.join(links)}")
     kit = os.path.join(tmp, "kitchen"); shutil.copytree(os.path.join(LIFT, "..", "kitchen", "plugins", "kitchen", "domains", "kitchen"), kit)
     place["kitchen"] = ("kitchen-plugin", kit)
@@ -174,7 +177,7 @@ def main():
             shutil.rmtree(os.path.join(root, d, "build"), ignore_errors=True)
         before = {d: image(root, "--link", d) for d in ds}
         for d in ds:
-            shutil.copy(os.path.join(LIFT, "bridges", plugin, d, "ontology.yaml"), os.path.join(root, d, "ontology.yaml"))
+            shutil.copy(os.path.join(LIFT, "bridges", place[d][0], d, "ontology.yaml"), os.path.join(root, d, "ontology.yaml"))
             shutil.rmtree(os.path.join(root, d, "build"), ignore_errors=True)
         after = {d: image(root, "--link", d) for d in ds}
         gf = os.path.join(RC, rel, "images.golden")

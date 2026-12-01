@@ -5,6 +5,7 @@
 home-assistant  nina-ha-plugin/domains: lights air media comfort scenes   (its shared and iface are links into nina-narratives: not self-contained)
 google-services nina-google-plugin/domains: agenda   (its shared and iface are links into nina-narratives: not self-contained)
 persona         nina-narratives/devices: timers music habits glow temperament escalate
+to move: glow's package is in nina-narratives; its bridge is filed under home-assistant, where the user says it belongs
 nina-narratives/devices holds links, not copies, for: agenda air comfort lights media scenes
 
 == each domain's bridge, checked as an install would
@@ -18,7 +19,7 @@ google-services  agenda            3        3        0         4              4 
 persona          timers            6        5        1         3              3  accepted
 persona          music             6        6        0         4              4  accepted
 persona          habits            2        0        2         0              0  accepted
-persona          glow              6        6        0         4              4  accepted
+home-assistant   glow              6        6        0         4              4  accepted
 persona          temperament       3        0        3         0              0  accepted
 persona          escalate          1        1        0         2              2  accepted
 kitchen-plugin   kitchen           6        4        2         9              9  accepted

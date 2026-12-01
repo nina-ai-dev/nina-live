@@ -42,3 +42,26 @@ with their `image.golden`. No hash should move.
   one. A linker warning would help. For the architect.
 - **A director with ontology rules of its own** (level 1 here) builds, but the linker still calls a hand-written
   director "transitional". A generated director would need a way to carry such rules.
+
+## 3. After nina-lead's review: the fix alone was not safe (2026-12-01)
+
+nina-lead found that with fix 1 any unknown name on the right of `<>` counted as a constant: `R <> alredy` (a typo)
+and `R <> Q` (an unbound variable) passed, and the rule fired for the value it was meant to exclude. Both toolchains
+now refuse them at compile time, reusing existing diagnostic codes (no registry change):
+
+- a variable in a distinct pair that no left-side atom binds: `var-untypable`;
+- a constant that is not a member of the left variable's type: `const-not-in-type` (`<> argument 2`).
+
+| Repository | Branch | Commits | File |
+|---|---|---|---|
+| metis-lang | `fix/distinct-constant` | 989b222, 0179162 | `src/ground.ml`, `src/compile.ml` |
+| metispy | `fix/distinct-constant` | bea7ca3, f13aa9a | `metis/kernel/ground.py`, `metis/lang/compiler.py` |
+
+**Checked:** nina-lead's four cases (`~/repo/redesign/review-kitchen/{typo_const,typo_var,const,equal}.llp`) and
+`llp/limits/distinct_constant.llp`: both toolchains give the same errors for the two typos and none for the valid
+ones; the valid rule fires for `cannot` and not for `already`. metis-lang `make check`: ALL GATES GREEN. metispy:
+1118 passed, 57 skipped, with the same three earlier failures deselected.
+
+**Still missing before a merge:** a corpus fixture and gate for these cases in metis-lang, the matching metispy test,
+and CI (nothing is pushed). nina-lead's regression (37 scenarios, both images, 78 catalog wires) was run on the first
+commit only; it should be rerun on the second.

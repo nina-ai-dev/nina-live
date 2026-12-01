@@ -1,5 +1,6 @@
-# glow's bridge (nina-narratives devices/glow). The rules are unchanged.
-plugin: persona
+# glow's bridge. The package still lives in nina-narratives devices/glow; the user: it is managed by Home Assistant,
+# so it belongs with that plugin. The rules are unchanged.
+plugin: home-assistant
 speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
 domain: glow
 offers:

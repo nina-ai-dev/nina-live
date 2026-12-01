@@ -366,3 +366,39 @@ The user: use the plugin repositories' domains, not remnants in nina-narratives;
   call.
 
 Adding the bridges changes none of the twelve package images or the composition image.
+
+## 16. The link after nina-lead's review, and the user's decisions, 2026-12-01
+
+**The user decided:** copy at the input, and hold irreversible acts until the director agrees. glow is the Home
+Assistant plugin's; music is the persona's; YouTube, to-dos, the calendar and photos are the Google plugin's.
+
+`portlink` (metis-agent branch `portlink-proto`, now 8ae7701) was rewritten for `review/portlink.md`:
+
+| Review item | What changed |
+|---|---|
+| 1 concurrency | One mutex on `Person`, `Call`, `NextSlot`, `TimerDue`, `TimerDueID`. 40 concurrent requests pass with `-race` |
+| 2, 4 who may ask | Read from the director image's ground `admit*` events (`Link.allowed`); a role no table names is declined; a source edited after the build changes nothing |
+| 3 the card | `Call` takes only the bridge's `own` verbs; an offered verb comes through `Person` |
+| copy timing | `Person`: table lookup, then the director's copy (`asked`) before the plugin is called; a plugin whose bridge says `effects: world` is held until the director agrees; then `noted` after it is done |
+| T timers | `Ask.Frame` is read; `Link.Running` keeps `{id, for, minutes, what}`; `TimerDueID(id)`; only a timer for a procedure still under way reaches the director; a procedure has an instance id (`p1`, …) and its end cancels its timers |
+| 7 two plugins | An act on a procedure goes to the plugin that owns that instance |
+| 8 finished | The bridge's `ends:` outcomes end the procedure and tell the director `noted(stop, class)` |
+| 9, 10 | `remove` edits her list; every decline is journaled |
+| 11, 12 reports | A note carries its procedure; a note of an ended procedure is dropped; a report the model passes over is acted on by the bridge's ask when it says `must: true`, else dropped with a journal line; one note's error keeps the rest |
+| 5, 6 | A plugin host's panic is an error; a failed beat restores the member's snapshot |
+| 13 bridges | `then:` (some rule of the intent leaves that atom), `effects: world` needs `confirms`, repeated offers, a report that is the domain's own state |
+
+**Results (run):** my 8 tests pass. nina-lead's 20: **17 pass, 1 fails, 2 skipped.** The failure is
+`TestAnOfferOnAClassCoversTheOnesBelow`, which adds a permission to the source-read tables that the image lacks; the
+review says refusing it is right and the test needs an image-built fixture. The skips: the tea timer (`TimerDue` names
+none; my `TestATimerKeepsItsPurposeAndLength` covers it with `TimerDueID`) and concurrency, which passes when run
+alone with `-race`.
+
+**Not done:** `Open` takes no expected image hash; `done` is still answered as confirmed for a `state` plugin and
+there is no confirming-reading path for a `world` one (it needs the semantic world); a proposal is not limited to
+what its report is about; the journal is in memory, not her event log; the swapped-meaning bridge is caught only
+where the bridge states `then:`.
+
+**Ownership, as the user decided:** glow's bridge is filed under home-assistant (its package is still in
+nina-narratives `devices/glow` and should move); music stays the persona's. YouTube and photos have no Metis domain
+today (they are tools of the Google plugin), so they need no bridge until they act through rules.
