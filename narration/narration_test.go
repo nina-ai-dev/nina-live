@@ -114,6 +114,9 @@ func TestGrouped(t *testing.T) {
 	}
 }
 
+// switchedOn: the narration as after the person switched it on (it starts off: TestDefaultsLocal).
+var switchedOn = true
+
 // TestTell: a chain told on a fake Ollama: one sentence per chain, its rules and rows beside it; chains that
 // wait while the model is busy are told together and marked so, none dropped.
 func TestTell(t *testing.T) {
@@ -144,7 +147,7 @@ func TestTell(t *testing.T) {
 	L, _ := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
 	defer L.Close()
 	var got []map[string]any
-	n := &Narrator{Log: L, Domains: []string{"lights"}, Cfg: Config{URL: srv.URL, Quiet: "50ms", Batch: 2},
+	n := &Narrator{Log: L, Domains: []string{"lights"}, Cfg: Config{On: &switchedOn, URL: srv.URL, Quiet: "50ms", Batch: 2},
 		Rules: func(d string) string {
 			return "Script of lights (lights): lighting\n- move light on: \"I turn {L} on.\"; needs cmd light on(L); leaves light lit(L)."
 		},
@@ -280,7 +283,7 @@ func TestWhere(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "openrouter.env"), []byte("OPENROUTER_API_KEY=sk-test\n"), 0o600)
 	var states []State
 	var told, where []string
-	n := &Narrator{Log: L, Domains: []string{"lights"}, Cfg: Config{URL: ol.URL, RemoteURL: or.URL, Key: filepath.Join(dir, "openrouter.env"), Quiet: "50ms", Provider: Auto},
+	n := &Narrator{Log: L, Domains: []string{"lights"}, Cfg: Config{On: &switchedOn, URL: ol.URL, RemoteURL: or.URL, Key: filepath.Join(dir, "openrouter.env"), Quiet: "50ms", Provider: Auto},
 		Rules: func(string) string {
 			return "Script of lights (lights): lighting\n- move light on: \"I turn {L} on.\"; needs cmd light on(L); leaves light lit(L)."
 		},
@@ -349,14 +352,26 @@ func TestWhere(t *testing.T) {
 	}
 }
 
-// TestDefaultsLocal: no provider in the config is this machine's model, on; never OpenRouter.
+// TestDefaultsLocal: no provider in the config is this machine's model, never OpenRouter; and whatever the provider,
+// it is off until the person switches it on (the user's phone, 2026-12-01: its config says auto, its key was there,
+// and the update sent 17 chains to OpenRouter that nobody had asked for).
 func TestDefaultsLocal(t *testing.T) {
 	L, _ := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
 	defer L.Close()
 	n := &Narrator{Log: L}
 	n.loadSettings(context.Background())
-	if n.set.Provider != Local || !n.set.On {
+	if n.set.Provider != Local || n.set.On {
 		t.Fatalf("defaults: %+v", n.set)
+	}
+	n = &Narrator{Log: L, Cfg: Config{Enabled: true, Provider: Auto, Key: "a key"}}
+	n.loadSettings(context.Background())
+	if n.set.Provider != Auto || n.set.On {
+		t.Fatalf("the app's defaults: %+v", n.set)
+	}
+	yes := true
+	n = &Narrator{Log: L, Cfg: Config{On: &yes}}
+	if n.loadSettings(context.Background()); !n.set.On {
+		t.Fatal("CONTROL: a config that starts it on")
 	}
 }
 

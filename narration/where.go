@@ -54,7 +54,7 @@ type State struct {
 }
 
 func (n *Narrator) loadSettings(ctx context.Context) {
-	s := Settings{Provider: n.Cfg.Provider, On: n.Cfg.On == nil || *n.Cfg.On}
+	s := Settings{Provider: n.Cfg.Provider, On: n.Cfg.On != nil && *n.Cfg.On} // off until the person switches it on
 	if s.Provider == "" {
 		s.Provider = Local // never OpenRouter unless this device's config names it
 	}

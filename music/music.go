@@ -494,6 +494,21 @@ func (h *Host) leaving() {
 	}
 }
 
+// Gone: the player stopped by itself (url: the station it played). True when that is the station her rules have
+// playing: they must be told (STOP); a newer station, or none, is left alone. One that failed is no skip of the
+// person's: it says nothing of their taste.
+func (h *Host) Gone(url string, person bool) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.cur == nil || url == "" || h.cur.station.URL != url {
+		return false
+	}
+	if !person {
+		h.cur.counted = true
+	}
+	return true
+}
+
 // speaks: the station is in one of the place's languages (any, when none is set).
 func (h *Host) speaks(s Station) bool {
 	if len(h.Languages) == 0 {

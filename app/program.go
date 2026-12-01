@@ -98,3 +98,11 @@ func (p *programs) Every(done <-chan struct{}) {
 		}
 	}
 }
+
+// RadioStopped is for a deployment whose player can stop without her (the Android app's stop button, a station that
+// fails): her music rules are told (core), so the radio is off for them and for her voice.
+func (a *App) RadioStopped(url string, person bool) {
+	if status, ok := a.K.RadioStopped(url, person); ok {
+		a.D.Log("music_gone", map[string]any{"person": person, "status": status})
+	}
+}

@@ -42,7 +42,7 @@ import (
 // Config is nina.yaml's narration: section.
 type Config struct {
 	Enabled bool  `yaml:"enabled"`  // the narration on this device at all (its switch then in her settings)
-	On      *bool `yaml:"start_on"` // the switch's first position (default on), before her settings change it
+	On      *bool `yaml:"start_on"` // the switch's first position (default off: only the person switches it on; OpenRouter is paid, and a chain then leaves the device), before her settings change it
 	// Provider: auto (local when Ollama has the model, else OpenRouter), local, openrouter (default local: OpenRouter only where this device's own config names it)
 	Provider    string `yaml:"provider"`
 	RemoteModel string `yaml:"remote_model"` // OpenRouter's (default openai/gpt-oss-20b)

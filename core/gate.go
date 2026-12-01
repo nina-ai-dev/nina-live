@@ -15,6 +15,7 @@ const (
 	FromReplay  = "replay"  // "again", "the usual": an earlier request, asked as itself
 	FromRoutine = "routine" // her day's plan turns the home's mood
 	FromPanel   = "panel"   // a button on her screens
+	FromDevice  = "device"  // its own player stopped by itself (a station that failed)
 )
 
 // gateOf makes the home's gate (Config.Ontology: off when empty): every request is asked of the composition's own
