@@ -79,7 +79,8 @@ summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
 </div></nav>
 <main>
 <section class="band" id="flows"><div class="in">
-<h2>Three data flows compared: copy to both keeps everything at half the director's work</h2>
+<h2>Three data flows compared, with a correction</h2>
+<p style="border:2px solid var(--bad);padding:12px 14px;max-width:none"><b>Correction, after nina-lead's review.</b> This comparison was not fair to "context, then direct". In my script only the copy flow had the who-may-ask check at the input, and the context flow was not given the director's copy of what was done. Those are choices I made, not properties of the routes. With both added to the context flow, nina-lead's rerun shows it passing the same three behaviours, at 7 director beats against 6 for copy. So the table shows that the director needs the check and the observations, whichever route is used. It does not show that copy is better than context.</p>
 <p>The same kitchen evening, run under each flow with metisc and a script. No model was involved.</p>
 <div class="scroll"><table style="min-width:560px"><thead><tr><th>Same evening<th>Through the director<th>Context, then direct<th>Copy to both<th>Copy, model proposes</thead><tbody>
 <tr><td>Director beats<td class="n">11<td class="n">4<td class="n">6<td class="n">6
@@ -93,7 +94,7 @@ summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
 <div class="two" style="margin-top:8px"><div>
 <ul>
 <li><b>Through the director:</b> every request waits for the director, including ones it has no opinion about.</li>
-<li><b>Context, then direct:</b> cheapest, and blind. Once the context is set the director sees nothing, so it can't stop the visitor or link the timer back to the recipe.</li>
+<li><b>Context, then direct:</b> as I ran it, the director saw nothing after the context was set. That was my setup, not the route: see the correction above.</li>
 <li><b>Copy to both:</b> a person's request goes straight to the specialist. The director gets a copy of what was done and concludes across domains from it. Who may ask is a table lookup at the input, before anything runs.</li>
 </ul></div>
 <div><p><b>In every flow,</b> a request that doesn't come from a person (a plugin's, the model's, the director's own) is admitted by the director first.</p>
@@ -112,7 +113,8 @@ summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
 <tr><td>A bridge is refused with its reason<td>Seven faulty bridges, each refused for the right reason<td><span class="tag">passes</span>
 </tbody></table>
 <p>It is a new package, <code>portlink</code>, on a local branch of metis-agent (<code>portlink-proto</code>, commit de141a0, not pushed). It is not wired into Nina. The tests pass three times in a row.</p>
-<p><b>What it settles:</b> the main risk in the plan was whether several Metis programs can run in one process and exchange atoms. They can.</p>
+<p><b>What it settles:</b> several Metis programs can run in one process and exchange atoms, one request at a time.</p>
+<p style="border:2px solid var(--bad);padding:12px 14px;max-width:none"><b>nina-lead's review found it is not sound yet.</b> My 6 tests pass; of nina-lead's 20, 5 pass, 13 fail and 2 are skipped. The main failures: concurrent requests crash it (it has no lock); who may ask is read from source files, not from the certified image; a timer loses what it is for and how long it runs, so any ring resumes any recipe; a plugin's own verbs skip the role check; and the director hears of an act only after it is done, where "copy at the input" means before. The review is on the subject as <code>review/portlink.md</code>.</p>
 <p><b>What it doesn't:</b> it runs no tick and no clock, writes nothing to her event log, and doesn't replay after a restart. It reads her vocabulary's tables from source files, where a deployed image should carry them. A model has not been in the loop.</p>
 <p><b>Next, for nina-lead:</b> wire it beside the running system behind a switch, run it in the test apartment with a Flash model, and check that the existing scenarios don't regress.</p>
 </div></section>
