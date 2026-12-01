@@ -26,12 +26,13 @@ const (
 	Local      = "local"
 	OpenRouter = "openrouter"
 	Auto       = "auto"
+	Google     = "google" // Gemma with the person's own Gemini key (google.go)
 )
 
 // Settings is the person's choice, from her settings (the panel's action "narration").
 type Settings struct {
 	On       bool   `json:"on"`
-	Provider string `json:"provider"`               // local (default), openrouter, auto (local when there, else OpenRouter)
+	Provider string `json:"provider"`               // local (default), openrouter, auto (local when there, else OpenRouter), google
 	Local    string `json:"local_model,omitempty"`  // Ollama's model ("" the config's)
 	Remote   string `json:"remote_model,omitempty"` // OpenRouter's ("" the config's)
 }
@@ -40,16 +41,19 @@ type Settings struct {
 type State struct {
 	Settings
 	Available      bool   `json:"available"`       // the chosen model is there: the switch shows
-	Using          string `json:"using"`           // local or openrouter ("" none)
+	Using          string `json:"using"`           // local, openrouter or google ("" none)
 	Model          string `json:"model"`           // the model narrating ("" none)
 	LocalThere     bool   `json:"local_there"`     // Ollama answers and has the local model
 	RemoteThere    bool   `json:"remote_there"`    // an OpenRouter key is set
-	LeavesDevice   bool   `json:"leaves_device"`   // the trace goes to OpenRouter
+	LeavesDevice   bool   `json:"leaves_device"`   // the trace goes to OpenRouter or Google
 	Why            string `json:"why,omitempty"`   // why it is not available
 	DefaultLocal   string `json:"default_local"`   // the config's models
 	DefaultRemote  string `json:"default_remote"`  //
 	ResidentChars  int    `json:"resident_chars"`  // the local system prompt's size
 	RemoteAllowed  bool   `json:"remote_allowed"`  // this device's config names OpenRouter (her settings may choose it)
+	GoogleThere    bool   `json:"google_there"`    // a Gemini key is set
+	GoogleAllowed  bool   `json:"google_allowed"`  // this device's config says google
+	DefaultGoogle  string `json:"default_google"`  // the config's
 	CheckedSeconds int    `json:"checked_seconds"` // how often the local model is looked for
 }
 
@@ -61,8 +65,12 @@ func (n *Narrator) loadSettings(ctx context.Context) {
 	if e, ok, _ := n.Log.Latest(ctx, "narration", "settings"); ok {
 		json.Unmarshal(e.Data, &s)
 	}
-	if !n.remoteAllowed() { // a choice kept from before, or a log copied from another device: not here
-		s.Provider = Local
+	if !n.may(s.Provider) { // a choice kept from before, or a log copied from another device: not here
+		if s.Provider = Local; n.googleAllowed() {
+			// what this device's config says. Off: switched on for another provider (the phone's "auto" was OpenRouter's),
+			// nobody has said yes to Google
+			s.Provider, s.On = Google, false
+		}
 	}
 	n.mu.Lock()
 	n.set = s
@@ -85,10 +93,10 @@ func (n *Narrator) Action(arg string) error {
 			err = json.Unmarshal(v, &s.On)
 		case "provider":
 			err = json.Unmarshal(v, &s.Provider)
-			if s.Provider != Auto && s.Provider != Local && s.Provider != OpenRouter {
-				err = fmt.Errorf("provider: auto, local or openrouter")
-			} else if s.Provider != Local && !n.remoteAllowed() {
-				err = fmt.Errorf("this device narrates with its own model only (its config names no OpenRouter)")
+			if s.Provider != Auto && s.Provider != Local && s.Provider != OpenRouter && s.Provider != Google {
+				err = fmt.Errorf("provider: auto, local, openrouter or google")
+			} else if !n.may(s.Provider) {
+				err = fmt.Errorf("this device does not narrate through %s (its config does not name it)", s.Provider)
 			}
 		case "local_model":
 			err = json.Unmarshal(v, &s.Local)
@@ -102,7 +110,11 @@ func (n *Narrator) Action(arg string) error {
 		}
 	}
 	n.mu.Lock()
+	if n.call != nil && (!s.On || s.Provider != n.set.Provider) {
+		n.call() // what is asked now is not wanted any more
+	}
 	n.set = s
+	n.refused, n.refusedWhy = "", "" // the settings changed: Google may be asked again
 	n.mu.Unlock()
 	if n.Log != nil {
 		n.Log.Append(float64(time.Now().UnixNano())/1e9, "narration", "settings", "", "", s, 1)
@@ -116,12 +128,20 @@ func (n *Narrator) check(ctx context.Context) {
 	n.mu.Lock()
 	s := n.set
 	n.mu.Unlock()
-	st := State{Settings: s, DefaultLocal: n.Cfg.Model, DefaultRemote: n.Cfg.RemoteModel, CheckedSeconds: 60, RemoteAllowed: n.remoteAllowed()}
+	st := State{Settings: s, DefaultLocal: n.Cfg.Model, DefaultRemote: n.Cfg.RemoteModel, CheckedSeconds: 60, RemoteAllowed: n.remoteAllowed(),
+		GoogleAllowed: n.googleAllowed(), DefaultGoogle: n.Cfg.GoogleModel}
 	local := firstNonEmpty(s.Local, n.Cfg.Model)
 	remote := firstNonEmpty(s.Remote, n.Cfg.RemoteModel)
 	st.LocalThere = loopback(n.Cfg.URL) && n.ollamaHas(ctx, local)
 	st.RemoteThere = n.remoteAllowed() && n.key != ""
+	st.GoogleThere = n.googleAllowed() && n.googleKey() != ""
 	switch {
+	case s.Provider == Google && st.GoogleThere && n.refusal() != "":
+		st.Why = n.refusal()
+	case s.Provider == Google && st.GoogleThere:
+		st.Available, st.Using, st.Model, st.LeavesDevice = true, Google, n.Cfg.GoogleModel, true
+	case s.Provider == Google:
+		st.Why = "no Gemini key yet"
 	case (s.Provider == Local || s.Provider == Auto) && st.LocalThere:
 		st.Available, st.Using, st.Model = true, Local, local
 	case (s.Provider == OpenRouter || s.Provider == Auto) && st.RemoteThere:
@@ -240,6 +260,20 @@ func (n *Narrator) speakRemote(ctx context.Context, model, system, user string) 
 		return "", fmt.Errorf("openrouter: the answer did not finish (%s)", fr)
 	}
 	return out.Choices[0].Message.Content, nil
+}
+
+// googleAllowed: this device's own config says google.
+func (n *Narrator) googleAllowed() bool { return n.Cfg.Provider == Google }
+
+// may: the provider is one this device's config lets her settings choose.
+func (n *Narrator) may(provider string) bool {
+	switch provider {
+	case Local:
+		return true
+	case Google:
+		return n.googleAllowed()
+	}
+	return n.remoteAllowed()
 }
 
 // remoteAllowed: this device's own config names OpenRouter (provider auto or openrouter: the tablet's, the

@@ -43,11 +43,15 @@ import (
 type Config struct {
 	Enabled bool  `yaml:"enabled"`  // the narration on this device at all (its switch then in her settings)
 	On      *bool `yaml:"start_on"` // the switch's first position (default off: only the person switches it on; OpenRouter is paid, and a chain then leaves the device), before her settings change it
-	// Provider: auto (local when Ollama has the model, else OpenRouter), local, openrouter (default local: OpenRouter only where this device's own config names it)
+	// Provider: auto (local when Ollama has the model, else OpenRouter), local, openrouter, google (Gemma with the
+	// person's own Gemini key). Default local: a chain leaves the device only where this device's own config says so
 	Provider    string `yaml:"provider"`
 	RemoteModel string `yaml:"remote_model"` // OpenRouter's (default openai/gpt-oss-20b)
 	RemoteURL   string `yaml:"remote_url"`   // default https://openrouter.ai/api/v1
 	Key         string `yaml:"key"`          // OpenRouter's key file (default: her tasks' OpenRouter key)
+	GoogleModel string `yaml:"google_model"` // google's (default gemma-4-26b-a4b-it)
+	GoogleURL   string `yaml:"google_url"`   // default https://generativelanguage.googleapis.com/v1beta
+	GoogleKey   string `yaml:"google_key"`   // the Gemini key's file, read at each use
 	URL         string `yaml:"url"`          // Ollama (default http://127.0.0.1:11434)
 	Model       string `yaml:"model"`        // default gpt-oss:20b
 	Think       string `yaml:"think"`        // the model's thinking: low, medium, high, true, false (default low)
@@ -97,7 +101,7 @@ type Told struct {
 	Rows    []Row   `json:"rows"`
 	Rules   []Rule  `json:"rules"`
 	Model   string  `json:"model"`
-	Where   string  `json:"where"` // here (this device's model) or openrouter (the trace left the device)
+	Where   string  `json:"where"` // here (this device's model), openrouter or google (the trace left the device)
 	Err     string  `json:"error,omitempty"`
 }
 
@@ -110,17 +114,20 @@ type Narrator struct {
 	Cfg     Config
 	HTTP    *http.Client
 
-	key     string // OpenRouter's, read from Cfg.Key at the start ("" none)
-	set     Settings
-	state   State
-	mu      sync.Mutex
-	open    []Row
-	timer   *time.Timer
-	gen     int // the open chain's: a quiet timer of an earlier chain closes nothing
-	queue   [][]Row
-	wake    chan struct{}
-	history []Told
-	system  string
+	key        string // OpenRouter's, read from Cfg.Key at the start ("" none)
+	refused    string // the Gemini key Google refused, and why (refusedWhy): not asked again until either changes
+	refusedWhy string
+	call       context.CancelFunc // google's call under way: narration switched off ends it
+	set        Settings
+	state      State
+	mu         sync.Mutex
+	open       []Row
+	timer      *time.Timer
+	gen        int // the open chain's: a quiet timer of an earlier chain closes nothing
+	queue      [][]Row
+	wake       chan struct{}
+	history    []Told
+	system     string
 }
 
 func (n *Narrator) defaults() {
@@ -138,6 +145,12 @@ func (n *Narrator) defaults() {
 	}
 	if n.Cfg.RemoteURL == "" {
 		n.Cfg.RemoteURL = "https://openrouter.ai/api/v1"
+	}
+	if n.Cfg.GoogleModel == "" {
+		n.Cfg.GoogleModel = "gemma-4-26b-a4b-it"
+	}
+	if n.Cfg.GoogleURL == "" {
+		n.Cfg.GoogleURL = "https://generativelanguage.googleapis.com/v1beta"
 	}
 	if n.Cfg.Batch <= 0 {
 		n.Cfg.Batch = 2
@@ -407,13 +420,10 @@ func (n *Narrator) teller(ctx context.Context) {
 // rows stay well inside the model's context: 13k + about 8k tokens of 32k).
 const MaxRows = 240
 
-func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
-	var rows []Row
-	for _, c := range chains {
-		rows = append(rows, c...)
-	}
+// told is a chain's (or some chains') Told, before anybody tells it.
+func (n *Narrator) told(chains [][]Row, rows []Row) Told {
 	t := Told{At: rows[0].At, End: rows[len(rows)-1].At, SeqFrom: rows[0].Seq, SeqTo: rows[0].Seq, Chains: len(chains),
-		Batched: len(chains) > 1, Rows: rows, Rules: n.rulesOf(rows), Kind: kindOf(rows)}
+		Batched: len(chains) > 1, Rows: rows, Rules: n.rulesOf(rows), Kind: kindOf(rows), Where: "here"}
 	for _, r := range rows {
 		if r.Seq < t.SeqFrom {
 			t.SeqFrom = r.Seq
@@ -422,17 +432,37 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 			t.SeqTo = r.Seq
 		}
 	}
+	return t
+}
+
+// itself makes t its rows' own words: nobody told it, nothing is lost and nothing made up. They are the device's full
+// rows (not what Remote lets out), and a command that is only sent still says so.
+func (t *Told) itself() {
+	var ls []string
+	for _, r := range asked(append([]Row(nil), t.Rows...)) {
+		ls = append(ls, r.Text)
+	}
+	t.Text, t.Model = strings.Join(ls, " · "), ""
+}
+
+func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
+	var rows []Row
+	for _, c := range chains {
+		rows = append(rows, c...)
+	}
+	t := n.told(chains, rows)
 	st, on := n.active()
 	if !on { // switched off while it waited
 		return
 	}
 	t.Model, t.Where = st.Model, "here"
-	if st.Using == OpenRouter {
-		t.Where = OpenRouter
+	leaves := st.Using == OpenRouter || st.Using == Google
+	if leaves {
+		t.Where = st.Using
 		rows = Remote(rows) // what leaves the device: the verbs, the domains, the rules' lines; none of the person's words
 	}
 	var u strings.Builder
-	if st.Using == OpenRouter && len(t.Rules) > 0 { // no scripts resident there: the chain's rules, each once
+	if leaves && len(t.Rules) > 0 { // no scripts resident there: the chain's rules, each once
 		u.WriteString("The moves that fired in this chain, with their meanings:\n")
 		for _, r := range t.Rules {
 			fmt.Fprintf(&u, "- %s: %s\n", r.Domain, firstNonEmpty(r.Entry, r.Name))
@@ -450,11 +480,28 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 	t0 := time.Now()
 	var text string
 	var err error
-	if st.Using == OpenRouter {
+	switch st.Using {
+	case OpenRouter:
 		c, cancel := context.WithTimeout(ctx, 60*time.Second)
 		text, err = n.speakRemote(c, st.Model, Instructions, u.String())
 		cancel()
-	} else {
+	case Google:
+		var sent bool
+		c, cancel := context.WithCancel(ctx)
+		n.mu.Lock()
+		n.call = cancel
+		n.mu.Unlock()
+		if text, sent, err = n.speakGoogle(c, st.Model, Instructions, u.String()); !sent {
+			t.Where = "here" // nothing left the device
+		}
+		n.mu.Lock()
+		n.call = nil
+		n.mu.Unlock()
+		cancel()
+		if _, on := n.active(); !on { // switched off meanwhile: a late answer is not shown
+			return
+		}
+	default:
 		text, err = n.speak(ctx, u.String())
 	}
 	t.ModelMS = float64(time.Since(t0).Microseconds()) / 1000
@@ -464,12 +511,8 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 	if err != nil {
 		t.Err = err.Error()
 	}
-	if t.Text == "" { // no model: the lines themselves, so nothing is lost
-		var ls []string
-		for _, r := range rows {
-			ls = append(ls, r.Text)
-		}
-		t.Text = strings.Join(ls, " · ")
+	if t.Text == "" { // no model: the rows themselves, so nothing is lost
+		t.itself()
 	}
 	n.publish(t)
 }

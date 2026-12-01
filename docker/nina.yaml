@@ -14,7 +14,7 @@ persona: /opt/nina/prompts/nina.md
 voice: /opt/nina/prompts/voice.md
 plugin_store: /data/.local/share/nina/plugins   # as nina-plugin keeps them
 # background tasks are on (the user, 2026-12-01), and "why did you do that?" with them: Gemini only, with the person's
-# own key, read at each use. With no key yet she starts without, and says so. Search and narration are off.
+# own key, read at each use. With no key yet she starts without, and says so. Search is off.
 tasks:
   enabled: true
   provider: google
@@ -27,5 +27,11 @@ tasks:
   max_turns: 10
   timeout: 5m
 search: {enabled: false}
-narration: {enabled: false}
+# narration: Gemma with the same key (the user, 2026-12-01), off until a person turns it on in her settings. What her
+# rules did then goes to Google, without the person's own words
+narration:
+  enabled: true
+  start_on: false
+  provider: google
+  google_key: /data/keys/gemini.key
 radar: false
