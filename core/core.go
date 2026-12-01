@@ -107,6 +107,7 @@ type Core struct {
 	Log         *nlog.Log
 	World       *world.World
 	Home        *metishome.Service
+	soon        chan struct{} // a beat of the rules now, not at the next tick (Heed)
 	Tasks       *tasks.Runner
 	Timers      *timers.Host
 	// View is the one view port: the rules' lines, the world's, the services' and what she is to say
@@ -175,7 +176,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	if c.Levels == nil {
 		c.Levels = map[string]string{"result": "context", "event": "info", "surprise": "info", "error": "context"}
 	}
-	k := &Core{Cfg: c, Log: c.Log, port: port.New(port.Default)}
+	k := &Core{Cfg: c, Log: c.Log, port: port.New(port.Default), soon: make(chan struct{}, 1)}
 	k.View = &view.Port{Levels: c.Levels,
 		Voice: func() view.Voice {
 			if v := k.Voice(); v != nil {
@@ -825,10 +826,18 @@ func (k *Core) Floor(to string) {
 }
 
 // Heed is the voice's attention: her name heard, or awake (fsttm-live's "heeding"): the music's rules keep the music
-// down all that while.
+// down all that while. From her name on at once: its rules get a beat of their own, not up to a second later (the
+// user, 2026-12-01: "hey Nina, then lower the music volume, wait 2 seconds for the command").
 func (k *Core) Heed(on bool) {
-	if k.Music != nil {
-		k.Music.Heeding(on)
+	if k.Music == nil {
+		return
+	}
+	k.Music.Heeding(on)
+	if on {
+		select {
+		case k.soon <- struct{}{}:
+		default: // one is coming
+		}
 	}
 }
 
@@ -940,6 +949,8 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 			k.World.Checkpoint(k.Cfg.Now())
 			k.World.Snapshot(k.Cfg.Now()) // the next start restores it; the world events before it go
 			return
+		case <-k.soon:
+			k.Home.Beat()
 		case <-tk.C:
 			k.Home.Beat()
 			k.clock()

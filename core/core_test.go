@@ -80,7 +80,8 @@ var (
 	rigGlow  *glow.Host
 	rigMusic *music.Host
 	rigLog   string
-	rigRoot  string // a catalog other than ../catalog (the live workspace's: cognition_test.go)
+	rigBeat  time.Duration // the next rig's beat (zero: 100 ms)
+	rigRoot  string        // a catalog other than ../catalog (the live workspace's: cognition_test.go)
 )
 
 type rig struct {
@@ -151,7 +152,7 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 			k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}})
 		}
 	}
-	go k.Run(ctx, 100*time.Millisecond)
+	go k.Run(ctx, max(rigBeat, 100*time.Millisecond))
 	time.Sleep(400 * time.Millisecond)
 	return r
 }
