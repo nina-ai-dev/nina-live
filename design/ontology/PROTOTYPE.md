@@ -273,3 +273,33 @@ next time slot; the model proposes a request; the logic decides. Run with a scri
 For the Go side: in the copy flow the port needs the `barred` table (a lookup, no beat); the director's copy must be
 an observation that no rule can turn into the same request again; requests from a plugin, a task or the model enter
 as role `agent` and always pass `admit`.
+
+## 13. The Go prototype: `portlink`, 2026-12-01
+
+The user asked for a Go prototype of the port forwarding between certified runtimes, and for nina-lead to test it.
+
+- **Where:** metis-agent, local branch `portlink-proto`, commit de141a0, `go/pkg/portlink/` (`portlink.go`, `link.go`,
+  `portlink_test.go`). Not pushed. The checkout is back on `main`. It is in metis-agent because `internal/rt` cannot
+  be imported from nina-live.
+- **Rerun:** in `~/repo/perotheia-packages/metis-agent/go`, on that branch:
+  `PORTLINK_PROTO=~/repo/nina-live/design/ontology/llp/kitchen METISC=~/repo/perotheia-packages/metis-lang/src/metisc ./build.sh test ./pkg/portlink -count=1 -v`
+  (the tests skip without the two variables). 5 tests pass, three times in a row. **run**
+- **What it is:** `Member` (one program on its own `rt` handle: `Open`, `Beat` to quiescence, `Take`), `ReadVocab`,
+  `ReadBridge` (the install check, ported from `check/kitchen.py`), and `Link` with the copy flow: `Person`
+  (table lookup, carry, observe), `Call` (a plugin's own intent), `admit` (the director decides for non-person
+  requests), `NextSlot` (the model's proposals), `TimerDue`.
+- **Shown:** four runtime handles in one process (director, timers, lists from the persona's image; kitchen from the
+  plugin's), atoms carried between them, the whole evening, a bad proposal doing nothing, the persona alone, seven
+  bridges refused with their reasons.
+- **Not in it:** the tick and its clocks (each call is a beat to quiescence); the event log and `cause`; replay;
+  metishome; the semantic world (readings come from a test callback); a model. It reads `barred`, `may`, `applies`
+  and `is_a` from `persona/shared/capacity.llp` as text: an image should carry these tables, or the link should ask
+  the director's runtime.
+- **Found while writing it:** the sidecar's `init` is not applied by `rt.Load`; `Open` applies what is missing.
+  A single-member image (`metisc --link kitchen`) lands under `kitchen/build/`, a composition's under `build/`.
+
+**Asked of nina-lead (the user: "Subject owner agent for testing"):**
+1. Review `portlink` for the Go runtime: where it should live, and what `metishome` needs to serve two images.
+2. Run the copy flow in the SITL with a Flash model in the loop for the proposals (the user asked for a Flash model
+   to check this; post the plan to the user before any model run, as you said).
+3. Regression: the existing scenarios with the link switched off must be unchanged; with it on, say what moves.

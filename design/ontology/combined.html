@@ -75,9 +75,47 @@ summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
 <p>Plugins and ontology, combined: a design and prototype for the user's review, 1 December 2026 (claudia, subject <span style="white-space:nowrap">s-968cccb5</span>). The prototype's LLP is illustrative and was built with metisc. No Go was written and nothing is deployed.</p>
 </div></header>
 <nav aria-label="Sections"><div class="in scroll">
-<a href="#kitchen">Kitchen prototype</a><a href="#decide">Earlier decisions</a><a href="#how">How it works</a><a href="#proved">What was verified</a><a href="#walk">One plugin, start to finish</a><a href="#third">A plugin with no Go</a><a href="#answers">The eleven questions</a><a href="#next">Next steps</a><a href="#architect">For the Metis architect</a><a href="#pages">Earlier pages</a>
+<a href="#flows">Three flows</a><a href="#go">Go prototype</a><a href="#kitchen">Kitchen prototype</a><a href="#decide">Earlier decisions</a><a href="#how">How it works</a><a href="#proved">What was verified</a><a href="#walk">One plugin, start to finish</a><a href="#third">A plugin with no Go</a><a href="#answers">The eleven questions</a><a href="#next">Next steps</a><a href="#architect">For the Metis architect</a><a href="#pages">Earlier pages</a>
 </div></nav>
 <main>
+<section class="band" id="flows"><div class="in">
+<h2>Three data flows compared: copy to both keeps everything at half the director's work</h2>
+<p>The same kitchen evening, run under each flow with metisc and a script. No model was involved.</p>
+<table><thead><tr><th>Same evening<th>Through the director<th>Context, then direct<th>Copy to both<th>Copy, model proposes</thead><tbody>
+<tr><td>Director beats<td class="n">11<td class="n">4<td class="n">6<td class="n">6
+<tr><td>Specialist beats<td class="n">9<td class="n">9<td class="n">9<td class="n">9
+<tr><td>Model turns for reports<td class="n">0<td class="n">0<td class="n">0<td class="n">2
+<tr><td>Eggs reach her list; a timer starts<td>yes<td>yes<td>yes<td>yes
+<tr><td>A visitor's "stop" is refused<td>yes<td class="bad">no<td>yes<td>yes
+<tr><td>The director knows a recipe is on<td>yes<td class="bad">no<td>yes<td>yes
+<tr><td>The timer's ring resumes the recipe<td>yes<td class="bad">no<td>yes<td>yes
+</tbody></table>
+<div class="two" style="margin-top:8px"><div>
+<ul>
+<li><b>Through the director:</b> every request waits for the director, including ones it has no opinion about.</li>
+<li><b>Context, then direct:</b> cheapest, and blind. Once the context is set the director sees nothing, so it can't stop the visitor or link the timer back to the recipe.</li>
+<li><b>Copy to both:</b> a person's request goes straight to the specialist. The director gets a copy of what was done and concludes across domains from it. Who may ask is a table lookup at the input, before anything runs.</li>
+</ul></div>
+<div><p><b>In every flow,</b> a request that doesn't come from a person (a plugin's, the model's, the director's own) is admitted by the director first.</p>
+<p><b>The model proposes, the logic decides.</b> In the last column a specialist's report waits for the model's next turn; the model proposes a request, and the director admits it or not. A sound proposal put eggs on her list. A proposal to remove an item, which a model may not ask, was turned away. A proposal that made no sense was not admitted. Neither reached her list. The model was a scripted stand-in.</p></div></div>
+<p class="note">These are the flows as you described them. They are not the arms measured earlier under similar names; nina-lead's mapping is on the subject. One scenario shows each flow's shape, not a measurement.</p>
+</div></section>
+
+<section class="band zone" id="go"><div class="in">
+<h2>The Go prototype: four Metis runtimes in one process, linked by ports</h2>
+<p class="lead">The copy flow now runs in Go on real Metis runtimes. Her director, her timers, her lists and the kitchen plugin each run on their own runtime handle, from two images built apart. Go carries the atoms between them through the plugin's bridge.</p>
+<table class="stack"><thead><tr><th>Test<th>Shows<th>Result</thead><tbody>
+<tr><td>An evening across two images<td>The whole kitchen evening: start, missing eggs, the resting step and its timer, the refused "next", the visitor, the ring that resumes, the end<td><span class="tag">passes</span>
+<tr><td>The model proposes, the director decides<td>The same evening with reports left for the model's next turn (scripted proposer)<td><span class="tag">passes</span>
+<tr><td>A bad proposal does nothing<td>A barred act and an inapplicable act are declined, and her list stays empty<td><span class="tag">passes</span>
+<tr><td>The persona alone<td>With no plugin installed her image runs and answers "no plugin"<td><span class="tag">passes</span>
+<tr><td>A bridge is refused with its reason<td>Seven faulty bridges, each refused for the right reason<td><span class="tag">passes</span>
+</tbody></table>
+<p>It is a new package, <code>portlink</code>, on a local branch of metis-agent (<code>portlink-proto</code>, commit de141a0, not pushed). It is not wired into Nina. The tests pass three times in a row.</p>
+<p><b>What it settles:</b> the main risk in the plan was whether several Metis programs can run in one process and exchange atoms. They can.</p>
+<p><b>What it doesn't:</b> it runs no tick and no clock, writes nothing to her event log, and doesn't replay after a restart. It reads her vocabulary's tables from source files, where a deployed image should carry them. A model has not been in the loop.</p>
+<p><b>Next, for nina-lead:</b> wire it beside the running system behind a switch, run it in the test apartment with a Flash model, and check that the existing scenarios don't regress.</p>
+</div></section>
 <section class="band" id="kitchen"><div class="in">
 <h2>The kitchen prototype: your answers, built</h2>
 <p class="lead">You confirmed the architecture and corrected four things. I rebuilt the prototype around a new kitchen plugin, written from scratch. It replaces the lamp prototype described further down.</p>
