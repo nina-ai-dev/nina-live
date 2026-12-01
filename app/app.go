@@ -129,7 +129,12 @@ type Config struct {
 	} `yaml:"whatsapp"`
 	// Narration: what her domains did and why, told as it happens by a local model, on its card (narration/)
 	Narration narration.Config `yaml:"narration"`
-	Radar     *bool            `yaml:"radar"` // the radar's distance aims her voice (default true); false where her speakers are not where it is
+	// Explain: "why?" by the act's why-cone inside its domain instead of the time window (off by default)
+	Explain struct {
+		Cone bool   `yaml:"cone"`
+		Stop string `yaml:"stop"` // full (default), window, repeat
+	} `yaml:"explain"`
+	Radar *bool `yaml:"radar"` // the radar's distance aims her voice (default true); false where her speakers are not where it is
 	// Hass: the deployment's Home Assistant, the home-assistant plugin's config when its settings give no address and
 	// token of their own (the old section, as whatsapp: is the communication plugin's)
 	Hass struct {
@@ -342,7 +347,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err := os.ReadFile(expand(c.Persona)); err == nil && c.Persona != "" {
 		persona = string(b)
 	}
-	cc := core.Config{Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Glow: gl, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
+	cc := core.Config{ExplainCone: c.Explain.Cone, ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Glow: gl, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Now: now}
 	if c.Tasks.Enabled {

@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
@@ -39,6 +40,11 @@ type Explainer struct {
 	Persona string     // Nina's character, before the narrator's instructions
 	WS      *Workspace // the Metis loop's workspace (.metis): where surprises are dropped for the loop
 	Now     func() float64
+	// Cone is the why-cone of one rule row inside its domain (metishome Service.Why); UseCone turns it on (off by
+	// default: "why?" reads the time window, as before). ConeStop is where the walk stops (full, window, repeat).
+	Cone     func(domain, run string, row int, rule string, stop metishome.WhyStopRule) metishome.WhyCone
+	UseCone  bool
+	ConeStop metishome.WhyStopRule
 }
 
 const System = `You explain what Nina's home did and why, from its rules and its trace.
@@ -59,6 +65,8 @@ type Line struct {
 	Act    bool   // something the home did (a domain's result or event) or was asked (a call)
 	Rule   string // the rule that fired, as the member named it (light_on[L=l1]); "" none or an older log
 	Seq    int64  // the log's seq of the row
+	Row    int    // the rule's row number in its domain's shell (the reply's ref.seq); 0 none. NOT the log's Seq
+	Run    string // that shell's run (ref.run): a row number means something only in its run; "" an older log
 	Call   bool   // a request (the person's, or a task's)
 
 	end  float64 // a request: when it was answered (At: when it was made)
@@ -109,7 +117,9 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 				base, _, _ := strings.Cut(r, "[")
 				text = fmt.Sprintf("%s (%s, by move %s): %s", dom, e.Kind, strings.ReplaceAll(base, "_", " "), firstNonEmpty(s("line"), s("text")))
 			}
-			out = append(out, Line{At: e.At, Domain: dom, Text: text, Act: e.Kind == "result" || e.Kind == "event", Rule: s("rule"), Seq: e.Seq})
+			row, _ := d["seq"].(float64)
+			out = append(out, Line{At: e.At, Domain: dom, Text: text, Act: e.Kind == "result" || e.Kind == "event", Rule: s("rule"), Seq: e.Seq,
+				Row: int(row), Run: s("run")})
 		case "dialog": // a tool the voice called: the person's request, when it is the home's
 			name := s("name")
 			if !strings.HasPrefix(name, "home_") {
@@ -264,7 +274,7 @@ func (x *Explainer) Explain(ctx context.Context, question string, minutes float6
 	if len(lines) == 0 {
 		return "Nothing happened in the home in the last few minutes that I could explain.", nil
 	}
-	return x.narrate(withTraceTime(ctx, time.Since(t0)), question, lines, doms)
+	return x.narrate(withTraceTime(ctx, time.Since(t0)), question, lines, doms, "")
 }
 
 // Why answers "why did you do that?": the closest act in the trace (the last thing the home did, in
@@ -316,7 +326,121 @@ func (x *Explainer) Why(ctx context.Context, question string) (string, error) {
 	if strings.TrimSpace(question) == "" {
 		question = "Why did you do that?"
 	}
-	return x.narrate(ctx, question+"\n\nExplain only the last line of the trace (the last thing the home did) and the chain that led to it: what started it, which rule concluded it and what that rule means. Nothing before it.", chain, ds)
+	act := lines[last]
+	if p, why := x.conePrompt(ctx, lines, chain, act); p != "" {
+		x.way(act, "cone", why)
+		return x.ask(ctx, question+"\n\nExplain only the last thing the home did (the last line of the cone) and what led to it inside its domain: what started it, which rules it relied on and what they mean. Nothing else.", p, []string{act.Domain}, len(chain))
+	} else {
+		x.way(act, "window", why)
+	}
+	return x.narrate(ctx, question+"\n\nExplain only the last line of the trace (the last thing the home did) and the chain that led to it: what started it, which rule concluded it and what that rule means. Nothing before it.", chain, ds, act.Domain)
+}
+
+// way logs which way "why?" read the act and why (stream explain, kind why).
+func (x *Explainer) way(act Line, way, why string) {
+	if x.Log == nil {
+		return
+	}
+	x.Log.Append(x.now(), "explain", "why", act.Domain, "", map[string]any{"way": way, "why": why, "rule": act.Rule, "row": act.Row, "run": act.Run}, 1)
+}
+
+// conePrompt is the act's why-cone as the model reads it (the switch on, the act a rule row of a known run, the
+// cone given): that domain's rules in the cone, the cone's rows in order, where it stopped, grouped and counted,
+// and the request before it when today's chain has one. "" and the reason when it is not used (the window is).
+func (x *Explainer) conePrompt(ctx context.Context, lines, chain []Line, act Line) (string, string) {
+	switch {
+	case !x.UseCone || x.Cone == nil:
+		return "", "the cone is off"
+	case act.Call || act.Rule == "":
+		return "", "the act is not a rule's row"
+	case act.Run == "" || act.Row <= 0:
+		return "", "the row names no run (an older log)"
+	}
+	stop := x.ConeStop
+	if stop.Kind == "" {
+		stop.Kind = metishome.WhyFull
+	}
+	c := x.Cone(act.Domain, act.Run, act.Row, act.Rule, stop)
+	if c.Status != "ok" {
+		return "", c.Status + ": " + c.Why
+	}
+	byRow := map[int]Line{}
+	for _, l := range lines {
+		if l.Domain == act.Domain && l.Run == act.Run && l.Row > 0 {
+			byRow[l.Row] = l
+		}
+	}
+	var cone []Line
+	for _, e := range c.Entries {
+		if l, ok := byRow[e.Row]; ok {
+			cone = append(cone, l)
+			continue
+		}
+		base, _, _ := strings.Cut(e.Rule, "[")
+		cone = append(cone, Line{Domain: act.Domain, Rule: e.Rule, Row: e.Row, Run: act.Run,
+			Text: fmt.Sprintf("%s (by move %s): (fired before the last quarter of an hour)", act.Domain, strings.ReplaceAll(base, "_", " "))})
+	}
+	var p strings.Builder
+	p.WriteString("# The rules it relied on, in its domain (" + act.Domain + ")\n\n" + x.firedRules(cone, act.Domain) + "\n")
+	p.WriteString("# What led to it, inside " + act.Domain + ", oldest first\n\n")
+	for _, l := range cone {
+		if l.At > 0 {
+			fmt.Fprintf(&p, "%s %s\n", time.Unix(int64(l.At), 0).Format("15:04:05"), l.Text)
+		} else {
+			fmt.Fprintf(&p, "(earlier) %s\n", l.Text)
+		}
+	}
+	if s := stopsText(c.Stops); s != "" {
+		p.WriteString("\n# Where it stops (it led to or relied on these; it does not show what was necessary)\n\n" + s)
+	}
+	if len(chain) > 0 && chain[0].Call {
+		fmt.Fprintf(&p, "\n# The request before it\n\n%s %s\n", time.Unix(int64(chain[0].At), 0).Format("15:04:05"), chain[0].Text)
+	}
+	return p.String(), fmt.Sprintf("%d rows, %d stops", len(c.Entries), len(c.Stops))
+}
+
+// stopsText groups the cone's stops by kind and rule, each with its count, leaving none out.
+func stopsText(ss []metishome.WhyStop) string {
+	type key struct{ kind, rule string }
+	var order []key
+	n := map[key]int{}
+	for _, s := range ss {
+		k := key{s.Kind, s.Rule}
+		if s.Kind == "start" || s.Kind == "earlier" || (s.Kind == "limit" && s.Rule == "") {
+			k.rule = ""
+		}
+		if _, ok := n[k]; !ok {
+			order = append(order, k)
+		}
+		c := s.Count
+		if c < 1 {
+			c = 1
+		}
+		n[k] += c
+	}
+	var b strings.Builder
+	for _, k := range order {
+		var what string
+		switch k.kind {
+		case "input":
+			what = "came from outside this domain: " + k.rule
+		case "start":
+			what = "already so when this run began"
+		case "earlier":
+			what = "made earlier than the rows kept (not shown)"
+		case "already":
+			what = "already so, made by the move " + strings.ReplaceAll(strings.SplitN(k.rule, "[", 2)[0], "_", " ") + " (not followed further)"
+		case "limit":
+			what = "more than the walk follows (not shown)"
+			if k.rule != "" {
+				what += ", among them the move " + strings.ReplaceAll(strings.SplitN(k.rule, "[", 2)[0], "_", " ")
+			}
+		default:
+			what = k.kind + " " + k.rule
+		}
+		fmt.Fprintf(&b, "- %s (%d)\n", what, n[k])
+	}
+	return b.String()
 }
 
 // Surprises answers "what surprised you?" from the workspace's surprise channel: the surprises
@@ -354,7 +478,7 @@ func (x *Explainer) Surprise(ctx context.Context, what string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return x.narrate(ctx, "Something surprised the home: "+what+". Say what was expected, what happened instead, and what is not understood.", lines, doms)
+	return x.narrate(ctx, "Something surprised the home: "+what+". Say what was expected, what happened instead, and what is not understood.", lines, doms, "")
 }
 
 // waiting is the last request, of the act's domain, that was still being answered when the act came (-1: none).
@@ -367,7 +491,9 @@ func waiting(lines []Line, act Line) int {
 	return -1
 }
 
-func (x *Explainer) narrate(ctx context.Context, question string, lines []Line, doms []string) (string, error) {
+// narrate: the window's prompt. act is the act's domain ("" when there is no one act: its director's rules are given
+// only when the act is the director's).
+func (x *Explainer) narrate(ctx context.Context, question string, lines []Line, doms []string, act string) (string, error) {
 	if x.Ask == nil {
 		return "", fmt.Errorf("no model to narrate with")
 	}
@@ -375,7 +501,7 @@ func (x *Explainer) narrate(ctx context.Context, question string, lines []Line, 
 		lines = lines[len(lines)-80:]
 	}
 	var p strings.Builder
-	if fired := x.firedRules(lines, question); fired != "" {
+	if fired := x.firedRules(lines, act); fired != "" {
 		p.WriteString("# The rules that fired, in the order they fired\n\n" + fired + "\n")
 	} else { // an older log, whose lines do not name their rules: every rule of the domains touched
 		p.WriteString("# The rules\n\n")
@@ -389,22 +515,30 @@ func (x *Explainer) narrate(ctx context.Context, question string, lines []Line, 
 	for _, l := range lines {
 		fmt.Fprintf(&p, "%s %s\n", time.Unix(int64(l.At), 0).Format("15:04:05"), l.Text)
 	}
-	fmt.Fprintf(&p, "\n# The question\n\n%s\n", question)
+	return x.ask(ctx, question, p.String(), doms, len(lines))
+}
+
+// ask puts the question after the prompt and asks the model (both ways: the window's and the cone's).
+func (x *Explainer) ask(ctx context.Context, question, prompt string, doms []string, nlines int) (string, error) {
+	if x.Ask == nil {
+		return "", fmt.Errorf("no model to narrate with")
+	}
+	prompt += fmt.Sprintf("\n# The question\n\n%s\n", question)
 	sys := System
 	if x.Persona != "" {
 		sys = x.Persona + "\n\n# Explaining yourself\n\n" + System
 	}
 	t0 := time.Now()
-	out, err := x.Ask(ctx, sys, p.String())
-	x.dump(ctx, question, sys, p.String(), doms, len(lines), time.Since(t0), out, err)
+	out, err := x.Ask(ctx, sys, prompt)
+	x.dump(ctx, question, sys, prompt, doms, nlines, time.Since(t0), out, err)
 	return out, err
 }
 
 // firedRules is the rules that fired in the lines, each once, in the order they fired: each one's entry in
 // its domain's script (Script: the image's record), under its domain's first line. "" when no line names
-// its rule (an older log). The director's routing is in the trace's route lines; its rules are left out
-// unless the question is about the director.
-func (x *Explainer) firedRules(lines []Line, question string) string {
+// its rule (an older log). The director's routing is in the trace's route lines; its rules are given only when
+// the act itself is the director's (act: the act's domain). No word of the question is read.
+func (x *Explainer) firedRules(lines []Line, act string) string {
 	type key struct{ dom, base string }
 	var order []key
 	seen := map[key]bool{}
@@ -414,7 +548,7 @@ func (x *Explainer) firedRules(lines []Line, question string) string {
 		}
 		base, _, _ := strings.Cut(l.Rule, "[")
 		k := key{l.Domain, base}
-		if l.Domain == "director" && !strings.Contains(strings.ToLower(question), "director") {
+		if l.Domain == "director" && act != "director" {
 			continue
 		}
 		if !seen[k] {

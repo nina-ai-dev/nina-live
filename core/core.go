@@ -69,6 +69,11 @@ type Config struct {
 	// Ontology: the ontology's source folder (nina-narratives' ontology/), which turns its gate on (gate.go); "": off,
 	// a request goes as before. With it, a gate that cannot be made stops her start.
 	Ontology string
+	// ExplainCone: "why?" reads the act's why-cone inside its domain (metishome Service.Why) instead of the time
+	// window, where the act is a rule's row of a known run; off by default. ExplainConeStop: full (default),
+	// window or repeat.
+	ExplainCone     bool
+	ExplainConeStop string
 	// WorldBeat: the semantic world settles on its own clock, this often (the redesign's step 3: its updates
 	// never wait for the rules or the LLMs in the loop); 0: on the rules' beat, as before
 	WorldBeat       time.Duration
@@ -431,7 +436,9 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			WS: &explain.Workspace{Dir: expandHome(ws)}}
 		if k.Home != nil {
 			k.Explain.Rules = k.Home.Script // the image's own record of its rules (a plugin without its sources)
+			k.Explain.Cone = k.Home.Why     // the why-cone of one rule row (used only with ExplainCone)
 		}
+		k.Explain.UseCone, k.Explain.ConeStop = c.ExplainCone, metishome.WhyStopRule{Kind: c.ExplainConeStop}
 	}
 	return k, nil
 }
@@ -966,6 +973,7 @@ func (k *Core) reasoning(r metishome.Reasoning) {
 	var ref struct {
 		Event     string
 		Seq, Beat *int
+		Run       string // the shell's run: a row number means something only in its run (the why-cone)
 	}
 	if b, err := json.Marshal(r.Reply["ref"]); err == nil && json.Unmarshal(b, &ref) == nil && ref.Event != "" {
 		d["rule"] = ref.Event
@@ -974,6 +982,9 @@ func (k *Core) reasoning(r metishome.Reasoning) {
 		}
 		if ref.Beat != nil {
 			d["beat"] = *ref.Beat
+		}
+		if ref.Run != "" {
+			d["run"] = ref.Run
 		}
 	}
 	k.Log.Append(k.Cfg.Now(), "reasoning", r.Kind, r.Domain, "", d, 1)
