@@ -598,3 +598,43 @@ func TestAsked(t *testing.T) {
 		t.Fatal(r.Text)
 	}
 }
+
+// TestUnconfirmed: a unit that ignores a command (B01-C02). The world's surprise is said in words, without its
+// expectation's kind ("probabilistic" was told as a reading received), its copy for the Metis loop is not a row,
+// and the request a command answered reads as sent, not done (it was told as "which will start").
+func TestUnconfirmed(t *testing.T) {
+	L, _ := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	defer L.Close()
+	ev(t, L, 10, "reasoning", "result", "air", map[string]any{"line": "air done: I start the living room ventilation.", "status": "done", "text": "I start the living room ventilation.", "rule": "air_on[U=u2]", "seq": 4, "beat": 2})
+	ev(t, L, 10.1, "dialog", "tool", "", map[string]any{"name": "home_air", "ms": 500.0, "args": map[string]any{"device": "living room ventilation", "intent": "ON"}, "result": map[string]any{"status": "done"}})
+	ev(t, L, 25, "surprise", "surprise", "world", map[string]any{"key": "u2.power", "kind": "probabilistic", "why": "commanded on, no reading after 15 s"})
+	ev(t, L, 25, "surprise", "dropped", "world", map[string]any{"id": "20261201T154313-6f4492"})
+	var rows []Row
+	L.Read(context.Background(), 0, func(e nlog.Event) error {
+		if r, ok := rowOf(e); ok {
+			rows = append(rows, r)
+		}
+		return nil
+	})
+	if len(rows) != 3 || rows[2].Kind != "surprise" {
+		t.Fatalf("rows %+v", rows)
+	}
+	s := rows[2].Text
+	if strings.Contains(s, "probabilistic") || !strings.Contains(s, "u2.power did not change as expected") || !strings.Contains(s, "may not have") {
+		t.Fatalf("surprise %q", s)
+	}
+	c := row(t, "surprise", "surprise", "conversation", map[string]any{"key": "living room ventilation", "kind": "probabilistic", "why": `heard "was off", believed "was not on"`})
+	if strings.Contains(c.Text, "No reading confirms") || !strings.Contains(c.Text, "about living room ventilation: heard") {
+		t.Fatalf("the conversation's surprise told as the world's: %q", c.Text)
+	}
+	m := asked(rows)
+	if !strings.Contains(m[1].Text, "sent to the device, not confirmed") || strings.Contains(m[1].Text, "answered done") {
+		t.Fatalf("request %q", m[1].Text)
+	}
+	if !strings.Contains(m[0].Text, "not yet confirmed") {
+		t.Fatalf("asked %q", m[0].Text)
+	}
+	if rows[1].Text != m[1].Text && !strings.Contains(rows[1].Text, "answered done") { // the card keeps the row as logged
+		t.Fatalf("card row %q", rows[1].Text)
+	}
+}

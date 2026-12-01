@@ -280,9 +280,11 @@ func rowOf(e nlog.Event) (Row, bool) {
 		}
 		return r, true
 	case "surprise":
-		b, _ := json.Marshal(d)
+		if e.Kind == "dropped" {
+			return r, false // "dropped": the copy handed to the Metis loop's workspace, bookkeeping
+		}
 		r.Domain, r.Kind = e.Key, "surprise"
-		r.Text = fmt.Sprintf("surprise (%s): %.400s", e.Key, b)
+		r.Text = surpriseText(e.Key, d)
 		return r, true
 	case "tick":
 		switch e.Kind {
@@ -858,7 +860,15 @@ func Remote(rows []Row) []Row {
 // asked is the rows as the model reads them, a command sent written as one: "I turn the hall light on."
 // becomes "I asked for this (sent, not yet confirmed): turn the hall light on." The model followed the line's
 // "I turn…" over its [asked] mark (measured, 2026-12-01). The card keeps the line as the rule said it.
+// A request a command answered is sent, not done: "(answered done)" was told as "which will start" (measured on
+// the rig with a unit that ignores commands, 2026-12-01).
 func asked(rows []Row) []Row {
+	sent := map[string]bool{} // domains with a command sent in this chain
+	for _, r := range rows {
+		if strings.Contains(r.Text, "[asked]") {
+			sent[r.Domain] = true
+		}
+	}
 	out := make([]Row, len(rows))
 	for i, r := range rows {
 		if strings.Contains(r.Text, "[asked]") {
@@ -866,7 +876,32 @@ func asked(rows []Row) []Row {
 				r.Text = head + "]: I asked for this (sent to the device, not yet confirmed): " + line
 			}
 		}
+		if r.Kind == "request" && r.Status == "done" && sent[r.Domain] {
+			r.Text = strings.Replace(r.Text, "(answered done)", "(answered: sent to the device, not confirmed that it did it)", 1)
+		}
 		out[i] = r
 	}
 	return out
+}
+
+// surpriseText is a surprise in words. The world's ({key, kind, why}) is an effect a command should have had and
+// no reading showed (the conversation's has the same fields, what was heard against what she believed: not that): its kind ("probabilistic", the expectation's) was told as "I received a probabilistic
+// reading that it was on" (measured, 2026-12-01), so it is left out, and what it means is said.
+func surpriseText(src string, d map[string]any) string {
+	key, _ := d["key"].(string)
+	why, _ := d["why"].(string)
+	if src == "world" && key != "" && why != "" {
+		return fmt.Sprintf("surprise (%s): %s did not change as expected (%s). No reading confirms the device did it: it may not have.", src, key, why)
+	}
+	if key != "" && why != "" { // another's (the conversation's: what was heard against what she believed)
+		return fmt.Sprintf("surprise (%s): about %s: %s", src, key, why)
+	}
+	m := map[string]any{}
+	for k, v := range d {
+		if k != "kind" {
+			m[k] = v
+		}
+	}
+	b, _ := json.Marshal(m)
+	return fmt.Sprintf("surprise (%s): %.400s", src, b)
 }
