@@ -10,4 +10,4 @@ specialists: [timers, lists]
 direct: director
 planner: lists
 response: 2
-world: {out: [asked], in: [propose, turned_away]}
+world: {out: [asked, noted, timer_rang], in: [propose, turned_away]}

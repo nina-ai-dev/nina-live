@@ -5,7 +5,7 @@ provenance text "prototype: the director admits and routes requests by the ontol
 include "../director_domain.llp".
 include "../onto/intent.llp".
 include "../shared/capacity.llp".
-type kind {asked turned_away propose to_timers to_lists}.
+type kind {asked noted timer_rang turned_away propose to_timers to_lists}.
 specialist(timers).
 planner(lists).
 handles(timers, to_timers).
@@ -13,6 +13,7 @@ handles(lists, to_lists).
 nohandler(propose).
 nohandler(turned_away).
 
+pred engaged(class) : dir.        % what the director has seen begin and not yet end
 pred acting(role) : dir.           % a reading: the role of whoever asks (a person, or agent for a plugin's bridge)
 
 stage act {
@@ -22,6 +23,13 @@ stage act {
   admit_timer [dyn] : asked(A, timer) * applies(A, timer) * $acting(R) * may(R, A) -o to_timers(A).
   %% {A} on what is needed: for her own lists.
   admit_list [dyn] : asked(A, consumable) * applies(A, consumable) * $acting(R) * may(R, A) -o to_lists(A).
+  % ── what she has observed, and what follows from it across domains ──
+  %% A {C} has begun.
+  see_start [dyn] : noted(start, C) * theirs(C) -o engaged(C).
+  %% The {C} is over.
+  see_stop [dyn] : noted(stop, C) * engaged(C) -o ().
+  %% A timer rang while a {C} was under way: it goes on.
+  ring_resumes [dyn] : timer_rang * $engaged(C) -o propose(resume, C).
   %% {A} is not for a {R} to ask.
   bar [dyn] : asked(A, C) * $acting(R) * barred(R, A) -o turned_away(A, C).
 }

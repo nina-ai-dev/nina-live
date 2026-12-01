@@ -240,3 +240,36 @@ reason).
 written; everything in section 4.
 
 **Metis changes:** `METIS-CHANGES.md` (a grounder crash fixed on local branches of metis-lang and metispy).
+
+## 12. Three data flows compared on the kitchen prototype, 2026-12-01
+
+Rerun: `METISC=… design/ontology/check/flows.py` (output: `check/flows-results.txt`). No model, no Go. **run**
+
+The user's three flows (not the measured arms of the same names; see nina-lead's mapping on the subject):
+- **through**: every request through the director, then the specialist.
+- **context**: the first request of a kind sets the director's context; later ones go straight to the specialist.
+- **copy**: a person's request goes straight to the specialist; the director gets a copy of what was done
+  (`noted(act, class)`), and who-may-ask is a table lookup at the port.
+
+In all three, a request that does not come from a person is admitted by the director first. The director gained
+observation rules (`see_start`, `see_stop`, `ring_resumes`): it now resumes the recipe from what it observed, so
+the script's timer frame is no longer needed for that.
+
+| Same evening | through | context | copy | copy, model proposes |
+|---|---|---|---|---|
+| Director beats | 11 | 4 | 6 | 6 |
+| Specialist beats | 9 | 9 | 9 | 9 |
+| Model turns for reports | 0 | 0 | 0 | 2 |
+| Eggs reach her list; a timer starts | yes | yes | yes | yes |
+| A visitor's stop is refused | yes | **no** | yes | yes |
+| The director knows a recipe is on | yes | **no** | yes | yes |
+| The ring resumes the recipe | yes | **no** | yes | yes |
+
+**The user's proposal for reports** (2026-12-01): a report the specialist cannot act on goes to the model in the
+next time slot; the model proposes a request; the logic decides. Run with a scripted stand-in for the model
+(`PROPOSALS`): a sound proposal is admitted; `remove` (barred for an agent) is turned away; `add` on a procedure
+(does not apply) is not admitted. In both bad cases nothing reaches her list.
+
+For the Go side: in the copy flow the port needs the `barred` table (a lookup, no beat); the director's copy must be
+an observation that no rule can turn into the same request again; requests from a plugin, a task or the model enter
+as role `agent` and always pass `admit`.

@@ -5,5 +5,7 @@ namespace onto_intent produce (dyn).
 pred asked(act, class) : onto_intent.         % a request that would act: a person's (through the voice's intent) or a plugin's (through its bridge)
 pred propose(act, class) : onto_intent.       % admitted, for whichever plugin's bridge offers it
 pred turned_away(act, class) : onto_intent.   % not for this role to ask
+pred noted(act, class) : onto_intent.         % an observation: this act on this class was done (a copy, never a request)
+pred timer_rang : onto_intent.                % an observation: one of her timers rang
 pred to_timers(act) : onto_intent.            % admitted, for her own timers
 pred to_lists(act) : onto_intent.             % admitted, for her own lists
