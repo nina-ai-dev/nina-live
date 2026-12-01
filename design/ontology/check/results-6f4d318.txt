@@ -1,0 +1,86 @@
+== limits/bang.llp
+lex error: 5:1: bad character '!'
+== limits/bridge.llp
+== limits/distinct_constant.llp
+== limits/fresh.llp
+error rhs-var-unbound @ fresh.llp:11:3 (serve/meet)
+  -> a rule produces only what it read or consumed: bind P in an atom on the left; a fresh value needs a bwd table or a constant
+== limits/later.llp
+lex error: 12:37: bad character '>'
+== limits/supertype.llp
+error var-type-conflict @ supertype.llp:14:3 (serve/from_light)
+  -> X sits at a light and a device position: rename one occurrence, or fix the predicate signature
+error var-type-conflict @ supertype.llp:16:3 (serve/from_unit)
+  -> X sits at a unit and a device position: rename one occurrence, or fix the predicate signature
+== limits/taxonomy.llp
+== limits/taxonomy.llp, run
+Q physical_thing(light_kind) 3/3
+Q physical_thing(room_kind) 0/3
+== promise_late.llp
+T 1 lapse[P=p1,D=courier]
+Q late(p1,courier) 5/5
+Q lapsed(p1,courier) 5/5
+== promise_word.llp
+T 1 say_only[P=p1,D=courier,E=word]
+Q pending(p1,courier) 5/5
+Q kept(p1,courier) 0/5
+Q unproven(p1) 5/5
+== promise_kept.llp
+T 1 keep[P=p1,D=courier,E=receipt]
+Q kept(p1,courier) 5/5
+Q open_slot(p1) 5/5
+== promise_kept.llp, with a keep that forgets to free its slot
+error invariant-broken @ promise_domain.llp:44:3 (serve/keep)
+== can.py, every state
+air: 1296 (state, command) pairs: one event takes it in 1160, none in 136, several in 0
+  none, power level known, unit answering: 0
+  none, power level known, unit not answering: 0
+  none, no power level (the world has no reading yet): 136
+  none for cmd_air_boost(u2): 32, e.g. running(u2) normal_mode(u2) heater_on(u2) winter_on(u2) unit_ok(u2)
+  none for cmd_air_night(u2): 32, e.g. running(u2) normal_mode(u2) heater_on(u2) winter_on(u2) unit_ok(u2)
+  none for cmd_air_off(u2): 24, e.g. running(u2) normal_mode(u2) heater_on(u2) winter_on(u2) unit_ok(u2)
+  none for cmd_air_on(u2): 24, e.g. running(u2) normal_mode(u2) heater_on(u2) winter_on(u2) unit_ok(u2)
+  none for cmd_heater_on(u2): 24, e.g. running(u2) normal_mode(u2) heater_off(u2) winter_on(u2) unit_ok(u2)
+lights: 8 (state, command) pairs: one event takes it in 8, none in 0, several in 0
+comfort: 24 (state, command) pairs: one event takes it in 24, none in 0, several in 0
+promise_kept: 18 (state, command) pairs: one event takes it in 15, none in 3, several in 0
+  none for due(p1): 1, e.g. late(p1,courier)
+  none for make(p1,courier): 2, e.g. pending(p1,courier)
+== can.py, u2 stopped
+cmd_air_on(u2)         done(on) by air_on
+cmd_air_off(u2)        refused(off) by off_already
+                       to be done, air_off_cold lacks: power(on,u2)
+cmd_air_night(u2)      refused(night) by night_stopped
+                       to be done, air_night lacks: power(on,u2)
+cmd_air_boost(u2)      refused(boost) by boost_stopped
+                       to be done, air_boost lacks: power(on,u2)
+cmd_air_normal(u2)     refused(normal) by normal_already
+                       to be done, normal_from_boost lacks: boost_mode(u2)
+cmd_heater_on(u2)      refused(heat) by heater_stopped
+                       to be done, heater_up lacks: power(on,u2)
+cmd_heater_off(u2)     refused(heat) by heater_off_already
+                       to be done, heater_down lacks: heater_on(u2)
+cmd_winter_on(u2)      done(winter) by winter_up
+cmd_winter_off(u2)     refused(winter) by winter_off_already
+                       to be done, winter_down lacks: winter_on(u2)
+== can.py, u2 believed on, not answering
+cmd_air_on(u2)         refused(on) by on_missing
+                       to be done, air_on lacks: power(off,u2), unit_ok(u2)
+cmd_air_off(u2)        refused(off) by off_missing
+                       to be done, air_off_cold lacks: unit_ok(u2)
+cmd_air_night(u2)      refused(night) by night_missing
+                       to be done, air_night lacks: unit_ok(u2)
+cmd_air_boost(u2)      refused(boost) by boost_missing
+                       to be done, air_boost lacks: unit_ok(u2)
+cmd_air_normal(u2)     refused(normal) by normal_already
+                       to be done, normal_from_boost lacks: boost_mode(u2), unit_ok(u2)
+cmd_heater_on(u2)      refused(heat) by heater_missing
+                       to be done, heater_up lacks: unit_ok(u2)
+cmd_heater_off(u2)     refused(heat) by heater_off_already
+                       to be done, heater_down lacks: heater_on(u2), unit_ok(u2)
+cmd_winter_on(u2)      refused(winter) by winter_missing
+                       to be done, winter_up lacks: unit_ok(u2)
+cmd_winter_off(u2)     refused(winter) by winter_off_already
+                       to be done, winter_down lacks: unit_ok(u2), winter_on(u2)
+== can.py, r2 humid, neither cold nor warm
+cmd_comfort(r2)        said(comfort) by ask_humid

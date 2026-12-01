@@ -55,7 +55,7 @@ SWEEPS = {
                lambda st: False),
     "comfort": ("r2", [["chill(not_cold,{})", "chill(maybe_cold,{})", "chill(cold,{})", None],
                        ["heat(not_warm,{})", "heat(maybe_warm,{})", "heat(warm,{})", None],
-                       ["damp(dry,{})", "damp(maybe_humid,{})", "damp(humid,{})", None], ["untracked({})", None]], ["cmd_comfort({})"],
+                       ["damp(dry,{})", "damp(maybe_humid,{})", "damp(humid,{})", "humidity_unknown({})"], ["untracked({})", None]], ["cmd_comfort({})"],
                 # one thermometer gives both chill and heat, or neither (then untracked); never cold and warm at once
                 lambda st: ("chill(" in st) != ("heat(" in st) or ("chill(" in st) == ("untracked(" in st)
                 or ("cold," in st and "not_cold" not in st and "warm," in st and "not_warm" not in st)),
