@@ -16,13 +16,21 @@ hold is lifted, for narration and for the planning trial.
 - **Send the rules that fired, never every script.**
 - **The key:** read the existing Gemini key inside the script and send it only in the `x-goog-api-key` header. It
   must never be printed, logged, put in a URL or on a command line, or committed. Do not change it or make a new
-  one. Limits are per Google project, and Nina uses that project too. Google lists no numbers for Gemma, and I
-  could not confirm that its quota is separate. So: **at most 60 Gemma calls in step 1**, retries included, one at a time and at least 10 s
+  one. Limits are per Google project, and Nina uses that project too. Google's public pages give no numbers for Gemma. AI Studio does (below). So: **at most 60 Gemma calls in step 1**, retries included, one at a time and at least 10 s
   apart. The user's test Nina may still be running on this project (127.0.0.1:8791). Before each call, check that she
   is asleep with no outside connection (nina-lead's message of 19:30 says how). If she is awake, wait. Never stop or
   wake a Nina. The tablet, the phone and other Ninas may share the project, so a 429 does not show whose use caused
-  it: report it that way. Ask the user for the project's Gemma limits in AI Studio (they can see them; you cannot).
-  Do not wait for that answer.
+  it: report it that way. 
+- **The limits (read in AI Studio, with the user, 2026-12-01; free tier):** Gemma 4 26B has its own line:
+  **30 requests and 16K INPUT tokens a minute, 14.4K requests a day.** 0 used in 28 days. Gemma 4 31B has its own
+  line, with the same numbers. Comparing with Tier 1 showed no increase for either. Google does not guarantee them.
+  **Input tokens are the real limit.** Before each call, count its whole prompt, with the API's token counter if it
+  works for Gemma, or else a cautious estimate. Keep the last 60 s under **12K** input tokens, as well as the 10 s
+  gap. A prompt over 12K is not sent: report it. The resident scripts (about 13K tokens) would take most of a
+  minute's 16K in one call, so a live narrator can only send the rules that fired. Report each prompt's size.
+- **Is it that project's key?** AI Studio lists one project, and its Live use looks like Nina's, but nobody has
+  checked that the key belongs to it. After the first calls, the user or claudia can see whether Gemma's use there
+  goes above 0 (it may take a while). Until then, say "assumed". Never print the key to find out.
 - **On the first 429, stop all calls.** Record the status and the quota the error names (never the key or the
   project id), and do not retry that day. Retry a 5xx once, after 60 s, and count both calls. On 401, 403 or 404, stop
   and report. Do not switch to another model or to anything paid.

@@ -48,6 +48,12 @@ chose, what Metis answered, the words, how long each took, and what became of it
 then point to the real steps. Gemma's private reasoning is not evidence. It is not shown as the reason.
 
 ## If it is slow or stops
+**The budget (AI Studio, free tier, 2026-12-01):** Gemma 4 26B allows 14.4K requests a day, but only **16K input tokens
+a minute**. So a thought's size matters more than how often she thinks. For example, four 3K-token prompts make 12K
+in a minute. Narration and thinking share that, and the worker counts input tokens over the last 60 s before every
+call. Paying (Tier 1) showed no increase for Gemma, so needing more means another model or smaller prompts. 31B has
+its own line, but it is not a way to add quota without a test of its own.
+
 One job at a time, with a short queue, a time limit, and no work inside a beat or the voice's loop. Order: a person
 waiting, then narration, then her own thoughts. When calls run short, her own thoughts stop first. After a 429 she
 waits as long as it says, or longer each time, with no retry storm. **With Gemma off, Nina's rules, voice and tools
