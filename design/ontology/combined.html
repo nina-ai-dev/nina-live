@@ -71,15 +71,64 @@ summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
 </style></head><body>
 
 <header class="band strip"><div class="in">
-<h1>Each plugin is its own image and brings a bridge to Nina's vocabulary. Her persona's image never changes when a plugin does.</h1>
+<h1>Her director admits every acting request by the ontology. A plugin is its own image and joins through a bridge.</h1>
 <p>Plugins and ontology, combined: a design and prototype for the user's review, 1 December 2026 (claudia, subject <span style="white-space:nowrap">s-968cccb5</span>). The prototype's LLP is illustrative and was built with metisc. No Go was written and nothing is deployed.</p>
 </div></header>
 <nav aria-label="Sections"><div class="in scroll">
-<a href="#decide">Decisions</a><a href="#how">How it works</a><a href="#proved">What was verified</a><a href="#walk">One plugin, start to finish</a><a href="#third">A plugin with no Go</a><a href="#answers">The eleven questions</a><a href="#next">Next steps</a><a href="#architect">For the Metis architect</a><a href="#pages">Earlier pages</a>
+<a href="#kitchen">Kitchen prototype</a><a href="#decide">Earlier decisions</a><a href="#how">How it works</a><a href="#proved">What was verified</a><a href="#walk">One plugin, start to finish</a><a href="#third">A plugin with no Go</a><a href="#answers">The eleven questions</a><a href="#next">Next steps</a><a href="#architect">For the Metis architect</a><a href="#pages">Earlier pages</a>
 </div></nav>
 <main>
-<section class="band" id="decide"><div class="in">
-<h2>Four decisions for you</h2>
+<section class="band" id="kitchen"><div class="in">
+<h2>The kitchen prototype: your answers, built</h2>
+<p class="lead">You confirmed the architecture and corrected four things. I rebuilt the prototype around a new kitchen plugin, written from scratch. It replaces the lamp prototype described further down.</p>
+<div class="two"><div>
+<table class="stack"><thead><tr><th>You said<th>In the prototype</thead><tbody>
+<tr><td>Anything that actuates goes through Metis; tools that don't may be called by the model alone<td>Every acting request, a person's or a plugin's, reaches her director as <code>asked(act, class)</code>. It is admitted or turned away there.
+<tr><td>No enumeration or slot reservation in the rules; instances are the semantic world's<td>No type lists things, rooms or slots. Which recipe, item or timer is meant travels beside the atom, in the link's frame.
+<tr><td>Plugin reports can't be a fixed persona vocabulary; use intents and bridges<td>A plugin's bridge turns its own outcome into a request to her director. "A step waits" becomes "start, on a timer".
+<tr><td>Her persona owns acts and classes; a plugin's extra words go to the voice's vocabulary<td>The bridge has a <code>words:</code> list for the voice's intents. It adds nothing to any ontology type.
+<tr><td>Timers and lists are her own<td>They are members of her image. The director routes to them by class.
+</tbody></table></div>
+<div><p><b>Her ontology's first level, in the director</b> (compiled, run):</p>
+<pre tabindex="0">%% {A} on a {C} is admitted, for a plugin.
+admit [dyn] : asked(A, C) * within(C, K) * applies(A, K)
+    * theirs(C) * $acting(R) * may(R, A) -o propose(A, C).
+%% A timer: {A}, for her own timers.
+admit_timer [dyn] : asked(A, timer) * applies(A, timer)
+    * $acting(R) * may(R, A) -o to_timers(A).
+%% {A} is not for a {R} to ask.
+bar [dyn] : asked(A, C) * $acting(R) * barred(R, A)
+    -o turned_away(A, C).</pre>
+<p class="note">Six acts, six classes and three roles, all hers. The tables say which act applies to which class and who may ask.</p></div></div>
+<h3>One evening, run across the two images</h3>
+<p>A script plays the Go link. Each line is what metisc fired. Rerun: <code>check/kitchen.py</code>.</p>
+<table class="stack"><thead><tr><th>What happens<th>Her director<th>Then</thead><tbody>
+<tr><td>"Let's make pancakes", before the plugin is installed<td>Admits start on a procedure<td>No plugin offers it: declined, "no plugin"
+<tr><td>The same, after install<td>Admits<td>The bridge maps it to the kitchen's COOK. The kitchen starts checking ingredients.
+<tr><td>"We have no eggs" (the kitchen's own verb, by its card)<td>The kitchen's bridge asks: add, on a consumable, as a plugin. Admitted for her lists.<td>Eggs are on her list. Said again: already there.
+<tr><td>"Next", on a step that must rest 20 minutes<td>Admits next. Then the kitchen's bridge asks: start, on a timer. Admitted for her timers.<td>A timer runs, and its frame says what it is for.
+<tr><td>"Next" while it rests<td>Admits<td>The kitchen refuses: still waiting
+<tr><td>A visitor: "Stop the recipe"<td><b>Turned away</b><td>The plugin never sees it
+<tr><td>The timer's time comes<td>The timer's frame asks: resume, on a procedure. Admitted.<td>The kitchen goes on to the next step
+<tr><td>An unknown recipe<td>Admits<td>The kitchen refuses: it doesn't know it
+</tbody></table>
+<p><b>This is the cross-domain link you asked for:</b> the kitchen, her timers and her lists never name each other. Each crossing is a request in her ontology, judged by her director.</p>
+<h3>Bridges refused at install</h3>
+<p>Eight faulty bridges are refused with a reason. Two are new and come from the ontology itself: an act that doesn't apply to the class ("her director would never admit it"), and a plugin asking for an act a plugin may not ask ("her director would always turn it away").</p>
+<h3>What this still doesn't show</h3>
+<ul>
+<li><b>No Go, no second runtime, no replay.</b> The script keeps the state, the frames and the translation.</li>
+<li><b>Frames are matched in order.</b> Two recipes waiting at once would need the link to tell their timers apart; the rules can't.</li>
+<li><b>Her second level</b> (commitments, attention) isn't connected yet. The correlation here lives in the director and the bridges, as you suggested.</li>
+<li><b>A bridge with swapped meaning still passes</b> the install check. It needs a test in the plugin's certificate.</li>
+<li><b>The plugin's settings card and visual card</b> are named in its manifest and not written.</li>
+</ul>
+<h3>A Metis fix</h3>
+<p>A rule comparing a variable with a constant crashed the compiler. I fixed it in metis-lang and in the Python reference, on local branches, not pushed. metis-lang's 27 gates pass. Details and how to recheck every user of Metis: <code>design/ontology/METIS-CHANGES.md</code>.</p>
+</div></section>
+<section class="band zone" id="decide"><div class="in">
+<h2>The four earlier decisions</h2>
+<p>You have answered these: the architecture is right, her persona owns the vocabulary, and the ontology comes first in the director. The sections below describe the earlier lamp prototype, kept for the walk-through and the eleven questions.</p>
 <table class="stack"><thead><tr><th>Decision<th>I recommend<th>Why</thead><tbody>
 <tr><td><b>Is this the architecture?</b> One Nina process; each plugin its own image, certificate and Metis runtime; Go links their ports.<td>Yes. The prototype assumes it.<td>It is how I and nina-lead read your messages, and you haven't confirmed it. The first three Go steps work either way.
 <tr><td><b>Who owns the vocabulary</b> of acts and classes?<td>Her persona. It grows only at a persona release; installing a plugin adds nothing to it.<td>This is what keeps her image and her director unchanged when plugins come and go.
@@ -88,7 +137,7 @@ summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
 </tbody></table>
 </div></section>
 
-<section class="band zone" id="how"><div class="in">
+<section class="band" id="how"><div class="in">
 <h2>How it works</h2>
 <div class="two"><div>
 <p class="lead">Her persona speaks a small fixed vocabulary. A plugin keeps its own types and verbs, and ships one bridge file that maps them to that vocabulary. Go translates between the two.</p>

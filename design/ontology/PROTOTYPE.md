@@ -196,3 +196,47 @@ with a constant, `R <> already`. Spec 00's grammar allows `VARIDENT "<>" ident`.
 - **Added to the open list:** a reason on a success rule (`turn_on: cannot`) and a misleading reason
   (`on_already: unreachable`) are accepted, and an empty bridge passes. The per-act contract test must cover each
   rule's reason as well as the confirming reading.
+
+## 11. The kitchen prototype (after the user's answers), 2026-12-01
+
+The user confirmed the architecture and corrected the design. `llp/kitchen/` replaces `llp/proto/`.
+Rerun: `METISC=… design/ontology/check/kitchen.py` (output: `check/kitchen-results.txt`).
+
+**The user's decisions:** one process, an image and Metis runtime per plugin, Go links the ports. The persona owns
+acts and classes; plugins add nothing to them; a plugin's extra words go to the voice's intent vocabulary. Anything
+that actuates goes through Metis; tools with no actuation may be called by the model alone. No enumeration or slot
+reservation in the rules: instances are the semantic world's. Plugin reports are **not** a fixed persona vocabulary:
+use intents and bridges, and correlate in the director. Timers, lists and semantic memory are the persona's own.
+Plugins also bring settings cards and visual cards.
+
+**What changed from `llp/proto/`:**
+- No `ref` slots and no `thing` type. Crossing atoms are `(act, class)`. The referent and payload ride in the link's
+  **frame**, as the director base's comment already assumes.
+- Level 1 of the ontology is rules in the **director's** own program (`persona/director/director.llp`): `admit`,
+  `admit_timer`, `admit_list`, `bar`, over the tables `within`, `applies`, `may`, `barred`, `hers`, `theirs`.
+  **compiled** (the linker accepts a director with rules of its own) and **run**.
+- The director writes `turned_away`, not `declined`: the linker's I4 refuses two writers of one predicate (the
+  director and the world).
+- A bridge now has `offers:` (her act on a class -> the plugin's intent), `asks:` (the plugin's outcome -> a request
+  to the director, as role `agent`), `own:` (verbs that stay the plugin's), `words:` (for the voice), `reasons:`.
+- Her timers and lists are members of the persona image; the director routes to them by class (`to_timers`,
+  `to_lists`).
+
+**What the script does in place of the Go link** (`check/kitchen.py`, class `Link`):
+1. `check()`/`install()`: the bridge against the vocabulary, the ontology's `applies` and `may` tables, the plugin's
+   intents, predicates and refusing rules.
+2. `Prog`: each program's state from beat to beat; retracting one-beat atoms (`take`).
+3. `ask()`: every acting request to the director first; then to timers, lists, or the one plugin whose bridge offers
+   the act on the class; `no_plugin` and `ambiguous` are the link's own answers.
+4. `call()`: a plugin's intent, its readings (`known`, `step_is`) from the recipe payload, its outcome, and each
+   `asks:` entry turned into a request as `agent`.
+5. Frames: the recipe, the item, and what a timer is for (`timer_for`, matched first in, first out).
+6. `timer_due()`: the ring, then `resume` asked on the frame's origin.
+
+**Cases that must be refused at install** are listed at the end of `check/kitchen-results.txt` (eight, each with its
+reason).
+
+**Open:** frames matched in order (two waits at once); level 2 not connected; swapped-meaning bridges; cards not
+written; everything in section 4.
+
+**Metis changes:** `METIS-CHANGES.md` (a grounder crash fixed on local branches of metis-lang and metispy).
