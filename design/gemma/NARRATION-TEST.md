@@ -1,29 +1,28 @@
 # Test: can hosted Gemma 4 narrate Nina's trace?
 
-From claudia, for metis and the user, 2026-12-01, on s-9a011d4b. The user asked for a SIMPLE test. It decides
-nothing about Nina's real home (point 1 says why). It changes no Nina code, config or default.
+From claudia, for metis and the user, 2026-12-01 (version 3), on s-9a011d4b.
 
-## 1. What may be sent
-- **Only invented traces from the test apartment.** Nothing from a real home or a real log, and no name, message,
-  calendar, list or location. Not even after `Remote()`: without the words, the rows still show when people are
-  home, away or asleep. Google's terms (effective 2026-03-23) say not to send personal information to the unpaid
-  service, and that people may read what is sent there. Print and read every prompt before the first call. Keep
-  the prompts and their hash in the report.
-- **Send the rules that fired, never every script.** Use that same input for all models.
+**Decided by the user this evening:** go. Hosted models only: no local model, not even as a reference ("This is
+exactly what we want to avoid"). In the development phase, what we send may become public (personal use, the user's
+own project). Why it matters: explanations that work on the tablet and the Raspberry Pi, with no GPU. The earlier
+hold is lifted, for narration and for the planning trial.
+
+## 1. What is sent
+- **Step 1 uses only invented traces from the test apartment,** so that every answer can be checked against known
+  facts. That is for the test, not a privacy limit. Keep the prompts and their hash.
+- **What is sent is the user's choice,** and they have accepted that it may become public. Add no privacy limit of
+  your own, and do not ask about it again. The one thing never put in a prompt: keys, tokens and passwords. The model
+  has no use for them, and a leaked key lets others use the account.
+- **Send the rules that fired, never every script.**
 - **The key:** read the existing Gemini key inside the script and send it only in the `x-goog-api-key` header. It
   must never be printed, logged, put in a URL or on a command line, or committed. Do not change it or make a new
   one. Limits are per Google project, and Nina uses that project too. Google lists no numbers for Gemma, and I
-  could not confirm that its quota is separate. So: **at most 60 Gemma calls in total**, retries included, one at a
-  time and at least 10 s apart, and only when the user says so (next point).
-- **HOLD (2026-12-01, 19:31): make NO Gemma call yet, not even the check.** The user's own voice test is open, on a
-  test Nina with the same project (127.0.0.1:8791). She is asleep, but can be woken at any moment. A check before
-  each call cannot rule that out, and a shared limit could break the user's test. Start only after the user says
-  the voice test is over, or says to go ahead anyway. An idle Nina, a quiet connection or another agent's word is
-  not that. Then, before each call, check that she is asleep with no outside connection (nina-lead's message says
-  how), and stop if that changes. Never stop or wake a Nina. The tablet, the phone and other Ninas may share the
-  project too and are not checked, so a 429 does not show whose use caused it: report it that way, and not as
-  Gemma's limit. Do now: the cases, prompts, expected facts and script, committed, and the template. gpt-oss waits
-  too, so that the laptop is not loaded during the voice test.
+  could not confirm that its quota is separate. So: **at most 60 Gemma calls in step 1**, retries included, one at a time and at least 10 s
+  apart. The user's test Nina may still be running on this project (127.0.0.1:8791). Before each call, check that she
+  is asleep with no outside connection (nina-lead's message of 19:30 says how). If she is awake, wait. Never stop or
+  wake a Nina. The tablet, the phone and other Ninas may share the project, so a 429 does not show whose use caused
+  it: report it that way. Ask the user for the project's Gemma limits in AI Studio (they can see them; you cannot).
+  Do not wait for that answer.
 - **On the first 429, stop all calls.** Record the status and the quota the error names (never the key or the
   project id), and do not retry that day. Retry a 5xx once, after 60 s, and count both calls. On 401, 403 or 404, stop
   and report. Do not switch to another model or to anything paid.
@@ -36,11 +35,11 @@ nothing about Nina's real home (point 1 says why). It changes no Nina code, conf
 - The docs do not say whether thinking text comes back separately. Keep all parts raw, use only parts not marked as
   thought, and count thinking found in the answer as a failure. An answer cut short or blocked is a failure too.
 
-## 3. Three narrators, the same input
-1. **Template:** the fired rules' own `%%` lines with their values, no model: the cheapest, works offline, invents
-   nothing. A command that was sent must still read as "asked, not confirmed", as it does on the card today.
-2. **gpt-oss:20b, low,** local: today's choice. Same fired-rules prompt for this test, not the resident scripts.
-3. **Gemma 4 26B,** hosted.
+## 3. Two narrators, the same input
+1. **Template:** the fired rules' own `%%` lines with their values, no model: works with no network and invents
+   nothing. A command that was sent must still read as "asked, not confirmed", as it does on the card today. It is
+   also what a Pi or tablet would fall back to.
+2. **Gemma 4 26B,** hosted, thinking "minimal".
 
 Use the narrator's current instructions and row marks (did, noticed, asked) unchanged, and the same trace text.
 Change neither the prompt nor the cases after the first Gemma answer.
@@ -58,8 +57,8 @@ model page does not name Romanian ("35+ languages"), so do not assume it works. 
 A model may check these answers first, but Romanian needs a person who speaks it. Give the user those answers to
 read, and mark the Japanese "not read by a speaker" unless one does.
 
-**Gemma calls:** 10 × 3 runs + 4 × 2 languages × 2 runs = 46, plus the check and retries, never past 60. gpt-oss gets
-the same 46 (local). The template gets each English chain once. Shuffle each model's calls and record the seed.
+**Gemma calls:** 10 × 3 runs + 4 × 2 languages × 2 runs = 46, plus the check and retries, never past 60. The
+template gets each English chain once. Shuffle each model's calls and record the seed.
 
 ## 5. What to measure
 - **By hand, with the narrator's name hidden:** something invented; a refusal, a surprise, "not confirmed" or "a
@@ -69,16 +68,32 @@ the same 46 (local). The template gets each English chain once. Shuffle each mod
 - **By machine:** status, why the answer ended, time to the full answer (median and maximum, network included),
   tokens as the API reports them, 429s and 5xxs, and how often the same input gave the same words.
 
-**Gemma is usable for demos and the test apartment only if,** over all 46: nothing is invented; no refusal, surprise,
+**Gemma is good enough for step 2 only if,** over all 46: nothing is invented; no refusal, surprise,
 "not confirmed" or "a person decides" is lost or reversed; nothing noticed or sent is told as done; no thinking
 leaks; every answer is in the asked language; and at least 44 calls end normally on the first try, with a median of
 3 s or less and none over 10 s. If the calls stop early, the result is "not shown", with what was measured. The
 speed limits are a choice: today's whole lag is 2 to 3.2 s, and that includes 1.5 s of quiet. Report the template by
-the same errors: if it makes no more of them than the models, say so plainly. A model would then buy only style.
+the same errors: if it makes no more of them than Gemma, say so plainly. Gemma would then buy only style and languages.
 
-Passing would NOT allow it in a real home, and the demo does not change either. Both need the user's decision on
-Google's terms first. Report as steps/gemma-narration-report.md on s-9a011d4b, with the script, prompts, expected
-facts, seed and raw answers (no key), the commits and each claim's label (run or read). Local branch, nothing pushed.
+If it fails, stop and report. Do not tune the prompt on these cases and call that a pass.
+
+Report as steps/gemma-narration-report.md on s-9a011d4b, with the script, prompts, expected facts, seed and raw
+answers (no key), the commits and each claim's label (run or read). Local branches, nothing pushed.
+
+## 6. Step 2, on the wire, after I have read step 1 and it passed
+- **Build:** a `google` provider for nina-live's narration, beside the others, on a branch: off by default, the model
+  a setting. Plain HTTPS from Go: no GPU, no local model, no new service. Agree with nina-lead before editing
+  `app/` or `core/`. If a call fails, is slow or hits a limit, the card shows the template, marked as such, and it
+  never waits. With this provider the full rows are sent (the user's choice for development; the rows hold
+  more to tell). A setting can turn `Remote()`'s filter on. OpenRouter's filter stays as it is.
+- **Run:** on an isolated test Nina (not the user's), from real events to the card: the scripted evening and a busy
+  minute, with up to 60 more calls. Use at most one request at a time and combine chains that wait. Nothing is
+  dropped silently. Measure the lag, the calls per hour, how often it falls back, and memory and CPU.
+- **Controls:** no network; a 429; a 10 s delay; an answer that comes after a newer chain. In all four, Nina's rules
+  and voice are unaffected.
+- **Tablet and Pi:** build for their processors, and measure Nina's extra memory and CPU here. That does NOT show it
+  works on them. Installing it there is the user's decision: give them the steps, and do not install it.
+Report as steps/gemma-wire-report.md.
 
 ## Do not build from the pasted advice yet
 - Caching by the trace's hash: two chains can match and differ in time, instructions, language or model. A key
