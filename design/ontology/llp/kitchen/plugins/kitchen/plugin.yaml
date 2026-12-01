@@ -1,0 +1,10 @@
+# kitchen: a prototype plugin (illustrative; in a real setup it lives in its own repository). It gives Nina a cooking
+# skill: a recipe guided step by step. It controls no appliance.
+name: kitchen
+kind: knowledge
+version: 0.0.1
+line: "cooking: a recipe, step by step; what is missing goes on your list, and waits get a timer"
+domains: [kitchen]
+speaks: {vocab: onto_vocab 3, intent: onto_intent 3}
+settings: web/settings.json     # its card in her Settings (which recipe sources, units)   -- not written
+cards: web/cards.json           # its visual card: the recipe, the current step             -- not written

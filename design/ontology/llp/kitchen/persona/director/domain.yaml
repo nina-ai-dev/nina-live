@@ -1,7 +1,7 @@
 display: the director
-line: "the persona director: admits requests by the ontology"
+line: "the persona director: admits and routes requests by the ontology"
 voice: line
 program: director.llp
 clock: {beats: 1}
-shared: {asked: in, propose: out, turned_away: out}
-world: {in: [], out: [refers, acting]}
+shared: {asked: in, propose: out, turned_away: out, to_timers: out, to_lists: out}
+world: {in: [], out: [acting]}

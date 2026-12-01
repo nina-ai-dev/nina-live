@@ -1,0 +1,86 @@
+== two images, built apart: persona built | kitchen built
+
+== before the plugin is installed
+
+-- "Let's make pancakes" (the voice: start on a procedure)
+  director a person asks start on a procedure as owner: admit
+  link     no installed plugin offers start on a procedure
+  answer   declined (no_plugin)
+
+== install check: kitchen -> accepted
+   offers: start on a procedure, next on a procedure, resume on a procedure, stop on a procedure | asks: add on a consumable, start on a timer | words for the voice: 7
+
+== one evening
+
+-- "Let's make pancakes"
+  director a person asks start on a procedure as owner: admit
+  kitchen  COOK (bridge: start on a procedure is kitchen's COOK): cook -> done(cook); now gathering
+  answer   confirmed
+
+-- "We have no eggs" (the kitchen's own verb, by its card)
+  kitchen  LACK (its card): lack -> done(lack); now gathering
+  director kitchen (lacking) asks add on a consumable as agent: admit_list
+  lists    add; the list: ['eggs']
+  answer   confirmed
+
+-- "And no eggs" again
+  kitchen  LACK (its card): lack -> done(lack); now gathering
+  director kitchen (lacking) asks add on a consumable as agent: admit_list
+  lists    add_already; the list: ['eggs']
+  answer   confirmed
+
+-- "OK, I have everything"
+  kitchen  READY (its card): ready -> done(ready); now cooking
+  kitchen  step 1: whisk the eggs, milk and flour
+  answer   confirmed
+
+-- "Next"
+  director a person asks next on a procedure as owner: admit
+  kitchen  NEXT (bridge: next on a procedure is kitchen's NEXT): next -> done(next); now cooking
+  kitchen  step 2: let the batter rest
+  answer   confirmed
+
+-- "Next" (while the batter rests)
+  director a person asks next on a procedure as owner: admit
+  kitchen  NEXT (bridge: next on a procedure is kitchen's NEXT): next_wait -> done(next); now holding
+  director kitchen (wait_begun) asks start on a timer as agent: admit_timer
+  timers   start; running: 1; frame {'minutes': 20, 'for': ('kitchen', 'procedure', 'pancakes')}
+  answer   confirmed
+
+-- a visitor: "Stop the recipe"
+  director a person asks stop on a procedure as visitor: bar
+  answer   declined (not_allowed)
+
+-- twenty minutes later: the timer's time comes
+  timers   ring; it was for ('kitchen', 'procedure', 'pancakes')
+  director the timer's frame asks resume on a procedure as agent: admit
+  kitchen  RESUME (bridge: resume on a procedure is kitchen's RESUME): resume -> done(resume); now cooking
+  kitchen  step 3: fry each pancake
+
+-- "Next"
+  director a person asks next on a procedure as owner: admit
+  kitchen  NEXT (bridge: next on a procedure is kitchen's NEXT): next -> done(next); now cooking
+  kitchen  step 4: serve
+  answer   confirmed
+
+-- "Next" (the last step)
+  director a person asks next on a procedure as owner: admit
+  kitchen  NEXT (bridge: next on a procedure is kitchen's NEXT): next_serve -> done(next); now idle
+  answer   confirmed
+
+-- "Let's make a souffle" (a recipe it does not know)
+  director a person asks start on a procedure as owner: admit
+  kitchen  COOK (bridge: start on a procedure is kitchen's COOK): cook_unknown -> refused(cook); now idle
+  answer   declined (cannot)
+
+end: the kitchen is idle; timers running 0; the list ['eggs']
+
+== bridges refused at install, with the reason
+an act outside her vocabulary: offers: act 'bake' is not in Nina's vocabulary (start stop next resume add remove)
+an act that does not apply to the class: offers: 'add' does not apply to a procedure in Nina's ontology: her director would never admit it
+asks for what a plugin may not ask: asks: a plugin may not ask for 'remove': her director would always turn it away
+an intent the domain lacks: offers: 'next' maps to intent 'SKIP', which the domain does not have
+asks on something the domain never produces: asks: 'burnt' is not something the domain produces
+a reason on a rule that does not refuse: reasons: 'cook' is not a refusing rule, so it cannot carry a reason
+another vocabulary version: it speaks vocab 'onto_vocab 2', this Nina has 'onto_vocab 3'
+an empty bridge: it offers nothing and asks nothing: a bridge must do one or the other

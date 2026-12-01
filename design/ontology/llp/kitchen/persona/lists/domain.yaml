@@ -1,0 +1,7 @@
+display: the lists
+line: "lists: a prototype stand-in"
+voice: line
+program: lists.llp
+clock: {beats: 1}
+shared: {to_lists: in}
+world: {in: [], out: [listed, unlisted]}

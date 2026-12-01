@@ -1,0 +1,7 @@
+display: the kitchen
+line: "kitchen: a recipe guided step by step"
+voice: line
+program: kitchen.llp
+clock: {beats: 1}
+shared: {ask_kitchen: in}
+world: {in: [], out: [known, unknown, step_is, cmd_cook, cmd_lack, cmd_ready, cmd_next, cmd_resume, cmd_stop]}

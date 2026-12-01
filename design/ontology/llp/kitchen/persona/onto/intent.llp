@@ -1,16 +1,9 @@
-% onto/intent: everything that crosses the persona's boundary, in the ontology's terms. Declarations only.
-catalog onto_intent 2.
-types (act class ref reason).
+% onto/intent: what crosses the director, in the ontology's terms. Declarations only.
+catalog onto_intent 3.
+types (act class).
 namespace onto_intent produce (dyn).
-% down: a request for an act on what a slot refers to
-pred asked(act, ref) : onto_intent.              % a person's request, mapped to the ontology by the voice's intent
-pred propose(act, ref) : onto_intent.            % admitted, or the persona's own: to whichever plugin offers it
-pred turned_away(act, ref) : onto_intent.       % the director: this request is not for this role to ask
-pred want(ref, class) : onto_intent.             % the persona needs a new thing of a class in this slot
-% up: outcomes
-pred confirmed(act, ref) : onto_intent.
-pred declined(act, ref, reason) : onto_intent.
-% up: what a plugin reports, translated by its bridge
-pred waiting(ref) : onto_intent.                 % a procedure waits for a time (the time is the slot's payload)
-pred lacks(ref) : onto_intent.                   % something needed is missing
-pred elapsed(ref) : onto_intent.                 % a timer's time has come
+pred asked(act, class) : onto_intent.         % a request that would act: a person's (through the voice's intent) or a plugin's (through its bridge)
+pred propose(act, class) : onto_intent.       % admitted, for whichever plugin's bridge offers it
+pred turned_away(act, class) : onto_intent.   % not for this role to ask
+pred to_timers(act) : onto_intent.            % admitted, for her own timers
+pred to_lists(act) : onto_intent.             % admitted, for her own lists

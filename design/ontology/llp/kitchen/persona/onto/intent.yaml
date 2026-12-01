@@ -1,1 +1,1 @@
-nature: {asked: signal, turned_away: signal, propose: signal, want: signal, confirmed: signal, declined: signal, waiting: signal, lacks: signal, elapsed: signal}
+nature: {asked: signal, propose: signal, turned_away: signal, to_timers: signal, to_lists: signal}

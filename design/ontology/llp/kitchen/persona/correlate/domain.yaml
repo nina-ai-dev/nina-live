@@ -1,7 +1,0 @@
-display: correlation
-line: "correlate: links one plugin report to another plugin act, over the ontology"
-voice: line
-program: correlate.llp
-clock: {beats: 1}
-shared: {propose: out, want: out, confirmed: in, declined: in, waiting: in, lacks: in, elapsed: in}
-world: {in: [], out: [refers]}

@@ -1,0 +1,18 @@
+verbs:
+  - {verb: COOK, meaning: "start cooking a recipe (recipe)"}
+  - {verb: LACK, meaning: "an ingredient is missing (item)"}
+  - {verb: READY, meaning: "all the ingredients are here"}
+  - {verb: NEXT, meaning: "the next step"}
+  - {verb: RESUME, meaning: "the wait is over, go on"}
+  - {verb: STOP, meaning: "stop the recipe"}
+slots:
+  recipe: string
+  item: string
+map:
+  - {verb: COOK, atom: "cmd_cook", act: cook}
+  - {verb: LACK, atom: "cmd_lack", act: lack}
+  - {verb: READY, atom: "cmd_ready", act: ready}
+  - {verb: NEXT, atom: "cmd_next", act: next}
+  - {verb: RESUME, atom: "cmd_resume", act: resume}
+  - {verb: STOP, atom: "cmd_stop", act: stop}
+outcomes: {done: done, refused: refused}
