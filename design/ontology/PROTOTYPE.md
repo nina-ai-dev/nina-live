@@ -552,3 +552,44 @@ timer is her proposal, with no model turn.
 register of what goes on, the beat, what the host does with each conclusion, the roles, five steps each behind a
 switch; then ten scenarios with their silent counterparts, the monitors, the baseline, the golden and the
 impossible catalog. Certification: certified, 37 the same, with the kitchen's checks in it.
+
+## 21. The link in the ontology's terms, on one director, 2026-12-01
+
+**The user decided:** one existing director (the composition's own), open permissions for now (a security ontology
+later), a yes approves only the exact act asked about and expires.
+
+**metis-agent branch `ontolink`** (fee5846, on your link/integrated d34cb08; worktree `~/repo/redesign/ontology/metis-agent`):
+- `pkg/ontolink`: `Ask(role, plugin, verb, slots)` puts `asked(deed, class)`, `asker(role)` and the world's readings to
+  the director and reads its answer: `go` -> admitted; `held` with `weigh` left -> admitted, Held; `doubt` -> for a
+  person `doubted` with the reasons and a ticket `Confirm(ticket, role)` may release (that ticket only, two minutes,
+  a role the image allows), for anybody else declined; `turned_away` -> not_allowed; no answer -> `unmarked` or
+  `cannot`; an error -> `ErrDirectorFailed`. No table is read for permission and no bridge says what is held.
+- `Done(ticket, outcome)`: `confirmed` -> `noted`; `sent` -> nothing noted until `Confirmed(ticket)`; anything else
+  (declined, failed, expired) -> not done, a begun procedure undone. Second and late calls do nothing.
+- `Tell(frame, edges...)`: the world's edges; `propose` is carried out (a plugin on its own runtime is run; a skill
+  goes to the host's `Carry` with a ticket), `suggest` and `alert` go to `Say`, a `why` or `short` nothing explains
+  becomes a note for the model, whose proposal comes back as `idea(deed, class)`: hers, never the owner's.
+- `WaitOver(procedure, wait)`: only a wait that is still that procedure's open one reaches the director.
+- `ReadTables` from the director image's ground events; `ReadBridge` (bridge.yaml) and `ReadSkills` (skills.yaml).
+- `internal/dagent`: `DirectorLoop.Question` and `Tick.Question`, one question as a beat that is no arrival.
+- **Run:** 14 tests against the real home image (its director includes the ontology) and the kitchen's own image,
+  also with `-race`; `ONTOLINK_NARRATIVES=<checkout> METISC=...`. portlink's own tests still pass.
+
+**What each portlink test checked, and where it is now:**
+| portlink | ontolink |
+|---|---|
+| who may ask; the tables are the image's; an offer on a class covers those below | TestWhoMayAsk, TestTheTablesAreTheImages, `offering` (within) |
+| the hold: a live director that does not agree; for the plugin that acts; agreement to this act; own verbs; a bridge says its effects | the director's `held`/`doubt` (TestAMildDeed..., TestADoubtedDeed...); marks are the ontology's, so a bridge cannot leave them out (TestABridgeIsRefused: not marked) |
+| a director failure; Ask and Done; late, second, made-up Done | TestADirectorThatFails..., TestSentIsNotDone, TestABeginThatIsNotDoneIsUndone |
+| timers and waits (five tests) | TestARingForAWaitThatIsOverTellsNothing, TestAnEveningWithTheKitchen |
+| the model's turn; a person does not wait; a bad proposal | TestTheModelsTurn |
+| bridges refused at install (seven and more) | TestABridgeIsRefusedWithItsReason (eight) |
+| concurrency | TestConcurrentRequests, with -race |
+| NOT carried over yet | a plugin removed and installed again; a member's state restored after a failed beat; a plugin's panic; a plugin that does not settle; a `must` report the model passes over (there is no `must` now: a wait's timer is her own idea, with no model turn) |
+
+**Ontology** (ontology/top-down, see its log): a short supply wants `idea(add, entry)` (the list skill offers add on
+an entry; nobody offers add on food); plugins/kitchen builds as its own image (`metisc --link kitchen` from plugins/).
+Images: home 837ee1500b12, live 6d916bf7cbf9; certified, 37 the same.
+
+**Open:** `Question` is not tested against a live tick; the gate still uses portlink and refuses RouteIntents; the
+SITL needs the same question beat in Python; the five tests above.
