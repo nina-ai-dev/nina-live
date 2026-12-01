@@ -18,8 +18,8 @@ concurrency:
 env:
   IMAGE: ghcr.io/nina-ai-dev/nina
   PIN_METIS_LANG: e6b115099fc25d498d597e88fa3a482aa9136a48
-  PIN_NARRATIVES: ef7a118e86163b064c3b6708308f6035f7576822
-  PIN_UI: 2141c8cd8d2b514739568a44ce5be10eec1c51d1
+  PIN_NARRATIVES: 3bd9ca813da581d36640c18f2f86097b02649f5f
+  PIN_UI: 8ba7f806a497a5661c34cd1da137478a02b8d416
 
 jobs:
   docker:
@@ -56,6 +56,8 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:${GITHUB_REF_NAME#v}"
+          case "$GITHUB_REF_NAME" in *-*) ;; *) # a release, not a candidate: also what "nina" alone gives
+            docker tag "$IMAGE:${GITHUB_REF_NAME#v}" "$IMAGE:latest"; docker push "$IMAGE:latest";; esac
           docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${GITHUB_REF_NAME#v}" | tee "$RUNNER_TEMP/digest"
       - name: The release
         env: {GH_TOKEN: '${{ github.token }}'}
