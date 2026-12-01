@@ -1,0 +1,22 @@
+catalog toy 1.
+layers (dyn).
+stages (main).
+namespace t produce (dyn).
+pred cmd_on : t.
+pred cmd_off : t.
+pred ask : t.
+pred on : t.
+pred off : t.
+pred seen : t.
+stage main {
+  %% The light goes on.
+  turn_on [dyn] : cmd_on * off -o on.
+  %% The light goes off.
+  turn_off [dyn] : cmd_off * on -o off.
+  %% Somebody looks: it is on. It changes nothing.
+  look [dyn] : ask * $on -o seen.
+}
+#init off 1
+#init cmd_on 3
+#init cmd_off 3
+#init ask 1
