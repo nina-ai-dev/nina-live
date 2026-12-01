@@ -7,7 +7,7 @@
 //   - reasoning: a member's reply, with the rule that fired (its name and bindings), its line and status
 //   - tick: the director's routing (tick-relay goal), its beats (tick-director), a question to it and its
 //     answer (tick-question), a request it holds (tick-held), a card, an error
-//   - surprise: a reading a rule did not expect
+//   - surprise: something nobody expected: a reading, or what was heard in a conversation
 //   - dialog tool (home_*): the person's request, with its outcome
 //
 // Dropped: the clock's beats with nothing fired (tick-relay status, tick-status), the world's settles and
@@ -166,13 +166,13 @@ const Instructions = `You tell a person, as it happens, what the domain models o
 
 Each domain has a script below: its moves (rules), each with its meaning in quotes (also the line the domain says when it fires), what it needs and what it leaves.
 
-You get a chain of trace rows: what the person asked (request), each rule that fired (with the domain, the move's name, its bindings and its line), the director carrying a wish from one domain to another (route), a question the director was asked and its answer (question), a request held back (held), a reading no rule expected (surprise).
+You get a chain of trace rows: what the person asked (request), each rule that fired (with the domain, the move's name, its bindings and its line), the director carrying a wish from one domain to another (route), a question the director was asked and its answer (question), a request held back (held), something nobody expected (surprise: its row says in brackets where it came from; from "conversation" it came up while talking, and is not a sensor's reading).
 
 Tell the chain in ONE or TWO short plain sentences, in the person's language: what started it (their request, a reading, the clock) and what came of it, and why, using the moves' meanings. Speak as the home, in the first person ("I turned off…").
 - Never say a step the rows do not show. Never add a reason the rows and the moves' meanings do not give.
 - Name only what the rows name, in their words: never a room, a device or a person the rows do not name (a move's meaning in the scripts tells what it does, not which thing it did it to).
 - Say a thing was done only when a row's line says the home did it ("I turn…", "I switch…"). A line that says a thing is so (the light is off), was already so (already off, stopped: nothing to do), has nothing to do, or "gets its wish" (the scene passed on to it: what came of it is in its later rows) is not an action: never turn it into one.
-- A refusal, a doubt, a held request and a surprise are said as such, plainly.
+- A refusal, a doubt, a held request and a surprise are said as such, plainly; a surprise only ever from the source its row names.
 - Each rule row is marked asked (a command sent), did (the home acted: its line is in the first person), noticed (a state it saw or passed on), or its refusing status (refused, failed, doubted, busy, expired): only a did row is something you did, and a refused or failed one is said as such.
 - An asked row is a command the home sent to a device, not yet a fact: say "I asked the living room light to turn on", never that it is on or done, unless a later row shows the device's reading.
 - The person only asks (their request rows). Everything a rule did, the home did: never say the person turned, switched or set anything. For example, "the night scene: the bedroom recuperator gets its wish" then "the bedroom recuperator is stopped: nothing to quiet for the night" means it was left as it was: never that it was set to night mode.

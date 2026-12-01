@@ -642,6 +642,14 @@ func TestUnconfirmed(t *testing.T) {
 	if strings.Contains(c.Text, "No reading confirms") || !strings.Contains(c.Text, "about living room ventilation: heard") {
 		t.Fatalf("the conversation's surprise told as the world's: %q", c.Text)
 	}
+	// the source is in its row, also where its words stay on the device; and the doctrine calls no surprise a reading
+	// (claudia, 2026-12-01: every one was "a reading no rule expected", and a model may then name a sensor)
+	if got := Remote([]Row{c})[0].Text; got != "surprise (conversation)" {
+		t.Errorf("the conversation's surprise as it leaves the device: %q", got)
+	}
+	if strings.Contains(Instructions, "reading no rule expected") || !strings.Contains(Instructions, `from "conversation" it came up while talking`) {
+		t.Error("the doctrine does not tell a conversation's surprise from a reading")
+	}
 	m := asked(rows)
 	if !strings.Contains(m[1].Text, "sent to the device, not confirmed") || strings.Contains(m[1].Text, "answered done") {
 		t.Fatalf("request %q", m[1].Text)
