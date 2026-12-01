@@ -1009,7 +1009,9 @@ func (k *Core) WorldLines() []string {
 // person's habit, kept in the log (stream call) for "again" and "the usual".
 func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metishome.Outcome {
 	if msg := timers.Check(tool, args); msg != "" { // what the rules would take a slot for, and guess the rest
-		if words := k.lastSaid(ctx); words != "" { // and what the person's own words say of it
+		in, _ := args["intent"].(string)
+		// what the person's own words say of it: for a REPEAT only (a once-only alarm must not become a daily one)
+		if words := k.lastSaid(ctx); words != "" && strings.EqualFold(in, "REPEAT") {
 			if at, every := timers.Suggest(words); at != "" {
 				msg += fmt.Sprintf(" The person said %q: call home_timers with intent REPEAT, at %q", words, at)
 				if every != "" {

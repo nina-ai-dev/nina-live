@@ -690,11 +690,19 @@ func CronOf(at, every string) (string, error) {
 // Check is what a call needs before the rules take a slot for it ("": it may go). A REPEAT with neither a
 // clock time nor a period is not given one: it was given eight every day, and she then cancelled and set
 // again past her turn (v0.3.0's acceptance, "wake me up every weekday at seven", 2026-11-28).
-func Check(tool string, args map[string]any) string {
+// The same for a SET and an ALARM whose when is missing, cannot be read, or has gone: each was given one minute.
+func Check(tool string, args map[string]any) string { return checkAt(tool, args, time.Now()) }
+
+func checkAt(tool string, args map[string]any, now time.Time) string {
 	if tool != "home_timers" {
 		return ""
 	}
-	if in, _ := args["intent"].(string); !strings.EqualFold(in, "REPEAT") {
+	in, _ := args["intent"].(string)
+	switch in = strings.ToUpper(in); in {
+	case "REPEAT":
+	case "SET", "ALARM":
+		return checkOnce(in, args, now)
+	default:
 		return ""
 	}
 	at, _ := args["at"].(string)
@@ -707,6 +715,26 @@ func Check(tool string, args map[string]any) string {
 	}
 	if _, err := CronOf(at, every); err != nil {
 		return "REPEAT: " + err.Error() + "; nothing was set. Call it again with at as HH:MM and every as daily, weekdays, weekends or the days (mon,thu)."
+	}
+	return ""
+}
+
+// checkOnce: a when for something that rings once: a clock time (at) or minutes, as the host reads them.
+func checkOnce(intent string, args map[string]any, now time.Time) string {
+	again := " Nothing was set. Call it again with at as HH:MM (24 hours), or YYYY-MM-DDTHH:MM for another day; or with minutes alone for a countdown. If the person did not say when, ask them."
+	at, _ := args["at"].(string)
+	if strings.TrimSpace(at) == "" {
+		if number(args["minutes"]) > 0 {
+			return ""
+		}
+		return intent + " needs its when." + again
+	}
+	t, err := clockTime(at, now)
+	switch {
+	case err != nil:
+		return intent + ": " + err.Error() + "." + again
+	case !t.After(now):
+		return fmt.Sprintf("%s: %s has gone (it is %s now).%s", intent, t.Format("2006-01-02 15:04"), now.Format("2006-01-02 15:04"), again)
 	}
 	return ""
 }
