@@ -517,3 +517,38 @@ explodes in size now; approve what is reasonable and consistent; **Nina may act 
 
 **For nina-lead:** more traces per domain and trace generation (`ontology/README.md` says how to add one); review
 of the rows; then 1 and 2 with me.
+
+## 20. The link after the second review, the kitchen on the ontology, the runtime design, 2026-12-01
+
+**portlink** (metis-agent branch `portlink-proto`, 9f80e0b, worktree `~/repo/redesign/ontology/metis-agent`, local):
+everything in `review/portlink-2.md`.
+- The plugin and offer are chosen once (`choose`), so the hold is for the plugin that acts. Agreement is to this act.
+- Held: any act not marked `state`. Marks are per offer (`effects:` on the offer) and per own verb (`own_effects:`),
+  the bridge's `effects:` is the default. A bridge that offers acts and does not say is refused. An own verb that is
+  not `state` is declined (`held`): it is no act of the ontology, so the director cannot agree to it.
+- A director that fails: `Outcome{Status: failed, Reason: director_failed, Act, Class}`, nothing run, for Person;
+  `ErrDirectorFailed` from `Ask`.
+- `Ask(role, plugin, domain, verb, slots)` returns a `Ticket` (plugin, verb, act, class, procedure, held, read) and
+  waits for nothing; `Done(ticket, outcome)` tells the director `noted` only for a done act, tolerates a second and
+  a late call. A start begins its procedure in `Ask` and `Done` undoes it if it was not done. A question or a
+  `state` own verb passes with `Read`; a replay is declined; no role is declined.
+- Waits: a report with `for: this` opens wait `wN` of its procedure; its timer and note carry it; a resume closes it
+  and cancels its timers; one timer for one wait (`already`); a ring or a note of a closed wait does nothing.
+- `stop` of a timer that does not run is declined before any beat. `NextSlot` does not hold the link while the model
+  thinks, and checks each note again afterwards.
+- glow's lifted bridge says `effects: world` with its confirming readings.
+- **Run:** my 11 tests pass; your 30 pass (against `PORTLINK_PROTO` = nina-live's `llp/kitchen`; the copy under
+  `redesign/portlink/ontology` is older and fails four); `TestConcurrentRequests` passes with `-race`.
+- **Not done:** I have not reviewed `link/metishome` 237325f. The link still speaks the prototype's acts and
+  classes, not the ontology's deeds (RUNTIME.md, step 4).
+
+**Kitchen** (nina-narratives `ontology/top-down`, `plugins/kitchen`): its rules (23 ground events; pause added, so
+her "pause the cooking" has somebody to carry it out), `bridge.yaml` in the ontology's terms, 7 traces, and
+`joint.py`: the bridge checked (14 points) and an evening across the two programs (13 points), all pass. In it a
+report becomes edges and at most one idea (`wait_begun` -> `started_for(cooking)` + `idea(begin, timer)`), so the
+timer is her proposal, with no model turn.
+
+**Design for you to implement:** `ontology/RUNTIME.md`: who gives each atom, the world contract, the world's
+register of what goes on, the beat, what the host does with each conclusion, the roles, five steps each behind a
+switch; then ten scenarios with their silent counterparts, the monitors, the baseline, the golden and the
+impossible catalog. Certification: certified, 37 the same, with the kitchen's checks in it.
