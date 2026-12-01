@@ -42,8 +42,8 @@ import (
 // Config is nina.yaml's narration: section.
 type Config struct {
 	Enabled bool  `yaml:"enabled"`  // the narration on this device at all (its switch then in her settings)
-	On      *bool `yaml:"start_on"` // the switch's first position (default: on for local, off for OpenRouter), before her settings change it
-	// Provider: auto (local when Ollama has the model, else OpenRouter), local, openrouter (default auto)
+	On      *bool `yaml:"start_on"` // the switch's first position (default on), before her settings change it
+	// Provider: auto (local when Ollama has the model, else OpenRouter), local, openrouter (default local: OpenRouter only where this device's own config names it)
 	Provider    string `yaml:"provider"`
 	RemoteModel string `yaml:"remote_model"` // OpenRouter's (default openai/gpt-oss-20b)
 	RemoteURL   string `yaml:"remote_url"`   // default https://openrouter.ai/api/v1
@@ -804,28 +804,52 @@ func loopback(u string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// Remote is the rows as they may leave the device (to OpenRouter): a request as its verb, its domain and its
-// device; every other word of the person's (a timer's subject, a to-do, a message: any string argument but the
-// intent and the device) taken out of every row, the rules' lines and surprises included.
+// homeLines are the domains whose lines say only what the home's own map names (its rooms and devices). Any other
+// domain's line may hold a person's words (what a timer is for, an item of a list), long after the request that said
+// them: taking out the words known is not enough. A domain not here keeps its lines on the device.
+var homeLines = map[string]bool{"lights": true, "air": true, "media": true, "comfort": true, "scenes": true, "glow": true}
+
+var (
+	plainVerb   = regexp.MustCompile(`^[A-Z_]{1,24}$`)
+	plainDomain = regexp.MustCompile(`^[a-z_]{1,24}$`)
+)
+
+// Remote is the rows as they may leave the device (to OpenRouter): a request as its domain, verb and status; a rule
+// as its name, status and, for homeLines only, its line; the director's routes and beats; of anything else, only
+// that it was and whose. No argument of a request leaves, not its device either: the model wrote it, from the
+// person's words.
 func Remote(rows []Row) []Row {
-	var private []string
+	var private []string // the words a request of these rows said: taken out of what is left, too (the longest first)
 	for _, r := range rows {
 		private = append(private, r.private...)
 	}
-	sort.Slice(private, func(i, j int) bool { return len(private[i]) > len(private[j]) }) // the longest first
+	sort.Slice(private, func(i, j int) bool { return len(private[i]) > len(private[j]) })
 	out := make([]Row, len(rows))
 	for i, r := range rows {
-		if r.Kind == "request" {
-			r.Text = "request: the person asked " + r.Domain + " " + firstNonEmpty(r.Verb, "something")
-			if r.Device != "" {
-				r.Text += " (" + r.Device + ")"
+		dom := r.Domain
+		if !plainDomain.MatchString(dom) {
+			dom = "something"
+		}
+		switch {
+		case r.Kind == "request":
+			verb := r.Verb
+			if !plainVerb.MatchString(verb) {
+				verb = "something"
 			}
-			r.Text += " (answered " + r.Status + ")"
+			r.Text = "request: the person asked " + dom + " " + verb + " (answered " + r.Status + ")"
+		case r.Kind == "rule" && homeLines[r.Domain], r.Kind == "route", r.Kind == "director":
+			for _, p := range private {
+				r.Text = strings.ReplaceAll(r.Text, p, "[their words]")
+			}
+		case r.Kind == "rule" && r.Rule != "":
+			head, _, _ := strings.Cut(r.Text, ": ")
+			r.Text = head + ": (its words stay on the device)"
+		case r.Kind == "rule":
+			r.Text = dom + ": (its words stay on the device)"
+		default:
+			r.Text = r.Kind + " (" + dom + ")"
 		}
-		for _, p := range private {
-			r.Text = strings.ReplaceAll(r.Text, p, "[their words]")
-		}
-		r.private = nil
+		r.Domain, r.Device, r.private = dom, "", nil
 		out[i] = r
 	}
 	return out

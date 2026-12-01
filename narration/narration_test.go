@@ -584,7 +584,7 @@ func TestRemoteKeepsTheirWords(t *testing.T) {
 		all = append(all, r.Text)
 	}
 	got := strings.Join(all, "\n")
-	if strings.Contains(got, "dentist") || strings.Contains(got, "Maria") || !strings.Contains(got, "timers SET") || !strings.Contains(got, "[their words]") {
+	if strings.Contains(got, "dentist") || strings.Contains(got, "Maria") || !strings.Contains(got, "timers SET") || !strings.Contains(got, "(its words stay on the device)") {
 		t.Fatalf("sent:\n%s", got)
 	}
 	if !strings.Contains(rows[1].Text, "dentist") { // on this device the card keeps them

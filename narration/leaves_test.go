@@ -1,0 +1,60 @@
+package narration
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	nlog "github.com/nina-ai-dev/nina-live/log"
+)
+
+func row(t *testing.T, stream, kind, key string, d map[string]any) Row {
+	t.Helper()
+	b, _ := json.Marshal(d)
+	r, ok := rowOf(nlog.Event{Seq: 1, At: 1, Stream: stream, Kind: kind, Key: key, Data: b})
+	if !ok {
+		t.Fatalf("no row of %s %s", stream, kind)
+	}
+	return r
+}
+
+// None of a person's words leaves the device: also when the request that said them is in no row (a timer rings long
+// after it), in whatever row they are, however they are written.
+func TestNoWordsOfAPersonLeave(t *testing.T) {
+	rule := func(dom, name, status, line string) Row {
+		return row(t, "reasoning", "event", dom, map[string]any{"rule": name, "status": status, "text": line, "line": line})
+	}
+	ask := func(name string, args map[string]any) Row {
+		return row(t, "dialog", "tool", "", map[string]any{"name": name, "args": args, "ms": 10.0, "result": map[string]any{"status": "done"}})
+	}
+	for what, r := range map[string]Row{
+		"a ring":             rule("timers", "ring[T=k1]", "", "Time's up: the SECRET results."),
+		"a reminder":         rule("timers", "remind[T=k1]", "", "Reminder: the SECRET results."),
+		"an agenda line":     rule("agenda", "todo[L=shopping]", "done", "I add the SECRET results."),
+		"a domain not known": rule("messages", "said[M=m1]", "", "They wrote: the SECRET results."),
+		"a request's words":  ask("home_timers", map[string]any{"intent": "SET", "subject": "the SECRET results"}),
+		"a request's list":   ask("home_agenda", map[string]any{"intent": "TODO", "items": []any{"the SECRET results"}}),
+		"a request's device": ask("home_lights", map[string]any{"intent": "ON", "device": "the lamp by the SECRET results"}),
+		"a verb made up":     ask("home_lights", map[string]any{"intent": "read the SECRET results"}),
+		"a tool made up":     ask("home_the SECRET results", map[string]any{"intent": "ON"}),
+		"a surprise":         row(t, "surprise", "x", "agenda", map[string]any{"why": "the SECRET results"}),
+		"a held request":     row(t, "tick", "tick-held", "", map[string]any{"domain": "agenda", "rule": "r", "why": "the SECRET results"}),
+		"an error":           row(t, "tick", "tick-error", "", map[string]any{"domain": "agenda", "error": "the SECRET results"}),
+		"a question":         row(t, "tick", "tick-question", "", map[string]any{"director": "director", "error": "the SECRET results"}),
+	} {
+		if !strings.Contains(r.Text, "SECRET") {
+			t.Errorf("CONTROL: %s: not in the row itself: %s", what, r.Text)
+		}
+		if got := strings.Join(grouped(Remote([]Row{r})), "\n"); strings.Contains(strings.ToUpper(got), "SECRET") {
+			t.Errorf("%s leaves the device: %s", what, got)
+		}
+	}
+	// the control: what the home did with its devices is still told, and the rule and its status always are
+	got := strings.Join(grouped(Remote([]Row{rule("lights", "light_on[L=l1]", "done", "I turn the hall light on."),
+		rule("timers", "set_full", "refused", "I can't set another timer: the SECRET results.")})), "\n")
+	for _, want := range []string{"hall light", "timers", "set full", "refused"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("CONTROL: %q is not told:\n%s", want, got)
+		}
+	}
+}
