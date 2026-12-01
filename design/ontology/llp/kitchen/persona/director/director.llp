@@ -1,0 +1,30 @@
+% The persona's director. Its routing table is the linker's derivation. Below it, level 1 of the ontology: a
+% person's request is admitted or barred by the ontology's tables before any plugin sees it.
+catalog director 1.
+provenance text "prototype: the director admits requests by the ontology" "2026-12-01".
+include "../director_domain.llp".
+include "../onto/intent.llp".
+include "../shared/capacity.llp".
+type kind {asked turned_away propose want confirmed declined waiting lacks elapsed}.
+planner(correlate).
+handles(correlate, confirmed).
+handles(correlate, declined).
+handles(correlate, waiting).
+handles(correlate, lacks).
+handles(correlate, elapsed).
+nohandler(propose).
+nohandler(want).
+nohandler(turned_away).
+
+pred refers(ref, class) : dir.     % a reading: the class of what a slot refers to
+pred acting(role) : dir.           % a reading: the role of whoever asks
+
+stage act {
+  %% {A} on {X} is admitted.
+  admit [dyn] : asked(A, X) * $refers(X, C) * within(C, K) * applies(A, K) * $acting(R) * may(R, A) -o propose(A, X).
+  %% {A} is not for a {R} to ask.
+  bar [dyn] : asked(A, X) * $acting(R) * barred(R, A) -o turned_away(A, X).
+}
+#init active(correlate) 1
+#init attention(correlate) 1
+#init fresh 1

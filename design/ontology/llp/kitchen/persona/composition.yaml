@@ -1,0 +1,11 @@
+# Nina's persona (prototype, not deployed). Level 1 of the ontology is in the director: it admits a request by the
+# ontology's tables. Level 2 is the persona's members: correlate links what one plugin reports to an act another
+# plugin offers. No plugin is named anywhere here.
+name: persona
+capacity: shared/capacity.llp
+interfaces: [onto/intent.llp]
+specialists: [correlate]
+direct: director
+planner: correlate
+response: 2
+world: {out: [asked, confirmed, declined, waiting, lacks, elapsed], in: [propose, want, turned_away]}

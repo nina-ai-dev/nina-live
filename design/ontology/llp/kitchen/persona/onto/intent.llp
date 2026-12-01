@@ -1,0 +1,16 @@
+% onto/intent: everything that crosses the persona's boundary, in the ontology's terms. Declarations only.
+catalog onto_intent 2.
+types (act class ref reason).
+namespace onto_intent produce (dyn).
+% down: a request for an act on what a slot refers to
+pred asked(act, ref) : onto_intent.              % a person's request, mapped to the ontology by the voice's intent
+pred propose(act, ref) : onto_intent.            % admitted, or the persona's own: to whichever plugin offers it
+pred turned_away(act, ref) : onto_intent.       % the director: this request is not for this role to ask
+pred want(ref, class) : onto_intent.             % the persona needs a new thing of a class in this slot
+% up: outcomes
+pred confirmed(act, ref) : onto_intent.
+pred declined(act, ref, reason) : onto_intent.
+% up: what a plugin reports, translated by its bridge
+pred waiting(ref) : onto_intent.                 % a procedure waits for a time (the time is the slot's payload)
+pred lacks(ref) : onto_intent.                   % something needed is missing
+pred elapsed(ref) : onto_intent.                 % a timer's time has come

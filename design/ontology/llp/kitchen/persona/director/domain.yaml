@@ -1,0 +1,7 @@
+display: the director
+line: "the persona director: admits requests by the ontology"
+voice: line
+program: director.llp
+clock: {beats: 1}
+shared: {asked: in, propose: out, turned_away: out}
+world: {in: [], out: [refers, acting]}

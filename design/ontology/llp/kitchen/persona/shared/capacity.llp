@@ -1,0 +1,54 @@
+% The persona's capacity: the ontology's members and facts. The same whatever plugins are installed.
+catalog capacity 2.
+include "../onto/vocab.llp".
+type domain {correlate}.
+type act {start stop next resume add remove}.
+type class {thing device appliance procedure timer list consumable}.
+type ref {x1 .. x6}.
+type role {owner visitor agent}.
+type reason {already cannot unreachable not_allowed unconfirmed no_plugin ambiguous}.
+is_a(device, thing).
+is_a(appliance, device).
+is_a(procedure, thing).
+is_a(timer, thing).
+is_a(list, thing).
+is_a(consumable, thing).
+within(thing, thing).
+within(device, device).
+within(appliance, appliance).
+within(procedure, procedure).
+within(timer, timer).
+within(list, list).
+within(consumable, consumable).
+applies(start, procedure).
+applies(start, timer).
+applies(stop, procedure).
+applies(stop, timer).
+applies(next, procedure).
+applies(resume, procedure).
+applies(add, consumable).
+applies(remove, consumable).
+may(owner, start).
+may(owner, stop).
+may(owner, next).
+may(owner, resume).
+may(owner, add).
+may(owner, remove).
+may(agent, start).
+may(agent, stop).
+may(agent, next).
+may(agent, resume).
+may(agent, add).
+may(visitor, next).
+barred(visitor, start).
+barred(visitor, stop).
+barred(visitor, resume).
+barred(visitor, add).
+barred(visitor, remove).
+barred(agent, remove).
+failure(cannot).
+failure(unreachable).
+failure(not_allowed).
+failure(unconfirmed).
+failure(no_plugin).
+failure(ambiguous).

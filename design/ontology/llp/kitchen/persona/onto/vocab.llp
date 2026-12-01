@@ -1,0 +1,11 @@
+% onto/vocab: the persona's ontology vocabulary and its tables. Fixed at a persona release: no plugin adds to it.
+catalog onto_vocab 2.
+types (act class ref role reason).
+bwd is_a(class, class).            % one step up
+bwd within(class, class).          % a class and everything above it
+bwd applies(act, class).           % an act makes sense on a class (and so on every class within it)
+bwd may(role, act).                % who may ask for an act
+bwd barred(role, act).             % ... and who may not (the complement, stated: a rule cannot test absence)
+bwd failure(reason).               % a reason that means it did not happen (not: it was already so)
+within(X, Y) :- is_a(X, Y).
+within(X, Z) :- is_a(X, Y), within(Y, Z).
