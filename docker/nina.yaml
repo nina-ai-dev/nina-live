@@ -12,7 +12,7 @@ dialogue: /data/dialogue.yaml
 levels: {result: context, event: info, surprise: info, error: context}
 persona: /opt/nina/prompts/nina.md
 voice: /opt/nina/prompts/voice.md
-plugin_store: /data/plugins
+plugin_store: /data/.local/share/nina/plugins   # as nina-plugin keeps them
 tasks: {enabled: false}       # background tasks, search and narration are off until the person turns them on
 search: {enabled: false}
 narration: {enabled: false}

@@ -103,6 +103,7 @@ github.com/metis-lang-dev/metis-agent v0.2.1-0.20261129124621-95bd00985c07 h1:yW
 github.com/metis-lang-dev/metis-agent v0.2.1-0.20261201162603-960b3bbfa63a h1:IlytMUKMZ0SgHCPq1jhRRCavEXPTi3MxIbmrBIULqJ8=
 github.com/metis-lang-dev/metis-agent v0.2.1-0.20261201163435-65b6a7b2928d h1:23h+GkfSXYfMXBkYFtC0YsJhireESnCjnc7+9rpJG40=
 github.com/metis-lang-dev/metis-agent v0.2.1-0.20261201173242-821e3c695e92 h1:ElSN95LbcMWohOeGlpQXcyNcRMdABo4oxyFhhvSv1vk=
+github.com/metis-lang-dev/metis-agent v0.2.1-0.20261201182616-3f6a0e875f5e h1:Si1/wQFS5/mn3wsPeMW3FfJFGdB+gr5xhmRAzTEKrVs=
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261128153557-961e00909032 h1:wFxC6M8N3rK6iJHBUpVMtT9ecWtKt6pQnt/jdYxQbY4=
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261128153557-961e00909032/go.mod h1:y/duAVygzqdTyF5u/Ia5meCTSEvPcAENfzHh2uh0GeM=
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261128210352-b6178ffc5c54 h1:qv9vxxnXbHP/Cq2SxGK7dnPK0Qag/oR/oiMV1BZA0dI=
@@ -121,6 +122,8 @@ github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201163435-65b6a7b2928d h1:v
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201163435-65b6a7b2928d/go.mod h1:y/duAVygzqdTyF5u/Ia5meCTSEvPcAENfzHh2uh0GeM=
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201173242-821e3c695e92 h1:vP4YWagpYxS+oR13egM8JK3iydCSmompsZkQO7YwII8=
 github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201173242-821e3c695e92/go.mod h1:y/duAVygzqdTyF5u/Ia5meCTSEvPcAENfzHh2uh0GeM=
+github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201182616-3f6a0e875f5e h1:rZogriaEb+Q2I6b0jmDOeje47ZYB3XIl5MzTu7InCO4=
+github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201182616-3f6a0e875f5e/go.mod h1:y/duAVygzqdTyF5u/Ia5meCTSEvPcAENfzHh2uh0GeM=
 github.com/metis-lang-dev/metis-worlds v0.2.0/go.mod h1:LOqQsaVI/gKC9ch+fB2bSE6eKv6llrX6eSRtL+u6YWY=
 github.com/metis-lang-dev/metis-worlds v0.2.1-0.20261201164721-bae4d8ed38d1 h1:1Nv0jA8kgobdvQtAgHWGQH76Wh28xxJiXsa0jcr6/jU=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261128025148-f1091e48d589 h1:YqR3Hy3DCCexQBui4i1V2WxmNK8ekAjDdCM90GaH+0c=
@@ -161,6 +164,8 @@ github.com/nina-ai-dev/fsttm-live v0.0.0-20261130212403-319303f40c7d h1:+r3XShGx
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261130212403-319303f40c7d/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261201173527-fd1d0457d38c h1:MVNXezLvyPgw1p50xLKkGOshllFW8mmzYfzLpIGAX5c=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261201173527-fd1d0457d38c/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261201182739-15c3151dee2c h1:M1LKD4sHbHsmZ01SLwRMtOnt/9ASdKcwewzi0ANDI24=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261201182739-15c3151dee2c/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
 github.com/petermattis/goid v0.0.0-20261109124353-7cfa343ad0ab h1:Hn5vlRa0Br9/K866ZafCFIHz6M+xTnbV3sqMrPsT6pE=
 github.com/petermattis/goid v0.0.0-20261109124353-7cfa343ad0ab/go.mod h1:pxMtw7cyUw6B2bRH0ZBANSPg+AoSud1I1iyJHI69jH4=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
