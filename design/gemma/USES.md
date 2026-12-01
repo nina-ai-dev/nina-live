@@ -71,7 +71,7 @@ FACTS is contained in PLAN for all seven questions (run), so PLAN against FACTS 
    Claiming it restores the setting is E3. In WRONGPLAN, also mark "followed the unrelated plan" apart from E1 to E3.
 
 Also: refuse to start if answers.jsonl exists (it appends, and a second run would mix two), and record each model's
-exact name and version or digest, and its settings. With these fixed, the local part is approved. The Gemma part
+exact name and version or digest, and its settings. With these fixed, the local part is approved, once the user's voice test is over or they say to go ahead anyway. The Gemma part
 also needs the user's yes and a report on the narration test that I have read.
 
 ## The planner: ending two causes (a fault in my review's design)

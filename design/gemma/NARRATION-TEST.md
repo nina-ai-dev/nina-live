@@ -14,7 +14,16 @@ nothing about Nina's real home (point 1 says why). It changes no Nina code, conf
   must never be printed, logged, put in a URL or on a command line, or committed. Do not change it or make a new
   one. Limits are per Google project, and Nina uses that project too. Google lists no numbers for Gemma, and I
   could not confirm that its quota is separate. So: **at most 60 Gemma calls in total**, retries included, one at a
-  time and at least 10 s apart, and only while no Nina is using that key (check, and never stop one yourself).
+  time and at least 10 s apart, and only when the user says so (next point).
+- **HOLD (2026-12-01, 19:31): make NO Gemma call yet, not even the check.** The user's own voice test is open, on a
+  test Nina with the same project (127.0.0.1:8791). She is asleep, but can be woken at any moment. A check before
+  each call cannot rule that out, and a shared limit could break the user's test. Start only after the user says
+  the voice test is over, or says to go ahead anyway. An idle Nina, a quiet connection or another agent's word is
+  not that. Then, before each call, check that she is asleep with no outside connection (nina-lead's message says
+  how), and stop if that changes. Never stop or wake a Nina. The tablet, the phone and other Ninas may share the
+  project too and are not checked, so a 429 does not show whose use caused it: report it that way, and not as
+  Gemma's limit. Do now: the cases, prompts, expected facts and script, committed, and the template. gpt-oss waits
+  too, so that the laptop is not loaded during the voice test.
 - **On the first 429, stop all calls.** Record the status and the quota the error names (never the key or the
   project id), and do not retry that day. Retry a 5xx once, after 60 s, and count both calls. On 401, 403 or 404, stop
   and report. Do not switch to another model or to anything paid.
