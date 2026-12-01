@@ -31,7 +31,7 @@ type Server struct {
 	Allow     []string `yaml:"allow"`      // only these tools (empty: all)
 	Deny      []string `yaml:"deny"`       // never these
 	Bare      bool     `yaml:"bare"`       // its tools by their own names (ha-mcp's are ha_… already)
-	Raw       bool     `yaml:"raw"`        // its own tools to the model too (a larger model's open road; Flash: off)
+	Raw       bool     `yaml:"raw"`        // its own tools to the model too (a larger model's open road; Flash: off; never Home Assistant's: hatools.Dial)
 	Role      string   `yaml:"role"`       // what Nina's own tools use it for (hatools: assist, config)
 }
 

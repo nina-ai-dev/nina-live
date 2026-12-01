@@ -8,7 +8,7 @@
 // not cover:
 //
 //	ha_find        what exists: entities, automations, scripts, scenes, by words (any domain's lookups)
-//	ha_automation  routines: list, get, set, remove an automation, and its last runs (the user's ask)
+//	ha_automation  routines: list, get an automation, and its last runs; writing one is refused until a rule gates it
 //	ha_diagnose    diagnostics: the system log, an entity's history
 //
 // Controlling devices is not here: lights, air, music, the light's colours, timers, the agenda are her
@@ -160,16 +160,24 @@ func diagnose(c Caller, now func() time.Time) tasks.Tool {
 		}}
 }
 
+// homeAssistant: the server is Home Assistant's (the role its tools serve here, or its own endpoint, /api/mcp).
+func homeAssistant(s mcp.Server) bool {
+	return s.Role == "assist" || s.Role == "config" || strings.Contains(s.URL, "/api/mcp")
+}
+
 // Dial opens the configured servers: Nina's tools over assist and config (by name), and any raw
-// server's own tools (raw: true, the open road for a larger model). A server that does not answer is
-// left out, said in the log.
+// server's own tools (raw: true, the open road for a larger model), Home Assistant's never: they switch devices and
+// write automations outside her rules (the user's policy, 2026-11-29: anything physical goes through her rules). A
+// server that does not answer is left out, said in the log.
 func Dial(ctx context.Context, servers []mcp.Server, logf func(string, ...any)) []tasks.Tool {
 	var assist, config Caller
 	var out []tasks.Tool
 	for _, s := range servers {
 		cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		c, err := mcp.Dial(cctx, s)
-		if err == nil && s.Raw {
+		if s.Raw && homeAssistant(s) {
+			logf("mcp %s: raw is not taken for Home Assistant (its tools would act outside her rules)", s.Name)
+		} else if err == nil && s.Raw {
 			var ts []tasks.Tool
 			if ts, err = c.Tools(cctx); err == nil {
 				out = append(out, ts...)
