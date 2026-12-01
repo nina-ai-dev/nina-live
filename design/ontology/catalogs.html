@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Director and catalogs</title>
+<style>
+/* VOICE work: a design for review, plain and exact
+   IDEA a component datasheet: what it is, how it connects, its limits, what was measured
+   PICTURE two domains that never name each other, meeting in a property
+   COLOUR cobalt strip and tool, white ground, pale zones, coral only for what is missing or wrong
+   TYPE the reader's system sans throughout, so the page loads nothing
+   LAYOUT title strip; summary, then the layer drawing full width; then ruled sections and tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1c,#eceffb);--mut:light-dark(#465069,#a9b2ce);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#c6d0f0,#2d3758);--co:light-dark(#1240e0,#8ea6ff);--strip:light-dark(#1240e0,#0f2c9c);--bad:light-dark(#b3261e,#ff9a8d)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:system-ui,sans-serif;font-weight:700;line-height:1.1;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4vw,46px);max-width:34ch}
+h2{font-size:clamp(25px,2.6vw,32px);margin-bottom:14px;max-width:30ch}
+h3{font-size:19px;margin:34px 0 10px}
+p,ul,ol{max-width:72ch;margin:0 0 14px}
+li{margin-bottom:6px}
+a{color:var(--co)}
+a:focus-visible,summary:focus-visible,button:focus-visible{outline:3px solid var(--co);outline-offset:2px}
+.in{max-width:1240px;margin:0 auto}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.strip{background:var(--strip);color:#fff;padding-block:clamp(24px,3vw,40px)}
+.strip p{margin:12px 0 0;max-width:80ch;color:#e3e9ff}
+.zone{background:var(--zone)}
+nav{border-bottom:1px solid var(--line);background:var(--bg);padding-inline:max(5vw,16px)}
+nav .in{display:flex;gap:4px 22px;white-space:nowrap}
+nav a{flex:none;padding:12px 0;font-size:14px;font-weight:500;text-decoration:none}
+nav a:hover{text-decoration:underline}
+.scroll{overflow-x:auto}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,48px);align-items:start}
+.lead{font-size:18px;line-height:1.5}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(20px,4vw,56px);align-items:start}
+figure{margin:0}
+figure svg{display:block;width:100%;height:auto}
+figcaption{font-size:14px;color:var(--mut);margin-top:10px;max-width:72ch}
+.narrow{display:none}
+.small{max-width:440px}
+svg text{fill:currentColor;font-family:system-ui,sans-serif;font-size:14px}
+svg .s{font-size:12.5px;fill:var(--mut)}
+svg .b{font-weight:600}
+svg .w{fill:#fff}
+svg .box{fill:var(--zone);stroke:var(--line)}
+svg .tool{fill:var(--strip)}
+svg .ln{stroke:var(--mut);stroke-width:1.2;fill:none;opacity:.55}
+svg .hot{stroke:var(--co);stroke-width:3;fill:none}
+svg .miss{stroke:var(--bad);stroke-width:2;stroke-dasharray:4 3;fill:none}
+svg .ar{stroke:currentColor;stroke-width:1.6;fill:none}
+table{border-collapse:collapse;width:100%;margin-bottom:18px;font-size:14.5px;line-height:1.45}
+th{text-align:start;font-weight:600;padding:8px 14px 8px 0;border-bottom:2px solid var(--ink);vertical-align:bottom}
+td{padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{white-space:nowrap;text-align:end;font-variant-numeric:tabular-nums}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{font-size:.9em;overflow-wrap:anywhere}
+td code{overflow-wrap:break-word}
+pre{background:var(--zone);border:1px solid var(--line);padding:14px 16px;margin:10px 0 14px;overflow-x:auto;font-size:13px;line-height:1.5}
+.zone pre{background:var(--bg)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border:1px solid currentColor;color:var(--co);white-space:nowrap}
+.tag.x{color:var(--bad)}
+.bad{color:var(--bad);font-weight:600}
+.note{font-size:14px;color:var(--mut)}
+details{margin:0 0 14px}
+summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:2}}
+@media(max-width:999px){.top,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top figure{order:-1}.wide{display:none}.narrow{display:block}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}}
+</style></head><body>
+
+<header class="band strip"><div class="in">
+<h1>The director needs relations between classes. Eight public catalogs show which ones.</h1>
+<p>A proposal for the user's review, 1 December 2026 (claudia, subject <span style="white-space:nowrap">s-968cccb5</span>). The LLP was built and run with metisc. It's a prototype: no Go, no model, nothing deployed.</p>
+</div></header>
+<nav aria-label="Sections"><div class="in scroll">
+<a href="#idea">The idea</a><a href="#catalogs">What each catalog gives</a><a href="#director">In the director</a><a href="#tests">What was tested</a><a href="#plugins">In the plugins</a><a href="#world">In the semantic world</a><a href="#limits">Limits</a><a href="#decide">Decisions</a>
+</div></nav>
+<main>
+<section class="band" id="idea"><div class="in top">
+<div>
+<p class="lead">Today the director knows which acts apply to which classes. It knows almost nothing about how classes affect each other. Its one cross-domain rule, "a timer rang, so go on", is written for a single class.</p>
+<p><b>I propose adding seven small tables of relations</b> and rules that read only those tables. Connecting two domains then means adding rows to a table, not writing a rule.</p>
+<ul>
+<li><b>The catalogs give the kinds of relation.</b> The rows are ours, and a person reviews them. No catalog is loaded while Nina runs.</li>
+<li><b>Her persona owns every act, class and property.</b> Plugins add none. They match their own concepts to hers and bring words for the voice.</li>
+<li><b>Anything no rule explains goes to the model.</b> It can propose something, and the director decides.</li>
+</ul>
+</div>
+<figure>
+<svg class="wide" viewBox="0 0 720 330" role="img" aria-label="Cooking pushes humidity high. Switching on ventilation counters high humidity. The director joins the two rows and suggests the ventilation, giving cooking as the reason. Neither plugin names the other.">
+<defs><marker id="m1" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--co)"/></marker><marker id="m2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
+<rect class="box" x="4" y="20" width="190" height="84"/><text class="b" x="20" y="50">cooking</text><text class="s" x="20" y="72">kitchen plugin:</text><text class="s" x="20" y="89">recipe, broadMatch</text>
+<rect class="tool" x="274" y="20" width="172" height="84"/><text class="w b" x="360" y="56" text-anchor="middle" style="font-size:17px">humidity, high</text><text class="w" x="360" y="80" text-anchor="middle">a property of hers</text>
+<rect class="box" x="526" y="20" width="190" height="84"/><text class="b" x="542" y="50">ventilation</text><text class="s" x="542" y="72">Home Assistant plugin:</text><text class="s" x="542" y="89">air domain</text>
+<path class="hot" d="M194 62H272" marker-end="url(#m1)"/><text class="b" x="233" y="52" text-anchor="middle" style="font-size:13px">pushes</text>
+<path class="hot" d="M526 62H448" marker-end="url(#m1)"/><text class="b" x="487" y="52" text-anchor="middle" style="font-size:13px">counters</text>
+<path class="ar" d="M360 104V158" marker-end="url(#m2)"/><text class="s" x="370" y="136">the world reports it</text>
+<rect class="box" x="154" y="160" width="412" height="62"/><text class="b" x="170" y="186">Director: one rule joins the two rows</text><text class="s" x="170" y="207">and checks that cooking is going on in that place</text>
+<path class="ar" d="M360 222V258" marker-end="url(#m2)"/>
+<rect class="box" x="154" y="260" width="412" height="62"/><text class="b" x="170" y="286">suggest: switch on the ventilation</text><text class="s" x="170" y="307">because: cooking, humidity, high. The person decides.</text>
+</svg>
+<svg class="narrow" viewBox="0 0 340 412" role="img" aria-label="Cooking pushes humidity high, and switching on ventilation counters it. The director joins the two rows and suggests the ventilation.">
+<defs><marker id="m3" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--co)"/></marker><marker id="m4" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
+<rect class="box" x="1" y="4" width="150" height="56"/><text class="b" x="13" y="28">cooking</text><text class="s" x="13" y="47">kitchen plugin</text>
+<rect class="box" x="189" y="4" width="150" height="56"/><text class="b" x="201" y="28">ventilation</text><text class="s" x="201" y="47">Home Assistant</text>
+<path class="hot" d="M76 60V128" marker-end="url(#m3)"/><text class="b" x="84" y="100" style="font-size:13px">pushes</text>
+<path class="hot" d="M264 60V128" marker-end="url(#m3)"/><text class="b" x="256" y="100" text-anchor="end" style="font-size:13px">counters</text>
+<rect class="tool" x="1" y="130" width="338" height="52"/><text class="w b" x="170" y="162" text-anchor="middle" style="font-size:17px">humidity, high</text>
+<path class="ar" d="M170 182V216" marker-end="url(#m4)"/><text class="s" x="180" y="204">the world reports it</text>
+<rect class="box" x="1" y="218" width="338" height="74"/><text class="b" x="13" y="244">Director: one rule joins the rows</text><text class="s" x="13" y="265">and checks that cooking is going on</text><text class="s" x="13" y="282">in that place</text>
+<path class="ar" d="M170 292V326" marker-end="url(#m4)"/>
+<rect class="box" x="1" y="328" width="338" height="76"/><text class="b" x="13" y="354">suggest: switch on the ventilation</text><text class="s" x="13" y="376">because: cooking, humidity, high</text><text class="s" x="13" y="393">The person decides.</text>
+</svg>
+<figcaption>Neither plugin knows about the other. They meet in a property, which SOSA uses for both sensing and acting. The director's rules name no property.</figcaption>
+</figure>
+</div></section>
+
+<section class="band zone" id="catalogs"><div class="in">
+<h2>What each catalog gives the director, and what it gives plugins</h2>
+<p>I had each catalog's own pages read on 1 December 2026. The rest of the proposal relies on facts read word for word, except where a row says otherwise.</p>
+<table class="stack"><thead><tr><th>Catalog<th>For the director<th>For plugins and the world<th>Leave out</thead><tbody>
+<tr><td><b><a href="https://schema.org/Action">Schema.org</a></b><br>30.1, September 2026<td><b>An action's four stages:</b> potential, active, completed, failed. Only an act that happened is <code>noted</code>.<br><b><a href="https://schema.org/HowToSupply">Supplies</a>,</b> which are "consumed": <code>uses_up</code>.<br><b>Kinds of activity:</b> a recipe is a kind of how-to.<td><b>Plugins:</b> recipe and how-to steps, supplies and <a href="https://schema.org/HowToTool">tools</a> ("used (but not consumed)"), and event status (scheduled, postponed, cancelled…).<br><b>World:</b> which place contains which.<td>The full type tree, web endpoints, offers and prices. Also copying its descriptions: its terms are share-alike (CC BY-SA 3.0).
+<tr><td><b><a href="https://www.w3.org/TR/vocab-ssn/">SOSA/SSN</a></b><br>2017 standard; <a href="https://www.w3.org/TR/vocab-ssn-2023/">2023 edition</a> still a draft (19 November 2026)<td><b>Property: the most useful idea here.</b> An observation observes one, and an actuation acts on one. That gives <code>pushes</code>, <code>minds</code>, <code>eases</code> and <code>counters</code>. The new draft replaces its separate observable and actuatable properties with one generic kind.<td><b>Plugins:</b> which property each sensor observes and each command acts on.<br><b>World:</b> when a reading was true, and when it was taken.<td>Platforms, samples, stimuli and procedures. Numbers stay in the world; rules get levels.
+<tr><td><b><a href="https://saref.etsi.org/core/">SAREF</a></b><br>core 4.1.1<td>It lets things <b>consume</b> and produce, which backs up <code>uses_up</code>. The director needs no more: devices are the plugins' business.<td><b>Plugins:</b> functions offer commands that change a device's state. This shaped the on/off base. I read the definitions of Function and Command only in a summary.<td>The old command classes (On, Off, Toggle…). They were deprecated in 3.2.1, and 4.1.1's notes say deprecated classes were deleted. I found 15 extensions; their use depends on the plugin.
+<tr><td><b><a href="https://www.w3.org/TR/owl-time/">OWL-Time</a></b><br>2022 draft<td><b>Only what rules can hold:</b> begun, ended, going on, and coming soon.<td><b>World:</b> does all the date arithmetic. Overlapping activities become <code>met</code>; "before", within a lead time, becomes <code>coming</code>.<td>All 13 interval relations as rules. LLP can't compare times.
+<tr><td><b><a href="https://www.w3.org/TR/prov-o/">PROV-O</a></b><br>2013 standard<td><b>Triggers:</b> an activity can be started or ended by one. That makes "the timer rang, so go on" work for any activity. <code>because(…)</code> gives the reason for each property-based suggestion.<td><b>The link:</b> records who asked, for whom, and what caused what, which fits the log's unused <code>cause</code> column. A plugin acts <i>on behalf of</i> a person.<td>Derivation chains and plans as rules.
+<tr><td><b><a href="https://www.w3.org/TR/skos-reference/">SKOS</a></b><br>2009 standard<td><b>Nothing at runtime.</b> Its hierarchies have no formal meaning, so they must not drive rules.<td><b>Plugins: the bridge.</b> Each concept matches one of her classes: exact, broad, narrow, close or related. Preferred, alternative and hidden labels become the voice's words, with SKOS's own checks.<td><code>broader</code> as "is a kind of". It isn't transitive.
+<tr><td><b><a href="http://xmlns.com/foaf/spec/">FOAF</a></b><br>0.99, 2014<td><b>Almost nothing.</b> "Knows" doesn't even mean friendship, so it must <b>never</b> grant permission. Who may ask stays in our own table.<td><b>Communication plugin and world:</b> the difference between a person, a group and an organization, and who belongs to a group.<td>Profile and account details.
+<tr><td><b><a href="https://www.wikidata.org/wiki/Help:Basic_membership_properties">Wikidata</a></b><br>live; its data is CC0<td><b>Ideas for rows, never the rows themselves.</b> See the check below.<td><b>Offline only:</b> "uses" and "subclass of" can suggest ideas for a person to review.<td>Looking anything up at runtime, or using its class tree for rules.
+</tbody></table>
+<h3>In a small check, Wikidata couldn't supply the director's rows</h3>
+<p>Two of its relations looked useful, so I had six everyday items checked, not its whole collection. For "has effect", only <b>sleep</b> had any entries, and one of them is "dream". Cooking, laundry, vacuum cleaning, listening to music and washing machine had none. "Uses" is better: cooking lists heat and food, and laundry lists detergent and a washing machine. But sleep and vacuum cleaning list nothing.</p>
+</div></section>
+
+<section class="band" id="director"><div class="in">
+<h2>In the director: seven relation tables</h2>
+<div class="two"><div>
+<table class="stack"><thead><tr><th>Table<th>Means<th>Example row</thead><tbody>
+<tr><td><code>pushes</code><td>While it's going on, it moves a property<td>cooking, humidity, high
+<tr><td><code>minds</code><td>That level is bad for it<td>meeting, noise, high
+<tr><td><code>eases</code><td>An act on the cause itself that helps<td>lower, sound, noise
+<tr><td><code>counters</code><td>An act on something else that moves the property back<td>switch on, ventilation, humidity, high
+<tr><td><code>guards</code><td>What to suggest when an activity is at risk<td>stop, procedure
+<tr><td><code>uses_up</code><td>It consumes a supply<td>cooking, consumable
+<tr><td><code>drives</code><td>An act that gets something going<td>start; switch on; raise
+</tbody></table>
+<p>There are 15 rows, all written by hand for you to review. Classes inherit from those above them: <code>guards(stop, procedure)</code> covers cooking too.</p>
+</div><div>
+<p><b>The rule from the drawing:</b></p>
+<pre tabindex="0">%% {P} is {L} because of the {C}:
+%% shall I do {A} on a {K}?
+counter_ask [dyn] : why(P, L) * $there(C)
+  * $ongoing(C) * pushing(C, P, L)
+  * counters(A, K, P, L) * applying(A, K)
+  * barred(agent, A)
+  -o suggest(A, K) * because(C, P, L).</pre>
+<p class="note">Shown as two comment lines to fit; it's one in the file.</p>
+<ul>
+<li><b>What she may not do herself, she suggests.</b> If the permission table lets her do it, a second rule proposes it instead.</li>
+<li><b><code>why(…)</code> is a question that can be answered once.</b> If no rule uses it up, nothing the director knows explains the reading, so it goes to the model. A supply that runs short works the same way.</li>
+<li><b>Each activity is one <code>ongoing</code> token.</b> If two cookings start and one ends, one is still going on. Linear logic keeps that count.</li>
+</ul></div></div>
+<h3>This also gives her a real reason to hold an irreversible act</h3>
+<p>You decided that irreversible acts wait until the director agrees. nina-lead pointed out that in the prototype the director has no reason to say no based on what's happening. Now it can: a held act also raises the question <code>weigh(act, class)</code>. If the act would make noise while a meeting is going on there, the director answers <code>doubt</code> with the reason, and the person is asked. <b>The Go link doesn't ask this question yet.</b></p>
+</div></section>
+
+<section class="band zone" id="tests"><div class="in">
+<h2>What was tested</h2>
+<p>Rerun with <code>check/<wbr>catalogs.py</code>; the output is in <code>check/<wbr>catalogs-results.txt</code>. All 21 cases pass. <b>I wrote both the rows and the cases,</b> so this shows that the mechanism works, not how often it's right.</p>
+<table class="stack"><thead><tr><th>Domains<th>What happens<th>The director</thead><tbody>
+<tr><td>Cooking and ventilation<td>Cooking makes the room humid<td><b>Suggests</b> switching on the ventilation
+<tr><td>Rest and music<td>Rest begins where music is playing<td><b>Suggests</b> lowering it
+<tr><td>Calendar and music<td>A meeting begins where music is playing<td>The same rule, using a different row
+<tr><td>Presence and cooking<td>Everyone leaves while something is cooking<td><b>Suggests</b> stopping
+<tr><td>Plans, supplies and lists<td>Cooking is planned and a supply is short<td><b>Proposes</b> adding it, which she may do herself
+<tr><td>Cooking and timers<td>The timer the cooking was waiting for ends<td><b>Proposes</b> resuming
+<tr><td>Calendar and music, held act<td>Someone starts music where a meeting is going on<td><b>Doubts</b> it, and says why
+</tbody></table>
+<div class="two"><div>
+<h3>Ten cases where it must do nothing</h3>
+<ul>
+<li><b>No known cause:</b> it's humid with nothing going on, after cooking has ended, or somewhere other than where the cooking is. Each goes to the model.</li>
+<li><b>Timers:</b> one nobody is waiting for, and one whose wait was dropped.</li>
+<li><b>No conflict:</b> rest near cooking, music left on in an empty home, music started near cooking (held act), and music turned down during a meeting (held act).</li>
+<li><b>No plan:</b> a supply is short but nothing needs it. This goes to the model too.</li>
+</ul></div><div>
+<h3>A class the rules don't mention</h3>
+<p>I added <b>laundry</b> as one new class name, with five rows and no new rule. Four more cases pass: it connects to ventilation, rest and timers, and nothing happens when everyone leaves. A new class still means a new persona image, because the persona owns the classes.</p>
+<h3>Every action has somewhere to go</h3>
+<p>The lifted bridges offer all five actions in the results: air, music, agenda, and the kitchen for two.</p></div></div>
+<h3>Each relation does its own job</h3>
+<p>I removed one relation at a time. Only the cases that need it failed, and every "do nothing" case still passed.</p>
+<table class="stack"><thead><tr><th>Removed<th>Cases that fail</thead><tbody>
+<tr><td><code>pushes</code><td>Cooking and ventilation; rest and music; calendar and music; the held act
+<tr><td><code>minds</code><td>Rest and music; calendar and music; presence and cooking; the held act
+<tr><td><code>eases</code><td>Rest and music; calendar and music
+<tr><td><code>counters</code>, <code>guards</code>, <code>uses_up</code> or <code>drives</code><td>One each: cooking and ventilation; presence and cooking; plans and supplies; the held act
+<tr><td>The three "waits on" rules<td>Cooking and timers
+</tbody></table>
+<h3>It grows in a straight line</h3>
+<p>The director compiles to <b>379</b> ground events with 18 classes, <b>829</b> with 36 and <b>1,729</b> with 72. An earlier version reached 14,509 at 72. Its wait rules paired each activity with the class of what it was waiting for, but no rule used that second class. That detail now stays in the link's frame.</p>
+</div></section>
+
+<section class="band" id="plugins"><div class="in">
+<h2>In the plugins: two reusable bases, and a bridge that checks its meaning</h2>
+<div class="two"><div>
+<h3>Anything done in steps</h3>
+<p><code>how_to_domain.llp</code>, modelled on schema.org. It suits cooking, laundry, repairs or assembly. Its supply and tool rules match linear logic directly:</p>
+<pre tabindex="0">start [dyn] : cmd_start * potential * $laid_out
+  * supplies * tools_free
+  -o under_way * tools_held * advanced * done(start).
+stop [dyn] : cmd_stop * under_way * tools_held
+  -o potential * tools_free * failed * done(stop).</pre>
+<p>Stop halfway and the supplies stay used up, but the tools are free again. I removed the line that returns the tools as a test, and metisc rejected it with <code>invariant-broken</code>.</p>
+</div><div>
+<h3>Anything switched on or off</h3>
+<p><code>on_off_domain.llp</code>, modelled on SAREF and SOSA, for lights, fans and TVs. A command only <i>asks</i>. It's done when a reading confirms it.</p>
+<pre tabindex="0">confirm [dyn] : observed(S) * $wants(S)
+  * in_flight(S) -o done(S).</pre>
+<p><b>It lists no devices.</b> The semantic world says which device a request means and provides that device's readings. A reading for one device can't confirm another's command. My first draft had that bug, and the fixed version is tested for it. If something is switched by hand, the plugin reports that too.</p>
+</div></div>
+<p><b>Tested in every state:</b> exactly one rule handles each input, in all 24 combinations for steps and all 56 for on/off. Today's packages aren't changed to use these bases.</p>
+
+<h3>A bridge says how closely its concepts match hers</h3>
+<table class="stack"><thead><tr><th>SKOS match to her class<th>Can it offer an act?<th>Can its words help the voice?</thead><tbody>
+<tr><td><b>Exact</b>, or <b>broad</b> (her class is broader, as cooking is to recipe)<td>Yes: everything the director knows about her class applies<td>Yes
+<tr><td><b>Narrow, close</b> or <b>related</b><td><b>No.</b> The director could draw the wrong conclusion.<td>Yes
+</tbody></table>
+<p>This policy is ours. SKOS doesn't say what its matches mean for rules. The check refuses all six faulty examples I tried: acts offered on a close or narrow match, a class she doesn't have, two preferred labels in one language, a word that's both preferred and alternative, and a match type SKOS doesn't have.</p>
+<p><b>Intent mapping:</b> in the check, a word becomes a mapping that can go unchanged to the director and the plugin. For example, "rețetă" becomes <code>{concept: kitchen:recipe, match: broadMatch, class: cooking}</code>. If two plugins share a word, she asks which one. The Go link doesn't carry this mapping yet.</p>
+
+<h3>What each plugin would encode</h3>
+<table class="stack"><thead><tr><th>Owner<th>From the catalogs<th>What the director gains</thead><tbody>
+<tr><td><b>Home Assistant</b><br>lights, air, media, comfort, scenes, glow<td>SAREF commands and states; SOSA properties for each sensor and command; a night scene marks the start of <code>rest</code><td>Ways to counter a problem, levels, and when rest starts and ends
+<tr><td><b>Google</b><br>agenda; YouTube and photos are tools, not rule domains<td>Schema.org events, status and schedules. OWL-Time decides what's coming.<td><code>coming</code>, and when a meeting starts and ends. A cancelled meeting never starts.
+<tr><td><b>Kitchen</b><td>Schema.org recipe, steps, supplies and tools, on the steps base<td>When cooking starts and ends, what it waits for, and what it uses up
+<tr><td><b>Communication</b><td>FOAF person, group and member<td>The difference between a person and a group. Never permission.
+<tr><td><b>Her persona</b><br>music, timers, lists<td>Schema.org listening and lists; PROV triggers<td>Sound going on, waits, and shopping
+</tbody></table>
+</div></section>
+
+<section class="band zone" id="world"><div class="in">
+<h2>In the semantic world: it knows places and times, and gives rules only classes</h2>
+<p>Rooms, devices and clock times never reach the rules. The semantic world works out what overlaps and where, then sends these to the director. <b>None of this is built;</b> the tests supply them by hand.</p>
+<table class="stack"><thead><tr><th>Sent to the director<th>What the world works out<th>Shape from</thead><tbody>
+<tr><td><code>why(property, level)</code>, with <code>there(class)</code><td>A property changed level somewhere, and which activities are going on there<td>SOSA; place containment
+<tr><td><code>felt(class, property, level)</code><td>The same change, sent once for each kind of activity there<td>SOSA; place containment
+<tr><td><code>met(class, class, property)</code><td>Two activities now overlap in one place, sent for each property and in both orders<td>OWL-Time; place containment
+<tr><td><code>coming(class)</code><td>Something planned starts soon<td>OWL-Time "before", event status
+<tr><td><code>short(class)</code><td>A supply is running low<td>Schema.org supply
+</tbody></table>
+<p>The exact place or device travels beside the request. When the director suggests ventilation, the world uses that to pick the right unit. The director never sees a list of them.</p>
+</div></section>
+
+<section class="band" id="limits"><div class="in">
+<h2>Limits</h2>
+<ul>
+<li><b>The rows are assumptions, not measurements.</b> "Sound pushes noise high" treats quiet music like loud music. A conflict found through <code>met</code> doesn't check the actual noise level, so some suggestions will be wrong. Start with suggestions only, and count how often people say no.</li>
+<li><b>With two possible causes, she picks one at random.</b> With cooking and laundry both going on, the suggestion was right in all 40 runs, but the reason was cooking in 14 and laundry in 26. She should say "one reason may be…", not "the reason is…".</li>
+<li><b>The director knows how many activities there are, not which ones.</b> With two cookings, the link's frame must keep track of each, including its waits.</li>
+<li><b>It can repeat itself.</b> If both rest and a meeting mind the music, she'd get the same suggestion twice. The link should merge them.</li>
+<li><b>It relies on hearing about starts and stops.</b> If music starts without Nina noticing, the director doesn't know. The on/off base reports hand-switched devices; other plugins need something similar.</li>
+<li><b>Some combinations aren't tested:</b> no current row lets her act on her own in a property case, so those two rules haven't run. It has also never run with her level-2 packages, a real semantic world or a model.</li>
+<li><b>The Go link needs its own fixes first.</b> nina-lead's second review found four ways round the hold on irreversible acts. The <code>weigh</code> question only helps once those are fixed.</li>
+<li><b>Licences:</b> we use catalog names and ideas, and write our own descriptions. I didn't read SAREF's licence. Check the licences before including any catalog files.</li>
+</ul>
+</div></section>
+
+<section class="band zone" id="decide"><div class="in">
+<h2>Decisions for you</h2>
+<table class="stack"><thead><tr><th>Decision<th>I recommend<th>Why</thead><tbody>
+<tr><td><b>Should her persona own a short list of properties,</b> as it owns acts and classes?<td>Yes. Start with humidity, temperature, noise and presence.<td>You ruled out a fixed vocabulary of <i>plugin reports</i>. This is different: it lists shared qualities of the world, not what each plugin can report. Anything that doesn't fit still goes to the model.
+<tr><td><b>Should the director's own ideas be suggestions at first?</b><td>Yes for anything physical. Adding to a list or resuming a recipe can go ahead.<td>The rows are untested, and the permission table already separates the two. A "yes" becomes the person's own request.
+<tr><td><b>Who approves relation rows?</b><td>You, through the Metis loop. A model or Wikidata can suggest rows, but never add them.<td>A wrong row can create a wrong connection anywhere that uses that class.
+<tr><td><b>Should plugins move to the two bases?</b><td>Use the steps base for kitchen first. Leave the lights, air and TV packages as they are for now.<td>The kitchen has nothing deployed to break. The others are certified, and the golden needs them unchanged.
+<tr><td><b>When she doubts a held act, what happens?</b><td>If a person asked, she explains and asks them to confirm. If a plugin or model asked, it's declined.<td>It fits your rule that the model may propose, but logic decides. People keep the final say over their own requests.
+</tbody></table>
+<h3>Suggested order</h3>
+<ol>
+<li>Fix the Go link's four hold bypasses, and the rest of nina-lead's second review.</li>
+<li>You review the 15 rows and the four properties.</li>
+<li>Build the semantic world's <code>why</code> and <code>there</code> for one case, cooking and humidity, with suggestions only.</li>
+<li>Add the other world signals one at a time, each with cases where nothing should happen.</li>
+<li>Connect <code>weigh</code> to the hold, then move the kitchen to the steps base.</li>
+</ol>
+<h3>Files</h3>
+<p>In <code>design/<wbr>ontology/</code>: <code>llp/<wbr>catalogs/<wbr>persona/</code> (the director and tables), <code>llp/<wbr>catalogs/<wbr>bases/</code> (the two plugin bases), and <code>check/<wbr>catalogs.py</code> with its results. This builds on <a href="https://claude.ai/artifact/CwLBUem9AYpAPNvhg34qD6">Nina's plugins and ontology</a>.</p>
+</div></section>
+</main>
+<script>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){c.dataset.l=c.closest('table').rows[0].cells[c.cellIndex]?.textContent||''}}</script>
+</body></html>

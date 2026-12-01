@@ -1,0 +1,132 @@
+% The persona's capacity: the ontology's members and facts. The same whatever plugins are installed.
+% The relation rows are hand-written candidates for a person to review.
+catalog capacity 5.
+include "../onto/vocab.llp".
+type domain {level2}.
+type act {switch_on switch_off start stop next resume add remove set raise lower}.
+type class {thing device light colour_light ventilation screen home timer item consumable activity event meeting rest sound procedure cooking task}.
+type role {owner visitor agent}.
+type property {humidity temperature noise presence}.
+type level {low high}.
+is_a(device, thing).
+is_a(light, device).
+is_a(colour_light, light).
+is_a(ventilation, device).
+is_a(screen, device).
+is_a(home, thing).
+is_a(timer, thing).
+is_a(item, thing).
+is_a(consumable, item).
+is_a(activity, thing).
+is_a(event, activity).
+is_a(meeting, event).
+is_a(rest, activity).
+is_a(sound, activity).
+is_a(procedure, activity).
+is_a(cooking, procedure).
+is_a(task, activity).
+within(thing, thing).
+within(device, device).
+within(light, light).
+within(colour_light, colour_light).
+within(ventilation, ventilation).
+within(screen, screen).
+within(home, home).
+within(timer, timer).
+within(item, item).
+within(consumable, consumable).
+within(activity, activity).
+within(event, event).
+within(meeting, meeting).
+within(rest, rest).
+within(sound, sound).
+within(procedure, procedure).
+within(cooking, cooking).
+within(task, task).
+applies(add, event).
+applies(add, item).
+applies(lower, device).
+applies(lower, sound).
+applies(next, procedure).
+applies(raise, device).
+applies(raise, sound).
+applies(remove, item).
+applies(resume, procedure).
+applies(set, device).
+applies(set, home).
+applies(start, procedure).
+applies(start, sound).
+applies(start, task).
+applies(start, timer).
+applies(stop, procedure).
+applies(stop, sound).
+applies(stop, timer).
+applies(switch_off, device).
+applies(switch_on, device).
+may(owner, switch_on).
+may(owner, switch_off).
+may(owner, set).
+may(owner, raise).
+may(owner, lower).
+may(owner, start).
+may(owner, stop).
+may(owner, next).
+may(owner, resume).
+may(owner, add).
+may(owner, remove).
+may(agent, start).
+may(agent, resume).
+may(agent, add).
+may(agent, set).
+barred(agent, switch_on).
+barred(agent, switch_off).
+barred(agent, raise).
+barred(agent, lower).
+barred(agent, stop).
+barred(agent, next).
+barred(agent, remove).
+may(visitor, next).
+may(visitor, raise).
+may(visitor, lower).
+may(visitor, switch_on).
+may(visitor, switch_off).
+barred(visitor, set).
+barred(visitor, start).
+barred(visitor, stop).
+barred(visitor, resume).
+barred(visitor, add).
+barred(visitor, remove).
+theirs(thing).
+theirs(device).
+theirs(light).
+theirs(colour_light).
+theirs(ventilation).
+theirs(screen).
+theirs(home).
+theirs(timer).
+theirs(item).
+theirs(consumable).
+theirs(activity).
+theirs(event).
+theirs(meeting).
+theirs(rest).
+theirs(sound).
+theirs(procedure).
+theirs(cooking).
+theirs(task).
+% ── relations between classes ──
+pushes(cooking, humidity, high).
+pushes(cooking, temperature, high).
+pushes(sound, noise, high).
+minds(rest, noise, high).
+minds(meeting, noise, high).
+minds(cooking, presence, low).
+eases(lower, sound, noise).
+eases(stop, procedure, noise).
+counters(switch_on, ventilation, humidity, high).
+counters(switch_on, ventilation, temperature, high).
+guards(stop, procedure).
+drives(start).
+drives(switch_on).
+drives(raise).
+uses_up(cooking, consumable).

@@ -1,0 +1,50 @@
+% on_off_domain: a plugin-side base for anything switched on and off (a light, a fan, a TV). Design sketch, compiled
+% with metisc, not deployed. Its shape:
+%   SAREF   a Function offers Commands that change a device's State    -> cmd(S), state_is(S)
+%   SOSA    an Actuation acts on a Property, an Observation observes it -> actuate(S) goes out, observed(S) comes back;
+%           asked is not done: only an observation confirms it
+% It lists no device. Which device is meant rides in the frame; the semantic world gives the readings about that one
+% (its state, whether it answers, which command to it is still unconfirmed). in_flight(S) is one token for each
+% unconfirmed command, whoever it is to.
+catalog on_off_domain 1.
+provenance text "design sketch: SAREF's command and state, SOSA's actuation and observation, as a linear-logic base" "2026-12-01".
+layers (dyn).
+stages (serve).
+namespace on_off produce (dyn).
+type switch {on off}.
+type reach {answering silent}.
+
+pred state_is(switch) : on_off.          % readings about the frame's device: one member of each
+pred reach_is(reach) : on_off.
+pred idle_now : on_off.                  % ... no command to it is unconfirmed, or the one it was sent: exactly one of
+pred wants(switch) : on_off.             % idle_now, wants(on), wants(off)
+pred cmd(switch) : on_off.
+pred observed(switch) : on_off.          % the world, once: a reading of the frame's device
+pred timed_out(switch) : on_off.         % the world, once: no reading confirmed the command in time
+
+pred in_flight(switch) : on_off.
+pred actuate(switch) : on_off.           % the host: send the command
+pred asked(switch) : on_off.             % the answer now: asked, not done
+pred done(switch) : on_off.              % the answer once a reading confirms it
+pred refused(switch) : on_off.
+pred lost(switch) : on_off.
+pred by_hand(switch) : on_off.           % a report: somebody else switched it
+
+stage serve {
+  %% I ask for it to go {S}: it is not done until it reports back.
+  ask [dyn] : cmd(S) * $idle_now * $reach_is(answering) * $state_is(T) * S <> T -o in_flight(S) * actuate(S) * asked(S).
+  %% It is already {S}.
+  already [dyn] : cmd(S) * $idle_now * $state_is(S) -o refused(S).
+  %% It does not answer.
+  silent [dyn] : cmd(S) * $idle_now * $reach_is(silent) * $state_is(T) * S <> T -o refused(S).
+  %% It has not confirmed its last command yet.
+  unconfirmed [dyn] : cmd(S) * $wants(T) -o refused(S).
+  %% It is {S}, as asked.
+  confirm [dyn] : observed(S) * $wants(S) * in_flight(S) -o done(S).
+  %% It still reads {S}; it was asked for {T}.
+  not_yet [dyn] : observed(S) * $wants(T) * S <> T -o ().
+  %% It did not confirm {S}.
+  lose [dyn] : timed_out(S) * $wants(S) * in_flight(S) -o lost(S).
+  %% Somebody switched it {S}.
+  hand [dyn] : observed(S) * $idle_now -o by_hand(S).
+}

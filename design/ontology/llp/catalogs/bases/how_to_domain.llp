@@ -1,0 +1,72 @@
+% how_to_domain: a plugin-side base for anything done in steps (cooking, laundry, an assembly, a repair). Design
+% sketch, compiled with metisc, not deployed. Its shape is schema.org's:
+%   ActionStatusType   potential, active, completed, failed  -> ready, under way (or waiting), and the two outcomes
+%   HowToSupply        "consumed" by the procedure           -> an atom a rule uses up, and never gives back
+%   HowToTool          "used (but not consumed)"             -> an atom held while it goes on, and always given back
+% What the steps, the supplies and the tools ARE is the host's (the frame and the semantic world): nothing is listed.
+catalog how_to_domain 1.
+provenance text "design sketch: schema.org HowTo and ActionStatusType as a linear-logic base" "2026-12-01".
+layers (dyn).
+stages (serve).
+namespace how_to produce (dyn).
+type how_act {start next resume stop}.
+type step {work wait last}.
+
+pred potential : how_to.                 % nothing under way
+pred under_way : how_to.
+pred waiting : how_to.                   % under way, and a step waits out its time
+invariant one_phase (potential under_way waiting) : 1.
+pred tools_free : how_to.
+pred tools_held : how_to.
+invariant tools (tools_free tools_held) : 1.
+pred supplies : how_to.                  % one set, laid out by the host once everything is there
+
+pred step_is(step) : how_to.             % a reading: the kind of the current step
+pred cmd_start : how_to.
+pred cmd_next : how_to.
+pred cmd_resume : how_to.
+pred cmd_stop : how_to.
+pred laid_out : how_to.                  % readings, one of the two: are the supplies there?
+pred lacking_some : how_to.
+
+pred done(how_act) : how_to.
+pred refused(how_act) : how_to.
+pred advanced : how_to.                  % the host: go to the next step
+pred wait_begun : how_to.                % a report: how long is the frame's
+pred completed : how_to.
+pred failed : how_to.                    % it ended before its last step: its supplies are gone, its tools are back
+
+stage serve {
+  %% We start: the supplies are used, the tools are in use.
+  start [dyn] : cmd_start * potential * $laid_out * supplies * tools_free -o under_way * tools_held * advanced * done(start).
+  %% Something is missing: we can't start yet.
+  start_lacking [dyn] : cmd_start * $potential * $lacking_some -o refused(start).
+  %% It is already under way.
+  start_on [dyn] : cmd_start * $under_way -o refused(start).
+  %% It is already under way.
+  start_waiting [dyn] : cmd_start * $waiting -o refused(start).
+  %% Next step.
+  next [dyn] : cmd_next * $under_way * $step_is(work) -o advanced * done(next).
+  %% This step needs to wait.
+  next_wait [dyn] : cmd_next * under_way * $step_is(wait) -o waiting * wait_begun * done(next).
+  %% That was the last step: it is done, and the tools are free.
+  next_last [dyn] : cmd_next * under_way * $step_is(last) * tools_held -o potential * tools_free * completed * done(next).
+  %% Not yet: this step still waits.
+  next_waiting [dyn] : cmd_next * $waiting -o refused(next).
+  %% Nothing is under way.
+  next_none [dyn] : cmd_next * $potential -o refused(next).
+  %% The wait is over: on we go.
+  resume [dyn] : cmd_resume * waiting -o under_way * advanced * done(resume).
+  %% Nothing was waiting.
+  resume_on [dyn] : cmd_resume * $under_way -o refused(resume).
+  %% Nothing was waiting.
+  resume_none [dyn] : cmd_resume * $potential -o refused(resume).
+  %% We stop here: the tools are free, what was used is used.
+  stop [dyn] : cmd_stop * under_way * tools_held -o potential * tools_free * failed * done(stop).
+  %% We stop here: the tools are free, what was used is used.
+  stop_waiting [dyn] : cmd_stop * waiting * tools_held -o potential * tools_free * failed * done(stop).
+  %% Nothing is under way.
+  stop_none [dyn] : cmd_stop * $potential -o refused(stop).
+}
+#init potential 1
+#init tools_free 1

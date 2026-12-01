@@ -1,0 +1,40 @@
+% onto/vocab: the persona's ontology vocabulary and its tables. Fixed at a persona release: no plugin adds to it.
+% Version 5 adds RELATIONS between classes, taken in shape from public catalogs (named beside each table), so the
+% director can connect domains that never name each other. The rows are ours, reviewed by a person; no catalog is
+% loaded. There is no type of things or places: instances, and which of them share a place, are the semantic world's.
+catalog onto_vocab 5.
+types (act class role property level).
+
+% what exists, and who may ask
+bwd is_a(class, class).              % one step up (rdfs:subClassOf in schema.org; Wikidata P279)
+bwd within(class, class).            % a class and everything above it
+bwd applies(act, class).             % an act makes sense on a class (schema.org potentialAction)
+bwd may(role, act).                  % who may ask (ours: foaf:knows gives no permission)
+bwd barred(role, act).               % ... and who may not
+bwd theirs(class).                   % a class a plugin or a member carries out
+
+% how things act on each other through a property (sosa: an Observation observes a Property, an Actuation acts on one)
+bwd pushes(class, property, level).  % while it goes on, it drives P towards L
+bwd minds(class, property, level).   % while it goes on, P at L is bad for it
+bwd eases(act, class, property).     % this act on the very thing lessens what it does to P
+bwd counters(act, class, property, level).   % this act on another thing moves P away from L
+bwd guards(act, class).              % what to suggest for an activity that is at risk
+bwd drives(act).                     % an act that sets its class going, and so what the class pushes
+bwd uses_up(class, class).           % it consumes a supply (schema.org HowToSupply; saref:consumes)
+
+% inherited down the classes
+bwd applying(act, class).
+bwd pushing(class, property, level).
+bwd minding(class, property, level).
+bwd easing(act, class, property).
+bwd guarding(act, class).
+bwd using(class, class).
+
+within(X, Y) :- is_a(X, Y).
+within(X, Z) :- is_a(X, Y), within(Y, Z).
+applying(A, C) :- within(C, K), applies(A, K).
+pushing(C, P, L) :- within(C, K), pushes(K, P, L).
+minding(C, P, L) :- within(C, K), minds(K, P, L).
+easing(A, C, P) :- within(C, K), eases(A, K, P).
+guarding(A, C) :- within(C, K), guards(A, K).
+using(C, S) :- within(C, K), uses_up(K, S).

@@ -402,3 +402,38 @@ where the bridge states `then:`.
 **Ownership, as the user decided:** glow's bridge is filed under home-assistant (its package is still in
 nina-narratives `devices/glow` and should move); music stays the persona's. YouTube and photos have no Metis domain
 today (they are tools of the Google plugin), so they need no bridge until they act through rules.
+
+## 17. Relations between classes, from eight public catalogs, 2026-12-01
+
+The user asked what Schema.org, SAREF, SOSA/SSN, OWL-Time, PROV-O, FOAF, SKOS and Wikidata give the director and the
+plugins. The page is `catalogs.html`. **Nothing here is agreed, certified or connected to Go.**
+
+| Part | Where | What |
+|---|---|---|
+| Director | `llp/catalogs/persona` | Seven tables (`pushes`, `minds`, `eases`, `counters`, `guards`, `uses_up`, `drives`; 15 hand-written rows), four properties, and rules over them. The rules name one class (`activity`), no property, and four acts (start, stop, resume, add) |
+| What it may do | same | If `may(agent, act)`: `propose`. If `barred`: `suggest`, for a person. At risk is always `suggest`. A property-based answer comes with `because(class, property, level)` |
+| The hold | same | `weigh(act, class)` -> `doubt(act, class)`: a reason, from what is going on there, to hold an irreversible act (your review's question). The link must ask it, and silence must not count as agreement |
+| Plugin bases | `llp/catalogs/bases` | `how_to_domain` (steps, supplies used up, tools given back) and `on_off_domain` (asked, then confirmed by a reading of that device). Neither lists instances. No package uses them |
+| Words | `check/catalogs.py` | SKOS matches: only `exactMatch` and `broadMatch` may offer an act (our policy). All five kinds give words |
+
+**Run** with `METISC=... check/catalogs.py` (metis-lang master, without the distinct fix; the rules only use `<>`
+between variables). Results are in `check/catalogs-results.txt`:
+- 17 director cases pass, 10 of them "do nothing". Laundry (one class name, five rows, no rule) passes 4 more.
+- With one relation removed at a time, only the cases that need it fail.
+- Steps base: one rule for each of 24 (state, input) pairs. On/off base: the same for 56.
+- 379, 829 and 1,729 ground events at 18, 36 and 72 classes.
+
+**Limits:**
+- The same person wrote the rows and the cases, so this shows the mechanism, not accuracy. No model was used.
+- The world's inputs (`why`, `there`, `felt`, `met`, `coming`, `short`) are made by hand. Nothing produces them yet.
+- `counter` and `clash`, which act without asking, have no ground instance with today's rows, so they have not run.
+- With two causes the choice is random: the 40 runs named cooking 14 times and laundry 26.
+- `met` does not check the measured level. `awaits(class)` and `ongoing(class)` count activities; the link's frame
+  must keep each one's identity.
+- level2 is still a placeholder. Intent mapping is only in the Python check; `portlink` does not carry it.
+
+**For the user to decide:** whether the persona owns a short property list; suggestions first for physical acts; who
+approves rows; when the kitchen moves to the steps base; and what a `doubt` does.
+
+**Still to do in `portlink`:** everything in `review/portlink-2.md`, including Ask and Done and a mark on each act.
+None of it has been started.
