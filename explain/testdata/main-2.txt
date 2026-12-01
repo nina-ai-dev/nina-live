@@ -1,0 +1,17 @@
+# The rules that fired, in the order they fired
+
+## lights
+Script of lights (lights): lighting
+- move light on: "I turn {L} on."; needs cmd light on(L); leaves light lit(L).
+
+# The trace
+
+02:01:39 call: the person asked home_lights {"device":"living room ceiling light","intent":"ON"} (answered done)
+02:01:40 director (event, by move route home): director noticed: I carry the wish.
+02:01:40 lights (result, by move light on): lights done: I turn the living room ceiling light on.
+
+# The question
+
+Why did you do that?
+
+Explain only the last line of the trace (the last thing the home did) and the chain that led to it: what started it, which rule concluded it and what that rule means. Nothing before it.

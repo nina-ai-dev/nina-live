@@ -3,6 +3,8 @@ package explain
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,12 +25,12 @@ func coneLog(t *testing.T) *nlog.Log {
 	for i := 0; i < 30; i++ { // the log's seqs run well past the shell's row numbers
 		L.Append(10+float64(i)/100, "world", "settle", "", "", map[string]any{}, 1)
 	}
-	L.Append(95, "reasoning", "event", "lights", "", map[string]any{"line": "lights noticed: Somebody came into the living room.", "text": "Somebody came into the living room.", "rule": "entered[R=r1]", "seq": 5, "run": "R1"}, 1)
+	L.Append(95, "reasoning", "event", "lights", "", map[string]any{"line": "lights noticed: Somebody came into the living room.", "text": "Somebody came into the living room.", "rule": "entered[R=r1]", "seq": 5, "run": "R1", "beat": 11}, 1)
 	L.Append(99, "reasoning", "result", "air", "", map[string]any{"line": "air done: I start the bedroom ventilation.", "text": "I start the bedroom ventilation.", "rule": "air_on[U=u1]", "seq": 3, "run": "A1", "status": "done"}, 1)
 	L.Append(99.5, "tick", "tick-relay", "", "", map[string]any{"what": "goal", "domain": "lights", "goal": "home_mode(home)"}, 1)
-	L.Append(99.6, "reasoning", "event", "director", "", map[string]any{"line": "director noticed: I carry the wish.", "text": "I carry the wish.", "rule": "route_home[D=lights]", "seq": 9, "run": "D1"}, 1)
 	L.Append(100, "dialog", "tool", "", "", map[string]any{"name": "home_lights", "ms": 200.0, "args": map[string]any{"device": "living room ceiling light", "intent": "ON"}, "result": map[string]any{"status": "done"}}, 1)
-	L.Append(100.1, "reasoning", "result", "lights", "", map[string]any{"line": "lights done: I turn the living room ceiling light on.", "text": "I turn the living room ceiling light on.", "rule": "light_on[L=l1]", "seq": 7, "run": "R1", "status": "done"}, 1)
+	L.Append(100.05, "reasoning", "event", "director", "", map[string]any{"line": "director noticed: I carry the wish.", "text": "I carry the wish.", "rule": "route_home[D=lights]", "seq": 9, "run": "D1"}, 1)
+	L.Append(100.1, "reasoning", "result", "lights", "", map[string]any{"line": "lights done: I turn the living room ceiling light on.", "text": "I turn the living room ceiling light on.", "rule": "light_on[L=l1]", "seq": 7, "run": "R1", "status": "done", "beat": 12}, 1)
 	return L
 }
 
@@ -73,7 +75,7 @@ func TestTheQuestionsWordsAreNeverRead(t *testing.T) {
 		if _, err := coneX(coneLog(t), &got).Why(context.Background(), q); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(strip(got), "route home") {
+		if strings.Contains(strip(got), "- move route home") {
 			t.Fatalf("%q: the director's rules for a light's act:\n%s", q, got)
 		}
 		if i == 0 {
@@ -84,18 +86,44 @@ func TestTheQuestionsWordsAreNeverRead(t *testing.T) {
 	}
 }
 
-// Off by default: with a cone at hand but the switch off, the prompt is byte for byte the one without a cone.
-func TestTheConeIsOffByDefault(t *testing.T) {
-	var without, with string
-	coneX(coneLog(t), &without).Why(context.Background(), "why?")
-	x := coneX(coneLog(t), &with)
-	x.Cone = func(string, string, int, string, metishome.WhyStopRule) metishome.WhyCone {
-		t.Fatal("the cone was asked with the switch off")
-		return metishome.WhyCone{}
+// Off ("explain: {cone: false}"): today's prompt, byte for byte against main's (dbab394's, testdata), except that
+// main gave the director's rules when the question said "director", and the off branch gives them to no light's act.
+// Off asks no cone and logs no explain/why row.
+func TestOffIsMainsBytes(t *testing.T) {
+	read := func(n int) string {
+		b, err := os.ReadFile(filepath.Join("testdata", fmt.Sprintf("main-%d.txt", n)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
 	}
-	x.Why(context.Background(), "why?")
-	if with != without {
-		t.Fatalf("the prompt changed with the switch off:\n%s\n---\n%s", without, with)
+	strip := func(p string) string { return strings.SplitN(p, "# The question", 2)[0] }
+	var why string
+	for i, q := range []string{"Why did you do that?", "Was it the director's doing?", ""} {
+		L := coneLog(t)
+		var got string
+		x := coneX(L, &got)
+		x.Cone = func(string, string, int, string, metishome.WhyStopRule) metishome.WhyCone {
+			t.Fatal("the cone was asked with the switch off")
+			return metishome.WhyCone{}
+		}
+		x.Why(context.Background(), q)
+		if i == 0 {
+			why = got
+		}
+		switch i {
+		case 1: // the director question: main differs (its rules), the branch is the plain why's rules and rows
+			if got == read(1) || strip(got) != strip(why) {
+				t.Errorf("the director question:\nmain:\n%s\nbranch:\n%s", read(1), got)
+			}
+		default:
+			if got != read(i) {
+				t.Errorf("%q: not main's bytes:\nmain:\n%s\nbranch:\n%s", q, read(i), got)
+			}
+		}
+		if _, ok, _ := L.Latest(context.Background(), "explain", "why"); ok {
+			t.Errorf("%q: off logged an explain/why row", q)
+		}
 	}
 }
 
@@ -185,4 +213,94 @@ func lastWay(t *testing.T, L *nlog.Log) map[string]any {
 	var d map[string]any
 	json.Unmarshal(e.Data, &d)
 	return d
+}
+
+func onX(L *nlog.Log, got *string, c metishome.WhyCone, stop string, asked *metishome.WhyStopRule) *Explainer {
+	x := coneX(L, got)
+	x.UseCone, x.ConeStop = true, metishome.WhyStopRule{Kind: stop}
+	x.Cone = func(_, _ string, _ int, _ string, st metishome.WhyStopRule) metishome.WhyCone {
+		if asked != nil {
+			*asked = st
+		}
+		return c
+	}
+	return x
+}
+
+// 1. A cone row with no line in the log says only that, with its rule and bindings: nothing about when.
+// 2. A log line is used only for a row whose rule it is, bindings included (row 5 here is another rule's).
+func TestAConeRowWithoutItsLineSaysOnlyThat(t *testing.T) {
+	var got string
+	c := metishome.WhyCone{Status: "ok", Root: 7, Entries: []metishome.WhyEntry{
+		{Row: 5, Rule: "vacant_off[R=r1,L=l1]", Kind: "clause"}, {Row: 7, Rule: "light_on[L=l1]", Kind: "clause"}}}
+	onX(coneLog(t), &got, c, "", nil).Why(context.Background(), "Why?")
+	if !strings.Contains(got, "(by move vacant off, vacant_off[R=r1,L=l1]): no line in the log") {
+		t.Errorf("no plain 'no line in the log':\n%s", got)
+	}
+	for _, not := range []string{"earlier", "quarter of an hour", "Somebody came into the living room"} {
+		if strings.Contains(strings.SplitN(got, "# The question", 2)[0], not) {
+			t.Errorf("%q in:\n%s", not, got)
+		}
+	}
+}
+
+// 3. "One of" is said: for a link (the atom, and the move that took it) and for a stop, never grouped with a certain one.
+func TestOneOfIsSaid(t *testing.T) {
+	var got string
+	c := metishome.WhyCone{Status: "ok", Root: 7, Entries: []metishome.WhyEntry{
+		{Row: 5, Rule: "entered[R=r1]", Kind: "clause", Gave: []metishome.WhyGave{{Atom: "present(r1)", To: 7, OneOf: true}}},
+		{Row: 7, Rule: "light_on[L=l1]", Kind: "clause"}},
+		Stops: []metishome.WhyStop{{Kind: "input", Row: 6, Rule: "do +cmd", To: 7}, {Kind: "input", Row: 4, Rule: "do +cmd", To: 7, OneOf: true}}}
+	onX(coneLog(t), &got, c, "", nil).Why(context.Background(), "Why?")
+	for _, want := range []string{"only one of several rows that may have made present(r1), which the move light on took",
+		"came from outside this domain: do +cmd (1)\n", "came from outside this domain: do +cmd; only one of several possible makers (1)"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in:\n%s", want, got)
+		}
+	}
+}
+
+// 4. window starts at the first beat of the act's chain in its domain and run (from the log's beat); with none, the
+// window prompt, and the reason logged.
+func TestTheWindowStopStartsAtTheChainsFirstBeat(t *testing.T) {
+	var got string
+	var asked metishome.WhyStopRule
+	c := metishome.WhyCone{Status: "ok", Root: 7, Entries: []metishome.WhyEntry{{Row: 7, Rule: "light_on[L=l1]", Kind: "clause"}}}
+	onX(coneLog(t), &got, c, metishome.WhyWindow, &asked).Why(context.Background(), "Why?")
+	if asked.Kind != metishome.WhyWindow || asked.FromBeat != 12 {
+		t.Fatalf("asked %+v, want window from beat 12 (the act's chain: the request, then row 7 at beat 12)", asked)
+	}
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db")) // an act whose chain has no beat: the window cannot be told
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	L.Append(100.2, "reasoning", "result", "lights", "", map[string]any{"line": "lights done: I turn it off.", "text": "I turn it off.", "rule": "light_off[L=l1]", "seq": 8, "run": "R1", "status": "done"}, 1)
+	x := onX(L, &got, c, metishome.WhyWindow, nil)
+	x.Now = func() float64 { return 101 }
+	x.Why(context.Background(), "Why?")
+	if w := lastWay(t, L); w["way"] != "window" || !strings.Contains(w["why"].(string), "no beat") {
+		t.Fatalf("the log's way: %v", w)
+	}
+}
+
+// 5. A count is of different rows: one input row that gave two atoms is one.
+func TestAStopsCountIsOfRows(t *testing.T) {
+	s := stopsText([]metishome.WhyStop{{Kind: "input", Row: 6, Rule: "do +a +b", Atom: "a", To: 7}, {Kind: "input", Row: 6, Rule: "do +a +b", Atom: "b", To: 7},
+		{Kind: "already", Row: 2, Rule: "entered[R=r1]", Count: 3}, {Kind: "limit", Count: 4}})
+	for _, want := range []string{"do +a +b (1)", "move entered (not followed further) (3)", "more than the walk follows (not shown) (4)"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %q in:\n%s", want, s)
+		}
+	}
+}
+
+// 6. The line on necessity is always there, with stops or none.
+func TestTheNecessityLineIsAlwaysThere(t *testing.T) {
+	var got string
+	c := metishome.WhyCone{Status: "ok", Root: 7, Entries: []metishome.WhyEntry{{Row: 7, Rule: "light_on[L=l1]", Kind: "clause"}}}
+	onX(coneLog(t), &got, c, "", nil).Why(context.Background(), "Why?")
+	if !strings.Contains(got, "nothing here shows that it would not have happened otherwise") {
+		t.Fatalf("no line on necessity:\n%s", got)
+	}
 }

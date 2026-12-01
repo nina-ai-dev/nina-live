@@ -124,11 +124,12 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	t.Cleanup(stop)
 	// NINA_TEST_ROUTE=1: every card's intent through the director (the redesign's step 4): the whole suite again
 	cfg := Config{Log: L, Root: root, Metisc: os.Getenv("METISC"), Composed: true, Device: device{&r.k},
-		RouteIntents: os.Getenv("NINA_TEST_ROUTE") != "",
-		Ontology:     rigOntology(), // NINA_TEST_ONTOLOGY=FOLDER: the gate on, the whole suite again
-		Escalate:     rigEscalate,
-		WorldBeat:    rigWorldBeat(),
-		Code:         "test", CheckpointEvery: 5,
+		RouteIntents:   os.Getenv("NINA_TEST_ROUTE") != "",
+		Ontology:       rigOntology(),                         // NINA_TEST_ONTOLOGY=FOLDER: the gate on, the whole suite again
+		ExplainConeOff: os.Getenv("NINA_TEST_CONE_OFF") != "", // NINA_TEST_CONE_OFF=1: the whole suite with the why-cone off
+		Escalate:       rigEscalate,
+		WorldBeat:      rigWorldBeat(),
+		Code:           "test", CheckpointEvery: 5,
 		Tasks: &tasks.Config{ModelValue: r.faux.GetModel(), KeyFile: key, System: "test", Mech: mech, MaxTurns: 8,
 			Timeout: 30 * time.Second, Tools: extra}}
 	if rigAgenda != nil {

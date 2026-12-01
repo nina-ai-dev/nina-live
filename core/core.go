@@ -69,10 +69,10 @@ type Config struct {
 	// Ontology: the ontology's source folder (nina-narratives' ontology/), which turns its gate on (gate.go); "": off,
 	// a request goes as before. With it, a gate that cannot be made stops her start.
 	Ontology string
-	// ExplainCone: "why?" reads the act's why-cone inside its domain (metishome Service.Why) instead of the time
-	// window, where the act is a rule's row of a known run; off by default. ExplainConeStop: full (default),
-	// window or repeat.
-	ExplainCone     bool
+	// ExplainConeOff: "why?" reads the time window, as before. By default (false: the user, 2026-12-01, "keep it
+	// on") it reads the act's why-cone inside its domain (metishome Service.Why) where the act is a rule's row of a
+	// known run. ExplainConeStop: full ("" too), window or repeat; anything else stops her start.
+	ExplainConeOff  bool
 	ExplainConeStop string
 	// WorldBeat: the semantic world settles on its own clock, this often (the redesign's step 3: its updates
 	// never wait for the rules or the LLMs in the loop); 0: on the rules' beat, as before
@@ -154,6 +154,11 @@ type Core struct {
 
 // Open builds the core: the world rebuilt from the log, the home's rules on it, the tasks.
 func Open(ctx context.Context, c Config) (*Core, error) {
+	switch c.ExplainConeStop {
+	case "", metishome.WhyFull, metishome.WhyWindow, metishome.WhyRepeat:
+	default:
+		return nil, fmt.Errorf("explain.stop %q: full, window or repeat", c.ExplainConeStop)
+	}
 	if c.Now == nil {
 		c.Now = func() float64 { return float64(time.Now().UnixNano()) / 1e9 }
 	}
@@ -438,7 +443,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			k.Explain.Rules = k.Home.Script // the image's own record of its rules (a plugin without its sources)
 			k.Explain.Cone = k.Home.Why     // the why-cone of one rule row (used only with ExplainCone)
 		}
-		k.Explain.UseCone, k.Explain.ConeStop = c.ExplainCone, metishome.WhyStopRule{Kind: c.ExplainConeStop}
+		k.Explain.UseCone, k.Explain.ConeStop = !c.ExplainConeOff, metishome.WhyStopRule{Kind: c.ExplainConeStop}
 	}
 	return k, nil
 }

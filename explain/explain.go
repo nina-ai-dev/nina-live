@@ -67,6 +67,7 @@ type Line struct {
 	Seq    int64  // the log's seq of the row
 	Row    int    // the rule's row number in its domain's shell (the reply's ref.seq); 0 none. NOT the log's Seq
 	Run    string // that shell's run (ref.run): a row number means something only in its run; "" an older log
+	Beat   int    // the beat the rule fired in (the reply's ref.beat); 0 none
 	Call   bool   // a request (the person's, or a task's)
 
 	end  float64 // a request: when it was answered (At: when it was made)
@@ -118,8 +119,9 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 				text = fmt.Sprintf("%s (%s, by move %s): %s", dom, e.Kind, strings.ReplaceAll(base, "_", " "), firstNonEmpty(s("line"), s("text")))
 			}
 			row, _ := d["seq"].(float64)
+			beat, _ := d["beat"].(float64)
 			out = append(out, Line{At: e.At, Domain: dom, Text: text, Act: e.Kind == "result" || e.Kind == "event", Rule: s("rule"), Seq: e.Seq,
-				Row: int(row), Run: s("run")})
+				Row: int(row), Run: s("run"), Beat: int(beat)})
 		case "dialog": // a tool the voice called: the person's request, when it is the home's
 			name := s("name")
 			if !strings.HasPrefix(name, "home_") {
@@ -281,6 +283,12 @@ func (x *Explainer) Explain(ctx context.Context, question string, minutes float6
 // the last 15 minutes) and the chain that led to it: back to the request that started it, or two
 // minutes before it.
 func (x *Explainer) Why(ctx context.Context, question string) (string, error) {
+	return x.WhyOf(ctx, question, 0)
+}
+
+// WhyOf is Why for the act with that log seq (0: the last act, as Why): the comparison of the cone with the window
+// asks it of each labelled act. The voice asks Why.
+func (x *Explainer) WhyOf(ctx context.Context, question string, seq int64) (string, error) {
 	t0 := time.Now()
 	lines, _, err := x.Trace(ctx, x.now()-15*60)
 	if err != nil {
@@ -289,7 +297,7 @@ func (x *Explainer) Why(ctx context.Context, question string) (string, error) {
 	ctx = withTraceTime(ctx, time.Since(t0))
 	last := -1
 	for i := len(lines) - 1; i >= 0; i-- {
-		if lines[i].Act {
+		if lines[i].Act && (seq == 0 || lines[i].Seq == seq) {
 			last = i
 			break
 		}
@@ -330,7 +338,7 @@ func (x *Explainer) Why(ctx context.Context, question string) (string, error) {
 	if p, why := x.conePrompt(ctx, lines, chain, act); p != "" {
 		x.way(act, "cone", why)
 		return x.ask(ctx, question+"\n\nExplain only the last thing the home did (the last line of the cone) and what led to it inside its domain: what started it, which rules it relied on and what they mean. Nothing else.", p, []string{act.Domain}, len(chain))
-	} else {
+	} else if x.UseCone { // off: nothing logged, as before
 		x.way(act, "window", why)
 	}
 	return x.narrate(ctx, question+"\n\nExplain only the last line of the trace (the last thing the home did) and the chain that led to it: what started it, which rule concluded it and what that rule means. Nothing before it.", chain, ds, act.Domain)
@@ -345,8 +353,9 @@ func (x *Explainer) way(act Line, way, why string) {
 }
 
 // conePrompt is the act's why-cone as the model reads it (the switch on, the act a rule row of a known run, the
-// cone given): that domain's rules in the cone, the cone's rows in order, where it stopped, grouped and counted,
-// and the request before it when today's chain has one. "" and the reason when it is not used (the window is).
+// cone given): that domain's rules in the cone, the cone's rows in order (each with every log line of that row and
+// rule, or "no line in the log"), which of its links are only one of several possible makers, where it stopped,
+// grouped and counted, and the request before it when today's chain has one. "" and the reason when it is not used.
 func (x *Explainer) conePrompt(ctx context.Context, lines, chain []Line, act Line) (string, string) {
 	switch {
 	case !x.UseCone || x.Cone == nil:
@@ -360,38 +369,57 @@ func (x *Explainer) conePrompt(ctx context.Context, lines, chain []Line, act Lin
 	if stop.Kind == "" {
 		stop.Kind = metishome.WhyFull
 	}
+	if stop.Kind == metishome.WhyWindow { // the window: the first beat of the act's chain in its own domain and run
+		stop.FromBeat = 0
+		for _, l := range chain {
+			if l.Domain == act.Domain && l.Run == act.Run && l.Beat > 0 {
+				stop.FromBeat = l.Beat
+				break
+			}
+		}
+		if stop.FromBeat == 0 {
+			return "", "the window stop: no beat in the act's chain"
+		}
+	}
 	c := x.Cone(act.Domain, act.Run, act.Row, act.Rule, stop)
 	if c.Status != "ok" {
 		return "", c.Status + ": " + c.Why
 	}
-	byRow := map[int]Line{}
+	byRow := map[int][]Line{} // a row's lines, in log order, only those of the entry's own rule (bindings included)
 	for _, l := range lines {
 		if l.Domain == act.Domain && l.Run == act.Run && l.Row > 0 {
-			byRow[l.Row] = l
+			byRow[l.Row] = append(byRow[l.Row], l)
 		}
 	}
 	var cone []Line
-	for _, e := range c.Entries {
-		if l, ok := byRow[e.Row]; ok {
-			cone = append(cone, l)
-			continue
-		}
-		base, _, _ := strings.Cut(e.Rule, "[")
-		cone = append(cone, Line{Domain: act.Domain, Rule: e.Rule, Row: e.Row, Run: act.Run,
-			Text: fmt.Sprintf("%s (by move %s): (fired before the last quarter of an hour)", act.Domain, strings.ReplaceAll(base, "_", " "))})
-	}
 	var p strings.Builder
-	p.WriteString("# The rules it relied on, in its domain (" + act.Domain + ")\n\n" + x.firedRules(cone, act.Domain) + "\n")
-	p.WriteString("# What led to it, inside " + act.Domain + ", oldest first\n\n")
-	for _, l := range cone {
-		if l.At > 0 {
-			fmt.Fprintf(&p, "%s %s\n", time.Unix(int64(l.At), 0).Format("15:04:05"), l.Text)
-		} else {
-			fmt.Fprintf(&p, "(earlier) %s\n", l.Text)
+	var rows strings.Builder
+	for _, e := range c.Entries {
+		got := false
+		for _, l := range byRow[e.Row] {
+			if l.Rule == e.Rule {
+				cone = append(cone, l)
+				fmt.Fprintf(&rows, "%s %s\n", time.Unix(int64(l.At), 0).Format("15:04:05"), l.Text)
+				got = true
+			}
+		}
+		if !got {
+			base, _, _ := strings.Cut(e.Rule, "[")
+			cone = append(cone, Line{Domain: act.Domain, Rule: e.Rule, Row: e.Row, Run: act.Run})
+			fmt.Fprintf(&rows, "%s (by move %s, %s): no line in the log\n", act.Domain, strings.ReplaceAll(base, "_", " "), e.Rule)
+		}
+		for _, g := range e.Gave {
+			if g.OneOf {
+				fmt.Fprintf(&rows, "  it is only one of several rows that may have made %s, which the move %s took: which one did is not known\n",
+					g.Atom, moveOf(ruleOfRow(c.Entries, g.To)))
+			}
 		}
 	}
+	p.WriteString("# The rules it relied on, in its domain (" + act.Domain + ")\n\n" + x.firedRules(cone, act.Domain) + "\n")
+	p.WriteString("# What led to it, inside " + act.Domain + ", oldest first\n\n" + rows.String())
+	p.WriteString("\n# Where it stops\n\nThese rows led to it or were relied on; nothing here shows that it would not have happened otherwise.\n")
 	if s := stopsText(c.Stops); s != "" {
-		p.WriteString("\n# Where it stops (it led to or relied on these; it does not show what was necessary)\n\n" + s)
+		p.WriteString(s)
 	}
 	if len(chain) > 0 && chain[0].Call {
 		fmt.Fprintf(&p, "\n# The request before it\n\n%s %s\n", time.Unix(int64(chain[0].At), 0).Format("15:04:05"), chain[0].Text)
@@ -399,24 +427,50 @@ func (x *Explainer) conePrompt(ctx context.Context, lines, chain []Line, act Lin
 	return p.String(), fmt.Sprintf("%d rows, %d stops", len(c.Entries), len(c.Stops))
 }
 
-// stopsText groups the cone's stops by kind and rule, each with its count, leaving none out.
+func ruleOfRow(es []metishome.WhyEntry, row int) string {
+	for _, e := range es {
+		if e.Row == row {
+			return e.Rule
+		}
+	}
+	return ""
+}
+
+func moveOf(rule string) string {
+	base, _, _ := strings.Cut(rule, "[")
+	return strings.ReplaceAll(base, "_", " ")
+}
+
+// stopsText groups the cone's stops by kind, rule and whether they are only one of several possible makers, each
+// with its count, leaving none out. A count is of different rows where a stop has a row; repeat's count (the firings
+// it stands for) and the makers let go are the cone's own.
 func stopsText(ss []metishome.WhyStop) string {
-	type key struct{ kind, rule string }
+	type key struct {
+		kind, rule string
+		oneOf      bool
+	}
 	var order []key
+	rows := map[key]map[int]bool{}
 	n := map[key]int{}
 	for _, s := range ss {
-		k := key{s.Kind, s.Rule}
+		k := key{s.Kind, s.Rule, s.OneOf}
 		if s.Kind == "start" || s.Kind == "earlier" || (s.Kind == "limit" && s.Rule == "") {
 			k.rule = ""
 		}
-		if _, ok := n[k]; !ok {
+		if _, ok := n[k]; !ok && rows[k] == nil {
 			order = append(order, k)
+			rows[k] = map[int]bool{}
 		}
-		c := s.Count
-		if c < 1 {
-			c = 1
+		switch {
+		case s.Kind == "already" && s.Count > 0: // repeat: the firings it stands for
+			n[k] += s.Count
+		case s.Kind == "limit" && s.Row == 0 && s.Count > 0: // the makers let go
+			n[k] += s.Count
+		case s.Row > 0:
+			rows[k][s.Row] = true
+		default:
+			n[k]++
 		}
-		n[k] += c
 	}
 	var b strings.Builder
 	for _, k := range order {
@@ -429,16 +483,19 @@ func stopsText(ss []metishome.WhyStop) string {
 		case "earlier":
 			what = "made earlier than the rows kept (not shown)"
 		case "already":
-			what = "already so, made by the move " + strings.ReplaceAll(strings.SplitN(k.rule, "[", 2)[0], "_", " ") + " (not followed further)"
+			what = "already so, made by the move " + moveOf(k.rule) + " (not followed further)"
 		case "limit":
 			what = "more than the walk follows (not shown)"
 			if k.rule != "" {
-				what += ", among them the move " + strings.ReplaceAll(strings.SplitN(k.rule, "[", 2)[0], "_", " ")
+				what += ", among them the move " + moveOf(k.rule)
 			}
 		default:
 			what = k.kind + " " + k.rule
 		}
-		fmt.Fprintf(&b, "- %s (%d)\n", what, n[k])
+		if k.oneOf {
+			what += "; only one of several possible makers"
+		}
+		fmt.Fprintf(&b, "- %s (%d)\n", what, n[k]+len(rows[k]))
 	}
 	return b.String()
 }
