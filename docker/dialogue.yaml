@@ -1,0 +1,15 @@
+# Copied to /data at the first start; her settings page changes it there. Her microphone and voice are the
+# browser's (the panel's remote microphone): a container has no sound of its own.
+key: /data/keys/gemini.key
+charter: /data/charter.md
+models: {ears: gemini-3.5-transcribe-live, mind: gemini-3.1-flash-live-preview, vocab: [Nina]}
+audio: {device: none, channels: 1, speech: 0, ref: -1, vad_mode: 3, hang: 700ms, min_level: -60, max_utterance: 25s}
+dialog:
+  follow_up: 30s
+  awake_for: 60s
+  start_asleep: true
+  note_gap: 2s
+  wake: {mode: cloud}
+prefs: {mic: true, voice: true, voice_name: Zephyr, narration: important, bubble: 1}
+plugins:
+  web: {enabled: true, addr: "0.0.0.0:8770", static: {"/nina/": /opt/nina/ui}}

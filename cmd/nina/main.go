@@ -1,0 +1,41 @@
+// nina is Nina's persona alone: no plugin's Go part is linked in, and no home. Plugins are installed later, from her
+// Plugins card or with nina-plugin (the user, 2026-12-01: "docker is nina persona. plugins can be installed later").
+// A deployment with a home has a program of its own (nina-ha-integration's cmd/nina).
+package main
+
+import (
+	"context"
+	"flag"
+	stdlog "log"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/nina-ai-dev/nina-live/app"
+	"gopkg.in/yaml.v3"
+)
+
+func main() {
+	path := flag.String("config", "~/.config/nina/nina.yaml", "nina.yaml")
+	flag.Parse()
+	var c app.Config
+	b, err := os.ReadFile(app.Expand(*path))
+	if err != nil {
+		stdlog.Fatal(err)
+	}
+	if err := yaml.Unmarshal(b, &c); err != nil {
+		stdlog.Fatalf("%s: %v", *path, err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	backs, err := app.WithHome(ctx, c, app.Backends{}) // a home only if an installed plugin brings one
+	if err != nil {
+		stdlog.Fatal(err)
+	}
+	if backs.Device == nil {
+		backs.Device = app.NoDevice{}
+	}
+	if err := app.Run(ctx, c, backs); err != nil {
+		stdlog.Fatal(err)
+	}
+}
