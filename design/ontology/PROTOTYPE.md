@@ -476,3 +476,44 @@ include what they need; no test of absence.
 by domain; include-once in Metis.
 
 **portlink:** still at 8ae7701. `review/portlink-2.md` is not started. When it is, `Ask` should speak deeds and kinds.
+
+## 19. The ontology in nina-narratives, simulated in the metis shell and certified in the compositions, 2026-12-01
+
+**The user decided:** any repository may be changed; a simulation per domain as scripts for the metis REPL; a minimal
+set, then nina-lead tests it thoroughly; integrate into the nina-narratives composition and certify; fix what
+explodes in size now; approve what is reasonable and consistent; **Nina may act on her own ideas** (the bar is gone).
+
+**Where:** nina-narratives branch `ontology/top-down` (from `fix/rule-gaps` e8168bc), worktree
+`~/repo/redesign/ontology/nina-narratives` (its siblings are links to `redesign/rc2`). Local, not pushed.
+`ontology/README.md` is the guide. Section 18's copy in `design/ontology/llp/ontology` is superseded by it.
+
+**Changed since section 18:**
+- Eight domains, rebalanced: `time` and `resources` are in `activity`; `influence` is split into `influence` (causes,
+  clashes, warnings, doubts) and `remedy` (what helps). Rules per domain: 0, 1, 3, 7, 9, 8, 6, 2.
+- Size: 3,599 ground events came down to 1,588 (with 49 classes). `evidence` was 2,164 alone and is 20: what two
+  sources disagree about now rides beside the atom.
+- Names that clashed with the compositions: the type is `class` (the director has `kind`), `origin` (situations has
+  `source`), the stage is `act`, `over` (the director has `ended`).
+- Nina may do every deed but `remove`. Her idea of a mild deed is `propose`; of a lasting one, `suggest`.
+- Classes added for the skills: timer, scene, task, entry, appointment.
+
+**Run:**
+- `ontology/check.py`: 18 flaws empty, each caught with a bad row; `skills.yaml` maps the 41 verbs of nine skills to
+  deeds on classes (one is lasting: agenda REMOVE); comfort and temperament read, habits replays.
+- `ontology/pysim.py`: 66 traces as REPL scripts (51 by domain, 15 composed), 3 seeds each, all pass.
+- `sitl/certify.sh` (now also runs the two above): **certified, 37 scenarios the same.** Images: home
+  d2fcfed3f8d9 -> 52ebe7eee976, live fa255781117b -> f869b63957e2, because both directors include the ontology.
+- metispy (local master, 254029a, not pushed): an assert revives a quiet REPL world; without it a trace cannot have a
+  second beat. Its fast suite has the same three failures as before the change.
+
+**Not done, in order:**
+1. Nothing feeds the ontology's ports at runtime. The 37 scenarios are unchanged because no rule of it fires. The
+   host must turn a routed request into `asked(deed, class)` with `asker(role)`, a done one into `noted`, and the
+   semantic world must give `became`, `level_is`, `at`, `joined`, `ahead`, `part`, `coming`, `short`, `differ`.
+2. Scenarios that use it (the golden needs cases where the ontology concludes something).
+3. Plugin domains (kitchen); situations onto `origin`.
+4. The impossible catalog: it needs model runs, so it follows 1 and 2.
+5. portlink's second review.
+
+**For nina-lead:** more traces per domain and trace generation (`ontology/README.md` says how to add one); review
+of the rows; then 1 and 2 with me.
