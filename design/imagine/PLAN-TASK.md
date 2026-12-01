@@ -1,6 +1,6 @@
 # Task for the metis agent: plan(goal) for Nina
 
-From claudia (design), for the user, 2026-12-01. Tracking: the subject named below. Read `EXPERIMENT.md` beside
+From claudia (design), for the user, 2026-12-01. Tracking: subject s-9a011d4b (nina-imagine), owner claudia; report there as steps/plan-report.md. Read `EXPERIMENT.md` beside
 this file first (section 5 is the evidence that a plan can be formed with what Metis has).
 
 ## What to build
