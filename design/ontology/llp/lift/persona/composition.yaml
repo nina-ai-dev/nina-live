@@ -1,0 +1,13 @@
+# Nina's persona (prototype, not deployed). The director holds level 1 of the ontology: every request that would
+# act, a person's or a plugin's, arrives as an act on a class, and is admitted or turned away by the ontology's
+# tables. What her own members carry out (timers, lists) is routed to them; the rest leaves for the plugins.
+# Nothing here names a plugin, and no type enumerates things: which thing is meant rides beside the atom, in the
+# link's frame, as the director base already assumes ("its arguments ride in the orchestrator's frame").
+name: persona
+capacity: shared/capacity.llp
+interfaces: [onto/intent.llp]
+specialists: [level2]
+planner: level2
+direct: director
+response: 2
+world: {out: [asked, noted, timer_rang], in: [propose, turned_away]}

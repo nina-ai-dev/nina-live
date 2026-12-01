@@ -1,0 +1,13 @@
+% level2: a placeholder for her second-level members (commitments, attention and the rest), which are not connected
+% in this prototype. A composition needs one member; this one does nothing.
+catalog level2 1.
+provenance text "placeholder for the persona's level-2 members" "2026-12-01".
+layers (dyn).
+stages (serve).
+include "../shared/capacity.llp".
+namespace level2 produce (dyn).
+pred pulse : level2.
+stage serve {
+  %% Nothing to do.
+  rest [dyn] : pulse -o ().
+}

@@ -1,0 +1,13 @@
+% onto/vocab: the persona's ontology vocabulary and its tables. Fixed at a persona release: no plugin adds to it.
+% There is no type of things here: instances are the semantic world's, chosen there by their attributes.
+catalog onto_vocab 4.
+types (act class role).
+bwd is_a(class, class).            % one step up
+bwd within(class, class).          % a class and everything above it
+bwd applies(act, class).           % an act makes sense on a class
+bwd may(role, act).                % who may ask for an act
+bwd barred(role, act).             % ... and who may not (stated: a rule cannot test absence)
+bwd hers(class).                   % a class her own members carry out
+bwd theirs(class).                 % a class left to the plugins
+within(X, Y) :- is_a(X, Y).
+within(X, Z) :- is_a(X, Y), within(Y, Z).

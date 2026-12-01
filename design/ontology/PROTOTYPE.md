@@ -303,3 +303,37 @@ The user asked for a Go prototype of the port forwarding between certified runti
 2. Run the copy flow in the SITL with a Flash model in the loop for the proposals (the user asked for a Flash model
    to check this; post the plan to the user before any model run, as you said).
 3. Regression: the existing scenarios with the link switched off must be unchanged; with it on, say what moves.
+
+## 14. Today's domains lifted to the ontology, 2026-12-01
+
+The user: a regression check needs the golden to pass, which involves the Home Assistant and other plugins' domains;
+so lift them to the new architecture first. Rerun: `RC=~/repo/redesign/rc2 METISC=… design/ontology/check/lift.py`
+(output: `check/lift-results.txt`). **run**
+
+- **`llp/lift/persona/`**: the lifted vocabulary (`onto_vocab 4`): 11 acts (switch_on, switch_off, start, stop, next,
+  resume, add, remove, set, raise, lower) and 14 classes; the director with `admit`, `bar` and the observation
+  rules. It builds. `level2` is a placeholder member (a composition needs one).
+- **`llp/lift/bridges/<pkg>/ontology.yaml`**: one bridge for each of the twelve packages of the home composition
+  (lights, air, media, comfort, scenes, timers, agenda, music, habits, glow, temperament, escalate) and the kitchen.
+  **No rule file is changed.**
+- **Coverage:** 54 verbs; 45 are offered as an act on a class, 9 stay the domain's own (comfort's question, the
+  timers' question, habits' two replays, temperament's three, the kitchen's two). Every bridge is accepted.
+- **Routing:** 45 offers, no two for the same act, class and condition. Seven act-and-class pairs have several
+  offers told apart by the frame (`where:`), for example `set` on a ventilation by mode, `switch_on` on a
+  ventilation by part (heater, winter).
+- **Images:** all 12 package images are the same with and without their bridge; the five of nina-ha-plugin are as
+  pinned in its `images.golden`; the home composition's image is d2fcfed3f8d9 with and without, as pinned.
+- **Go:** `portlink` (branch `portlink-proto`, now c8bf8ac) reads these bridges: `where:` conditions, a class matched with those above it,
+  `kind: reads | replays`. `TestTodaysDomainsLifted` accepts all twelve (set `PORTLINK_LIFT` and
+  `PORTLINK_DEVICES`).
+
+**Found while lifting:**
+- media's volume and infrared verbs have no reading that confirms them: the bridge says `{by: rule}`.
+- YAML reads a bare ON or OFF as a boolean (glow's intent.yaml has unquoted OFF): Python's reader needs care; Go's
+  yaml.v3 keeps them as strings.
+- habits' "again" replays an earlier request; the replay should enter as an agent's request and pass the director.
+
+**To run the golden on this** (nina-lead): the bridges go beside each package's `intent.yaml` (they change no
+image); the runtime's intake maps a card's verb to its offer and, in the copy flow, sends the director a
+`noted(act, class)` after a done outcome. With the link off nothing changes. The golden then shows whether the
+existing scenarios hold with the link on.

@@ -1,0 +1,12 @@
+# lights' bridge to Nina's ontology (nina-ha-plugin domains/lights). The rules are unchanged.
+plugin: home-assistant
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: lights
+offers:
+  - {act: switch_on,  class: light, intent: "ON"}
+  - {act: switch_off, class: light, intent: "OFF"}
+frame: {thing: device}          # the frame's thing is the intent's device slot (its words; the semantic world picks it)
+effects: world
+confirms: {switch_on: {var: power, value: "on"}, switch_off: {var: power, value: "off"}}
+reasons: {on_already: already, off_already: already, on_missing: unreachable, off_missing: unreachable, on_unknown: cannot, off_unknown: cannot,
+          which_light_on: ambiguous, which_light_off: ambiguous}

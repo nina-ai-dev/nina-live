@@ -1,0 +1,35 @@
+== her lifted image: builds
+   vocabulary: 11 acts, 14 classes (onto_vocab 4)
+
+== each domain's bridge, checked as an install would
+domain        verbs  offered  its own  refusals  with a reason  result
+lights            2        2        0         8              8  accepted
+air               9        9        0        51             14  accepted
+media             5        5        0        12              7  accepted
+comfort           1        0        1         2              0  accepted
+scenes            4        4        0         1              1  accepted
+timers            6        5        1         3              3  accepted
+agenda            3        3        0         4              4  accepted
+music             6        6        0         4              4  accepted
+habits            2        0        2         0              0  accepted
+glow              6        6        0         4              4  accepted
+temperament       3        0        3         0              0  accepted
+escalate          1        1        0         2              2  accepted
+kitchen           6        4        2         9              9  accepted
+all              54       45        9
+
+== can the link always tell who carries an act out?
+45 offers; two for the same act, class and condition: 0
+act and class pairs with more than one offer, told apart by the frame: 7
+  set on a home: scenes {'mode': 'night'}; scenes {'mode': 'away'}; scenes {'mode': 'home'}; scenes {'mood': '*'}
+  set on a ventilation: air {'mode': 'night'}; air {'mode': 'boost'}; air {'mode': 'normal'}
+  start on a sound: music {'genre': '*'}; music (no condition: the default); music {'again': '*'}
+  start on a timer: timers (no condition: the default); timers {'at': '*'}; timers {'every': '*'}; timers {'occasion': '*'}
+  switch_off on a ventilation: air (no condition: the default); air {'part': 'heater'}; air {'part': 'winter'}
+  switch_on on a colour_light: glow (no condition: the default); glow {'again': '*'}
+  switch_on on a ventilation: air (no condition: the default); air {'part': 'heater'}; air {'part': 'winter'}
+
+== no certified image changes when the bridges are added
+package images the same with and without their bridge: 12 of 12
+against the plugin's golden: lights as pinned, air as pinned, media as pinned, comfort as pinned, scenes as pinned
+the home composition's image: v-d2fcfed3f8d9; the same without the bridges: True; its golden says d2fcfed3f8d9: as pinned

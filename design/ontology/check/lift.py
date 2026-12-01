@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Today's domains lifted to the ontology (a design check): a bridge for each of the twelve packages of the home
+composition and the kitchen, checked against the lifted vocabulary and against each package's own intents and rules.
+It changes no package: the bridges are overlaid on a temporary copy, and every image is rebuilt with and without them.
+
+    RC=~/repo/redesign/rc2 METISC=… check/lift.py > check/lift-results.txt
+"""
+import os, re, shutil, subprocess, tempfile
+import yaml
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LIFT = os.path.join(HERE, "..", "llp", "lift")
+RC = os.path.expanduser(os.environ.get("RC", "~/repo/redesign/rc2"))
+METISC = os.environ.get("METISC", os.path.expanduser("~/repo/perotheia-packages/metis-lang/src/metisc"))
+REASONS = ["already", "cannot", "unreachable", "not_allowed", "unconfirmed", "no_plugin", "ambiguous"]
+
+
+def sh(*a, cwd=None):
+    return subprocess.run(a, cwd=cwd, capture_output=True, text=True).stdout
+
+
+def facts(src, name):
+    return {tuple(x.strip() for x in m.split(",")) for m in re.findall(rf"^{name}\(([^)]*)\)\.", src, re.M)}
+
+
+class Vocab:
+    def __init__(self, persona):
+        cap = open(os.path.join(persona, "shared", "capacity.llp")).read()
+        t = {n: b.split() for n, b in re.findall(r"^type (\w+) \{([^}]*)\}", cap, re.M)}
+        self.acts, self.classes = t["act"], t["class"]
+        self.applies_, self.may, self.isa = facts(cap, "applies"), facts(cap, "may"), dict(facts(cap, "is_a"))
+        self.speaks = {k: " ".join(re.search(r"^catalog (\w+) (\d+)\.", open(os.path.join(persona, "onto", k + ".llp")).read(), re.M).groups()) for k in ("vocab", "intent")}
+
+    def above(self, c):
+        return [c] + (self.above(self.isa[c]) if c in self.isa else [])
+
+    def applies(self, a, c):
+        return any((a, k) in self.applies_ for k in self.above(c))
+
+
+def sources(pdir):
+    """The package's rules as text: its own files and what they include."""
+    seen, out = set(), []
+    def read(p):
+        p = os.path.realpath(p)
+        if p in seen or not os.path.exists(p):
+            return
+        seen.add(p); s = open(p).read(); out.append(s)
+        for inc in re.findall(r'^include "([^"]+)"', s, re.M):
+            read(os.path.join(os.path.dirname(p), inc))
+    for f in sorted(os.listdir(pdir)):
+        if f.endswith(".llp"):
+            read(os.path.join(pdir, f))
+    return "\n".join(out)
+
+
+def check(v, pdir, bridge):
+    b = yaml.safe_load(open(bridge))
+    intent = yaml.safe_load(open(os.path.join(pdir, "intent.yaml")))
+    src = sources(pdir)
+    word = lambda x: {True: "ON", False: "OFF"}.get(x, x) if isinstance(x, bool) else str(x)   # YAML reads a bare ON or OFF as a boolean
+    verbs = {word(m["verb"]) for m in intent["map"]}
+    slots = set((intent.get("slots") or {}))
+    refusing = set(re.findall(r"^\s*(\w+) \[\w+\] :[^\n]*-o[^\n]*(?:refused\(|\bno\b)", src, re.M))
+    why = [f"it speaks {k} '{(b.get('speaks') or {}).get(k, 'nothing')}', this Nina has '{s}'" for k, s in v.speaks.items() if (b.get("speaks") or {}).get(k) != s]
+    offers, asks, own = b.get("offers") or [], b.get("asks") or [], b.get("own") or []
+    if not (offers or asks) and b.get("kind") not in ("reads", "replays"):
+        why.append("it offers nothing and asks nothing, and does not say it only reads or replays")
+    for kind, xs in (("offers", offers), ("asks", asks)):
+        for o in xs:
+            a, c = o["act"], o["class"]
+            if a not in v.acts:
+                why.append(f"{kind}: act '{a}' is not in Nina's vocabulary"); continue
+            if c not in v.classes:
+                why.append(f"{kind}: class '{c}' is not in Nina's vocabulary"); continue
+            if not v.applies(a, c):
+                why.append(f"{kind}: '{a}' does not apply to a {c}: her director would never admit it")
+            if kind == "offers" and word(o["intent"]) not in verbs:
+                why.append(f"offers: '{a}' maps to intent '{o['intent']}', which the domain does not have")
+            if kind == "asks" and ("agent", a) not in v.may:
+                why.append(f"asks: a plugin may not ask for '{a}'")
+    for x in own:
+        if word(x) not in verbs:
+            why.append(f"own: intent '{x}' is not one of the domain's")
+    for k, slot in (b.get("frame") or {}).items():
+        if slot not in slots and slot not in ("words", "step.minutes", "this"):
+            why.append(f"frame: '{slot}' is not a slot of the domain's intents")
+    for r, reason in (b.get("reasons") or {}).items():
+        if r not in refusing:
+            why.append(f"reasons: '{r}' is not a refusing rule of the domain")
+        if reason not in REASONS:
+            why.append(f"reasons: '{reason}' is not one of the link's reasons")
+    for o in offers:
+        o["intent"] = word(o["intent"])
+    own = [word(x) for x in own]
+    acting = {o["intent"] for o in offers}
+    if b.get("effects") == "world":
+        for a in {o["act"] for o in offers}:
+            if a not in (b.get("confirms") or {}):
+                why.append(f"effects: world, and act '{a}' has no confirming reading")
+    left = sorted(verbs - acting - set(own))
+    if left:
+        why.append(f"verbs neither offered nor its own: {', '.join(left)}")
+    return b, why, dict(verbs=len(verbs), offered=len(acting), own=len(own), refusing=len(refusing), reasons=len(b.get("reasons") or {}))
+
+
+def image(d, *args):
+    m = re.search(r"^image \S+ (v-\w+)", sh(METISC, *args, cwd=d), re.M)
+    return m.group(1) if m else "FAILED"
+
+
+def main():
+    tmp = tempfile.mkdtemp()
+    persona = os.path.join(tmp, "persona"); shutil.copytree(os.path.join(LIFT, "persona"), persona)
+    print("== her lifted image:", "builds" if image(persona, "build", ".") != "FAILED" else "FAILED")
+    v = Vocab(persona)
+    print(f"   vocabulary: {len(v.acts)} acts, {len(v.classes)} classes ({v.speaks['vocab']})")
+    dev = os.path.join(tmp, "devices")
+    sh("cp", "-rL", os.path.join(RC, "nina-narratives", "devices"), dev)
+    for junk in ("build", ".metis"):
+        shutil.rmtree(os.path.join(dev, junk), ignore_errors=True)
+    kit = os.path.join(tmp, "kitchen"); shutil.copytree(os.path.join(LIFT, "..", "kitchen", "plugins", "kitchen", "domains", "kitchen"), kit)
+    pkgs = "lights air media comfort scenes timers agenda music habits glow temperament escalate".split()
+    print("\n== each domain's bridge, checked as an install would")
+    print(f"{'domain':13}{'verbs':>6}{'offered':>9}{'its own':>9}{'refusals':>10}{'with a reason':>15}  result")
+    bridges, tot = {}, dict(verbs=0, offered=0, own=0)
+    for p in pkgs + ["kitchen"]:
+        pdir = kit if p == "kitchen" else os.path.join(dev, p)
+        b, why, n = check(v, pdir, os.path.join(LIFT, "bridges", p, "ontology.yaml"))
+        bridges[p] = b
+        for k in tot:
+            tot[k] += n[k]
+        print(f"{p:13}{n['verbs']:>6}{n['offered']:>9}{n['own']:>9}{n['refusing']:>10}{n['reasons']:>15}  " + ("accepted" if not why else "REFUSED: " + "; ".join(why)))
+    print(f"{'all':13}{tot['verbs']:>6}{tot['offered']:>9}{tot['own']:>9}")
+
+    print("\n== can the link always tell who carries an act out?")
+    seen, clash = {}, []
+    for p, b in bridges.items():
+        for o in b.get("offers") or []:
+            key = (o["act"], o["class"], tuple(sorted((o.get("where") or {}).items())))
+            if key in seen:
+                clash.append(f"{key} offered by {seen[key]} and {p}")
+            seen[key] = p
+    print(f"{len(seen)} offers; two for the same act, class and condition: {len(clash)}" + ("".join("\n  " + c for c in clash)))
+    by = {}
+    for (a, c, w), p in seen.items():
+        by.setdefault((a, c), []).append((p, dict(w)))
+    multi = {k: x for k, x in by.items() if len(x) > 1}
+    print(f"act and class pairs with more than one offer, told apart by the frame: {len(multi)}")
+    for (a, c), x in sorted(multi.items()):
+        print(f"  {a} on a {c}: " + "; ".join(f"{p} {w or '(no condition: the default)'}" for p, w in x))
+
+    print("\n== no certified image changes when the bridges are added")
+    before = {p: image(dev, "--link", p) for p in pkgs}
+    whole0 = image(dev, "build", ".")
+    for p in pkgs:
+        shutil.copy(os.path.join(LIFT, "bridges", p, "ontology.yaml"), os.path.join(dev, p, "ontology.yaml"))
+        shutil.rmtree(os.path.join(dev, p, "build"), ignore_errors=True)
+    shutil.rmtree(os.path.join(dev, "build"), ignore_errors=True)
+    after = {p: image(dev, "--link", p) for p in pkgs}
+    whole1 = image(dev, "build", ".")
+    golden = dict(re.findall(r"^image (\w+) (v-\w+)", open(os.path.join(RC, "nina-ha-plugin", "domains", "images.golden")).read(), re.M))
+    whole_golden = open(os.path.join(RC, "nina-narratives", "devices", "image.golden")).read().strip()
+    same = [p for p in pkgs if before[p] == after[p] and before[p] != "FAILED"]
+    print(f"package images the same with and without their bridge: {len(same)} of {len(pkgs)}" + ("" if len(same) == len(pkgs) else "  DIFFER: " + ", ".join(p for p in pkgs if p not in same)))
+    print("against the plugin's golden: " + ", ".join(f"{p} {'as pinned' if after[p] == g else 'DIFFERS (' + after[p] + ' / ' + g + ')'}" for p, g in golden.items()))
+    print(f"the home composition's image: {whole1}; the same without the bridges: {whole0 == whole1}; its golden says {whole_golden}: {'as pinned' if whole_golden.endswith(whole1[2:]) or whole_golden == whole1 else 'DIFFERS'}")
+    shutil.rmtree(tmp)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,12 @@
+# scenes' bridge (nina-ha-plugin domains/scenes). The rules are unchanged.
+plugin: home-assistant
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: scenes
+offers:
+  - {act: set, class: home, where: {mode: night}, intent: NIGHT}
+  - {act: set, class: home, where: {mode: away},  intent: AWAY}
+  - {act: set, class: home, where: {mode: home},  intent: HOME}
+  - {act: set, class: home, where: {mood: "*"},   intent: MOOD}
+frame: {mood: mood}
+effects: state                 # the mode is the home's own; each device it moves is confirmed by its own domain
+reasons: {scene_already: already}

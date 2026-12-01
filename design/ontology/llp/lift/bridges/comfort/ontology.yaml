@@ -1,0 +1,6 @@
+# comfort's bridge (nina-ha-plugin domains/comfort). It moves nothing: its one verb is a question, the model's to call.
+plugin: home-assistant
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: comfort
+kind: reads
+own: [QUERY]

@@ -1,0 +1,6 @@
+# temperament's bridge (nina-narratives devices/temperament). It changes how she speaks and moves nothing.
+plugin: persona
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: temperament
+kind: reads
+own: [MOMENT, MOOD, YOURSELF]

@@ -1,0 +1,103 @@
+% The persona's capacity for the lift: the ontology's members and facts that cover every acting verb of today's
+% domains (lights, air, media, scenes, timers, agenda, music, glow, escalate) and the kitchen. No plugin adds to it.
+catalog capacity 4.
+include "../onto/vocab.llp".
+type domain {level2}.
+type act {switch_on switch_off start stop next resume add remove set raise lower}.
+type class {thing device light colour_light ventilation screen home timer item consumable event sound procedure task}.
+type role {owner visitor agent}.
+is_a(device, thing).
+is_a(light, device).
+is_a(colour_light, light).
+is_a(ventilation, device).
+is_a(screen, device).
+is_a(home, thing).
+is_a(timer, thing).
+is_a(item, thing).
+is_a(consumable, item).
+is_a(event, thing).
+is_a(sound, thing).
+is_a(procedure, thing).
+is_a(task, thing).
+within(thing, thing).
+within(device, device).
+within(light, light).
+within(colour_light, colour_light).
+within(ventilation, ventilation).
+within(screen, screen).
+within(home, home).
+within(timer, timer).
+within(item, item).
+within(consumable, consumable).
+within(event, event).
+within(sound, sound).
+within(procedure, procedure).
+within(task, task).
+applies(switch_on, device).
+applies(switch_off, device).
+applies(set, device).
+applies(set, home).
+applies(raise, device).
+applies(raise, sound).
+applies(lower, device).
+applies(lower, sound).
+applies(start, timer).
+applies(start, sound).
+applies(start, procedure).
+applies(start, task).
+applies(stop, timer).
+applies(stop, sound).
+applies(stop, procedure).
+applies(next, procedure).
+applies(resume, procedure).
+applies(add, item).
+applies(add, event).
+applies(remove, item).
+may(owner, switch_on).
+may(owner, switch_off).
+may(owner, set).
+may(owner, raise).
+may(owner, lower).
+may(owner, start).
+may(owner, stop).
+may(owner, next).
+may(owner, resume).
+may(owner, add).
+may(owner, remove).
+may(agent, start).
+may(agent, resume).
+may(agent, add).
+may(agent, set).
+barred(agent, switch_on).
+barred(agent, switch_off).
+barred(agent, raise).
+barred(agent, lower).
+barred(agent, stop).
+barred(agent, next).
+barred(agent, remove).
+may(visitor, next).
+may(visitor, raise).
+may(visitor, lower).
+may(visitor, switch_on).
+may(visitor, switch_off).
+barred(visitor, set).
+barred(visitor, start).
+barred(visitor, stop).
+barred(visitor, resume).
+barred(visitor, add).
+barred(visitor, remove).
+theirs(thing).
+theirs(device).
+theirs(light).
+theirs(colour_light).
+theirs(ventilation).
+theirs(screen).
+theirs(home).
+theirs(timer).
+theirs(item).
+theirs(consumable).
+theirs(event).
+theirs(sound).
+theirs(procedure).
+theirs(task).
+hers(thing).

@@ -1,0 +1,14 @@
+# glow's bridge (nina-narratives devices/glow). The rules are unchanged.
+plugin: persona
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: glow
+offers:
+  - {act: set, class: colour_light, where: {colour: "*"}, intent: COLOUR}
+  - {act: switch_on,  class: colour_light, intent: SOMETHING}
+  - {act: switch_on,  class: colour_light, where: {again: "*"}, intent: AGAIN}
+  - {act: switch_off, class: colour_light, intent: "OFF"}
+  - {act: raise, class: colour_light, intent: BRIGHTER}
+  - {act: lower, class: colour_light, intent: DIMMER}
+frame: {colour: colour, words: words}
+effects: state
+reasons: {up_off: cannot, down_off: cannot, again_on: already, off_none: already}

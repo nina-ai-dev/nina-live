@@ -1,0 +1,14 @@
+# music's bridge (nina-narratives devices/music; her own). The rules are unchanged.
+plugin: persona
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: music
+offers:
+  - {act: start, class: sound, where: {genre: "*"}, intent: PLAY}
+  - {act: start, class: sound, intent: SOMETHING}
+  - {act: start, class: sound, where: {again: "*"}, intent: AGAIN}
+  - {act: stop,  class: sound, intent: STOP}
+  - {act: raise, class: sound, intent: LOUDER}
+  - {act: lower, class: sound, intent: QUIETER}
+frame: {genre: genre, words: words}
+effects: state
+reasons: {vol_none: cannot, vol_none2: cannot, again_on: already, off_none: already}
