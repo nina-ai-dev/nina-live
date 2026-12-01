@@ -124,6 +124,7 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	// NINA_TEST_ROUTE=1: every card's intent through the director (the redesign's step 4): the whole suite again
 	cfg := Config{Log: L, Root: root, Metisc: os.Getenv("METISC"), Composed: true, Device: device{&r.k},
 		RouteIntents: os.Getenv("NINA_TEST_ROUTE") != "",
+		Ontology:     rigOntology(), // NINA_TEST_ONTOLOGY=FOLDER: the gate on, the whole suite again
 		Escalate:     rigEscalate,
 		WorldBeat:    rigWorldBeat(),
 		Code:         "test", CheckpointEvery: 5,

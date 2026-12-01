@@ -3,7 +3,7 @@ module github.com/nina-ai-dev/nina-live
 go 1.26.0
 
 require (
-	github.com/metis-lang-dev/metis-agent/go v0.0.0-20261130235119-db3b6a227867
+	github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201162603-960b3bbfa63a
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261130235227-22f68bc36fb3
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261130212403-319303f40c7d
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e

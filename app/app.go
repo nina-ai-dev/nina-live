@@ -58,7 +58,9 @@ type Config struct {
 		CallTimeout     time.Duration `yaml:"call_timeout"`
 		Composed        bool          `yaml:"composed"`
 		WorldBeat       time.Duration `yaml:"world_beat"` // the semantic world's own clock (0: the rules' beat)
-		Route           string        `yaml:"route"`      // director: every card's intent through the director (the redesign's step 4); "" straight to the card
+		// the ontology's source folder: turns its gate on (core/gate.go); "": off, as before
+		Ontology string `yaml:"ontology"`
+		Route    string `yaml:"route"` // director: every card's intent through the director (the redesign's step 4); "" straight to the card
 		// the home's map (discover/): Map, where it is (default: <root>/world/home.map.json, or with Discover
 		// <log's dir>/home.map.json); Discover, from Home Assistant's registries at each start (the user,
 		// 2026-11-29); Overrides, the person's corrections to it (words to add, ids to leave out; YAML)
@@ -342,7 +344,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	cc := core.Config{Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Glow: gl, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
-		Levels: c.Levels, Now: now}
+		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Now: now}
 	if c.Tasks.Enabled {
 		charter := taskCharter
 		if c.Tasks.Charter != "" {
@@ -540,7 +542,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-			o := k.Home.Call(ctx, "home_music", map[string]any{"intent": verb})
+			o := k.Home.Call(metishome.WithRole(ctx, core.FromPanel), "home_music", map[string]any{"intent": verb})
 			d.Log("music_button", map[string]any{"intent": verb, "status": o.Status, "text": o.Text}) // her screens: what it did
 			if o.Status == "error" {
 				return true, errors.New(o.Text)

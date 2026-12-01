@@ -66,6 +66,9 @@ type Config struct {
 	// RouteIntents: every card's intent enters through the composition's director (the redesign's channel A,
 	// s-b478fe59: home.route director); off, straight into the card as before
 	RouteIntents bool
+	// Ontology: the ontology's source folder (nina-narratives' ontology/), which turns its gate on (gate.go); "": off,
+	// a request goes as before. With it, a gate that cannot be made stops her start.
+	Ontology string
 	// WorldBeat: the semantic world settles on its own clock, this often (the redesign's step 3: its updates
 	// never wait for the rules or the LLMs in the loop); 0: on the rules' beat, as before
 	WorldBeat       time.Duration
@@ -306,7 +309,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		}, "call")
 		hb := habits.New(past)
 		hb.Replay = func(ctx context.Context, tool string, args map[string]any) (string, string) {
-			o := k.Home.Call(ctx, tool, args)
+			o := k.Home.Call(metishome.WithRole(ctx, FromReplay), tool, args)
 			k.Log.Append(k.Cfg.Now(), "habits", "replayed", tool, "", map[string]any{"args": args, "status": o.Status, "text": o.Text}, 1)
 			return o.Status, o.Text
 		}
@@ -371,7 +374,11 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			return nil, fmt.Errorf("the timers' schedule: %w", err)
 		}
 	}
-	k.Home, err = metishome.Open(metishome.Options{Root: c.Root, Packages: c.Packages, Metisc: c.Metisc,
+	var gateOf func([]string) (metishome.DirectorGate, error)
+	if c.Ontology != "" {
+		gateOf = k.gateOf
+	}
+	k.Home, err = metishome.Open(metishome.Options{GateOf: gateOf, Root: c.Root, Packages: c.Packages, Metisc: c.Metisc,
 		Sem: k.World.Home, Apply: k.World.Apply, Device: c.Device, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
 		OnSurprise:  func(domain string, r map[string]any) { k.surprise(domain, r) },
 		OnReasoning: k.reasoning, OnTick: k.tick})
@@ -397,7 +404,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	}
 	if c.Tasks != nil {
 		tc := *c.Tasks
-		tc.Tools = append(k.HomeTools(), tc.Tools...)
+		tc.Tools = append(k.HomeToolsFrom(FromTask), tc.Tools...)
 		tc.World, tc.Log, tc.Now = k.WorldLines, c.Log, c.Now
 		tc.Note = func(level, text string) { k.View.Say("tasks", level, text) }
 		if k.Tasks, err = tasks.New(tc); err != nil {
@@ -699,7 +706,7 @@ func (k *Core) routine(m string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), k.Cfg.CallTimeout)
 		defer cancel()
-		o := k.Home.Call(ctx, "home_scenes", map[string]any{"intent": "MOOD", "mood": m})
+		o := k.Home.Call(metishome.WithRole(ctx, FromRoutine), "home_scenes", map[string]any{"intent": "MOOD", "mood": m})
 		k.Log.Append(k.Cfg.Now(), "routine", m, "", "", map[string]string{"status": o.Status, "text": o.Text}, 1)
 	}()
 }
@@ -954,6 +961,12 @@ func (k *Core) tick(kind string, f map[string]any) {
 	switch kind {
 	case "tick-director", "tick-relay", "tick-card", "tick-said", "tick-intent-bypass":
 		k.Log.Append(k.Cfg.Now(), "tick", kind, "", "", f, 1)
+	case "gate", "tick-question", "tick-held":
+		// the gate's own rows (what it turned back, held, or could not ask), and the questions its director was asked:
+		// with the gate only, in a stream of their own (never "call", which is the person's habits)
+		if k.Cfg.Ontology != "" {
+			k.Log.Append(k.Cfg.Now(), "ontology", kind, "", "", f, 1)
+		}
 	}
 	if kind == "tick-relay" && f["what"] == "goal" && k.Tasks != nil {
 		// a scene's wish routed to a package: a task that used the planner has reached it too
@@ -1081,7 +1094,10 @@ func (k *Core) commanded(ctx context.Context, from int64) bool {
 }
 
 // HomeTools are the home's cards as a task's tools.
-func (k *Core) HomeTools() []tasks.Tool {
+func (k *Core) HomeTools() []tasks.Tool { return k.HomeToolsFrom(FromVoice) }
+
+// HomeToolsFrom: the same, for a caller of another kind (gate.go).
+func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 	var out []tasks.Tool
 	for _, t := range k.Home.Tools() {
 		name := t.Function.Name
@@ -1093,7 +1109,7 @@ func (k *Core) HomeTools() []tasks.Tool {
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
 				c, cancel := context.WithTimeout(ctx, k.Cfg.CallTimeout)
 				defer cancel()
-				o := k.Call(c, name, args)
+				o := k.Call(metishome.WithRole(c, from), name, args)
 				return o.Status, o.Text
 			}})
 	}
