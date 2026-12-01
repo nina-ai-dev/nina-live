@@ -1,0 +1,22 @@
+% (Replace ONTOLOGY by the path of nina-narratives' ontology folder before loading it.)
+% A planning sandbox over Nina's ontology (an experiment, not part of it): what a deed would DO, as rules, so that a
+% goal can be asked for. option(D, K): a deed she may try once. have(K): a supply that is there.
+catalog plan_sandbox 1.
+layers (dyn).
+stages (act).
+include "ONTOLOGY/ontology.llp".
+namespace plan produce (dyn).
+pred option(deed, class) : plan.
+pred did(deed, class) : plan.
+pred have(class) : plan.
+pred made(class) : plan.          % an occurrence of the class has been carried through
+stage act {
+  %% Begin a {K}: it pushes {Q} away from {L}.
+  fix [dyn] : option(begin, K) * against(K, Q, L) * level_is(Q, here, L) -o level_is(Q, here, fair) * did(begin, K).
+  %% Add an entry: the {S} is there.
+  buy [dyn] : option(add, entry) * short(S) -o have(S) * did(add, entry).
+  %% Begin a {K}: it uses up the {S}.
+  make [dyn] : option(begin, K) * uses_up(K, S) * have(S) -o made(K) * did(begin, K).
+  %% Begin a {N}, which follows a {K}.
+  then [dyn] : option(begin, N) * precedes(K, N) * made(K) -o made(N) * did(begin, N).
+}
