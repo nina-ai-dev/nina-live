@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
 	nlog "github.com/nina-ai-dev/nina-live/log"
@@ -90,6 +91,9 @@ func TestTheQuestionsWordsAreNeverRead(t *testing.T) {
 // main gave the director's rules when the question said "director", and the off branch gives them to no light's act.
 // Off asks no cone and logs no explain/why row.
 func TestOffIsMainsBytes(t *testing.T) {
+	local := time.Local // the prompts hold local times, and testdata was made in UTC+2: the same bytes in any zone
+	time.Local = time.FixedZone("UTC+2", 2*60*60)
+	t.Cleanup(func() { time.Local = local })
 	read := func(n int) string {
 		b, err := os.ReadFile(filepath.Join("testdata", fmt.Sprintf("main-%d.txt", n)))
 		if err != nil {
