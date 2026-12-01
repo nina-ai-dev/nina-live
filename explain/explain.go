@@ -59,7 +59,19 @@ type Line struct {
 	Act    bool   // something the home did (a domain's result or event) or was asked (a call)
 	Rule   string // the rule that fired, as the member named it (light_on[L=l1]); "" none or an older log
 	Seq    int64  // the log's seq of the row
-	Call   bool   // the person's request
+	Call   bool   // a request (the person's, or a task's)
+
+	end  float64 // a request: when it was answered (At: when it was made)
+	what string  // a request: its tool and arguments, as JSON
+}
+
+// pendingFor: how long after a request that was answered pending its outcome is still taken as its own.
+const pendingFor = 120
+
+// callKey is a request's tool and arguments: the same in the dialog's row and in the call stream's.
+func callKey(tool string, args any) string {
+	b, _ := json.Marshal(args)
+	return tool + " " + string(b)
 }
 
 // Trace is what happened since `since` (world time) and up to now, as lines in the order they happened, and
@@ -109,10 +121,15 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 			st, _ := res["status"].(string)
 			dom := strings.TrimPrefix(name, "home_")
 			doms[dom] = true
-			out = append(out, Line{At: e.At - ms/1000, Domain: dom, Text: fmt.Sprintf("call: the person asked %s %s (answered %s)", name, args, st), Act: true, Seq: e.Seq, Call: true})
+			out = append(out, Line{At: e.At - ms/1000, Domain: dom, Text: fmt.Sprintf("call: the person asked %s %s (answered %s)", name, args, st), Act: true, Seq: e.Seq, Call: true,
+				end: e.At, what: callKey(name, d["args"])})
+			if st == "pending" {
+				out[len(out)-1].end = e.At + pendingFor
+			}
 		case "call":
 			args, _ := json.Marshal(d["args"])
-			calls = append(calls, Line{At: e.At, Domain: e.Kind, Text: fmt.Sprintf("call: the person asked %s %s", s("tool"), args), Act: true, Seq: e.Seq, Call: true})
+			calls = append(calls, Line{At: e.At, Domain: e.Kind, Text: fmt.Sprintf("call: the person asked %s %s", s("tool"), args), Act: true, Seq: e.Seq, Call: true,
+				end: e.At, what: callKey(s("tool"), d["args"])})
 		case "tick":
 			if e.Kind == "tick-relay" && d["what"] == "goal" {
 				doms["director"] = true
@@ -134,11 +151,15 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 		}
 		return nil
 	}, "reasoning", "call", "tick", "surprise", "task", "habits", "dialog")
-	for _, c := range calls { // a done call the dialog did not make (a task's)
+	// a done call is in both streams when the voice made it: the same tool and arguments, logged by the rules while the
+	// dialog waited. Each dialog row stands for one such call; any other call is a request of its own (a task's).
+	used := map[int]bool{}
+	voiced := len(out)
+	for _, c := range calls {
 		dup := false
-		for _, l := range out {
-			if l.Call && l.Domain == c.Domain && c.At-l.At < 5 && c.At >= l.At {
-				dup = true
+		for i, l := range out[:voiced] {
+			if !used[i] && l.Call && l.what == c.what && c.At >= l.At-1 && c.At <= l.end+1 {
+				used[i], dup = true, true
 				break
 			}
 		}
@@ -267,10 +288,14 @@ func (x *Explainer) Why(ctx context.Context, question string) (string, error) {
 		return "I haven't done anything in the last quarter of an hour that I could explain.", nil
 	}
 	// the chain: back from the act through lines that follow each other closely (a pause of 5 s or more is
-	// another matter), to the person's request when there is one, never more than two minutes back
+	// another matter, unless a request of the act's own domain was still being answered), to the request when there
+	// is one, never more than two minutes back
 	start := last
 	for j := last; j >= 0 && lines[j].At >= lines[last].At-120; j-- {
 		if j < last && lines[j+1].At-lines[j].At >= 5 {
+			if r := waiting(lines[:j+1], lines[last]); r >= 0 {
+				start = r
+			}
 			break
 		}
 		start = j
@@ -330,6 +355,16 @@ func (x *Explainer) Surprise(ctx context.Context, what string) (string, error) {
 		return "", err
 	}
 	return x.narrate(ctx, "Something surprised the home: "+what+". Say what was expected, what happened instead, and what is not understood.", lines, doms)
+}
+
+// waiting is the last request, of the act's domain, that was still being answered when the act came (-1: none).
+func waiting(lines []Line, act Line) int {
+	for i := len(lines) - 1; i >= 0 && lines[i].At >= act.At-120; i-- {
+		if l := lines[i]; l.Call && l.Domain == act.Domain && act.At <= l.end+1 {
+			return i
+		}
+	}
+	return -1
 }
 
 func (x *Explainer) narrate(ctx context.Context, question string, lines []Line, doms []string) (string, error) {
@@ -458,8 +493,8 @@ func (x *Explainer) dump(ctx context.Context, question, sys, prompt string, doms
 	b, _ := json.MarshalIndent(map[string]any{"at": time.Now().Format(time.RFC3339), "question": question, "domains": doms,
 		"lines": lines, "trace_ms": tt.Seconds() * 1000, "ask_ms": ask.Seconds() * 1000, "system_chars": len(sys),
 		"prompt_chars": len(prompt), "system": sys, "prompt": prompt, "answer": out, "error": e}, "", " ")
-	os.MkdirAll(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, time.Now().Format("150405.000")+".json"), b, 0o644)
+	os.MkdirAll(dir, 0o700) // what people asked is in it: the owner's only
+	os.WriteFile(filepath.Join(dir, time.Now().Format("150405.000")+".json"), b, 0o600)
 	// every domain's rules as the runtime gives them (its image's record): the fixtures' Rules
 	if es, err := os.ReadDir(filepath.Join(x.Root, "domains")); err == nil {
 		os.MkdirAll(filepath.Join(dir, "rules"), 0o755)
