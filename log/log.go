@@ -188,6 +188,43 @@ func (l *Log) Read(ctx context.Context, from int64, f func(Event) error, streams
 	return nil
 }
 
+// SeqAt is the seq to read from (Read's from) for the events at or after world time `at`: a binary search
+// over seq (an event's at grows with its seq), so a trace of the last minutes does not walk the whole log.
+// 0 when the log starts after `at`. An event a little out of order at the boundary may be read too: the
+// reader filters by time as before.
+func (l *Log) SeqAt(ctx context.Context, at float64) (int64, error) {
+	var lo, hi int64
+	if err := l.db.QueryRowContext(ctx, `SELECT COALESCE(MIN(seq),0), COALESCE(MAX(seq),0) FROM events`).Scan(&lo, &hi); err != nil {
+		return 0, err
+	}
+	if hi == 0 {
+		return 0, nil
+	}
+	first := lo
+	for lo < hi { // the first seq whose at is >= at
+		mid := lo + (hi-lo)/2
+		var a float64
+		err := l.db.QueryRowContext(ctx, `SELECT at FROM events WHERE seq >= ? ORDER BY seq LIMIT 1`, mid).Scan(&a)
+		if err != nil {
+			return 0, err
+		}
+		if a < at {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	// a margin of 1000 rows before it (events appended slightly out of time order), never before the log
+	from := lo - 1000
+	if from < first {
+		from = first - 1
+	}
+	if from < 0 {
+		from = 0
+	}
+	return from, nil
+}
+
 // Subscribe is a channel of the events appended from now on (buffered; a slow reader misses
 // events and reads them back with Read from the last seq it saw).
 func (l *Log) Subscribe(buf int) <-chan Event {

@@ -56,15 +56,30 @@ type Line struct {
 	At     float64
 	Domain string
 	Text   string
-	Act    bool // something the home did (a domain's result or event) or was asked (a call)
+	Act    bool   // something the home did (a domain's result or event) or was asked (a call)
+	Rule   string // the rule that fired, as the member named it (light_on[L=l1]); "" none or an older log
+	Seq    int64  // the log's seq of the row
+	Call   bool   // the person's request
 }
 
-// Trace is what happened since `since` (world time), as lines, and the domains it touched.
+// Trace is what happened since `since` (world time) and up to now, as lines in the order they happened, and
+// the domains it touched. The log is read from the window's first row (Log.SeqAt), not from its beginning.
+// The person's requests are the dialog's home tool calls (every one, refused too, at the time it was made);
+// the call stream (the habits' record: the calls that were done, written after them) only where the dialog
+// has none (a task's call).
 func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string, error) {
-	var out []Line
+	var out, calls []Line
 	doms := map[string]bool{}
-	err := x.Log.Read(ctx, 0, func(e nlog.Event) error {
-		if e.At < since {
+	now := x.now()
+	from, err := x.Log.SeqAt(ctx, since)
+	if err != nil {
+		return nil, nil, err
+	}
+	err = x.Log.Read(ctx, from, func(e nlog.Event) error {
+		if e.At < since || e.At > now {
+			return nil
+		}
+		if e.Stream == "dialog" && e.Kind != "tool" {
 			return nil
 		}
 		var d map[string]any
@@ -77,32 +92,62 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 				dom = "home"
 			}
 			doms[dom] = true
-			out = append(out, Line{e.At, dom, fmt.Sprintf("%s (%s): %s", dom, e.Kind, firstNonEmpty(s("line"), s("text"))), e.Kind == "result" || e.Kind == "event"})
+			text := fmt.Sprintf("%s (%s): %s", dom, e.Kind, firstNonEmpty(s("line"), s("text")))
+			if r := s("rule"); r != "" { // in words, as its entry under the rules that fired says it ("move light on")
+				base, _, _ := strings.Cut(r, "[")
+				text = fmt.Sprintf("%s (%s, by move %s): %s", dom, e.Kind, strings.ReplaceAll(base, "_", " "), firstNonEmpty(s("line"), s("text")))
+			}
+			out = append(out, Line{At: e.At, Domain: dom, Text: text, Act: e.Kind == "result" || e.Kind == "event", Rule: s("rule"), Seq: e.Seq})
+		case "dialog": // a tool the voice called: the person's request, when it is the home's
+			name := s("name")
+			if !strings.HasPrefix(name, "home_") {
+				return nil
+			}
+			args, _ := json.Marshal(d["args"])
+			ms, _ := d["ms"].(float64)
+			res, _ := d["result"].(map[string]any)
+			st, _ := res["status"].(string)
+			dom := strings.TrimPrefix(name, "home_")
+			doms[dom] = true
+			out = append(out, Line{At: e.At - ms/1000, Domain: dom, Text: fmt.Sprintf("call: the person asked %s %s (answered %s)", name, args, st), Act: true, Seq: e.Seq, Call: true})
 		case "call":
 			args, _ := json.Marshal(d["args"])
-			out = append(out, Line{e.At, e.Kind, fmt.Sprintf("call: the person asked %s %s", s("tool"), args), true})
-			doms[e.Kind] = true
+			calls = append(calls, Line{At: e.At, Domain: e.Kind, Text: fmt.Sprintf("call: the person asked %s %s", s("tool"), args), Act: true, Seq: e.Seq, Call: true})
 		case "tick":
 			if e.Kind == "tick-relay" && d["what"] == "goal" {
 				doms["director"] = true
-				out = append(out, Line{e.At, "director", fmt.Sprintf("route: the director carried %v to %v", firstNonEmpty(fmt.Sprint(d["kind"]), fmt.Sprint(d["lines"])), d["domain"]), false})
+				out = append(out, Line{At: e.At, Domain: "director", Text: fmt.Sprintf("route: the director carried %v to %v", firstNonEmpty(fmt.Sprint(d["goal"]), fmt.Sprint(d["kind"]), fmt.Sprint(d["lines"])), d["domain"]), Seq: e.Seq})
 			}
 		case "surprise":
 			doms[e.Key] = true
 			b, _ := json.Marshal(d)
-			out = append(out, Line{e.At, e.Key, fmt.Sprintf("surprise (%s): %s", e.Key, b), false})
+			out = append(out, Line{At: e.At, Domain: e.Key, Text: fmt.Sprintf("surprise (%s): %s", e.Key, b), Seq: e.Seq})
 		case "task":
 			switch e.Kind {
 			case "created", "done", "steer", "followup":
 				b, _ := json.Marshal(d)
-				out = append(out, Line{e.At, "task", fmt.Sprintf("task %s: %.300s", e.Kind, b), e.Kind == "done"})
+				out = append(out, Line{At: e.At, Domain: "task", Text: fmt.Sprintf("task %s: %.300s", e.Kind, b), Act: e.Kind == "done", Seq: e.Seq})
 			}
 		case "habits":
 			b, _ := json.Marshal(d)
-			out = append(out, Line{e.At, "habits", fmt.Sprintf("habits %s: %.300s", e.Kind, b), false})
+			out = append(out, Line{At: e.At, Domain: "habits", Text: fmt.Sprintf("habits %s: %.300s", e.Kind, b), Seq: e.Seq})
 		}
 		return nil
-	}, "reasoning", "call", "tick", "surprise", "task", "habits")
+	}, "reasoning", "call", "tick", "surprise", "task", "habits", "dialog")
+	for _, c := range calls { // a done call the dialog did not make (a task's)
+		dup := false
+		for _, l := range out {
+			if l.Call && l.Domain == c.Domain && c.At-l.At < 5 && c.At >= l.At {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			doms[c.Domain] = true
+			out = append(out, c)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
 	var ds []string
 	for d := range doms {
 		ds = append(ds, d)
@@ -190,6 +235,7 @@ func (x *Explainer) Explain(ctx context.Context, question string, minutes float6
 	if minutes <= 0 {
 		minutes = 10
 	}
+	t0 := time.Now()
 	lines, doms, err := x.Trace(ctx, x.now()-minutes*60)
 	if err != nil {
 		return "", err
@@ -197,17 +243,19 @@ func (x *Explainer) Explain(ctx context.Context, question string, minutes float6
 	if len(lines) == 0 {
 		return "Nothing happened in the home in the last few minutes that I could explain.", nil
 	}
-	return x.narrate(ctx, question, lines, doms)
+	return x.narrate(withTraceTime(ctx, time.Since(t0)), question, lines, doms)
 }
 
 // Why answers "why did you do that?": the closest act in the trace (the last thing the home did, in
 // the last 15 minutes) and the chain that led to it: back to the request that started it, or two
 // minutes before it.
 func (x *Explainer) Why(ctx context.Context, question string) (string, error) {
+	t0 := time.Now()
 	lines, _, err := x.Trace(ctx, x.now()-15*60)
 	if err != nil {
 		return "", err
 	}
+	ctx = withTraceTime(ctx, time.Since(t0))
 	last := -1
 	for i := len(lines) - 1; i >= 0; i-- {
 		if lines[i].Act {
@@ -218,10 +266,15 @@ func (x *Explainer) Why(ctx context.Context, question string) (string, error) {
 	if last < 0 {
 		return "I haven't done anything in the last quarter of an hour that I could explain.", nil
 	}
+	// the chain: back from the act through lines that follow each other closely (a pause of 5 s or more is
+	// another matter), to the person's request when there is one, never more than two minutes back
 	start := last
 	for j := last; j >= 0 && lines[j].At >= lines[last].At-120; j-- {
+		if j < last && lines[j+1].At-lines[j].At >= 5 {
+			break
+		}
 		start = j
-		if strings.HasPrefix(lines[j].Text, "call:") {
+		if lines[j].Call {
 			break
 		}
 	}
@@ -287,10 +340,14 @@ func (x *Explainer) narrate(ctx context.Context, question string, lines []Line, 
 		lines = lines[len(lines)-80:]
 	}
 	var p strings.Builder
-	p.WriteString("# The rules\n\n")
-	for _, d := range doms {
-		if s := x.Script(d); s != "" {
-			p.WriteString(s + "\n")
+	if fired := x.firedRules(lines, question); fired != "" {
+		p.WriteString("# The rules that fired, in the order they fired\n\n" + fired + "\n")
+	} else { // an older log, whose lines do not name their rules: every rule of the domains touched
+		p.WriteString("# The rules\n\n")
+		for _, d := range doms {
+			if s := x.Script(d); s != "" {
+				p.WriteString(s + "\n")
+			}
 		}
 	}
 	p.WriteString("# The trace\n\n")
@@ -302,5 +359,121 @@ func (x *Explainer) narrate(ctx context.Context, question string, lines []Line, 
 	if x.Persona != "" {
 		sys = x.Persona + "\n\n# Explaining yourself\n\n" + System
 	}
-	return x.Ask(ctx, sys, p.String())
+	t0 := time.Now()
+	out, err := x.Ask(ctx, sys, p.String())
+	x.dump(ctx, question, sys, p.String(), doms, len(lines), time.Since(t0), out, err)
+	return out, err
 }
+
+// firedRules is the rules that fired in the lines, each once, in the order they fired: each one's entry in
+// its domain's script (Script: the image's record), under its domain's first line. "" when no line names
+// its rule (an older log). The director's routing is in the trace's route lines; its rules are left out
+// unless the question is about the director.
+func (x *Explainer) firedRules(lines []Line, question string) string {
+	type key struct{ dom, base string }
+	var order []key
+	seen := map[key]bool{}
+	for _, l := range lines {
+		if l.Rule == "" {
+			continue
+		}
+		base, _, _ := strings.Cut(l.Rule, "[")
+		k := key{l.Domain, base}
+		if l.Domain == "director" && !strings.Contains(strings.ToLower(question), "director") {
+			continue
+		}
+		if !seen[k] {
+			seen[k] = true
+			order = append(order, k)
+		}
+	}
+	if len(order) == 0 {
+		return ""
+	}
+	scripts := map[string][]string{}
+	var b strings.Builder
+	head := map[string]bool{}
+	for _, k := range order {
+		if scripts[k.dom] == nil {
+			scripts[k.dom] = strings.Split(x.Script(k.dom), "\n")
+		}
+		sc := scripts[k.dom]
+		entry := ""
+		for _, l := range sc {
+			t := strings.TrimSpace(l)
+			if ruleEntry(t, k.base) {
+				entry = t
+				break
+			}
+		}
+		if entry == "" {
+			entry = "- " + k.base + ": (not in the domain's script)"
+		}
+		if !head[k.dom] {
+			head[k.dom] = true
+			first := "## " + k.dom
+			for _, l := range sc {
+				if strings.HasPrefix(l, "Script of ") { // the image's record: its first line says what the domain is
+					first += "\n" + l
+					break
+				}
+			}
+			b.WriteString(first + "\n")
+		}
+		b.WriteString(entry + "\n")
+	}
+	return b.String()
+}
+
+// ruleEntry: whether a script line is the rule's entry (the image's "- move light on: …", or the sources'
+// "- light_on: …").
+func ruleEntry(t, base string) bool {
+	w := strings.ReplaceAll(base, "_", " ")
+	for _, p := range []string{"- move " + w + ":", "- move " + w + " (", "- move " + w + ",", "- " + base + ":"} {
+		if strings.HasPrefix(t, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// the measurement (narration Part A, 2026-12-01): with NINA_EXPLAIN_DUMP set to a directory, each narration's
+// prompt, its sizes and its times go to a file there (the fixtures); nothing changes otherwise
+type traceTimeKey struct{}
+
+func withTraceTime(ctx context.Context, d time.Duration) context.Context {
+	return context.WithValue(ctx, traceTimeKey{}, d)
+}
+
+func (x *Explainer) dump(ctx context.Context, question, sys, prompt string, doms []string, lines int, ask time.Duration, out string, err error) {
+	dir := os.Getenv("NINA_EXPLAIN_DUMP")
+	if dir == "" {
+		return
+	}
+	tt, _ := ctx.Value(traceTimeKey{}).(time.Duration)
+	e := ""
+	if err != nil {
+		e = err.Error()
+	}
+	b, _ := json.MarshalIndent(map[string]any{"at": time.Now().Format(time.RFC3339), "question": question, "domains": doms,
+		"lines": lines, "trace_ms": tt.Seconds() * 1000, "ask_ms": ask.Seconds() * 1000, "system_chars": len(sys),
+		"prompt_chars": len(prompt), "system": sys, "prompt": prompt, "answer": out, "error": e}, "", " ")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, time.Now().Format("150405.000")+".json"), b, 0o644)
+	// every domain's rules as the runtime gives them (its image's record): the fixtures' Rules
+	if es, err := os.ReadDir(filepath.Join(x.Root, "domains")); err == nil {
+		os.MkdirAll(filepath.Join(dir, "rules"), 0o755)
+		for _, e := range append(es, fakeDir("home")) {
+			if s := x.Script(e.Name()); e.IsDir() && s != "" {
+				os.WriteFile(filepath.Join(dir, "rules", e.Name()+".txt"), []byte(s), 0o644)
+			}
+		}
+	}
+}
+
+type fakeDir string
+
+func (f fakeDir) Name() string               { return string(f) }
+func (f fakeDir) IsDir() bool                { return true }
+func (f fakeDir) Type() os.FileMode          { return os.ModeDir }
+func (f fakeDir) Info() (os.FileInfo, error) { return nil, nil }

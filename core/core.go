@@ -930,7 +930,23 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 }
 
 func (k *Core) reasoning(r metishome.Reasoning) {
-	k.Log.Append(k.Cfg.Now(), "reasoning", r.Kind, r.Domain, "", map[string]string{"line": r.Line, "status": r.Status, "text": r.Text}, 1)
+	d := map[string]any{"line": r.Line, "status": r.Status, "text": r.Text}
+	// the rule that fired, as the member's reply names it (its ref: seq, beat, event): what "why?" sends the
+	// model, the fired rules only, and what the narration links each sentence to (narration, 2026-12-01)
+	var ref struct {
+		Event     string
+		Seq, Beat *int
+	}
+	if b, err := json.Marshal(r.Reply["ref"]); err == nil && json.Unmarshal(b, &ref) == nil && ref.Event != "" {
+		d["rule"] = ref.Event
+		if ref.Seq != nil {
+			d["seq"] = *ref.Seq
+		}
+		if ref.Beat != nil {
+			d["beat"] = *ref.Beat
+		}
+	}
+	k.Log.Append(k.Cfg.Now(), "reasoning", r.Kind, r.Domain, "", d, 1)
 	k.View.Deliver(view.Line{Source: view.Rules, Domain: r.Domain, Kind: r.Kind, Text: r.Line})
 }
 
