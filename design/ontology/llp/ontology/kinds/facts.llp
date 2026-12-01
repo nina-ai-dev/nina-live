@@ -1,0 +1,38 @@
+% ontology/kinds, the knowledge. The upper kinds are fixed; the kinds of home life below them grow by approval.
+catalog onto_kinds_facts 1.
+type kind {thing
+  agent person group service
+  place
+  object device opening supply food cleaner tool record plan
+  occurrence activity function phenomenon
+  procedure cooking washing cleaning
+  gathering meeting meal
+  rest sleep
+  play music viewing
+  bathing
+  airing heating cooling dehumidifying lighting shading
+  weather rain sunshine frost heatwave storm}.
+% upper
+is_a(agent, thing). is_a(place, thing). is_a(object, thing). is_a(occurrence, thing).
+is_a(person, agent). is_a(group, agent). is_a(service, agent).
+is_a(device, object). is_a(opening, object). is_a(supply, object). is_a(tool, object). is_a(record, object).
+is_a(plan, record).
+is_a(activity, occurrence).      % somebody does it
+is_a(function, occurrence).      % something works (saref: a device's function)
+is_a(phenomenon, occurrence).    % it happens by itself
+disjoint(agent, place). disjoint(agent, object). disjoint(agent, occurrence).
+disjoint(place, object). disjoint(place, occurrence). disjoint(object, occurrence).
+disjoint(activity, function). disjoint(activity, phenomenon). disjoint(function, phenomenon).
+disjoint(supply, device). disjoint(supply, record). disjoint(person, service).
+% home life
+is_a(food, supply). is_a(cleaner, supply).
+is_a(procedure, activity). is_a(gathering, activity). is_a(rest, activity). is_a(play, activity). is_a(bathing, activity).
+is_a(cooking, procedure). is_a(washing, procedure). is_a(cleaning, procedure).
+is_a(meeting, gathering). is_a(meal, gathering).
+is_a(sleep, rest).
+is_a(music, play). is_a(viewing, play).
+is_a(airing, function). is_a(heating, function). is_a(cooling, function). is_a(dehumidifying, function).
+is_a(lighting, function). is_a(shading, function).
+is_a(weather, phenomenon).
+is_a(rain, weather). is_a(sunshine, weather). is_a(frost, weather). is_a(heatwave, weather). is_a(storm, weather).
+disjoint(procedure, rest). disjoint(rest, play). disjoint(rest, gathering).

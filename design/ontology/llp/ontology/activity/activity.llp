@@ -1,0 +1,47 @@
+% ontology/activity: what can be done to a kind, what going on means, and one occurrence waiting on another.
+% Sources merged: schema.org Action (potentialAction; the stages potential, active, completed, failed), PROV-O (an
+% activity started or ended by a trigger), SAREF (commands, as deeds on a function, not on a device).
+% needs: kinds
+catalog onto_activity 1.
+types (kind deed).
+bwd applies(deed, kind).          % the deed makes sense on the kind
+bwd applying(deed, kind).
+bwd drives(deed).                 % a deed that sets its kind going, and so brings what the kind does
+bwd undoes(deed, deed).           % stated once
+bwd mild(deed, kind).             % marked: easily taken back
+bwd lasting(deed, kind).          % marked: not taken back; such a deed waits for a second look
+bwd milding(deed, kind).
+bwd lastingly(deed, kind).
+bwd flaw_mark(deed, kind).        % marked both ways
+bwd flaw_undo(deed).              % a deed that undoes itself
+
+applying(D, K) :- within(K, J), applies(D, J).
+milding(D, K) :- within(K, J), mild(D, J).
+lastingly(D, K) :- within(K, J), lasting(D, J).
+flaw_mark(D, K) :- milding(D, K), lastingly(D, K).
+flaw_undo(D) :- undoes(D, D).
+
+namespace activity produce (dyn).
+pred noted(deed, kind) : activity.     % an edge: it was done (only what happened is noted)
+pred going(kind) : activity.           % one token for each occurrence begun and not ended
+pred ended(kind) : activity.           % an edge, for whoever plans what comes next
+pred started_for(kind) : activity.     % an occurrence of K started something and waits on it
+pred over_for(kind) : activity.        % what it waited on is over
+pred dropped_for(kind) : activity.     % ... or was dropped
+pred awaits(kind) : activity.          % one token for each wait
+pred idea(deed, kind) : activity.      % something worth doing; who may do it is another matter
+pred weigh(deed, kind) : activity.     % a question: is there anything against this deed now?
+pred doubt(deed, kind) : activity.     % yes
+
+stage reason {
+  %% A {K} has begun.
+  see_begin [dyn] : noted(begin, K) * within(K, occurrence) -o going(K).
+  %% A {K} is over.
+  see_end [dyn] : noted(end, K) * going(K) -o ended(K).
+  %% The {K} waits on something it started.
+  wait [dyn] : started_for(K) * $going(K) -o awaits(K).
+  %% What the {K} waited on is over: it can go on.
+  wait_over [dyn] : over_for(K) * awaits(K) * $going(K) * applying(resume, K) -o idea(resume, K).
+  %% What the {K} waited on was dropped.
+  wait_dropped [dyn] : dropped_for(K) * awaits(K) -o ().
+}

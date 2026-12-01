@@ -1,0 +1,25 @@
+% ontology/time: what comes before what, and what a part of the day usually holds. No clock: the semantic world
+% compares times and gives the rules the outcome.
+% Sources merged: OWL-Time (before and after, transitive; an interval inside another), schema.org (an event's schedule
+% and status). Of Allen's thirteen relations the rules keep three: going on, coming, over.
+% needs: kinds activity
+catalog onto_time 1.
+types (kind daypart).
+bwd precedes(kind, kind).         % one step: usually the first, then the second
+bwd ahead_of(kind, kind).
+bwd expects(daypart, kind).       % in that part of the day, take such an occurrence to be going on
+bwd flaw_order(kind).             % a kind that comes before itself
+
+ahead_of(X, Y) :- precedes(X, Y).
+ahead_of(X, Z) :- precedes(X, Y), ahead_of(Y, Z).
+flaw_order(K) :- ahead_of(K, K).
+
+namespace time produce (dyn).
+pred part(daypart) : time.        % a reading: the part of the day now
+pred coming(kind) : time.         % a reading: such an occurrence is planned or foretold, soon
+pred next_up(kind) : time.        % a hint: this usually follows what just ended
+
+stage reason {
+  %% The {K} is over; a {N} usually follows.
+  follow_on [dyn] : ended(K) * precedes(K, N) -o next_up(N).
+}

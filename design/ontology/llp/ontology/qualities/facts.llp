@@ -1,0 +1,8 @@
+catalog onto_qualities_facts 1.
+type quality {temperature humidity light noise freshness presence}.
+type level {low fair high}.
+type sphere {here beside outside}.      % the place in question; next to it indoors; outdoors
+opposite(low, high).
+amiss(humidity, high). amiss(temperature, high). amiss(temperature, low). amiss(freshness, low).
+carries(temperature, outside, here). carries(humidity, outside, here). carries(light, outside, here).
+carries(noise, outside, here). carries(noise, beside, here).

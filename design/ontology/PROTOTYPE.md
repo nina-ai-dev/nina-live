@@ -437,3 +437,42 @@ approves rows; when the kitchen moves to the steps base; and what a `doubt` does
 
 **Still to do in `portlink`:** everything in `review/portlink-2.md`, including Ask and Done and a mark on each act.
 None of it has been started.
+
+## 18. The ontology top-down, by reasoning domain, 2026-12-01
+
+**The user redirected section 17:** do not start from today's plugins. Build abstract knowledge that belongs to the
+persona, per reasoning domain (not per catalog, no duplication), encode it in linear logic, check its consistency by
+package-local and composition-local simulation, and only then connect plugins. It belongs in nina-narratives. A model
+may supply more input; additions are approved. Section 17's seven tables and the earlier act and class vocabulary
+are superseded by this.
+
+**Built** in `llp/ontology/` (see its `README.md`): nine domains, each `<domain>.llp` plus `facts.llp`, composed by
+`ontology.llp`: kinds, qualities, evidence, activity, time, resources, influence, agency, meaning. 203 rows.
+- A sensor reading and a weather report are one notion: an observation of a quality, in a sphere (here, beside,
+  outside), from a source. Weather is a phenomenon, an occurrence outside; what it pushes there is carried in.
+- No table of remedies: a remedy is derived (a function that pushes the quality the other way, or draws from a
+  sphere where it is better, or a deed that eases the cause or shuts it out).
+- Deeds are on kinds (`begin airing`), not devices. Each deed is marked mild or lasting; an unmarked deed is not
+  carried out. A lasting deed is held and weighed; `doubt` is the director's reason against it.
+- All causes come out, not one at random: each reading is spent on one explanation.
+
+**Run** (`check/ontology.py`, results in `check/ontology-results.txt`, metis-lang master):
+- Each domain compiles with exactly the domains it lists under `% needs:`.
+- 18 `flaw_*` relations (Horn rules) are empty; one bad row for each is caught.
+- 63 simulated cases pass with 6 seeds agreeing: 46 package-local, 17 composed; 25 of them must conclude nothing or
+  leave the question for the model.
+- A gate for candidate rows: 3 of 6 tried are turned back (inconsistent twice, an unknown kind once).
+- 3,599, 5,491 and 9,275 ground events at 44, 88 and 176 kinds.
+
+**Limits:** I wrote the knowledge and the cases. The host must give one question a beat (`at`, `became`, `going`,
+`level_is` are spent by one rule and read by another). "No objection" to a held deed is a `weigh` left over, which
+the host must tell apart from a director that failed. No semantic world produces the inputs; no model; no Go.
+Privacy, promises and delegation are not covered.
+
+**Metis gaps:** no include-once (a file included by two files declares its relations twice), so domains cannot
+include what they need; no test of absence.
+
+**For the user:** whether these nine domains are right; moving it to nina-narratives `ontology/`; reviewing the rows
+by domain; include-once in Metis.
+
+**portlink:** still at 8ae7701. `review/portlink-2.md` is not started. When it is, `Ask` should speak deeds and kinds.

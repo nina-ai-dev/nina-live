@@ -1,0 +1,2 @@
+catalog onto_resources_facts 1.
+uses_up(cooking, food). uses_up(washing, cleaner). uses_up(cleaning, cleaner).

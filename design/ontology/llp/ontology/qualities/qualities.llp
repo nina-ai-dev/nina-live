@@ -1,0 +1,30 @@
+% ontology/qualities: what can be observed and changed about a place, in levels, and how it travels between places.
+% Sources merged: SOSA/SSN and SAREF (a property is observed by sensors and acted on by actuators: one notion, as the
+% 2023 SSN draft has it), schema.org's place containment (reduced to three spheres).
+% A plugin's sensor reading and a weather report are the same thing here: an observation of a quality in a sphere.
+% The semantic world keeps the numbers, their ages and sources, and gives the rules levels only.
+% needs: -
+catalog onto_qualities 1.
+types (quality level sphere).
+bwd opposite(level, level).               % stated once
+bwd opp(level, level).
+bwd amiss(quality, level).                % a level that wants an explanation whoever is there
+bwd carries(quality, sphere, sphere).     % the quality travels from the first sphere into the second
+bwd flaw_level(level).                    % a level opposite to itself
+bwd flaw_carry(quality, sphere).          % a quality that travels from a sphere into the same sphere
+
+opp(L, M) :- opposite(L, M).
+opp(L, M) :- opposite(M, L).
+flaw_level(L) :- opp(L, L).
+flaw_carry(Q, S) :- carries(Q, S, S).
+
+namespace qualities produce (dyn).
+% the port every source of readings feeds, through the semantic world
+pred level_is(quality, sphere, level) : qualities.   % a reading: the level now (no atom: not known)
+pred became(quality, sphere, level) : qualities.     % an edge: it has just become so
+pred why(quality, level) : qualities.                % a question about here, for one beat
+
+stage reason {
+  %% {Q} is {L} here: why?
+  notice [dyn] : became(Q, here, L) * amiss(Q, L) -o why(Q, L).
+}

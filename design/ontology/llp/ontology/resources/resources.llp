@@ -1,0 +1,23 @@
+% ontology/resources: what an occurrence uses up.
+% Sources merged: schema.org HowToSupply ("consumed") and isConsumableFor, SAREF (a thing consumes a commodity).
+% A tool, which is used and given back, is the plugin's affair: it is held inside one procedure, not across domains.
+% needs: kinds activity time
+catalog onto_resources 1.
+types (kind).
+bwd uses_up(kind, kind).          % an occurrence of the first kind consumes a supply of the second
+bwd using(kind, kind).
+bwd flaw_supply(kind, kind).      % what is used up is of a kind that is never a supply
+bwd flaw_user(kind, kind).        % what uses it up is of a kind that is never an occurrence
+
+using(K, S) :- within(K, J), uses_up(J, S).
+flaw_supply(K, S) :- uses_up(K, S), never(S, supply).
+flaw_user(K, S) :- uses_up(K, S), never(K, occurrence).
+
+namespace resources produce (dyn).
+pred short(kind) : resources.             % an edge: a supply runs low
+pred wanted_for(kind, kind) : resources.  % why more of it is wanted
+
+stage reason {
+  %% A {C} is coming and the {S} is short: more is wanted.
+  restock [dyn] : short(S) * $coming(C) * using(C, S) * applying(add, S) -o idea(add, S) * wanted_for(S, C).
+}

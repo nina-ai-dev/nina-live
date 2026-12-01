@@ -1,0 +1,6 @@
+catalog onto_evidence_facts 1.
+type source {sensed reported forecast inferred assumed}.
+% a reading of now beats what somebody said, which beats what was foretold; anything beats a habit
+outranks(sensed, reported). outranks(reported, forecast). outranks(forecast, assumed). outranks(inferred, assumed).
+peer(inferred, forecast). peer(inferred, reported).
+outranks(sensed, inferred).

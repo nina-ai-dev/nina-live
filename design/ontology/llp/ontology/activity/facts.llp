@@ -1,0 +1,17 @@
+catalog onto_activity_facts 1.
+type deed {begin end pause resume raise lower add remove set open shut}.
+applies(begin, activity). applies(end, activity). applies(begin, function). applies(end, function).
+applies(pause, procedure). applies(resume, procedure). applies(pause, play). applies(resume, play).
+applies(raise, play). applies(lower, play). applies(raise, function). applies(lower, function).
+applies(set, function).
+applies(add, supply). applies(remove, supply). applies(add, record). applies(remove, record).
+applies(open, opening). applies(shut, opening).
+drives(begin). drives(resume). drives(raise). drives(open).
+undoes(begin, end). undoes(pause, resume). undoes(raise, lower). undoes(add, remove). undoes(open, shut).
+% each deed is marked on its own; an unmarked deed is not carried out
+mild(begin, function). mild(end, function). mild(set, function). mild(raise, function). mild(lower, function).
+mild(begin, play). mild(end, play). mild(pause, play). mild(resume, play). mild(raise, play). mild(lower, play).
+mild(pause, procedure). mild(resume, procedure).
+lasting(begin, procedure). lasting(end, procedure).
+mild(add, supply). mild(add, record). lasting(remove, supply). lasting(remove, record).
+mild(open, opening). mild(shut, opening).

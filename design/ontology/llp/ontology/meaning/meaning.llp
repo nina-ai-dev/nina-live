@@ -1,0 +1,23 @@
+% ontology/meaning: how a word or a concept from outside (a plugin, a model, a person) is tied to a kind.
+% Sources merged: SKOS (exact, broad, narrow, close, related; preferred and alternative labels), and nothing else.
+% The policy is ours: only a concept that IS the kind, or lies wholly under it, may be reasoned about as that kind.
+% needs: kinds
+catalog onto_meaning 1.
+types (match kind).
+bwd binds(match).                 % the concept may be reasoned about as the kind
+bwd hints(match).                 % it only helps to hear a word
+bwd flaw_match(match).            % binds and only hints
+
+flaw_match(M) :- binds(M), hints(M).
+
+namespace meaning produce (dyn).
+pred heard(match, kind) : meaning.    % an edge: something outside was matched to a kind
+pred means(kind) : meaning.           % reason about it as that kind
+pred hint(kind) : meaning.            % a hint for the model only
+
+stage reason {
+  %% It is a {K}.
+  bind [dyn] : heard(M, K) * binds(M) -o means(K).
+  %% It has to do with a {K}.
+  only_hint [dyn] : heard(M, K) * hints(M) -o hint(K).
+}

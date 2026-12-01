@@ -1,0 +1,133 @@
+== 1. each domain with exactly what it says it needs
+  kinds      needs -                            relations  7  rules  0  rows  58  ground events    0  compiles
+  qualities  needs -                            relations  6  rules  1  rows  10  ground events    4  compiles
+  evidence   needs qualities                    relations  6  rules  3  rows   7  ground events 2164  compiles
+  activity   needs kinds                        relations 10  rules  5  rows  49  ground events  168  compiles
+  time       needs kinds, activity              relations  4  rules  1  rows   3  ground events  170  compiles
+  resources  needs kinds, activity, time        relations  4  rules  1  rows   3  ground events  173  compiles
+  influence  needs kinds, qualities, activity, time relations 16  rules 17  rows  33  ground events  688  compiles
+  agency     needs kinds, activity              relations  5  rules  6  rows  35  ground events  696  compiles
+  meaning    needs kinds                        relations  3  rules  2  rows   5  ground events  220  compiles
+  all nine as ontology.llp: compiles
+
+== 2. consistency: the flaws each domain defines
+  18 kinds of flaw; found in the knowledge as it stands: 0
+  one bad row for each, to see that it is caught:
+    caught  is_a(thing, cooking).                      flaw_cycle('activity',)  (+5 more kinds)
+    caught  is_a(service, device).                     flaw_kind('service', 'agent', 'object')
+    caught  opposite(fair, fair).                      flaw_level('fair',)
+    caught  carries(noise, here, here).                flaw_carry('noise', 'here')
+    caught  outranks(assumed, sensed).                 flaw_rank('assumed',)  (+1 more kinds)
+    caught  peer(sensed, forecast).                    flaw_peer('sensed', 'forecast')
+    caught  lasting(pause, cooking).                   flaw_mark('pause', 'cooking')
+    caught  undoes(set, set).                          flaw_undo('set',)
+    caught  precedes(cleaning, cooking).               flaw_order('cleaning',)
+    caught  uses_up(cooking, music).                   flaw_supply('cooking', 'music')
+    caught  uses_up(food, cleaner).                    flaw_user('food', 'cleaner')
+    caught  pushes(cooking, temperature, low).         flaw_push('cooking', 'temperature')
+    caught  pushes(gathering, noise, high).            flaw_self('meeting', 'noise', 'high')
+    caught  eases(raise, play, noise).                 flaw_ease('raise', 'play', 'noise')
+    caught  shields(shut, opening, noise, here).       flaw_shield('shut', 'opening', 'noise')
+    caught  draws(cooking, outside).                   flaw_draw('cooking',)
+    caught  barred(owner, begin).                      flaw_may('owner', 'begin')
+    caught  hints(exact).                              flaw_match('exact',)
+  flaws with no bad row tried: none
+
+== 3. what is left open, and what two rule families touch
+  kinds 44 (30 with nothing under them), deeds 11, qualities 6
+  deeds that apply to a lowest kind and are not marked mild or lasting (so not carried out): 8: begin bathing, begin meal, begin meeting, begin sleep, end bathing, end meal, end meeting, end sleep
+  role and deed pairs neither allowed nor barred, or both: 0 
+  pairs of sources with no order between them, or two: 0 of 10 
+  atoms spent by rules of more than one domain: none
+  atoms one rule spends and another only reads (the host gives one question a beat, so they do not race): at, became, going, level_is
+
+== 4. package-local simulation: each domain with only what it needs (6 seeds a case; they must agree)
+kinds: no rules; its relations are checked in 2 and through the domains that need it
+qualities (with nothing):
+  pass  humid here: a question                                    why(humidity,high)
+  pass  NOTHING: loud here (nobody asks why by itself)            -
+  pass  NOTHING: humid outside                                    -
+evidence (with qualities):
+  pass  a sensor and the forecast disagree: the sensor stands     overruled(forecast,temperature,outside,high), stands(sensed,temperature,outside,low)
+  pass  a sensor and the forecast agree                           backed(temperature,outside,low)
+  pass  an inference and a report disagree: unsure                unsure(presence,here)
+  pass  NOTHING: one claim                                        -
+  pass  NOTHING: claims about two spheres                         -
+activity (with kinds):
+  pass  what it waited on is over: go on                          idea(resume,cooking)
+  pass  NOTHING: something is over that nobody waits on           -
+  pass  NOTHING: the wait was dropped                             -
+  pass  it ends                                                   ended(music)
+  pass  NOTHING: a supply does not go on                          -
+time (with kinds, activity):
+  pass  cooking is over: a meal usually follows                   next_up(meal)
+  pass  NOTHING: music is over                                    -
+resources (with kinds, activity, time):
+  pass  cooking is coming, food is short                          idea(add,food), wanted_for(food,cooking)
+  pass  NOTHING: food is short, nothing is coming                 -
+  pass  NOTHING: cleaner is short, cooking is coming              -
+influence (with kinds, qualities, activity, time):
+  pass  humid, cooking here, outside not known                    because(cooking,humidity,high), cause(humidity,high,cooking,here), idea(begin,dehumidifying)
+  pass  humid, cooking here, dry outside: airing helps too        because(cooking,humidity,high), cause(humidity,high,cooking,here), idea(begin,airing), idea(begin,dehumidifying)
+  pass  humid, cooking here, rain outside: airing does not help   because(cooking,humidity,high), because(rain,humidity,high), because_from(outside,humidity,high), carried(humidity,high,outside), cause(humidity,high,cooking,here), cause(humidity,high,rain,outside), idea(begin,dehumidifying)
+  pass  cold, frost outside                                       because(frost,temperature,low), cause(temperature,low,frost,outside), idea(begin,heating), idea(shut,opening)
+  pass  two causes here: both are named                           because(cooking,humidity,high), because(washing,humidity,high), cause(humidity,high,cooking,here), cause(humidity,high,washing,here), idea(begin,dehumidifying)
+  pass  NOTHING: humid, nothing known                             -
+  pass  NOTHING: humid, cooking next door (it does not travel)    -
+  pass  NOTHING: warm, frost outside                              -
+  pass  rest here, music next door                                because(music,noise,high), cause(noise,high,music,beside), idea(lower,music), idea(shut,opening)
+  pass  viewing here, sunshine outside                            because(sunshine,light,high), cause(light,high,sunshine,outside), idea(begin,shading)
+  pass  NOTHING: rest here, cooking here                          -
+  pass  everybody leaves the cooking                              because(cooking,presence,low), idea(pause,cooking)
+  pass  NOTHING: everybody leaves the music                       -
+  pass  a storm is foretold, somebody sleeps                      foreseen(sleep,storm,noise,high)
+  pass  NOTHING: rain is foretold, somebody sleeps                -
+  pass  a second look: washing where a meeting goes on            because(washing,noise,high), doubt(begin,washing)
+  pass  a second look: washing at night                           because(washing,noise,high), doubt(begin,washing)
+  pass  NOTHING: a second look: washing by day, cooking going on  -
+  pass  NOTHING: a second look: ending the washing at night       -
+agency (with kinds, activity):
+  pass  a guest turns the music up                                go(raise,music)
+  pass  a guest adds to a list                                    turned_away(add,food)
+  pass  the owner ends the cooking: held for a second look        held(end,cooking), weigh(end,cooking)
+  pass  NOTHING: nobody begins rain                               -
+  pass  NOTHING: an unmarked deed (begin bathing) is not carried out-
+  pass  her own idea she may carry out                            propose(add,food)
+  pass  her own idea she may not                                  suggest(begin,airing)
+meaning (with kinds):
+  pass  a concept under one of her kinds                          means(cooking)
+  pass  a concept close to one of her kinds                       hint(cooking)
+
+== 5. composition-local simulation: all nine domains as one program
+  pass  cooking on a dry day                                      because(cooking,humidity,high), cause(humidity,high,cooking,here), suggest(begin,airing), suggest(begin,dehumidifying), why(humidity,high)
+  pass  cooking on a rainy day                                    because(cooking,humidity,high), because(rain,humidity,high), because_from(outside,humidity,high), carried(humidity,high,outside), cause(humidity,high,cooking,here), cause(humidity,high,rain,outside), suggest(begin,dehumidifying), why(humidity,high)
+  pass  the weather alone: frost, and it is cold inside           because(frost,temperature,low), cause(temperature,low,frost,outside), suggest(begin,heating), suggest(shut,opening), why(temperature,low)
+  pass  the forecast said warm, the sensor says cold              overruled(forecast,temperature,outside,high), stands(sensed,temperature,outside,low)
+  pass  TO THE MODEL: warm inside, frost outside, nothing explains itwhy(temperature,high)
+  pass  TO THE MODEL: humid, nothing known                        why(humidity,high)
+  pass  what the cooking waited on is over                        propose(resume,cooking)
+  pass  cooking is planned, food is short                         propose(add,food), wanted_for(food,cooking)
+  pass  a storm is foretold, somebody sleeps                      foreseen(sleep,storm,noise,high)
+  pass  the owner starts the washing at night: held, and doubted  because(washing,noise,high), doubt(begin,washing), held(begin,washing)
+  pass  the owner starts the washing by day: held, nothing against itheld(begin,washing), weigh(begin,washing)
+  pass  a guest removes from a list                               turned_away(remove,food)
+  pass  the cooking ends: a meal usually follows                  next_up(meal)
+  pass  rest begins, music next door                              because(music,noise,high), cause(noise,high,music,beside), suggest(lower,music), suggest(shut,opening)
+  pass  everybody leaves the cooking                              because(cooking,presence,low), suggest(pause,cooking)
+  pass  NOTHING: rest begins where cooking goes on                -
+  pass  NOTHING: something is over that nobody waits on           -
+
+  63 cases (46 local, 17 composed): ALL PASS
+
+== 6. the gate for a candidate row (from a model, a person or a catalog), before anybody is asked to approve it
+  influence  pushes(bathing, temperature, high).    consistent; changes no simulated case  -> for a person to approve
+  influence  pushes(gathering, noise, high).        turned back, inconsistent: flaw_self('meeting', 'noise', 'high')
+  influence  pushes(vacuuming, noise, high).        turned back, it does not compile: error const-not-in-type @ facts.llp:23:1 (fact/pushes)
+  influence  minds(sleep, humidity, high).          consistent; changes 1 simulated case(s): influence: NOTHING: rain is foretold, somebody sleeps  -> for a person to approve
+  agency     may(nina, begin).                      turned back, inconsistent: flaw_may('nina', 'begin')
+  time       expects(evening, play).                consistent; changes no simulated case  -> for a person to approve
+
+== 7. size
+   44 kinds: the composed ontology grounds to 3599 events
+   88 kinds: the composed ontology grounds to 5491 events
+  176 kinds: the composed ontology grounds to 9275 events

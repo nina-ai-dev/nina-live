@@ -1,0 +1,14 @@
+% Nina's ontology, composed: every reasoning domain once, in the order of what needs what.
+catalog nina_ontology 1.
+provenance text "design: Nina's ontology by reasoning domain; not certified, not deployed" "2026-12-01".
+layers (dyn).
+stages (reason).
+include "kinds/kinds.llp".           include "kinds/facts.llp".
+include "qualities/qualities.llp".   include "qualities/facts.llp".
+include "evidence/evidence.llp".     include "evidence/facts.llp".
+include "activity/activity.llp".     include "activity/facts.llp".
+include "time/time.llp".             include "time/facts.llp".
+include "resources/resources.llp".   include "resources/facts.llp".
+include "influence/influence.llp".   include "influence/facts.llp".
+include "agency/agency.llp".         include "agency/facts.llp".
+include "meaning/meaning.llp".       include "meaning/facts.llp".
