@@ -151,8 +151,20 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	if c.Now == nil {
 		c.Now = func() float64 { return float64(time.Now().UnixNano()) / 1e9 }
 	}
+	has := func(string) bool { return true }
+	if c.Composed { // only what its composition links: a persona alone has no home's packages
+		in, err := specialists(c.Root)
+		if err != nil {
+			return nil, err
+		}
+		has = func(n string) bool { return slices.Contains(in, n) }
+	}
 	if len(c.Packages) == 0 {
-		c.Packages = metishome.Packages
+		for _, p := range metishome.Packages {
+			if has(p) {
+				c.Packages = append(c.Packages, p)
+			}
+		}
 	}
 	if c.Records == "" {
 		c.Records = "catalog"
@@ -185,7 +197,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		}}
 	k.Taste = &taste.World{Now: c.Now} // its world is filled in once the world is open
 	var hosts map[string]metishome.HostSpec
-	if c.Timers || c.Composed {
+	if (c.Timers || c.Composed) && has("timers") {
 		var past []timers.Event
 		c.Log.Read(ctx, 0, func(e nlog.Event) error {
 			var te timers.Event
@@ -209,7 +221,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			c.Packages = append(slices.Clone(c.Packages), "timers")
 		}
 	}
-	if c.Composed {
+	if c.Composed && has("escalate") {
 		if _, err := os.Stat(filepath.Join(c.Root, "domains", "escalate", "domain.yaml")); err == nil {
 			eh := &escalate.Host{}
 			if c.Escalate { // its start rule starts the task; the load is the runner's
@@ -234,7 +246,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			}
 		}
 	}
-	if c.Composed || c.Agenda != nil {
+	if (c.Composed || c.Agenda != nil) && has("agenda") {
 		ag := c.Agenda
 		if ag == nil {
 			ag = &agenda.Host{Entities: agenda.Default}
@@ -251,7 +263,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			c.Packages = append(slices.Clone(c.Packages), "agenda")
 		}
 	}
-	if c.Composed || c.Music != nil {
+	if (c.Composed || c.Music != nil) && has("music") {
 		var past []music.Event
 		c.Log.Read(ctx, 0, func(e nlog.Event) error {
 			var me music.Event
@@ -283,7 +295,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			c.Packages = append(slices.Clone(c.Packages), "music")
 		}
 	}
-	if c.Composed || c.Glow != nil {
+	if (c.Composed || c.Glow != nil) && has("glow") {
 		gh := c.Glow
 		if gh == nil {
 			gh = &glow.Host{}
@@ -298,7 +310,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			c.Packages = append(slices.Clone(c.Packages), "glow")
 		}
 	}
-	if c.Composed {
+	if c.Composed && has("habits") {
 		var past []habits.Call
 		c.Log.Read(ctx, 0, func(e nlog.Event) error {
 			var hc habits.Call
@@ -339,7 +351,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		}
 		// the temperament package (was persona: renamed for the narratives' persona member, the redesign's step 3)
 		hosts["temperament"] = metishome.HostSpec{New: func() metishome.Host { return ph }, Outcomes: persona.Outcomes}
-		if c.Composed && !slices.Contains(c.Packages, "temperament") {
+		if c.Composed && has("temperament") && !slices.Contains(c.Packages, "temperament") {
 			c.Packages = append(slices.Clone(c.Packages), "temperament")
 		}
 	}
