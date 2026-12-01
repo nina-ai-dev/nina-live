@@ -245,7 +245,8 @@ type App struct {
 	chans    []registry.Channel // her plugins' messaging channels (the communication plugin's WhatsApp)
 	// Setup: her guided setup (setup/): her keys, her Google account, her channels, from her settings
 	Setup  *setup.Setup
-	Market *marketUI // the plugin marketplaces on her screens (nil: plugin_store none)
+	Market *marketUI                          // the plugin marketplaces on her screens (nil: plugin_store none)
+	narr   atomic.Pointer[narration.Narrator] // the narration, once started (its switch: the panel's action "narration")
 }
 
 // LoadConfig reads nina.yaml into the persona's Config (yaml: its own sections; a deployment reads its own).
@@ -517,6 +518,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		k.BackupsView = func() any { return listBackups(logPath) }
 	}
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament
+		if action == "narration" { // its switch and where it runs (narration/where.go)
+			n := a.narr.Load()
+			if n == nil {
+				return true, errors.New("narration: not on this device (narration.enabled in her config)")
+			}
+			return true, n.Action(arg)
+		}
 		if ok, err := a.Setup.Action(action, arg); ok { // her guided setup's (setup_…)
 			return true, err
 		}
@@ -635,7 +643,19 @@ func (a *App) Start(ctx context.Context) error {
 				}
 			}
 		}
-		go (&narration.Narrator{Log: L, Rules: k.Explain.Rules, Domains: doms, Emit: d.Log, Cfg: nc}).Run(ctx)
+		if nc.Key == "" { // OpenRouter's key: her tasks' when one of their models is OpenRouter's
+			if c.Tasks.Provider == "openrouter" {
+				nc.Key = expand(c.Tasks.Key)
+			}
+			for _, f := range c.Tasks.Fallback {
+				if nc.Key == "" && f.Provider == "openrouter" {
+					nc.Key = expand(f.Key)
+				}
+			}
+		}
+		n := &narration.Narrator{Log: L, Rules: k.Explain.Rules, Domains: doms, Emit: d.Log, Cfg: nc}
+		a.narr.Store(n)
+		go n.Run(ctx)
 	}
 	go k.Run(ctx, c.Home.Beat)
 	return nil

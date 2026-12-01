@@ -3,8 +3,11 @@ package narration
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -47,7 +50,7 @@ func TestRows(t *testing.T) {
 	if got := strings.Join(kinds, ","); got != "rule,request,route,surprise,held" {
 		t.Fatalf("kinds %s", got)
 	}
-	if rows[0].Rule != "light_on[L=l1]" || !strings.Contains(rows[0].Text, "[did] by move light on [L=l1]") {
+	if rows[0].Rule != "light_on[L=l1]" || !strings.Contains(rows[0].Text, "[asked] by move light on [L=l1]") {
 		t.Fatalf("rule row %+v", rows[0])
 	}
 	if rows[1].At > rows[0].At { // a request is placed when it was made (logged when answered)
@@ -118,6 +121,10 @@ func TestTell(t *testing.T) {
 	var users []string
 	gate := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/tags" { // the local model is there
+			w.Write([]byte(`{"models":[{"name":"gpt-oss:20b"}]}`))
+			return
+		}
 		var b struct {
 			Messages []struct{ Role, Content string }
 		}
@@ -141,7 +148,14 @@ func TestTell(t *testing.T) {
 		Rules: func(d string) string {
 			return "Script of lights (lights): lighting\n- move light on: \"I turn {L} on.\"; needs cmd light on(L); leaves light lit(L)."
 		},
-		Emit: func(k string, d map[string]any) { mu.Lock(); got = append(got, d); mu.Unlock() }}
+		Emit: func(k string, d map[string]any) {
+			if d["item"] == nil { // the state alone (the switch, where it runs)
+				return
+			}
+			mu.Lock()
+			got = append(got, d)
+			mu.Unlock()
+		}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go n.Run(ctx)
@@ -187,5 +201,400 @@ func TestTell(t *testing.T) {
 	}
 	if len(got[1]["history"].([]any)) != 2 {
 		t.Fatalf("history %v", got[1]["history"])
+	}
+}
+
+// TestNeverThinned: a refusal, a held request, a surprise, an error and a did row always reach the model, even
+// when a later row speaks of the same thing (claudia's review, 2026-12-01).
+func TestNeverThinned(t *testing.T) {
+	rows := []Row{
+		{Kind: "rule", Domain: "lights", Status: "refused", Rule: "on_already[L=l13]", Text: "lights (result, refused) [noticed] by move on already [L=l13]: the hallway light is already on."},
+		{Kind: "surprise", Domain: "lights", Rule: "watch[L=l13]", Text: "surprise (lights): the hallway light did not answer"},
+		{Kind: "held", Domain: "lights", Rule: "light_on[L=l13]", Text: "held: lights's light_on waits"},
+		{Kind: "error", Domain: "lights", Rule: "light_on[L=l13]", Text: "error: mapper"},
+		{Kind: "rule", Domain: "lights", Rule: "sweep_off[L=l13]", Text: "lights (event) [did] by move sweep off [L=l13]: I turn the hallway light off for the scene."},
+		{Kind: "rule", Domain: "lights", Rule: "vacant_off[L=l13]", Text: "lights (event) [noticed] by move vacant off [L=l13]: later."},
+	}
+	if th := thin(rows); len(th) != len(rows) {
+		t.Fatalf("thinned %d of %d: %+v", len(rows)-len(th), len(rows), th)
+	}
+}
+
+// fakeOllama answers the model list (with or without the model) and every chat with one sentence.
+func fakeOllama(t *testing.T, has bool, users *[]string, mu *sync.Mutex) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/tags" {
+			if has {
+				w.Write([]byte(`{"models":[{"name":"gpt-oss:20b"}]}`))
+			} else {
+				w.Write([]byte(`{"models":[{"name":"qwen3:4b"}]}`))
+			}
+			return
+		}
+		var b struct {
+			Messages []struct{ Role, Content string }
+		}
+		json.NewDecoder(r.Body).Decode(&b)
+		mu.Lock()
+		*users = append(*users, b.Messages[len(b.Messages)-1].Content)
+		mu.Unlock()
+		w.Write([]byte(`{"message":{"content":"Told locally."},"done":true}` + "\n"))
+	}))
+}
+
+func waitFor(cond func() bool) bool {
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if cond() {
+			return true
+		}
+	}
+	return false
+}
+
+// TestWhere: the tablet's config (provider auto) without the local model narrates through OpenRouter, with
+// the fired rules in the call, and each sentence says where it was told; off sends nothing; local without the
+// model hides the switch, with why.
+func TestWhere(t *testing.T) {
+	var mu sync.Mutex
+	var local, remote []string
+	ol := fakeOllama(t, false, &local, &mu) // this device has no gpt-oss:20b (a tablet)
+	defer ol.Close()
+	or := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer sk-test" {
+			http.Error(w, "no key", 401)
+			return
+		}
+		var b struct {
+			Messages []struct{ Role, Content string }
+		}
+		json.NewDecoder(r.Body).Decode(&b)
+		mu.Lock()
+		remote = append(remote, b.Messages[1].Content)
+		mu.Unlock()
+		w.Write([]byte(`{"choices":[{"message":{"content":"Told through OpenRouter."}}]}`))
+	}))
+	defer or.Close()
+	dir := t.TempDir()
+	L, _ := nlog.Open(filepath.Join(dir, "nina.db"))
+	defer L.Close()
+	os.WriteFile(filepath.Join(dir, "openrouter.env"), []byte("OPENROUTER_API_KEY=sk-test\n"), 0o600)
+	var states []State
+	var told, where []string
+	n := &Narrator{Log: L, Domains: []string{"lights"}, Cfg: Config{URL: ol.URL, RemoteURL: or.URL, Key: filepath.Join(dir, "openrouter.env"), Quiet: "50ms", Provider: Auto},
+		Rules: func(string) string {
+			return "Script of lights (lights): lighting\n- move light on: \"I turn {L} on.\"; needs cmd light on(L); leaves light lit(L)."
+		},
+		Emit: func(k string, d map[string]any) {
+			b, _ := json.Marshal(d["state"])
+			var st State
+			json.Unmarshal(b, &st)
+			mu.Lock()
+			states = append(states, st)
+			if it, ok := d["item"].(map[string]any); ok {
+				told = append(told, it["text"].(string))
+				where = append(where, it["where"].(string))
+			}
+			mu.Unlock()
+		}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go n.Run(ctx)
+	last := func() State { mu.Lock(); defer mu.Unlock(); return states[len(states)-1] }
+	if !waitFor(func() bool { mu.Lock(); defer mu.Unlock(); return len(states) > 0 }) {
+		t.Fatal("no state told")
+	}
+	st := last()
+	if !st.Available || !st.On || st.Using != OpenRouter || st.Model != "openai/gpt-oss-20b" || !st.LeavesDevice || st.LocalThere || !st.RemoteThere {
+		t.Fatalf("a tablet without its local model: %+v", st)
+	}
+	chain := func() {
+		ev(t, L, float64(time.Now().Unix()), "reasoning", "result", "lights", map[string]any{"line": "lights done: I turn the desk lamp on.", "status": "done", "text": "I turn the desk lamp on.", "rule": "light_on[L=l8]"})
+		time.Sleep(150 * time.Millisecond)
+	}
+	chain()
+	if !waitFor(func() bool { mu.Lock(); defer mu.Unlock(); return len(told) == 1 }) {
+		t.Fatal("not told through OpenRouter")
+	}
+	mu.Lock()
+	if told[0] != "Told through OpenRouter." || where[0] != OpenRouter || !strings.Contains(remote[0], "- lights: move light on:") || strings.Contains(remote[0], "Script of") {
+		t.Fatalf("remote call: told %q, user %q", told[0], remote[0])
+	}
+	mu.Unlock()
+	// switched off: nothing told, nothing sent
+	if err := n.Action(`{"on":false}`); err != nil {
+		t.Fatal(err)
+	}
+	chain()
+	time.Sleep(200 * time.Millisecond)
+	mu.Lock()
+	if len(told) != 1 || len(remote) != 1 {
+		t.Fatalf("off, yet told %d, sent %d", len(told), len(remote))
+	}
+	mu.Unlock()
+	// local only, on a device without the model: not available, the switch hides, with why
+	if err := n.Action(`{"on":true,"provider":"local"}`); err != nil {
+		t.Fatal(err)
+	}
+	if st := last(); st.Available || st.Why == "" || !st.On {
+		t.Fatalf("local without the model: %+v", st)
+	}
+	if err := n.Action(`{"provider":"cloud"}`); err == nil {
+		t.Fatal("a provider that is not one was taken")
+	}
+	// the choice is kept in her log: a new start reads it
+	n2 := &Narrator{Log: L, Cfg: Config{}}
+	n2.loadSettings(context.Background())
+	if n2.set.Provider != Local || !n2.set.On {
+		t.Fatalf("kept settings: %+v", n2.set)
+	}
+}
+
+// TestDefaultsLocal: no provider in the config is this machine's model, on; never OpenRouter.
+func TestDefaultsLocal(t *testing.T) {
+	L, _ := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	defer L.Close()
+	n := &Narrator{Log: L}
+	n.loadSettings(context.Background())
+	if n.set.Provider != Local || !n.set.On {
+		t.Fatalf("defaults: %+v", n.set)
+	}
+}
+
+// TestLabels: a first-person refusal is its status, never did; a plain state is noticed.
+func TestLabels(t *testing.T) {
+	for _, c := range []struct{ status, line, want string }{
+		{"refused", "I can't turn the living room light on: it does not answer.", "refused"},
+		{"failed", "I turn the hall light on.", "failed"},
+		{"done", "I turn the hall light on.", "asked"},
+		{"", "Nobody has been in the hall for a while: I turn the hall light off.", "did"},
+		{"", "the desk lamp was already off.", "noticed"},
+	} {
+		if got := label(c.status, c.line); got != c.want {
+			t.Errorf("label(%q, %q) = %s, want %s", c.status, c.line, got, c.want)
+		}
+	}
+}
+
+// TestThinNamesTheVariable: a room and a lamp with the same value are not the same thing.
+func TestThinNamesTheVariable(t *testing.T) {
+	rows := []Row{
+		{Kind: "rule", Domain: "lights", Rule: "fan_night[R=x1,M=home]", Text: "lights (event) [noticed] by move fan night [R=x1]: The night scene: the room gets its wish."},
+		{Kind: "rule", Domain: "lights", Rule: "sweep_kept[L=x1]", Text: "lights (event) [noticed] by move sweep kept [L=x1]: the lamp was already off."},
+	}
+	if th := thin(rows); len(th) != 2 {
+		t.Fatalf("R=x1 taken for L=x1: %+v", th)
+	}
+}
+
+// TestCutAnswer: a stream with no done, or done at its token limit, is an error, never a sentence.
+func TestCutAnswer(t *testing.T) {
+	for name, body := range map[string]string{
+		"no done":  `{"message":{"content":"I turned the light"}}`,
+		"at limit": `{"message":{"content":"I turned the light"}}` + "\n" + `{"done":true,"done_reason":"length","message":{"content":""}}`,
+		"whole":    `{"message":{"content":"I turned the light on."}}` + "\n" + `{"done":true,"done_reason":"stop","message":{"content":""}}`,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(body + "\n")) }))
+		n := &Narrator{Cfg: Config{URL: srv.URL}}
+		n.defaults()
+		text, err := n.speak(context.Background(), "x")
+		if (name == "whole") != (err == nil) {
+			t.Errorf("%s: %q %v", name, text, err)
+		}
+		srv.Close()
+	}
+}
+
+// TestOnlyThisMachine: a local model elsewhere is never asked, and is not available.
+func TestOnlyThisMachine(t *testing.T) {
+	for u, want := range map[string]bool{"http://127.0.0.1:11434": true, "http://localhost:11434": true, "http://[::1]:11434": true,
+		"http://203.0.113.7:11434": false, "http://ollama.lan:11434": false} {
+		if loopback(u) != want {
+			t.Errorf("loopback(%s) != %v", u, want)
+		}
+	}
+	n := &Narrator{Cfg: Config{URL: "http://203.0.113.7:11434"}}
+	n.defaults()
+	if _, err := n.speak(context.Background(), "x"); err == nil || !strings.Contains(err.Error(), "not this machine") {
+		t.Fatalf("asked another host: %v", err)
+	}
+}
+
+// TestFile: narration.jsonl is the owner's (0600, also when it was made before) and bounded (moved aside past FileMax).
+func TestFile(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "narration.jsonl")
+	os.WriteFile(f, []byte(strings.Repeat("x", FileMax+1)), 0o644)
+	n := &Narrator{Cfg: Config{File: f}}
+	n.publish(Told{Text: "x"})
+	st, err := os.Stat(f)
+	if err != nil || st.Mode().Perm() != 0o600 || st.Size() > 4096 {
+		t.Fatalf("%v %v %v", st.Mode().Perm(), st.Size(), err)
+	}
+	if _, err := os.Stat(f + ".1"); err != nil {
+		t.Fatalf("the full file was not moved aside: %v", err)
+	}
+}
+
+// TestBacklogBounded: chains waiting together go out in prompts of at most MaxRows rows, in order, none dropped.
+func TestBacklogBounded(t *testing.T) {
+	var mu sync.Mutex
+	var sizes []int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/tags" {
+			w.Write([]byte(`{"models":[{"name":"gpt-oss:20b"}]}`))
+			return
+		}
+		var b struct {
+			Messages []struct{ Role, Content string }
+		}
+		json.NewDecoder(r.Body).Decode(&b)
+		mu.Lock()
+		sizes = append(sizes, strings.Count(b.Messages[1].Content, "\n"))
+		mu.Unlock()
+		w.Write([]byte(`{"message":{"content":"ok"},"done":true}` + "\n"))
+	}))
+	defer srv.Close()
+	n := &Narrator{Rules: func(string) string { return "" }, Cfg: Config{URL: srv.URL, Batch: 2}}
+	n.defaults()
+	n.set, n.state = Settings{On: true, Provider: Local}, State{Available: true, Using: Local, Model: "gpt-oss:20b"}
+	var told []Told
+	n.Emit = func(k string, d map[string]any) {
+		if it, ok := d["item"].(map[string]any); ok {
+			mu.Lock()
+			told = append(told, Told{Chains: int(it["chains"].(float64))})
+			mu.Unlock()
+		}
+	}
+	for c := 0; c < 10; c++ { // ten night scenes waiting: 10 x 60 rows
+		var ch []Row
+		for i := 0; i < 60; i++ {
+			ch = append(ch, Row{Seq: int64(c*100 + i), At: float64(c*100 + i), Domain: "lights", Kind: "rule", Text: fmt.Sprintf("lights (event) [noticed]: row %d", i)})
+		}
+		n.queue = append(n.queue, ch)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go n.teller(ctx)
+	n.wake <- struct{}{}
+	if !waitFor(func() bool { mu.Lock(); defer mu.Unlock(); return len(sizes) >= 3 }) {
+		t.Fatalf("told %d calls", len(sizes))
+	}
+	time.Sleep(100 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	total := 0
+	for _, x := range told {
+		total += x.Chains
+	}
+	if total != 10 {
+		t.Fatalf("chains told %d of 10 (%v)", total, told)
+	}
+	for _, s := range sizes {
+		if s > MaxRows+10 {
+			t.Fatalf("a prompt of %d rows", s)
+		}
+	}
+}
+
+// recorder is a transport that records every host asked and answers like Ollama without the model.
+type recorder struct {
+	mu    sync.Mutex
+	hosts []string
+}
+
+func (r *recorder) RoundTrip(q *http.Request) (*http.Response, error) {
+	r.mu.Lock()
+	r.hosts = append(r.hosts, q.URL.Host)
+	r.mu.Unlock()
+	body := `{"models":[{"name":"qwen3:4b"}]}` // Ollama is there, without the model
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
+}
+
+// TestNothingConfiguredNeverLeaves: a config that names no provider (Pascal's, the Pis', any device but the
+// tablet and the phone) never contacts OpenRouter, even with Ollama missing the model and an OpenRouter key on
+// the device; her settings cannot choose it either.
+func TestNothingConfiguredNeverLeaves(t *testing.T) {
+	dir := t.TempDir()
+	L, _ := nlog.Open(filepath.Join(dir, "nina.db"))
+	defer L.Close()
+	os.WriteFile(filepath.Join(dir, "openrouter.env"), []byte("OPENROUTER_API_KEY=sk-test\n"), 0o600)
+	rec := &recorder{}
+	var states []State
+	var mu sync.Mutex
+	n := &Narrator{Log: L, Domains: []string{"lights"}, HTTP: &http.Client{Transport: rec},
+		Cfg:   Config{Key: filepath.Join(dir, "openrouter.env"), RemoteURL: "https://openrouter.example", Quiet: "50ms"},
+		Rules: func(string) string { return "Script of lights (lights): lighting" },
+		Emit: func(k string, d map[string]any) {
+			b, _ := json.Marshal(d["state"])
+			var st State
+			json.Unmarshal(b, &st)
+			mu.Lock()
+			states = append(states, st)
+			mu.Unlock()
+		}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go n.Run(ctx)
+	if !waitFor(func() bool { mu.Lock(); defer mu.Unlock(); return len(states) > 0 }) {
+		t.Fatal("no state")
+	}
+	ev(t, L, float64(time.Now().Unix()), "reasoning", "result", "lights", map[string]any{"line": "lights done: I turn the desk lamp on.", "status": "done", "text": "I turn the desk lamp on.", "rule": "light_on[L=l8]"})
+	time.Sleep(300 * time.Millisecond)
+	for _, p := range []string{`{"provider":"openrouter"}`, `{"provider":"auto"}`} {
+		if err := n.Action(p); err == nil {
+			t.Errorf("her settings chose %s on a device whose config names none", p)
+		}
+	}
+	n.Action(`{"on":true}`)
+	time.Sleep(100 * time.Millisecond)
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	for _, h := range rec.hosts {
+		if h != "127.0.0.1:11434" {
+			t.Fatalf("asked %s (all: %v)", h, rec.hosts)
+		}
+	}
+	if n.key != "" {
+		t.Fatal("the OpenRouter key was read")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if st := states[len(states)-1]; st.Available || st.RemoteAllowed || st.RemoteThere || st.Provider != Local {
+		t.Fatalf("state: %+v", st)
+	}
+}
+
+// TestRemoteKeepsTheirWords: what goes to OpenRouter has the request's verb, domain and device, and none of the
+// person's other words, in the request or in any line.
+func TestRemoteKeepsTheirWords(t *testing.T) {
+	L, _ := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	defer L.Close()
+	ev(t, L, 10, "dialog", "tool", "", map[string]any{"name": "home_timers", "ms": 100.0,
+		"args": map[string]any{"intent": "SET", "minutes": 20.0, "subject": "call the dentist about Maria"}, "result": map[string]any{"status": "done"}})
+	ev(t, L, 10.2, "reasoning", "result", "timers", map[string]any{"line": "timers done: I set a timer for call the dentist about Maria.", "status": "done",
+		"text": "I set a timer for call the dentist about Maria.", "rule": "timer_set[T=t1]"})
+	var rows []Row
+	L.Read(context.Background(), 0, func(e nlog.Event) error {
+		if r, ok := rowOf(e); ok {
+			rows = append(rows, r)
+		}
+		return nil
+	})
+	var all []string
+	for _, r := range Remote(rows) {
+		all = append(all, r.Text)
+	}
+	got := strings.Join(all, "\n")
+	if strings.Contains(got, "dentist") || strings.Contains(got, "Maria") || !strings.Contains(got, "timers SET") || !strings.Contains(got, "[their words]") {
+		t.Fatalf("sent:\n%s", got)
+	}
+	if !strings.Contains(rows[1].Text, "dentist") { // on this device the card keeps them
+		t.Fatal("the local rows lost the words")
+	}
+}
+
+func TestAsked(t *testing.T) {
+	r := asked([]Row{{Text: "lights (result, done) [asked] by move light on [L=l1]: I turn the living room ceiling light on."}})[0]
+	if r.Text != "lights (result, done) [asked] by move light on [L=l1]: I asked for this (sent to the device, not yet confirmed): turn the living room ceiling light on." {
+		t.Fatal(r.Text)
 	}
 }

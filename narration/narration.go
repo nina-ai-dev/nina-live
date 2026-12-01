@@ -25,7 +25,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"sort"
@@ -34,19 +36,26 @@ import (
 	"time"
 
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // Config is nina.yaml's narration: section.
 type Config struct {
-	Enabled bool   `yaml:"enabled"`
-	URL     string `yaml:"url"`      // Ollama (default http://127.0.0.1:11434)
-	Model   string `yaml:"model"`    // default gpt-oss:20b
-	Think   string `yaml:"think"`    // the model's thinking: low, medium, high, true, false (default low)
-	File    string `yaml:"file"`     // one line per chain (default narration.jsonl beside the log)
-	Quiet   string `yaml:"quiet"`    // a chain ends after this long with no row (default 1.5s)
-	Batch   int    `yaml:"batch"`    // chains waiting before they are told together (default 2)
-	NumCtx  int    `yaml:"num_ctx"`  // the model's context (default 32768: every script, 13k tokens, and a chain)
-	Lang    string `yaml:"language"` // the person's language (default English)
+	Enabled bool  `yaml:"enabled"`  // the narration on this device at all (its switch then in her settings)
+	On      *bool `yaml:"start_on"` // the switch's first position (default: on for local, off for OpenRouter), before her settings change it
+	// Provider: auto (local when Ollama has the model, else OpenRouter), local, openrouter (default auto)
+	Provider    string `yaml:"provider"`
+	RemoteModel string `yaml:"remote_model"` // OpenRouter's (default openai/gpt-oss-20b)
+	RemoteURL   string `yaml:"remote_url"`   // default https://openrouter.ai/api/v1
+	Key         string `yaml:"key"`          // OpenRouter's key file (default: her tasks' OpenRouter key)
+	URL         string `yaml:"url"`          // Ollama (default http://127.0.0.1:11434)
+	Model       string `yaml:"model"`        // default gpt-oss:20b
+	Think       string `yaml:"think"`        // the model's thinking: low, medium, high, true, false (default low)
+	File        string `yaml:"file"`         // one line per chain (default narration.jsonl beside the log)
+	Quiet       string `yaml:"quiet"`        // a chain ends after this long with no row (default 1.5s)
+	Batch       int    `yaml:"batch"`        // chains waiting before they are told together (default 2)
+	NumCtx      int    `yaml:"num_ctx"`      // the model's context (default 32768: every script, 13k tokens, and a chain)
+	Lang        string `yaml:"language"`     // the person's language (default English)
 }
 
 // Row is one trace row of a chain.
@@ -57,7 +66,12 @@ type Row struct {
 	Kind   string  `json:"kind"`           // request, rule, route, director, question, held, surprise, card, error
 	Rule   string  `json:"rule,omitempty"` // the rule that fired, with its bindings (light_on[L=l1])
 	Status string  `json:"status,omitempty"`
-	Text   string  `json:"text"` // the row as the model reads it
+	Text   string  `json:"text"` // the row as the model reads it (on this device)
+	// a request's verb and device, and its other words (a timer's subject, a to-do, a message): those never
+	// go to OpenRouter (Remote)
+	Verb    string   `json:"verb,omitempty"`
+	Device  string   `json:"device,omitempty"`
+	private []string // not kept in the file either
 }
 
 // Rule is a rule a chain's rows name, with its entry in its domain's script.
@@ -83,6 +97,7 @@ type Told struct {
 	Rows    []Row   `json:"rows"`
 	Rules   []Rule  `json:"rules"`
 	Model   string  `json:"model"`
+	Where   string  `json:"where"` // here (this device's model) or openrouter (the trace left the device)
 	Err     string  `json:"error,omitempty"`
 }
 
@@ -95,9 +110,13 @@ type Narrator struct {
 	Cfg     Config
 	HTTP    *http.Client
 
+	key     string // OpenRouter's, read from Cfg.Key at the start ("" none)
+	set     Settings
+	state   State
 	mu      sync.Mutex
 	open    []Row
 	timer   *time.Timer
+	gen     int // the open chain's: a quiet timer of an earlier chain closes nothing
 	queue   [][]Row
 	wake    chan struct{}
 	history []Told
@@ -113,6 +132,12 @@ func (n *Narrator) defaults() {
 	}
 	if n.Cfg.Think == "" {
 		n.Cfg.Think = "low"
+	}
+	if n.Cfg.RemoteModel == "" {
+		n.Cfg.RemoteModel = "openai/gpt-oss-20b"
+	}
+	if n.Cfg.RemoteURL == "" {
+		n.Cfg.RemoteURL = "https://openrouter.ai/api/v1"
 	}
 	if n.Cfg.Batch <= 0 {
 		n.Cfg.Batch = 2
@@ -148,7 +173,9 @@ Tell the chain in ONE or TWO short plain sentences, in the person's language: wh
 - Name only what the rows name, in their words: never a room, a device or a person the rows do not name (a move's meaning in the scripts tells what it does, not which thing it did it to).
 - Say a thing was done only when a row's line says the home did it ("I turn…", "I switch…"). A line that says a thing is so (the light is off), was already so (already off, stopped: nothing to do), has nothing to do, or "gets its wish" (the scene passed on to it: what came of it is in its later rows) is not an action: never turn it into one.
 - A refusal, a doubt, a held request and a surprise are said as such, plainly.
-- Each rule row is marked did (the home acted: its line is in the first person) or noticed (a state it saw or passed on). Only a did row is something you did. For example, "the night scene: the bedroom recuperator gets its wish" then "the bedroom recuperator is stopped: nothing to quiet for the night" means it was left as it was: never that it was set to night mode.
+- Each rule row is marked asked (a command sent), did (the home acted: its line is in the first person), noticed (a state it saw or passed on), or its refusing status (refused, failed, doubted, busy, expired): only a did row is something you did, and a refused or failed one is said as such.
+- An asked row is a command the home sent to a device, not yet a fact: say "I asked the living room light to turn on", never that it is on or done, unless a later row shows the device's reading.
+- The person only asks (their request rows). Everything a rule did, the home did: never say the person turned, switched or set anything. For example, "the night scene: the bedroom recuperator gets its wish" then "the bedroom recuperator is stopped: nothing to quiet for the night" means it was left as it was: never that it was set to night mode.
 - Group what repeats ("I turned off the six lights that were on; the rest were already off"), naming things as the rows name them.
 - No rule names, no underscores, no ids like l3 or r2, no lists, no markup. Only the sentences.`
 
@@ -173,14 +200,24 @@ func (n *Narrator) SystemChars() int { return len(n.systemPrompt()) }
 // Run follows the log until ctx ends.
 func (n *Narrator) Run(ctx context.Context) {
 	n.defaults()
+	if n.Cfg.Key != "" && n.remoteAllowed() { // the key is not even read where the config names no OpenRouter
+		if k, err := tasks.Key("openrouter", n.Cfg.Key); err == nil {
+			n.key = k
+		}
+	}
 	n.systemPrompt()
+	n.loadSettings(ctx)
+	n.check(ctx) // warms the local model when it is the one
 	go n.teller(ctx)
-	go n.warm(ctx)
 	evs := n.Log.Subscribe(4096)
+	recheck := time.NewTicker(60 * time.Second) // Ollama started, a model pulled or removed: the switch follows
+	defer recheck.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-recheck.C:
+			n.check(ctx)
 		case e, ok := <-evs:
 			if !ok {
 				return
@@ -192,11 +229,12 @@ func (n *Narrator) Run(ctx context.Context) {
 	}
 }
 
-// warm loads the model with the scripts resident, before the first chain.
+// warm loads the local model with the scripts resident, before the first chain.
 func (n *Narrator) warm(ctx context.Context) {
+	st, _ := n.active()
 	t0 := time.Now()
 	_, err := n.speak(ctx, "Nothing has happened yet. Answer only: ready.")
-	fmt.Fprintf(os.Stderr, "narration: %s warmed with %d chars resident in %.1fs (%v)\n", n.Cfg.Model, len(n.system), time.Since(t0).Seconds(), err)
+	fmt.Fprintf(os.Stderr, "narration: %s warmed with %d chars resident in %.1fs (%v)\n", st.Model, len(n.system), time.Since(t0).Seconds(), err)
 }
 
 // rowOf is the trace row of a log event, if it is one the narration takes.
@@ -213,10 +251,7 @@ func rowOf(e nlog.Event) (Row, bool) {
 		move := ""
 		if r.Rule != "" {
 			base, binds, _ := strings.Cut(r.Rule, "[")
-			move = " [noticed] by move " + strings.ReplaceAll(base, "_", " ")
-			if did(firstNonEmpty(s("text"), s("line"))) {
-				move = " [did] by move " + strings.ReplaceAll(base, "_", " ")
-			}
+			move = " [" + label(r.Status, firstNonEmpty(s("text"), s("line"))) + "] by move " + strings.ReplaceAll(base, "_", " ")
 			if binds != "" {
 				move += " [" + binds
 			}
@@ -235,6 +270,14 @@ func rowOf(e nlog.Event) (Row, bool) {
 		r.At = e.At - ms/1000
 		r.Domain, r.Kind, r.Status = strings.TrimPrefix(name, "home_"), "request", st
 		r.Text = fmt.Sprintf("request: the person asked %s %s (answered %s)", r.Domain, args, st)
+		a, _ := d["args"].(map[string]any)
+		r.Verb, _ = a["intent"].(string)
+		r.Device, _ = a["device"].(string)
+		for k, v := range a {
+			if x, ok := v.(string); ok && k != "intent" && k != "device" && len(strings.TrimSpace(x)) >= 2 {
+				r.private = append(r.private, x)
+			}
+		}
 		return r, true
 	case "surprise":
 		b, _ := json.Marshal(d)
@@ -278,6 +321,9 @@ func rowOf(e nlog.Event) (Row, bool) {
 }
 
 func (n *Narrator) add(r Row) {
+	if _, on := n.active(); !on { // off, or no model here: nothing is told, nothing is sent
+		return
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if r.Kind == "request" && len(n.open) > 0 && !hasRequest(n.open) && r.At-n.open[len(n.open)-1].At > 0.2 {
@@ -288,9 +334,13 @@ func (n *Narrator) add(r Row) {
 	if n.timer != nil {
 		n.timer.Stop()
 	}
+	n.gen++
+	g := n.gen
 	n.timer = time.AfterFunc(n.quiet(), func() {
 		n.mu.Lock()
-		n.closeLocked()
+		if g == n.gen { // still the last row's timer: the quiet is real
+			n.closeLocked()
+		}
 		n.mu.Unlock()
 	})
 }
@@ -334,7 +384,14 @@ func (n *Narrator) teller(ctx context.Context) {
 			}
 			var batch [][]Row
 			if len(n.queue) >= n.Cfg.Batch {
-				batch, n.queue = n.queue, nil
+				// together, as many waiting chains as fit one prompt (MaxRows rows); the rest wait for the next
+				// call, in order: none is dropped, none is cut by the model's context
+				k, rows := 0, 0
+				for k < len(n.queue) && (k == 0 || rows+len(n.queue[k]) <= MaxRows) {
+					rows += len(n.queue[k])
+					k++
+				}
+				batch, n.queue = n.queue[:k], n.queue[k:]
 			} else {
 				batch, n.queue = n.queue[:1], n.queue[1:]
 			}
@@ -344,13 +401,17 @@ func (n *Narrator) teller(ctx context.Context) {
 	}
 }
 
+// MaxRows: the rows of chains told together in one call (a night scene is about 45; the scripts and this many
+// rows stay well inside the model's context: 13k + about 8k tokens of 32k).
+const MaxRows = 240
+
 func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 	var rows []Row
 	for _, c := range chains {
 		rows = append(rows, c...)
 	}
 	t := Told{At: rows[0].At, End: rows[len(rows)-1].At, SeqFrom: rows[0].Seq, SeqTo: rows[0].Seq, Chains: len(chains),
-		Batched: len(chains) > 1, Rows: rows, Rules: n.rulesOf(rows), Kind: kindOf(rows), Model: n.Cfg.Model}
+		Batched: len(chains) > 1, Rows: rows, Rules: n.rulesOf(rows), Kind: kindOf(rows)}
 	for _, r := range rows {
 		if r.Seq < t.SeqFrom {
 			t.SeqFrom = r.Seq
@@ -359,7 +420,23 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 			t.SeqTo = r.Seq
 		}
 	}
+	st, on := n.active()
+	if !on { // switched off while it waited
+		return
+	}
+	t.Model, t.Where = st.Model, "here"
+	if st.Using == OpenRouter {
+		t.Where = OpenRouter
+		rows = Remote(rows) // what leaves the device: the verbs, the domains, the rules' lines; none of the person's words
+	}
 	var u strings.Builder
+	if st.Using == OpenRouter && len(t.Rules) > 0 { // no scripts resident there: the chain's rules, each once
+		u.WriteString("The moves that fired in this chain, with their meanings:\n")
+		for _, r := range t.Rules {
+			fmt.Fprintf(&u, "- %s: %s\n", r.Domain, firstNonEmpty(r.Entry, r.Name))
+		}
+		u.WriteString("\n")
+	}
 	if len(chains) > 1 {
 		fmt.Fprintf(&u, "%d chains came close together; tell them together, in order, in at most three sentences.\n\n", len(chains))
 	}
@@ -369,7 +446,15 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 	}
 	fmt.Fprintf(&u, "\nTell this chain to the person in %s, in one or two sentences.", n.Cfg.Lang)
 	t0 := time.Now()
-	text, err := n.speak(ctx, u.String())
+	var text string
+	var err error
+	if st.Using == OpenRouter {
+		c, cancel := context.WithTimeout(ctx, 60*time.Second)
+		text, err = n.speakRemote(c, st.Model, Instructions, u.String())
+		cancel()
+	} else {
+		text, err = n.speak(ctx, u.String())
+	}
 	t.ModelMS = float64(time.Since(t0).Microseconds()) / 1000
 	t.Told = float64(time.Now().UnixNano()) / 1e9
 	t.Lag = t.Told - t.End
@@ -390,7 +475,7 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 // grouped: the rows as the model reads them, a move that fired three times or more in a domain as one line
 // with each of its lines (a night scene's 13 lights: one line, not 13), at the place of its first firing.
 func grouped(rows []Row) []string {
-	rows = thin(rows)
+	rows = asked(thin(rows))
 	type key struct{ dom, base string }
 	count := map[key]int{}
 	for _, r := range rows {
@@ -424,11 +509,8 @@ func grouped(rows []Row) []string {
 				lines = append(lines, t)
 			}
 		}
-		label := "noticed"
-		if strings.Contains(r.Text, "[did]") {
-			label = "did"
-		}
-		out = append(out, fmt.Sprintf("%s %s: move %s [%s] fired %d times: %s", hm, r.Domain, strings.ReplaceAll(base, "_", " "), label, count[k], strings.Join(lines, " | ")))
+		_, line, _ := strings.Cut(r.Text, ": ")
+		out = append(out, fmt.Sprintf("%s %s: move %s [%s] fired %d times: %s", hm, r.Domain, strings.ReplaceAll(base, "_", " "), label(r.Status, line), count[k], strings.Join(lines, " | ")))
 	}
 	return out
 }
@@ -440,6 +522,24 @@ func did(line string) bool {
 	return firstPerson.MatchString(line)
 }
 
+// notDone are the statuses of an act the home did not do, whatever its line says ("I can't turn the living
+// room light on: it does not answer." is a refusal, not a deed).
+var notDone = map[string]bool{"refused": true, "failed": true, "doubted": true, "busy": true, "expired": true, "cancelled": true}
+
+// label is how the model reads a rule row: did (the home acted: a first-person line with no refusing status),
+// its status when it is one of notDone (refused, failed…), or noticed (a state it saw or passed on).
+func label(status, line string) string {
+	switch {
+	case notDone[status]:
+		return status
+	case status == "done": // a command answered done is sent to the device, not yet seen there
+		return "asked"
+	case did(line):
+		return "did"
+	}
+	return "noticed"
+}
+
 // firstPerson: "I turn…" at the start of the line or of a clause ("Nobody has been in the hall for a while:
 // I turn the hall light off.")
 var firstPerson = regexp.MustCompile(`(^|[:;.,] )I(['’]|\s)`)
@@ -449,12 +549,16 @@ var firstPerson = regexp.MustCompile(`(^|[:;.,] )I(['’]|\s)`)
 // on to a light, then what the light did with it); the director's routes of one wish are one line. Measured
 // 2026-12-01: with every row, gpt-oss:20b (low) told "the night scene: X gets its wish" as X switched.
 func thin(rows []Row) []Row {
+	// the thing a row is about: its rule's first binding, name and value (L=l1), never a value alone
 	first := func(r Row) string {
 		_, b, ok := strings.Cut(r.Rule, "[")
 		if !ok {
 			return ""
 		}
 		b, _, _ = strings.Cut(strings.TrimSuffix(b, "]"), ",")
+		if !strings.Contains(b, "=") {
+			return ""
+		}
 		return b
 	}
 	var out, routes []Row
@@ -463,7 +567,9 @@ func thin(rows []Row) []Row {
 			routes = append(routes, r)
 			continue
 		}
-		if fb := first(r); r.Rule != "" && fb != "" && !strings.Contains(r.Text, "[did]") {
+		// only a plain noticed rule row: never a refusal (or any status), a surprise, a held request, an error, or
+		// something the home did
+		if fb := first(r); r.Kind == "rule" && r.Status == "" && fb != "" && strings.Contains(r.Text, "[noticed]") {
 			later := false
 			for _, x := range rows[i+1:] {
 				if x.Domain == r.Domain && first(x) == fb {
@@ -556,14 +662,11 @@ func (n *Narrator) publish(t Told) {
 	hist := append([]Told(nil), n.history...)
 	n.mu.Unlock()
 	if n.Cfg.File != "" {
-		if f, err := os.OpenFile(n.Cfg.File, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-			b, _ := json.Marshal(t)
-			f.Write(append(b, '\n'))
-			f.Close()
-		}
+		n.keep(t)
 	}
 	if n.Emit != nil {
-		b, _ := json.Marshal(map[string]any{"item": t, "history": hist, "model": n.Cfg.Model, "resident_chars": len(n.system)})
+		st := n.Status()
+		b, _ := json.Marshal(map[string]any{"item": t, "history": hist, "state": st, "model": st.Model, "resident_chars": st.ResidentChars})
 		var m map[string]any
 		json.Unmarshal(b, &m)
 		n.Emit("narration", m)
@@ -573,6 +676,10 @@ func (n *Narrator) publish(t Told) {
 // speak is one turn on Ollama's chat: the resident scripts as the system message (the same prefix every
 // time: Ollama keeps its cache), the chain as the user's; kept loaded.
 func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
+	if !loopback(n.Cfg.URL) { // local means this machine: no other host gets the trace
+		return "", fmt.Errorf("narration: %s is not this machine: the local model must be (127.0.0.1, ::1, localhost)", n.Cfg.URL)
+	}
+	model := n.localModel()
 	// thinking: gpt-oss's "low" (measured 2026-12-01 on a night scene, 13k tokens resident: 0.7 s warm, 60
 	// tokens); this machine's qwen3:4b is the thinking build, which writes its thinking into the answer when
 	// told not to think and thought 2,500 tokens (33 s) without an answer when let
@@ -583,7 +690,7 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 	case "false":
 		think = false
 	}
-	body, _ := json.Marshal(map[string]any{"model": n.Cfg.Model, "stream": true, "think": think, "keep_alive": "60m",
+	body, _ := json.Marshal(map[string]any{"model": model, "stream": true, "think": think, "keep_alive": "60m",
 		"options":  map[string]any{"num_ctx": n.Cfg.NumCtx, "temperature": 0.2, "num_predict": 2000},
 		"messages": []map[string]string{{"role": "system", "content": n.system}, {"role": "user", "content": user}}})
 	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(n.Cfg.URL, "/")+"/api/chat", bytes.NewReader(body))
@@ -600,6 +707,7 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 		return "", fmt.Errorf("ollama: %s", resp.Status)
 	}
 	var out strings.Builder
+	done, reason := false, ""
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for sc.Scan() {
@@ -607,7 +715,9 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 			Message struct {
 				Content string `json:"content"`
 			} `json:"message"`
-			Error string `json:"error"`
+			Done       bool   `json:"done"`
+			DoneReason string `json:"done_reason"`
+			Error      string `json:"error"`
 		}
 		if json.Unmarshal(sc.Bytes(), &ch) != nil {
 			continue
@@ -616,8 +726,21 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 			return out.String(), fmt.Errorf("ollama: %s", ch.Error)
 		}
 		out.WriteString(ch.Message.Content)
+		if ch.Done {
+			done, reason = true, ch.DoneReason
+		}
 	}
-	return stripThink(out.String()), sc.Err()
+	if err := sc.Err(); err != nil {
+		return "", err
+	}
+	// a cut answer is not told as if whole: the card then shows the rows themselves
+	if !done {
+		return "", fmt.Errorf("ollama: the answer ended before it was done")
+	}
+	if reason == "length" {
+		return "", fmt.Errorf("ollama: the answer reached its token limit")
+	}
+	return stripThink(out.String()), nil
 }
 
 func stripThink(s string) string {
@@ -641,4 +764,85 @@ func firstNonEmpty(xs ...string) string {
 		}
 	}
 	return ""
+}
+
+// FileMax: narration.jsonl's size before it is moved to narration.jsonl.1 (the one before it is gone): what
+// people asked is in it (the home tool calls' arguments), so it is the owner's only (0600) and kept short.
+const FileMax = 4 << 20
+
+func (n *Narrator) keep(t Told) {
+	if st, err := os.Stat(n.Cfg.File); err == nil && st.Size() > FileMax {
+		os.Rename(n.Cfg.File, n.Cfg.File+".1")
+	}
+	f, err := os.OpenFile(n.Cfg.File, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	f.Chmod(0o600) // a file made before (0644) is the owner's from now on
+	b, _ := json.Marshal(t)
+	f.Write(append(b, '\n'))
+}
+
+func (n *Narrator) localModel() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return firstNonEmpty(n.set.Local, n.Cfg.Model)
+}
+
+// loopback: the URL is this machine's (127.0.0.0/8, ::1, localhost).
+func loopback(u string) bool {
+	x, err := url.Parse(u)
+	if err != nil {
+		return false
+	}
+	h := x.Hostname()
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
+// Remote is the rows as they may leave the device (to OpenRouter): a request as its verb, its domain and its
+// device; every other word of the person's (a timer's subject, a to-do, a message: any string argument but the
+// intent and the device) taken out of every row, the rules' lines and surprises included.
+func Remote(rows []Row) []Row {
+	var private []string
+	for _, r := range rows {
+		private = append(private, r.private...)
+	}
+	sort.Slice(private, func(i, j int) bool { return len(private[i]) > len(private[j]) }) // the longest first
+	out := make([]Row, len(rows))
+	for i, r := range rows {
+		if r.Kind == "request" {
+			r.Text = "request: the person asked " + r.Domain + " " + firstNonEmpty(r.Verb, "something")
+			if r.Device != "" {
+				r.Text += " (" + r.Device + ")"
+			}
+			r.Text += " (answered " + r.Status + ")"
+		}
+		for _, p := range private {
+			r.Text = strings.ReplaceAll(r.Text, p, "[their words]")
+		}
+		r.private = nil
+		out[i] = r
+	}
+	return out
+}
+
+// asked is the rows as the model reads them, a command sent written as one: "I turn the hall light on."
+// becomes "I asked for this (sent, not yet confirmed): turn the hall light on." The model followed the line's
+// "I turn…" over its [asked] mark (measured, 2026-12-01). The card keeps the line as the rule said it.
+func asked(rows []Row) []Row {
+	out := make([]Row, len(rows))
+	for i, r := range rows {
+		if strings.Contains(r.Text, "[asked]") {
+			if head, line, ok := strings.Cut(r.Text, "]: I "); ok {
+				r.Text = head + "]: I asked for this (sent to the device, not yet confirmed): " + line
+			}
+		}
+		out[i] = r
+	}
+	return out
 }
