@@ -24,6 +24,31 @@ checks each step. Gemma chooses WHAT is worth thinking about and puts the result
   structured output, whether thinking comes back apart, or function calling together with thinking. The trial
   measures some of these, the rest need checking. Every answer is validated, whatever the API promises.
 
+## What an earlier test already shows (metis-agent, October 2026; read, not rerun)
+`docs/SPECIALIST.md` and `py/results/s1b`: 20 questions to the Metis shell (trace, why, what-if, necessity), with
+small LOCAL Gemma 4 models. "Tool" means it got to the right Metis tool. "Faithful" means it then also reported
+Metis's answer correctly. The bar for each was 16 of 20.
+
+| Model | First run: tool / faithful | Follow-up: tool / faithful |
+|---|---|---|
+| E2B (thinking capped at 256 tokens) | 16 / 6 | 17 / 4 |
+| E4B (thinking off) | 16 / 8 | 15 / 7 |
+| Claude, for comparison | 20 / 15 (18 read by hand) | not run |
+
+By the scorer, no Gemma passed on faithful reporting. Its scores can be low: Claude got 15, but 18 by hand. I found
+no hand-read verdict for the follow-up. Necessity was the weakest kind. One cause of missed calls in the first run
+was arguments in the wrong form, such as `on (b,c)`; the follow-up changed how the shell prints them. Its rule was
+to stop that line of work if both models failed faithfulness again, as their scores did.
+**This is not a result for hosted 26B:** it is much larger, and "high" thinking was not tried. But it changes the
+design until 26B shows otherwise:
+- **Gemma picks, Metis speaks.** The steps, "not reachable", what is missing, and "a person decides" come from a
+  template, word for word. Gemma may add an introduction, and no sentence of Gemma's may replace a fact. Test with
+  and without the introduction: if it adds errors, drop it.
+- **Closed ids, not atoms.** Gemma never writes `pred(args)`, so a wrong form cannot become a refusal that it then
+  reports as the answer. A check that fails ends the thought: the error never goes to Gemma as an answer.
+- **The goal test must also measure what comes after:** the right question, and then every fact Metis gave kept as
+  it was. One score must not hide the other. Necessity comes last.
+
 ## How a thought works
 1. **Something to think about,** in this order: a person asks for a plan; a `why(..)` or `short(..)` nothing
    explains; something `coming` or `foreseen`. Later: an idle moment. A trigger is a typed event, never words found
@@ -35,7 +60,8 @@ checks each step. Gemma chooses WHAT is worth thinking about and puts the result
    the goal is unclear, it can return a question for them.
 4. **Metis answers** in a sandbox: the steps in order, what is missing, the alternatives, and the director's answer
    for each step. The real director's state is never touched.
-5. **Gemma puts it into words,** if needed: short, with what is imagined called imagined, and no added step.
+5. **A template says Metis's answer,** with what is imagined called imagined. Gemma may only add an introduction, and
+   only if tests show it changes no fact (above).
 6. **Checked again just before delivery.** If what the thought rests on has changed, it is recomputed from the new
    snapshot once, then dropped if it changed again. It also ends after a set number of beats. A late answer never
    replaces a newer one. The log says why each thought was dropped.

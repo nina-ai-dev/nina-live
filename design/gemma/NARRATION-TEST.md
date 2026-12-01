@@ -13,6 +13,13 @@ hold is lifted, for narration and for the planning trial.
 - **What is sent is the user's choice,** and they have accepted that it may become public. Add no privacy limit of
   your own, and do not ask about it again. The one thing never put in a prompt: keys, tokens and passwords. The model
   has no use for them, and a leaked key lets others use the account.
+- **Each call stands alone (the user's point: do not carry old rules and rows along).** Send the fixed instructions
+  (2,691 characters today, read), each rule that fired in THIS chain once, even if it fired many times, and this
+  chain's rows, grouped as today. narration.go already builds exactly that for OpenRouter: use the same builder. No
+  chat history, no earlier chains and no script. `generateContent` keeps nothing between calls and does not slide a
+  window: whatever is sent again counts again. Old rows therefore drop out because we never send them, not because
+  the 256K window pushes them out. The 16K input tokens a minute would run out long before that. If a busy chain is
+  still over the cap, report it, and do not cut rows silently.
 - **Send the rules that fired, never every script.**
 - **The key:** read the existing Gemini key inside the script and send it only in the `x-goog-api-key` header. It
   must never be printed, logged, put in a URL or on a command line, or committed. Do not change it or make a new
