@@ -113,6 +113,8 @@ github.com/nina-ai-dev/fsttm-live v0.0.0-20261202185015-00f7e5c8b811 h1:q37NvccG
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261202185015-00f7e5c8b811/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261202193531-4199df29aec9 h1:n0T+XmYe1SZ9M33pK6WhxLM45h0ZRvvWX1tLqh03fsg=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261202193531-4199df29aec9/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261202214147-1915dad59b2f h1:9iV6mij3v8ftsKxF3Ugg1LBdR1vY/XMTBhs+vj53lc4=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261202214147-1915dad59b2f/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
 github.com/petermattis/goid v0.0.0-20261109124353-7cfa343ad0ab h1:Hn5vlRa0Br9/K866ZafCFIHz6M+xTnbV3sqMrPsT6pE=
 github.com/petermattis/goid v0.0.0-20261109124353-7cfa343ad0ab/go.mod h1:pxMtw7cyUw6B2bRH0ZBANSPg+AoSud1I1iyJHI69jH4=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
