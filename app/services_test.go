@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
@@ -33,11 +35,9 @@ func TestServicesAreSwitchesPartByPart(t *testing.T) {
 		t.Fatalf("no services: %v %v", got, err)
 	}
 	var c Config
-	c.Services.Weather = &struct {
-		Lat float64 `yaml:"lat"`
-		Lon float64 `yaml:"lon"`
-		URL string  `yaml:"url"`
-	}{59.91, 10.75, ""}
+	if err := yaml.Unmarshal([]byte("services: {weather: {lat: 59.91, lon: 10.75}}"), &c); err != nil || c.Services.Weather == nil {
+		t.Fatal(err)
+	}
 	got, err = Direct(c, b, registry.Wiring{})
 	if err != nil {
 		t.Fatal(err)
@@ -117,5 +117,25 @@ func TestTheShoppingListStaysTheHouseholds(t *testing.T) {
 	got.Reader.(*mixed).keep(baseReader{}, "todo.shopping_list")
 	if l := got.Reader.Lists(); len(l) != 2 || l[0].ID != "g1" || l[1].ID != "todo.shopping_list" {
 		t.Fatalf("lists: Google's and the household's: %v", l)
+	}
+}
+
+// Open-Meteo is read beside Met.no's own (the chance of precipitation, snowfall); with another Met.no (the SITL's
+// fake) not unless named, so no test or SITL reaches the real one; "off" never.
+func TestOpenMeteoBesideMetNo(t *testing.T) {
+	for conf, want := range map[string]string{
+		"{lat: 1, lon: 2}": "https://api.open-meteo.com/v1/forecast",
+		"{lat: 1, lon: 2, url: http://127.0.0.1:9/met}":                "",
+		"{lat: 1, lon: 2, url: http://f/met, open_meteo: http://f/om}": "http://f/om",
+		"{lat: 1, lon: 2, open_meteo: off}":                            "",
+	} {
+		var c Config
+		if err := yaml.Unmarshal([]byte("services: {weather: "+conf+"}"), &c); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Direct(c, Backends{Reader: baseReader{}}, registry.Wiring{})
+		if err != nil || got.Weather == nil || got.Weather.OpenMeteo != want {
+			t.Errorf("%s: Open-Meteo %q, not %q (%v)", conf, got.Weather.OpenMeteo, want, err)
+		}
 	}
 }

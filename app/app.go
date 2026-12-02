@@ -565,7 +565,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			if err != nil {
 				return true, err
 			}
-			d.Log("weather_series", map[string]any{"hours": hs, "lat": b.Weather.Lat, "lon": b.Weather.Lon, "source": "MET Norway (api.met.no), CC BY 4.0"})
+			d.Log("weather_series", map[string]any{"hours": hs, "lat": b.Weather.Lat, "lon": b.Weather.Lon, "source": weatherSource(b.Weather)})
 			return true, nil
 		}
 		if action == "backup_now" || action == "backup_restore" { // her settings' backups card
@@ -916,3 +916,11 @@ func (NoDevice) Do(kind, role, op string, value any) bool { return false }
 
 // ConeOff: "why?" reads the time window only when her config says explain: {cone: false}; absent, the why-cone.
 func ConeOff(c Config) bool { return c.Explain.Cone != nil && !*c.Explain.Cone }
+
+// weatherSource names where her weather card's forecast comes from (their licences ask for it).
+func weatherSource(w *weather.Source) string {
+	if w.OpenMeteo != "" {
+		return "MET Norway (api.met.no) and Open-Meteo (open-meteo.com: the chance of precipitation, snowfall), CC BY 4.0"
+	}
+	return "MET Norway (api.met.no), CC BY 4.0"
+}

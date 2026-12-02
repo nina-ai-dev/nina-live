@@ -25,6 +25,13 @@ type Source struct {
 	HTTP     *http.Client
 	Now      func() time.Time
 	Agent    string // the User-Agent
+	// OpenMeteo: Open-Meteo's forecast API (CC BY 4.0, no key), read for what Met.no leaves out: the chance of
+	// precipitation (Met.no gives it only in the Nordic area) and snowfall. "" none; a failure there leaves them out,
+	// never the forecast.
+	OpenMeteo string
+
+	om      map[int64]omHour // Open-Meteo's hours by unix time (its values: the hour before that time)
+	omUntil time.Time        // asked again after this (an hour: it updates hourly)
 
 	mu    sync.Mutex
 	cache *forecast
@@ -60,7 +67,8 @@ type Hour struct {
 	Fog   *float64  `json:"fog,omitempty"`  // %
 	UV    *float64  `json:"uv,omitempty"`   // the clear sky's UV index
 	Rain  *float64  `json:"rain,omitempty"` // mm over the next Hours hours
-	PoP   *float64  `json:"pop,omitempty"`  // % chance of precipitation (where Met.no gives it)
+	PoP   *float64  `json:"pop,omitempty"`  // % chance of precipitation over the next Hours hours (Met.no's where it gives it, else Open-Meteo's highest hour)
+	Snow  *float64  `json:"snow,omitempty"` // cm of snowfall over the next Hours hours (Open-Meteo's)
 	Hours int       `json:"h,omitempty"`    // 1 or 6: the step this time's symbol and precipitation cover
 	Sym   string    `json:"sym,omitempty"`  // Met.no's symbol_code
 }
@@ -177,6 +185,97 @@ func (s *Source) get(ctx context.Context) (*forecast, error) {
 	return f, nil
 }
 
+type omHour struct{ pop, snow *float64 }
+
+// openMeteo is Open-Meteo's hourly chance of precipitation and snowfall, kept for an hour; nil when it is not named
+// or did not answer (the forecast goes on without them).
+func (s *Source) openMeteo(ctx context.Context) map[int64]omHour {
+	if s.OpenMeteo == "" {
+		return nil
+	}
+	now := s.now()
+	s.mu.Lock()
+	if s.om != nil && now.Before(s.omUntil) {
+		om := s.om
+		s.mu.Unlock()
+		return om
+	}
+	s.mu.Unlock()
+	u := fmt.Sprintf("%s?latitude=%.4f&longitude=%.4f&hourly=precipitation_probability,snowfall&timeformat=unixtime&timezone=GMT&forecast_days=11",
+		s.OpenMeteo, s.Lat, s.Lon)
+	req, _ := http.NewRequestWithContext(ctx, "GET", u, nil)
+	hc := s.HTTP
+	if hc == nil {
+		hc = &http.Client{Timeout: 15 * time.Second}
+	}
+	var r struct {
+		Hourly struct {
+			Time []int64    `json:"time"`
+			PoP  []*float64 `json:"precipitation_probability"`
+			Snow []*float64 `json:"snowfall"`
+		}
+	}
+	resp, err := hc.Do(req)
+	if err == nil {
+		defer resp.Body.Close()
+		if resp.StatusCode == 200 {
+			err = json.NewDecoder(resp.Body).Decode(&r)
+		} else {
+			err = fmt.Errorf("%s", resp.Status)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil || len(r.Hourly.Time) == 0 {
+		s.omUntil = now.Add(10 * time.Minute) // not asked at every series meanwhile
+		return s.om                           // what it gave before, if anything
+	}
+	om := map[int64]omHour{}
+	for i, t := range r.Hourly.Time {
+		var h omHour
+		if i < len(r.Hourly.PoP) {
+			h.pop = r.Hourly.PoP[i]
+		}
+		if i < len(r.Hourly.Snow) {
+			h.snow = r.Hourly.Snow[i]
+		}
+		om[t] = h
+	}
+	s.om, s.omUntil = om, now.Add(time.Hour)
+	return om
+}
+
+// withOpenMeteo fills a step's chance of precipitation (where Met.no gives none) and its snowfall from Open-Meteo's
+// hours inside it: its values are each for the hour before their time, so Met.no's step from t over h hours takes
+// t+1h … t+h; the highest chance, the snowfall summed. A step Open-Meteo has no hour for is left as it was.
+func withOpenMeteo(h Hour, om map[int64]omHour) Hour {
+	if om == nil || h.Hours == 0 {
+		return h
+	}
+	var pop, snow *float64
+	for i := 1; i <= h.Hours; i++ {
+		o, ok := om[h.Time.Add(time.Duration(i)*time.Hour).Unix()]
+		if !ok {
+			continue
+		}
+		if o.pop != nil && (pop == nil || *o.pop > *pop) {
+			v := *o.pop
+			pop = &v
+		}
+		if o.snow != nil {
+			if snow == nil {
+				snow = new(float64)
+			}
+			*snow += *o.snow
+		}
+	}
+	if h.PoP == nil {
+		h.PoP = pop
+	}
+	h.Snow = snow
+	return h
+}
+
 // next is a step's summary and precipitation (next_1_hours, next_6_hours).
 type next struct {
 	Summary struct {
@@ -196,10 +295,11 @@ func (s *Source) Series(ctx context.Context) ([]Hour, error) {
 		return nil, err
 	}
 	from := s.now().Truncate(time.Hour)
+	om := s.openMeteo(ctx)
 	var out []Hour
 	for _, p := range f.points {
 		if !p.Time.Before(from) {
-			out = append(out, p.hour)
+			out = append(out, withOpenMeteo(p.hour, om))
 		}
 	}
 	return out, nil

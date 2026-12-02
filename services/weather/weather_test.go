@@ -3,6 +3,7 @@ package weather
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -110,3 +111,74 @@ func TestSeriesExpiresAndFeelsLike(t *testing.T) {
 }
 
 func ptr(v float64) *float64 { return &v }
+
+// Open-Meteo fills what Met.no leaves out: the chance of precipitation (Met.no's kept where it gives one) and
+// snowfall, each Met.no step taking Open-Meteo's hours inside it (its values are for the hour before their time).
+// Open-Meteo failing leaves them out, never the forecast.
+func TestOpenMeteoFillsTheChanceAndTheSnow(t *testing.T) {
+	t0 := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	met := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"properties":{"timeseries":[` +
+			`{"time":"2026-12-02T10:00:00Z","data":{"instant":{"details":{"air_temperature":1}},"next_1_hours":{"summary":{"symbol_code":"snow"},"details":{"precipitation_amount":0.5}}}},` +
+			`{"time":"2026-12-02T11:00:00Z","data":{"instant":{"details":{"air_temperature":1}},"next_1_hours":{"summary":{"symbol_code":"rain"},"details":{"precipitation_amount":0.2,"probability_of_precipitation":40}}}},` +
+			`{"time":"2026-12-03T00:00:00Z","data":{"instant":{"details":{"air_temperature":-2}},"next_6_hours":{"summary":{"symbol_code":"snow"},"details":{"precipitation_amount":3}}}},` +
+			`{"time":"2026-12-12T00:00:00Z","data":{"instant":{"details":{"air_temperature":-2}},"next_6_hours":{"summary":{"symbol_code":"cloudy"},"details":{"precipitation_amount":0}}}}]}}`))
+	}))
+	defer met.Close()
+	fail, asked := false, 0
+	om := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		if fail {
+			w.WriteHeader(503)
+			return
+		}
+		q := r.URL.Query()
+		if q.Get("timeformat") != "unixtime" || q.Get("latitude") != "45.7500" || !strings.Contains(q.Get("hourly"), "precipitation_probability") {
+			t.Errorf("the request: %s", r.URL.RawQuery)
+		}
+		var ts, pop, snow []string
+		for i := 0; i <= 24; i++ { // 10:00 … next day 10:00: hour i's values are for the hour before it
+			ts = append(ts, fmt.Sprint(t0.Add(time.Duration(i)*time.Hour).Unix()))
+			pop = append(pop, fmt.Sprint(i*3))
+			snow = append(snow, "0.1")
+		}
+		fmt.Fprintf(w, `{"hourly":{"time":[%s],"precipitation_probability":[%s],"snowfall":[%s]}}`, strings.Join(ts, ","), strings.Join(pop, ","), strings.Join(snow, ","))
+	}))
+	defer om.Close()
+	now := t0
+	s := &Source{URL: met.URL, OpenMeteo: om.URL, Lat: 45.75, Lon: 21.23, Now: func() time.Time { return now }}
+	hs, err := s.Series(context.Background())
+	if err != nil || len(hs) != 4 {
+		t.Fatalf("series: %d %v", len(hs), err)
+	}
+	near := func(p *float64, v float64) bool { return p != nil && math.Abs(*p-v) < 1e-9 }
+	if !near(hs[0].PoP, 3) || !near(hs[0].Snow, 0.1) { // 10:00 for an hour: Open-Meteo's 11:00 (i=1)
+		t.Errorf("an hour: pop %v snow %v", hs[0].PoP, hs[0].Snow)
+	}
+	if !near(hs[1].PoP, 40) { // Met.no's own chance kept
+		t.Errorf("Met.no's chance replaced: %v", *hs[1].PoP)
+	}
+	if !near(hs[2].PoP, 60) || !near(hs[2].Snow, 0.6) { // 00:00 for six hours: 01:00 … 06:00 (i=15…20): the highest, the sum
+		t.Errorf("a six-hour step: pop %v snow %v", hs[2].PoP, hs[2].Snow)
+	}
+	if hs[3].PoP != nil || hs[3].Snow != nil { // past Open-Meteo's hours: absent, not zero
+		t.Errorf("no hours from Open-Meteo, yet %v %v", hs[3].PoP, hs[3].Snow)
+	}
+	s.Series(context.Background())
+	if asked != 1 {
+		t.Errorf("asked %d times within the hour", asked)
+	}
+	// Open-Meteo failing: the forecast as Met.no gives it, nothing made up
+	fail, now = true, t0.Add(2*time.Hour)
+	s2 := &Source{URL: met.URL, OpenMeteo: om.URL, Now: func() time.Time { return t0 }}
+	hs, err = s2.Series(context.Background())
+	if err != nil || len(hs) != 4 || hs[0].PoP != nil || hs[0].Snow != nil || !near(hs[1].PoP, 40) {
+		t.Fatalf("with Open-Meteo down: %v %+v", err, hs)
+	}
+	// none named: never asked
+	asked = 0
+	(&Source{URL: met.URL, Now: func() time.Time { return t0 }}).Series(context.Background())
+	if asked != 0 {
+		t.Errorf("asked with no Open-Meteo named")
+	}
+}

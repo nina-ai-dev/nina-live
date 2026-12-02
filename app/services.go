@@ -34,6 +34,10 @@ type Services struct {
 		Lat float64 `yaml:"lat"`
 		Lon float64 `yaml:"lon"`
 		URL string  `yaml:"url"` // default Met.no's (the SITL: its fake)
+		// OpenMeteo: Open-Meteo's forecast API, for the chance of precipitation and snowfall Met.no leaves out
+		// (the user, 2026-12-02). Default Open-Meteo's own where Met.no's is the default; with another Met.no (a fake)
+		// none unless named; "off" none.
+		OpenMeteo string `yaml:"open_meteo"`
 	} `yaml:"weather"`
 }
 
@@ -58,7 +62,14 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 		b.Agenda = poked{w.Agenda, o}
 	}
 	if s.Weather != nil {
-		r.weather = &weather.Source{Lat: s.Weather.Lat, Lon: s.Weather.Lon, URL: s.Weather.URL}
+		om := s.Weather.OpenMeteo
+		if om == "" && s.Weather.URL == "" {
+			om = "https://api.open-meteo.com/v1/forecast"
+		}
+		if om == "off" {
+			om = ""
+		}
+		r.weather = &weather.Source{Lat: s.Weather.Lat, Lon: s.Weather.Lon, URL: s.Weather.URL, OpenMeteo: om}
 		b.Weather = r.weather // her weather card's meteogram (the weather_series action)
 		lines = append(lines, r.weatherLines)
 	}
