@@ -107,6 +107,7 @@ type Host struct {
 	pend     []string // lines for the next beat (skipped)
 	left     *current // the station just left within SkipWithin
 	stations map[string]Station
+	recent   []Station          // the stations played, the latest first, each once (12 kept): her Radio card's list
 	moodBind map[string]Station // mood → the station mood_pick(M, O) stands for
 	videoOn  bool               // a video with its sound plays on one of her screens (Video)
 	hushed   bool               // the radio paused for it (the rules' yield, until resume and its pause)
@@ -128,6 +129,7 @@ func New(past []Event) *Host {
 		if e.Kind == "tuned" && e.Station.URL != "" {
 			h.last[e.Part] = e.Station
 			h.stations[e.Station.ID()] = e.Station
+			h.played(e.Station)
 		}
 	}
 	return h
@@ -137,10 +139,78 @@ func (h *Host) record(e Event) {
 	e.At = float64(h.now().UnixNano()) / 1e9
 	if e.Kind == "tuned" {
 		h.last[e.Part] = e.Station
+		h.played(e.Station)
 	}
 	if h.Save != nil {
 		h.Save(e)
 	}
+}
+
+// played: a station to the front of the recent ones (once, 12 kept)
+func (h *Host) played(st Station) {
+	if st.URL == "" {
+		return
+	}
+	out := []Station{st}
+	for _, x := range h.recent {
+		if x.URL != st.URL && len(out) < 12 {
+			out = append(out, x)
+		}
+	}
+	h.recent = out
+}
+
+// Listed is a station as her Radio card shows it: its name and genre, whether it was played lately, how much the
+// person likes it now (the taste's belief, with how much evidence), whether it plays now.
+type Listed struct {
+	ID      string  `json:"id"`
+	Name    string  `json:"text"` // her screens' item text
+	Genre   string  `json:"genre,omitempty"`
+	Recent  bool    `json:"recent,omitempty"`
+	P       float64 `json:"p,omitempty"`
+	N       int     `json:"n,omitempty"`
+	Playing bool    `json:"playing,omitempty"`
+}
+
+// Stations are her stations for her Radio card (the user, 2026-12-03: the most recent, then by preference): the four
+// played last, then the others the taste knows, the likeliest wanted now first (this time of day, this mood), then
+// those played with no evidence yet; n at most.
+func (h *Host) Stations(n int) []Listed {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []Listed
+	seen := map[string]bool{}
+	playing := ""
+	if h.cur != nil {
+		playing = h.cur.station.URL
+	}
+	add := func(st Station, recent bool, p float64, ev int) {
+		id := st.ID()
+		if seen[id] || st.URL == "" || len(out) >= n {
+			return
+		}
+		seen[id] = true
+		out = append(out, Listed{ID: id, Name: st.Name, Genre: h.genreOf(id), Recent: recent, P: math.Round(p*100) / 100, N: ev, Playing: st.URL == playing})
+	}
+	for i, st := range h.recent {
+		if i >= 4 {
+			break
+		}
+		add(st, true, 0, 0)
+	}
+	if tp, ok := h.taste().(interface {
+		Top(string, sw.Context) []taste.Ranked
+	}); ok {
+		for _, r := range tp.Top("station", h.context()) {
+			if st, ok := h.station(r.Item.ID); ok {
+				add(st, false, r.P, r.N)
+			}
+		}
+	}
+	for _, st := range h.recent {
+		add(st, true, 0, 0)
+	}
+	return out
 }
 
 func (h *Host) now() time.Time {
@@ -537,6 +607,16 @@ func (h *Host) register(sts []Station, genre string) {
 func (h *Host) tune(g, words string, st Station) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	if st.URL == "" && g == "gx" && words != "" { // a station's own name (her Radio card's tile, or said): that station
+		h.mu.Lock()
+		for _, x := range h.stations {
+			if norm(x.Name) == norm(words) {
+				st = x
+				break
+			}
+		}
+		h.mu.Unlock()
+	}
 	if st.URL == "" { // asked by name, or a genre the world has no station for yet
 		if len(st.Tags) > 0 {
 			g = st.Tags[0]

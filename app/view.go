@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/timers"
 
 	registry "github.com/nina-ai-dev/nina-live/plugin"
@@ -26,7 +27,9 @@ type view struct {
 	items func(key string) []registry.Item // a list line's items (nil: none)
 	// timers: her timers as items, for her timers' line (TimersKey; nil: none)
 	timers func() []timers.Item
-	every  time.Duration
+	// stations: her stations as items, for her Radio card's line (StationsKey; nil: none)
+	stations func() []music.Listed
+	every    time.Duration
 }
 
 // TimersKey is her timers' line on her screens: the Timers card lists them, each counting down (the user, 2026-12-02).
@@ -50,6 +53,44 @@ func timersLine(its []timers.Item) string {
 		}
 	}
 	return "timers: " + strings.Join(parts, "; ")
+}
+
+// StationsKey is her stations' line on her screens: her Radio card's tiles (the user, 2026-12-03).
+const StationsKey = "music.stations"
+
+// stationsLine is her stations' line: their names in order, the one playing marked (it changes when the list, its
+// order or what plays does); "" when she knows none.
+func stationsLine(its []music.Listed) string {
+	if len(its) == 0 {
+		return ""
+	}
+	parts := make([]string, len(its))
+	for i, s := range its {
+		parts[i] = s.Name
+		if s.Playing {
+			parts[i] += " (playing)"
+		}
+	}
+	return "stations: " + strings.Join(parts, "; ")
+}
+
+// watchStations puts her stations' line on her screens and keeps it as they change (every three seconds, until ctx ends).
+func (v *view) watchStations(ctx context.Context, items func() []music.Listed) {
+	v.mu.Lock()
+	v.stations = items
+	v.mu.Unlock()
+	last := "-"
+	for {
+		if l := stationsLine(items()); l != last {
+			v.set(StationsKey, l)
+			last = l
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(3 * time.Second):
+		}
+	}
 }
 
 // watchTimers puts her timers' line on her screens and keeps it as they change (every two seconds, until ctx ends).
@@ -106,6 +147,10 @@ func (v *view) send() {
 		ls[i] = map[string]any{"key": k, "text": v.lines[k]}
 		if k == TimersKey && v.timers != nil {
 			if it := v.timers(); len(it) > 0 {
+				ls[i]["items"] = it
+			}
+		} else if k == StationsKey && v.stations != nil {
+			if it := v.stations(); len(it) > 0 {
 				ls[i]["items"] = it
 			}
 		} else if v.items != nil {

@@ -3,7 +3,12 @@ package music
 import (
 	"math"
 	"slices"
+	"strings"
 	"testing"
+	"time"
+
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+	"github.com/nina-ai-dev/nina-live/taste"
 )
 
 // One knob: the music at her voice's level (lively), under it by 10 dB while anyone talks, on a
@@ -84,5 +89,59 @@ func TestHeedingIsTalkingForTheDuck(t *testing.T) {
 	h.Heeding(false)
 	if out := h.Tick(nil); !slices.Contains(out, "+floor_free") {
 		t.Fatalf("asleep, the music not back: %q", out)
+	}
+}
+
+// Her Radio card's stations (the user, 2026-12-03): the four played last, the latest first, then the others the taste
+// knows, the likeliest wanted now first; the one playing marked; each once.
+func TestStationsRecentThenPreferred(t *testing.T) {
+	st := func(n string) Station { return Station{Name: n, URL: "http://radio/" + n, Tags: []string{"jazz"}} }
+	var past []Event
+	for _, n := range []string{"A", "B", "C", "D", "E", "B"} { // B played again last
+		past = append(past, Event{Kind: "tuned", Genre: "jazz", Part: "evening", Station: st(n)})
+	}
+	h := New(past)
+	now := time.Date(2026, 12, 3, 20, 0, 0, 0, time.UTC)
+	h.Now = func() time.Time { return now }
+	mem := taste.NewMemory()
+	h.Taste = mem
+	for _, n := range []string{"A", "B", "C", "D", "E", "F", "G"} {
+		s := st(n)
+		mem.Register(sw.Item{ID: s.ID(), Kind: "station", Name: s.Name, Ref: s.URL, Tags: s.Tags})
+	}
+	c := h.context()
+	mem.Prefer(st("G").ID(), c, 3)  // loved, never played lately
+	mem.Prefer(st("A").ID(), c, 1)  // liked
+	mem.Prefer(st("F").ID(), c, -2) // skipped
+	h.cur = &current{station: st("E")}
+	got := h.Stations(12)
+	var names []string
+	for _, x := range got {
+		names = append(names, x.Name)
+	}
+	if strings.Join(names, " ") != "B E D C G A F" {
+		t.Fatalf("order: %v", names)
+	}
+	if !got[0].Recent || got[4].Recent || got[4].P <= got[5].P || got[5].P <= got[6].P {
+		t.Fatalf("recent and preferred: %+v", got)
+	}
+	for _, x := range got {
+		if x.Playing != (x.Name == "E") {
+			t.Fatalf("playing: %+v", x)
+		}
+	}
+	if len(h.Stations(3)) != 3 {
+		t.Fatal("n not kept")
+	}
+}
+
+// A station's own name (her card's tile, or said): that station plays, not the taste's pick for the words.
+func TestAStationsNameIsThatStation(t *testing.T) {
+	h := New([]Event{{Kind: "tuned", Part: "evening", Station: Station{Name: "Radio Paradise", URL: "http://rp"}},
+		{Kind: "tuned", Part: "evening", Station: Station{Name: "Paradise Lost FM", URL: "http://plfm"}}})
+	h.Taste = taste.NewMemory()
+	h.tune("gx", "radio paradise", Station{})
+	if h.cur == nil || h.cur.station.URL != "http://rp" {
+		t.Fatalf("played %+v", h.cur)
 	}
 }

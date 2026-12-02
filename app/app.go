@@ -555,6 +555,20 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 			return true, nil
 		}
+		if action == "music_play" { // her Radio card's tile: that station, through her music rules as if its name were said
+			name := strings.TrimSpace(arg)
+			if name == "" {
+				return true, fmt.Errorf("music_play: which station")
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			o := k.Home.Call(metishome.WithRole(ctx, core.FromPanel), "home_music", map[string]any{"intent": "PLAY", "genre": name, "words": name})
+			d.Log("music_button", map[string]any{"intent": "PLAY", "station": name, "status": o.Status, "text": o.Text})
+			if o.Status == "error" {
+				return true, errors.New(o.Text)
+			}
+			return true, nil
+		}
 		if action == "weather_series" { // her weather card's meteogram: the hourly forecast as an event (not in the log)
 			if b.Weather == nil {
 				return true, fmt.Errorf("weather: no place for the forecast (services.weather: lat, lon in her config)")
@@ -639,6 +653,9 @@ func (a *App) Start(ctx context.Context) error {
 		go b.Watch(ctx, k.World.Apply, func(key, text string) { k.Observe(key, text); v.set(key, text) })
 		if k.Timers != nil {
 			go v.watchTimers(ctx, k.Timers.Items) // her timers on her screens, a list (the Timers card)
+		}
+		if k.Music != nil {
+			go v.watchStations(ctx, func() []music.Listed { return k.Music.Stations(12) }) // her Radio card's tiles
 		}
 	}
 	if c.Narration.Enabled && k.Explain != nil && k.Explain.Rules != nil {
