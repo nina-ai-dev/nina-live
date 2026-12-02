@@ -25,6 +25,7 @@ type Source struct {
 	HTTP     *http.Client
 	Now      func() time.Time
 	Agent    string // the User-Agent
+	Name     string // the place's name in her lines ("weather (Timișoara): …"); "" here
 	// OpenMeteo: Open-Meteo's forecast API (CC BY 4.0, no key), read for what Met.no leaves out: the chance of
 	// precipitation (Met.no gives it only in the Nordic area) and snowfall. "" none; a failure there leaves them out,
 	// never the forecast.
@@ -323,6 +324,17 @@ func FeelsLike(temp float64, hum, wind *float64) float64 {
 	return temp
 }
 
+// place is the place's name in her lines: Name, else "here".
+func (s *Source) place() string {
+	if s.Name != "" {
+		return s.Name
+	}
+	return "here"
+}
+
+// Place is the place's name in her lines and lists (Name, else "here").
+func (s *Source) Place() string { return s.place() }
+
 func (s *Source) now() time.Time {
 	if s.Now != nil {
 		return s.Now()
@@ -375,7 +387,7 @@ func (s *Source) Line(ctx context.Context) (string, error) {
 			p = q
 		}
 	}
-	return fmt.Sprintf("weather (here): %s, %.0f °C", strings.ReplaceAll(Condition(p.Sym), "-", " "), p.Temp), nil
+	return fmt.Sprintf("weather (%s): %s, %.0f °C", s.place(), strings.ReplaceAll(Condition(p.Sym), "-", " "), p.Temp), nil
 }
 
 // Forecast is the next days (kind daily) or hours (hourly), in the words of Home Assistant's forecast

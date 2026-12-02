@@ -34,6 +34,8 @@ type Services struct {
 		Lat float64 `yaml:"lat"`
 		Lon float64 `yaml:"lon"`
 		URL string  `yaml:"url"` // default Met.no's (the SITL: its fake)
+		// Name: the place's name in her lines ("weather (Timișoara): …"); default "here"
+		Name string `yaml:"name"`
 		// OpenMeteo: Open-Meteo's forecast API, for the chance of precipitation and snowfall Met.no leaves out
 		// (the user, 2026-12-02). Default Open-Meteo's own where Met.no's is the default; with another Met.no (a fake)
 		// none unless named; "off" none.
@@ -57,7 +59,7 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 			return out
 		})
 	}
-	o := &observer{base: b.Observed, poke: make(chan struct{}, 1)}
+	o := &observer{base: b.Observed, poke: make(chan struct{}, 1), ownWeather: s.Weather != nil}
 	if w.Agenda != nil { // a plugin's agenda: its writes read again at once
 		b.Agenda = poked{w.Agenda, o}
 	}
@@ -69,7 +71,7 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 		if om == "off" {
 			om = ""
 		}
-		r.weather = &weather.Source{Lat: s.Weather.Lat, Lon: s.Weather.Lon, URL: s.Weather.URL, OpenMeteo: om}
+		r.weather = &weather.Source{Lat: s.Weather.Lat, Lon: s.Weather.Lon, URL: s.Weather.URL, OpenMeteo: om, Name: s.Weather.Name}
 		b.Weather = r.weather // her weather card's meteogram (the weather_series action)
 		lines = append(lines, r.weatherLines)
 	}
@@ -84,7 +86,17 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 	b.Watch = func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string)) {
 		go o.Run(ctx, line)
 		if watch != nil {
-			watch(ctx, apply, line)
+			theirs := line
+			if o.ownWeather { // her own weather (Met.no direct) instead of the integration's: its weather entities' lines
+				// are the same forecast again under another name (the user, 2026-12-02: "weather (here)" and
+				// "weather (Timișoara)", one place)
+				theirs = func(key, text string) {
+					if !strings.HasPrefix(key, "weather.") {
+						line(key, text)
+					}
+				}
+			}
+			watch(ctx, apply, theirs)
 		}
 	}
 	return b, nil
@@ -184,7 +196,7 @@ func (m *mixed) Weathers() []Named {
 	if m.weather == nil {
 		return m.baseOr(func(r Reader) []Named { return r.Weathers() })
 	}
-	return []Named{{ID: "metno", Name: "here"}}
+	return []Named{{ID: "metno", Name: m.weather.Place()}}
 }
 
 func (m *mixed) Forecast(ctx context.Context, id, kind string, n int) (string, error) {
@@ -224,9 +236,12 @@ type observer struct {
 	parts []func(ctx context.Context) []line
 	base  func() []string
 	poke  chan struct{} // a write to the agenda: read again now (Home Assistant's line followed the list's state)
-	mu    sync.Mutex
-	now   map[string]string
-	items map[string][]registry.Item
+	// ownWeather: the weather is her own (Met.no direct): the integration's weather lines are left out (one place,
+	// one line)
+	ownWeather bool
+	mu         sync.Mutex
+	now        map[string]string
+	items      map[string][]registry.Item
 }
 
 // Items is a line's items as last read (a list's, for her screens).
@@ -265,7 +280,12 @@ func (p poked) RemoveItem(ctx context.Context, id, item string) error {
 func (o *observer) Lines() []string {
 	var out []string
 	if o.base != nil {
-		out = append(out, o.base()...)
+		for _, l := range o.base() {
+			if o.ownWeather && strings.HasPrefix(l, "weather (") { // the integration's weather: hers is in o.now
+				continue
+			}
+			out = append(out, l)
+		}
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()

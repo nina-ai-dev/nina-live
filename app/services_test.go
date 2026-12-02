@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	"github.com/nina-ai-dev/nina-live/services/weather"
 	"gopkg.in/yaml.v3"
 
 	registry "github.com/nina-ai-dev/nina-live/plugin"
@@ -137,5 +139,50 @@ func TestOpenMeteoBesideMetNo(t *testing.T) {
 		if err != nil || got.Weather == nil || got.Weather.OpenMeteo != want {
 			t.Errorf("%s: Open-Meteo %q, not %q (%v)", conf, got.Weather.OpenMeteo, want, err)
 		}
+	}
+}
+
+// Her own weather (Met.no direct) is the one weather line, named for her place: the integration's weather entities
+// (the same forecast under another name) are left out of her context and her screens; its other lines stay.
+func TestOneWeatherLineForOnePlace(t *testing.T) {
+	var c Config
+	if err := yaml.Unmarshal([]byte("services: {weather: {lat: 45.75, lon: 21.23, name: Timișoara, url: http://127.0.0.1:9/met}}"), &c); err != nil {
+		t.Fatal(err)
+	}
+	b := Backends{Reader: baseReader{},
+		Observed: func() []string { return []string{"weather (Timișoara): partlycloudy, -4 °C", "Kitchen light: on"} },
+		Watch: func(ctx context.Context, _ func(semhome.Event) (semhome.Out, error), line func(key, text string)) {
+			line("weather.forecast_home", "weather (Timișoara): partlycloudy, -4 °C")
+			line("light.kitchen", "Kitchen light: on")
+		}}
+	got, err := Direct(c, b, registry.Wiring{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range got.Observed() {
+		if strings.HasPrefix(l, "weather (") {
+			t.Errorf("the integration's weather line in her context: %q", l)
+		}
+	}
+	if ls := got.Observed(); len(ls) != 1 || ls[0] != "Kitchen light: on" {
+		t.Errorf("CONTROL: the integration's other lines: %q", ls)
+	}
+	var keys []string
+	ctx, cancel := context.WithCancel(context.Background())
+	got.Watch(ctx, nil, func(key, _ string) { keys = append(keys, key) })
+	cancel()
+	for _, k := range keys {
+		if strings.HasPrefix(k, "weather.") {
+			t.Errorf("the integration's weather entity on her screens: %q", k)
+		}
+	}
+	if len(keys) == 0 || keys[len(keys)-1] != "light.kitchen" {
+		t.Errorf("CONTROL: the integration's other entities: %q", keys)
+	}
+	if w := got.Reader.Weathers(); len(w) != 1 || w[0].Name != "Timișoara" {
+		t.Errorf("her weather's name: %v", w)
+	}
+	if got.Weather.Place() != "Timișoara" || (&weather.Source{}).Place() != "here" {
+		t.Errorf("the place: %q", got.Weather.Place())
 	}
 }
