@@ -17,6 +17,7 @@ import (
 	"time"
 
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/safehttp"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"google.golang.org/genai"
 )
@@ -44,7 +45,8 @@ type Searcher struct {
 func New(ctx context.Context, searxng, key string, models []string, daily int, l *nlog.Log, now func() float64) (*Searcher, error) {
 	s := &Searcher{SearXNG: strings.TrimRight(searxng, "/"), Models: models, Daily: daily, Log: l, Now: now, Try: 25 * time.Second}
 	if key != "" && len(models) > 0 {
-		c, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: key, Backend: genai.BackendGeminiAPI})
+		c, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: key, Backend: genai.BackendGeminiAPI,
+			HTTPClient: safehttp.Client(0)}) // no redirect: the key's header would go on to another host
 		if err != nil {
 			return nil, err
 		}

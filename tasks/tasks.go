@@ -26,6 +26,7 @@ import (
 	"time"
 
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/safehttp"
 	"github.com/sky-valley/pi/agent"
 	"github.com/sky-valley/pi/ai"
 	_ "github.com/sky-valley/pi/ai/providers" // the providers register themselves
@@ -362,6 +363,9 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 		// …and a short wait for each (pi's default ceiling is a minute: two cost 146 s of a task's five)
 		MaxRetryDelayMs: &retryDelayMs,
 		TimeoutMs:       45000, // a model that does not answer in 45 s hands the task over (3.8 Flash took 175 s, 2026-11-25)
+		// no redirect: Go would send Google's x-goog-api-key on to another host; the client's own 45 s wait for headers
+		// stands for TimeoutMs, which does not reach a client of the caller's
+		HTTPClient: safehttp.Client(45 * time.Second),
 		// every conclusion queued is delivered at once (pi's default is one a turn: ten package lines would
 		// be ten more requests; found by the core's integration test)
 		SteeringMode: agent.QueueAll,
@@ -859,6 +863,7 @@ func (r *Runner) ask1(ctx context.Context, m alt, system, prompt string, retries
 		InitialState: &agent.AgentState{SystemPrompt: system, Model: m.model},
 		GetApiKey:    func(string) string { return m.key() },
 		MaxRetries:   retries,
+		HTTPClient:   safehttp.Client(300 * time.Second), // no redirect (the key's header); pi's own wait for headers
 	})
 	err := a.Prompt(ctx, prompt)
 	st := a.State()

@@ -30,13 +30,26 @@ func openRouterFile(c Config) string {
 	return ""
 }
 
+// geminiFile is the file of her Gemini key: the voice's, else her tasks' where their provider is Google, else the default.
+// Her tasks' key file is another provider's where they use one: taken as Gemini's, the check
+// would send that key to Google and a Gemini key given in the setup would be written over it.
+func geminiFile(c Config, voiceKey string) string {
+	if voiceKey != "" {
+		return voiceKey
+	}
+	if c.Tasks.Provider == "google" && c.Tasks.Key != "" {
+		return c.Tasks.Key
+	}
+	return "~/.config/nina/gemini.key"
+}
+
 // newSetup is her guided setup on this machine's files (her config's, or where a new machine keeps
 // them: ~/.config/nina). Her narration is said word for word (the dialogue's SAY); her screens hear of
 // it in the settings event; what was done goes to her log (stream setup), nothing secret in it.
 func newSetup(c Config, voiceKey string, b Backends, d *dialogue.Dialogue, a *App, L *nlog.Log) *setup.Setup {
 	or := openRouterFile(c)
 	s := setup.New(setup.Paths{
-		Gemini:     firstOf(voiceKey, firstOf(c.Tasks.Key, "~/.config/nina/gemini.key")),
+		Gemini:     geminiFile(c, voiceKey),
 		YouTube:    firstOf(c.YouTube.Key, "~/.config/nina/youtube.key"),
 		OpenRouter: or,
 		Google:     firstOf(c.Services.Google.Token, "~/.config/nina/google-token.json"),
