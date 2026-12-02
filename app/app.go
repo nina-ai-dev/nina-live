@@ -637,6 +637,9 @@ func (a *App) Start(ctx context.Context) error {
 		v := newView(d.Log)
 		v.items = b.ViewItems
 		go b.Watch(ctx, k.World.Apply, func(key, text string) { k.Observe(key, text); v.set(key, text) })
+		if k.Timers != nil {
+			go v.watchTimers(ctx, k.Timers.Items) // her timers on her screens, a list (the Timers card)
+		}
 	}
 	if c.Narration.Enabled && k.Explain != nil && k.Explain.Rules != nil {
 		nc := c.Narration

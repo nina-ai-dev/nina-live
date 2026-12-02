@@ -1,7 +1,12 @@
 package app
 
 import (
+	"context"
+	"fmt"
 	"sort"
+	"strings"
+
+	"github.com/nina-ai-dev/nina-live/timers"
 
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"sync"
@@ -19,7 +24,51 @@ type view struct {
 	due   bool
 	emit  func(kind string, data map[string]any)
 	items func(key string) []registry.Item // a list line's items (nil: none)
-	every time.Duration
+	// timers: her timers as items, for her timers' line (TimersKey; nil: none)
+	timers func() []timers.Item
+	every  time.Duration
+}
+
+// TimersKey is her timers' line on her screens: the Timers card lists them, each counting down (the user, 2026-12-02).
+const TimersKey = "timer.nina"
+
+// timersLine is her timers' line: what each is for and when it rings (no time left in it: the line changes when the
+// timers do, not each second; her screens count down from the items); "" when none is set.
+func timersLine(its []timers.Item) string {
+	if len(its) == 0 {
+		return ""
+	}
+	parts := make([]string, len(its))
+	for i, t := range its {
+		switch {
+		case t.When != "" && !t.At.IsZero():
+			parts[i] = fmt.Sprintf("%s %s", t.Text, t.When)
+		case t.When != "":
+			parts[i] = t.Text + " " + t.When
+		default:
+			parts[i] = fmt.Sprintf("%s at %s", t.Text, t.At.Format("15:04"))
+		}
+	}
+	return "timers: " + strings.Join(parts, "; ")
+}
+
+// watchTimers puts her timers' line on her screens and keeps it as they change (every two seconds, until ctx ends).
+func (v *view) watchTimers(ctx context.Context, items func() []timers.Item) {
+	v.mu.Lock()
+	v.timers = items
+	v.mu.Unlock()
+	last := "-"
+	for {
+		if l := timersLine(items()); l != last {
+			v.set(TimersKey, l)
+			last = l
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+	}
 }
 
 func newView(emit func(string, map[string]any)) *view {
@@ -55,7 +104,11 @@ func (v *view) send() {
 	ls := make([]map[string]any, len(keys))
 	for i, k := range keys {
 		ls[i] = map[string]any{"key": k, "text": v.lines[k]}
-		if v.items != nil {
+		if k == TimersKey && v.timers != nil {
+			if it := v.timers(); len(it) > 0 {
+				ls[i]["items"] = it
+			}
+		} else if v.items != nil {
 			if it := v.items(k); len(it) > 0 {
 				ls[i]["items"] = it
 			}

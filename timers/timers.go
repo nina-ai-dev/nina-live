@@ -408,6 +408,37 @@ func (h *Host) Set() []string {
 	return out
 }
 
+// Item is one timer as her screens list it (the Timers card): what it is for, when it rings (a countdown's end, or
+// when one that comes back comes next; zero: it waits for an occasion), and when, in words, for one that comes back or waits.
+type Item struct {
+	Text string    `json:"text"`
+	At   time.Time `json:"at,omitempty"`
+	When string    `json:"when,omitempty"`
+}
+
+// Items are the timers set now, in the slots' order, for her screens (the user, 2026-12-02: two or three timers a list).
+func (h *Host) Items() []Item {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []Item
+	for _, name := range Slots {
+		s := h.slots[name]
+		switch s.state {
+		case "counting":
+			out = append(out, Item{Text: s.subject, At: time.Unix(int64(s.deadline), 0)})
+		case "repeating":
+			it := Item{Text: s.subject, When: s.when()}
+			if n := s.next(h.Now()); n > 0 {
+				it.At = time.Unix(int64(n), 0)
+			}
+			out = append(out, it)
+		case "waiting":
+			out = append(out, Item{Text: s.subject, When: "when " + occasion[s.scene]})
+		}
+	}
+	return out
+}
+
 // left: a countdown's time left, to the 10 s under three minutes.
 func left(sec float64) string {
 	if sec >= 180 {
