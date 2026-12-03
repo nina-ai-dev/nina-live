@@ -136,6 +136,12 @@ type Config struct {
 		Cone *bool  `yaml:"cone"`
 		Stop string `yaml:"stop"` // full (default), window, repeat
 	} `yaml:"explain"`
+	// Presence: a radar's readings posted to her panel (POST /api/do {"action":"presence","arg":JSON}: the Pi's LD2410C,
+	// fsttm-live cmd/radar -nina; no Home Assistant). Engage: woken by someone stepping up, she sleeps again when nobody
+	// speaks to her this long (the user, 2026-12-03: 10 s; 0: as her dialogue keeps her)
+	Presence struct {
+		Engage time.Duration `yaml:"engage"`
+	} `yaml:"presence"`
 	Radar *bool `yaml:"radar"` // the radar's distance aims her voice (default true); false where her speakers are not where it is
 	// Hass: the deployment's Home Assistant, the home-assistant plugin's config when its settings give no address and
 	// token of their own (the old section, as whatsapp: is the communication plugin's)
@@ -353,7 +359,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err := os.ReadFile(expand(c.Persona)); err == nil && c.Persona != "" {
 		persona = string(b)
 	}
-	cc := core.Config{ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Glow: gl, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
+	cc := core.Config{Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Glow: gl, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Now: now}
 	if c.Tasks.Enabled {
@@ -534,6 +540,22 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		k.BackupsView = func() any { return listBackups(logPath) }
 	}
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament
+		if action == "presence" { // a radar's reading, posted to her panel (fsttm-live cmd/radar -nina)
+			if c.Radar != nil && !*c.Radar {
+				return true, nil // her speakers are not where the radar is
+			}
+			var p struct {
+				Present, Near bool
+				InReach       bool    `json:"in_reach"`
+				Distance      float64 `json:"distance"`
+				Trend         string  `json:"trend"`
+			}
+			if err := json.Unmarshal([]byte(arg), &p); err != nil {
+				return true, fmt.Errorf("presence: %v (JSON: present, near, in_reach, distance, trend)", err)
+			}
+			k.Presence(core.Presence{Present: p.Present, Near: p.Near, InReach: p.InReach, Distance: p.Distance, Trend: p.Trend})
+			return true, nil
+		}
 		if action == "narration" { // its switch and where it runs (narration/where.go)
 			n := a.narr.Load()
 			if n == nil {

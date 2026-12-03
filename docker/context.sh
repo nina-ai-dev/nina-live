@@ -16,7 +16,9 @@ go build -trimpath -ldflags "-s -w -r /opt/nina/lib" -o "$O/bin/nina" ./cmd/nina
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$O/bin/nina-plugin" ./cmd/nina-plugin
 if go list -deps ./cmd/nina ./cmd/nina-plugin | grep -E 'go\.mau\.fi|libsignal|whatsmeow|nina-(ha|google|communication)-plugin'; then
   echo "a plugin's code, or a GPL library, is linked into the persona" >&2; exit 1; fi
-SH=$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-linux); SO=$SH/lib/x86_64-unknown-linux-gnu
+case $(go env GOARCH) in amd64) TRIPLE=x86_64-unknown-linux-gnu ;; arm64) TRIPLE=aarch64-unknown-linux-gnu ;; # a Pi 4 builds its own
+  *) echo "no sherpa-onnx libraries for $(go env GOARCH)" >&2; exit 1 ;; esac
+SH=$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-linux); SO=$SH/lib/$TRIPLE
 cp -L "$SO/libsherpa-onnx-c-api.so" "$SO/libonnxruntime.so" "$RT/libmetis_rt.so.0" "$O/lib/"
 W=$RULES/workspaces/persona/domains; rm -rf "$W/build"
 (cd "$W" && METIS_HOME="$RULES" "$METISC" build . | grep '^image')
