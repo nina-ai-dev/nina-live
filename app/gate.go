@@ -1,0 +1,74 @@
+package app
+
+import (
+	"strings"
+
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
+	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	nlog "github.com/nina-ai-dev/nina-live/log"
+)
+
+// newGate: the dialogue gate (dialoguegate) by the config's gate: "" or "shadow" records its
+// verdicts and blocks nothing, "enforce" refuses what it does not commit, "off" none.
+func newGate(mode string, L *nlog.Log) *dialoguegate.Gate {
+	switch strings.TrimSpace(mode) {
+	case "off":
+		return nil
+	}
+	return dialoguegate.New(mode == "enforce", func(kind, key string, data any) {
+		if L != nil {
+			L.Append(now(), "gate", kind, key, "", data, 1)
+		}
+	})
+}
+
+// gateTools puts the gate in front of the voice's tools that ask the home for something: the
+// attended card, a package's card (cards: ""), delegate. Their declarations get the gate's two
+// arguments, evidence and also; the reads and the director's routing pass as they are.
+func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core) dialogue.Tools {
+	if g == nil {
+		return t
+	}
+	asks := map[string]bool{"attended": true, "delegate": true}
+	if k != nil {
+		for _, h := range k.HomeTools() {
+			asks[h.Name] = true
+		}
+	}
+	for _, tl := range t.Decls {
+		for _, d := range tl.FunctionDeclarations {
+			if !asks[d.Name] {
+				continue
+			}
+			d.ParametersJsonSchema = withEvidence(d.ParametersJsonSchema)
+			if f := t.Funcs[d.Name]; f != nil {
+				t.Funcs[d.Name] = g.Wrap(d.Name, f)
+			}
+		}
+	}
+	return t
+}
+
+func withEvidence(schema any) any {
+	s, ok := schema.(map[string]any)
+	if !ok {
+		return schema
+	}
+	out := map[string]any{}
+	for k, v := range s {
+		out[k] = v
+	}
+	props := map[string]any{}
+	if p, ok := s["properties"].(map[string]any); ok {
+		for k, v := range p {
+			props[k] = v
+		}
+	}
+	props["evidence"] = map[string]any{"type": "string",
+		"description": "the person's own words in this turn that ask for this, quoted as they said them"}
+	props["also"] = map[string]any{"type": "array", "items": map[string]any{"type": "string"},
+		"description": "any other step or option the person's words name that this call does not do (empty when none)"}
+	out["properties"] = props
+	return out
+}

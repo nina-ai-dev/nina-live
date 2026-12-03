@@ -27,6 +27,7 @@ import (
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-live/agenda"
 	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/glow"
 	"github.com/nina-ai-dev/nina-live/hatools"
 	nlog "github.com/nina-ai-dev/nina-live/log"
@@ -155,8 +156,11 @@ type Config struct {
 	// Services: the far ends she reaches directly, part by part (services.go: the agenda on Google, the weather on Met.no)
 	Services Services `yaml:"services"`
 	// Cards: the voice's home tools, "" one per package, "two" director and attended (cards.go, the redesign's step 5)
-	Cards string       `yaml:"cards"`
-	MCP   []mcp.Server `yaml:"mcp"` // MCP servers whose tools her tasks use (mcp/): Home Assistant's first
+	Cards string `yaml:"cards"`
+	// Gate: the dialogue gate between the voice's understanding and her deeds (dialoguegate):
+	// "" shadow (verdicts in the log's gate stream, nothing blocked), "enforce", "off"
+	Gate string       `yaml:"gate"`
+	MCP  []mcp.Server `yaml:"mcp"` // MCP servers whose tools her tasks use (mcp/): Home Assistant's first
 }
 
 func now() float64 { return float64(time.Now().UnixNano()) / 1e9 }
@@ -248,6 +252,7 @@ type App struct {
 	L        *nlog.Log
 	K        *core.Core
 	D        *dialogue.Dialogue
+	gate     *dialoguegate.Gate
 	programs *programs          // what plays with its sound (program.go)
 	hooks    *pluginHooks       // what her plugins call back once she runs
 	chans    []registry.Channel // her plugins' messaging channels (the communication plugin's WhatsApp)
@@ -314,7 +319,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err = Direct(c, b, w); err != nil { // the plugins' lists and lines, the weather, over the deployment's
 		return fail(err)
 	}
-	a := &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels}
+	a := &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L)}
 
 	ents := agenda.Default
 	switch {
@@ -369,6 +374,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			MaxTurns: c.Tasks.MaxTurns, Timeout: c.Tasks.Timeout,
 			Mech:   tasks.Mechanisms{Transform: on(c.Tasks.Transform), Steer: on(c.Tasks.Steer), FollowUp: on(c.Tasks.FollowUp)},
 			Strain: func(err error) { strainOf("mind", err) }}
+		if a.gate != nil {
+			cc.Tasks.Gate = a.gate.TaskCall
+		}
 	}
 	t0 := time.Now()
 	k, err := core.Open(ctx, cc)
@@ -469,7 +477,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		return nil
 	}, "prefs")
-	d, err := dialogue.New(ctx, dcfg, dialogue.NewEvents(io.Discard), voiceTools(k, reads, c.Cards))
+	d, err := dialogue.New(ctx, dcfg, dialogue.NewEvents(io.Discard), gateTools(voiceTools(k, reads, c.Cards), a.gate, k))
 	if err != nil {
 		return fail(err)
 	}
@@ -633,7 +641,7 @@ func (a *App) Start(ctx context.Context) error {
 		}
 		ch.Start(ctx) // it connects in the background
 	}
-	go logDialogue(ctx, d, L, k.Floor, k.Heed, k.Woke)
+	go logDialogue(ctx, d, L, k.Floor, k.Heed, k.Woke, a.gate)
 	if keep := backupKeep(c); keep > 0 { // her memory copied each day
 		go runBackups(ctx, L, expand(c.Log), keep, func(bk Backup, err error) {
 			if err != nil {
@@ -854,7 +862,7 @@ func voiceStrain(kind string, e map[string]any) {
 
 // logDialogue writes the dialogue's events to the log (stream dialog) and indexes what was
 // heard and said for recall.
-func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), heed func(bool), woke func()) {
+func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), heed func(bool), woke func(), g *dialoguegate.Gate) {
 	ch, cancel := d.Subscribe()
 	defer cancel()
 	asleep := true // the voice logs wake for every line typed; a conversation opens only from her sleep
@@ -867,6 +875,9 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 				return
 			}
 			kind, _ := e["ev"].(string)
+			if g != nil {
+				g.Observe(e) // the turns its tool calls belong to
+			}
 			voiceStrain(kind, e)
 			if kind == "floor" && floor != nil {
 				to, _ := e["to"].(string)

@@ -1,0 +1,332 @@
+// Package dialoguegate is the one place where what the voice understood becomes something
+// Nina does (nina-narratives experiments/interactive/DIALOGUE-CONTRACT.md, decided 2026-12-03).
+//
+// Gemini Live owns the spoken turn and is the only interpreter of the person's words. Its tool
+// calls that ask the home for something are proposals; the gate establishes who said what, in
+// answer to which question, once, records the interpretation as a sourced claim, and lets it
+// through to the director exactly once. The director (agency) decides what happens: the gate
+// holds no policy about deeds.
+//
+// Mode shadow (the default) records every verdict and blocks nothing; mode enforce returns the
+// verdict to the voice instead of calling the tool when it is not committed.
+package dialoguegate
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+)
+
+// Outcomes, as the contract names them.
+const (
+	Committed = "committed"
+	Clarify   = "clarify"
+	Rejected  = "rejected"
+	Duplicate = "duplicate"
+)
+
+// Turn is one turn of the dialogue: a person's words, or a NOTE (news to her, nobody's turn).
+type Turn struct {
+	ID      string  `json:"id"`
+	Words   string  `json:"words"`
+	Note    bool    `json:"note,omitempty"`
+	Speaker string  `json:"speaker"` // "" unresolved: the voice path has no speaker identity yet
+	At      float64 `json:"at"`
+	Heard   string  `json:"heard,omitempty"` // what the person heard of her before (a cut's part), when interrupted
+}
+
+// Proposal is one interpreter tool call that asks the home for something.
+type Proposal struct {
+	Turn     string         `json:"turn"`
+	Kind     string         `json:"kind"` // request (answer: when the choice port reaches the voice)
+	Tool     string         `json:"tool"`
+	Args     map[string]any `json:"args"`
+	Evidence string         `json:"evidence,omitempty"`
+	Also     []string       `json:"also,omitempty"`
+}
+
+// Verdict is the gate's finding on a proposal.
+type Verdict struct {
+	Outcome string `json:"outcome"`
+	Reason  string `json:"reason,omitempty"`
+}
+
+// Recorder writes the gate's records (nina-live's event log: stream "gate").
+type Recorder func(kind, key string, data any)
+
+// Gate follows the dialogue's turns and judges its tool calls.
+type Gate struct {
+	Enforce bool
+	Record  Recorder
+	// Wait: how long a tool call waits for its turn's event (the event stream and the tool call
+	// race: the turn is logged once Live has it, the call comes back from Live) (0: 300 ms)
+	Wait time.Duration
+	Now  func() float64
+
+	mu    sync.Mutex
+	cur   *Turn
+	turns map[string]*Turn
+	once  map[string]Verdict
+	tasks map[string]string // a delegated task's id → the turn that asked for it
+	quote map[string]string // a turn's evidence (normalized) → the deed it was first given for
+}
+
+// New: a gate in shadow mode unless enforce.
+func New(enforce bool, rec Recorder) *Gate {
+	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, tasks: map[string]string{}, quote: map[string]string{}}
+}
+
+func (g *Gate) now() float64 {
+	if g.Now != nil {
+		return g.Now()
+	}
+	return float64(time.Now().UnixNano()) / 1e9
+}
+
+func (g *Gate) rec(kind, key string, data any) {
+	if g.Record != nil {
+		g.Record(kind, key, data)
+	}
+}
+
+// Observe takes one dialogue event (fsttm-live's Subscribe stream: "ev" and its fields).
+func (g *Gate) Observe(e map[string]any) {
+	kind, _ := e["ev"].(string)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	switch kind {
+	case "turn":
+		id := str(e["turn"])
+		if id == "" {
+			return
+		}
+		t := &Turn{ID: id, Words: str(e["text"]), At: g.now()}
+		if n, _ := e["note"].(bool); n {
+			t.Note = true
+		}
+		if c := str(e["context"]); c != "" {
+			t.Heard = c
+		}
+		g.turns[id] = t
+		g.cur = t
+		if len(g.turns) > 64 { // the recent turns are enough: a turn is answered within itself
+			for k, v := range g.turns {
+				if v != t && v.At < t.At-600 {
+					delete(g.turns, k)
+				}
+			}
+		}
+	case "sleep":
+		g.cur = nil
+	}
+}
+
+// current: the turn a tool call belongs to now (waiting briefly for its event).
+func (g *Gate) current() *Turn {
+	wait := g.Wait
+	if wait == 0 {
+		wait = 300 * time.Millisecond
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		g.mu.Lock()
+		t := g.cur
+		g.mu.Unlock()
+		if t != nil || time.Now().After(deadline) {
+			return t
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// Judge applies the contract's checks to a proposal in turn t (nil: no turn at all).
+func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
+	// 1. turn: a person's turn
+	if t == nil || t.Note {
+		return Verdict{Rejected, "no person's turn"}
+	}
+	// 2. evidence: the words that carry this meaning were said in this turn
+	if strings.TrimSpace(p.Evidence) == "" {
+		return Verdict{Clarify, "no evidence"}
+	}
+	if !said(t.Words, p.Evidence) {
+		return Verdict{Rejected, "not what was said"}
+	}
+	// 3. card: the choice port does not reach the deployed voice yet (answers come later)
+	// 4. referent: the words also name another step this call does not do
+	if len(p.Also) > 0 {
+		return Verdict{Clarify, "which step: " + strings.Join(p.Also, "; ")}
+	}
+	// 5. once
+	k := onceKey(p)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if _, seen := g.once[k]; seen {
+		return Verdict{Duplicate, "already submitted in this turn"}
+	}
+	// the same words given for two different deeds in one turn: one of them was not asked for
+	// (the gate cannot tell which meaning is right, only that one quote carries two)
+	q := p.Turn + "|" + strings.Join(tokens(p.Evidence), " ")
+	if first, ok := g.quote[q]; ok && first != deed(p) {
+		return Verdict{Clarify, "the same words for two deeds: " + first + " and " + deed(p)}
+	}
+	g.quote[q] = deed(p)
+	g.once[k] = Verdict{Committed, ""}
+	return Verdict{Committed, ""}
+}
+
+// ToolFunc is the voice's tool function (fsttm-live's dialogue.ToolFunc).
+type ToolFunc = func(ctx context.Context, args map[string]any) map[string]any
+
+// Wrap puts the gate in front of a voice tool that asks the home for something. The
+// interpreter's evidence and also arguments are the gate's; the rest goes to the tool.
+func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
+	return func(ctx context.Context, args map[string]any) map[string]any {
+		t := g.current()
+		p := Proposal{Kind: "request", Tool: name, Args: map[string]any{}}
+		for k, v := range args {
+			switch k {
+			case "evidence":
+				p.Evidence = str(v)
+			case "also":
+				p.Also = strs(v)
+			default:
+				p.Args[k] = v
+			}
+		}
+		if t != nil {
+			p.Turn = t.ID
+		}
+		v := g.Judge(t, p)
+		claim := map[string]any{"proposal": p, "by": "voice", "speaker": "unresolved"}
+		if t != nil {
+			claim["words"] = t.Words
+			claim["note"] = t.Note
+		}
+		g.rec("claim", p.Turn, claim)
+		g.rec("verdict", p.Turn, map[string]any{"tool": name, "outcome": v.Outcome, "reason": v.Reason, "enforced": g.Enforce})
+		if g.Enforce && v.Outcome != Committed {
+			return refusal(v)
+		}
+		res := fn(ctx, p.Args)
+		if name == "delegate" && t != nil && !t.Note {
+			if id := str(res["task"]); id != "" {
+				g.mu.Lock()
+				g.tasks[id] = t.ID
+				g.mu.Unlock()
+			}
+		}
+		return res
+	}
+}
+
+// TaskCall judges a tool call of a delegated task (pi's BeforeToolCall, a side plugin of the
+// agent core): a task is never the person's turn; its calls are Nina's proposals, and the turn
+// that asked for the task is their source. → whether to block, and why.
+func (g *Gate) TaskCall(task, tool string, args map[string]any) (bool, string) {
+	g.mu.Lock()
+	turn := g.tasks[task]
+	g.mu.Unlock()
+	origin := "nina"
+	if turn != "" {
+		origin = "delegated"
+	}
+	g.rec("claim", turn, map[string]any{"proposal": Proposal{Turn: turn, Kind: "request", Tool: tool, Args: args}, "by": "task", "task": task, "origin": origin})
+	return false, "" // a task's step is her proposal: agency decides (the director's verdict)
+}
+
+func refusal(v Verdict) map[string]any {
+	text := map[string]string{
+		"no person's turn":  "Nobody asked for this in this turn: do not act on news alone; say it, and let the person decide.",
+		"no evidence":       "Quote the person's own words that ask for this (evidence), or ask them.",
+		"not what was said": "The person did not ask for this: their words were about something else. Do not do it; ask if unsure.",
+	}[v.Reason]
+	if text == "" {
+		text = v.Reason
+		if v.Outcome == Clarify {
+			text = "Ask the person which they mean: " + v.Reason
+		}
+	}
+	return map[string]any{"status": "refused", "gate": v.Outcome, "text": text}
+}
+
+// said: are the evidence's words in the turn's words? Live quotes from the audio, the turn's
+// text is the transcription: most of the quote's words, in any form of case and punctuation.
+func said(words, evidence string) bool {
+	w := tokens(words)
+	e := tokens(evidence)
+	if len(e) == 0 {
+		return false
+	}
+	have := map[string]bool{}
+	for _, x := range w {
+		have[x] = true
+	}
+	n := 0
+	for _, x := range e {
+		if have[x] {
+			n++
+		}
+	}
+	return float64(n) >= 0.7*float64(len(e))
+}
+
+func tokens(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' })
+}
+
+// deed names a proposal's deed: the tool and its card and intent when it has them.
+func deed(p Proposal) string {
+	d := p.Tool
+	for _, k := range []string{"card", "intent"} {
+		if s := str(p.Args[k]); s != "" {
+			d += " " + s
+		}
+	}
+	return d
+}
+
+func onceKey(p Proposal) string {
+	b, _ := json.Marshal(struct {
+		T, Tool string
+		A       map[string]any
+	}{p.Turn, p.Tool, p.Args})
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:8])
+}
+
+func str(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case nil:
+		return ""
+	default:
+		b, _ := json.Marshal(x)
+		return strings.Trim(string(b), `"`)
+	}
+}
+
+func strs(v any) []string {
+	var out []string
+	switch x := v.(type) {
+	case []any:
+		for _, y := range x {
+			if s := strings.TrimSpace(str(y)); s != "" {
+				out = append(out, s)
+			}
+		}
+	case []string:
+		out = x
+	case string:
+		if strings.TrimSpace(x) != "" {
+			out = []string{x}
+		}
+	}
+	return out
+}

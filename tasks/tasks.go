@@ -82,6 +82,9 @@ type Config struct {
 	// handed to the next model (0: 45 s). pi gives Google requests no timeout of their own: a hung
 	// Gemini call had held a WhatsApp answer for the task's whole 3 minutes (2026-11-26).
 	Idle time.Duration
+	// Gate: the dialogue gate's side plugin on pi's BeforeToolCall (dialoguegate.Gate.TaskCall): a
+	// task's step is Nina's proposal, its source the turn that asked for the task; nil: none
+	Gate func(task, tool string, args map[string]any) (block bool, reason string)
 }
 
 // Runner holds the running tasks.
@@ -352,6 +355,19 @@ func (r *Runner) isHot(m *ai.Model) bool {
 
 func modelKey(m *ai.Model) string { return string(m.Provider) + "/" + m.ID }
 
+// gate: the dialogue gate's hook for the task's tool calls (nil without one).
+func (r *Runner) gate(t *Task) agent.BeforeToolCallFunc {
+	if r.cfg.Gate == nil {
+		return nil
+	}
+	return func(_ context.Context, c agent.BeforeToolCallContext) *agent.BeforeToolCallResult {
+		if block, why := r.cfg.Gate(t.ID, c.ToolCall.Name, c.Args); block {
+			return &agent.BeforeToolCallResult{Block: true, Reason: why}
+		}
+		return nil
+	}
+}
+
 // agent gives the task its agent (its model can change during the run: run's fallbacks).
 func (r *Runner) agent(t *Task, m *ai.Model) {
 	t.Agent = agent.NewAgent(agent.AgentOptions{
@@ -368,8 +384,9 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 		HTTPClient: safehttp.Client(45 * time.Second),
 		// every conclusion queued is delivered at once (pi's default is one a turn: ten package lines would
 		// be ten more requests; found by the core's integration test)
-		SteeringMode: agent.QueueAll,
-		FollowUpMode: agent.QueueAll,
+		SteeringMode:   agent.QueueAll,
+		FollowUpMode:   agent.QueueAll,
+		BeforeToolCall: r.gate(t),
 		TransformContext: func(ctx context.Context, ms []agent.AgentMessage) []agent.AgentMessage {
 			if !r.cfg.Mech.Transform || r.cfg.World == nil {
 				return ms
