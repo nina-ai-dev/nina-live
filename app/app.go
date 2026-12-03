@@ -134,6 +134,12 @@ type Config struct {
 		Cone *bool  `yaml:"cone"`
 		Stop string `yaml:"stop"` // full (default), window, repeat
 	} `yaml:"explain"`
+	// Presence: a radar's readings posted to her panel (POST /api/do {"action":"presence","arg":JSON}: the Pi's LD2410C,
+	// fsttm-live cmd/radar -nina; no Home Assistant). Engage: woken by someone stepping up, she sleeps again when nobody
+	// speaks to her this long (the user, 2026-12-03: 10 s; 0: as her dialogue keeps her)
+	Presence struct {
+		Engage time.Duration `yaml:"engage"`
+	} `yaml:"presence"`
 	Radar *bool `yaml:"radar"` // the radar's distance aims her voice (default true); false where her speakers are not where it is
 	// Path: the config file this was read from (set by the deployment's main): a plugin reads its old section there
 	// (registry.Env.Section: Home Assistant's hass:)
@@ -252,6 +258,8 @@ type App struct {
 	Setup  *setup.Setup
 	Market *marketUI                          // the plugin marketplaces on her screens (nil: plugin_store none)
 	narr   atomic.Pointer[narration.Narrator] // the narration, once started (its switch: the panel's action "narration")
+	procs  *procs                             // her plugins' own processes (processes.go), started by Start
+	listed []Plugin                           // her plugins, listed and installed
 }
 
 // LoadConfig reads nina.yaml into the persona's Config (yaml: its own sections; a deployment reads its own).
@@ -344,7 +352,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err := os.ReadFile(expand(c.Persona)); err == nil && c.Persona != "" {
 		persona = string(b)
 	}
-	cc := core.Config{ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
+	cc := core.Config{Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Now: now}
 	if c.Tasks.Enabled {
@@ -447,6 +455,23 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		stdlog.Printf("plugins: cards of %s", pluginNames(plugins))
 	}
 	k.PluginsView = func() any { return pluginsView(plugins) }
+	var web struct {
+		Addr string `yaml:"addr"`
+	}
+	if n, ok := dcfg.Plugins["web"]; ok {
+		n.Decode(&web)
+	}
+	a.listed = listed
+	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"),
+		tool: func(t tasks.Tool) {
+			if k.Tasks == nil {
+				stdlog.Printf("plugins: %s: her tasks are off, the tool is not used", t.Name)
+				return
+			}
+			k.Tasks.AddTool(uncovered(L, t)) // each call: an action no card covered (as Home Assistant's MCP)
+		},
+		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
+		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }}
 	if c.Persona != "" && c.Voice != "" { // the charter: Nina's character, then the voice's protocol
 		p, err1 := os.ReadFile(expand(c.Persona))
 		v, err2 := os.ReadFile(expand(c.Voice))
@@ -525,6 +550,25 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		k.BackupsView = func() any { return listBackups(logPath) }
 	}
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament
+		if ok, err := a.procs.Action(action, arg); ok { // her plugins' own processes (processes.go): their calls to her
+			return true, err
+		}
+		if action == "presence" { // a radar's reading, posted to her panel (fsttm-live cmd/radar -nina)
+			if c.Radar != nil && !*c.Radar {
+				return true, nil // her speakers are not where the radar is
+			}
+			var p struct {
+				Present, Near bool
+				InReach       bool    `json:"in_reach"`
+				Distance      float64 `json:"distance"`
+				Trend         string  `json:"trend"`
+			}
+			if err := json.Unmarshal([]byte(arg), &p); err != nil {
+				return true, fmt.Errorf("presence: %v (JSON: present, near, in_reach, distance, trend)", err)
+			}
+			k.Presence(core.Presence{Present: p.Present, Near: p.Near, InReach: p.InReach, Distance: p.Distance, Trend: p.Trend})
+			return true, nil
+		}
 		if action == "narration" { // its switch and where it runs (narration/where.go)
 			n := a.narr.Load()
 			if n == nil {
@@ -622,6 +666,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 // her world, her beat.
 func (a *App) Start(ctx context.Context) error {
 	c, b, k, d, L := a.c, a.b, a.K, a.D, a.L
+	if a.procs != nil {
+		a.procs.start(ctx, a.listed) // her plugins' own processes (processes.go)
+	}
 	if b.Presence != nil && (c.Radar == nil || *c.Radar) { // the radar's distance aims her voice (radar: false where her speakers are not where it is)
 		go b.Presence(ctx, k.Presence)
 	}

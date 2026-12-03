@@ -1,6 +1,8 @@
 # The release: a tag v* builds Nina's persona as a Docker image, runs its smoke test (docker/smoke.sh: alone with no key
 # and no network, then with plugins installed after the build), and only then publishes it to ghcr.io and makes the
-# GitHub release. It does not wait for ci.yml (the user, 2026-12-01).
+# GitHub release. It does not wait for ci.yml (the user, 2026-12-01). Each architecture is built on its own runner
+# (amd64, arm64: a Raspberry Pi takes its image from the release, never builds it; the user, 2026-12-04), then one tag
+# names both.
 name: release
 
 on:
@@ -19,11 +21,16 @@ env:
   IMAGE: ghcr.io/nina-ai-dev/nina
   PIN_METIS_LANG: e6b115099fc25d498d597e88fa3a482aa9136a48
   PIN_NARRATIVES: 11c5536201e6e91bd7b37b3b0dbeb5fcab7b782b
-  PIN_UI: ee07fad70e1753f088b0565200609ec59afbfdcf
+  PIN_UI: 098f98bb432b19785ed6616edf7abfc8bde37b03
 
 jobs:
   docker:
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 75   # installing OCaml took 24 minutes on 2026-12-01
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +46,7 @@ jobs:
       - name: metisc, kept between runs (by the pinned metis-lang)
         id: metisc
         uses: actions/cache@v4
-        with: {path: perotheia-packages/metis-lang/src/metisc, key: "metisc-ubuntu-24.04-${{ env.PIN_METIS_LANG }}"}
+        with: {path: perotheia-packages/metis-lang/src/metisc, key: "metisc-${{ matrix.runner }}-${{ env.PIN_METIS_LANG }}"}
       - name: metisc (OCaml, stdlib only)
         if: steps.metisc.outputs.cache-hit != 'true'   # installing OCaml took 24 minutes on 2026-12-01
         run: |
@@ -48,20 +55,39 @@ jobs:
       - name: The context
         run: nina-live/docker/context.sh "$RUNNER_TEMP/context"
       - name: Build
-        run: docker build -t "$IMAGE:${GITHUB_REF_NAME#v}" "$RUNNER_TEMP/context"
+        run: docker build -t "$IMAGE:${GITHUB_REF_NAME#v}-${{ matrix.arch }}" "$RUNNER_TEMP/context"
       - name: Smoke test
-        run: nina-live/docker/smoke.sh "$IMAGE:${GITHUB_REF_NAME#v}" google-services home-assistant
-      - name: Publish the image
+        run: nina-live/docker/smoke.sh "$IMAGE:${GITHUB_REF_NAME#v}-${{ matrix.arch }}" google-services home-assistant
+      - name: Publish this architecture's image
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:${GITHUB_REF_NAME#v}"
+          docker push "$IMAGE:${GITHUB_REF_NAME#v}-${{ matrix.arch }}"
+      - name: Its versions, for the release's notes
+        if: matrix.arch == 'amd64'
+        uses: actions/upload-artifact@v4
+        with: {name: versions, path: "${{ runner.temp }}/context/rootfs/opt/nina/VERSIONS"}
+
+  release:
+    needs: docker
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: nina-live}
+      - uses: actions/download-artifact@v4
+        with: {name: versions, path: "${{ runner.temp }}/versions"}
+      - name: One tag for both architectures
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          v=${GITHUB_REF_NAME#v}
+          docker buildx imagetools create -t "$IMAGE:$v" "$IMAGE:$v-amd64" "$IMAGE:$v-arm64"
           case "$GITHUB_REF_NAME" in *-*) ;; *) # a release, not a candidate: also what "nina" alone gives
-            docker tag "$IMAGE:${GITHUB_REF_NAME#v}" "$IMAGE:latest"; docker push "$IMAGE:latest";; esac
-          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${GITHUB_REF_NAME#v}" | tee "$RUNNER_TEMP/digest"
+            docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$v-amd64" "$IMAGE:$v-arm64";; esac
+          docker buildx imagetools inspect "$IMAGE:$v" --format '{{json .Manifest.Digest}}' | tr -d '"' | sed "s|^|$IMAGE@|" | tee "$RUNNER_TEMP/digest"
       - name: The release
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
           pre=; case "$GITHUB_REF_NAME" in *-*) pre=--prerelease;; esac
-          { cat "nina-live/docker/notes/$GITHUB_REF_NAME.md"; echo; echo "Image: \`$(cat "$RUNNER_TEMP/digest")\`"; echo; echo '```'; cat "$RUNNER_TEMP/context/rootfs/opt/nina/VERSIONS"; echo '```'; } > "$RUNNER_TEMP/notes.md"
+          { cat "nina-live/docker/notes/$GITHUB_REF_NAME.md"; echo; echo "Image (linux/amd64, linux/arm64): \`$(cat "$RUNNER_TEMP/digest")\`"; echo; echo '```'; cat "$RUNNER_TEMP/versions/VERSIONS"; echo '```'; } > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" $pre --title "Nina $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"

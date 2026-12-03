@@ -54,7 +54,10 @@ type Voice interface {
 }
 
 type Config struct {
-	Log      *nlog.Log
+	Log *nlog.Log
+	// Engage: someone who stepped up to the screen woke her; nobody speaking to her within this long, she sleeps again
+	// (the user, 2026-12-03: "give her 10 seconds to engage in conversation"). 0: she stays awake as her dialogue keeps her
+	Engage   time.Duration
 	Root     string // the catalog (nina-live/catalog)
 	Metisc   string
 	Packages []string // default metishome.Packages
@@ -902,9 +905,68 @@ func (k *Core) Presence(p Presence) {
 	}
 	if p.Near && !prev.Near && p.Trend != "departing" {
 		if d, ok := k.Voice().(interface{ Do(string, string) error }); ok {
-			d.Do("wake", "")
+			k.wake(d)
 		}
 	}
+}
+
+// wake: someone stepped up to the screen. She wakes; when that woke her (she was asleep) and Cfg.Engage is set, the
+// wake holds only if someone speaks to her (a sound that may be speech, a typed line) within it: otherwise she sleeps
+// again (the user, 2026-12-03: "give her 10 seconds to engage in conversation. If not, she goes back to sleep"). Her
+// own sleep ends the watch. Her events are published as they happen, so the wake's own "attention" is in ev when Do returns.
+func (k *Core) wake(d interface{ Do(string, string) error }) {
+	sub, ok := k.Voice().(interface {
+		Subscribe() (<-chan map[string]any, func())
+	})
+	if !ok || k.Cfg.Engage <= 0 {
+		d.Do("wake", "")
+		return
+	}
+	ev, stop := sub.Subscribe()
+	d.Do("wake", "")
+	woke := false
+	for drained := false; !drained; {
+		select {
+		case e := <-ev:
+			if e["ev"] == "attention" && e["awake"] == true {
+				woke = true
+			}
+		default:
+			drained = true
+		}
+	}
+	if !woke { // awake already: her dialogue keeps her as it does
+		stop()
+		return
+	}
+	go func() {
+		defer stop()
+		t := time.NewTimer(k.Cfg.Engage)
+		defer t.Stop()
+		for {
+			select {
+			case e, ok := <-ev:
+				if !ok {
+					return
+				}
+				switch e["ev"] {
+				case "vad_start", "turn", "typed", "sleep":
+					return // spoken to (or asleep already)
+				case "attention":
+					if e["awake"] == false {
+						return
+					}
+				}
+			case <-t.C:
+				d.Do("sleep", "")
+				k.Log.Append(k.Cfg.Now(), "presence", "unengaged", "", "", map[string]any{"after": k.Cfg.Engage.String()}, 1)
+				if l, ok := k.Voice().(interface{ Log(string, map[string]any) }); ok {
+					l.Log("presence", map[string]any{"kind": "unengaged", "after": k.Cfg.Engage.String()})
+				}
+				return
+			}
+		}
+	}()
 }
 
 // Viewer is the person's distance: her voice's loudness follows it, closer quieter. With the
