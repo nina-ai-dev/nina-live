@@ -22,8 +22,9 @@ func newGate(mode string, L *nlog.Log) *dialoguegate.Gate {
 		}
 	})
 	// her reading of the conversation's moment (catalog/domains/temperament: "call this, silently
-	// and before you answer"): her claim, not the person's request
-	g.Observations = map[string]bool{"home_persona MOMENT": true}
+	// and before you answer"): her claim, not the person's request; the card's tool is named by its
+	// package (home_temperament; home_persona in logs before 2026-12)
+	g.Observations = map[string]bool{"home_persona MOMENT": true, "home_temperament MOMENT": true}
 	return g
 }
 

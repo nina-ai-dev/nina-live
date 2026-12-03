@@ -42,7 +42,7 @@ func main() {
 		}
 	})
 	g.Wait = 1
-	g.Observations = map[string]bool{"home_persona MOMENT": true}
+	g.Observations = map[string]bool{"home_persona MOMENT": true, "home_temperament MOMENT": true}
 	var words string
 	calls := 0
 	ctx := context.Background()
