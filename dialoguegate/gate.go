@@ -16,6 +16,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -32,7 +33,8 @@ const (
 
 // Turn is one turn of the dialogue: a person's words, or a NOTE (news to her, nobody's turn).
 type Turn struct {
-	ID      string  `json:"id"`
+	ID      string  `json:"id"`   // the gate's own key: Live's turn ids restart at 1 in each session
+	Live    string  `json:"live"` // Live's turn id
 	Words   string  `json:"words"`
 	Note    bool    `json:"note,omitempty"`
 	Speaker string  `json:"speaker"` // "" unresolved: the voice path has no speaker identity yet
@@ -67,6 +69,11 @@ type Gate struct {
 	// race: the turn is logged once Live has it, the call comes back from Live) (0: 300 ms)
 	Wait time.Duration
 	Now  func() float64
+	// Observations: the deeds that are her own reading of the conversation, not the person's
+	// request ("tool INTENT", e.g. the temperament card's MOMENT: "call this, silently and before
+	// you answer"). They need no quote: they are recorded as her sourced claim; agency and the
+	// card's own rules judge them.
+	Observations map[string]bool
 
 	mu    sync.Mutex
 	cur   *Turn
@@ -74,6 +81,7 @@ type Gate struct {
 	once  map[string]Verdict
 	tasks map[string]string // a delegated task's id → the turn that asked for it
 	quote map[string]string // a turn's evidence (normalized) → the deed it was first given for
+	n     int               // the turns seen
 }
 
 // New: a gate in shadow mode unless enforce.
@@ -105,14 +113,15 @@ func (g *Gate) Observe(e map[string]any) {
 		if id == "" {
 			return
 		}
-		t := &Turn{ID: id, Words: str(e["text"]), At: g.now()}
+		g.n++
+		t := &Turn{ID: fmt.Sprintf("%d.%s", g.n, id), Live: id, Words: str(e["text"]), At: g.now()}
 		if n, _ := e["note"].(bool); n {
 			t.Note = true
 		}
 		if c := str(e["context"]); c != "" {
 			t.Heard = c
 		}
-		g.turns[id] = t
+		g.turns[t.ID] = t
 		g.cur = t
 		if len(g.turns) > 64 { // the recent turns are enough: a turn is answered within itself
 			for k, v := range g.turns {
@@ -149,6 +158,9 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	// 1. turn: a person's turn
 	if t == nil || t.Note {
 		return Verdict{Rejected, "no person's turn"}
+	}
+	if g.Observations[p.Tool+" "+str(p.Args["intent"])] {
+		return Verdict{Committed, "her observation"}
 	}
 	// 2. evidence: the words that carry this meaning were said in this turn
 	if strings.TrimSpace(p.Evidence) == "" {
@@ -204,6 +216,10 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		}
 		v := g.Judge(t, p)
 		claim := map[string]any{"proposal": p, "by": "voice", "speaker": "unresolved"}
+		if g.Observations[p.Tool+" "+str(p.Args["intent"])] {
+			p.Kind = "observation"
+			claim = map[string]any{"proposal": p, "by": "nina"}
+		}
 		if t != nil {
 			claim["words"] = t.Words
 			claim["note"] = t.Note

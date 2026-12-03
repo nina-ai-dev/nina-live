@@ -39,8 +39,8 @@ func call(g *Gate, f ToolFunc, args map[string]any) map[string]any {
 
 func last(s *sink) string { return s.verdicts[len(s.verdicts)-1]["outcome"].(string) }
 
-// The unasked deed (DIALOGUE-CONTRACT, steering story): "fresh air sounds perfect" carried
-// the airing and, with the same quote, a temperament call nobody asked for.
+// One quote carrying two requests: one was not asked for ("yeah, please" after a refused ON
+// turned the ventilation OFF, her log 2026-11).
 func TestTheSameWordsForTwoDeedsAreNotBothCommitted(t *testing.T) {
 	g, s, calls := setup(true)
 	f := g.Wrap("attended", tool(calls))
@@ -49,7 +49,7 @@ func TestTheSameWordsForTwoDeedsAreNotBothCommitted(t *testing.T) {
 	if last(s) != Committed {
 		t.Fatalf("airing: %v", s.verdicts)
 	}
-	r := call(g, f, map[string]any{"card": "temperament", "intent": "moment", "slots": map[string]any{"moment": "casual"}, "evidence": "fresh air sounds perfect"})
+	r := call(g, f, map[string]any{"card": "climate", "intent": "off", "evidence": "fresh air sounds perfect"})
 	if last(s) != Clarify || r["status"] != "refused" || *calls != 1 {
 		t.Fatalf("the second deed went through: %v %v calls=%d", s.verdicts, r, *calls)
 	}
@@ -123,5 +123,43 @@ func TestSaidToleratesTranscription(t *testing.T) {
 	}
 	if said("open the window", "close the blinds") {
 		t.Fatal("other words are not what was said")
+	}
+}
+
+// Live's turn ids restart at 1 in each session (her log, 2026-11-24..12-03: 69 ids over 629
+// turns): the same request in another session's turn 1 is not a duplicate.
+func TestASessionsTurnOneIsNotAnEarlierSessions(t *testing.T) {
+	g, s, calls := setup(true)
+	f := g.Wrap("home_lights", tool(calls))
+	a := map[string]any{"intent": "ON", "evidence": "lights on"}
+	turn(g, "1", "Lights on, please.", false)
+	call(g, f, a)
+	g.Observe(map[string]any{"ev": "sleep"})
+	turn(g, "1", "Lights on, please.", false)
+	call(g, f, a)
+	if last(s) != Committed || *calls != 2 {
+		t.Fatalf("%v calls=%d", s.verdicts, *calls)
+	}
+}
+
+// Her reading of the moment is her own: no quote is asked of it, and it does not use up the
+// person's words (the temperament card: "call this, silently and before you answer").
+func TestHerObservationIsNotTheirRequest(t *testing.T) {
+	g, s, calls := setup(true)
+	g.Observations = map[string]bool{"home_persona MOMENT": true}
+	f := g.Wrap("home_persona", tool(calls))
+	m := g.Wrap("home_music", tool(calls))
+	turn(g, "1", "I had an awful day at work.", false)
+	call(g, f, map[string]any{"intent": "MOMENT", "moment": "distress"})
+	if last(s) != Committed {
+		t.Fatal(s.verdicts)
+	}
+	call(g, m, map[string]any{"intent": "PLAY", "genre": "ambient", "evidence": "awful day at work"})
+	if last(s) != Committed || *calls != 2 {
+		t.Fatalf("%v calls=%d", s.verdicts, *calls)
+	}
+	call(g, f, map[string]any{"intent": "MOOD", "mood": "calm", "evidence": "awful day at work"})
+	if last(s) != Clarify {
+		t.Fatal("a mood is the person's wish: the same words cannot carry it too", s.verdicts)
 	}
 }

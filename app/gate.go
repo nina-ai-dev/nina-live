@@ -16,11 +16,15 @@ func newGate(mode string, L *nlog.Log) *dialoguegate.Gate {
 	case "off":
 		return nil
 	}
-	return dialoguegate.New(mode == "enforce", func(kind, key string, data any) {
+	g := dialoguegate.New(mode == "enforce", func(kind, key string, data any) {
 		if L != nil {
 			L.Append(now(), "gate", kind, key, "", data, 1)
 		}
 	})
+	// her reading of the conversation's moment (catalog/domains/temperament: "call this, silently
+	// and before you answer"): her claim, not the person's request
+	g.Observations = map[string]bool{"home_persona MOMENT": true}
+	return g
 }
 
 // gateTools puts the gate in front of the voice's tools that ask the home for something: the
