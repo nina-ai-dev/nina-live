@@ -1,10 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -54,6 +57,38 @@ func init() {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": res})
 	})
+	http.HandleFunc("/nina/answer", func(w http.ResponseWriter, r *http.Request) {
+		var a map[string]string
+		json.NewDecoder(r.Body).Decode(&a)
+		os.WriteFile(filepath.Join(data, "answer"), []byte(a["id"]+" "+a["text"]+" "+a["error"]), 0o600)
+	})
+	var shown []string
+	http.HandleFunc("/whatsapp/show", func(w http.ResponseWriter, r *http.Request) {
+		var a struct{ Show []string }
+		json.NewDecoder(r.Body).Decode(&a)
+		shown = a.Show
+	})
+	http.HandleFunc("/whatsapp/shown", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"show": shown})
+	})
+	http.HandleFunc("/whatsapp/info", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"linked": true, "phone": "fake"})
+	})
+	if mode == "ask" { // once up: a task for her, with its token (and one with a wrong token first)
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			for _, tok := range []string{"wrong", os.Getenv("NINA_PLUGIN_TOKEN")} {
+				arg, _ := json.Marshal(map[string]string{"token": tok, "id": "q1", "goal": "say hi"})
+				body, _ := json.Marshal(map[string]string{"action": "plugin_task", "arg": string(arg)})
+				resp, err := http.Post(os.Getenv("NINA_URL")+"/api/do", "application/json", bytes.NewReader(body))
+				if err == nil {
+					b, _ := io.ReadAll(resp.Body)
+					os.WriteFile(filepath.Join(data, "posted-"+tok[:5]), b, 0o600)
+					resp.Body.Close()
+				}
+			}
+		}()
+	}
 	fmt.Println("fake plugin up")
 	http.ListenAndServe(os.Getenv("NINA_PLUGIN_LISTEN"), nil)
 	os.Exit(0)
@@ -173,5 +208,86 @@ func TestAStoppedPluginIsStartedAgain(t *testing.T) {
 		if mode == "1" && starts != 1 {
 			t.Errorf("CONTROL: running: started %d times", starts)
 		}
+	}
+}
+
+// A plugin's process asks her a task (a channel's answer) with its token: she runs it and posts the result to the
+// plugin. CONTROL: the same call with another token is refused, and runs nothing.
+func TestAPluginAsksHerAndGetsHerAnswer(t *testing.T) {
+	t.Setenv("NINA_FAKE_PLUGIN", "ask")
+	root := fakeInstall(t, false)
+	var mu sync.Mutex
+	var goals []string
+	lg := &logs{}
+	p := &procs{logf: lg.logf, data: t.TempDir(), tool: func(tasks.Tool) {},
+		task: func(ctx context.Context, goal string) (string, error) {
+			mu.Lock()
+			goals = append(goals, goal)
+			mu.Unlock()
+			return "hi there", nil
+		}}
+	panel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var a struct{ Action, Arg string }
+		json.NewDecoder(r.Body).Decode(&a)
+		if ok, err := p.Action(a.Action, a.Arg); !ok || err != nil {
+			http.Error(w, fmt.Sprint(ok, err), http.StatusBadRequest)
+			return
+		}
+		w.Write([]byte("{}"))
+	}))
+	defer panel.Close()
+	p.panel = panel.URL
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p.start(ctx, []Plugin{{Name: "fake", Path: root}})
+	ans := filepath.Join(p.data, "fake", "answer")
+	for i := 0; i < 100; i++ {
+		if _, err := os.Stat(ans); err == nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	b, _ := os.ReadFile(ans)
+	if string(b) != "q1 hi there " {
+		t.Fatalf("its answer: %q; logs %q", b, lg.l)
+	}
+	refused, _ := os.ReadFile(filepath.Join(p.data, "fake", "posted-wrong"))
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(string(refused), "not a plugin of hers") || len(goals) != 1 || goals[0] != "say hi" {
+		t.Errorf("CONTROL: another token: %q; tasks run %q", refused, goals)
+	}
+}
+
+// Her settings see a channel: whatsapp plugin through its endpoints: its state, and the groups she shows, given again
+// once it answers (her settings are read before it is up). CONTROL: before it runs, its state says it is not linked.
+func TestHerSettingsReachAPluginsWhatsApp(t *testing.T) {
+	t.Setenv("NINA_FAKE_PLUGIN", "1")
+	root := fakeInstall(t, false)
+	os.WriteFile(filepath.Join(root, "plugin.yaml"), []byte("name: fake\nprocess:\n  exec: fake\n  mcp: true\n  channel: whatsapp\n"), 0o644)
+	var w *remoteWhatsApp
+	up := make(chan struct{}, 1)
+	p := &procs{logf: t.Logf, panel: panelURL(""), data: t.TempDir(), tool: func(tasks.Tool) { up <- struct{}{} },
+		whatsapp: func(r *remoteWhatsApp) { w = r }}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p.start(ctx, []Plugin{{Name: "fake", Path: root}})
+	if w == nil {
+		t.Fatal("no WhatsApp for her settings")
+	}
+	w.SetShow([]string{"Office"}) // as her saved settings, before the plugin answers
+	if l, _ := w.Info()["linked"].(bool); l {
+		t.Error("CONTROL: linked before it runs")
+	}
+	select {
+	case <-up:
+	case <-time.After(20 * time.Second):
+		t.Fatal("it never answered")
+	}
+	if l, _ := w.Info()["linked"].(bool); !l {
+		t.Errorf("its state: %v", w.Info())
+	}
+	if got := w.Shown(); len(got) != 1 || got[0] != "Office" {
+		t.Errorf("the groups it shows: %v, want [Office]", got)
 	}
 }

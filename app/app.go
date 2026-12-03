@@ -478,7 +478,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 				return
 			}
 			k.Tasks.AddTool(uncovered(L, t)) // each call: an action no card covered (as Home Assistant's MCP)
-		}}
+		},
+		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
+		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }}
 	if c.Persona != "" && c.Voice != "" { // the charter: Nina's character, then the voice's protocol
 		p, err1 := os.ReadFile(expand(c.Persona))
 		v, err2 := os.ReadFile(expand(c.Voice))
@@ -557,13 +559,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		k.BackupsView = func() any { return listBackups(logPath) }
 	}
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament
-		if action == "observe" { // a line for her world from a plugin's own process (processes.go): {"key", "line"}
-			var o struct{ Key, Line string }
-			if err := json.Unmarshal([]byte(arg), &o); err != nil || strings.TrimSpace(o.Key) == "" {
-				return true, fmt.Errorf("observe: JSON {\"key\": …, \"line\": …} (%v)", err)
-			}
-			k.Observe("plugin:"+strings.TrimSpace(o.Key), strings.TrimSpace(o.Line))
-			return true, nil
+		if ok, err := a.procs.Action(action, arg); ok { // her plugins' own processes (processes.go): their calls to her
+			return true, err
 		}
 		if action == "presence" { // a radar's reading, posted to her panel (fsttm-live cmd/radar -nina)
 			if c.Radar != nil && !*c.Radar {

@@ -6,20 +6,34 @@ package app
 //	process:
 //	  exec: nina-google        # its binary: bin/<os>-<arch>/<exec> in its install (or bin/<exec>)
 //	  mcp: true                # it serves MCP at /mcp: its tools go to her tasks (each call logged uncovered)
+//	  channel: whatsapp        # it is her WhatsApp: her settings' card links it and shows its groups (remoteWhatsApp)
 //
 // is started by her from her plugin store, with its own data folder and an address, and started again when it
 // stops. The boundary is HTTP both ways: she calls its /mcp; it posts to her panel (the observe action: lines into
 // her world; the others her panel has). No Go code of a plugin is linked, so a plugin's licence is its own.
 //
 // Its environment: NINA_PLUGIN_NAME, NINA_PLUGIN_LISTEN (127.0.0.1:PORT, chosen here), NINA_PLUGIN_DATA (beside her
-// log: plugins-data/<name>, made 0700), NINA_URL (her panel), and the plugin's settings from nina.yaml (plugins:
-// config:) as NINA_PLUGIN_CONFIG (JSON).
+// log: plugins-data/<name>, made 0700), NINA_URL (her panel), NINA_PLUGIN_TOKEN (its own, new at each start: what it
+// posts to her panel carries it), and the plugin's settings from nina.yaml (plugins: config:) as NINA_PLUGIN_CONFIG.
+//
+// What it posts to her panel (POST /api/do {"action", "arg": JSON with "token"}):
+//
+//	observe         {"key", "line"}            a line into her world
+//	plugin_event    {"kind", "data"}           an event on her screens' stream (a card's: a QR, a chat's message)
+//	plugin_changed  {}                         its state changed by itself: her settings redrawn
+//	plugin_task     {"id", "goal"}             a quiet task of hers (a channel's answer): its result is posted to the
+//	                                           plugin's POST /nina/answer {"id", "text", "error"}
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,8 +50,9 @@ import (
 
 // Process is a plugin's process as its plugin.yaml declares it.
 type Process struct {
-	Exec string `yaml:"exec"`
-	MCP  bool   `yaml:"mcp"`
+	Exec    string `yaml:"exec"`
+	MCP     bool   `yaml:"mcp"`
+	Channel string `yaml:"channel"`
 }
 
 // pluginProcess reads a plugin's process: and finds its binary for this machine; ok false when it declares none.
@@ -95,10 +110,120 @@ type procs struct {
 	panel string // her panel (NINA_URL)
 	data  string // where their data folders are (plugins-data)
 	tool  func(tasks.Tool)
+	// observe: a line into her world (the core's Observe)
+	observe func(key, line string)
+	// her side of the plugins' calls (the app's plugin hooks): a quiet task, an event on her screens, her settings redrawn
+	task     func(ctx context.Context, goal string) (string, error)
+	event    func(kind string, data map[string]any)
+	changed  func()
+	whatsapp func(w *remoteWhatsApp) // a channel: whatsapp plugin, once it answers
 
 	mu      sync.Mutex
 	running map[string]string // name → its address
+	tokens  map[string]string // token → its plugin's name
 }
+
+// who is the plugin a token is of ("" none).
+func (p *procs) who(token string) string {
+	if p == nil || token == "" {
+		return ""
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.tokens[token]
+}
+
+// Action is a plugin process's call to her (her panel's actions; false: not one of these). Its token says which.
+func (p *procs) Action(action, arg string) (bool, error) {
+	switch action {
+	case "observe", "plugin_event", "plugin_changed", "plugin_task":
+	default:
+		return false, nil
+	}
+	var a struct {
+		Token string         `json:"token"`
+		Key   string         `json:"key"`
+		Line  string         `json:"line"`
+		Kind  string         `json:"kind"`
+		Data  map[string]any `json:"data"`
+		ID    string         `json:"id"`
+		Goal  string         `json:"goal"`
+	}
+	if err := json.Unmarshal([]byte(arg), &a); err != nil {
+		return true, fmt.Errorf("%s: JSON (%v)", action, err)
+	}
+	name := p.who(a.Token)
+	if name == "" {
+		return true, fmt.Errorf("%s: not a plugin of hers (its token)", action)
+	}
+	switch action {
+	case "observe":
+		if strings.TrimSpace(a.Key) == "" {
+			return true, fmt.Errorf("observe: a key")
+		}
+		p.observe("plugin:"+strings.TrimSpace(a.Key), strings.TrimSpace(a.Line))
+	case "plugin_event":
+		if a.Kind == "" {
+			return true, fmt.Errorf("plugin_event: a kind")
+		}
+		if p.event != nil {
+			p.event(a.Kind, a.Data)
+		}
+	case "plugin_changed":
+		if p.changed != nil {
+			p.changed()
+		}
+	case "plugin_task":
+		if a.ID == "" || strings.TrimSpace(a.Goal) == "" {
+			return true, fmt.Errorf("plugin_task: an id and a goal")
+		}
+		go p.answer(name, a.ID, a.Goal)
+	}
+	return true, nil
+}
+
+// answer runs a plugin's goal as her quiet task and posts the result to the plugin (five minutes at most).
+func (p *procs) answer(name, id, goal string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	text, err := "", fmt.Errorf("no task runner (her config's tasks:)")
+	if p.task != nil {
+		text, err = p.task(ctx, goal)
+	}
+	out := map[string]string{"id": id, "text": text}
+	if err != nil {
+		out["error"] = err.Error()
+	}
+	if err := p.post(name, "/nina/answer", out, nil); err != nil {
+		p.logf("plugin %s: its answer %s: %v", name, id, err)
+	}
+}
+
+// post sends JSON to a running plugin (and reads its JSON answer into out, when out is not nil).
+func (p *procs) post(name, path string, in, out any) error {
+	p.mu.Lock()
+	addr := p.running[name]
+	p.mu.Unlock()
+	if addr == "" {
+		return fmt.Errorf("plugin %s is not running", name)
+	}
+	b, _ := json.Marshal(in)
+	resp, err := pluginHTTP.Post("http://"+addr+path, "application/json", bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("%s: %s %s", path, resp.Status, strings.TrimSpace(string(msg)))
+	}
+	if out != nil {
+		return json.NewDecoder(resp.Body).Decode(out)
+	}
+	return nil
+}
+
+var pluginHTTP = &http.Client{Timeout: 30 * time.Second}
 
 // start starts every listed plugin that declares a process, each under its own supervisor, until ctx ends.
 func (p *procs) start(ctx context.Context, listed []Plugin) {
@@ -125,14 +250,21 @@ func (p *procs) start(ctx context.Context, listed []Plugin) {
 			continue
 		}
 		cfg, _ := json.Marshal(pl.Config)
+		tb := make([]byte, 16)
+		rand.Read(tb)
+		token := hex.EncodeToString(tb)
 		env := append(os.Environ(), "NINA_PLUGIN_NAME="+pl.Name, "NINA_PLUGIN_LISTEN="+addr, "NINA_PLUGIN_DATA="+data,
-			"NINA_URL="+p.panel, "NINA_PLUGIN_CONFIG="+string(cfg))
+			"NINA_URL="+p.panel, "NINA_PLUGIN_CONFIG="+string(cfg), "NINA_PLUGIN_TOKEN="+token)
 		p.mu.Lock()
 		if p.running == nil {
-			p.running = map[string]string{}
+			p.running, p.tokens = map[string]string{}, map[string]string{}
 		}
 		p.running[pl.Name] = addr
+		p.tokens[token] = pl.Name
 		p.mu.Unlock()
+		if proc.Channel == "whatsapp" && p.whatsapp != nil {
+			p.whatsapp(&remoteWhatsApp{p: p, name: pl.Name})
+		}
 		go p.supervise(ctx, pl.Name, bin, env)
 		if proc.MCP {
 			go p.dial(ctx, pl.Name, "http://"+addr+"/mcp")
@@ -223,4 +355,71 @@ func (l *lineLog) Write(b []byte) (int, error) {
 		l.buf = nil
 	}
 	return len(b), nil
+}
+
+// remoteWhatsApp is a channel: whatsapp plugin's WhatsApp as her settings see it (core.WhatsAppShows): each call to
+// the plugin's /whatsapp/... (its state, linking, its groups).
+type remoteWhatsApp struct {
+	p    *procs
+	name string
+	mu   sync.Mutex
+	show []string // what she asked shown
+	sent bool     // and the plugin has it (sent again at its next answer: it starts after her settings are read)
+}
+
+func (w *remoteWhatsApp) SetShow(names []string) {
+	w.mu.Lock()
+	w.show, w.sent = names, false
+	w.mu.Unlock()
+	w.resend()
+}
+
+// resend gives the plugin the groups she shows, if it has not got them yet.
+func (w *remoteWhatsApp) resend() {
+	w.mu.Lock()
+	names, sent := w.show, w.sent
+	w.mu.Unlock()
+	if sent || names == nil {
+		return
+	}
+	if err := w.p.post(w.name, "/whatsapp/show", map[string]any{"show": names}, nil); err == nil {
+		w.mu.Lock()
+		w.sent = true
+		w.mu.Unlock()
+	}
+}
+
+func (w *remoteWhatsApp) Shown() []string {
+	var out struct {
+		Show []string `json:"show"`
+	}
+	if err := w.p.post(w.name, "/whatsapp/shown", map[string]any{}, &out); err != nil {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.show
+	}
+	return out.Show
+}
+
+func (w *remoteWhatsApp) Info() map[string]any {
+	out := map[string]any{}
+	if err := w.p.post(w.name, "/whatsapp/info", map[string]any{}, &out); err != nil {
+		return map[string]any{"linked": false, "error": err.Error()}
+	}
+	w.resend()
+	return out
+}
+
+func (w *remoteWhatsApp) StartLink(ctx context.Context) error {
+	return w.p.post(w.name, "/whatsapp/link", map[string]any{}, nil)
+}
+
+func (w *remoteWhatsApp) Unlink(ctx context.Context) error {
+	return w.p.post(w.name, "/whatsapp/unlink", map[string]any{}, nil)
+}
+
+func (w *remoteWhatsApp) RefreshGroups(ctx context.Context) {
+	if err := w.p.post(w.name, "/whatsapp/refresh", map[string]any{}, nil); err != nil {
+		w.p.logf("plugin %s: its groups: %v", w.name, err)
+	}
 }
