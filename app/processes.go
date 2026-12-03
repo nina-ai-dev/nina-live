@@ -23,6 +23,10 @@ package app
 //	plugin_changed  {}                         its state changed by itself: her settings redrawn
 //	plugin_task     {"id", "goal"}             a quiet task of hers (a channel's answer): its result is posted to the
 //	                                           plugin's POST /nina/answer {"id", "text", "error"}
+//
+// And its cards (its web/ part, on her screens) call it through her panel: plugin_call {"plugin", "path", "body"}, the
+// path under its /ui/ only, its body posted as it is; what it answers comes back on her screens' stream (its own
+// plugin_event), so a card listens for its plugin's events.
 
 import (
 	"bytes"
@@ -135,6 +139,9 @@ func (p *procs) who(token string) string {
 
 // Action is a plugin process's call to her (her panel's actions; false: not one of these). Its token says which.
 func (p *procs) Action(action, arg string) (bool, error) {
+	if action == "plugin_call" {
+		return true, p.call(arg)
+	}
 	switch action {
 	case "observe", "plugin_event", "plugin_changed", "plugin_task":
 	default:
@@ -180,6 +187,27 @@ func (p *procs) Action(action, arg string) (bool, error) {
 		go p.answer(name, a.ID, a.Goal)
 	}
 	return true, nil
+}
+
+// call is a plugin card's call to its plugin (plugin_call): its path under /ui/, its body as it is.
+func (p *procs) call(arg string) error {
+	var a struct {
+		Plugin string          `json:"plugin"`
+		Path   string          `json:"path"`
+		Body   json.RawMessage `json:"body"`
+	}
+	if err := json.Unmarshal([]byte(arg), &a); err != nil {
+		return fmt.Errorf("plugin_call: JSON {plugin, path, body} (%v)", err)
+	}
+	clean := "/" + strings.TrimLeft(a.Path, "/")
+	if !strings.HasPrefix(clean, "/ui/") || strings.Contains(clean, "..") || strings.ContainsAny(clean, "?#") {
+		return fmt.Errorf("plugin_call: %q is not under a plugin's /ui/", a.Path)
+	}
+	body := a.Body
+	if len(body) == 0 {
+		body = json.RawMessage("{}")
+	}
+	return p.post(a.Plugin, clean, body, nil)
 }
 
 // answer runs a plugin's goal as her quiet task and posts the result to the plugin (five minutes at most).

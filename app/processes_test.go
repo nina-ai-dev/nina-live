@@ -74,6 +74,11 @@ func init() {
 	http.HandleFunc("/whatsapp/info", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"linked": true, "phone": "fake"})
 	})
+	http.HandleFunc("/ui/", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		os.WriteFile(filepath.Join(data, "ui"), []byte(r.URL.Path+" "+string(b)), 0o600)
+		w.Write([]byte("{}"))
+	})
 	if mode == "ask" { // once up: a task for her, with its token (and one with a wrong token first)
 		go func() {
 			time.Sleep(300 * time.Millisecond)
@@ -289,5 +294,34 @@ func TestHerSettingsReachAPluginsWhatsApp(t *testing.T) {
 	}
 	if got := w.Shown(); len(got) != 1 || got[0] != "Office" {
 		t.Errorf("the groups it shows: %v, want [Office]", got)
+	}
+}
+
+// A plugin's card calls its plugin through her panel (plugin_call): under its /ui/ only. CONTROLS: a path outside
+// /ui/, and a plugin that is not running, are refused.
+func TestAPluginsCardCallsItsPlugin(t *testing.T) {
+	t.Setenv("NINA_FAKE_PLUGIN", "1")
+	root := fakeInstall(t, false)
+	up := make(chan struct{}, 1)
+	p := &procs{logf: t.Logf, panel: panelURL(""), data: t.TempDir(), tool: func(tasks.Tool) { up <- struct{}{} }}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p.start(ctx, []Plugin{{Name: "fake", Path: root}})
+	select {
+	case <-up:
+	case <-time.After(20 * time.Second):
+		t.Fatal("it never answered")
+	}
+	if ok, err := p.Action("plugin_call", `{"plugin":"fake","path":"/ui/sensors/add","body":{"id":"abc"}}`); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	b, _ := os.ReadFile(filepath.Join(p.data, "fake", "ui"))
+	if string(b) != `/ui/sensors/add {"id":"abc"}` {
+		t.Errorf("it got %q", b)
+	}
+	for _, bad := range []string{`{"plugin":"fake","path":"/mcp","body":{}}`, `{"plugin":"fake","path":"/ui/../nina/answer"}`, `{"plugin":"other","path":"/ui/x"}`} {
+		if _, err := p.Action("plugin_call", bad); err == nil {
+			t.Errorf("CONTROL: %s was taken", bad)
+		}
 	}
 }
