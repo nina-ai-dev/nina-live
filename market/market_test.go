@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -297,5 +298,66 @@ func TestABuiltinPluginsDataPart(t *testing.T) {
 	}
 	if _, err := s.Install("far"); err == nil {
 		t.Fatal("a data path leaving its repository installed")
+	}
+}
+
+// A plugin that is its own process gets its binary for this machine from its release, executable. CONTROL: a
+// release without that binary fails the install, and nothing of it stays.
+func TestAPluginProcessComesWithItsReleaseBinary(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	tgz := func(files map[string]string) []byte {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		w := tar.NewWriter(z)
+		w.WriteHeader(&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header", PAXRecords: map[string]string{"comment": sha}})
+		for n, c := range files {
+			w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "repo/" + n, Mode: 0o644, Size: int64(len(c))})
+			w.Write([]byte(c))
+		}
+		w.Close()
+		z.Close()
+		return b.Bytes()
+	}
+	asset := "nina-google-" + runtime.GOOS + "-" + runtime.GOARCH
+	for _, has := range []bool{false, true} {
+		market := tgz(map[string]string{ManifestPath: `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
+		  {"name": "google-services", "source": {"source": "github", "repo": "nina-ai-dev/nina-google-plugin", "sha": "` + sha + `"}}]}`})
+		plugin := tgz(map[string]string{"plugin.yaml": "name: google-services\nversion: 0.2.0\nprocess:\n  exec: nina-google\n  mcp: true\n"})
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/nina-ai-dev/nina-plugins/tar.gz/HEAD":
+				w.Write(market)
+			case "/nina-ai-dev/nina-google-plugin/tar.gz/" + sha:
+				w.Write(plugin)
+			case "/nina-ai-dev/nina-google-plugin/releases/download/v0.2.0/" + asset:
+				if has {
+					w.Write([]byte("#!/bin/sh\n"))
+					return
+				}
+				http.NotFound(w, r)
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		s := &Store{Root: t.TempDir(), Codeload: srv.URL, Releases: srv.URL, Git: "/no/git/here"}
+		if _, err := s.AddMarketplace(Official); err != nil {
+			t.Fatal(err)
+		}
+		in, err := s.Install("google-services")
+		srv.Close()
+		if !has {
+			all, _ := s.Installed()
+			if err == nil || !strings.Contains(err.Error(), "no binary for this machine") || len(all) != 0 {
+				t.Errorf("CONTROL: no binary in the release: %v, installed %v", err, all)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, err := os.Stat(filepath.Join(in.Path, "bin", runtime.GOOS+"-"+runtime.GOARCH, "nina-google"))
+		if err != nil || st.Mode().Perm()&0o111 == 0 {
+			t.Errorf("its binary: %v %v", st, err)
+		}
 	}
 }

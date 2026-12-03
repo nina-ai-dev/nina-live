@@ -266,6 +266,8 @@ type App struct {
 	Setup  *setup.Setup
 	Market *marketUI                          // the plugin marketplaces on her screens (nil: plugin_store none)
 	narr   atomic.Pointer[narration.Narrator] // the narration, once started (its switch: the panel's action "narration")
+	procs  *procs                             // her plugins' own processes (processes.go), started by Start
+	listed []Plugin                           // her plugins, listed and installed
 }
 
 // LoadConfig reads nina.yaml into the persona's Config (yaml: its own sections; a deployment reads its own).
@@ -462,6 +464,21 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		stdlog.Printf("plugins: cards of %s", pluginNames(plugins))
 	}
 	k.PluginsView = func() any { return pluginsView(plugins) }
+	var web struct {
+		Addr string `yaml:"addr"`
+	}
+	if n, ok := dcfg.Plugins["web"]; ok {
+		n.Decode(&web)
+	}
+	a.listed = listed
+	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"),
+		tool: func(t tasks.Tool) {
+			if k.Tasks == nil {
+				stdlog.Printf("plugins: %s: her tasks are off, the tool is not used", t.Name)
+				return
+			}
+			k.Tasks.AddTool(uncovered(L, t)) // each call: an action no card covered (as Home Assistant's MCP)
+		}}
 	if c.Persona != "" && c.Voice != "" { // the charter: Nina's character, then the voice's protocol
 		p, err1 := os.ReadFile(expand(c.Persona))
 		v, err2 := os.ReadFile(expand(c.Voice))
@@ -540,6 +557,14 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		k.BackupsView = func() any { return listBackups(logPath) }
 	}
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament
+		if action == "observe" { // a line for her world from a plugin's own process (processes.go): {"key", "line"}
+			var o struct{ Key, Line string }
+			if err := json.Unmarshal([]byte(arg), &o); err != nil || strings.TrimSpace(o.Key) == "" {
+				return true, fmt.Errorf("observe: JSON {\"key\": …, \"line\": …} (%v)", err)
+			}
+			k.Observe("plugin:"+strings.TrimSpace(o.Key), strings.TrimSpace(o.Line))
+			return true, nil
+		}
 		if action == "presence" { // a radar's reading, posted to her panel (fsttm-live cmd/radar -nina)
 			if c.Radar != nil && !*c.Radar {
 				return true, nil // her speakers are not where the radar is
@@ -653,6 +678,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 // her world, her beat.
 func (a *App) Start(ctx context.Context) error {
 	c, b, k, d, L := a.c, a.b, a.K, a.D, a.L
+	if a.procs != nil {
+		a.procs.start(ctx, a.listed) // her plugins' own processes (processes.go)
+	}
 	if b.Presence != nil && (c.Radar == nil || *c.Radar) { // the radar's distance aims her voice (radar: false where her speakers are not where it is)
 		go b.Presence(ctx, k.Presence)
 	}

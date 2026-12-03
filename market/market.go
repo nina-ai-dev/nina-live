@@ -29,6 +29,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -120,6 +121,7 @@ type Store struct {
 	Git      string       // the git binary (default "git"), for git sources only
 	HTTP     *http.Client // default http.DefaultClient
 	Codeload string       // GitHub's archives (default https://codeload.github.com)
+	Releases string       // GitHub's release downloads (default https://github.com): a plugin process's binary
 	Now      func() time.Time
 	Has      []string // what the deployment has (nil: not checked): an install needing more is refused
 }
@@ -481,6 +483,9 @@ func (s *Store) Install(spec string) (Installed, error) {
 	var man struct {
 		Name    string `yaml:"name"`
 		Version string `yaml:"version"`
+		Process struct {
+			Exec string `yaml:"exec"`
+		} `yaml:"process"`
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
 	if err == nil {
@@ -492,6 +497,12 @@ func (s *Store) Install(spec string) (Installed, error) {
 			err = fmt.Errorf("its plugin.yaml names %q", man.Name)
 		}
 		return Installed{}, fmt.Errorf("%s@%s is not a plugin of that name: %v", e.Name, mk, err)
+	}
+	if man.Process.Exec != "" && src.Kind == "github" { // its own process: the binary for this machine, from its release
+		if err := s.release(src.Repo, firstOf(man.Version, e.Version), man.Process.Exec, dir); err != nil {
+			os.RemoveAll(dir)
+			return Installed{}, fmt.Errorf("%s: %w", e.Name, err)
+		}
 	}
 	in := Installed{Name: e.Name, Marketplace: mk, Version: firstOf(man.Version, e.Version), Commit: commit, Path: dir,
 		Installed: s.now()}
@@ -607,6 +618,49 @@ func (s *Store) fetch(from, ref, sha, dst string) (string, error) {
 		}
 	}
 	return s.git(dst, "rev-parse", "HEAD")
+}
+
+// release puts a plugin's process binary for this machine in its install (bin/<os>-<arch>/<exec>, 0755): its GitHub
+// release v<version>'s asset <exec>-<os>-<arch> (a plugin is a binary, shipped separately: the user, 2026-12-03).
+// One in its source already (a plugin that carries its own) is kept.
+func (s *Store) release(repo, version, exe, dir string) error {
+	if strings.ContainsAny(exe, `/\`) || exe == ".." || exe == "." {
+		return fmt.Errorf("process exec %q: a file name", exe)
+	}
+	at := filepath.Join(dir, "bin", runtime.GOOS+"-"+runtime.GOARCH)
+	if _, err := os.Stat(filepath.Join(at, exe)); err == nil {
+		return nil
+	}
+	r, ok := gitHub(repo)
+	if !ok || version == "" {
+		return fmt.Errorf("its process %s: no release to take it from (repo %q, version %q)", exe, repo, version)
+	}
+	asset := exe + "-" + runtime.GOOS + "-" + runtime.GOARCH
+	url := firstOf(s.Releases, "https://github.com") + "/" + r + "/releases/download/v" + strings.TrimPrefix(version, "v") + "/" + asset
+	c := s.HTTP
+	if c == nil {
+		c = http.DefaultClient
+	}
+	resp, err := c.Get(url)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("its process %s: %s: %s (no binary for this machine in that release)", exe, url, resp.Status)
+	}
+	if err := os.MkdirAll(at, 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(at, exe), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(f, io.LimitReader(resp.Body, 256<<20)); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // tarball fetches a GitHub archive and puts its files at dst (its top folder dropped); its commit is the archive's
