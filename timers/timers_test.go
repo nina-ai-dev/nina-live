@@ -95,6 +95,9 @@ func TestACountdownIsTheWorldsEntry(t *testing.T) {
 	if e := m.Entries(); len(e) != 1 || e[0].Slot != "k2" || e[0].At != now+300 || e[0].Periodic() {
 		t.Fatalf("entries: %+v", e)
 	}
+	if !has(h.Tick(nil), "+one_set(k2)") { // the beat after: how many are set, for a CANCEL with no number
+		t.Fatal("the rules are not told it is the only one")
+	}
 	now += 299
 	m.settle(h)
 	if h.Pending() || has(h.Tick(nil), "+due(k2)") {
@@ -227,5 +230,29 @@ func TestTheWhenIsReadFromThePersonsWords(t *testing.T) {
 		if at, every := Suggest(c.said); at != c.at || every != c.every {
 			t.Errorf("%q: %q %q, want %q %q", c.said, at, every, c.at, c.every)
 		}
+	}
+}
+
+// The rules are told how many are set, against what they hold: none, the only one, several.
+func TestTheRulesKnowHowManyAreSet(t *testing.T) {
+	now := float64(time.Date(2026, 12, 3, 17, 0, 0, 0, time.Local).Unix())
+	h := New(func() float64 { return now }, nil, nil)
+	if l := h.Tick(map[string]int{"none_set": 1}); len(l) != 0 {
+		t.Fatalf("none set, as the rules began: %v", l)
+	}
+	h.OnEvent("set[T=k1]", []string{"k1"}, map[string]any{"minutes": 5.0, "subject": "the tea"})
+	if l := h.Tick(map[string]int{"none_set": 1}); !has(l, "-none_set") || !has(l, "+one_set(k1)") {
+		t.Fatalf("one: %v", l)
+	}
+	h.OnEvent("set[T=k3]", []string{"k3"}, map[string]any{"minutes": 9.0, "subject": "the router"})
+	if l := h.Tick(map[string]int{"one_set(k1)": 1}); !has(l, "-one_set(k1)") || !has(l, "+several_set") {
+		t.Fatalf("several: %v", l)
+	}
+	h.OnEvent("cancel_one[T=k3]", []string{"k3"}, nil)
+	if l := h.Tick(map[string]int{"several_set": 1}); !has(l, "-several_set") || !has(l, "+one_set(k1)") {
+		t.Fatalf("one again: %v", l)
+	}
+	if got := h.Summary(); got != "timers set: #1 the tea at 17:05, 5 min from now" {
+		t.Fatalf("numbered: %q", got)
 	}
 }

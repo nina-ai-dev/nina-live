@@ -78,6 +78,7 @@ type Host struct {
 	due      map[string]bool // the world's firings, for the next beat
 	full     bool
 	clearing bool            // a cancel's marker to retract
+	count    string          // what the rules were told is set: "" none_set, a slot (one_set), "several"
 	signals  map[string]bool // a scene's wish seen at the last beat: retracted at this one
 }
 
@@ -158,7 +159,7 @@ func (h *Host) Due(slotName string) {
 func (h *Host) Pending() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if len(h.due) > 0 || h.clearing {
+	if len(h.due) > 0 || h.clearing || h.counted() != h.count {
 		return true
 	}
 	for _, s := range h.slots {
@@ -241,6 +242,22 @@ func (h *Host) Tick(counts map[string]int) []string {
 			}
 		}
 	}
+	// how many are set, for a CANCEL with no number (the only one, or which one?): what should hold, against
+	// what the rules hold (their counts), so a restart or a missed beat cannot leave two of them
+	h.count = h.counted()
+	want := map[string]bool{countFact(h.count): true}
+	facts := []string{"none_set", "several_set"}
+	for _, name := range Slots {
+		facts = append(facts, "one_set("+name+")")
+	}
+	for _, f := range facts {
+		switch {
+		case want[f] && counts[f] == 0:
+			out = append(out, "+"+f)
+		case !want[f] && counts[f] > 0:
+			out = append(out, "-"+f)
+		}
+	}
 	if full := used == len(Slots); full != h.full {
 		h.full = full
 		if full {
@@ -250,6 +267,31 @@ func (h *Host) Tick(counts map[string]int) []string {
 		}
 	}
 	return out
+}
+
+// counted: how many are set now ("" none, the slot of the only one, "several"); under the lock.
+func (h *Host) counted() string {
+	only := ""
+	for _, name := range Slots {
+		if h.slots[name].state != "" {
+			if only != "" {
+				return "several"
+			}
+			only = name
+		}
+	}
+	return only
+}
+
+// countFact: the rules' fact for a count ("" none_set, a slot one_set(slot), "several" several_set).
+func countFact(count string) string {
+	switch count {
+	case "":
+		return "none_set"
+	case "several":
+		return "several_set"
+	}
+	return "one_set(" + count + ")"
 }
 
 // OnEvent takes the rules' fired rules (an event is named after its rule; its args are the rule's
@@ -313,10 +355,10 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		h.record(Event{Kind: "rang", Slot: slotName, Subject: x.subject, Scene: x.scene})
 	case "ring_every":
 		h.record(Event{Kind: "rang_every", Slot: slotName, Subject: h.slots[slotName].subject})
-	case "cancel", "cancel_every":
+	case "cancel", "cancel_every", "cancel_one", "cancel_one_every", "cancel_only", "cancel_only_every":
 		h.record(Event{Kind: "cancelled", Slot: slotName})
 		cancel = true
-	case "cancel_reminder", "cancel_ready":
+	case "cancel_reminder", "cancel_ready", "cancel_one_reminder", "cancel_one_ready", "cancel_only_reminder", "cancel_only_ready":
 		h.record(Event{Kind: "cancelled", Slot: slotName})
 	}
 	s := h.sched
@@ -394,26 +436,33 @@ func (h *Host) Set() []string {
 		case "counting":
 			// the time left with it: she reckoned it wrong from the clock time alone (2026-11-26: "about
 			// two minutes" for 1.5), and read the line out as it was
-			out = append(out, fmt.Sprintf("%s at %s, %s from now", s.subject, time.Unix(int64(s.deadline), 0).Format("15:04"), left(s.deadline-h.Now())))
+			out = append(out, fmt.Sprintf("#%s %s at %s, %s from now", num(name), s.subject, time.Unix(int64(s.deadline), 0).Format("15:04"), left(s.deadline-h.Now())))
 		case "repeating":
 			next := ""
 			if n := s.next(h.Now()); n > 0 {
 				next = fmt.Sprintf(", next %s, %s from now", time.Unix(int64(n), 0).Format("Mon 15:04"), left(n-h.Now()))
 			}
-			out = append(out, fmt.Sprintf("%s %s%s", s.subject, s.when(), next))
+			out = append(out, fmt.Sprintf("#%s %s %s%s", num(name), s.subject, s.when(), next))
 		case "waiting":
-			out = append(out, fmt.Sprintf("%s when %s", s.subject, occasion[s.scene]))
+			out = append(out, fmt.Sprintf("#%s %s when %s", num(name), s.subject, occasion[s.scene]))
 		}
 	}
 	return out
 }
 
+// num is a timer's number: its slot's (k2: 2). It stays while the timer is set, so the voice can cancel that one
+// by it (CANCEL number).
+func num(slot string) string { return strings.TrimPrefix(slot, "k") }
+
+func n(slot string) int { x, _ := strconv.Atoi(num(slot)); return x }
+
 // Item is one timer as her screens list it (the Timers card): what it is for, when it rings (a countdown's end, or
 // when one that comes back comes next; zero: it waits for an occasion), and when, in words, for one that comes back or waits.
 type Item struct {
-	Text string    `json:"text"`
-	At   time.Time `json:"at,omitempty"`
-	When string    `json:"when,omitempty"`
+	Number int       `json:"number"` // the timer's number, as the voice cancels it (its slot's)
+	Text   string    `json:"text"`
+	At     time.Time `json:"at,omitempty"`
+	When   string    `json:"when,omitempty"`
 }
 
 // Items are the timers set now, in the slots' order, for her screens (the user, 2026-12-02: two or three timers a list).
@@ -425,15 +474,15 @@ func (h *Host) Items() []Item {
 		s := h.slots[name]
 		switch s.state {
 		case "counting":
-			out = append(out, Item{Text: s.subject, At: time.Unix(int64(s.deadline), 0)})
+			out = append(out, Item{Number: n(name), Text: s.subject, At: time.Unix(int64(s.deadline), 0)})
 		case "repeating":
-			it := Item{Text: s.subject, When: s.when()}
+			it := Item{Number: n(name), Text: s.subject, When: s.when()}
 			if n := s.next(h.Now()); n > 0 {
 				it.At = time.Unix(int64(n), 0)
 			}
 			out = append(out, it)
 		case "waiting":
-			out = append(out, Item{Text: s.subject, When: "when " + occasion[s.scene]})
+			out = append(out, Item{Number: n(name), Text: s.subject, When: "when " + occasion[s.scene]})
 		}
 	}
 	return out

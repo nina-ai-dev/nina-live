@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -422,8 +424,50 @@ func TestATimerRingsAndAReminderWaitsForTheScene(t *testing.T) {
 	if r.v.heard("Reminder: the bins") {
 		t.Fatal("a stale away wish rang the new reminder")
 	}
-	waitHeard(t, r.v, "timers set: the bins when you leave")
+	waitHeard(t, r.v, "the bins when you leave")
 	homeCall(t, r.k, "home_timers", map[string]any{"intent": "QUERY"})
+}
+
+// TestCancelOneByItsNumber: the timers are numbered in her context (their slots'); CANCEL with a number cancels
+// that one only, a number no timer has is refused, and CANCEL with no number cancels the only one set (the user,
+// 2026-12-03: "cancel the router timer" had cancelled the alarm too: CANCEL was cancel_all).
+func TestCancelOneByItsNumber(t *testing.T) {
+	r := newRig(t, tasks.All)
+	homeCall(t, r.k, "home_timers", map[string]any{"intent": "SET", "minutes": 180, "subject": "the alarm"})
+	homeCall(t, r.k, "home_timers", map[string]any{"intent": "SET", "minutes": 30, "subject": "the router"})
+	numberOf := func(subject string) string {
+		re := regexp.MustCompile(`#(\d) ` + subject)
+		for i := 0; i < 60; i++ {
+			r.v.mu.Lock()
+			for j := len(r.v.context) - 1; j >= 0; j-- {
+				if m := re.FindStringSubmatch(r.v.context[j]); m != nil {
+					r.v.mu.Unlock()
+					return m[1]
+				}
+			}
+			r.v.mu.Unlock()
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatalf("no number for %s: %v", subject, r.v.context)
+		return ""
+	}
+	n, _ := strconv.Atoi(numberOf("the router"))
+	if out := homeCall(t, r.k, "home_timers", map[string]any{"intent": "CANCEL", "number": float64(n)}); !strings.Contains(out, "the router") {
+		t.Fatalf("cancelled: %q", out)
+	}
+	waitHeard(t, r.v, "timers set: #"+numberOf("the alarm")+" the alarm")
+	if r.v.heard("I cancel the timers and the reminders") {
+		t.Fatal("all were cancelled")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if o := r.k.Call(ctx, "home_timers", map[string]any{"intent": "CANCEL", "number": 6.0}); o.Status != "refused" {
+		t.Fatalf("a number no timer has: %s %s", o.Status, o.Text)
+	}
+	if out := homeCall(t, r.k, "home_timers", map[string]any{"intent": "CANCEL"}); !strings.Contains(out, "the alarm") {
+		t.Fatalf("the only one: %q", out)
+	}
+	waitHeard(t, r.v, "timers: none set")
 }
 
 // TestATimerOutlivesARestart: a countdown set before a restart is still set after it (the host
@@ -444,7 +488,7 @@ func TestATimerOutlivesARestart(t *testing.T) {
 	k.SetVoice(v)
 	go k.Run(ctx, 100*time.Millisecond)
 	waitHeard(t, v, "the oven (in 30 min) carries on after a restart")
-	waitHeard(t, v, "timers set: the oven at")
+	waitHeard(t, v, "the oven at")
 	if set := k.Timers.Set(); len(set) != 1 || !strings.Contains(set[0], "the oven") {
 		t.Fatalf("after the restart: %v", set)
 	}
@@ -484,7 +528,7 @@ func TestTheTimesAreTheWorlds(t *testing.T) {
 	if slot == "" {
 		t.Fatal("the entry that comes back did not fire twice")
 	}
-	homeCall(t, r.k, "home_timers", map[string]any{"intent": "CANCEL"})
+	homeCall(t, r.k, "home_timers", map[string]any{"intent": "CANCEL_ALL"})
 	waitHeard(t, r.v, "which came back")
 	time.Sleep(300 * time.Millisecond)
 	if _, ok := sched(timers.Owner, slot); ok {
