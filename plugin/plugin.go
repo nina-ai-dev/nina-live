@@ -26,6 +26,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-live/agenda"
 	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/setup"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -70,22 +71,24 @@ type Discovery struct {
 
 // HomeWiring is what the home's integration brings, every part optional.
 type HomeWiring struct {
-	Has      []string         // what the deployment then has, for the plugins' needs ("hass")
-	Device   metishome.Device // the home's devices (her rules' commands)
-	Agenda   agenda.Backend   // her lists and calendars there
+	Has    []string         // what the deployment then has, for the plugins' needs ("hass")
+	Device metishome.Device // the home's devices (her rules' commands)
+	Agenda agenda.Backend   // her lists and calendars there
 	// AgendaHandles: the agenda domain's handles on its lists and calendars (with Agenda; the shopping list stays
 	// the home's when another plugin's agenda takes the rest)
 	AgendaHandles map[string]string
-	Music    music.Backend    // its media players
-	Glow     func(ctx context.Context, commands []string) error
-	Publish  func(state string, attrs map[string]any) // her persona, where the home's screens show it
-	Reader   Reader                                   // the read tools' lists, calendars, weather
-	Observed func() []string                          // its lines for her silent context
+	Music         music.Backend // its media players
+	Glow          func(ctx context.Context, commands []string) error
+	Publish       func(state string, attrs map[string]any) // her persona, where the home's screens show it
+	Reader        Reader                                   // the read tools' lists, calendars, weather
+	Observed      func() []string                          // its lines for her silent context
 	// Watch: the home's readings into her world (apply), and its lines (line), until ctx ends
 	Watch    func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string))
 	Presence func(ctx context.Context, set func(core.Presence)) // a radar's
 	Albums   func(ctx context.Context) ([]string, error)
 	Tools    []tasks.Tool
+	// TaskTools: her tasks' only, not the voice's (what no card of hers covers: each call logged as uncovered)
+	TaskTools []tasks.Tool
 	// URL and TokenFile: where it is and its token's file, for her setup's check
 	URL, TokenFile string
 }
@@ -102,6 +105,9 @@ type Env struct {
 	Config map[string]any // its config: nina.yaml plugins: [{name, path, config: {…}}]
 	Expand func(string) string
 	Logf   func(format string, args ...any)
+	// MCP: the deployment's MCP servers (nina.yaml mcp:); a plugin uses those of its roles (Home Assistant's: assist,
+	// config)
+	MCP []mcp.Server
 	// Last is the newest event of a kind in her log (its data; nil: none): a plugin's choices kept there
 	// (her setup's Google services: stream setup, kind services)
 	Last func(stream, kind string) map[string]any

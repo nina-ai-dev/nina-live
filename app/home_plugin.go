@@ -22,6 +22,7 @@ func WithHome(ctx context.Context, c Config, b Backends) (Backends, error) {
 		ls = append(ls, registry.Listed{Name: p.Name, Dir: expand(p.Path), Config: p.Config})
 	}
 	for _, a := range registry.Activate(ls, expand, stdlog.Printf) {
+		a.Env.MCP = c.MCP
 		h, ok := a.Plugin.(registry.Home)
 		if !ok {
 			continue
@@ -100,6 +101,7 @@ func homeOver(b Backends, h registry.HomeWiring) Backends {
 		b.Albums = h.Albums
 	}
 	b.Tools = append(b.Tools, h.Tools...)
+	b.TaskTools = append(b.TaskTools, h.TaskTools...)
 	if b.HassURL == "" {
 		b.HassURL, b.HassToken = h.URL, h.TokenFile
 	}

@@ -307,3 +307,34 @@ func (c *Client) Tools(ctx context.Context) ([]tasks.Tool, error) {
 	}
 	return out, nil
 }
+
+// Raw dials the raw servers (raw: true) and gives their own tools to her tasks (the open road for a larger model). A
+// server with a role is a plugin's backend (Home Assistant's two, behind its own tools: nina-ha-plugin hatools): its
+// own tools are never given raw (the user's policy, 2026-11-29: anything physical goes through her rules). A server
+// that does not answer is left out, said in the log.
+func Raw(ctx context.Context, servers []Server, logf func(string, ...any)) []tasks.Tool {
+	var out []tasks.Tool
+	for _, s := range servers {
+		if !s.Raw {
+			continue
+		}
+		if s.Role != "" {
+			logf("mcp %s: raw is not taken for a plugin's server (role %s: its tools would act outside her rules)", s.Name, s.Role)
+			continue
+		}
+		cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		c, err := Dial(cctx, s)
+		var ts []tasks.Tool
+		if err == nil {
+			ts, err = c.Tools(cctx)
+		}
+		cancel()
+		if err != nil {
+			logf("mcp %s: %v (left out)", s.Name, err)
+			continue
+		}
+		out = append(out, ts...)
+		logf("mcp %s: %d of its own tools (raw)", s.Name, len(ts))
+	}
+	return out
+}

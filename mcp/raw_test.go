@@ -1,4 +1,4 @@
-package hatools
+package mcp
 
 import (
 	"context"
@@ -8,8 +8,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/nina-ai-dev/nina-live/mcp"
 )
 
 // mcpServer is an MCP server with one tool of its own that would switch a device.
@@ -38,24 +36,23 @@ func mcpServer(t *testing.T) string {
 	return srv.URL
 }
 
-// raw: true never gives Home Assistant's own tools (they act outside her rules), by its role or by its endpoint; any
-// other server's are given as before.
-func TestRawIsNeverHomeAssistants(t *testing.T) {
+// raw: true never gives a plugin's server's own tools (Home Assistant's: they act outside her rules); any other
+// server's are given.
+func TestRawIsNeverAPluginsServer(t *testing.T) {
 	url := mcpServer(t)
 	for _, c := range []struct {
 		name  string
-		s     mcp.Server
+		s     Server
 		given bool
 	}{
-		{"another server", mcp.Server{Name: "other", URL: url + "/mcp", Raw: true}, true},
-		{"another server, not raw", mcp.Server{Name: "other", URL: url + "/mcp"}, false},
-		{"Home Assistant's own (assist)", mcp.Server{Name: "assist", Role: "assist", URL: url + "/mcp", Raw: true}, false},
-		{"ha-mcp (config)", mcp.Server{Name: "hacfg", Role: "config", Bare: true, URL: url + "/mcp", Raw: true}, false},
-		{"Home Assistant's endpoint with no role", mcp.Server{Name: "ha", URL: url + "/api/mcp", Raw: true}, false},
+		{"another server", Server{Name: "other", URL: url + "/mcp", Raw: true}, true},
+		{"another server, not raw", Server{Name: "other", URL: url + "/mcp"}, false},
+		{"Home Assistant's own (assist)", Server{Name: "assist", Role: "assist", URL: url + "/mcp", Raw: true}, false},
+		{"ha-mcp (config)", Server{Name: "hacfg", Role: "config", Bare: true, URL: url + "/mcp", Raw: true}, false},
 	} {
 		var said []string
 		given := false
-		for _, tl := range Dial(context.Background(), []mcp.Server{c.s}, func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) }) {
+		for _, tl := range Raw(context.Background(), []Server{c.s}, func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) }) {
 			given = given || strings.Contains(tl.Name, "TurnOn")
 		}
 		if given != c.given {

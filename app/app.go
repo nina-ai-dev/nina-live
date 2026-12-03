@@ -29,7 +29,6 @@ import (
 	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/glow"
-	"github.com/nina-ai-dev/nina-live/hatools"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/music"
@@ -230,6 +229,8 @@ type Backends struct {
 	// Tools: the deployment's own tools, the voice's and the tasks' (the tablet's radio, alarms and timers
 	// through its app; none at home). Until the plugin registry, where each integration brings its own.
 	Tools []tasks.Tool
+	// TaskTools: the deployment's tools for her tasks only (its home's: Home Assistant's own three, hatools)
+	TaskTools []tasks.Tool
 	// Restart: her process ended to start again with what her setup wrote (nil: exit 75, for systemd's
 	// Restart=on-failure; her app on a phone: it reopens itself)
 	Restart func()
@@ -310,6 +311,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// their config, where none is given, the deployment's old sections (services:, youtube:)
 	listed, settings := pluginList(c) // listed or installed (a linked one is off until then), each with its config
 	active := activePlugins(listed, L, stdlog.Printf)
+	for i := range active {
+		active[i].Env.MCP = c.MCP // the deployment's MCP servers, for a plugin's own (Home Assistant's two)
+	}
 	hooks := &pluginHooks{}
 	hooks.give(active)
 	var w registry.Wiring
@@ -434,10 +438,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		for _, t := range reads {
 			k.Tasks.AddTool(t)
 		}
-		// Home Assistant through its MCP servers: Nina's own three tools (hatools), the tasks' only. Each call is
-		// what no card covered: logged (stream mcp, uncovered) for the Metis workspace and the SITL's coverage
-		// metric (the redesign's channel C, s-b478fe59)
-		for _, t := range hatools.Dial(ctx, c.MCP, stdlog.Printf) {
+		// the deployment's tools for her tasks only (its home's: Home Assistant's, nina-ha-plugin hatools) and the raw
+		// MCP servers' own (mcp.Raw). Each call is what no card covered: logged (stream mcp, uncovered) for the Metis
+		// workspace and the SITL's coverage metric (the redesign's channel C, s-b478fe59)
+		for _, t := range append(b.TaskTools, mcp.Raw(ctx, c.MCP, stdlog.Printf)...) {
 			k.Tasks.AddTool(uncovered(L, t))
 		}
 	}
