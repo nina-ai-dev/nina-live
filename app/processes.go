@@ -19,7 +19,8 @@ package app
 // What it posts to her panel (POST /api/do {"action", "arg": JSON with "token"}):
 //
 //	observe         {"key", "line"}            a line into her world
-//	plugin_event    {"kind", "data"}           an event on her screens' stream (a card's: a QR, a chat's message)
+//	plugin_event    {"kind", "data"}           an event on her screens' stream: as its kind, and as {"ev": "plugin",
+//	                                           "plugin", "event": kind, ...data} (her panel streams that kind always)
 //	plugin_changed  {}                         its state changed by itself: her settings redrawn
 //	plugin_task     {"id", "goal"}             a quiet task of hers (a channel's answer): its result is posted to the
 //	                                           plugin's POST /nina/answer {"id", "text", "error"}
@@ -174,7 +175,15 @@ func (p *procs) Action(action, arg string) (bool, error) {
 			return true, fmt.Errorf("plugin_event: a kind")
 		}
 		if p.event != nil {
-			p.event(a.Kind, a.Data)
+			p.event(a.Kind, a.Data) // its own kind: what her panel already draws (the WhatsApp card's wa_status, wa_message)
+			// and as a plugin event, which her panel always streams (its list of kinds is fsttm-live's): a plugin's card
+			// listens for {"ev": "plugin", "plugin": its name, "event": its kind, ...its data}
+			w := map[string]any{}
+			for k, v := range a.Data {
+				w[k] = v
+			}
+			w["plugin"], w["event"] = name, a.Kind
+			p.event("plugin", w)
 		}
 	case "plugin_changed":
 		if p.changed != nil {

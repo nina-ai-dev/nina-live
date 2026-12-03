@@ -325,3 +325,20 @@ func TestAPluginsCardCallsItsPlugin(t *testing.T) {
 		}
 	}
 }
+
+// A plugin's event reaches her screens as its own kind and as a plugin event (her panel streams that kind always).
+// CONTROL: without its token, nothing reaches them.
+func TestAPluginsEventReachesHerScreens(t *testing.T) {
+	var got []string
+	p := &procs{logf: t.Logf, tokens: map[string]string{"tok": "tuya"},
+		event: func(kind string, d map[string]any) { got = append(got, fmt.Sprintf("%s %v %v %v", kind, d["plugin"], d["event"], d["n"])) }}
+	if _, err := p.Action("plugin_event", `{"token":"bad","kind":"tuya_state","data":{"n":1}}`); err == nil || len(got) != 0 {
+		t.Fatalf("CONTROL: another token: %v %v", err, got)
+	}
+	if _, err := p.Action("plugin_event", `{"token":"tok","kind":"tuya_state","data":{"n":1}}`); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, "|") != "tuya_state <nil> <nil> 1|plugin tuya tuya_state 1" {
+		t.Errorf("her screens got %q", got)
+	}
+}
