@@ -106,6 +106,10 @@ type Config struct {
 		Under     float64  `yaml:"under"`     // dB under her voice while anyone talks (default 10)
 		Curve     string   `yaml:"curve"`     // the player's volume law: mpd (software mixer) | pulse (MPD's mixer_type hardware on PulseAudio)
 		Languages []string `yaml:"languages"` // the stations' languages this place listens to (Radio Browser's: english, romanian…; empty: any)
+		// MPD: the player, a Music Player Daemon spoken to directly (host:port, 127.0.0.1:6600), where no plugin gives her
+		// one (the persona alone in Docker on a Pi: the user, 2026-12-04, "we lost music in the Docker image")
+		MPD         string `yaml:"mpd"`
+		MPDPassword string `yaml:"mpd_password"`
 		// the taste's evidence: a station on this long is kept, one left within this is skipped (0: 10 min, 90 s)
 		KeepAfter  time.Duration `yaml:"keep_after"`
 		SkipWithin time.Duration `yaml:"skip_within"`
@@ -340,6 +344,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	var ag *agenda.Host
 	if b.Agenda != nil {
 		ag = &agenda.Host{Entities: ents, Backend: b.Agenda}
+	}
+	if b.Music == nil && c.Music.MPD != "" { // her own player: the host's MPD
+		b.Music = &music.MPD{Addr: c.Music.MPD, Password: c.Music.MPDPassword}
 	}
 	var mu *music.Host
 	if b.Music != nil {
