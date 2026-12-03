@@ -60,8 +60,9 @@ type Config struct {
 		Composed        bool          `yaml:"composed"`
 		WorldBeat       time.Duration `yaml:"world_beat"` // the semantic world's own clock (0: the rules' beat)
 		// the ontology's source folder: turns its gate on (core/gate.go); "": off, as before
-		Ontology string `yaml:"ontology"`
-		Route    string `yaml:"route"` // director: every card's intent through the director (the redesign's step 4); "" straight to the card
+		Ontology               string   `yaml:"ontology"`
+		ChoiceShadowAddressees []string `yaml:"choice_shadow_addressees"`
+		Route                  string   `yaml:"route"` // director: every card's intent through the director (the redesign's step 4); "" straight to the card
 		// the home's map (discover/): Map, where it is (default: <root>/world/home.map.json, or with Discover
 		// <log's dir>/home.map.json); Discover, from Home Assistant's registries at each start (the user,
 		// 2026-11-29); Overrides, the person's corrections to it (words to add, ids to leave out; YAML)
@@ -364,6 +365,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	cc := core.Config{Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Glow: gl, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Now: now}
+	if len(c.Home.ChoiceShadowAddressees) > 0 {
+		if !c.Home.Composed || a.gate == nil {
+			return fail(fmt.Errorf("choice shadow requires a composition and the dialogue gate"))
+		}
+		cc.ChoiceHooks = remedyChoices(c.Home.ChoiceShadowAddressees)
+	}
+
 	if c.Tasks.Enabled {
 		charter := taskCharter
 		if c.Tasks.Charter != "" {
@@ -502,11 +510,18 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		return nil
 	}, "prefs")
-	d, err := dialogue.New(ctx, dcfg, dialogue.NewEvents(io.Discard), gateTools(voiceTools(k, reads, c.Cards), a.gate, k))
+	tools := gateTools(voiceTools(k, reads, c.Cards), a.gate, k)
+	if cc.ChoiceHooks != nil {
+		tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice))
+	}
+	d, err := dialogue.New(ctx, dcfg, dialogue.NewEvents(io.Discard), tools)
 	if err != nil {
 		return fail(err)
 	}
 	a.D = d
+	if cc.ChoiceHooks != nil {
+		k.Cfg.OnChoiceCards = publishChoices(d, a.gate)
+	}
 	d.SavePrefs = func(p dialogue.Prefs) error {
 		_, err := L.Append(now(), "prefs", "set", "", "", p, 1)
 		return err

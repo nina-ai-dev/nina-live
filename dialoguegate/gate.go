@@ -33,23 +33,28 @@ const (
 
 // Turn is one turn of the dialogue: a person's words, or a NOTE (news to her, nobody's turn).
 type Turn struct {
-	ID      string  `json:"id"`   // the gate's own key: Live's turn ids restart at 1 in each session
-	Live    string  `json:"live"` // Live's turn id
-	Words   string  `json:"words"`
-	Note    bool    `json:"note,omitempty"`
-	Speaker string  `json:"speaker"` // "" unresolved: the voice path has no speaker identity yet
-	At      float64 `json:"at"`
-	Heard   string  `json:"heard,omitempty"` // what the person heard of her before (a cut's part), when interrupted
+	ChoiceHeard map[string]string `json:"choice_heard,omitempty"`
+	Role        string            `json:"role,omitempty"`
+	ID          string            `json:"id"`   // the gate's own key: Live's turn ids restart at 1 in each session
+	Live        string            `json:"live"` // Live's turn id
+	Words       string            `json:"words"`
+	Note        bool              `json:"note,omitempty"`
+	Speaker     string            `json:"speaker"` // "" unresolved: the voice path has no speaker identity yet
+	At          float64           `json:"at"`
+	Heard       string            `json:"heard,omitempty"` // what the person heard of her before (a cut's part), when interrupted
 }
 
 // Proposal is one interpreter tool call that asks the home for something.
 type Proposal struct {
-	Turn     string         `json:"turn"`
-	Kind     string         `json:"kind"` // request (answer: when the choice port reaches the voice)
-	Tool     string         `json:"tool"`
-	Args     map[string]any `json:"args"`
-	Evidence string         `json:"evidence,omitempty"`
-	Also     []string       `json:"also,omitempty"`
+	Card       string         `json:"card,omitempty"`
+	Generation string         `json:"generation,omitempty"`
+	Option     string         `json:"option,omitempty"`
+	Turn       string         `json:"turn"`
+	Kind       string         `json:"kind"` // request, answer, or observation
+	Tool       string         `json:"tool"`
+	Args       map[string]any `json:"args"`
+	Evidence   string         `json:"evidence,omitempty"`
+	Also       []string       `json:"also,omitempty"`
 }
 
 // Verdict is the gate's finding on a proposal.
@@ -75,13 +80,14 @@ type Gate struct {
 	// card's own rules judge them.
 	Observations map[string]bool
 
-	mu    sync.Mutex
-	cur   *Turn
-	turns map[string]*Turn
-	once  map[string]Verdict
-	tasks map[string]string // a delegated task's id → the turn that asked for it
-	quote map[string]string // a turn's evidence (normalized) → the deed it was first given for
-	n     int               // the turns seen
+	mu      sync.Mutex
+	cur     *Turn
+	turns   map[string]*Turn
+	once    map[string]Verdict
+	tasks   map[string]string // a delegated task's id → the turn that asked for it
+	quote   map[string]string // a turn's evidence (normalized) → the deed it was first given for
+	choices choiceBook
+	n       int // the turns seen
 }
 
 // New: a gate in shadow mode unless enforce.
@@ -121,6 +127,9 @@ func (g *Gate) Observe(e map[string]any) {
 		if c := str(e["context"]); c != "" {
 			t.Heard = c
 		}
+		t.Speaker, t.Role = str(e["speaker"]), str(e["role"])
+		t.ChoiceHeard = g.choices.heard()
+		g.choices.begin(t)
 		g.turns[t.ID] = t
 		g.cur = t
 		if len(g.turns) > 64 { // the recent turns are enough: a turn is answered within itself
@@ -130,8 +139,18 @@ func (g *Gate) Observe(e map[string]any) {
 				}
 			}
 		}
-	case "sleep":
+	case "reply_done":
+		audio, _ := e["audio"].(bool)
+		if audio {
+			g.choices.finish(str(e["said"]))
+		}
+		g.choices.pending = nil
+	case "barge_in":
+		g.choices.pending = nil
+	case "sleep", "program_sleep":
 		g.cur = nil
+		g.choices.pending = nil
+		g.choices.delivered = nil
 	}
 }
 
@@ -159,7 +178,7 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	if t == nil || t.Note {
 		return Verdict{Rejected, "no person's turn"}
 	}
-	if g.Observations[p.Tool+" "+str(p.Args["intent"])] {
+	if p.Kind == "request" && g.Observations[p.Tool+" "+str(p.Args["intent"])] {
 		return Verdict{Committed, "her observation"}
 	}
 	// 2. evidence: the words that carry this meaning were said in this turn
@@ -169,23 +188,30 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	if !said(t.Words, p.Evidence) {
 		return Verdict{Rejected, "not what was said"}
 	}
-	// 3. card: the choice port does not reach the deployed voice yet (answers come later)
+	// 3. Only an open, fully delivered generation may be answered.
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if p.Kind == "answer" {
+		if t != g.cur || p.Turn != t.ID {
+			return Verdict{Rejected, "no person's turn"}
+		}
+		if v := g.choices.check(t, p); v.Outcome != Committed {
+			return v
+		}
+	}
 	// 4. referent: the words also name another step this call does not do
 	if len(p.Also) > 0 {
 		return Verdict{Clarify, "which step: " + strings.Join(p.Also, "; ")}
 	}
-	// 5. once
-	k := onceKey(p)
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if _, seen := g.once[k]; seen {
-		return Verdict{Duplicate, "already submitted in this turn"}
-	}
-	// the same words given for two different deeds in one turn: one of them was not asked for
-	// (the gate cannot tell which meaning is right, only that one quote carries two)
+	// 4b. One quote carries at most one deed in this turn.
 	q := p.Turn + "|" + strings.Join(tokens(p.Evidence), " ")
 	if first, ok := g.quote[q]; ok && first != deed(p) {
 		return Verdict{Clarify, "the same words for two deeds: " + first + " and " + deed(p)}
+	}
+	// 5. once
+	k := onceKey(p)
+	if _, seen := g.once[k]; seen {
+		return Verdict{Duplicate, "already submitted in this turn"}
 	}
 	g.quote[q] = deed(p)
 	g.once[k] = Verdict{Committed, ""}
@@ -298,6 +324,9 @@ func tokens(s string) []string {
 
 // deed names a proposal's deed: the tool and its card and intent when it has them.
 func deed(p Proposal) string {
+	if p.Kind == "answer" {
+		return "choose " + p.Card + "/" + p.Generation + "/" + p.Option
+	}
 	d := p.Tool
 	for _, k := range []string{"card", "intent"} {
 		if s := str(p.Args[k]); s != "" {
@@ -308,6 +337,10 @@ func deed(p Proposal) string {
 }
 
 func onceKey(p Proposal) string {
+	if p.Kind == "answer" {
+		b, _ := json.Marshal([]string{p.Turn, p.Card, p.Generation})
+		return string(b)
+	}
 	b, _ := json.Marshal(struct {
 		T, Tool string
 		A       map[string]any

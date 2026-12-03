@@ -97,8 +97,10 @@ type Config struct {
 	Records         string            // the Metis runtime's surprise records ("catalog", the default: each domain's records/ in the catalog, the formalization loop's input; "off")
 	Temperament     string            // Nina's temperament (default Root/persona.yaml; "-": none): her mood, its prompt and persona
 	// Publish puts Nina's persona where the dashboard sees it (Home Assistant's sensor.nina_persona); nil: nowhere
-	Publish func(state string, attrs map[string]any)
-	Now     func() float64
+	Publish       func(state string, attrs map[string]any)
+	ChoiceHooks   *metishome.ChoiceHooks
+	OnChoiceCards func([]metishome.ChoiceCard)
+	Now           func() float64
 }
 
 type Core struct {
@@ -407,7 +409,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	k.Home, err = metishome.Open(metishome.Options{GateOf: gateOf, Root: c.Root, Packages: c.Packages, Metisc: c.Metisc,
 		Sem: k.World.Home, Apply: k.World.Apply, Device: c.Device, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
 		OnSurprise:  func(domain string, r map[string]any) { k.surprise(domain, r) },
-		OnReasoning: k.reasoning, OnTick: k.tick})
+		OnReasoning: k.reasoning, OnTick: k.tick, Choices: c.ChoiceHooks})
 	if err != nil {
 		return nil, err
 	}
@@ -1024,12 +1026,19 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 			k.World.Snapshot(k.Cfg.Now()) // the next start restores it; the world events before it go
 			return
 		case <-k.soon:
-			k.Home.Beat()
+			k.homeBeat()
 		case <-tk.C:
-			k.Home.Beat()
+			k.homeBeat()
 			k.clock()
 			k.temperament()
 		}
+	}
+}
+
+func (k *Core) homeBeat() {
+	k.Home.Beat()
+	if k.Cfg.OnChoiceCards != nil {
+		k.Cfg.OnChoiceCards(k.Home.ChoiceCards())
 	}
 }
 
@@ -1060,7 +1069,7 @@ func (k *Core) reasoning(r metishome.Reasoning) {
 
 func (k *Core) tick(kind string, f map[string]any) {
 	switch kind {
-	case "tick-director", "tick-relay", "tick-card", "tick-said", "tick-intent-bypass":
+	case "tick-director", "tick-relay", "tick-card", "tick-said", "tick-intent-bypass", "tick-choice":
 		k.Log.Append(k.Cfg.Now(), "tick", kind, "", "", f, 1)
 	case "gate", "tick-question", "tick-held":
 		// the gate's own rows (what it turned back, held, or could not ask), and the questions its director was asked:
