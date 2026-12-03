@@ -75,8 +75,8 @@ type Config struct {
 	Persona string            `yaml:"persona"`
 	Voice   string            `yaml:"voice"`
 	Levels  map[string]string `yaml:"levels"`
-	// Agenda: a target handle (catalog/domains/agenda) → its id in the agenda's backend (default
-	// agenda.Default: Home Assistant's entities for Nina's Google calendar, Google Tasks' list, the local pair)
+	// Agenda: a target handle (catalog/domains/agenda) → its id in the agenda's backend (default: the backend's own,
+	// its plugin's AgendaHandles)
 	Agenda map[string]string `yaml:"agenda"`
 	Tasks  struct {
 		Enabled   bool          `yaml:"enabled"`
@@ -206,13 +206,15 @@ const taskCharter = `You are Nina's task runner: a goal the person gave Nina, ca
 
 // Backends are the far ends Nina's hosts and tools reach; nil leaves that part out.
 type Backends struct {
-	Device   metishome.Device                                   // the home's devices (lights, air, media): the world's commands
-	Agenda   agenda.Backend                                     // her calendars and lists
-	Music    music.Backend                                      // the music's player
-	Glow     func(ctx context.Context, commands []string) error // the bedroom light's mood, said to the Echo
-	Publish  func(state string, attrs map[string]any)           // her persona where the home's screens see it
-	Reader   Reader                                             // the lists, calendars and weather to read
-	Observed func() []string                                    // the integrations' lines now (her silent context)
+	Device metishome.Device // the home's devices (lights, air, media): the world's commands
+	Agenda agenda.Backend   // her calendars and lists
+	// AgendaHandles: the agenda domain's handles on the deployment's (or its home's) lists and calendars
+	AgendaHandles map[string]string
+	Music         music.Backend                                      // the music's player
+	Glow          func(ctx context.Context, commands []string) error // the bedroom light's mood, said to the Echo
+	Publish       func(state string, attrs map[string]any)           // her persona where the home's screens see it
+	Reader        Reader                                             // the lists, calendars and weather to read
+	Observed      func() []string                                    // the integrations' lines now (her silent context)
 	// Watch runs until ctx ends: the house's states folded into her world (apply), the integrations'
 	// lines as they change (line)
 	Watch func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string))
@@ -321,14 +323,14 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	a := &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L)}
 
-	ents := agenda.Default
+	ents := b.AgendaHandles // the deployment's (its home's: Home Assistant's entities)
 	switch {
 	case len(c.Agenda) > 0:
 		ents = c.Agenda
 	case w.Agenda != nil && w.AgendaHandles != nil: // the plugin's agenda with its handles (Google's own lists)
 		ents = w.AgendaHandles
 		if home.Agenda != nil && b.Agenda != nil { // the household's shopping list stays the deployment's (services.go)
-			ents, b.Agenda = keepShopping(ents, b.Agenda, home.Agenda)
+			ents, b.Agenda = keepShopping(ents, b.Agenda, home.Agenda, home.AgendaHandles)
 			if m, ok := b.Reader.(*mixed); ok && home.Reader != nil {
 				m.keep(home.Reader, ents["shopping"])
 			}

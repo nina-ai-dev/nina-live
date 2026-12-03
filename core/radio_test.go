@@ -20,7 +20,7 @@ func TestTheRadioStoppedWithoutHer(t *testing.T) {
 		var mu sync.Mutex
 		var heard []bool
 		rigMusic = &music.Host{
-			Backend: music.HA{Call: func(context.Context, string, string, map[string]any) error { return nil }},
+			Backend: haMusic{Call: func(context.Context, string, string, map[string]any) error { return nil }},
 			Search: func(_ context.Context, tag, words string) ([]music.Station, error) {
 				return []music.Station{{Name: tag + " FM", URL: "http://radio/" + tag}}, nil
 			},

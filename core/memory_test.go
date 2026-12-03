@@ -41,7 +41,7 @@ func TestMemoryAndRecall(t *testing.T) {
 	var mu sync.Mutex
 	var played []string
 	rigMusic = &music.Host{KeepAfter: 500 * time.Millisecond, SkipWithin: 2 * time.Second, // kept, then left within the skip window
-		Backend: music.HA{Call: func(_ context.Context, domain, service string, data map[string]any) error {
+		Backend: haMusic{Call: func(_ context.Context, domain, service string, data map[string]any) error {
 			mu.Lock()
 			defer mu.Unlock()
 			if service == "play_media" {

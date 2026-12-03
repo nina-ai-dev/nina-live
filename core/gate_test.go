@@ -202,7 +202,7 @@ func TestSheDoesNotStartWithoutTheGateSheIsToHave(t *testing.T) {
 // "Again", through the whole home: what it finds is asked of the director as a request of its own.
 func TestAgainIsAskedAboutAsWhatItRepeats(t *testing.T) {
 	withOntology(t, ontologyDir(t))
-	rigMusic = &music.Host{Backend: music.HA{Call: func(context.Context, string, string, map[string]any) error { return nil }},
+	rigMusic = &music.Host{Backend: haMusic{Call: func(context.Context, string, string, map[string]any) error { return nil }},
 		Search: func(_ context.Context, tag, _ string) ([]music.Station, error) {
 			return []music.Station{{Name: tag + " FM", URL: "http://radio/" + tag}}, nil
 		}}

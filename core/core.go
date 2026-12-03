@@ -260,7 +260,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	if (c.Composed || c.Agenda != nil) && has("agenda") {
 		ag := c.Agenda
 		if ag == nil {
-			ag = &agenda.Host{Entities: agenda.Default}
+			ag = &agenda.Host{} // no handles: writes nothing
 		}
 		if ag.Save == nil {
 			ag.Save = func(w agenda.Write) { c.Log.Append(c.Now(), "agenda", w.Kind, w.Entity, "", w, 1) }

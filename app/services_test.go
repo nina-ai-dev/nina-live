@@ -101,7 +101,7 @@ func (r recAgenda) Items(context.Context, string) ([]string, error) { return nil
 func TestTheShoppingListStaysTheHouseholds(t *testing.T) {
 	var adds []string
 	ents, be := keepShopping(map[string]string{"my_tasks": "@default", "shopping": "Shopping list", "nina_cal": "primary"},
-		recAgenda{"google", &adds}, recAgenda{"home", &adds})
+		recAgenda{"google", &adds}, recAgenda{"home", &adds}, map[string]string{"shopping": "todo.shopping_list", "nina_cal": "calendar.nina"})
 	if ents["shopping"] != "todo.shopping_list" || ents["my_tasks"] != "@default" {
 		t.Fatalf("handles: %v", ents)
 	}

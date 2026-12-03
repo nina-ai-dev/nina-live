@@ -73,6 +73,9 @@ type HomeWiring struct {
 	Has      []string         // what the deployment then has, for the plugins' needs ("hass")
 	Device   metishome.Device // the home's devices (her rules' commands)
 	Agenda   agenda.Backend   // her lists and calendars there
+	// AgendaHandles: the agenda domain's handles on its lists and calendars (with Agenda; the shopping list stays
+	// the home's when another plugin's agenda takes the rest)
+	AgendaHandles map[string]string
 	Music    music.Backend    // its media players
 	Glow     func(ctx context.Context, commands []string) error
 	Publish  func(state string, attrs map[string]any) // her persona, where the home's screens show it

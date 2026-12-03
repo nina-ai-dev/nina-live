@@ -522,7 +522,7 @@ func TestNinaWritesHerOwnCalendarAndYourTasks(t *testing.T) {
 	var mu sync.Mutex
 	var calls []map[string]any
 	fail := false
-	rigAgenda = &agenda.Host{Entities: agenda.Default, Backend: agenda.HA{Call: func(_ context.Context, domain, service string, data map[string]any) error {
+	rigAgenda = &agenda.Host{Entities: testHandles, Backend: haAgenda{Call: func(_ context.Context, domain, service string, data map[string]any) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if fail {
@@ -579,7 +579,7 @@ func TestTheMusicLearnsThePerson(t *testing.T) {
 	var played []string
 	var vols []float64
 	fake := &music.Host{KeepAfter: 700 * time.Millisecond, SkipWithin: 300 * time.Millisecond,
-		Backend: music.HA{Call: func(_ context.Context, domain, service string, data map[string]any) error {
+		Backend: haMusic{Call: func(_ context.Context, domain, service string, data map[string]any) error {
 			mu.Lock()
 			defer mu.Unlock()
 			switch service {
@@ -678,7 +678,7 @@ func TestTheMusicLearnsThePerson(t *testing.T) {
 func TestAgainAndTheUsual(t *testing.T) {
 	var mu sync.Mutex
 	var played []string
-	rigMusic = &music.Host{Backend: music.HA{Call: func(_ context.Context, domain, service string, data map[string]any) error {
+	rigMusic = &music.Host{Backend: haMusic{Call: func(_ context.Context, domain, service string, data map[string]any) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if service == "play_media" {
@@ -688,7 +688,7 @@ func TestAgainAndTheUsual(t *testing.T) {
 	}}, Search: func(_ context.Context, tag, words string) ([]music.Station, error) {
 		return []music.Station{{Name: tag + " FM", URL: "http://radio/" + tag}}, nil
 	}}
-	rigAgenda = &agenda.Host{Entities: agenda.Default, Backend: agenda.HA{Call: func(context.Context, string, string, map[string]any) error { return nil }}}
+	rigAgenda = &agenda.Host{Entities: testHandles, Backend: haAgenda{Call: func(context.Context, string, string, map[string]any) error { return nil }}}
 	defer func() { rigMusic, rigAgenda = nil, nil }()
 	r := newRig(t, tasks.All)
 	homeCall(t, r.k, "home_habits", map[string]any{"intent": "USUAL"})
@@ -728,7 +728,7 @@ func TestAgainAndTheUsual(t *testing.T) {
 func TestTheHomesCharacterChoosesFirst(t *testing.T) {
 	var mu sync.Mutex
 	var played []string
-	rigMusic = &music.Host{Backend: music.HA{Call: func(_ context.Context, domain, service string, data map[string]any) error {
+	rigMusic = &music.Host{Backend: haMusic{Call: func(_ context.Context, domain, service string, data map[string]any) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if service == "play_media" {
@@ -825,7 +825,7 @@ func TestAMoodReachesTheMusicAndTheLightTogether(t *testing.T) {
 	var played []string
 	var vols []float64
 	var said []string
-	rigMusic = &music.Host{Backend: music.HA{Call: func(_ context.Context, domain, service string, data map[string]any) error {
+	rigMusic = &music.Host{Backend: haMusic{Call: func(_ context.Context, domain, service string, data map[string]any) error {
 		mu.Lock()
 		defer mu.Unlock()
 		switch service {
@@ -980,7 +980,7 @@ func TestAnAPIErrorIsHerStrain(t *testing.T) {
 func TestNinaTakesItemsOffLists(t *testing.T) {
 	var mu sync.Mutex
 	var calls []map[string]any
-	rigAgenda = &agenda.Host{Entities: agenda.Default, Backend: listed{agenda.HA{
+	rigAgenda = &agenda.Host{Entities: testHandles, Backend: listed{haAgenda{
 		Call: func(_ context.Context, domain, service string, data map[string]any) error {
 			mu.Lock()
 			defer mu.Unlock()
@@ -1027,7 +1027,7 @@ func TestNinaTakesItemsOffLists(t *testing.T) {
 
 // listed is a Home Assistant agenda whose lists' items are given (the test's).
 type listed struct {
-	agenda.HA
+	haAgenda
 	items func(context.Context, string) ([]string, error)
 }
 

@@ -54,13 +54,6 @@ type Host struct {
 	failed []string
 }
 
-// Default are Pascal's (2026-11-24): Nina's Google calendar, the local test pair, the person's
-// own Google calendar (read only, by the rules), Google Tasks' default list.
-var Default = map[string]string{
-	"nina_cal": "calendar.nina", "nina_local": "calendar.nina_local", "person_cal": "calendar.aaosdeveloper_gmail_com",
-	"my_tasks": "todo.my_tasks", "nina_todo": "todo.nina_local", "shopping": "todo.shopping_list",
-}
-
 // GoogleDefault are the handles on Google's own services (the agenda on Google by the person's choice, no
 // agenda: map in her config): her calendar and the person's are the account's primary calendar, the tasks
 // Google Tasks' default list, the shopping list a list titled so (made by the person; none: refused).

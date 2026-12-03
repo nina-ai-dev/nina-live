@@ -16,7 +16,7 @@ import (
 func TestAVideoPausesTheRadioThroughTheRules(t *testing.T) {
 	var mu sync.Mutex
 	var ops []string
-	fake := &music.Host{Backend: music.HA{Call: func(_ context.Context, domain, service string, data map[string]any) error {
+	fake := &music.Host{Backend: haMusic{Call: func(_ context.Context, domain, service string, data map[string]any) error {
 		mu.Lock()
 		defer mu.Unlock()
 		switch service {

@@ -73,7 +73,7 @@ func homeOver(b Backends, h registry.HomeWiring) Backends {
 		}
 	}
 	if b.Agenda == nil {
-		b.Agenda = h.Agenda
+		b.Agenda, b.AgendaHandles = h.Agenda, h.AgendaHandles
 	}
 	if b.Music == nil {
 		b.Music = h.Music

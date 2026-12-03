@@ -306,7 +306,7 @@ func run(root, metisc, provider, model, key string, delay time.Duration, sc scen
 	svc, err := metishome.Open(metishome.Options{Root: root, Metisc: metisc, Records: "off", Composed: true,
 		Packages: append(slices.Clone(metishome.Packages), "timers", "agenda", "music", "habits", "glow"),
 		Hosts: map[string]metishome.HostSpec{"timers": {New: func() metishome.Host { return tm }, Outcomes: timers.Outcomes},
-			"agenda": {New: func() metishome.Host { return &agenda.Host{Entities: agenda.Default} }, Outcomes: agenda.Outcomes},
+			"agenda": {New: func() metishome.Host { return &agenda.Host{} }, Outcomes: agenda.Outcomes},
 			"music":  {New: func() metishome.Host { return music.New(nil) }, Outcomes: music.Outcomes},
 			"habits": {New: func() metishome.Host { return habits.New(nil) }, Outcomes: habits.Outcomes},
 			"glow":   {New: func() metishome.Host { return &glow.Host{} }, Outcomes: glow.Outcomes}},

@@ -16,7 +16,7 @@ func TestHerNameTurnsTheMusicDownAtOnce(t *testing.T) {
 	var mu sync.Mutex
 	var vols []float64
 	rigMusic = &music.Host{
-		Backend: music.HA{Call: func(_ context.Context, _, service string, data map[string]any) error {
+		Backend: haMusic{Call: func(_ context.Context, _, service string, data map[string]any) error {
 			if service == "volume_set" {
 				mu.Lock()
 				vols = append(vols, data["volume_level"].(float64))

@@ -10,7 +10,6 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
-	"github.com/nina-ai-dev/nina-live/music"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
@@ -24,7 +23,7 @@ func (h homeFake) Discover(_ context.Context, env registry.Env, _, _ []byte) (*r
 }
 func (homeFake) WireHome(_ context.Context, _ registry.Env, m *semhome.Map, _ string, h *registry.HomeWiring) error {
 	h.Device, h.Has, h.URL = fakeDevice{}, []string{"hass"}, "http://ha"
-	h.Music = music.HA{}
+	h.Music = homeMusic{}
 	return nil
 }
 
@@ -63,7 +62,13 @@ func TestTheHomesPluginGivesHerTheHome(t *testing.T) {
 	}
 }
 
-type androidLike struct{ music.HA }
+type androidLike struct{}
+
+func (androidLike) Play(context.Context, string) error    { return nil }
+func (androidLike) Stop(context.Context) error            { return nil }
+func (androidLike) Volume(context.Context, float64) error { return nil }
+
+type homeMusic struct{ androidLike } // the home's player (another type: the test tells them apart)
 
 // Home Assistant's address: its settings', else the deployment's default, else the local socket; its token: its
 // settings' only, never nina.yaml's.

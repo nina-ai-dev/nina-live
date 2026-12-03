@@ -144,22 +144,31 @@ func (m *mixed) Items(ctx context.Context, id, status string) ([]string, error) 
 	return m.lists.Items(ctx, id, status)
 }
 
-// keepShopping: the household's shopping list stays the deployment's (Home Assistant's todo.shopping_list) when a
+// keepShopping: the household's shopping list stays the deployment's (its home's: homeEnts) when a
 // plugin's agenda takes the rest by the person's choice (Google's tasks and calendar). Before (Pascal, 2026-11-29),
 // the shopping list went to a Google Tasks list titled "Shopping list" that the account did not have: what she
-// added was refused and the list could not be read. The writes go by id: a Home Assistant entity to the
-// deployment's backend, the rest to the plugin's.
-func keepShopping(ents map[string]string, plugin, home agenda.Backend) (map[string]string, agenda.Backend) {
+// added was refused and the list could not be read. The writes go by id: one of the home's handles to the
+// deployment's backend, the rest to the plugin's. A home with no shopping list: the plugin's.
+func keepShopping(ents map[string]string, plugin, home agenda.Backend, homeEnts map[string]string) (map[string]string, agenda.Backend) {
 	out := maps.Clone(ents)
-	out["shopping"] = agenda.Default["shopping"]
-	return out, routed{plugin: plugin, home: home}
+	if s := homeEnts["shopping"]; s != "" {
+		out["shopping"] = s
+	}
+	ids := map[string]bool{}
+	for _, id := range homeEnts {
+		ids[id] = true
+	}
+	return out, routed{plugin: plugin, home: home, ids: ids}
 }
 
-// routed is the agenda's writes by id (keepShopping).
-type routed struct{ plugin, home agenda.Backend }
+// routed is the agenda's writes by id (keepShopping): the home's ids to the home.
+type routed struct {
+	plugin, home agenda.Backend
+	ids          map[string]bool
+}
 
 func (r routed) pick(id string) agenda.Backend {
-	if strings.HasPrefix(id, "todo.") || strings.HasPrefix(id, "calendar.") {
+	if r.ids[id] {
 		return r.home
 	}
 	return r.plugin
