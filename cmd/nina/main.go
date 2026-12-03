@@ -26,6 +26,7 @@ func main() {
 	if err := yaml.Unmarshal(b, &c); err != nil {
 		stdlog.Fatalf("%s: %v", *path, err)
 	}
+	c.Path = *path // a plugin's old section is read there
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	backs, err := app.WithHome(ctx, c, app.Backends{}) // a home only if an installed plugin brings one

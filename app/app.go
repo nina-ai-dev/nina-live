@@ -135,16 +135,9 @@ type Config struct {
 		Stop string `yaml:"stop"` // full (default), window, repeat
 	} `yaml:"explain"`
 	Radar *bool `yaml:"radar"` // the radar's distance aims her voice (default true); false where her speakers are not where it is
-	// Hass: the deployment's Home Assistant, the home-assistant plugin's config when its settings give no address and
-	// token of their own (the old section, as whatsapp: is the communication plugin's)
-	Hass struct {
-		URL   string `yaml:"url"`
-		Token string `yaml:"token"` // its file
-		// Via: "mcp", Home Assistant only through its MCP server (the deployment's own wiring, acasa cmd/nina); "" its
-		// REST and websocket API (the plugin's)
-		Via    string `yaml:"via"`
-		Server string `yaml:"server"`
-	} `yaml:"hass"`
+	// Path: the config file this was read from (set by the deployment's main): a plugin reads its old section there
+	// (registry.Env.Section: Home Assistant's hass:)
+	Path string `yaml:"-"`
 	// Plugins: the deployment's plugins (their registry names and checkouts: plugin.yaml there), whose cards her
 	// screens add (docs/design/plugin-cards.md); until nina-lead's registry reads them
 	Plugins []Plugin `yaml:"plugins"`
@@ -222,9 +215,6 @@ type Backends struct {
 	Presence func(ctx context.Context, set func(core.Presence))
 	Albums   func(ctx context.Context) ([]string, error) // the photo albums her screen can show
 	Photos   Photos                                      // her albums with the Picker (add_photos: photos.go)
-	// HassURL, HassToken: the deployment's Home Assistant and its token's file, for her setup to check
-	// (acasa's hass:); "": no Home Assistant to set up
-	HassURL, HassToken string
 	// Tools: the deployment's own tools, the voice's and the tasks' (the tablet's radio, alarms and timers
 	// through its app; none at home). Until the plugin registry, where each integration brings its own.
 	Tools []tasks.Tool
@@ -311,7 +301,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	listed, settings := pluginList(c) // listed or installed (a linked one is off until then), each with its config
 	active := activePlugins(listed, L, stdlog.Printf)
 	for i := range active {
-		active[i].Env.MCP = c.MCP // the deployment's MCP servers, for a plugin's own (Home Assistant's two)
+		pluginEnv(&active[i].Env, c)
 	}
 	hooks := &pluginHooks{}
 	hooks.give(active)

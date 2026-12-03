@@ -42,6 +42,11 @@ type Integrations interface {
 	Integrations() []setup.Integration
 }
 
+// EnvIntegrations: Integrations made with its Env (its config, its settings' folder: Home Assistant's token step).
+type EnvIntegrations interface {
+	IntegrationsFor(env Env) []setup.Integration
+}
+
 // Tester: the plugin's own check of its settings, from her Settings' Test (plugin.yaml test:): with what the person
 // saved (env.Config read again), reach its service and say what was found ("connected to Home Assistant 2026.11:
 // 3 rooms, 1 light, 2 ventilation units"), changing nothing. An error says what is wrong in the person's words.
@@ -89,8 +94,6 @@ type HomeWiring struct {
 	Tools    []tasks.Tool
 	// TaskTools: her tasks' only, not the voice's (what no card of hers covers: each call logged as uncovered)
 	TaskTools []tasks.Tool
-	// URL and TokenFile: where it is and its token's file, for her setup's check
-	URL, TokenFile string
 }
 
 // Wirer: the plugin's backends, wired at her start.
@@ -108,6 +111,11 @@ type Env struct {
 	// MCP: the deployment's MCP servers (nina.yaml mcp:); a plugin uses those of its roles (Home Assistant's: assist,
 	// config)
 	MCP []mcp.Server
+	// ConfigDir: the plugin's settings folder on this machine (~/.config/nina/plugins/<name>: its secrets' files)
+	ConfigDir string
+	// Section is a top-level section of the deployment's config file by name (nil: none), for a plugin's old one
+	// (Home Assistant's hass:)
+	Section func(name string) map[string]any
 	// Last is the newest event of a kind in her log (its data; nil: none): a plugin's choices kept there
 	// (her setup's Google services: stream setup, kind services)
 	Last func(stream, kind string) map[string]any
@@ -326,7 +334,9 @@ func Wire(ctx context.Context, active []Active, w *Wiring) []error {
 func SetupIntegrations(active []Active) []setup.Integration {
 	var out []setup.Integration
 	for _, a := range active {
-		if in, ok := a.Plugin.(Integrations); ok {
+		if in, ok := a.Plugin.(EnvIntegrations); ok {
+			out = append(out, in.IntegrationsFor(a.Env)...)
+		} else if in, ok := a.Plugin.(Integrations); ok {
 			out = append(out, in.Integrations()...)
 		}
 	}

@@ -55,8 +55,6 @@ func newSetup(c Config, voiceKey string, b Backends, d *dialogue.Dialogue, a *Ap
 		Google:     firstOf(c.Services.Google.Token, "~/.config/nina/google-token.json"),
 		Client:     "~/.config/nina/google-oauth-client.json",
 		Clients:    "~/.config/nina",
-		HassURL:    b.HassURL,
-		HassToken:  b.HassToken,
 		SearXNG:    c.Search.SearXNG,
 	})
 	if or == "" { // not a step here at all: neither checked at a start (a hidden one is), nor found by an action

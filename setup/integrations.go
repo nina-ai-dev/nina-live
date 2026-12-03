@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Integrations are what Nina herself can be given: her keys, Home Assistant. A plugin brings its own (Google's:
+// Integrations are what Nina herself can be given: her keys. A plugin brings its own (Google's:
 // nina-google-plugin; WhatsApp's: nina-communication-plugin, since 2026-11-29), after these; her settings page shows
 // the ones not hidden (Google and WhatsApp). A step whose Input is "whatsapp" links Setup.WhatsApp (its "link" verb).
 func Integrations() []Integration {
@@ -42,14 +42,6 @@ func Integrations() []Integration {
 				Say: "OpenRouter gives me other models when Google's are busy. Sign in, press Create key, name it Nina, and give it a weekly credit limit, " +
 					"so I can never spend more than you allow. Copy the key at once, it is shown only once, and paste it into my settings.",
 				Check: checkOpenRouter, Save: saveKey(func(p Paths) string { return p.OpenRouter }, "OPENROUTER_API_KEY"),
-			}}},
-		{ID: "home_assistant", Title: "Home Assistant", Hidden: true, Why: "the home's devices and sensors (lights, climate, music, presence)", Optional: true,
-			Steps: []Step{{
-				ID: "token", Title: "A long-lived token", Input: "secret", URL: "{hass}/profile/security",
-				Text: "Long-lived access tokens: Create token, name Nina, copy it at once, paste here.",
-				Say: "In Home Assistant's security page of your profile, scroll to Long-lived access tokens and press Create token. Name it Nina, copy it at once, " +
-					"it is shown only once, and paste it into my settings.",
-				Check: checkHass, Save: saveKey(func(p Paths) string { return p.HassToken }, ""),
 			}}},
 	}
 }

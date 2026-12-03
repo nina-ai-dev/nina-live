@@ -22,7 +22,7 @@ func (h homeFake) Discover(_ context.Context, env registry.Env, _, _ []byte) (*r
 		Report: []byte(`{"candidates": []}`), Summary: "1 room"}, nil
 }
 func (homeFake) WireHome(_ context.Context, _ registry.Env, m *semhome.Map, _ string, h *registry.HomeWiring) error {
-	h.Device, h.Has, h.URL = fakeDevice{}, []string{"hass"}, "http://ha"
+	h.Device, h.Has = fakeDevice{}, []string{"hass"}
 	h.Music = homeMusic{}
 	return nil
 }
@@ -53,8 +53,8 @@ func TestTheHomesPluginGivesHerTheHome(t *testing.T) {
 	if _, ok := b.Music.(androidLike); !ok {
 		t.Fatalf("the deployment's music replaced: %T", b.Music)
 	}
-	if b.HassURL != "http://ha" || len(b.Has) != 1 || env.Config["url"] != "http://ha" {
-		t.Fatalf("%q %v %v", b.HassURL, b.Has, env.Config)
+	if len(b.Has) != 1 || env.Config["url"] != "http://ha" || env.ConfigDir == "" || env.Section == nil {
+		t.Fatalf("%v %+v", b.Has, env)
 	}
 	mb, _ := os.ReadFile(filepath.Join(dir, "home.map.json"))
 	if len(mb) == 0 || !strings.Contains(string(mb), "light.kitchen") {
@@ -70,26 +70,24 @@ func (androidLike) Volume(context.Context, float64) error { return nil }
 
 type homeMusic struct{ androidLike } // the home's player (another type: the test tells them apart)
 
-// Home Assistant's address: its settings', else the deployment's default, else the local socket; its token: its
-// settings' only, never nina.yaml's.
-func TestHassConfig(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	var c Config
-	c.Hass.URL, c.Hass.Token = "http://homeassistant.local:8123", "/old.token"
-	got := hassConfig(map[string]any{"token": "/old.token"}, c)
-	if got["url"] != "http://homeassistant.local:8123" || got["token"] != nil {
-		t.Fatalf("no settings: %v", got)
+// A plugin reads its old section of the deployment's config file by name (registry.Env.Section: Home Assistant's
+// hass:, the plugin's since 2026-12-03); its settings folder is its own.
+func TestAPluginsOldSection(t *testing.T) {
+	t.Setenv("NINA_PLUGIN_CONFIG", t.TempDir())
+	f := filepath.Join(t.TempDir(), "nina.yaml")
+	os.WriteFile(f, []byte("log: x\nhass: {url: http://old}\n"), 0o600)
+	var env registry.Env
+	env.Name = "home-assistant"
+	pluginEnv(&env, Config{Path: f})
+	if env.Section("hass")["url"] != "http://old" || env.Section("log") != nil || env.Section("none") != nil {
+		t.Fatalf("%v", env.Section("hass"))
 	}
-	if got := hassConfig(nil, Config{}); got["url"] != "http://127.0.0.1:8123" {
-		t.Fatalf("no address anywhere: %v", got)
+	if !strings.HasSuffix(env.ConfigDir, "/home-assistant") {
+		t.Fatal(env.ConfigDir)
 	}
-	d := filepath.Join(home, ".config/nina/plugins/home-assistant")
-	os.MkdirAll(d, 0o700)
-	os.WriteFile(filepath.Join(d, "config.yaml"), []byte("url: http://typed\n"), 0o600)
-	os.WriteFile(filepath.Join(d, "token"), []byte("t"), 0o600)
-	if got := hassConfig(nil, c); got["url"] != "http://typed" || got["token"] != filepath.Join(d, "token") {
-		t.Fatalf("the settings': %v", got)
+	pluginEnv(&env, Config{})
+	if env.Section("hass") != nil {
+		t.Fatal("no file, no section")
 	}
 }
 

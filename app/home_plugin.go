@@ -22,7 +22,7 @@ func WithHome(ctx context.Context, c Config, b Backends) (Backends, error) {
 		ls = append(ls, registry.Listed{Name: p.Name, Dir: expand(p.Path), Config: p.Config})
 	}
 	for _, a := range registry.Activate(ls, expand, stdlog.Printf) {
-		a.Env.MCP = c.MCP
+		pluginEnv(&a.Env, c)
 		h, ok := a.Plugin.(registry.Home)
 		if !ok {
 			continue
@@ -34,7 +34,6 @@ func WithHome(ctx context.Context, c Config, b Backends) (Backends, error) {
 			}
 			return d, err
 		}
-		b = withHassSetup(b, a.Env.Config)
 		path, err := HomeMap(ctx, c, fetch)
 		var m *semhome.Map
 		if err == nil {
@@ -53,17 +52,6 @@ func WithHome(ctx context.Context, c Config, b Backends) (Backends, error) {
 	}
 	_, err := HomeMap(ctx, c, nil) // no home: the map as written, or the last discovery's (its path for the rules' host)
 	return b, err
-}
-
-// withHassSetup: her setup's Home Assistant step checks and saves the plugin's address and token.
-func withHassSetup(b Backends, cfg map[string]any) Backends {
-	if b.HassURL == "" {
-		b.HassURL, _ = cfg["url"].(string)
-	}
-	if b.HassToken == "" {
-		b.HassToken = hassTokenFile()
-	}
-	return b
 }
 
 // homeOver fills the deployment's empty parts with the home's.
@@ -100,9 +88,6 @@ func homeOver(b Backends, h registry.HomeWiring) Backends {
 	}
 	b.Tools = append(b.Tools, h.Tools...)
 	b.TaskTools = append(b.TaskTools, h.TaskTools...)
-	if b.HassURL == "" {
-		b.HassURL, b.HassToken = h.URL, h.TokenFile
-	}
 	b.Has = append(b.Has, h.Has...)
 	return b
 }

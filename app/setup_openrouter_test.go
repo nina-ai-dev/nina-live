@@ -106,7 +106,7 @@ func TestAnOldOpenRouterKeyIsLeftAlone(t *testing.T) {
 				t.Errorf("%s: the setup has the OpenRouter step", what)
 			}
 		}
-		if len(s.List) < 3 {
+		if len(s.List) < 2 { // her own steps (Home Assistant's is its plugin's since 2026-12-03)
 			t.Errorf("CONTROL, %s: the setup has only %d steps", what, len(s.List))
 		}
 		if after, _ := os.ReadFile(file); string(after) != string(before) {

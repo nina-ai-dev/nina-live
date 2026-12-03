@@ -41,7 +41,7 @@ type Step struct {
 	Title string
 	Text  string // the screen's line
 	Say   string // her narration, said word for word (the screen shows it when asked)
-	URL   string // the page for it, opened in a new tab ("{hass}": the config's Home Assistant)
+	URL   string // the page for it, opened in a new tab
 	// Input is what the person gives here: "" (nothing: the check alone, or "done" when Check is nil),
 	// "secret" (a key, pasted), "client" (an OAuth client's JSON, pasted, or a file found chosen),
 	// "signin" (a sign-in, started here), "whatsapp" (her device linked by its QR)
@@ -554,11 +554,7 @@ func (s *Setup) page(st Step) string {
 	if st.Page != nil {
 		return st.Page(s)
 	}
-	return s.url(st.URL)
-}
-
-func (s *Setup) url(u string) string {
-	return strings.ReplaceAll(u, "{hass}", strings.TrimRight(s.P.HassURL, "/"))
+	return st.URL
 }
 
 // The engine's helpers for an integration's own code (a plugin's: its Act, its checks, its sign-in).

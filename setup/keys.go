@@ -21,8 +21,6 @@ type Paths struct {
 	Google     string // services.google.token: the client and the person's refresh token
 	Client     string // an OAuth client's JSON, when pasted (Google Cloud's download)
 	Clients    string // the directory where OAuth clients are looked for (the ones downloaded before)
-	HassURL    string // her Home Assistant (hass.url)
-	HassToken  string // its long-lived token's file (hass.token)
 	SearXNG    string // her web search's own engine (search.searxng)
 }
 
@@ -207,26 +205,6 @@ func checkOpenRouter(ctx context.Context, s *Setup, value string) Result {
 		}
 	}
 	return r
-}
-
-// checkHass: the token opens Home Assistant's API.
-func checkHass(ctx context.Context, s *Setup, value string) Result {
-	if s.P.HassURL == "" {
-		return Result{Detail: "her config names no Home Assistant (hass.url)"}
-	}
-	k, given := keyOr(value, s.P.HassToken)
-	if k == "" {
-		return missing("the Home Assistant token", s.P.HassToken)
-	}
-	code, _, err := s.get(ctx, strings.TrimRight(s.P.HassURL, "/")+"/api/", map[string]string{"Authorization": "Bearer " + k})
-	switch {
-	case err != nil:
-		return Result{Detail: "Home Assistant is not reachable: " + err.Error()}
-	case code == 200:
-		return Result{OK: true, Detail: answers(given, "Home Assistant token")}
-	}
-	return Result{Detail: fmt.Sprintf("Home Assistant refused the token (HTTP %d)", code),
-		Hint: "Home Assistant refused that token. Make a new long-lived token on your profile's security page, copy it at once, and paste it here."}
 }
 
 // checkSearXNG: her own search engine answers a query in JSON.
