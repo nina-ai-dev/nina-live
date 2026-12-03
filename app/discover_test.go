@@ -5,70 +5,56 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/discover"
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
-// With home.discover the map is discovered at the start, beside her log, its slots seeded by the catalog's
-// hand-written map; Home Assistant not answering, the last map stays.
+// With home.discover the map is discovered at the start by the home's plugin, given the last map (the catalog's
+// hand-written one before any discovery) and the person's corrections; written beside her log with its report. The
+// home not answering: the last map stays. How a home is read is the plugin's (nina-ha-plugin discover/).
 func TestTheHomeMapIsDiscoveredAtTheStart(t *testing.T) {
 	t.Setenv("METIS_HOME_MAP", "") // restored after: HomeMap sets it for the process
 	dir := t.TempDir()
 	root := filepath.Join(dir, "catalog")
 	os.MkdirAll(filepath.Join(root, "world"), 0o755)
-	// the hand-written map put the kitchen light on l7
-	// (with a hand-written map's notes, which a section of the map's form cannot read: the slots read all the same)
-	os.WriteFile(filepath.Join(root, "world", "home.map.json"), []byte(`{"rooms": {"r4": {"name": "kitchen"}},
-		"lights": {"l7": {"room": "r4", "entity": "light.kitchen", "words": ["kitchen light"]}, "l1": {"room": "r4", "entity": null}},
-		"thermometers": {"r4": null, "_note": "not wired"}, "radar": {"r4": null}}`), 0o644)
+	os.WriteFile(filepath.Join(root, "world", "home.map.json"), []byte(`{"rooms": {"r4": {"name": "kitchen"}}}`), 0o644)
 	os.WriteFile(filepath.Join(dir, "over.yaml"), []byte("words: {kitchen: [galley]}\n"), 0o644)
 	var c Config
 	c.Log, c.Home.Root, c.Home.Discover, c.Home.Overrides = filepath.Join(dir, "nina.db"), root, true, filepath.Join(dir, "over.yaml")
-	reg := discover.Registries{Areas: []discover.Area{{ID: "hall", Name: "Hall"}, {ID: "kitchen", Name: "Kitchen"}},
-		Entities: []discover.Entity{{ID: "light.hall", Area: "hall"}, {ID: "light.kitchen", Area: "kitchen"}}}
-	path, err := HomeMap(context.Background(), c, func(context.Context) (discover.Registries, error) { return reg, nil })
+	var gotPrev, gotOv string
+	fetch := func(_ context.Context, prev, ov []byte) (*registry.Discovery, error) {
+		gotPrev, gotOv = string(prev), string(ov)
+		return &registry.Discovery{Map: []byte(`{"rooms": {"r4": {"name": "kitchen", "words": ["galley"]}}}`), Report: []byte(`{"candidates": [{"entity": "light.kitchen", "status": "bound"}]}`)}, nil
+	}
+	path, err := HomeMap(context.Background(), c, fetch)
 	if err != nil || path != filepath.Join(dir, "home.map.json") || os.Getenv("METIS_HOME_MAP") != path {
 		t.Fatalf("%s %v (%s)", path, err, os.Getenv("METIS_HOME_MAP"))
 	}
+	if gotPrev != `{"rooms": {"r4": {"name": "kitchen"}}}` || gotOv != "words: {kitchen: [galley]}\n" {
+		t.Fatalf("the plugin was given %q and %q", gotPrev, gotOv)
+	}
 	b, _ := os.ReadFile(path)
 	s := string(b)
-	for _, want := range []string{`"r4": {"name":"kitchen","words":["kitchen","galley"]`, `"l7": {"room":"r4"`, `"l1": {"room":"r1"`} {
-		if !strings.Contains(s, want) {
-			t.Errorf("the map lacks %s:\n%s", want, s)
-		}
+	if s != `{"rooms": {"r4": {"name": "kitchen", "words": ["galley"]}}}` {
+		t.Fatalf("the map: %s", s)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "home.discovery.json")); err != nil {
-		t.Error("no report")
+	v := homeView(filepath.Join(dir, "home.discovery.json"))
+	if cs, _ := v["candidates"].([]map[string]any); len(cs) != 1 || cs[0]["status"] != "bound" {
+		t.Fatalf("her settings' candidates: %v", v)
 	}
-	if _, err := HomeMap(context.Background(), c, func(context.Context) (discover.Registries, error) { return discover.Registries{}, errors.New("down") }); err != nil {
-		t.Errorf("Home Assistant down with a map: %v", err)
+	fetch2 := func(_ context.Context, prev, _ []byte) (*registry.Discovery, error) {
+		gotPrev = string(prev)
+		return nil, errors.New("down")
+	}
+	if _, err := HomeMap(context.Background(), c, fetch2); err != nil {
+		t.Errorf("the home down with a map: %v", err)
+	}
+	if gotPrev != s {
+		t.Errorf("the last discovery's map was not given: %s", gotPrev)
 	}
 	if b2, _ := os.ReadFile(path); string(b2) != s {
 		t.Error("the last map changed")
-	}
-}
-
-// Her plugins' view lists every candidate the last discovery saw (read only).
-func TestHerPluginsViewListsTheHomesCandidates(t *testing.T) {
-	t.Setenv("METIS_HOME_MAP", "")
-	dir := t.TempDir()
-	var c Config
-	c.Log, c.Home.Root, c.Home.Discover = filepath.Join(dir, "nina.db"), filepath.Join(dir, "catalog"), true
-	reg := discover.Registries{Areas: []discover.Area{{ID: "kitchen", Name: "Kitchen"}},
-		Entities: []discover.Entity{{ID: "light.kitchen", Area: "kitchen"}}}
-	if _, err := HomeMap(context.Background(), c, func(context.Context) (discover.Registries, error) { return reg, nil }); err != nil {
-		t.Fatal(err)
-	}
-	v := homeView(filepath.Join(dir, "home.discovery.json"))
-	cs, _ := v["candidates"].([]discover.Candidate)
-	seen := map[string]string{}
-	for _, x := range cs {
-		seen[x.Entity] = x.Status
-	}
-	if seen["light.kitchen"] != "bound" || seen["kitchen"] != "bound" {
-		t.Fatalf("candidates: %v", seen)
 	}
 }
 

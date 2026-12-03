@@ -7,7 +7,6 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
-	"github.com/nina-ai-dev/nina-live/discover"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
@@ -27,15 +26,12 @@ func WithHome(ctx context.Context, c Config, b Backends) (Backends, error) {
 		if !ok {
 			continue
 		}
-		fetch := func(ctx context.Context) (discover.Registries, error) {
-			r, err := h.Registries(ctx, a.Env)
-			if err != nil {
-				return discover.Registries{}, err
+		fetch := func(ctx context.Context, prev, ov []byte) (*registry.Discovery, error) {
+			d, err := h.Discover(ctx, a.Env, prev, ov)
+			if err == nil && d == nil {
+				err = fmt.Errorf("%s discovers no home", a.Name())
 			}
-			if r == nil {
-				return discover.Registries{}, fmt.Errorf("%s lists no registries", a.Name())
-			}
-			return *r, nil
+			return d, err
 		}
 		b = withHassSetup(b, a.Env.Config)
 		path, err := HomeMap(ctx, c, fetch)

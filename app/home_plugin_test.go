@@ -10,7 +10,6 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
-	"github.com/nina-ai-dev/nina-live/discover"
 	"github.com/nina-ai-dev/nina-live/music"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
@@ -18,10 +17,10 @@ import (
 type homeFake struct{ got *registry.Env }
 
 func (homeFake) Name() string { return "t-home" }
-func (h homeFake) Registries(_ context.Context, env registry.Env) (*discover.Registries, error) {
+func (h homeFake) Discover(_ context.Context, env registry.Env, _, _ []byte) (*registry.Discovery, error) {
 	*h.got = env
-	return &discover.Registries{Areas: []discover.Area{{ID: "kitchen", Name: "Kitchen"}},
-		Entities: []discover.Entity{{ID: "light.kitchen", Area: "kitchen"}}}, nil
+	return &registry.Discovery{Map: []byte(`{"rooms": {"r1": {"name": "kitchen"}}, "lights": {"l1": {"room": "r1", "entity": "light.kitchen"}}}`),
+		Report: []byte(`{"candidates": []}`), Summary: "1 room"}, nil
 }
 func (homeFake) WireHome(_ context.Context, _ registry.Env, m *semhome.Map, _ string, h *registry.HomeWiring) error {
 	h.Device, h.Has, h.URL = fakeDevice{}, []string{"hass"}, "http://ha"
@@ -114,7 +113,7 @@ func TestNoTokenNoHomeShestarts(t *testing.T) {
 type failHome struct{}
 
 func (failHome) Name() string { return "t-nohome" }
-func (failHome) Registries(context.Context, registry.Env) (*discover.Registries, error) {
+func (failHome) Discover(context.Context, registry.Env, []byte, []byte) (*registry.Discovery, error) {
 	return nil, errors.New("Home Assistant's address and token are not set")
 }
 func (failHome) WireHome(context.Context, registry.Env, *semhome.Map, string, *registry.HomeWiring) error {

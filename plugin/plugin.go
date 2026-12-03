@@ -26,7 +26,6 @@ import (
 
 	"github.com/nina-ai-dev/nina-live/agenda"
 	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/discover"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/setup"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -50,11 +49,23 @@ type Tester interface {
 }
 
 // Home: the plugin is the home's integration (Home Assistant's: nina-ha-plugin). Before her start, discovery reads
-// its registries (Registries: nil, nil for a home it cannot list: the map as written); then, over the home's map,
+// its registries (Discover: nil, nil for a home it cannot list: the map as written); then, over the home's map,
 // WireHome gives the home's far ends (app.WithHome; the deployment's own parts stay the deployment's).
 type Home interface {
-	Registries(ctx context.Context, env Env) (*discover.Registries, error)
+	// Discover: the home's map from the integration's own registries, the slots kept from prev (the last map's JSON;
+	// nil: none) and the person's corrections (overrides: home.overrides.yaml's bytes; nil: none). How a home is
+	// read is the integration's (nina-ha-plugin discover/, moved from nina-live 2026-12-03); the map's form is the
+	// semantic world's (world/home.map.json).
+	Discover(ctx context.Context, env Env, prev, overrides []byte) (*Discovery, error)
 	WireHome(ctx context.Context, env Env, m *semhome.Map, mapPath string, h *HomeWiring) error
+}
+
+// Discovery is one discovery of the home: the map's JSON, its report's JSON (home.discovery.json; her settings show
+// its "candidates"), a line for her log and what did not fit (each logged).
+type Discovery struct {
+	Map, Report []byte
+	Summary     string
+	Notes       []string
 }
 
 // HomeWiring is what the home's integration brings, every part optional.
