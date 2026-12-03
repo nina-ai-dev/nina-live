@@ -77,8 +77,8 @@ type HomeWiring struct {
 	// AgendaHandles: the agenda domain's handles on its lists and calendars (with Agenda; the shopping list stays
 	// the home's when another plugin's agenda takes the rest)
 	AgendaHandles map[string]string
-	Music         music.Backend // its media players
-	Glow          func(ctx context.Context, commands []string) error
+	Music         music.Backend                            // its media players
+	Hosts         []core.PluginHost                        // its rules' hosts (Home Assistant's glow: the bedroom light through Alexa)
 	Publish       func(state string, attrs map[string]any) // her persona, where the home's screens show it
 	Reader        Reader                                   // the read tools' lists, calendars, weather
 	Observed      func() []string                          // its lines for her silent context

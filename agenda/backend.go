@@ -2,7 +2,7 @@ package agenda
 
 import (
 	"context"
-		"errors"
+	"errors"
 )
 
 // Backend keeps the agenda's calendars and lists: the far end of the package's host (the redesign's

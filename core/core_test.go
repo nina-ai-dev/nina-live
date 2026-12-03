@@ -19,7 +19,6 @@ import (
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-live/agenda"
-	"github.com/nina-ai-dev/nina-live/glow"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -77,7 +76,6 @@ var rigAgenda *agenda.Host
 
 // rigMusic, rigLog: the music host and the log file of the next rig (zero: the defaults)
 var (
-	rigGlow  *glow.Host
 	rigMusic *music.Host
 	rigLog   string
 	rigBeat  time.Duration // the next rig's beat (zero: 100 ms)
@@ -137,9 +135,6 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	}
 	if rigMusic != nil {
 		cfg.Music = rigMusic
-	}
-	if rigGlow != nil {
-		cfg.Glow = rigGlow
 	}
 
 	k, err := Open(ctx, cfg)
@@ -763,68 +758,13 @@ func TestTheHomesCharacterChoosesFirst(t *testing.T) {
 	}
 }
 
-// TestTheBedroomLightOnTheSameRules: the glow, the taste's second instance: a colour by name sends
-// its colour and brightness to Alexa; "something" chooses by the taste (the home's character first:
-// warm after dark, bright in the morning), and a line names it; off turns it off; a quick change
-// is a skip, evidence against that colour.
-func TestTheBedroomLightOnTheSameRules(t *testing.T) {
-	var mu sync.Mutex
-	var said [][]string
-	rigGlow = &glow.Host{SkipWithin: time.Hour, Say: func(_ context.Context, cmds []string) error {
-		mu.Lock()
-		said = append(said, cmds)
-		mu.Unlock()
-		return nil
-	}}
-	defer func() { rigGlow = nil }()
-	r := newRig(t, tasks.All)
-	lastSaid := func() string {
-		mu.Lock()
-		defer mu.Unlock()
-		if len(said) == 0 {
-			return ""
-		}
-		return strings.Join(said[len(said)-1], "; ")
-	}
-	waitSaid := func(sub string) {
-		for i := 0; i < 30 && !strings.Contains(lastSaid(), sub); i++ {
-			time.Sleep(100 * time.Millisecond)
-		}
-		if !strings.Contains(lastSaid(), sub) {
-			t.Fatalf("Alexa never told %q: %q", sub, lastSaid())
-		}
-	}
-	homeCall(t, r.k, "home_glow", map[string]any{"intent": "COLOUR", "colour": "amber", "words": "amber"})
-	waitSaid("set LED Geiling lights to amber; set LED Geiling lights to 35 percent")
-	waitHeard(t, r.v, "The bedroom light goes amber, 35%")
-	homeCall(t, r.k, "home_glow", map[string]any{"intent": "COLOUR", "colour": "something cosy", "words": "something cosy"})
-	waitSaid("set LED Geiling lights to")
-	time.Sleep(300 * time.Millisecond)
-	skips := 0
-	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
-		if e.Kind == "prefer" && strings.Contains(string(e.Data), "colour:bedroom:amber") {
-			skips++
-		}
-		return nil
-	}, "world")
-	if skips != 1 {
-		t.Fatalf("the quick change from amber: %d evidence events", skips)
-	}
-	homeCall(t, r.k, "home_glow", map[string]any{"intent": "OFF"})
-	waitSaid("turn off LED Geiling lights")
-	t.Logf("something: %s", homeCall(t, r.k, "home_glow", map[string]any{"intent": "SOMETHING"}))
-	waitSaid("set LED Geiling lights to")
-}
-
-// TestAMoodReachesTheMusicAndTheLightTogether: one mood from the scenes (the planner), carried by
-// the director to the music and the bedroom light; each picks its own expression by the mood's tags
-// (the character) and the taste: calm music, a calm colour; sleep fades the light like a sunset and
-// the music whispers.
-func TestAMoodReachesTheMusicAndTheLightTogether(t *testing.T) {
+// TestAMoodReachesTheMusic: one mood from the scenes (the planner), carried by the director to the music, which picks
+// its expression by the mood's tags (the character) and the taste: calm music; sleep, the music whispers. (With the
+// bedroom light, Home Assistant's glow: nina-ha-plugin glow/'s rig test.)
+func TestAMoodReachesTheMusic(t *testing.T) {
 	var mu sync.Mutex
 	var played []string
 	var vols []float64
-	var said []string
 	rigMusic = &music.Host{Backend: haMusic{Call: func(_ context.Context, domain, service string, data map[string]any) error {
 		mu.Lock()
 		defer mu.Unlock()
@@ -838,101 +778,32 @@ func TestAMoodReachesTheMusicAndTheLightTogether(t *testing.T) {
 	}}, Search: func(_ context.Context, tag, words string) ([]music.Station, error) {
 		return []music.Station{{Name: tag + " FM", URL: "http://radio/" + tag}}, nil
 	}}
-	rigGlow = &glow.Host{FadeStep: 200 * time.Millisecond, Say: func(_ context.Context, cmds []string) error {
-		mu.Lock()
-		said = append(said, strings.Join(cmds, "; "))
-		mu.Unlock()
-		return nil
-	}}
-	defer func() { rigMusic, rigGlow = nil, nil }()
+	defer func() { rigMusic = nil }()
 	r := newRig(t, tasks.All)
 	r.k.Taste.Register(sw.Item{ID: "station:drone", Kind: "station", Name: "Drone Zone", Ref: "http://radio/drone", Tags: []string{"ambient", "calm"}})
 	r.k.Taste.Register(sw.Item{ID: "station:pop", Kind: "station", Name: "Hits", Ref: "http://radio/pop", Tags: []string{"pop"}})
 	time.Sleep(300 * time.Millisecond) // a beat: the moods' picks asserted
-	snap := func() ([]string, []float64, []string) {
+	snap := func() ([]string, []float64) {
 		mu.Lock()
 		defer mu.Unlock()
-		return append([]string{}, played...), append([]float64{}, vols...), append([]string{}, said...)
+		return append([]string{}, played...), append([]float64{}, vols...)
 	}
 	waitFor := func(what string, ok func() bool) {
 		for i := 0; i < 50 && !ok(); i++ {
 			time.Sleep(100 * time.Millisecond)
 		}
 		if !ok() {
-			p, v, s := snap()
-			t.Fatalf("never: %s (played %v, volumes %v, Alexa %v)", what, p, v, s)
+			p, v := snap()
+			t.Fatalf("never: %s (played %v, volumes %v)", what, p, v)
 		}
 	}
 	homeCall(t, r.k, "home_scenes", map[string]any{"intent": "MOOD", "mood": "calm"})
-	waitFor("calm music", func() bool { p, _, _ := snap(); return len(p) > 0 && p[len(p)-1] == "http://radio/drone" })
-	waitFor("a calm colour", func() bool {
-		_, _, s := snap()
-		return len(s) > 0 && (strings.Contains(s[len(s)-1], "warm white") || strings.Contains(s[len(s)-1], "amber"))
-	})
+	waitFor("calm music", func() bool { p, _ := snap(); return len(p) > 0 && p[len(p)-1] == "http://radio/drone" })
 	waitHeard(t, r.v, "For a calm mood:")
 
 	homeCall(t, r.k, "home_scenes", map[string]any{"intent": "MOOD", "mood": "sleep"})
-	waitFor("the sunset's three stages", func() bool {
-		_, _, s := snap()
-		all := strings.Join(s, " | ")
-		return strings.Contains(all, "to warm white") && strings.Contains(all, "to orange") && strings.Contains(all, "to dark orange")
-	})
-	waitFor("the music whispering", func() bool { _, v, _ := snap(); return len(v) > 0 && v[len(v)-1] == 0.12 })
+	waitFor("the music whispering", func() bool { _, v := snap(); return len(v) > 0 && v[len(v)-1] == 0.12 })
 	waitHeard(t, r.v, "The mood turns sleep")
-}
-
-// Nina's own mood moves the light that follows a mood, never the person's own colour, never a light
-// that is off (glow's her_glow; the user 2026-11-25: "mood is changed, the lighting has to change").
-func TestHerMoodMovesTheLightItFollows(t *testing.T) {
-	var mu sync.Mutex
-	var said []string
-	rigGlow = &glow.Host{FadeStep: 200 * time.Millisecond, Say: func(_ context.Context, cmds []string) error {
-		mu.Lock()
-		said = append(said, strings.Join(cmds, "; "))
-		mu.Unlock()
-		return nil
-	}}
-	defer func() { rigGlow = nil }()
-	r := newRig(t, tasks.All)
-	time.Sleep(300 * time.Millisecond) // a beat: the moods' picks asserted
-	n := func() int { mu.Lock(); defer mu.Unlock(); return len(said) }
-	wait := func(what string, ok func() bool) {
-		for i := 0; i < 50 && !ok(); i++ {
-			time.Sleep(100 * time.Millisecond)
-		}
-		if !ok() {
-			mu.Lock()
-			defer mu.Unlock()
-			t.Fatalf("never: %s (Alexa %v)", what, said)
-		}
-	}
-	still := func(what string, before int) {
-		time.Sleep(800 * time.Millisecond)
-		if n() != before {
-			mu.Lock()
-			defer mu.Unlock()
-			t.Fatalf("%s: the light changed (Alexa %v)", what, said)
-		}
-	}
-
-	homeCall(t, r.k, "home_scenes", map[string]any{"intent": "MOOD", "mood": "calm"}) // the home's mood: the light follows it
-	wait("a calm colour", func() bool { return n() > 0 })
-	before := n()
-	r.k.Glow.HerMood("focus")
-	wait("her focus on the light", func() bool { return n() > before })
-	waitHeard(t, r.v, "My mood turns focus")
-
-	homeCall(t, r.k, "home_glow", map[string]any{"intent": "COLOUR", "colour": "amber", "words": "amber"}) // the person's own
-	wait("amber", func() bool { mu.Lock(); defer mu.Unlock(); return strings.Contains(said[len(said)-1], "amber") })
-	before = n()
-	r.k.Glow.HerMood("lively")
-	still("her mood over the person's colour", before)
-
-	homeCall(t, r.k, "home_glow", map[string]any{"intent": "OFF"})
-	wait("off", func() bool { mu.Lock(); defer mu.Unlock(); return strings.Contains(said[len(said)-1], "turn off") })
-	before = n()
-	r.k.Glow.HerMood("cozy")
-	still("her mood on a light that is off", before)
 }
 
 // TestAnAPIErrorIsHerStrain: her task model's 503s are a strain (busy), linked to her in the

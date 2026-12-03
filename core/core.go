@@ -34,7 +34,6 @@ import (
 	"github.com/nina-ai-dev/nina-live/cognition"
 	"github.com/nina-ai-dev/nina-live/escalate"
 	"github.com/nina-ai-dev/nina-live/explain"
-	"github.com/nina-ai-dev/nina-live/glow"
 	"github.com/nina-ai-dev/nina-live/habits"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/music"
@@ -88,11 +87,14 @@ type Config struct {
 	Map             string            // the home's map (home.map.json; "": Root/world/home.map.json): discovered, or written by hand
 	Persona         string            // Nina's character (prompts/nina.md's text): the explainer's voice
 	Character       string            // the home's character (default Root/character.yaml): the taste's priors, loaded when it changes
-	Glow            *glow.Host        // the glow package's host (the bedroom light through Alexa); nil when Composed: one that reaches nothing
-	Music           *music.Host       // the music package's host (MPD through Home Assistant), its taste rebuilt from the log; nil when Composed: one that plays nothing
-	Workspace       string            // the Metis loop's workspace .metis dir (default Root/domains/.metis): surprises dropped there for the pi loop
-	Records         string            // the Metis runtime's surprise records ("catalog", the default: each domain's records/ in the catalog, the formalization loop's input; "off")
-	Temperament     string            // Nina's temperament (default Root/persona.yaml; "-": none): her mood, its prompt and persona
+	// Hosts: her plugins' rules' hosts (a package of a plugin's domains with a Go side: Home Assistant's glow, the
+	// bedroom light through Alexa), each registered when the composition has its package; a package without one
+	// reaches nothing
+	Hosts       []PluginHost
+	Music       *music.Host // the music package's host (MPD through Home Assistant), its taste rebuilt from the log; nil when Composed: one that plays nothing
+	Workspace   string      // the Metis loop's workspace .metis dir (default Root/domains/.metis): surprises dropped there for the pi loop
+	Records     string      // the Metis runtime's surprise records ("catalog", the default: each domain's records/ in the catalog, the formalization loop's input; "off")
+	Temperament string      // Nina's temperament (default Root/persona.yaml; "-": none): her mood, its prompt and persona
 	// Publish puts Nina's persona where the dashboard sees it (Home Assistant's sensor.nina_persona); nil: nowhere
 	Publish func(state string, attrs map[string]any)
 	Now     func() float64
@@ -121,7 +123,7 @@ type Core struct {
 	Agenda *agenda.Host
 	Music  *music.Host
 	Habits *habits.Host
-	Glow   *glow.Host
+	moody  []Moody // the plugins' hosts that follow the home's moods (Home Assistant's glow)
 	// Cognition: the cognition members' world (the redesign's W4), when the composition has them
 	Cognition *cognition.World
 	Taste     *taste.World // the semantic world's taste, as the hosts use it
@@ -306,19 +308,23 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			c.Packages = append(slices.Clone(c.Packages), "music")
 		}
 	}
-	if (c.Composed || c.Glow != nil) && has("glow") {
-		gh := c.Glow
-		if gh == nil {
-			gh = &glow.Host{}
+	for _, ph := range c.Hosts { // her plugins' rules' hosts (Home Assistant's glow)
+		if ph.Host == nil || !has(ph.Package) {
+			continue
 		}
-		gh.Taste = k.Taste
-		k.Glow = gh
+		if t, ok := ph.Host.(Tasted); ok {
+			t.SetTaste(k.Taste)
+		}
+		if m, ok := ph.Host.(Moody); ok {
+			k.moody = append(k.moody, m)
+		}
 		if hosts == nil {
 			hosts = map[string]metishome.HostSpec{}
 		}
-		hosts["glow"] = metishome.HostSpec{New: func() metishome.Host { return gh }, Outcomes: glow.Outcomes}
-		if !slices.Contains(c.Packages, "glow") {
-			c.Packages = append(slices.Clone(c.Packages), "glow")
+		h := ph.Host
+		hosts[ph.Package] = metishome.HostSpec{New: func() metishome.Host { return h }, Outcomes: ph.Outcomes}
+		if !slices.Contains(c.Packages, ph.Package) {
+			c.Packages = append(slices.Clone(c.Packages), ph.Package)
 		}
 	}
 	if c.Composed && has("habits") {
@@ -580,8 +586,8 @@ func (k *Core) clock() {
 // activity is what the home is doing, for the temperament: its sleep or wake mood, someone
 // talking, music playing ("" for nothing in particular).
 func (k *Core) activity() string {
-	if k.Glow != nil {
-		if m := k.Glow.MoodNow(); m == "sleep" || m == "wake" {
+	for _, h := range k.moody {
+		if m := h.MoodNow(); m == "sleep" || m == "wake" {
 			return m
 		}
 	}
@@ -649,7 +655,7 @@ func (k *Core) temperament() {
 // moods (the character's her_moods), between the morning's and the night's routines only: her
 // mood does not wake the bedroom at night.
 func (k *Core) herLight(mood string, now time.Time) {
-	if k.Glow == nil || k.Character == nil {
+	if len(k.moody) == 0 || k.Character == nil {
 		return
 	}
 	if wake, sleep := k.Character.Routine["wake"], k.Character.Routine["sleep"]; wake != "" && sleep != "" {
@@ -664,7 +670,9 @@ func (k *Core) herLight(mood string, now time.Time) {
 	if _, ok := k.Character.Moods[m]; !ok {
 		return // not a mood of the home's
 	}
-	k.Glow.HerMood(m)
+	for _, h := range k.moody {
+		h.HerMood(m)
+	}
 }
 
 // Mood is Nina's temperament now (the dashboard's and the tools' view).
@@ -814,8 +822,8 @@ func (k *Core) loadCharacter(ctx context.Context) error {
 	if k.Music != nil {
 		k.Music.Moods = ch.MoodTags("station")
 	}
-	if k.Glow != nil {
-		k.Glow.Moods = ch.MoodTags("colour")
+	for _, h := range k.moody {
+		h.SetMoods(ch.MoodTags(h.MoodKind()))
 	}
 	if last == ch.Hash && (priors > 0 || len(ch.Priors) == 0) {
 		return nil // loaded, and still in the world

@@ -28,7 +28,6 @@ import (
 	"github.com/nina-ai-dev/nina-live/agenda"
 	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/glow"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/music"
@@ -209,11 +208,11 @@ type Backends struct {
 	Agenda agenda.Backend   // her calendars and lists
 	// AgendaHandles: the agenda domain's handles on the deployment's (or its home's) lists and calendars
 	AgendaHandles map[string]string
-	Music         music.Backend                                      // the music's player
-	Glow          func(ctx context.Context, commands []string) error // the bedroom light's mood, said to the Echo
-	Publish       func(state string, attrs map[string]any)           // her persona where the home's screens see it
-	Reader        Reader                                             // the lists, calendars and weather to read
-	Observed      func() []string                                    // the integrations' lines now (her silent context)
+	Music         music.Backend                            // the music's player
+	Hosts         []core.PluginHost                        // her plugins' rules' hosts (Home Assistant's glow)
+	Publish       func(state string, attrs map[string]any) // her persona where the home's screens see it
+	Reader        Reader                                   // the lists, calendars and weather to read
+	Observed      func() []string                          // the integrations' lines now (her silent context)
 	// Watch runs until ctx ends: the house's states folded into her world (apply), the integrations'
 	// lines as they change (line)
 	Watch func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string))
@@ -351,15 +350,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		mu.Languages = c.Music.Languages
 		mu.KeepAfter, mu.SkipWithin = c.Music.KeepAfter, c.Music.SkipWithin
 	}
-	var gl *glow.Host
-	if b.Glow != nil {
-		gl = &glow.Host{Say: b.Glow} // script.alexa_quiet at home: the Echo silenced
-	}
 	persona := ""
 	if b, err := os.ReadFile(expand(c.Persona)); err == nil && c.Persona != "" {
 		persona = string(b)
 	}
-	cc := core.Config{ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Glow: gl, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
+	cc := core.Config{ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Now: now}
 	if c.Tasks.Enabled {

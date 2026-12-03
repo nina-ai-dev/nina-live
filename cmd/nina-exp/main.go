@@ -32,7 +32,6 @@ import (
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-live/agenda"
-	"github.com/nina-ai-dev/nina-live/glow"
 	"github.com/nina-ai-dev/nina-live/habits"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/port"
@@ -304,12 +303,11 @@ func run(root, metisc, provider, model, key string, delay time.Duration, sc scen
 	}
 	tm := timers.New(now, nil, nil)
 	svc, err := metishome.Open(metishome.Options{Root: root, Metisc: metisc, Records: "off", Composed: true,
-		Packages: append(slices.Clone(metishome.Packages), "timers", "agenda", "music", "habits", "glow"),
+		Packages: append(slices.Clone(metishome.Packages), "timers", "agenda", "music", "habits"), // glow: Home Assistant's (nina-ha-plugin glow/), not hosted here
 		Hosts: map[string]metishome.HostSpec{"timers": {New: func() metishome.Host { return tm }, Outcomes: timers.Outcomes},
 			"agenda": {New: func() metishome.Host { return &agenda.Host{} }, Outcomes: agenda.Outcomes},
 			"music":  {New: func() metishome.Host { return music.New(nil) }, Outcomes: music.Outcomes},
-			"habits": {New: func() metishome.Host { return habits.New(nil) }, Outcomes: habits.Outcomes},
-			"glow":   {New: func() metishome.Host { return &glow.Host{} }, Outcomes: glow.Outcomes}},
+			"habits": {New: func() metishome.Host { return habits.New(nil) }, Outcomes: habits.Outcomes}},
 		Sem: h.w, Apply: h.apply, Device: h,
 		OnReasoning: func(r metishome.Reasoning) {
 			h.lines = append(h.lines, r.Line)
