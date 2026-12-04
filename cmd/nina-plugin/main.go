@@ -83,10 +83,10 @@ func run(s *market.Store, a []string) error {
 			}
 			for _, n := range sorted(known) {
 				from := known[n].From
-			if known[n].Ref != "" {
-				from += "#" + known[n].Ref
-			}
-			fmt.Printf("%-24s %s\n", n, from)
+				if known[n].Ref != "" {
+					from += "#" + known[n].Ref
+				}
+				fmt.Printf("%-24s %s\n", n, from)
 			}
 			return nil
 		case "update":

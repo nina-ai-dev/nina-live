@@ -23,10 +23,10 @@ type marketUI struct {
 	st        *market.Store
 	restart   func()
 	Changed   func()
-	has       []string                                               // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
-	settings  func() []pluginSettings                                // the plugins' settings cards as they are now (pluginconfig.go, livereg.go)
-	reload    func()                                                 // her plugins read again: what changed started, stopped, shown (livereg.go)
-	disable   func(name string) error                               // a plugin off while she runs, and on again
+	has       []string                // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
+	settings  func() []pluginSettings // the plugins' settings cards as they are now (pluginconfig.go, livereg.go)
+	reload    func()                  // her plugins read again: what changed started, stopped, shown (livereg.go)
+	disable   func(name string) error // a plugin off while she runs, and on again
 	enable    func(name string) error
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
