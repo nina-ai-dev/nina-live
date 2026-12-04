@@ -7,6 +7,7 @@ import (
 	stdlog "log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -32,7 +33,10 @@ type plugin struct {
 	Title string          `json:"title,omitempty"`
 	Web   string          `json:"web"`   // the URL its web/ is served at: /plugins/<name>/
 	Cards json.RawMessage `json:"cards"` // its cards.json as written
-	dir   string          // its web/ on disk
+	// Provides: her skills it provides, as her screens use them (skills.go): agenda, media [videos photos], mail
+	// [read draft], messaging [whatsapp]; her own cards for a skill show when some plugin provides it
+	Provides map[string]any `json:"provides,omitempty"`
+	dir      string         // its web/ on disk
 }
 
 // loadPlugins reads each plugin's plugin.yaml (its name must be the one listed) and, where it names a web part
@@ -51,9 +55,11 @@ func loadPlugins(list []Plugin, warn func(string, ...any)) []plugin {
 			continue
 		}
 		var m struct {
-			Name string `yaml:"name"`
-			Line string `yaml:"line"`
-			Web  string `yaml:"web"`
+			Name     string   `yaml:"name"`
+			Line     string   `yaml:"line"`
+			Web      string   `yaml:"web"`
+			Provides Provides `yaml:"provides"`
+			Process  Process  `yaml:"process"`
 		}
 		if err := yaml.Unmarshal(b, &m); err != nil {
 			warn("plugins: %s: plugin.yaml: %v", p.Name, err)
@@ -63,8 +69,12 @@ func loadPlugins(list []Plugin, warn func(string, ...any)) []plugin {
 			warn("plugins: %s: its plugin.yaml names %q", p.Name, m.Name)
 			continue
 		}
+		prov := providesView(m.Provides, m.Process)
 		if m.Web == "" {
-			continue // no cards of its own
+			if len(prov) > 0 { // no cards of its own, but her cards for what it provides
+				out = append(out, plugin{Name: p.Name, Web: "/plugins/" + p.Name + "/", Provides: prov})
+			}
+			continue
 		}
 		cardsPath := filepath.Join(root, filepath.FromSlash(m.Web))
 		cb, err := os.ReadFile(cardsPath)
@@ -76,7 +86,7 @@ func loadPlugins(list []Plugin, warn func(string, ...any)) []plugin {
 			Title string `json:"title"`
 		}
 		json.Unmarshal(cb, &c)
-		out = append(out, plugin{Name: p.Name, Title: c.Title, Web: "/plugins/" + p.Name + "/", Cards: cb, dir: filepath.Dir(cardsPath)})
+		out = append(out, plugin{Name: p.Name, Title: c.Title, Web: "/plugins/" + p.Name + "/", Cards: cb, Provides: prov, dir: filepath.Dir(cardsPath)})
 	}
 	return out
 }
@@ -122,7 +132,11 @@ func pluginsView(ps []plugin) []map[string]any {
 	for _, p := range ps {
 		var cards any
 		json.Unmarshal(p.Cards, &cards)
-		out = append(out, map[string]any{"name": p.Name, "title": p.Title, "web": p.Web, "cards": cards})
+		v := map[string]any{"name": p.Name, "title": p.Title, "web": p.Web, "cards": cards}
+		if len(p.Provides) > 0 {
+			v["provides"] = p.Provides
+		}
+		out = append(out, v)
 	}
 	return out
 }
@@ -324,4 +338,23 @@ func pluginEnv(env *registry.Env, c Config) {
 		s, _ := m[name].(map[string]any)
 		return s
 	}
+}
+
+// providesView: what a plugin provides of her skills, as her screens read it (the old process: media: and channel:
+// read as provides: media and messaging).
+func providesView(p Provides, proc Process) map[string]any {
+	out := map[string]any{}
+	if p.Agenda != nil {
+		out["agenda"] = true
+	}
+	if m := slices.Compact(slices.Sorted(slices.Values(append(append([]string{}, p.Media...), proc.Media...)))); len(m) > 0 {
+		out["media"] = m
+	}
+	if len(p.Mail) > 0 {
+		out["mail"] = p.Mail
+	}
+	if proc.Channel != "" {
+		out["messaging"] = []string{proc.Channel}
+	}
+	return out
 }

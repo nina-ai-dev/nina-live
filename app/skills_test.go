@@ -121,3 +121,27 @@ func TestHerMailFromAProvider(t *testing.T) {
 		t.Errorf("the provider was asked %d times, want 3: %v", n, got())
 	}
 }
+
+// Her screens are told what each plugin provides, so her own card for a skill shows whoever provides it; a plugin with
+// no cards of its own is told too when it provides something. CONTROL: one providing nothing and bringing no cards is not.
+func TestHerScreensAreToldWhatEachPluginProvides(t *testing.T) {
+	listed := plugins(t,
+		"name: google-services\nweb: web/cards.json\nprocess: {exec: nina-google, media: [videos]}\nprovides: {agenda: {handles: {my_tasks: x}}, media: [photos], mail: [read, draft]}\n",
+		"name: communication\nprocess: {exec: nina-communication, channel: whatsapp}\n",
+		"name: tuya\nprocess: {exec: nina-tuya}\n")
+	os.MkdirAll(filepath.Join(listed[0].Path, "web"), 0o755)
+	os.WriteFile(filepath.Join(listed[0].Path, "web", "cards.json"), []byte(`{"title": "Google"}`), 0o644)
+	got := map[string]any{}
+	for _, v := range pluginsView(loadPlugins(listed, t.Logf)) {
+		got[v["name"].(string)] = v["provides"]
+	}
+	if g, _ := got["google-services"].(map[string]any); g["agenda"] != true || strings.Join(g["media"].([]string), ",") != "photos,videos" || len(g["mail"].([]string)) != 2 {
+		t.Errorf("google %+v", got["google-services"])
+	}
+	if c, _ := got["communication"].(map[string]any); c == nil || c["messaging"].([]string)[0] != "whatsapp" {
+		t.Errorf("communication %+v", got["communication"])
+	}
+	if _, ok := got["tuya"]; ok {
+		t.Error("CONTROL: a plugin providing nothing, with no cards, told")
+	}
+}
