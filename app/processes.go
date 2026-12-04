@@ -62,6 +62,9 @@ type Process struct {
 	MCP     bool   `yaml:"mcp"`
 	Channel string `yaml:"channel"`
 	Home    bool   `yaml:"home"`
+	// Media: what of her screens it brings ("videos": her screen tool's YouTube; "photos": her albums' picker):
+	// procmedia.go
+	Media []string `yaml:"media"`
 }
 
 // pluginProcess reads a plugin's process: and finds its binary for this machine; ok false when it declares none.

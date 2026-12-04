@@ -1,0 +1,115 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// fakeMedia: a plugin's process with her nina_videos_ and nina_photos_ tools, keeping what it was asked.
+func fakeMedia(t *testing.T) (*httptest.Server, func() []string) {
+	var mu sync.Mutex
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				Name string         `json:"name"`
+				Args map[string]any `json:"arguments"`
+			} `json:"params"`
+		}
+		json.NewDecoder(r.Body).Decode(&q)
+		if len(q.ID) == 0 {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		text := func(v any) map[string]any {
+			b, _ := json.Marshal(v)
+			return map[string]any{"content": []any{map[string]any{"type": "text", "text": string(b)}}}
+		}
+		var res any = map[string]any{}
+		switch q.Method {
+		case "initialize":
+			res = map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{"tools": map[string]any{}}}
+		case "tools/call":
+			a, _ := json.Marshal(q.Params.Args)
+			mu.Lock()
+			got = append(got, q.Params.Name+" "+string(a))
+			mu.Unlock()
+			switch q.Params.Name {
+			case "nina_videos_search":
+				res = text(map[string]any{"videos": []any{map[string]any{"id": "v1", "title": "Jazz", "channel": "C"}}})
+			case "nina_videos_playlist":
+				res = text(map[string]any{"id": "PL1", "title": "Claudia"})
+			case "nina_photos_new":
+				res = text(map[string]any{"ID": "s1", "URI": "https://photos.google.com/pick/s1"})
+			case "nina_photos_copy":
+				res = text(map[string]any{"copied": 3})
+			default:
+				res = map[string]any{"content": []any{map[string]any{"type": "text", "text": "no such tool"}}, "isError": true}
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": res})
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), got...) }
+}
+
+// Her screen's videos and her albums' picker from a plugin's own process: the plugin that says process: media: is
+// found; each call reaches its nina_ tools at the address it runs at then. CONTROLS: a plugin that says nothing of
+// media is not taken; before its process runs, a call is an error (and asks nothing); its refusal is an error.
+func TestHerVideosAndPhotosFromAPluginsProcess(t *testing.T) {
+	dir := t.TempDir()
+	for name, y := range map[string]string{"google-services": "name: google-services\nprocess: {exec: nina-google, mcp: true, media: [videos, photos]}\n",
+		"tuya": "name: tuya\nprocess: {exec: nina-tuya, mcp: true}\n"} {
+		os.MkdirAll(filepath.Join(dir, name), 0o755)
+		os.WriteFile(filepath.Join(dir, name, "plugin.yaml"), []byte(y), 0o644)
+	}
+	listed := []Plugin{{Name: "tuya", Path: filepath.Join(dir, "tuya")}, {Name: "google-services", Path: filepath.Join(dir, "google-services")}}
+	if n := mediaPlugin(listed, "videos"); n != "google-services" {
+		t.Fatalf("videos from %q", n)
+	}
+	if n := mediaPlugin(listed[:1], "photos"); n != "" {
+		t.Errorf("CONTROL: a plugin without media taken: %q", n)
+	}
+
+	srv, got := fakeMedia(t)
+	p := &procs{logf: t.Logf}
+	m := &procMedia{name: "google-services", procs: func() *procs { return p }}
+	ctx := context.Background()
+	if _, err := m.Search(ctx, "jazz", 10); err == nil || len(got()) != 0 {
+		t.Errorf("CONTROL: before its process runs: %v, %v", err, got())
+	}
+	p.running = map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://")}
+	vs, err := m.Search(ctx, "jazz", 10)
+	if err != nil || len(vs) != 1 || vs[0].ID != "v1" || vs[0].Title != "Jazz" {
+		t.Fatalf("search %+v %v", vs, err)
+	}
+	if id, title, err := m.Playlist(ctx, "Claudia"); err != nil || id != "PL1" || title != "Claudia" {
+		t.Errorf("playlist %s %s %v", id, title, err)
+	}
+	if s, err := m.NewPicking(ctx); err != nil || s.ID != "s1" || !strings.HasPrefix(s.URI, "https://photos.google.com/") {
+		t.Errorf("picking %+v %v", s, err)
+	}
+	if n, err := m.CopyPicked(ctx, "s1", "Nina's gallery"); err != nil || n != 3 {
+		t.Errorf("copied %d %v", n, err)
+	}
+	if _, err := m.Picking(ctx, "s1"); err == nil {
+		t.Error("CONTROL: its refusal taken")
+	}
+	calls := strings.Join(got(), "\n")
+	for _, w := range []string{`nina_videos_search {"n":10,"words":"jazz"}`, `nina_videos_playlist {"name":"Claudia"}`,
+		`nina_photos_copy {"album":"Nina's gallery","id":"s1"}`} {
+		if !strings.Contains(calls, w) {
+			t.Errorf("not asked %s:\n%s", w, calls)
+		}
+	}
+}

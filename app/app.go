@@ -416,6 +416,16 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	var stageLog func(string, map[string]any) // her screens, once her voice is (the stage's "stage" events)
 	yt := w.Videos                            // her screen's videos: a plugin's (Google's YouTube), nil: none
+	if yt == nil {                            // a plugin's own process (procmedia.go): found at each call
+		if n := mediaPlugin(listed, "videos"); n != "" {
+			yt = &procMedia{name: n, procs: func() *procs { return a.procs }}
+		}
+	}
+	if b.Photos == nil {
+		if n := mediaPlugin(listed, "photos"); n != "" {
+			b.Photos = &procMedia{name: n, procs: func() *procs { return a.procs }}
+		}
+	}
 	var pick *tasks.Tool
 	if b.Photos != nil { // add_photos: the Picker's QR code on her screens, the picked photos into her album
 		pt := pickTool(b.Photos, func(kind string, d map[string]any) {
