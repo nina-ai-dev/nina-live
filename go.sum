@@ -100,8 +100,8 @@ github.com/mattn/go-sqlite3 v1.14.53 h1:mnTM0owzUMrKuLo+0w51NUiB0ir2Fo7kFXlPt/l3
 github.com/mattn/go-sqlite3 v1.14.53/go.mod h1:6JTjA44L93a0QCyJef5YvlPoKXntQPjzWv5gtm9sB6w=
 github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083 h1:0JDcvP4R28p6+u8VIHCwYx7UwiHZ074INz3C397oc9s=
 github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083/go.mod h1:YdrZ05xnooeP54y7m+/UvI23O1Td46PjWkLJu1VLObM=
-github.com/metis-lang-dev/metis-runtime v0.0.0-20261204161808-e8639311838c h1:UAyuOcblEF591QAe6ztQO5y1C76ZId9EoCXeiC33Ar4=
-github.com/metis-lang-dev/metis-runtime v0.0.0-20261204161808-e8639311838c/go.mod h1:rJ6AKLKKO52q8y+EO2ODnfVhcXithioDuRvBslUyxwU=
+github.com/metis-lang-dev/metis-runtime v0.0.0-20261204192658-f72c4fbf76ad h1:cXpTbDTYNA1uX8NN9ahzXpsTDnPkf8BsQk7AGxo6vTk=
+github.com/metis-lang-dev/metis-runtime v0.0.0-20261204192658-f72c4fbf76ad/go.mod h1:rJ6AKLKKO52q8y+EO2ODnfVhcXithioDuRvBslUyxwU=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261201164721-bae4d8ed38d1 h1:xNLOr3NiBKDGlMR/4UfF3tBhu3nVMYZ8bGSUQoSPzmQ=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261201164721-bae4d8ed38d1/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
 github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL47Hk=

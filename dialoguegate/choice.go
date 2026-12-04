@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 )
 
 type choiceBook struct {

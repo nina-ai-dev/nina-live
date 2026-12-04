@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 )
 
 func TestChoiceChecksDeliveryGenerationAndSpeaker(t *testing.T) {
