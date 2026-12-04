@@ -196,8 +196,15 @@ func callCtx() (context.Context, context.CancelFunc) {
 // startRemoteHome: the first listed plugin whose process is a home, started (supervised) before her, its map
 // discovered and its parts wired. ok false: none listed.
 func startRemoteHome(ctx context.Context, c Config, listed []Plugin) (*procs, registry.HomeWiring, bool, error) {
+	off := disabledAtStart(c) // turned off by the person: not started, like any plugin (livereg.go)
 	for _, pl := range listed {
 		if pl.Path == "" {
+			continue
+		}
+		if off[pl.Name] {
+			if proc, _, ok, _ := pluginProcess(expand(pl.Path)); ok && proc.Home {
+				stdlog.Printf("home: %s is off (her Settings): no home until it is on", pl.Name)
+			}
 			continue
 		}
 		proc, bin, ok, err := pluginProcess(expand(pl.Path))

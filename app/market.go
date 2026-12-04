@@ -129,6 +129,9 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			err = fmt.Errorf("%s: not while she runs here", action)
 		} else if err = f(arg); err == nil {
 			said = arg + map[string]string{"plugin_disable": " off", "plugin_enable": " on"}[action]
+			if p := m.procsNow(); action == "plugin_enable" && p != nil && p.home == nil && p.sup(arg) != nil && p.sup(arg).proc.Home {
+				said += "; her home is wired at her next start" // her home was not there when she started
+			}
 		}
 	case "plugin_config": // a plugin's settings card saved
 		if said, err = configAction(m.settingsNow(), arg); err == nil {
@@ -189,6 +192,13 @@ func (m *marketUI) official() error {
 	}
 	_, err = m.st.AddMarketplace(market.Official)
 	return err
+}
+
+func (m *marketUI) procsNow() *procs {
+	if m.procs == nil {
+		return nil
+	}
+	return m.procs()
 }
 
 func (m *marketUI) settingsNow() []pluginSettings {

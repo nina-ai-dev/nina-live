@@ -204,3 +204,27 @@ func TestHerHomeIsWiredAgainWhenItsProcessStartsAnew(t *testing.T) {
 		}
 	}
 }
+
+// Her home's plugin turned off is off at her start too, like any plugin: not started, no home. CONTROL: on, it is
+// started (here a process with no home tools: started, its wiring fails).
+func TestHerHomeTurnedOffStaysOffAtHerStart(t *testing.T) {
+	readyIn = 5 * time.Second
+	t.Cleanup(func() { readyIn = 60 * time.Second })
+	dir, _ := fakePlugin(t, "ok")
+	os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte("name: echo\nprocess: {exec: fake, mcp: true, home: true}\n"), 0o644)
+	store := t.TempDir()
+	os.WriteFile(filepath.Join(store, "disabled_plugins.json"), []byte(`{"echo": true}`), 0o644)
+	c := Config{PluginStore: store, Log: filepath.Join(t.TempDir(), "nina.db")}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p, _, found, err := startRemoteHome(ctx, c, []Plugin{{Name: "echo", Path: dir}})
+	if p != nil || found || err != nil {
+		t.Fatalf("off: started %v, found %v, %v", p != nil, found, err)
+	}
+	os.WriteFile(filepath.Join(store, "disabled_plugins.json"), []byte(`{}`), 0o644)
+	p, _, found, _ = startRemoteHome(ctx, c, []Plugin{{Name: "echo", Path: dir}})
+	if p == nil || !found || p.sup("echo") == nil {
+		t.Fatalf("CONTROL: on: started %v, found %v", p != nil, found)
+	}
+	p.StopPlugin("echo")
+}
