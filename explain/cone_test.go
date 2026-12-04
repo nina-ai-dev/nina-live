@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 

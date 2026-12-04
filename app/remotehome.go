@@ -47,7 +47,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"

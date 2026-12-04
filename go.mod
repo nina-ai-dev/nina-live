@@ -3,7 +3,7 @@ module github.com/nina-ai-dev/nina-live
 go 1.26.0
 
 require (
-	github.com/metis-lang-dev/metis-agent/go v0.0.0-20261201205556-abd63d141797
+	github.com/metis-lang-dev/metis-runtime v0.0.0-20261204161808-e8639311838c
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261201164721-bae4d8ed38d1
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261202214449-3a16321b98e6
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
@@ -58,6 +58,7 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260414002931-afd174a4e478 // indirect
 	google.golang.org/grpc v1.82.1 // indirect
+	gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect

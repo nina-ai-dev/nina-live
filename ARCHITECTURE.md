@@ -18,7 +18,7 @@ between them.
 | **fsttm-live** | the dialogue library: how Nina talks | the floor machine, attention, audio, endpointing, the local wake word, Gemini Live (the ears, and the voice session as System 1), the local voices; `pkg/dialogue` (the facade); `cmd/fsttm-live` (a test harness with a demo tool) | the plugin host, the web panel, the buttons, the config and preferences file, the SOURCES (Metis) adapter: all to nina-live |
 | **sky-valley/pi** | the agent loop (System 2) | `agent` + `ai` (+ `ai/providers`); pinned, unmodified | — |
 | **metis-lang** | the language | `metisc`, `libmetis_rt`, the specs (15: compositions and interface packages; 16: beliefs and levels; 17: images) | — |
-| **metis-agent** | the embedding | a **public** Go package over `internal/rt` (Load, BindWeight, Do, Tick, Host, Counts), and the **Go director tick**: specialists first, then the director, as a Moore latch (`py/metis_agent/service.py` today) | the `metis-home` binary: its parts go to acasa and nina-live |
+| **metis-runtime** (split from metis-agent 2026-12-04) | the embedding | a **public** Go package over `internal/rt` (Load, BindWeight, Do, Tick, Host, Counts), and the **Go director tick**: specialists first, then the director, as a Moore latch (`py/metis_agent/service.py` today) | the `metis-home` binary: its parts go to acasa and nina-live |
 | **semantic-world** (metis-worlds `libs/semantic-world/go`) | the world model | `semworld` (generic) + `home` (adapter); **new:** `Apply(Event)`, deterministic replay, a checkpoint hash | its JSON-file `Store` (the log replaces it) |
 | **metis-worlds / metis-catalog** | the shared domains and bases | the director base (catalog); the semantic world's library (metis-worlds `libs/`) | the home world: moved to nina-live `catalog/` with its history (2026-11-24) |
 | **acasa** | the home | the **Home Assistant tool**: the websocket feed, the REST commands (the Prana's one-fan-per-call), the home map, the home host (metis-home's families and views); the home's composition config; the deployment (systemd, HA's compose, `nina.yaml`) | `live/run.sh`'s two services become one |
@@ -29,7 +29,7 @@ Dependencies point one way:
                          nina-live (cmd/nina)
      ┌───────────┬───────────┼─────────────┬──────────────┐
      ▼           ▼           ▼             ▼              ▼
- fsttm-live   sky-valley/pi  metis-agent  semantic-world  acasa/hass (the HA tool)
+ fsttm-live   sky-valley/pi  metis-runtime semantic-world  acasa/hass (the HA tool)
  (pkg/dialogue)              (public pkg)                   │
                                  │                          ▼
                              libmetis_rt              Home Assistant (container)
