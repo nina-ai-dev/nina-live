@@ -335,6 +335,7 @@ func (s *plugSup) end() {
 	<-done
 	s.P().setToken(s.name, "")
 	s.set("stopped", "")
+	s.P().logf("plugin %s: stopped (asked)", s.name)
 }
 
 // startReady starts a new generation and waits for it: an error when it is not ready in time.

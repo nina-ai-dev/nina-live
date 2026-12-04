@@ -803,6 +803,7 @@ func (s *Store) headOf(repo, ref string) (string, error) {
 	}
 	req, _ := http.NewRequest("GET", firstOf(s.API, "https://api.github.com")+"/repos/"+repo+"/commits/"+url.PathEscape(ref), nil)
 	req.Header.Set("Accept", "application/vnd.github.sha")
+	req.Header.Set("Cache-Control", "no-cache") // its answer is cached a minute otherwise
 	resp, err := c.Do(req)
 	if err != nil {
 		return "", err
