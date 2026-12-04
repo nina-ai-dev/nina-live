@@ -28,6 +28,7 @@ type marketUI struct {
 	reload    func()                  // her plugins read again: what changed started, stopped, shown (livereg.go)
 	disable   func(name string) error // a plugin off while she runs, and on again
 	enable    func(name string) error
+	off       func(name string) bool // turned off by the person
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
 	procs     func() *procs                                          // her plugins' processes (supervisor.go): one restarted alone
@@ -53,7 +54,7 @@ func newMarket(c Config, restart func()) *marketUI {
 //
 //	plugin_market_add FROM   (owner/repo, a git URL, a path)   plugin_market_remove NAME   plugin_market_update [NAME]
 //	plugin_install NAME[@MARKET]   plugin_uninstall NAME   plugin_restart [NAME]   plugin_refresh
-//	plugin_disable NAME   plugin_enable NAME
+//	plugin_disable NAME   plugin_enable NAME   plugin_upgrade NAME   plugin_rollback NAME
 //
 // plugin_restart NAME restarts that plugin's process alone (her and the others go on); with no name, all of her.
 func (m *marketUI) Action(action, arg string) (bool, error) {
@@ -107,6 +108,18 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 				m.mu.Unlock()
 			}
 		}
+	case "plugin_upgrade": // its marketplace read again, its version there installed (an upgrade in place)
+		all, _ := m.st.Installed()
+		in, ok := all[arg]
+		if !ok {
+			err = fmt.Errorf("%s is not installed", arg)
+			break
+		}
+		if _, err = m.st.UpdateMarketplace(in.Marketplace); err == nil {
+			said, err = m.install(arg + "@" + in.Marketplace)
+		}
+	case "plugin_rollback":
+		said, err = m.rollback(arg)
 	case "plugin_disable", "plugin_enable":
 		f := m.disable
 		if action == "plugin_enable" {
@@ -228,6 +241,32 @@ func (m *marketUI) install(spec string) (string, error) {
 	return said, nil
 }
 
+// rollback puts a plugin's previous version back (its process, if it runs, started at it; not ready: the newer one
+// again).
+func (m *marketUI) rollback(name string) (string, error) {
+	r, err := m.st.RollbackOf(name)
+	if err != nil {
+		return "", err
+	}
+	var p *procs
+	if m.procs != nil {
+		p = m.procs()
+	}
+	if p != nil && p.sup(name) != nil {
+		err = p.UpgradePlugin(name, r.Path(), r.Swap, r.Back)
+	} else {
+		err = r.Swap()
+	}
+	if m.reload != nil {
+		m.reload()
+	}
+	if err != nil {
+		return "", err
+	}
+	all, _ := m.st.Installed()
+	return fmt.Sprintf("%s rolled back to %s (%s)", name, all[name].Version, all[name].Identity()), nil
+}
+
 // hasRules: its plugin.yaml names domains (Metis rule packages): those enter her composition only at her start.
 func hasRules(dir string) bool {
 	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
@@ -252,6 +291,12 @@ func (m *marketUI) View() map[string]any {
 		mks = append(mks, map[string]any{"name": n, "from": known[n].From, "ref": known[n].Ref, "official": known[n].From == market.Official && known[n].Ref == "",
 			"commit": shortCommit(known[n].Commit)})
 	}
+	states := map[string]PluginStatus{}
+	if m.procs != nil {
+		for _, st := range m.procs().Status() {
+			states[st.Name] = st
+		}
+	}
 	var ins []map[string]any
 	for _, n := range sortedKeys(installed) {
 		i := installed[n]
@@ -259,6 +304,15 @@ func (m *marketUI) View() map[string]any {
 			"identity": i.Identity()}
 		if i.Previous != nil {
 			in["previous"] = i.Previous.Version
+		}
+		if m.off != nil && m.off(n) {
+			in["off"] = true
+		}
+		if st, ok := states[n]; ok { // its process (supervisor.go)
+			in["state"], in["generation"] = st.State, st.Generation
+			if st.Error != "" {
+				in["error"] = st.Error
+			}
 		}
 		ins = append(ins, in)
 	}

@@ -664,6 +664,7 @@ func (s *Store) Uninstall(name string) error {
 	delete(all, name)
 	_ = os.RemoveAll(in.Path)
 	_ = os.RemoveAll(in.Path + "@prev") // the version it replaced, kept for a rollback
+	_ = s.SetDisabled(name, false)      // off no more: gone
 	if err := s.save("installed_plugins.json", all); err != nil {
 		return err
 	}
@@ -937,4 +938,91 @@ func copyDir(src, dst string) error {
 			return os.WriteFile(at, b, fi.Mode().Perm())
 		}
 	})
+}
+
+// Rollback is a plugin's previous version (kept as Path@prev by an upgrade) exchanged with the one installed: Swap
+// puts the previous one in place (the one it replaces kept as @prev, so a rollback can be rolled back), Back exchanges
+// them again.
+type Rollback struct {
+	s    *Store
+	name string
+}
+
+// RollbackOf: the rollback of a plugin with a previous version kept.
+func (s *Store) RollbackOf(name string) (*Rollback, error) {
+	all, err := s.Installed()
+	if err != nil {
+		return nil, err
+	}
+	in, ok := all[name]
+	if !ok {
+		return nil, fmt.Errorf("%s is not installed", name)
+	}
+	if in.Previous == nil {
+		return nil, fmt.Errorf("%s has no previous version kept", name)
+	}
+	if _, err := os.Stat(in.Path + "@prev"); err != nil {
+		return nil, fmt.Errorf("%s: its previous version's files are gone", name)
+	}
+	return &Rollback{s: s, name: name}, nil
+}
+
+// Path is where the plugin's files are (the same before and after).
+func (r *Rollback) Path() string {
+	all, _ := r.s.Installed()
+	return all[r.name].Path
+}
+
+func (r *Rollback) Swap() error { return r.exchange() }
+func (r *Rollback) Back() error { return r.exchange() }
+
+// exchange: the installed and the previous version change places, files and records.
+func (r *Rollback) exchange() error {
+	all, err := r.s.Installed()
+	if err != nil {
+		return err
+	}
+	in, ok := all[r.name]
+	if !ok || in.Previous == nil {
+		return fmt.Errorf("%s: nothing to exchange", r.name)
+	}
+	dir, prev, tmp := in.Path, in.Path+"@prev", in.Path+".swap"
+	_ = os.RemoveAll(tmp)
+	if err := os.Rename(dir, tmp); err != nil {
+		return err
+	}
+	if err := os.Rename(prev, dir); err != nil {
+		os.Rename(tmp, dir)
+		return err
+	}
+	if err := os.Rename(tmp, prev); err != nil {
+		return err
+	}
+	old := *in.Previous
+	cur := in
+	cur.Previous, cur.Path = nil, prev
+	old.Path, old.Previous = dir, &cur
+	all[r.name] = old
+	return r.s.save("installed_plugins.json", all)
+}
+
+// Disabled is the plugins the person turned off (disabled_plugins.json): not started, not shown, until on again.
+func (s *Store) Disabled() (map[string]bool, error) {
+	d := map[string]bool{}
+	err := s.load("disabled_plugins.json", &d)
+	return d, err
+}
+
+// SetDisabled turns a plugin off (true) or on again (false), kept across her restarts.
+func (s *Store) SetDisabled(name string, off bool) error {
+	d, err := s.Disabled()
+	if err != nil {
+		return err
+	}
+	if off {
+		d[name] = true
+	} else {
+		delete(d, name)
+	}
+	return s.save("disabled_plugins.json", d)
 }

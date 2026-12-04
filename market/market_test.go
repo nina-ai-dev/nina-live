@@ -544,3 +544,57 @@ func TestABranchIsFetchedAtItsCommit(t *testing.T) {
 		t.Fatalf("CONTROL: without the API: %v (asked %v)", err, asked)
 	}
 }
+
+// A rollback exchanges the installed version with the one it replaced (files and records), and can itself be rolled
+// back; being off is kept across her restarts and forgotten by an uninstall. CONTROLS: no previous version, no
+// rollback; a plugin not installed, no rollback.
+func TestARollbackAndBeingOff(t *testing.T) {
+	tmp := t.TempDir()
+	mk := filepath.Join(tmp, "m")
+	write := func(version string) {
+		repo(t, mk, map[string]string{ManifestPath: `{"name": "m", "owner": {"name": "o"}, "plugins": [{"name": "echo", "source": "./plugins/echo"}]}`,
+			"plugins/echo/plugin.yaml": "name: echo\nversion: " + version + "\n"})
+	}
+	write("1.0.0")
+	s := &Store{Root: filepath.Join(tmp, "state")}
+	s.AddMarketplace(mk)
+	in, _ := s.Install("echo")
+	if _, err := s.RollbackOf("echo"); err == nil {
+		t.Error("CONTROL: a rollback with no previous version")
+	}
+	if _, err := s.RollbackOf("nobody"); err == nil {
+		t.Error("CONTROL: a rollback of a plugin not installed")
+	}
+	write("2.0.0")
+	s.UpdateMarketplace("m")
+	s.Install("echo")
+	version := func() string {
+		b, _ := os.ReadFile(filepath.Join(in.Path, "plugin.yaml"))
+		all, _ := s.Installed()
+		prev := ""
+		if all["echo"].Previous != nil {
+			prev = all["echo"].Previous.Version
+		}
+		return strings.TrimSpace(strings.TrimPrefix(strings.Split(string(b), "\n")[1], "version: ")) + " " + all["echo"].Version + " prev " + prev
+	}
+	r, err := s.RollbackOf("echo")
+	if err != nil || r.Path() != in.Path {
+		t.Fatal(err)
+	}
+	if err := r.Swap(); err != nil || version() != "1.0.0 1.0.0 prev 2.0.0" {
+		t.Fatalf("rolled back: %s %v", version(), err)
+	}
+	if err := r.Back(); err != nil || version() != "2.0.0 2.0.0 prev 1.0.0" {
+		t.Fatalf("back again: %s %v", version(), err)
+	}
+	if err := s.SetDisabled("echo", true); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := (&Store{Root: s.Root}).Disabled(); !d["echo"] {
+		t.Fatal("off not kept")
+	}
+	s.Uninstall("echo")
+	if d, _ := s.Disabled(); d["echo"] {
+		t.Error("CONTROL: off kept after an uninstall")
+	}
+}

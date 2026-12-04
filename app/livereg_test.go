@@ -50,7 +50,15 @@ func TestHerPluginsChangeWhileSheRuns(t *testing.T) {
 	a := &App{c: Config{PluginStore: store}, procs: &procs{logf: t.Logf, data: filepath.Join(tmp, "data"), root: ctx},
 		live: &livePlugins{web: filepath.Join(tmp, "plugins-web")}}
 	m := &marketUI{st: st, procs: func() *procs { return a.procs }, reload: a.reloadPlugins, disable: a.DisablePlugin, enable: a.EnablePlugin,
-		settings: a.live.settingsNow}
+		settings: a.live.settingsNow, off: a.live.isOff}
+	viewOf := func() map[string]any {
+		for _, i := range m.View()["installed"].([]map[string]any) {
+			if i["name"] == "echo" {
+				return i
+			}
+		}
+		return nil
+	}
 	cards := filepath.Join(a.live.web, "echo", "cards.json")
 	shown := func() string { b, _ := os.ReadFile(cards); return string(b) }
 
@@ -71,6 +79,12 @@ func TestHerPluginsChangeWhileSheRuns(t *testing.T) {
 	}
 	if _, err := m.Action("plugin_disable", "echo"); err != nil {
 		t.Fatal(err)
+	}
+	if v := viewOf(); v["off"] != true || v["state"] != "stopped" {
+		t.Errorf("her panel, off: %v", v)
+	}
+	if !disabledAtStart(a.c)["echo"] {
+		t.Error("off not kept for her next start")
 	}
 	if _, err := os.Stat(cards); !os.IsNotExist(err) || a.procs.sup("echo").status().State != "stopped" || alive(st1.PID) {
 		t.Fatalf("off: cards there %v, %+v", err, a.procs.sup("echo").status())
@@ -96,6 +110,18 @@ func TestHerPluginsChangeWhileSheRuns(t *testing.T) {
 		t.Fatalf("upgraded: %+v cards %q", st3, shown())
 	}
 
+	if v := viewOf(); v["state"] != "ready" || v["version"] != "2.0.0" || v["previous"] != "1.0.0" || v["off"] != nil {
+		t.Errorf("her panel, upgraded: %v", v)
+	}
+	if _, err := m.Action("plugin_rollback", "echo"); err != nil {
+		t.Fatal(err)
+	}
+	if st4 := a.procs.sup("echo").status(); st4.State != "ready" || !strings.Contains(shown(), "Echo 1.0.0") || !strings.Contains(m.last, "rolled back to 1.0.0") {
+		t.Fatalf("rolled back: %+v cards %q said %q", st4, shown(), m.last)
+	}
+	if disabledAtStart(a.c)["echo"] {
+		t.Error("on again, yet kept off for her next start")
+	}
 	if _, err := m.Action("plugin_uninstall", "echo"); err != nil {
 		t.Fatal(err)
 	}

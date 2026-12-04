@@ -467,7 +467,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		return fail(err)
 	}
 	// their cards: served at /plugins/<name>/, told in the settings event; as they are now (livereg.go)
-	a.live = &livePlugins{web: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-web")}
+	a.live = &livePlugins{web: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-web"), disabled: disabledAtStart(c)}
 	plugins := a.live.show(listed, settings, stdlog.Printf)
 	if err := servePlugins(dcfg.Plugins, a.live.web, len(plugins) > 0); err != nil {
 		return fail(err)
@@ -564,7 +564,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.settings = a.live.settingsNow
 		a.Market.procs = func() *procs { return a.procs }
 		a.Market.reload = a.reloadPlugins
-		a.Market.disable, a.Market.enable = a.DisablePlugin, a.EnablePlugin
+		a.Market.disable, a.Market.enable, a.Market.off = a.DisablePlugin, a.EnablePlugin, a.live.isOff
 		a.Market.test = func(ctx context.Context, name string) (string, error) {
 			if addr := a.procs.addr(name); addr != "" { // a plugin's own process: its nina_plugin_test, with its settings as saved now
 				return testProcess(ctx, name, "http://"+addr+"/mcp", listed)
@@ -698,7 +698,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 func (a *App) Start(ctx context.Context) error {
 	c, b, k, d, L := a.c, a.b, a.K, a.D, a.L
 	if a.procs != nil {
-		a.procs.start(ctx, a.listed) // her plugins' own processes (processes.go)
+		var on []Plugin // her plugins' own processes (processes.go), those turned off not started
+		for _, p := range a.listed {
+			if !a.live.isOff(p.Name) {
+				on = append(on, p)
+			}
+		}
+		a.procs.start(ctx, on)
 	}
 	if b.Presence != nil && (c.Radar == nil || *c.Radar) { // the radar's distance aims her voice (radar: false where her speakers are not where it is)
 		go b.Presence(ctx, k.Presence)

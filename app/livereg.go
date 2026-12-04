@@ -10,6 +10,8 @@ import (
 	"sync"
 
 	stdlog "log"
+
+	"github.com/nina-ai-dev/nina-live/market"
 )
 
 // Her plugins as they are now (subject plugin-lifecycle, step 2): what her screens show of them (their cards, their
@@ -187,6 +189,52 @@ func (l *livePlugins) isOff(name string) bool {
 	return l.disabled[name]
 }
 
+// disabledAtStart: the plugins the person turned off (her store's disabled_plugins.json), kept across her restarts.
+func disabledAtStart(c Config) map[string]bool {
+	st := storeOf(c)
+	if st == nil {
+		return map[string]bool{}
+	}
+	d, err := st.Disabled()
+	if err != nil {
+		stdlog.Printf("plugins: those turned off: %v", err)
+	}
+	if len(d) > 0 {
+		stdlog.Printf("plugins: off: %v", keysOf(d))
+	}
+	return d
+}
+
+func keysOf(m map[string]bool) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// storeOf: her plugin store (nil: none, plugin_store: none).
+func storeOf(c Config) *market.Store {
+	if c.PluginStore == "none" {
+		return nil
+	}
+	st := market.Default()
+	if c.PluginStore != "" {
+		st.Root = expand(c.PluginStore)
+	}
+	return st
+}
+
+// keepOff: being off kept in her store (across her restarts).
+func (a *App) keepOff(name string, off bool) {
+	if st := storeOf(a.c); st != nil {
+		if err := st.SetDisabled(name, off); err != nil {
+			stdlog.Printf("plugins: %s off kept: %v", name, err)
+		}
+	}
+}
+
 // DisablePlugin: a plugin off while she runs (its process stopped, its cards gone); EnablePlugin: on again.
 func (a *App) DisablePlugin(name string) error {
 	if a.live == nil {
@@ -201,6 +249,7 @@ func (a *App) DisablePlugin(name string) error {
 	}
 	a.live.disabled[name] = true
 	a.live.mu.Unlock()
+	a.keepOff(name, true)
 	if a.procs != nil && a.procs.sup(name) != nil {
 		a.procs.StopPlugin(name)
 	}
@@ -218,6 +267,7 @@ func (a *App) EnablePlugin(name string) error {
 	a.live.mu.Lock()
 	delete(a.live.disabled, name)
 	a.live.mu.Unlock()
+	a.keepOff(name, false)
 	var err error
 	if a.procs != nil && a.procs.sup(name) != nil && a.procs.sup(name).status().State == "stopped" {
 		err = a.procs.StartPlugin(name)
