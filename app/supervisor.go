@@ -165,14 +165,14 @@ func (s *plugSup) begin() {
 	token := newToken()
 	s.mu.Lock()
 	s.gen++
-	gen, bin := s.gen, s.bin
+	gen, bin, cfg := s.gen, s.bin, mustJSON(s.pl.Config)
 	s.stop, s.done, s.readyCh, s.disabled = cancel, make(chan struct{}), make(chan bool, 1), false
 	done, ready := s.done, s.readyCh
 	s.mu.Unlock()
 	s.P().setToken(s.name, token)
 	s.set("starting", "")
 	env := append(os.Environ(), "NINA_PLUGIN_NAME="+s.name, "NINA_PLUGIN_LISTEN="+s.addr, "NINA_PLUGIN_DATA="+s.data,
-		"NINA_URL="+s.P().panel, "NINA_PLUGIN_CONFIG="+string(mustJSON(s.pl.Config)), "NINA_PLUGIN_TOKEN="+token)
+		"NINA_URL="+s.P().panel, "NINA_PLUGIN_CONFIG="+string(cfg), "NINA_PLUGIN_TOKEN="+token)
 	exited := make(chan struct{})
 	go s.run(ctx, gen, bin, env, done, exited)
 	go s.watch(ctx, gen, exited, ready)

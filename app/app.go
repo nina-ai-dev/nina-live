@@ -264,7 +264,8 @@ type App struct {
 	Market *marketUI                          // the plugin marketplaces on her screens (nil: plugin_store none)
 	narr   atomic.Pointer[narration.Narrator] // the narration, once started (its switch: the panel's action "narration")
 	procs  *procs                             // her plugins' own processes (processes.go), started by Start
-	listed []Plugin                           // her plugins, listed and installed
+	listed []Plugin                           // her plugins, listed and installed (at her start)
+	live   *livePlugins                       // her plugins as they are now (livereg.go)
 }
 
 // LoadConfig reads nina.yaml into the persona's Config (yaml: its own sections; a deployment reads its own).
@@ -465,14 +466,16 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if err != nil {
 		return fail(err)
 	}
-	plugins := loadPlugins(listed, stdlog.Printf) // their cards: served at /plugins/<name>/, told in the settings event
-	if err := servePlugins(dcfg.Plugins, plugins); err != nil {
+	// their cards: served at /plugins/<name>/, told in the settings event; as they are now (livereg.go)
+	a.live = &livePlugins{web: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-web")}
+	plugins := a.live.show(listed, settings, stdlog.Printf)
+	if err := servePlugins(dcfg.Plugins, a.live.web, len(plugins) > 0); err != nil {
 		return fail(err)
 	}
 	if len(plugins) > 0 {
 		stdlog.Printf("plugins: cards of %s", pluginNames(plugins))
 	}
-	k.PluginsView = func() any { return pluginsView(plugins) }
+	k.PluginsView = a.live.view
 	var web struct {
 		Addr string `yaml:"addr"`
 	}
@@ -558,8 +561,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil {                      // the plugin marketplaces (market.go): plugin_… actions
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
 		a.Market.st.Has = b.Has
-		a.Market.settings = settings
+		a.Market.settings = a.live.settingsNow
 		a.Market.procs = func() *procs { return a.procs }
+		a.Market.reload = a.reloadPlugins
+		a.Market.disable, a.Market.enable = a.DisablePlugin, a.EnablePlugin
 		a.Market.test = func(ctx context.Context, name string) (string, error) {
 			if addr := a.procs.addr(name); addr != "" { // a plugin's own process: its nina_plugin_test, with its settings as saved now
 				return testProcess(ctx, name, "http://"+addr+"/mcp", listed)

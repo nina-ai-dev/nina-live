@@ -81,15 +81,16 @@ func loadPlugins(list []Plugin, warn func(string, ...any)) []plugin {
 	return out
 }
 
-// servePlugins adds each plugin's web part to the web panel's static folders (her panel serves it at
-// /plugins/<name>/). plugins is the dialogue config's plugins block (the web plugin's under "web").
-func servePlugins(blocks map[string]yaml.Node, ps []plugin) error {
-	if len(ps) == 0 {
-		return nil
-	}
+// servePlugins serves the folder of her plugins' web parts at /plugins/ (her web panel's static folders; livereg.go
+// keeps plugins-web/<name> as the plugins shown now). plugins is the dialogue config's plugins block (the web
+// plugin's under "web"); without a web panel there is nothing to serve them on.
+func servePlugins(blocks map[string]yaml.Node, dir string, some bool) error {
 	node, ok := blocks["web"]
 	if !ok {
-		return fmt.Errorf("plugins: the dialogue config has no web panel to serve their cards")
+		if some {
+			return fmt.Errorf("plugins: the dialogue config has no web panel to serve their cards")
+		}
+		return nil
 	}
 	var web map[string]any
 	if err := node.Decode(&web); err != nil {
@@ -102,9 +103,10 @@ func servePlugins(blocks map[string]yaml.Node, ps []plugin) error {
 	if static == nil {
 		static = map[string]any{}
 	}
-	for _, p := range ps {
-		static[p.Web] = p.dir
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
 	}
+	static["/plugins/"] = dir
 	web["static"] = static
 	var out yaml.Node
 	if err := out.Encode(web); err != nil {

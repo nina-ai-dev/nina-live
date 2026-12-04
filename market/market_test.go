@@ -432,3 +432,65 @@ func TestANewVersionIsStagedAndCanGoBack(t *testing.T) {
 		t.Fatal("CONTROL: the kept old version stays after an uninstall")
 	}
 }
+
+// A marketplace added at a branch (owner/repo#branch) is its own: keyed name#branch, refreshed from that branch; a
+// plugin from it records the branch and commit in its identity. CONTROLS: the same plugin from main's listing is not
+// taken for it; the default branch's listing stays main's.
+func TestAMarketplaceAtABranch(t *testing.T) {
+	tmp := t.TempDir()
+	mk := filepath.Join(tmp, "m")
+	listing := func(version string) map[string]string {
+		return map[string]string{ManifestPath: `{"name": "m", "owner": {"name": "o"}, "plugins": [{"name": "echo", "source": "./plugins/echo"}]}`,
+			"plugins/echo/plugin.yaml": "name: echo\nversion: " + version + "\n"}
+	}
+	repo(t, mk, listing("1.0.0"))
+	git := func(args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = mk
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	git("checkout", "-q", "-b", "test/x")
+	repo(t, mk, listing("2.0.0"))
+	git("checkout", "-q", "main")
+	s := &Store{Root: filepath.Join(tmp, "state")}
+	if _, err := s.AddMarketplace(mk); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddMarketplace(mk + "#test/x"); err != nil {
+		t.Fatal(err)
+	}
+	known, _ := s.Marketplaces()
+	if len(known) != 2 || known["m#test/x"].Ref != "test/x" || known["m"].Ref != "" {
+		t.Fatalf("known %+v", known)
+	}
+	in, err := s.Install("echo@m#test/x")
+	if err != nil || in.Version != "2.0.0" || in.Ref != "test/x" || in.Marketplace != "m#test/x" || !strings.HasPrefix(in.Identity(), "echo@m#test/x (test/x, ") {
+		t.Fatalf("from the branch: %+v %v", in, err)
+	}
+	if _, err := s.Install("echo@m"); err == nil || !strings.Contains(err.Error(), "installed already, from m#test/x") {
+		t.Errorf("CONTROL: main's echo taken for the branch's: %v", err)
+	}
+	git("checkout", "-q", "test/x")
+	repo(t, mk, listing("2.1.0"))
+	git("checkout", "-q", "main")
+	if _, err := s.UpdateMarketplace("m#test/x"); err != nil {
+		t.Fatal(err)
+	}
+	if in, err := s.Install("echo@m#test/x"); err != nil || in.Version != "2.1.0" {
+		t.Fatalf("its branch followed: %+v %v", in, err)
+	}
+	if _, err := s.UpdateMarketplace("m"); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := Read(known["m"].Dir); len(m.Plugins) != 1 {
+		t.Fatal("main's listing")
+	}
+	if b, _ := os.ReadFile(filepath.Join(known["m"].Dir, "plugins/echo/plugin.yaml")); !strings.Contains(string(b), "1.0.0") {
+		t.Errorf("CONTROL: main's listing is the branch's: %s", b)
+	}
+	if err := s.RemoveMarketplace("m#test/x"); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/nina-ai-dev/nina-live/market"
+	"gopkg.in/yaml.v3"
 )
 
 // marketUI is the plugin marketplaces on her screens (the user, 2026-11-28: the tablet app needs a Go API; only a
@@ -21,7 +24,10 @@ type marketUI struct {
 	restart   func()
 	Changed   func()
 	has       []string                                               // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
-	settings  []pluginSettings                                       // the plugins' settings cards (pluginconfig.go)
+	settings  func() []pluginSettings                                // the plugins' settings cards as they are now (pluginconfig.go, livereg.go)
+	reload    func()                                                 // her plugins read again: what changed started, stopped, shown (livereg.go)
+	disable   func(name string) error                               // a plugin off while she runs, and on again
+	enable    func(name string) error
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
 	procs     func() *procs                                          // her plugins' processes (supervisor.go): one restarted alone
@@ -47,6 +53,7 @@ func newMarket(c Config, restart func()) *marketUI {
 //
 //	plugin_market_add FROM   (owner/repo, a git URL, a path)   plugin_market_remove NAME   plugin_market_update [NAME]
 //	plugin_install NAME[@MARKET]   plugin_uninstall NAME   plugin_restart [NAME]   plugin_refresh
+//	plugin_disable NAME   plugin_enable NAME
 //
 // plugin_restart NAME restarts that plugin's process alone (her and the others go on); with no name, all of her.
 func (m *marketUI) Action(action, arg string) (bool, error) {
@@ -86,23 +93,32 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 		}
 	case "plugin_install":
 		if err = m.official(); err == nil {
-			var in market.Installed
-			if in, err = m.st.Install(arg); err == nil {
-				said = fmt.Sprintf("%s %s installed from %s: restart to load it", in.Name, in.Version, in.Marketplace)
+			said, err = m.install(arg)
+		}
+	case "plugin_uninstall":
+		if err = m.st.Uninstall(arg); err == nil {
+			said = arg + " uninstalled"
+			if m.reload != nil {
+				m.reload() // its process stopped, its cards gone
+			} else {
+				said += ": restart to let it go"
 				m.mu.Lock()
 				m.pending = true
 				m.mu.Unlock()
 			}
 		}
-	case "plugin_uninstall":
-		if err = m.st.Uninstall(arg); err == nil {
-			said = arg + " uninstalled: restart to let it go"
-			m.mu.Lock()
-			m.pending = true
-			m.mu.Unlock()
+	case "plugin_disable", "plugin_enable":
+		f := m.disable
+		if action == "plugin_enable" {
+			f = m.enable
+		}
+		if f == nil {
+			err = fmt.Errorf("%s: not while she runs here", action)
+		} else if err = f(arg); err == nil {
+			said = arg + map[string]string{"plugin_disable": " off", "plugin_enable": " on"}[action]
 		}
 	case "plugin_config": // a plugin's settings card saved
-		if said, err = configAction(m.settings, arg); err == nil {
+		if said, err = configAction(m.settingsNow(), arg); err == nil {
 			m.mu.Lock()
 			m.pending = true
 			m.mu.Unlock()
@@ -162,6 +178,68 @@ func (m *marketUI) official() error {
 	return err
 }
 
+func (m *marketUI) settingsNow() []pluginSettings {
+	if m.settings == nil {
+		return nil
+	}
+	return m.settings()
+}
+
+// install installs a plugin, or a new version of one: one whose process runs is upgraded in place (the new version
+// staged, swapped in, its process started; not ready: the old one back), the rest shown with no restart of her. Only
+// a plugin's rules (its domains) wait for her next start.
+func (m *marketUI) install(spec string) (string, error) {
+	name, _, _ := strings.Cut(spec, "@")
+	var p *procs
+	if m.procs != nil {
+		p = m.procs()
+	}
+	var in market.Installed
+	if p != nil && p.sup(name) != nil {
+		g, err := m.st.Stage(spec)
+		if err != nil {
+			return "", err
+		}
+		if err := p.UpgradePlugin(name, g.Swap, g.Back); err != nil {
+			g.Discard()
+			if m.reload != nil {
+				m.reload()
+			}
+			return "", err
+		}
+		in = g.In
+	} else {
+		var err error
+		if in, err = m.st.Install(spec); err != nil {
+			return "", err
+		}
+	}
+	said := fmt.Sprintf("%s %s installed from %s", in.Name, in.Version, in.Identity())
+	if m.reload == nil {
+		m.mu.Lock()
+		m.pending = true
+		m.mu.Unlock()
+		return said + ": restart to load it", nil
+	}
+	m.reload()
+	if hasRules(in.Path) {
+		said += "; its rules take effect at her next start"
+	}
+	return said, nil
+}
+
+// hasRules: its plugin.yaml names domains (Metis rule packages): those enter her composition only at her start.
+func hasRules(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
+	if err != nil {
+		return false
+	}
+	var m struct {
+		Domains []string `yaml:"domains"`
+	}
+	return yaml.Unmarshal(b, &m) == nil && len(m.Domains) > 0
+}
+
 // View is the settings event's market.
 func (m *marketUI) View() map[string]any {
 	if m == nil {
@@ -171,13 +249,18 @@ func (m *marketUI) View() map[string]any {
 	installed, _ := m.st.Installed()
 	var mks []map[string]any
 	for _, n := range sortedKeys(known) {
-		mks = append(mks, map[string]any{"name": n, "from": known[n].From, "official": known[n].From == market.Official,
+		mks = append(mks, map[string]any{"name": n, "from": known[n].From, "ref": known[n].Ref, "official": known[n].From == market.Official && known[n].Ref == "",
 			"commit": shortCommit(known[n].Commit)})
 	}
 	var ins []map[string]any
 	for _, n := range sortedKeys(installed) {
 		i := installed[n]
-		ins = append(ins, map[string]any{"name": n, "marketplace": i.Marketplace, "version": i.Version, "commit": shortCommit(i.Commit)})
+		in := map[string]any{"name": n, "marketplace": i.Marketplace, "version": i.Version, "commit": shortCommit(i.Commit), "ref": i.Ref,
+			"identity": i.Identity()}
+		if i.Previous != nil {
+			in["previous"] = i.Previous.Version
+		}
+		ins = append(ins, in)
 	}
 	ids, all, _ := m.st.Available()
 	var av []map[string]any
@@ -195,7 +278,7 @@ func (m *marketUI) View() map[string]any {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	v := map[string]any{"marketplaces": mks, "installed": ins, "available": av, "restart": m.pending, "last": m.last, "has": m.has,
-		"settings": settingsView(m.settings)}
+		"settings": settingsView(m.settingsNow())}
 	if m.discovery != "" {
 		if h := homeView(m.discovery); h != nil {
 			v["home"] = h // the home's candidates for "what Nina may control" (the home-assistant plugin's exclude)
