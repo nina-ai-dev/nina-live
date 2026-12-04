@@ -51,7 +51,9 @@ func charterSlots(b []byte) (map[string]string, error) {
 // assembleCharter is her charter: persona, a blank line, voice; each {{premises.NAME}} from the binding's slots, else
 // the defaults; {{premises}} the place's line. A slot neither has is an error (a charter with a hole says nothing).
 func assembleCharter(persona, voice []byte, binding, defaults map[string]string, place string) (string, error) {
-	text := string(persona) + "\n\n" + strings.ReplaceAll(string(voice), "{{premises}}", place)
+	v := strings.ReplaceAll(string(voice), "{{premises}}", place)
+	v = strings.ReplaceAll(v, "{{home}}", place) // prompts from before the split (a checkout's own): the same line
+	text := string(persona) + "\n\n" + v
 	value := func(name string) (string, bool) {
 		if v, ok := binding[name]; ok {
 			return v, true

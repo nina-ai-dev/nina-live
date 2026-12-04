@@ -38,6 +38,9 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 			t.Errorf("with no premises, her charter says %q", w)
 		}
 	}
+	if old, err := charterOf("testdata/charter/today-nina.md", "testdata/charter/today-voice.md", "", place); err != nil || old != today {
+		t.Errorf("prompts from before the split ({{home}}): %v", err)
+	}
 	if _, err := assembleCharter([]byte("{{premises.nowhere}}"), []byte(""), nil, nil, ""); err == nil {
 		t.Error("CONTROL: a slot nobody fills")
 	}
