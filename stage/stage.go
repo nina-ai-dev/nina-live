@@ -1,4 +1,4 @@
-package app
+package stage
 
 import (
 	"context"
@@ -9,23 +9,24 @@ import (
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
-// screenTool: her screen's stage (acasa ha-ui: the Videos and Photos cards fly out large): the videos
+// Tool: her screen's stage (acasa ha-ui: the Videos and Photos cards fly out large): the videos
 // (her playlist; a search's videos, from any channel; one of her playlists by name; a public one),
 // the photos (an album by name), or close. What it found goes to her screens as a "stage" event
 // (videos: the ids, in order, ⏮ ⏭ between them; playlist: an id; album: a name).
 //
 // albums lists the Google Photos albums there are (nil: not checked): an album asked for by name is
 // looked up first, so she knows when it is not there (the screen alone had said "no album").
-func screenTool(yt registry.Videos, albums func(context.Context) ([]string, error), stage func(map[string]any)) tasks.Tool {
+func Tool(yt registry.Videos, albums func(context.Context) ([]string, error), stage func(map[string]any)) tasks.Tool {
 	return tasks.Tool{Name: "screen", Domain: "screen",
 		Description: "Show something large on Nina's screen, over its right side, until it is closed: videos (her own playlist; " +
 			"or a YouTube search, from any channel: query; or a playlist by its name: playlist), photos (the gallery, or an album " +
 			"by its name: album), the weather forecast as a graph (weather: whenever the person asks about the weather or the " +
 			"forecast, show it while you answer), or close what is shown; while something is shown: next, previous, pause or play " +
-			"on it (the next video or photo: next, not home_media). Videos and photos only when the person asks to see them.",
+			"on it (the next video or photo: next, not home_media), full to fill the whole screen with it, window to put it back " +
+			"in its card. Videos and photos only when the person asks to see them.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
-			"show": map[string]any{"type": "string", "enum": []any{"videos", "photos", "weather", "close", "next", "previous", "pause", "play"},
-				"description": "videos, photos, weather, close; or next, previous, pause, play on what is shown"},
+			"show": map[string]any{"type": "string", "enum": []any{"videos", "photos", "weather", "close", "next", "previous", "pause", "play", "full", "window"},
+				"description": "videos, photos, weather, close; or next, previous, pause, play on what is shown; full: what is shown over the whole screen, window: back to its card"},
 			"query":    map[string]any{"type": "string", "description": "videos: what to search YouTube for (a topic, a channel, a song)"},
 			"playlist": map[string]any{"type": "string", "description": "videos: a playlist's name (hers, or a public one)"},
 			"album":    map[string]any{"type": "string", "description": "photos: an album's name"},
@@ -39,10 +40,10 @@ func screenTool(yt registry.Videos, albums func(context.Context) ([]string, erro
 			case "weather": // her forecast graph on her screens (the user, 2026-11-29: asking is the only way to see it)
 				stage(map[string]any{"show": "weather"})
 				return "done", "the forecast graph is on the screen; say the weather in a few words"
-			case "next", "previous", "pause", "play": // on what the stage shows (its ⏭ ⏮ ⏸ ▶)
+			case "next", "previous", "pause", "play", "full", "window": // on what the stage shows (its ⏭ ⏮ ⏸ ▶ ⤢)
 				stage(map[string]any{"show": str("show")})
 				return "done", map[string]string{"next": "the next one is on the screen", "previous": "the previous one is on the screen",
-					"pause": "paused", "play": "playing"}[str("show")]
+					"pause": "paused", "play": "playing", "full": "it fills the screen now", "window": "back in its card"}[str("show")]
 			case "photos":
 				ev := map[string]any{"show": "photos"}
 				al := str("album")
@@ -50,13 +51,13 @@ func screenTool(yt registry.Videos, albums func(context.Context) ([]string, erro
 					have, err := albums(ctx)
 					switch {
 					case err != nil: // not known: the screen looks for it, and says when it is not there
-					case findAlbum(have, al) == "":
+					case FindAlbum(have, al) == "":
 						if len(have) == 0 {
 							return "done", "there is no album " + al + ": Google Photos has none you can show (you see only the albums you made yourself); nothing was opened"
 						}
 						return "done", "there is no album " + al + "; the albums there are: " + strings.Join(have, ", ") + "; nothing was opened"
 					default:
-						al = findAlbum(have, al)
+						al = FindAlbum(have, al)
 					}
 				}
 				if al != "" {
@@ -112,8 +113,8 @@ func albumKey(s string) string {
 	}, strings.ToLower(s))), " ")
 }
 
-// findAlbum: the album's own title for a name said, or "".
-func findAlbum(albums []string, said string) string {
+// FindAlbum: the album's own title for a name said, or "".
+func FindAlbum(albums []string, said string) string {
 	k := albumKey(said)
 	for _, a := range albums {
 		if albumKey(a) == k {

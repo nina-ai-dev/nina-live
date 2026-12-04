@@ -35,6 +35,7 @@ import (
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/services/weather"
 	"github.com/nina-ai-dev/nina-live/setup"
+	"github.com/nina-ai-dev/nina-live/stage"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/websearch"
 	"google.golang.org/genai"
@@ -58,8 +59,9 @@ type Config struct {
 		Composed        bool          `yaml:"composed"`
 		WorldBeat       time.Duration `yaml:"world_beat"` // the semantic world's own clock (0: the rules' beat)
 		// the ontology's source folder: turns its gate on (core/gate.go); "": off, as before
-		Ontology string `yaml:"ontology"`
-		Route    string `yaml:"route"` // director: every card's intent through the director (the redesign's step 4); "" straight to the card
+		Ontology               string   `yaml:"ontology"`
+		ChoiceShadowAddressees []string `yaml:"choice_shadow_addressees"`
+		Route                  string   `yaml:"route"` // director: every card's intent through the director (the redesign's step 4); "" straight to the card
 		// the home's map (discover/): Map, where it is (default: <root>/world/home.map.json, or with Discover
 		// <log's dir>/home.map.json); Discover, from Home Assistant's registries at each start (the user,
 		// 2026-11-29); Overrides, the person's corrections to it (words to add, ids to leave out; YAML)
@@ -70,6 +72,9 @@ type Config struct {
 	Dialogue string `yaml:"dialogue"`
 	// Persona is Nina's character, put before the voice's protocol and the task runner's charter
 	// (prompts/nina.md); Voice, the voice's protocol (prompts/voice.md): together, the dialogue's charter
+	// Role: the premises this machine binds her to (house, office): the installed plugin whose binds: names it
+	// (binding.go); "" the only one that binds, or none
+	Role    string            `yaml:"role"`
 	Persona string            `yaml:"persona"`
 	Voice   string            `yaml:"voice"`
 	Levels  map[string]string `yaml:"levels"`
@@ -260,12 +265,13 @@ type App struct {
 	hooks    *pluginHooks       // what her plugins call back once she runs
 	chans    []registry.Channel // her plugins' messaging channels (the communication plugin's WhatsApp)
 	// Setup: her guided setup (setup/): her keys, her Google account, her channels, from her settings
-	Setup  *setup.Setup
-	Market *marketUI                          // the plugin marketplaces on her screens (nil: plugin_store none)
-	narr   atomic.Pointer[narration.Narrator] // the narration, once started (its switch: the panel's action "narration")
-	procs  *procs                             // her plugins' own processes (processes.go), started by Start
-	listed []Plugin                           // her plugins, listed and installed (at her start)
-	live   *livePlugins                       // her plugins as they are now (livereg.go)
+	Setup   *setup.Setup
+	Market  *marketUI                          // the plugin marketplaces on her screens (nil: plugin_store none)
+	narr    atomic.Pointer[narration.Narrator] // the narration, once started (its switch: the panel's action "narration")
+	procs   *procs                             // her plugins' own processes (processes.go), started by Start
+	listed  []Plugin                           // her plugins, listed and installed (at her start)
+	live    *livePlugins                       // her plugins as they are now (livereg.go)
+	binding *binding                           // her premises (binding.go): nil premise-free
 }
 
 // LoadConfig reads nina.yaml into the persona's Config (yaml: its own sections; a deployment reads its own).
@@ -364,6 +370,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	cc := core.Config{Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Now: now}
+	if len(c.Home.ChoiceShadowAddressees) > 0 {
+		if !c.Home.Composed || a.gate == nil {
+			return fail(fmt.Errorf("choice shadow requires a composition and the dialogue gate"))
+		}
+		cc.ChoiceHooks = remedyChoices(c.Home.ChoiceShadowAddressees)
+	}
+
 	if c.Tasks.Enabled {
 		charter := taskCharter
 		if c.Tasks.Charter != "" {
@@ -438,7 +451,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		reads = append(reads, pt)
 	}
 	reads = append(reads, b.Tools...)
-	reads = append(reads, screenTool(yt, b.Albums, func(d map[string]any) {
+	reads = append(reads, stage.Tool(yt, b.Albums, func(d map[string]any) {
 		if stageLog != nil {
 			stageLog("stage", d)
 		}
@@ -491,16 +504,25 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		k.Tasks.SetCatalog(func(_ *tasks.Task, base []tasks.Tool) []tasks.Tool { return append(base, a.procs.Tools()...) })
 	}
 	a.procs.adopt(b.homeProcs)            // her home's process, started before her (remotehome.go): its posts and tools hers now
-	if c.Persona != "" && c.Voice != "" { // the charter: Nina's character, then the voice's protocol
-		p, err1 := os.ReadFile(expand(c.Persona))
-		v, err2 := os.ReadFile(expand(c.Voice))
-		if err1 == nil && err2 == nil {
-			// the home's rooms, from its map (one charter for every home, the user's 2026-11-29 discovery)
-			v = []byte(strings.ReplaceAll(string(v), "{{home}}", homeLine(MapPath(c))))
-			path := filepath.Join(filepath.Dir(expand(c.Log)), "charter.md")
-			if os.WriteFile(path, append(append(p, "\n\n"...), v...), 0o644) == nil {
-				dcfg.Charter = path
-			}
+	if c.Persona != "" && c.Voice != "" { // the charter: Nina's character, then the voice's protocol, bound to her premises
+		bound, err := activeBinding(c.Role, listed, a.live.disabledSnapshot(), stdlog.Printf)
+		if err != nil { // she starts all the same, premise-free (its plugin off or away): never a start that fails for it
+			stdlog.Printf("premises: %v: premise-free until it is there", err)
+		}
+		if bound != nil {
+			stdlog.Printf("premises: %s, bound by %s (%s)", bound.Premises, bound.Plugin, firstOf(bound.Role, "no role named"))
+		} else {
+			stdlog.Printf("premises: none (premise-free)")
+		}
+		a.binding = bound
+		// the place's rooms, from its map (one charter for every place, the user's 2026-11-29 discovery)
+		ch, err := charterOf(expand(c.Persona), expand(c.Voice), bound.charterPath(), homeLine(MapPath(c)))
+		if err != nil {
+			return fail(fmt.Errorf("her charter: %w", err))
+		}
+		path := filepath.Join(filepath.Dir(expand(c.Log)), "charter.md")
+		if os.WriteFile(path, []byte(ch), 0o644) == nil {
+			dcfg.Charter = path
 		}
 	}
 	defaults := dcfg.Prefs
@@ -512,11 +534,18 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		return nil
 	}, "prefs")
-	d, err := dialogue.New(ctx, dcfg, dialogue.NewEvents(io.Discard), gateTools(voiceTools(k, reads, c.Cards), a.gate, k))
+	tools := gateTools(voiceTools(k, reads, c.Cards), a.gate, k)
+	if cc.ChoiceHooks != nil {
+		tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice))
+	}
+	d, err := dialogue.New(ctx, dcfg, dialogue.NewEvents(io.Discard), tools)
 	if err != nil {
 		return fail(err)
 	}
 	a.D = d
+	if cc.ChoiceHooks != nil {
+		k.Cfg.OnChoiceCards = publishChoices(d, a.gate)
+	}
 	d.SavePrefs = func(p dialogue.Prefs) error {
 		_, err := L.Append(now(), "prefs", "set", "", "", p, 1)
 		return err

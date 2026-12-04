@@ -3,9 +3,10 @@ module github.com/nina-ai-dev/nina-live
 go 1.26.0
 
 require (
-	github.com/metis-lang-dev/metis-runtime v0.0.0-20261204161808-e8639311838c
+	github.com/metis-lang-dev/metis-runtime v0.0.0-20261204204310-4be0fa9e3ea5
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261201164721-bae4d8ed38d1
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261202214449-3a16321b98e6
+	github.com/nina-ai-dev/nina-google-plugin v0.5.0
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/sky-valley/pi v1.6.32
 	go.mau.fi/whatsmeow v0.0.0-20261125185702-10b99a98616e
@@ -52,10 +53,13 @@ require (
 	go.opencensus.io v0.24.0 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 // indirect
+	golang.org/x/mobile v0.0.0-20261117202452-47699113848a // indirect
+	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/tools v0.53.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260414002931-afd174a4e478 // indirect
 	google.golang.org/grpc v1.82.1 // indirect
 	gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c // indirect

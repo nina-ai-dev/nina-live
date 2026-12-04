@@ -183,6 +183,16 @@ func (a *App) reloadPlugins() {
 	}
 }
 
+func (l *livePlugins) disabledSnapshot() map[string]bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := map[string]bool{}
+	for k, v := range l.disabled {
+		out[k] = v
+	}
+	return out
+}
+
 func (l *livePlugins) isOff(name string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

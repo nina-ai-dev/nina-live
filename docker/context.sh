@@ -32,7 +32,7 @@ m = json.load(open(sys.argv[1]))
 bad = [k for k in ('rooms', 'lights', 'units', 'tvs', 'ir', 'unnamed', 'radar', 'thermometers') if m.get(k)]
 sys.exit('the home map is not empty: %s' % bad if bad else 0)
 E
-cp prompts/nina.md prompts/voice.md "$O/prompts/"; cp docker/nina.yaml docker/dialogue.yaml "$O/etc/"; cp docker/entrypoint.sh "$O/bin/"
+cp prompts/nina.md prompts/voice.md prompts/premises.md "$O/prompts/"; cp docker/nina.yaml docker/dialogue.yaml "$O/etc/"; cp docker/entrypoint.sh "$O/bin/"
 cp -rL "$UI" "$O/ui"; cp LICENSE docker/THIRD-PARTY.md "$O/"; cp docker/Dockerfile "$OUT/"
 { echo "nina-live $(git rev-parse HEAD)"; for d in "$RULES" "$(dirname "$UI")" "$METIS_LANG_DIR"; do echo "$(basename "$(git -C "$d" rev-parse --show-toplevel)") $(git -C "$d" rev-parse HEAD)"; done
   echo "persona image $v"; go list -m -f '{{.Path}} {{.Version}}' github.com/nina-ai-dev/fsttm-live github.com/metis-lang-dev/metis-runtime github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go; } > "$O/VERSIONS"
