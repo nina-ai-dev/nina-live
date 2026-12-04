@@ -191,7 +191,7 @@ func (h *Host) Stations(n int) []Listed {
 	}
 	add := func(st Station, recent bool, p float64, ev int) {
 		id := st.ID()
-		if seen[id] || st.URL == "" || len(out) >= n {
+		if seen[id] || st.URL == "" || len(out) >= n || len(h.alive([]Station{st})) == 0 { // a dead station: no tile
 			return
 		}
 		seen[id] = true
@@ -298,7 +298,9 @@ func (h *Host) Tick(map[string]int) []string {
 	if h.cur != nil {
 		playing = h.cur.station.ID()
 	}
-	if fav, ok := h.taste().Select("station", nil, c, nil); ok && !fav.Explored {
+	dead := h.deadIDs() // stations the player failed to open: no favourite, runner-up nor mood's pick (pero, 2026-12-04:
+	// "something else you like" named the dead one)
+	if fav, ok := h.taste().Select("station", nil, c, dead); ok && !fav.Explored {
 		if s, ok := h.station(fav.ID); ok {
 			h.bindFav, h.favID = s, fav.ID
 			want["favourite("+h.genreOf(fav.ID)+")"] = true
@@ -307,7 +309,7 @@ func (h *Host) Tick(map[string]int) []string {
 	if !anyPrefix(want, "favourite(") {
 		want["untasted"] = true
 	}
-	ex := []string{}
+	ex := append([]string{}, dead...)
 	if playing != "" {
 		ex = append(ex, playing)
 	}
@@ -345,7 +347,7 @@ func (h *Host) Tick(map[string]int) []string {
 		mc := sw.Context{Part: c.Part, Mood: m}
 		best, bestP := sw.Choice{}, -1.0
 		for _, tag := range tags {
-			if ch, ok := h.taste().Select("station", []string{tag}, mc, nil); ok && ch.P > bestP {
+			if ch, ok := h.taste().Select("station", []string{tag}, mc, dead); ok && ch.P > bestP {
 				best, bestP = ch, ch.P
 			}
 		}
@@ -754,6 +756,17 @@ func (h *Host) playOne(ctx context.Context, st Station, alts []Station, g, words
 		st, alts = alts[0], alts[1:]
 	}
 	return st, false
+}
+
+// deadIDs: the ids of the stations the player failed to open within a day. Holds h.mu.
+func (h *Host) deadIDs() []string {
+	var out []string
+	for id, at := range h.dead {
+		if h.now().Sub(at) < 24*time.Hour {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // alive: the stations the player has not failed to open within a day. Holds h.mu.

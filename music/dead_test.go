@@ -27,10 +27,10 @@ func (b *deadBackend) Play(_ context.Context, url string) error {
 // station that plays is played once, nobody told.
 func TestADeadStationGivesWayToTheNext(t *testing.T) {
 	be := &deadBackend{dead: map[string]bool{"http://gone": true}}
-	h := New(nil)
-	h.Backend = be
 	gone := Station{Name: "Gone FM", URL: "http://gone", Tags: []string{"ambient"}}
 	calm := Station{Name: "Calm FM", URL: "http://calm", Tags: []string{"ambient"}}
+	h := New([]Event{{Kind: "tuned", Genre: "ambient", Station: gone, At: 1}}) // played before it died (pero's)
+	h.Backend = be
 	searches := 0
 	h.Search = func(context.Context, string, string) ([]Station, error) {
 		searches++
@@ -50,6 +50,16 @@ func TestADeadStationGivesWayToTheNext(t *testing.T) {
 	h.tune("ambient", "", Station{}) // her taste remembers both: the dead one is left out
 	if slices.Contains(be.ops, "play http://gone") || !slices.Contains(be.ops, "play http://calm") {
 		t.Fatalf("the dead station again: %q", be.ops)
+	}
+
+	for _, l := range h.Stations(12) { // her Radio card's tiles: no dead one
+		if l.Name == "Gone FM" {
+			t.Fatalf("a dead station's tile: %+v", h.Stations(12))
+		}
+	}
+	h.Tick(nil) // her rules' favourite and runner-up: never the dead one
+	if h.bindFav.URL == "http://gone" || h.bindAlt.URL == "http://gone" {
+		t.Fatalf("her rules offered the dead station: fav %q alt %q", h.bindFav.URL, h.bindAlt.URL)
 	}
 
 	be.dead["http://calm"] = true // nothing plays: the search's stations dead too
