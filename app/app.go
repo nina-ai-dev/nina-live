@@ -35,6 +35,7 @@ import (
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/services/weather"
 	"github.com/nina-ai-dev/nina-live/setup"
+	"github.com/nina-ai-dev/nina-live/stage"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/websearch"
 	"google.golang.org/genai"
@@ -450,7 +451,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		reads = append(reads, pt)
 	}
 	reads = append(reads, b.Tools...)
-	reads = append(reads, screenTool(yt, b.Albums, func(d map[string]any) {
+	reads = append(reads, stage.Tool(yt, b.Albums, func(d map[string]any) {
 		if stageLog != nil {
 			stageLog("stage", d)
 		}

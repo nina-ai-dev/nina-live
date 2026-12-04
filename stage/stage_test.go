@@ -1,4 +1,4 @@
-package app
+package stage
 
 import (
 	"context"
@@ -9,8 +9,8 @@ import (
 // next, previous, pause, play: on what the stage shows, a stage event of their own (no search)
 func TestScreenToolSteps(t *testing.T) {
 	var got []map[string]any
-	tool := screenTool(nil, nil, func(ev map[string]any) { got = append(got, ev) })
-	for _, s := range []string{"next", "previous", "pause", "play", "close", "weather"} {
+	tool := Tool(nil, nil, func(ev map[string]any) { got = append(got, ev) })
+	for _, s := range []string{"next", "previous", "pause", "play", "full", "window", "close", "weather"} {
 		got = nil
 		st, _ := tool.Call(context.Background(), map[string]any{"show": s})
 		if st != "done" || len(got) != 1 || got[0]["show"] != s {
@@ -26,7 +26,7 @@ func TestScreenToolSteps(t *testing.T) {
 func TestScreenToolAlbum(t *testing.T) {
 	var got []map[string]any
 	have := []string{"Nina's gallery", "Holidays 2025"}
-	tool := screenTool(nil, func(context.Context) ([]string, error) { return have, nil }, func(ev map[string]any) { got = append(got, ev) })
+	tool := Tool(nil, func(context.Context) ([]string, error) { return have, nil }, func(ev map[string]any) { got = append(got, ev) })
 	if st, _ := tool.Call(context.Background(), map[string]any{"show": "photos", "album": "Ninas Gallery"}); st != "done" || len(got) != 1 || got[0]["album"] != "Nina's gallery" {
 		t.Fatalf("found: %s %v", st, got)
 	}
