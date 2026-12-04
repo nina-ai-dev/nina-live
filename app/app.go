@@ -70,6 +70,9 @@ type Config struct {
 	Dialogue string `yaml:"dialogue"`
 	// Persona is Nina's character, put before the voice's protocol and the task runner's charter
 	// (prompts/nina.md); Voice, the voice's protocol (prompts/voice.md): together, the dialogue's charter
+	// Role: the premises this machine binds her to (house, office): the installed plugin whose binds: names it
+	// (binding.go); "" the only one that binds, or none
+	Role    string            `yaml:"role"`
 	Persona string            `yaml:"persona"`
 	Voice   string            `yaml:"voice"`
 	Levels  map[string]string `yaml:"levels"`
@@ -260,12 +263,13 @@ type App struct {
 	hooks    *pluginHooks       // what her plugins call back once she runs
 	chans    []registry.Channel // her plugins' messaging channels (the communication plugin's WhatsApp)
 	// Setup: her guided setup (setup/): her keys, her Google account, her channels, from her settings
-	Setup  *setup.Setup
-	Market *marketUI                          // the plugin marketplaces on her screens (nil: plugin_store none)
-	narr   atomic.Pointer[narration.Narrator] // the narration, once started (its switch: the panel's action "narration")
-	procs  *procs                             // her plugins' own processes (processes.go), started by Start
-	listed []Plugin                           // her plugins, listed and installed (at her start)
-	live   *livePlugins                       // her plugins as they are now (livereg.go)
+	Setup   *setup.Setup
+	Market  *marketUI                          // the plugin marketplaces on her screens (nil: plugin_store none)
+	narr    atomic.Pointer[narration.Narrator] // the narration, once started (its switch: the panel's action "narration")
+	procs   *procs                             // her plugins' own processes (processes.go), started by Start
+	listed  []Plugin                           // her plugins, listed and installed (at her start)
+	live    *livePlugins                       // her plugins as they are now (livereg.go)
+	binding *binding                           // her premises (binding.go): nil premise-free
 }
 
 // LoadConfig reads nina.yaml into the persona's Config (yaml: its own sections; a deployment reads its own).
@@ -491,16 +495,25 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		k.Tasks.SetCatalog(func(_ *tasks.Task, base []tasks.Tool) []tasks.Tool { return append(base, a.procs.Tools()...) })
 	}
 	a.procs.adopt(b.homeProcs)            // her home's process, started before her (remotehome.go): its posts and tools hers now
-	if c.Persona != "" && c.Voice != "" { // the charter: Nina's character, then the voice's protocol
-		p, err1 := os.ReadFile(expand(c.Persona))
-		v, err2 := os.ReadFile(expand(c.Voice))
-		if err1 == nil && err2 == nil {
-			// the home's rooms, from its map (one charter for every home, the user's 2026-11-29 discovery)
-			v = []byte(strings.ReplaceAll(string(v), "{{home}}", homeLine(MapPath(c))))
-			path := filepath.Join(filepath.Dir(expand(c.Log)), "charter.md")
-			if os.WriteFile(path, append(append(p, "\n\n"...), v...), 0o644) == nil {
-				dcfg.Charter = path
-			}
+	if c.Persona != "" && c.Voice != "" { // the charter: Nina's character, then the voice's protocol, bound to her premises
+		bound, err := activeBinding(c.Role, listed, a.live.disabledSnapshot(), stdlog.Printf)
+		if err != nil { // she starts all the same, premise-free (its plugin off or away): never a start that fails for it
+			stdlog.Printf("premises: %v: premise-free until it is there", err)
+		}
+		if bound != nil {
+			stdlog.Printf("premises: %s, bound by %s (%s)", bound.Premises, bound.Plugin, firstOf(bound.Role, "no role named"))
+		} else {
+			stdlog.Printf("premises: none (premise-free)")
+		}
+		a.binding = bound
+		// the place's rooms, from its map (one charter for every place, the user's 2026-11-29 discovery)
+		ch, err := charterOf(expand(c.Persona), expand(c.Voice), bound.charterPath(), homeLine(MapPath(c)))
+		if err != nil {
+			return fail(fmt.Errorf("her charter: %w", err))
+		}
+		path := filepath.Join(filepath.Dir(expand(c.Log)), "charter.md")
+		if os.WriteFile(path, []byte(ch), 0o644) == nil {
+			dcfg.Charter = path
 		}
 	}
 	defaults := dcfg.Prefs
