@@ -1,5 +1,7 @@
 # Nina: architecture (refactoring step, 2026-11-24)
 
+> **Historical document.** This preserves the original event contracts, design decisions and November milestones. The [current architecture](README.md) supersedes its implementation status.
+
 Nina is a personal agent. Speech is one of the ways to reach her; it is not her core. Her core
 is three things:
 

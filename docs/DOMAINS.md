@@ -1,5 +1,7 @@
 # Nina's domains: the catalog and its progress
 
+> **Historical document.** This preserves the November domain inventory and roadmap. The [current architecture](../README.md) supersedes its implementation status.
+
 Nina's domains are the Metis packages of her one composition (`catalog/domains/`, the director over
 them). This page says which domains Nina should have, in what order, how each would be encoded, and
 where each one stands. It began as a draft on 2026-11-24 and is updated as domains land.

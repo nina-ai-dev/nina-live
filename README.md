@@ -1,32 +1,38 @@
 # nina-live
 
-Nina as a personal agent: speech is one way to reach her, not her core.
+Nina's Go runtime brings conversation, background work and a persistent symbolic world into one service. A person can speak, use a screen or ask Nina to continue a task in the background. The service records events in SQLite. Rules and models consume different views of that history. The [catalog and books](https://github.com/nina-ai-dev/nina-narratives#readme) live separately from this host.
 
-- **The event log (SQLite)** holds everything that happened. The semantic world, the episodes,
-  the tasks and the preferences are rebuilt from it.
-- **pi** ([sky-valley/pi](https://github.com/sky-valley/pi), the Go port) runs her open-ended
-  tasks.
-- **Metis** reasons over one composition: a director over specialists, one specialist per tool
-  family. It is her second reasoning loop, coupled to the LLMs through the log.
-- **[fsttm-live](https://github.com/nina-ai-dev/fsttm-live)** is how she talks: the floor machine,
-  attention, the local wake word, and Gemini Live.
-- **[nina-ha-integration](https://github.com/nina-ai-dev/nina-ha-integration)** (was acasa) is the home: the Home Assistant tool and the
-  deployment.
+## From a person's words to a device
 
-Status: milestone 1 runs on Pascal (2026-11-24): `cmd/nina` holds her voice, the home's rules,
-the world rebuilt from the log and Home Assistant as her tool, in one service (acasa's
-`acasa-nina`). The Pi 4 build is still to do. pi comes in milestone 3. Read
-[docs/DOMAINS.md](docs/DOMAINS.md) for the domains (the catalog and its progress), and
-[ARCHITECTURE.md](ARCHITECTURE.md) for the roles, the event log and its determinism contract,
-Metis and pi, the dataflows and the milestones.
+1. **Conversation.** fsttm-live manages the speaking floor, attention and the Gemini Live session. Live interprets words in context and can propose a card intent or delegate a task. With two-card mode enabled, the director tool routes attention and the attended tool applies an intent with slots. The selected card's schema goes into silent context. [Conversation wiring](app/app.go) · [Card routing](app/cards.go)
+2. **Dialogue gate.** The host can check the evidence for a request before forwarding a covered voice tool call. It relates the quote to a turn, checks what else the person asked for and guards against using the same words for a second deed. A temperament MOMENT is Nina's sourced observation and consumes none of the person's words. The default and shadow settings record the verdict, enforce can withhold a call, and off disables this gate. Reads and director routing pass through. Optional async choice cards identify the generation, options and addressees. Their answer path is currently shadow. [Wiring and modes](app/gate.go) · [Dialogue checks](dialoguegate/) · [Choice cards](app/choice.go)
+3. **Metis decision.** A home card becomes a request to a specialist in a composition hosted by metis-runtime. With the ontology gate configured, the director considers the bridge's deed and class before the package handles the request. Specialists run their own rules and hosts carry out their effects. The ontology stream records crossings and what Nina might have said. The Go adapter currently treats requesters as owner for this gate, even though it records origins such as voice, panel or task. The richer role distinctions in the catalog therefore need separate runtime verification. [Core](core/core.go) · [Director gate](core/gate.go)
+4. **Provider and world.** For a process-backed home, the adapter reaches the home plugin over MCP. The plugin supplies discovery and readings and operates its connected service. Plugins can post observations back into the world. The SQLite event log supplies the ordered history for rebuilding views, including the semantic world and saved settings. A request, a rule firing and a later observation answer different questions about what happened. [Home adapter](app/remotehome.go) · [Process boundary](app/processes.go) · [Event log](log/) · [World](world/)
 
-    ./build.sh                 # → bin/nina (cgo: metis-lang's libmetis_rt; METIS_LANG_DIR)
-    ./build.sh test ./...
-    scripts/persona-build.sh   # the persona whole (metisc, nina, the radar); a machine's update is acasa's install/update.sh
+**Background reasoning.** A delegated task runs through pi's agent loop with its own model, tools and configured fallbacks. At task start the catalog hook supplies available tools, including ready process-plugin tools. Tasks can call member cards through the core. They can also call exposed MCP tools directly. Those calls are logged as uncovered and do not acquire a Metis authorization by being logged. A panel action or plugin UI callback also has its own entry point. The dialogue gate covers selected voice callbacks. [Task runner](tasks/tasks.go) · [Tool registration](app/app.go) · [Plugin callbacks](app/processes.go)
 
-nina-live is the **persona**; [nina-ha-integration](https://github.com/nina-ai-dev/nina-ha-integration) (was acasa) adapts it to a home or a role
-(Home Assistant, dashboards, kiosk, deployment). The experience of building and changing her is kept as
-agent skills in [`skills/`](skills/) (`skills/link.sh` links them into `~/.claude/skills`):
-`nina-persona-build`, `nina-persona-domains`, `nina-persona-testing`, `nina-persona-integration`.
+## Persona, premises and providers
 
-License: [Anti-Capitalist Software License v1.4](LICENSE).
+The core persona and voice protocol are separate prompts. One enabled premises plugin can bind them to a place and role. Configuration can select the premises explicitly. Its charter fills slots in both prompts, including what Nina calls herself, what she reports and which cards she describes. If no binding resolves, the app can start with premise-free prompt defaults. The binding reader handles premises, role, public name, charter, map and task-plugin declarations. Loading a premises-specific certified composition, principals, day and initiative from that declaration remains further work. [Prompts](prompts/) · [Binding](app/binding.go) · [Charter assembly](app/charter.go)
+
+A **skill** is the operation in Nina's terms, together with its rules, tools and user-facing card. A **provider** connects the operation to an account, service or device. For example, the agenda skill works with calendars and lists. A provider adapter translates its operations into MCP calls. The mail tool exposes search, thread reading and drafting. Drafting changes a mailbox, even though the person still has to send the mail. Media adapters expose photos and video when available. Timers and temperament can run in process. Provider declarations coexist with older process roles, and the settings view publishes what a plugin provides. The design also identifies future skills and ports. [Skill adapters](app/skills.go) · [Media](app/procmedia.go) · [Settings projection](app/plugins.go) · [Skills and providers design](https://github.com/nina-ai-dev/nina-narratives/blob/main/methodology/SKILLS-AND-PROVIDERS.md)
+
+A plugin with a process declaration runs as a supervised executable with a local address and its own data directory. The host calls its MCP endpoint and accepts authenticated posts for observations, events and task requests. Plugin settings cards can call the plugin's UI through the panel. A premises declaration can supply knowledge without launching a process. Home Assistant's provider and the integration that installs and updates Nina on a machine are separate projects. [Supervisor](app/supervisor.go) · [Home Assistant plugin](https://github.com/nina-ai-dev/nina-ha-plugin) · [Deployment integration](https://github.com/nina-ai-dev/nina-ha-integration)
+
+## Screens, cards and the proposal service
+
+A screen card lets someone see or act on a skill. Nina can give a voice model the corresponding intent schema without exposing every schema on every turn. A plugin can additionally supply settings or an embedded provider UI. An asynchronous choice card serves another purpose. It describes an open question from the rules so an answer can refer to the specific offer the person received. [Screen and plugin wiring](app/plugins.go) · [View](view/) · [Attended cards](app/cards.go) · [Async projection](app/choice.go)
+
+The adopted proposal-service design gives each participant one responsibility. Live or a pi task interprets intent. The host resolves the proposal's origin, target and scope and submits it once. Metis decides whether the deed may proceed. The provider executes the bound operation and returns a receipt identifying what the service accepted or changed. For agenda removal, resolving the account, list and item is part of defining the deed. A member accepting a request cannot by itself prove the provider changed that item.
+
+**Implementation boundary.** Main contains dialogue verdicts, the configurable ontology gate, task catalog hooks and provider adapters. A shared proposal-to-receipt journal, decision-bound execution across provider writers and a task surface restricted to scoped reads and proposals are still migration work. The direct MCP and panel paths above matter when assessing which effects the host can currently prevent. [Adopted design and migration](https://github.com/nina-ai-dev/nina-narratives/blob/main/experiments/interactive/PLUGINS-MCP-AGENT.md)
+
+## Build and deployment
+
+```sh
+./build.sh                 # build bin/nina with the native Metis runtime
+./build.sh test ./...      # run Go tests with the same native build environment
+scripts/persona-build.sh   # assemble the persona
+```
+
+See the [build script](build.sh) for native dependencies and [integration update scripts](https://github.com/nina-ai-dev/nina-ha-integration/tree/main/install) for machine deployment. The repository's [agent skills](skills/) document build and maintenance workflows. License: [Anti-Capitalist Software License v1.4](LICENSE).
