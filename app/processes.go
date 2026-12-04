@@ -35,15 +35,12 @@ package app
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -134,6 +131,8 @@ type procs struct {
 	running map[string]string // name → its address
 	tokens  map[string]string // token → its plugin's name
 	home    *remoteHome       // her home's process (remotehome.go), started before her
+	sups    map[string]*plugSup
+	root    context.Context // the processes' (her run's)
 }
 
 // who is the plugin a token is of ("" none).
@@ -309,39 +308,6 @@ func (p *procs) start(ctx context.Context, listed []Plugin) {
 	}
 }
 
-// launch starts one plugin's process (supervised) and returns its address; its MCP tools are dialled for her tasks.
-func (p *procs) launch(ctx context.Context, pl Plugin, proc Process, bin string) (string, error) {
-	addr, err := freePort()
-	if err != nil {
-		return "", err
-	}
-	data := filepath.Join(p.data, pl.Name)
-	if err := os.MkdirAll(data, 0o700); err != nil {
-		return "", fmt.Errorf("its data folder: %v", err)
-	}
-	cfg, _ := json.Marshal(pl.Config)
-	tb := make([]byte, 16)
-	rand.Read(tb)
-	token := hex.EncodeToString(tb)
-	env := append(os.Environ(), "NINA_PLUGIN_NAME="+pl.Name, "NINA_PLUGIN_LISTEN="+addr, "NINA_PLUGIN_DATA="+data,
-		"NINA_URL="+p.panel, "NINA_PLUGIN_CONFIG="+string(cfg), "NINA_PLUGIN_TOKEN="+token)
-	p.mu.Lock()
-	if p.running == nil {
-		p.running, p.tokens = map[string]string{}, map[string]string{}
-	}
-	p.running[pl.Name] = addr
-	p.tokens[token] = pl.Name
-	p.mu.Unlock()
-	if proc.Channel == "whatsapp" && p.whatsapp != nil {
-		p.whatsapp(&remoteWhatsApp{p: p, name: pl.Name})
-	}
-	go p.supervise(ctx, pl.Name, bin, env)
-	if proc.MCP && p.tool != nil {
-		go p.dial(ctx, pl.Name, "http://"+addr+"/mcp")
-	}
-	return addr, nil
-}
-
 // addr is a running plugin's address ("" none).
 func (p *procs) addr(name string) string {
 	p.mu.Lock()
@@ -370,32 +336,15 @@ func (p *procs) adopt(o *procs) {
 	if o.home != nil {
 		p.home = o.home
 	}
-}
-
-// supervise runs the binary, and again after it stops (5 s, doubling to a minute while it keeps stopping early).
-func (p *procs) supervise(ctx context.Context, name, bin string, env []string) {
-	wait := 5 * time.Second
-	for ctx.Err() == nil {
-		cmd := exec.CommandContext(ctx, bin)
-		cmd.Env, cmd.Dir = env, filepath.Dir(bin)
-		w := &lineLog{prefix: "plugin " + name + ": ", logf: p.logf}
-		cmd.Stdout, cmd.Stderr = w, w
-		t0 := time.Now()
-		p.logf("plugin %s: started (%s)", name, bin)
-		err := cmd.Run()
-		if ctx.Err() != nil {
-			return
-		}
-		if time.Since(t0) > time.Minute {
-			wait = 5 * time.Second
-		}
-		p.logf("plugin %s: stopped (%v): again in %v", name, err, wait)
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
-		}
-		wait = min(2*wait, time.Minute)
+	if p.sups == nil {
+		p.sups = map[string]*plugSup{}
+	}
+	if p.root == nil {
+		p.root = o.root
+	}
+	for k, s := range o.sups { // their supervisors hers now: their tokens and changes in her procs
+		p.sups[k] = s
+		s.pp.Store(p)
 	}
 }
 
@@ -475,6 +424,14 @@ type remoteWhatsApp struct {
 func (w *remoteWhatsApp) SetShow(names []string) {
 	w.mu.Lock()
 	w.show, w.sent = names, false
+	w.mu.Unlock()
+	w.resend()
+}
+
+// again: its process started anew (a new generation): the groups she shows given again.
+func (w *remoteWhatsApp) again() {
+	w.mu.Lock()
+	w.sent = false
 	w.mu.Unlock()
 	w.resend()
 }

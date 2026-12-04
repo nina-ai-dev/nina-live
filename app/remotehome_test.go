@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -176,5 +178,28 @@ func TestHerHomeIsItsOwnProcess(t *testing.T) {
 	p2.dial(ctx, "home-assistant", srv.URL)
 	if strings.Join(tools, ",") != "ha_search" {
 		t.Errorf("her tasks got %v", tools)
+	}
+}
+
+// Her home's process started anew (plugin-lifecycle): its map and the hosts' moods she set given to it again.
+// CONTROL: before her first wiring, nothing is sent.
+func TestHerHomeIsWiredAgainWhenItsProcessStartsAnew(t *testing.T) {
+	srv, got := fakeHome(t)
+	h := &remoteHome{name: "home-assistant", url: srv.URL}
+	h.rewire(context.Background())
+	if len(got()) != 0 {
+		t.Fatalf("CONTROL: before her wiring: %v", got())
+	}
+	path := filepath.Join(t.TempDir(), "home.map.json")
+	os.WriteFile(path, []byte(`{"rooms":{}}`), 0o644)
+	h.mapPath = path
+	(&remoteMoodyHost{remoteHost: remoteHost{h: h, pkg: "glow"}, kind: "colour"}).SetMoods(map[string][]string{"calm": {"warm"}})
+	before := len(got())
+	h.rewire(context.Background())
+	calls := strings.Join(got()[before:], "\n")
+	for _, w := range []string{`nina_home_wire {"map":"{\"rooms\":{}}","map_path":"` + path + `"}`, `nina_home_host {"op":"set_moods","package":"glow","tags":{"calm":["warm"]}}`} {
+		if !strings.Contains(calls, w) {
+			t.Errorf("not given again: %s\n%s", w, calls)
+		}
 	}
 }

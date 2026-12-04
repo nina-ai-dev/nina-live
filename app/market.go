@@ -24,6 +24,7 @@ type marketUI struct {
 	settings  []pluginSettings                                       // the plugins' settings cards (pluginconfig.go)
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
+	procs     func() *procs                                          // her plugins' processes (supervisor.go): one restarted alone
 
 	mu      sync.Mutex
 	pending bool   // installed or uninstalled since her start: a restart loads it
@@ -45,7 +46,9 @@ func newMarket(c Config, restart func()) *marketUI {
 // Action is a plugin_… action ("": not the market's).
 //
 //	plugin_market_add FROM   (owner/repo, a git URL, a path)   plugin_market_remove NAME   plugin_market_update [NAME]
-//	plugin_install NAME[@MARKET]   plugin_uninstall NAME   plugin_restart   plugin_refresh
+//	plugin_install NAME[@MARKET]   plugin_uninstall NAME   plugin_restart [NAME]   plugin_refresh
+//
+// plugin_restart NAME restarts that plugin's process alone (her and the others go on); with no name, all of her.
 func (m *marketUI) Action(action, arg string) (bool, error) {
 	if m == nil || !strings.HasPrefix(action, "plugin_") {
 		return false, nil
@@ -113,6 +116,20 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 		said, err = m.test(ctx, arg)
 		cancel()
 	case "plugin_restart":
+		if arg != "" {
+			var p *procs
+			if m.procs != nil {
+				p = m.procs()
+			}
+			if p == nil || p.sup(arg) == nil {
+				err = fmt.Errorf("%s: no plugin process of that name", arg)
+				break
+			}
+			if err = p.RestartPlugin(arg); err == nil {
+				said = arg + " restarted (generation " + fmt.Sprint(p.sup(arg).status().Generation) + ")"
+			}
+			break
+		}
 		if m.restart != nil {
 			go m.restart()
 		}

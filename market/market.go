@@ -111,7 +111,69 @@ type Installed struct {
 	Commit      string `json:"commit,omitempty"`
 	Path        string `json:"path"` // its checkout: plugin.yaml there
 	Installed   string `json:"installed"`
+	// Previous: the version this one replaced, its files kept beside (Path + "@prev") for a rollback
+	Previous *Installed `json:"previous,omitempty"`
 }
+
+// Staged is a plugin's new version fetched beside the installed one (Path + ".new"), not yet in place: Swap puts it
+// there (the old one kept as Path + "@prev") and records it; Back undoes a Swap; Discard drops what was fetched.
+type Staged struct {
+	In  Installed
+	s   *Store
+	new string
+	old *Installed // what it replaces (nil: nothing)
+}
+
+// Swap puts the staged version in place, the old one's files kept for Back.
+func (g *Staged) Swap() error {
+	dir, prev := g.In.Path, g.In.Path+"@prev"
+	_ = os.RemoveAll(prev)
+	if _, err := os.Stat(dir); err == nil {
+		if err := os.Rename(dir, prev); err != nil {
+			return err
+		}
+	}
+	if err := os.Rename(g.new, dir); err != nil {
+		os.Rename(prev, dir)
+		return err
+	}
+	all, err := g.s.Installed()
+	if err != nil {
+		return err
+	}
+	in := g.In
+	if g.old != nil {
+		o := *g.old
+		o.Previous, o.Path = nil, prev
+		in.Previous = &o
+	}
+	all[in.Name] = in
+	if err := g.s.save("installed_plugins.json", all); err != nil {
+		return err
+	}
+	return g.s.forget(in.Name) // installed again: no longer removed
+}
+
+// Back undoes Swap: the old version's files and record in place again (the new one's dropped).
+func (g *Staged) Back() error {
+	dir, prev := g.In.Path, g.In.Path+"@prev"
+	if g.old == nil {
+		return errors.New("nothing to go back to")
+	}
+	_ = os.RemoveAll(dir)
+	if err := os.Rename(prev, dir); err != nil {
+		return err
+	}
+	all, err := g.s.Installed()
+	if err != nil {
+		return err
+	}
+	all[g.In.Name] = *g.old
+	return g.s.save("installed_plugins.json", all)
+}
+
+// Discard drops a staged version never swapped in.
+func (g *Staged) Discard() { os.RemoveAll(g.new) }
 
 // Store is the plugins' state under Root. It needs no git: a GitHub repository (owner/repo, a github source) comes
 // as its tarball over HTTPS (the tablet app has no git, 2026-11-28); a local path is copied; only a git source
@@ -403,9 +465,31 @@ func (s *Store) find(spec string) (string, Entry, Known, error) {
 // Install installs a plugin (name or name@marketplace): its source checked out under cache/, at its pinned commit
 // when the listing pins one, its plugin.yaml's name the listed one.
 func (s *Store) Install(spec string) (Installed, error) {
+	g, err := s.Stage(spec)
+	if err != nil {
+		return g.In, err
+	}
+	if err := g.Swap(); err != nil {
+		g.Discard()
+		return g.In, err
+	}
+	return g.In, nil
+}
+
+// Stage fetches a plugin's version beside what is installed (Path + ".new"), checked as Install checks it; the
+// installed one is untouched until Swap.
+func (s *Store) Stage(spec string) (*Staged, error) {
+	g, err := s.stage(spec)
+	if g == nil {
+		g = &Staged{s: s}
+	}
+	return g, err
+}
+
+func (s *Store) stage(spec string) (*Staged, error) {
 	mk, e, k, err := s.find(spec)
 	if err != nil {
-		return Installed{}, err
+		return nil, err
 	}
 	if s.Has != nil { // what this deployment has (the app's Backends.Has): a plugin needing more is refused here too
 		have := map[string]bool{}
@@ -414,11 +498,13 @@ func (s *Store) Install(spec string) (Installed, error) {
 		}
 		for _, n := range e.Needs {
 			if !have[n] {
-				return Installed{}, fmt.Errorf("%s needs %s, which this Nina has not (%s)", e.Name, n, strings.Join(s.Has, ", "))
+				return nil, fmt.Errorf("%s needs %s, which this Nina has not (%s)", e.Name, n, strings.Join(s.Has, ", "))
 			}
 		}
 	}
-	dir := filepath.Join(s.ensure(filepath.Join("cache", mk)), e.Name)
+	final := filepath.Join(s.ensure(filepath.Join("cache", mk)), e.Name)
+	dir := final + ".new" // fetched here; Swap puts it in place
+	_ = os.RemoveAll(dir)
 	src := e.Source
 	var commit string
 	switch src.Kind {
@@ -427,37 +513,37 @@ func (s *Store) Install(spec string) (Installed, error) {
 		// repository and a folder in it: the Android plugin's intent table, tool text, cards), so the app's plugin is
 		// upgraded without a new app (the user, 2026-11-29)
 		if src.Repo == "" {
-			return Installed{}, fmt.Errorf("%s is built into %s: it comes with that app, not installed here", e.Name, src.App)
+			return nil, fmt.Errorf("%s is built into %s: it comes with that app, not installed here", e.Name, src.App)
 		}
 		if _, ok := gitHub(src.Repo); !ok {
-			return Installed{}, fmt.Errorf("%s: github repo %q (owner/repo)", e.Name, src.Repo)
+			return nil, fmt.Errorf("%s: github repo %q (owner/repo)", e.Name, src.Repo)
 		}
 		tmp := dir + ".src"
 		_ = os.RemoveAll(tmp)
 		_ = os.RemoveAll(dir)
 		c, err := s.fetch(src.Repo, src.Ref, src.SHA, tmp)
 		if err != nil {
-			return Installed{}, fmt.Errorf("%s: %w", e.Name, err)
+			return nil, fmt.Errorf("%s: %w", e.Name, err)
 		}
 		sub := filepath.Clean(filepath.Join(tmp, filepath.FromSlash(src.Path)))
 		if rel, err := filepath.Rel(tmp, sub); err != nil || strings.HasPrefix(rel, "..") {
 			os.RemoveAll(tmp)
-			return Installed{}, fmt.Errorf("%s: its path %q leaves its repository", e.Name, src.Path)
+			return nil, fmt.Errorf("%s: its path %q leaves its repository", e.Name, src.Path)
 		}
 		err = copyDir(sub, dir)
 		os.RemoveAll(tmp)
 		if err != nil {
-			return Installed{}, err
+			return nil, err
 		}
 		commit = c
 	case "path":
 		p := filepath.Clean(filepath.Join(k.Dir, filepath.FromSlash(src.Path)))
 		if rel, err := filepath.Rel(k.Dir, p); err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-			return Installed{}, fmt.Errorf("%s: its path %q leaves the marketplace", e.Name, src.Path)
+			return nil, fmt.Errorf("%s: its path %q leaves the marketplace", e.Name, src.Path)
 		}
 		_ = os.RemoveAll(dir)
 		if err := copyDir(p, dir); err != nil {
-			return Installed{}, err
+			return nil, err
 		}
 		commit = k.Commit // its files are the marketplace's
 	case "github", "git":
@@ -465,20 +551,20 @@ func (s *Store) Install(spec string) (Installed, error) {
 		if src.Kind == "github" {
 			from = src.Repo
 			if _, ok := gitHub(from); !ok {
-				return Installed{}, fmt.Errorf("%s: github repo %q (owner/repo)", e.Name, from)
+				return nil, fmt.Errorf("%s: github repo %q (owner/repo)", e.Name, from)
 			}
 		}
 		if from == "" {
-			return Installed{}, fmt.Errorf("%s: its source names no repository", e.Name)
+			return nil, fmt.Errorf("%s: its source names no repository", e.Name)
 		}
 		_ = os.RemoveAll(dir)
 		c, err := s.fetch(from, src.Ref, src.SHA, dir)
 		if err != nil {
-			return Installed{}, fmt.Errorf("%s: %w", e.Name, err)
+			return nil, fmt.Errorf("%s: %w", e.Name, err)
 		}
 		commit = c
 	default:
-		return Installed{}, fmt.Errorf("%s: a source %q this Nina does not know", e.Name, src.Kind)
+		return nil, fmt.Errorf("%s: a source %q this Nina does not know", e.Name, src.Kind)
 	}
 	var man struct {
 		Name    string `yaml:"name"`
@@ -496,28 +582,31 @@ func (s *Store) Install(spec string) (Installed, error) {
 		if err == nil {
 			err = fmt.Errorf("its plugin.yaml names %q", man.Name)
 		}
-		return Installed{}, fmt.Errorf("%s@%s is not a plugin of that name: %v", e.Name, mk, err)
+		return nil, fmt.Errorf("%s@%s is not a plugin of that name: %v", e.Name, mk, err)
 	}
 	if man.Process.Exec != "" && src.Kind == "github" { // its own process: the binary for this machine, from its release
 		if err := s.release(src.Repo, firstOf(man.Version, e.Version), man.Process.Exec, dir); err != nil {
 			os.RemoveAll(dir)
-			return Installed{}, fmt.Errorf("%s: %w", e.Name, err)
+			return nil, fmt.Errorf("%s: %w", e.Name, err)
 		}
 	}
-	in := Installed{Name: e.Name, Marketplace: mk, Version: firstOf(man.Version, e.Version), Commit: commit, Path: dir,
+	in := Installed{Name: e.Name, Marketplace: mk, Version: firstOf(man.Version, e.Version), Commit: commit, Path: final,
 		Installed: s.now()}
 	all, err := s.Installed()
 	if err != nil {
-		return in, err
+		os.RemoveAll(dir)
+		return nil, err
 	}
-	if old, ok := all[e.Name]; ok && old.Marketplace != mk {
-		return in, fmt.Errorf("%s is installed already, from %s: uninstall it first", e.Name, old.Marketplace)
+	g := &Staged{In: in, s: s, new: dir}
+	if old, ok := all[e.Name]; ok {
+		if old.Marketplace != mk {
+			os.RemoveAll(dir)
+			return &Staged{In: in, s: s}, fmt.Errorf("%s is installed already, from %s: uninstall it first", e.Name, old.Marketplace)
+		}
+		o := old
+		g.old = &o
 	}
-	all[e.Name] = in
-	if err := s.save("installed_plugins.json", all); err != nil {
-		return in, err
-	}
-	return in, s.forget(e.Name) // installed again: no longer removed
+	return g, nil
 }
 
 func firstOf(a, b string) string {
@@ -539,6 +628,7 @@ func (s *Store) Uninstall(name string) error {
 	}
 	delete(all, name)
 	_ = os.RemoveAll(in.Path)
+	_ = os.RemoveAll(in.Path + "@prev") // the version it replaced, kept for a rollback
 	if err := s.save("installed_plugins.json", all); err != nil {
 		return err
 	}

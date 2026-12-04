@@ -361,3 +361,74 @@ func TestAPluginProcessComesWithItsReleaseBinary(t *testing.T) {
 		}
 	}
 }
+
+// A new version is fetched beside the installed one and put in place only when whole: the old one's files kept for
+// a rollback (Back), its record as Previous. CONTROLS: a version that fails its checks leaves the installed one as it
+// was; uninstalling drops the kept old version too.
+func TestANewVersionIsStagedAndCanGoBack(t *testing.T) {
+	tmp := t.TempDir()
+	mk := filepath.Join(tmp, "m")
+	write := func(version, name string) {
+		repo(t, mk, map[string]string{ManifestPath: `{"name": "m", "owner": {"name": "o"}, "plugins": [{"name": "echo", "source": "./plugins/echo"}]}`,
+			"plugins/echo/plugin.yaml": "name: " + name + "\nversion: " + version + "\n"})
+	}
+	write("1.0.0", "echo")
+	s := &Store{Root: filepath.Join(tmp, "state")}
+	if _, err := s.AddMarketplace(mk); err != nil {
+		t.Fatal(err)
+	}
+	v1, err := s.Install("echo")
+	if err != nil || v1.Version != "1.0.0" || v1.Previous != nil {
+		t.Fatalf("v1 %+v %v", v1, err)
+	}
+	read := func() string { b, _ := os.ReadFile(filepath.Join(v1.Path, "plugin.yaml")); return string(b) }
+
+	write("2.0.0", "echo")
+	if _, err := s.UpdateMarketplace("m"); err != nil {
+		t.Fatal(err)
+	}
+	g, err := s.Stage("echo")
+	if err != nil || g.In.Version != "2.0.0" {
+		t.Fatalf("staged %+v %v", g.In, err)
+	}
+	if !strings.Contains(read(), "1.0.0") {
+		t.Fatal("staging changed the installed files")
+	}
+	if err := g.Swap(); err != nil {
+		t.Fatal(err)
+	}
+	in, _ := s.Installed()
+	if !strings.Contains(read(), "2.0.0") || in["echo"].Version != "2.0.0" || in["echo"].Previous == nil || in["echo"].Previous.Version != "1.0.0" {
+		t.Fatalf("swapped: %s %+v", read(), in["echo"])
+	}
+	if b, err := os.ReadFile(filepath.Join(v1.Path+"@prev", "plugin.yaml")); err != nil || !strings.Contains(string(b), "1.0.0") {
+		t.Fatalf("the old one kept: %s %v", b, err)
+	}
+	if err := g.Back(); err != nil {
+		t.Fatal(err)
+	}
+	in, _ = s.Installed()
+	if !strings.Contains(read(), "1.0.0") || in["echo"].Version != "1.0.0" {
+		t.Fatalf("back: %s %+v", read(), in["echo"])
+	}
+
+	write("3.0.0", "not-echo") // CONTROL: a broken version
+	s.UpdateMarketplace("m")
+	if _, err := s.Install("echo"); err == nil {
+		t.Fatal("CONTROL: a plugin.yaml naming another installed")
+	}
+	if in, _ := s.Installed(); !strings.Contains(read(), "1.0.0") || in["echo"].Version != "1.0.0" {
+		t.Fatalf("CONTROL: the installed one touched: %s %+v", read(), in["echo"])
+	}
+	write("2.0.0", "echo")
+	s.UpdateMarketplace("m")
+	if _, err := s.Install("echo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Uninstall("echo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(v1.Path + "@prev"); !os.IsNotExist(err) {
+		t.Fatal("CONTROL: the kept old version stays after an uninstall")
+	}
+}
