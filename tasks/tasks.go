@@ -126,7 +126,7 @@ type Task struct {
 func New(c Config) (*Runner, error) {
 	m := c.ModelValue
 	if m == nil {
-		m = ai.GetModel(c.Provider, c.Model)
+		m = modelOf(c.Provider, c.Model)
 	}
 	if m == nil {
 		return nil, fmt.Errorf("tasks: no model %s/%s in pi's catalog", c.Provider, c.Model)
@@ -147,7 +147,7 @@ func New(c Config) (*Runner, error) {
 	for _, f := range c.Fallbacks {
 		fm := f.ModelValue
 		if fm == nil {
-			fm = ai.GetModel(f.Provider, f.Model)
+			fm = modelOf(f.Provider, f.Model)
 		}
 		if fm == nil {
 			return nil, fmt.Errorf("tasks: no fallback model %s/%s in pi's catalog", f.Provider, f.Model)
@@ -183,7 +183,26 @@ func (a alt) key() string {
 }
 
 // startKey: what is wrong with a key at the start. One whose file is not there yet is not: it may be saved later.
+// modelOf: pi's catalog model, or a local model at Ollama's OpenAI-compatible endpoint (provider ollama, the
+// user 2026-12-04: gpt-oss on the machine, no money for a hosted one, and a model that fails as the hosted
+// ones do so her handling of failures is exercised).
+func modelOf(provider, id string) *ai.Model {
+	if provider == "ollama" && id != "" {
+		base := os.Getenv("OLLAMA_BASE_URL")
+		if base == "" {
+			base = "http://127.0.0.1:11434/v1"
+		}
+		return &ai.Model{ID: id, Name: id, Api: "openai-completions", Provider: "ollama", BaseURL: base,
+			Input: []string{"text"}, ContextWindow: 32768, MaxTokens: 4096,
+			Compat: json.RawMessage(`{"supportsDeveloperRole":false,"supportsStore":false}`)}
+	}
+	return ai.GetModel(provider, id)
+}
+
 func startKey(provider, file string) error {
+	if provider == "ollama" {
+		return nil // the local endpoint needs no key
+	}
 	_, err := Key(provider, file)
 	if file != "" && errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -488,6 +507,9 @@ func failedTurn(m agent.AgentMessage) bool {
 
 // keyOf is the API key for a provider (the first model's, the fallbacks').
 func (r *Runner) keyOf(provider string) string {
+	if provider == "ollama" {
+		return "ollama" // the local endpoint takes any key
+	}
 	file, ok := r.files[provider]
 	if !ok {
 		provider, file = string(r.model.Provider), r.cfg.KeyFile
