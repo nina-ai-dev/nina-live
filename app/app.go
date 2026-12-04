@@ -559,6 +559,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
 		a.Market.st.Has = b.Has
 		a.Market.settings = settings
+		a.Market.procs = func() *procs { return a.procs }
 		a.Market.test = func(ctx context.Context, name string) (string, error) {
 			if addr := a.procs.addr(name); addr != "" { // a plugin's own process: its nina_plugin_test, with its settings as saved now
 				return testProcess(ctx, name, "http://"+addr+"/mcp", listed)

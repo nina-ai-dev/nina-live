@@ -94,6 +94,35 @@ type remoteHome struct {
 	line     func(key, text string)
 	presence func(core.Presence)
 	observed []string
+	mapPath  string                         // the map it was wired with (its process started anew: wired again)
+	moods    map[string]map[string][]string // a host's mood tags as she set them (package → tags): given again
+}
+
+// rewire: its process started anew (a new generation, plugin-lifecycle): the map and the hosts' moods it had from her
+// given again. Nothing before her first wiring (wireUp does that).
+func (h *remoteHome) rewire(ctx context.Context) {
+	h.mu.Lock()
+	path := h.mapPath
+	moods := map[string]map[string][]string{}
+	for k, v := range h.moods {
+		moods[k] = v
+	}
+	h.mu.Unlock()
+	if path == "" {
+		return
+	}
+	m, err := os.ReadFile(path)
+	if err == nil {
+		err = h.call(ctx, homeToolPrefix+"wire", map[string]any{"map": string(m), "map_path": path}, nil)
+	}
+	if err != nil {
+		stdlog.Printf("home: %s wired again: %v", h.name, err)
+		return
+	}
+	for pkg, tags := range moods {
+		h.call(ctx, homeToolPrefix+"host", map[string]any{"package": pkg, "op": "set_moods", "tags": tags}, nil)
+	}
+	stdlog.Printf("home: %s wired again (its process started anew)", h.name)
 }
 
 // call: one of its nina_home_ tools, its JSON answer into out (nil: none wanted). A session lost (the process started
@@ -185,6 +214,11 @@ func startRemoteHome(ctx context.Context, c Config, listed []Plugin) (*procs, re
 		}
 		h := &remoteHome{name: pl.Name, url: "http://" + addr + "/mcp"}
 		p.home = h
+		if s := p.sup(pl.Name); s != nil {
+			s.mu.Lock()
+			s.onReady = append(s.onReady, h.rewire)
+			s.mu.Unlock()
+		}
 		hw, err := h.wireUp(ctx, c)
 		return p, hw, true, err
 	}
@@ -225,6 +259,9 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 		return hw, err
 	}
 	h.wire(caps, &hw)
+	h.mu.Lock()
+	h.mapPath = path
+	h.mu.Unlock()
 	stdlog.Printf("home: %s, its own process (%s)", h.name, path)
 	return hw, nil
 }
@@ -513,6 +550,12 @@ type remoteMoodyHost struct {
 
 func (r *remoteMoodyHost) MoodKind() string { return r.kind }
 func (r *remoteMoodyHost) SetMoods(tags map[string][]string) {
+	r.h.mu.Lock()
+	if r.h.moods == nil {
+		r.h.moods = map[string]map[string][]string{}
+	}
+	r.h.moods[r.pkg] = tags
+	r.h.mu.Unlock()
 	ctx, cancel := callCtx()
 	defer cancel()
 	r.h.call(ctx, homeToolPrefix+"host", map[string]any{"package": r.pkg, "op": "set_moods", "tags": tags}, nil)
