@@ -28,7 +28,7 @@ type marketUI struct {
 	reload    func()                  // her plugins read again: what changed started, stopped, shown (livereg.go)
 	disable   func(name string) error // a plugin off while she runs, and on again
 	enable    func(name string) error
-	off       func(name string) bool // turned off by the person
+	off       func(name string) bool                                 // turned off by the person
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
 	procs     func() *procs                                          // her plugins' processes (supervisor.go): one restarted alone
