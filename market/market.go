@@ -534,7 +534,7 @@ func (s *Store) stage(spec string) (*Staged, error) {
 		}
 	}
 	final := filepath.Join(s.ensure(filepath.Join("cache", strings.ReplaceAll(mk, "/", "%2F"))), e.Name) // a branch's key flat
-	dir := final + ".new" // fetched here; Swap puts it in place
+	dir := final + ".new"                                                                                // fetched here; Swap puts it in place
 	_ = os.RemoveAll(dir)
 	src := e.Source
 	var commit string
