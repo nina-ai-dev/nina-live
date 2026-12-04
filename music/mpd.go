@@ -17,14 +17,21 @@ import (
 type MPD struct {
 	Addr     string // host:port (127.0.0.1:6600)
 	Password string
+	Settle   time.Duration // Play watches the station start this long (default 6 s)
 }
 
 // command sends one exchange: the commands in a command list, OK or an ACK's error.
 func (m *MPD) command(ctx context.Context, cmds ...string) error {
+	_, err := m.exchange(ctx, cmds...)
+	return err
+}
+
+// exchange is command's, with the lines MPD answered before its OK (status's "state: play", …).
+func (m *MPD) exchange(ctx context.Context, cmds ...string) ([]string, error) {
 	d := net.Dialer{Timeout: 5 * time.Second}
 	c, err := d.DialContext(ctx, "tcp", m.Addr)
 	if err != nil {
-		return fmt.Errorf("mpd %s: %w", m.Addr, err)
+		return nil, fmt.Errorf("mpd %s: %w", m.Addr, err)
 	}
 	defer c.Close()
 	if dl, ok := ctx.Deadline(); ok {
@@ -35,7 +42,7 @@ func (m *MPD) command(ctx context.Context, cmds ...string) error {
 	r := bufio.NewReader(c)
 	hello, err := r.ReadString('\n')
 	if err != nil || !strings.HasPrefix(hello, "OK MPD") {
-		return fmt.Errorf("mpd %s: not an MPD (%q, %v)", m.Addr, strings.TrimSpace(hello), err)
+		return nil, fmt.Errorf("mpd %s: not an MPD (%q, %v)", m.Addr, strings.TrimSpace(hello), err)
 	}
 	var b strings.Builder
 	if m.Password != "" {
@@ -47,21 +54,27 @@ func (m *MPD) command(ctx context.Context, cmds ...string) error {
 	}
 	b.WriteString("command_list_end\n")
 	if _, err := c.Write([]byte(b.String())); err != nil {
-		return err
+		return nil, err
 	}
-	for i := 0; i < 2; i++ { // the password's answer, then the list's
+	var got []string
+	for oks := 0; ; { // the password's OK, then the list's; its answers' lines before
 		line, err := r.ReadString('\n')
 		if err != nil {
-			return fmt.Errorf("mpd %s: %w", m.Addr, err)
+			return nil, fmt.Errorf("mpd %s: %w", m.Addr, err)
 		}
+		line = strings.TrimRight(line, "\r\n")
 		if strings.HasPrefix(line, "ACK") {
-			return fmt.Errorf("mpd: %s", strings.TrimSpace(line))
+			return nil, fmt.Errorf("mpd: %s", line)
 		}
-		if m.Password == "" {
-			break
+		if line != "OK" {
+			got = append(got, line)
+			continue
 		}
+		if oks++; m.Password == "" || oks == 2 {
+			return got, nil
+		}
+		got = nil
 	}
-	return nil
 }
 
 // quote is an MPD argument: in double quotes, its quotes and backslashes escaped.
@@ -69,12 +82,55 @@ func quote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
-// Play: the station's stream, now (the queue holds it alone).
+// Play: the station's stream, now (the queue holds it alone), and heard: MPD takes any URL at once and finds a dead
+// station only as it opens it (pero, 2026-12-04: a 404 left her saying "I put on ambient" over silence), so its status
+// is watched for Settle: its error is Play's (her music host then tries another station); playing with a bitrate, or
+// still opening at the end, is done.
 func (m *MPD) Play(ctx context.Context, url string) error {
 	if strings.ContainsAny(url, "\n\r") {
 		return fmt.Errorf("mpd: not a stream: %q", url)
 	}
-	return m.command(ctx, "clear", "add "+quote(url), "play 0")
+	if err := m.command(ctx, "clearerror", "clear", "add "+quote(url), "play 0"); err != nil {
+		return err
+	}
+	settle := m.Settle
+	if settle == 0 {
+		settle = 6 * time.Second
+	}
+	end := time.Now().Add(settle)
+	for {
+		st, err := m.exchange(ctx, "status")
+		if err != nil {
+			return err
+		}
+		var state, bitrate, failed string
+		for _, l := range st {
+			k, v, _ := strings.Cut(l, ": ")
+			switch k {
+			case "state":
+				state = v
+			case "bitrate":
+				bitrate = v
+			case "error":
+				failed = v
+			}
+		}
+		switch {
+		case failed != "":
+			return fmt.Errorf("mpd: the station did not play: %s", failed)
+		case state == "play" && bitrate != "" && bitrate != "0":
+			return nil
+		case state == "stop":
+			return fmt.Errorf("mpd: the station stopped at once")
+		case time.Now().After(end):
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 }
 
 // Stop: nothing plays.

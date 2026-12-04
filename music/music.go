@@ -20,6 +20,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -86,6 +87,9 @@ type Host struct {
 	// (playing and not paused for a video), for her voice's program audio. Either may be nil.
 	OnVideoOver func()
 	OnAudible   func(on bool)
+	// OnGone: no station would play (each one tried failed at the player): url, the last tried, is what her rules
+	// believe plays; they are to be told it stopped (the app's RadioStopped). Nil: nobody told.
+	OnGone func(url string)
 	// ResumeAfter: the quiet between a video's end and the radio again (default 2 s, the user, 2026-11-30: "music
 	// restored after video closed, put pause 2 sec"); a video again or the radio off within it: no radio then.
 	ResumeAfter time.Duration
@@ -107,12 +111,13 @@ type Host struct {
 	pend     []string // lines for the next beat (skipped)
 	left     *current // the station just left within SkipWithin
 	stations map[string]Station
-	recent   []Station          // the stations played, the latest first, each once (12 kept): her Radio card's list
-	moodBind map[string]Station // mood → the station mood_pick(M, O) stands for
-	videoOn  bool               // a video with its sound plays on one of her screens (Video)
-	hushed   bool               // the radio paused for it (the rules' yield, until resume and its pause)
-	hushGen  int                // each yield and resume: a pending resume's play is the latest's only
-	audible  bool               // what OnAudible was last told
+	recent   []Station            // the stations played, the latest first, each once (12 kept): her Radio card's list
+	moodBind map[string]Station   // mood → the station mood_pick(M, O) stands for
+	videoOn  bool                 // a video with its sound plays on one of her screens (Video)
+	hushed   bool                 // the radio paused for it (the rules' yield, until resume and its pause)
+	hushGen  int                  // each yield and resume: a pending resume's play is the latest's only
+	audible  bool                 // what OnAudible was last told
+	dead     map[string]time.Time // a station's id → when the player failed to open it: not chosen again for a day
 }
 
 type current struct {
@@ -605,8 +610,9 @@ func (h *Host) register(sts []Station, genre string) {
 }
 
 func (h *Host) tune(g, words string, st Station) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second) // each station tried takes up to MPD's Settle
 	defer cancel()
+	var alts []Station                            // the others found with st: tried in turn when the player cannot open it
 	if st.URL == "" && g == "gx" && words != "" { // a station's own name (her Radio card's tile, or said): that station
 		h.mu.Lock()
 		for _, x := range h.stations {
@@ -629,9 +635,9 @@ func (h *Host) tune(g, words string, st Station) {
 			tags = []string{g}
 		}
 		h.mu.Lock()
-		var foreign []string // remembered stations not in the place's languages
+		var foreign []string // remembered stations not in the place's languages, or that would not play
 		for id, x := range h.stations {
-			if !h.speaks(x) {
+			if !h.speaks(x) || len(h.alive([]Station{x})) == 0 {
 				foreign = append(foreign, id)
 			}
 		}
@@ -652,13 +658,17 @@ func (h *Host) tune(g, words string, st Station) {
 			if err != nil || len(sts) == 0 {
 				return
 			}
+			h.mu.Lock()
+			sts = h.alive(sts)
 			if len(sts) > 5 {
 				sts = sts[:5]
 			}
-			h.mu.Lock()
 			h.register(sts, g)
 			h.mu.Unlock()
-			st = sts[0]
+			if len(sts) == 0 {
+				return
+			}
+			st, alts = sts[0], sts[1:]
 		}
 	}
 	h.mu.Lock()
@@ -666,7 +676,6 @@ func (h *Host) tune(g, words string, st Station) {
 		g = h.genreOf(st.ID())
 	}
 	h.cur = &current{genre: g, words: words, station: st, at: h.now()}
-	h.record(Event{Kind: "tuned", Genre: g, Part: taste.Part(h.now()), Words: words, Station: st})
 	v := h.volume()
 	over := h.videoOn && h.OnVideoOver != nil
 	h.hushed = false // chosen now: heard now (a video over it is closed)
@@ -675,8 +684,88 @@ func (h *Host) tune(g, words string, st Station) {
 		h.OnVideoOver()
 	}
 	h.tellAudible()
-	h.call("media_player", "play_media", map[string]any{"media_content_type": "music", "media_content_id": st.URL})
+	played, ok := h.playOne(ctx, st, alts, g, words)
+	h.mu.Lock()
+	mine := h.cur != nil && h.cur.station.URL == st.URL // not overtaken by a newer choice meanwhile
+	if mine {
+		h.cur.station = played
+	}
+	if ok {
+		h.record(Event{Kind: "tuned", Genre: g, Part: taste.Part(h.now()), Words: words, Station: played})
+	}
+	h.mu.Unlock()
+	if !ok {
+		if mine && h.OnGone != nil {
+			h.OnGone(played.URL)
+		}
+		return
+	}
 	h.call("media_player", "volume_set", map[string]any{"volume_level": v})
+}
+
+// playOne plays st on the player, else the next that will (alts; then, when those are spent, a search for the genre
+// or the words): a station the player cannot open is set aside for a day (dead), so her taste does not choose it
+// again (pero, 2026-12-04: a station gone 404 chosen for "ambient" each time, and silence). It returns the station
+// playing, or the last tried and false.
+func (h *Host) playOne(ctx context.Context, st Station, alts []Station, g, words string) (Station, bool) {
+	if h.Backend == nil {
+		return st, true
+	}
+	searched := false
+	for tries := 0; tries < 6; tries++ {
+		err := h.Backend.Play(ctx, st.URL)
+		if err == nil {
+			return st, true
+		}
+		log.Printf("music: %q did not play: %v", st.Name, err)
+		h.mu.Lock()
+		if h.dead == nil {
+			h.dead = map[string]time.Time{}
+		}
+		h.dead[st.ID()] = h.now()
+		alts = h.alive(alts)
+		h.mu.Unlock()
+		if len(alts) == 0 && !searched {
+			searched = true
+			tag, q := g, ""
+			if g == "gx" || g == "" {
+				tag, q = "", words
+			}
+			if tag == "" && q == "" && len(st.Tags) > 0 {
+				tag = st.Tags[0]
+			}
+			search := h.Search
+			if search == nil {
+				search = RadioBrowserIn(h.Languages...)
+			}
+			if sts, err := search(ctx, tag, q); err == nil {
+				h.mu.Lock()
+				alts = h.alive(sts)
+				if len(alts) > 5 {
+					alts = alts[:5]
+				}
+				h.register(alts, g)
+				h.mu.Unlock()
+			}
+		}
+		if len(alts) == 0 || ctx.Err() != nil {
+			return st, false
+		}
+		st, alts = alts[0], alts[1:]
+	}
+	return st, false
+}
+
+// alive: the stations the player has not failed to open within a day. Holds h.mu.
+func (h *Host) alive(sts []Station) []Station {
+	var out []Station
+	for _, s := range sts {
+		if at, ok := h.dead[s.ID()]; ok && h.now().Sub(at) < 24*time.Hour {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // Video: a video with its sound plays on one of her screens (on), or none does any more. Its edges go to the rules

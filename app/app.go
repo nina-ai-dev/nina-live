@@ -532,7 +532,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	})
 	if k.Music != nil {
 		k.Music.OnAudible = a.programs.Radio
-		k.Music.OnVideoOver = func() { // a station chosen over a video: the person's latest choice, the video closed
+		k.Music.OnGone = func(url string) { go a.RadioStopped(url, false) } // no station would play: her rules told it stopped
+		k.Music.OnVideoOver = func() {                                      // a station chosen over a video: the person's latest choice, the video closed
 			if stageLog != nil {
 				stageLog("stage", map[string]any{"show": "close", "why": "music"})
 			}

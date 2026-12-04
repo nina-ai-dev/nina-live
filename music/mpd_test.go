@@ -9,8 +9,9 @@ import (
 	"testing"
 )
 
-// fakeMPD answers as MPD does and keeps the commands it got; refuse: an ACK for "add".
-func fakeMPD(t *testing.T, refuse bool) (string, func() []string) {
+// fakeMPD answers as MPD does and keeps the commands it got; how: "" a station that plays,
+// "refuse" an ACK for "add", "dead" a station MPD takes and then fails to open (HTTP 404).
+func fakeMPD(t *testing.T, how string) (string, func() []string) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -28,7 +29,7 @@ func fakeMPD(t *testing.T, refuse bool) (string, func() []string) {
 				defer c.Close()
 				c.Write([]byte("OK MPD 0.23.5\n"))
 				r := bufio.NewReader(c)
-				ack := false
+				ack, status := false, false
 				for {
 					line, err := r.ReadString('\n')
 					if err != nil {
@@ -38,15 +39,24 @@ func fakeMPD(t *testing.T, refuse bool) (string, func() []string) {
 					mu.Lock()
 					got = append(got, line)
 					mu.Unlock()
-					if refuse && strings.HasPrefix(line, "add ") {
+					if line == "status" {
+						status = true
+					}
+					if how == "refuse" && strings.HasPrefix(line, "add ") {
 						ack = true
 					}
 					if line == "command_list_end" {
-						if ack {
+						switch {
+						case ack:
 							c.Write([]byte("ACK [50@1] {add} No such directory\n"))
-						} else {
+						case status && how == "dead":
+							c.Write([]byte("volume: -1\nstate: stop\nerror: Failed to decode \"http://dead\"; got HTTP status 404\nOK\n"))
+						case status:
+							c.Write([]byte("volume: 42\nstate: play\nbitrate: 128\nOK\n"))
+						default:
 							c.Write([]byte("OK\n"))
 						}
+						status = false
 					}
 				}
 			}(c)
@@ -55,10 +65,11 @@ func fakeMPD(t *testing.T, refuse bool) (string, func() []string) {
 	return l.Addr().String(), func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), got...) }
 }
 
-// Her music through MPD itself: a station's stream queued alone and played, its volume set, stopped. CONTROLS: MPD's
-// refusal is an error; nothing listening is an error, not silence taken for music.
+// Her music through MPD itself: a station's stream queued alone and played (heard: MPD's status says so), its volume
+// set, stopped. CONTROLS: MPD's refusal is an error; a station MPD takes and then cannot open is an error, not silence
+// taken for music; nothing listening is an error.
 func TestTheRadioPlaysOnMPD(t *testing.T) {
-	addr, got := fakeMPD(t, false)
+	addr, got := fakeMPD(t, "")
 	m := &MPD{Addr: addr}
 	ctx := context.Background()
 	if err := m.Play(ctx, `http://radio.example/jazz "live".mp3`); err != nil {
@@ -70,14 +81,18 @@ func TestTheRadioPlaysOnMPD(t *testing.T) {
 	if err := m.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	want := `command_list_begin|clear|add "http://radio.example/jazz \"live\".mp3"|play 0|command_list_end|` +
+	want := `command_list_begin|clearerror|clear|add "http://radio.example/jazz \"live\".mp3"|play 0|command_list_end|` +
 		`command_list_begin|setvol 42|command_list_end|command_list_begin|stop|command_list_end`
-	if g := strings.Join(got(), "|"); g != want {
+	if g := strings.ReplaceAll(strings.Join(got(), "|"), "command_list_begin|status|command_list_end|", ""); g != want { // Play's watching aside
 		t.Errorf("MPD got\n%s\nwant\n%s", g, want)
 	}
-	raddr, _ := fakeMPD(t, true)
+	raddr, _ := fakeMPD(t, "refuse")
 	if err := (&MPD{Addr: raddr}).Play(ctx, "http://nowhere"); err == nil || !strings.Contains(err.Error(), "ACK") {
 		t.Errorf("CONTROL: a refusal: %v", err)
+	}
+	daddr, _ := fakeMPD(t, "dead")
+	if err := (&MPD{Addr: daddr}).Play(ctx, "http://dead"); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Errorf("CONTROL: a dead station was taken as playing: %v", err)
 	}
 	if err := (&MPD{Addr: "127.0.0.1:1"}).Stop(ctx); err == nil {
 		t.Error("CONTROL: nothing listening was taken as done")
