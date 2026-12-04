@@ -35,7 +35,7 @@ E
 cp prompts/nina.md prompts/voice.md "$O/prompts/"; cp docker/nina.yaml docker/dialogue.yaml "$O/etc/"; cp docker/entrypoint.sh "$O/bin/"
 cp -rL "$UI" "$O/ui"; cp LICENSE docker/THIRD-PARTY.md "$O/"; cp docker/Dockerfile "$OUT/"
 { echo "nina-live $(git rev-parse HEAD)"; for d in "$RULES" "$(dirname "$UI")" "$METIS_LANG_DIR"; do echo "$(basename "$(git -C "$d" rev-parse --show-toplevel)") $(git -C "$d" rev-parse HEAD)"; done
-  echo "persona image $v"; go list -m -f '{{.Path}} {{.Version}}' github.com/nina-ai-dev/fsttm-live github.com/metis-lang-dev/metis-agent/go github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go; } > "$O/VERSIONS"
+  echo "persona image $v"; go list -m -f '{{.Path}} {{.Version}}' github.com/nina-ai-dev/fsttm-live github.com/metis-lang-dev/metis-runtime github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go; } > "$O/VERSIONS"
 chmod -R a+rX "$OUT/rootfs"; chmod 755 "$O"/bin/*
 if grep -rIlE 'AIza[0-9A-Za-z_-]{30}|sk-or-v1-[0-9a-f]{20}|-----BEGIN [A-Z ]*PRIVATE KEY' "$OUT"; then echo "a key is in the context" >&2; exit 1; fi
 if [ -z "${CI:-}" ]; then echo "a LOCAL context: image.lock and the program's library path name this computer's folders. Never publish it."; fi

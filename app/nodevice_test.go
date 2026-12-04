@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 )
 
 // a place with no devices: every command refused (the tablet's empty house)

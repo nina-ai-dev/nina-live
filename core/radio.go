@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 )
 
 // RadioStopped: the deployment's player stopped without her (its own stop button, person; else it failed), playing

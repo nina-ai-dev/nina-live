@@ -3,8 +3,8 @@ package core
 import (
 	"path/filepath"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
-	"github.com/metis-lang-dev/metis-agent/go/pkg/ontolink"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 )
 
 // Where a request comes from, as the gate's log says it. It is not who may ask: for now everybody asks as the owner
