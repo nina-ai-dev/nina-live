@@ -200,7 +200,7 @@ func (m *marketUI) install(spec string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if err := p.UpgradePlugin(name, g.Swap, g.Back); err != nil {
+		if err := p.UpgradePlugin(name, g.In.Path, g.Swap, g.Back); err != nil {
 			g.Discard()
 			if m.reload != nil {
 				m.reload()

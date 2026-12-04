@@ -494,3 +494,53 @@ func TestAMarketplaceAtABranch(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A GitHub marketplace at a branch is fetched at the commit the branch is at now (GitHub's API), never as the
+// branch's archive, which GitHub's archive service serves stale for minutes after a push. CONTROL: the API not
+// answering, the branch's archive still serves.
+func TestABranchIsFetchedAtItsCommit(t *testing.T) {
+	const sha = "89abcdef0123456789abcdef0123456789abcdef"
+	tgz := func(commit, name string) []byte {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		w := tar.NewWriter(z)
+		w.WriteHeader(&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header", PAXRecords: map[string]string{"comment": commit}})
+		c := `{"name": "` + name + `", "owner": {"name": "o"}, "plugins": []}`
+		w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "repo-x/" + ManifestPath, Mode: 0o644, Size: int64(len(c))})
+		w.Write([]byte(c))
+		w.Close()
+		z.Close()
+		return b.Bytes()
+	}
+	api := true
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.EscapedPath())
+		switch r.URL.EscapedPath() {
+		case "/repos/o/m/commits/test%2Fx":
+			if !api {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			w.Write([]byte(sha))
+		case "/o/m/tar.gz/" + sha:
+			w.Write(tgz(sha, "m"))
+		case "/o/m/tar.gz/test/x":
+			w.Write(tgz("0000000000000000000000000000000000000000", "m"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	s := &Store{Root: t.TempDir(), Codeload: srv.URL, API: srv.URL, Git: "/no/git/here"}
+	if _, err := s.AddMarketplace("o/m#test/x"); err != nil {
+		t.Fatal(err)
+	}
+	if k, _ := s.Marketplaces(); k["m#test/x"].Commit != sha {
+		t.Fatalf("at %s (asked %v)", k["m#test/x"].Commit, asked)
+	}
+	api = false
+	if _, err := s.UpdateMarketplace("m#test/x"); err != nil {
+		t.Fatalf("CONTROL: without the API: %v (asked %v)", err, asked)
+	}
+}

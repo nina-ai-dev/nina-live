@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -210,6 +211,7 @@ type Store struct {
 	Git      string       // the git binary (default "git"), for git sources only
 	HTTP     *http.Client // default http.DefaultClient
 	Codeload string       // GitHub's archives (default https://codeload.github.com)
+	API      string       // GitHub's API (default https://api.github.com): a branch's commit, its archive then
 	Releases string       // GitHub's release downloads (default https://github.com): a plugin process's binary
 	Now      func() time.Time
 	Has      []string // what the deployment has (nil: not checked): an install needing more is refused
@@ -531,7 +533,7 @@ func (s *Store) stage(spec string) (*Staged, error) {
 			}
 		}
 	}
-	final := filepath.Join(s.ensure(filepath.Join("cache", mk)), e.Name)
+	final := filepath.Join(s.ensure(filepath.Join("cache", strings.ReplaceAll(mk, "/", "%2F"))), e.Name) // a branch's key flat
 	dir := final + ".new" // fetched here; Swap puts it in place
 	_ = os.RemoveAll(dir)
 	src := e.Source
@@ -714,6 +716,11 @@ func (s *Store) saveRemoved(r map[string]bool) error {
 func (s *Store) fetch(from, ref, sha, dst string) (string, error) {
 	if r, ok := gitHub(from); ok {
 		at := firstOf(sha, firstOf(ref, "HEAD"))
+		if sha == "" && ref != "" { // a branch: its commit now (a branch's archive is cached stale for minutes; a commit's never changes)
+			if c, err := s.headOf(r, ref); err == nil {
+				at = c
+			}
+		}
 		return s.tarball(firstOf(s.Codeload, "https://codeload.github.com")+"/"+r+"/tar.gz/"+at, dst)
 	}
 	if local(from) && ref == "" && sha == "" { // a local path at a ref or pinned: a clone, below
@@ -788,6 +795,27 @@ func (s *Store) release(repo, version, exe, dir string) error {
 
 // tarball fetches a GitHub archive and puts its files at dst (its top folder dropped); its commit is the archive's
 // pax comment (git archive writes the commit there).
+// headOf: the commit a GitHub repository's branch is at now (its API's commits/REF as a sha).
+func (s *Store) headOf(repo, ref string) (string, error) {
+	c := s.HTTP
+	if c == nil {
+		c = http.DefaultClient
+	}
+	req, _ := http.NewRequest("GET", firstOf(s.API, "https://api.github.com")+"/repos/"+repo+"/commits/"+url.PathEscape(ref), nil)
+	req.Header.Set("Accept", "application/vnd.github.sha")
+	resp, err := c.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 128))
+	sha := strings.TrimSpace(string(b))
+	if resp.StatusCode != http.StatusOK || len(sha) != 40 || strings.Trim(sha, "0123456789abcdef") != "" {
+		return "", fmt.Errorf("%s at %s: %s", repo, ref, resp.Status)
+	}
+	return sha, nil
+}
+
 func (s *Store) tarball(url, dst string) (string, error) {
 	c := s.HTTP
 	if c == nil {

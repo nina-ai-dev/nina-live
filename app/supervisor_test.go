@@ -119,7 +119,7 @@ func TestAPluginsLifecycleWithoutHer(t *testing.T) {
 	}
 	st5 := p.sup("echo").status()
 
-	err = p.UpgradePlugin("echo", func() error { setMode("noready"); return nil }, func() error { setMode("ok"); return nil })
+	err = p.UpgradePlugin("echo", "", func() error { setMode("noready"); return nil }, func() error { setMode("ok"); return nil })
 	if err == nil || !strings.Contains(err.Error(), "rolled back") {
 		t.Fatalf("a broken upgrade: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestAPluginsLifecycleWithoutHer(t *testing.T) {
 		t.Fatalf("after the rollback: %+v", st6)
 	}
 
-	if err := p.UpgradePlugin("echo", func() error { return nil }, func() error { t.Error("CONTROL: a good upgrade rolled back"); return nil }); err != nil {
+	if err := p.UpgradePlugin("echo", "", func() error { return nil }, func() error { t.Error("CONTROL: a good upgrade rolled back"); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if st7 := p.sup("echo").status(); st7.State != "ready" || st7.Generation <= st6.Generation {
