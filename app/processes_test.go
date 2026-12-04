@@ -147,7 +147,7 @@ func TestAPluginsProcessGivesHerTasksItsTools(t *testing.T) {
 		var got []tasks.Tool
 		lg := &logs{}
 		data := t.TempDir()
-		p := &procs{logf: lg.logf, panel: panelURL(":8770"), data: data, tool: func(tl tasks.Tool) { mu.Lock(); got = append(got, tl); mu.Unlock() }}
+		p := &procs{logf: lg.logf, panel: panelURL(":8770"), data: data, tool: func(tl tasks.Tool) tasks.Tool { mu.Lock(); got = append(got, tl); mu.Unlock(); return tl }}
 		ctx, cancel := context.WithCancel(context.Background())
 		p.start(ctx, []Plugin{{Name: "fake", Path: root}})
 		deadline := time.Now().Add(20 * time.Second)
@@ -196,7 +196,13 @@ func TestAStoppedPluginIsStartedAgain(t *testing.T) {
 		root := fakeInstall(t, false)
 		lg := &logs{}
 		ready := make(chan struct{}, 4)
-		p := &procs{logf: lg.logf, panel: panelURL(""), data: t.TempDir(), tool: func(tasks.Tool) { ready <- struct{}{} }}
+		p := &procs{logf: lg.logf, panel: panelURL(""), data: t.TempDir(), tool: func(t tasks.Tool) tasks.Tool {
+			select {
+			case ready <- struct{}{}:
+			default:
+			}
+			return t
+		}}
 		ctx, cancel := context.WithCancel(context.Background())
 		p.start(ctx, []Plugin{{Name: "fake", Path: root}})
 		select {
@@ -224,7 +230,7 @@ func TestAPluginAsksHerAndGetsHerAnswer(t *testing.T) {
 	var mu sync.Mutex
 	var goals []string
 	lg := &logs{}
-	p := &procs{logf: lg.logf, data: t.TempDir(), tool: func(tasks.Tool) {},
+	p := &procs{logf: lg.logf, data: t.TempDir(), tool: func(t tasks.Tool) tasks.Tool { return t },
 		task: func(ctx context.Context, goal string) (string, error) {
 			mu.Lock()
 			goals = append(goals, goal)
@@ -272,7 +278,13 @@ func TestHerSettingsReachAPluginsWhatsApp(t *testing.T) {
 	os.WriteFile(filepath.Join(root, "plugin.yaml"), []byte("name: fake\nprocess:\n  exec: fake\n  mcp: true\n  channel: whatsapp\n"), 0o644)
 	var w *remoteWhatsApp
 	up := make(chan struct{}, 1)
-	p := &procs{logf: t.Logf, panel: panelURL(""), data: t.TempDir(), tool: func(tasks.Tool) { up <- struct{}{} },
+	p := &procs{logf: t.Logf, panel: panelURL(""), data: t.TempDir(), tool: func(t tasks.Tool) tasks.Tool {
+		select {
+		case up <- struct{}{}:
+		default:
+		}
+		return t
+	},
 		whatsapp: func(r *remoteWhatsApp) { w = r }}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -303,7 +315,13 @@ func TestAPluginsCardCallsItsPlugin(t *testing.T) {
 	t.Setenv("NINA_FAKE_PLUGIN", "1")
 	root := fakeInstall(t, false)
 	up := make(chan struct{}, 1)
-	p := &procs{logf: t.Logf, panel: panelURL(""), data: t.TempDir(), tool: func(tasks.Tool) { up <- struct{}{} }}
+	p := &procs{logf: t.Logf, panel: panelURL(""), data: t.TempDir(), tool: func(t tasks.Tool) tasks.Tool {
+		select {
+		case up <- struct{}{}:
+		default:
+		}
+		return t
+	}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	p.start(ctx, []Plugin{{Name: "fake", Path: root}})

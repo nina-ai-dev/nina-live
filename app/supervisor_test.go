@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // fakePlugin builds testdata/fakeplugin into a plugin folder (plugin.yaml, bin/<os>-<arch>/fake, its mode file).
@@ -138,4 +141,58 @@ func TestAPluginsLifecycleWithoutHer(t *testing.T) {
 		t.Errorf("status %+v", got)
 	}
 	p.StopPlugin("echo")
+}
+
+// Her tasks' tools follow her plugins (plugin-lifecycle step 3): a ready plugin's MCP tools are in the next task's
+// list; a tool a task took from a process replaced since is refused, not sent to the new one; the new process's
+// tools are listed again; a stopped plugin brings none. CONTROL: the current generation's tool is called.
+func TestHerTasksToolsFollowHerPlugins(t *testing.T) {
+	readyIn, restartWait = 5*time.Second, 100*time.Millisecond
+	t.Cleanup(func() { readyIn, restartWait = 60*time.Second, 5*time.Second })
+	dir, _ := fakePlugin(t, "ok")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p := &procs{logf: t.Logf, data: t.TempDir(), root: ctx}
+	proc, bin, _, _ := pluginProcess(dir)
+	if _, err := p.launch(ctx, Plugin{Name: "echo", Path: dir}, proc, bin); err != nil {
+		t.Fatal(err)
+	}
+	listed := func(gen int) []tasks.Tool {
+		deadline := time.Now().Add(15 * time.Second)
+		for time.Now().Before(deadline) {
+			s := p.sup("echo")
+			s.mu.Lock()
+			n := len(s.tools)
+			s.mu.Unlock()
+			if st := s.status(); n > 0 && st.Generation >= gen && st.State == "ready" {
+				if ts := p.Tools(); len(ts) > 0 {
+					return ts
+				}
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("no tools listed (generation %d): %+v", gen, p.sup("echo").status())
+		return nil
+	}
+	t1 := listed(1)
+	if len(t1) != 1 || t1[0].Name != "echo_hello" {
+		t.Fatalf("tools %+v", t1)
+	}
+	if st, text := t1[0].Call(ctx, map[string]any{}); st == "error" || !strings.Contains(text, "hello from pid") {
+		t.Fatalf("CONTROL: the current generation's call: %s %s", st, text)
+	}
+	if err := p.RestartPlugin("echo"); err != nil {
+		t.Fatal(err)
+	}
+	if st, text := t1[0].Call(ctx, map[string]any{}); st != "error" || !strings.Contains(text, "changed since this task began") {
+		t.Errorf("a task's tool from the replaced process: %s %s", st, text)
+	}
+	t2 := listed(2)
+	if st, text := t2[0].Call(ctx, map[string]any{}); st == "error" || !strings.Contains(text, fmt.Sprint(p.sup("echo").status().PID)) {
+		t.Errorf("the new process's tool: %s %s", st, text)
+	}
+	p.StopPlugin("echo")
+	if ts := p.Tools(); len(ts) != 0 {
+		t.Errorf("a stopped plugin's tools: %v", ts)
+	}
 }

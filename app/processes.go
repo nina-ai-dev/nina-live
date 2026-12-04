@@ -123,9 +123,9 @@ func panelURL(addr string) string {
 // procs runs the plugins' processes.
 type procs struct {
 	logf  func(string, ...any)
-	panel string // her panel (NINA_URL)
-	data  string // where their data folders are (plugins-data)
-	tool  func(tasks.Tool)
+	panel string                      // her panel (NINA_URL)
+	data  string                      // where their data folders are (plugins-data)
+	tool  func(tasks.Tool) tasks.Tool // a plugin's tool as her tasks call it (her log's uncovered call); nil: as it is
 	// observe: a line into her world (the core's Observe)
 	observe func(key, line string)
 	// her side of the plugins' calls (the app's plugin hooks): a quiet task, an event on her screens, her settings redrawn
@@ -304,8 +304,11 @@ func (p *procs) start(ctx context.Context, listed []Plugin) {
 		_, up := p.running[pl.Name] // started before her (her home: remotehome.go)
 		p.mu.Unlock()
 		if up {
-			if proc.MCP {
-				go p.dial(ctx, pl.Name, "http://"+p.addr(pl.Name)+"/mcp")
+			if sp := p.sup(pl.Name); sp != nil && proc.MCP {
+				sp.mu.Lock()
+				gen := sp.gen
+				sp.mu.Unlock()
+				go sp.listTools(ctx, gen)
 			}
 			continue
 		}
@@ -356,25 +359,25 @@ func (p *procs) adopt(o *procs) {
 }
 
 // dial gives her tasks the plugin's tools once its MCP server answers (tried for two minutes).
-func (p *procs) dial(ctx context.Context, name, url string) {
+func (p *procs) dial(ctx context.Context, name, url string) []tasks.Tool {
 	s := mcp.Server{Name: name, URL: url, Bare: true}
+	var err error
 	for i := 0; i < 60 && ctx.Err() == nil; i++ {
 		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		c, err := mcp.Dial(cctx, s)
+		var c *mcp.Client
+		c, err = mcp.Dial(cctx, s)
 		if err == nil {
 			ts, terr := c.Tools(cctx)
 			cancel()
 			if terr == nil {
-				n := 0
+				var out []tasks.Tool
 				for _, t := range ts {
 					if strings.HasPrefix(t.Name, ownToolPrefix) { // hers (nina_home_*, nina_plugin_test): not her tasks'
 						continue
 					}
-					p.tool(t)
-					n++
+					out = append(out, t)
 				}
-				p.logf("plugin %s: %d tools for her tasks", name, n)
-				return
+				return out
 			}
 			err = terr
 		} else {
@@ -382,13 +385,12 @@ func (p *procs) dial(ctx context.Context, name, url string) {
 		}
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case <-time.After(2 * time.Second):
 		}
-		if i == 59 {
-			p.logf("plugin %s: its MCP server did not answer (%v): no tools", name, err)
-		}
 	}
+	p.logf("plugin %s: its MCP server did not answer (%v): no tools", name, err)
+	return nil
 }
 
 // lineLog writes a process's output to her log, line by line, with its name.

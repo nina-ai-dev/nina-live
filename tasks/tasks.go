@@ -94,13 +94,40 @@ type Runner struct {
 	alts  []alt // the fallbacks: Ask's, and a task's when its model is overloaded
 	// active: the chain in use, set from her screens (SetChain: a subset of the configured models, in
 	// an order); nil: the configured one (the model, then the fallbacks)
-	cmu    sync.Mutex
-	active []alt
-	hot    map[string]time.Time // a model that answered "overloaded": skipped until then (5 min)
-	files  map[string]string    // the API keys' files by provider ("" the environment), read at each use
-	mu     sync.Mutex
-	n      int
-	live   map[string]*Task
+	cmu     sync.Mutex
+	active  []alt
+	hot     map[string]time.Time // a model that answered "overloaded": skipped until then (5 min)
+	files   map[string]string    // the API keys' files by provider ("" the environment), read at each use
+	mu      sync.Mutex
+	n       int
+	live    map[string]*Task
+	catalog Catalog // asked at each run's start (SetCatalog); nil: the runner's own tools
+}
+
+// Catalog gives a run its tools when it starts. base is the runner's own (Config.Tools and AddTool's); what it
+// returns is all the run may call: more (her plugins' tools as they are now), or fewer (a task allowed only reads
+// and proposals). A running task keeps the list it began with; the next run asks again. It is called without the
+// runner's lock and must not call back into the runner.
+type Catalog func(t *Task, base []Tool) []Tool
+
+// SetCatalog sets the runner's catalog (nil: the runner's own tools only).
+func (r *Runner) SetCatalog(c Catalog) {
+	r.mu.Lock()
+	r.catalog = c
+	r.mu.Unlock()
+}
+
+// RemoveTool takes one of the runner's own tools away from the next runs (false: it had none of that name).
+func (r *Runner) RemoveTool(name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, t := range r.cfg.Tools {
+		if t.Name == name {
+			r.cfg.Tools = append(r.cfg.Tools[:i:i], r.cfg.Tools[i+1:]...)
+			return true
+		}
+	}
+	return false
 }
 
 // Task is one run.
@@ -642,10 +669,22 @@ func (r *Runner) run(t *Task) {
 	}
 }
 
-// tools are the task's tools: each home card, its calls counted and its package marked used.
+// tools are the task's tools, asked once as it starts (its catalog's, else the runner's own): each home card, its
+// calls counted and its package marked used.
 func (r *Runner) tools(t *Task) []agent.AgentTool {
+	r.mu.Lock()
+	list, catalog := append([]Tool(nil), r.cfg.Tools...), r.catalog
+	r.mu.Unlock()
+	if catalog != nil {
+		list = catalog(t, list)
+	}
+	names := make([]string, 0, len(list))
+	for _, tl := range list {
+		names = append(names, tl.Name)
+	}
+	r.log("tools", t.ID, map[string]any{"names": names}) // what this run may call, as it began
 	var out []agent.AgentTool
-	for _, tl := range r.cfg.Tools {
+	for _, tl := range list {
 		tl := tl
 		var sch ai.Schema
 		if b, err := jsonMarshal(tl.Parameters); err == nil {

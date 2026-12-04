@@ -16,7 +16,6 @@ import (
 
 	"github.com/nina-ai-dev/nina-live/core"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
-	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // fakeHome: a home's process as MCP (its nina_home_ tools and one of its own for her tasks), keeping what it was asked.
@@ -174,8 +173,10 @@ func TestHerHomeIsItsOwnProcess(t *testing.T) {
 
 	// her tasks: its own tools, not her own (nina_home_*, nina_plugin_test)
 	var tools []string
-	p2 := &procs{logf: t.Logf, tool: func(tl tasks.Tool) { tools = append(tools, tl.Name) }}
-	p2.dial(ctx, "home-assistant", srv.URL)
+	p2 := &procs{logf: t.Logf}
+	for _, tl := range p2.dial(ctx, "home-assistant", srv.URL) {
+		tools = append(tools, tl.Name)
+	}
 	if strings.Join(tools, ",") != "ha_search" {
 		t.Errorf("her tasks got %v", tools)
 	}
