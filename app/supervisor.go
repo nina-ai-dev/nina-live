@@ -74,7 +74,7 @@ type plugSup struct {
 	done     chan struct{}      // closed when the current generation's process has ended
 	readyCh  chan bool          // the current generation's readiness (true ready, false not in time or ended)
 	wait     time.Duration
-	dialed   bool             // its tools given to her tasks (once: their address does not change)
+	dialed   bool // its tools given to her tasks (once: their address does not change)
 	onReady  []func(ctx context.Context)
 	disabled bool // stopped on purpose: not started again
 }
