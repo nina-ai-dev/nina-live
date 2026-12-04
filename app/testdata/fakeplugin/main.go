@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,7 +36,10 @@ func main() {
 		case "initialize":
 			res = map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{"tools": map[string]any{}}}
 		case "tools/list":
-			res = map[string]any{"tools": []any{}}
+			res = map[string]any{"tools": []any{map[string]any{"name": "echo_hello", "description": "says hello",
+				"inputSchema": map[string]any{"type": "object"}}}}
+		case "tools/call":
+			res = map[string]any{"content": []any{map[string]any{"type": "text", "text": "hello from pid " + strconv.Itoa(os.Getpid())}}}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": res})

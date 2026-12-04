@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/nina-ai-dev/nina-live/mcp"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // A plugin's lifecycle without restarting her (subject plugin-lifecycle, step 1): each plugin process under its own
@@ -74,7 +75,8 @@ type plugSup struct {
 	done     chan struct{}      // closed when the current generation's process has ended
 	readyCh  chan bool          // the current generation's readiness (true ready, false not in time or ended)
 	wait     time.Duration
-	dialed   bool // its tools given to her tasks (once: their address does not change)
+	tools    []tasks.Tool // its MCP tools for her tasks (listed at each ready)
+	toolsGen int          // the generation they were listed from: only the current one's are offered
 	onReady  []func(ctx context.Context)
 	disabled bool // stopped on purpose: not started again
 }
@@ -273,14 +275,13 @@ func (s *plugSup) watch(ctx context.Context, gen int, exited chan struct{}, read
 	s.set("ready", "")
 	s.P().logf("plugin %s: ready (generation %d)", s.name, gen)
 	s.mu.Lock()
-	hooks, dial := append([]func(context.Context){}, s.onReady...), !s.dialed && s.proc.MCP && s.P().tool != nil
-	s.dialed = s.dialed || dial
+	hooks := append([]func(context.Context){}, s.onReady...)
 	s.mu.Unlock()
 	for _, h := range hooks {
 		h(ctx)
 	}
-	if dial {
-		go s.P().dial(s.P().root, s.name, "http://"+s.addr+"/mcp")
+	if s.proc.MCP {
+		go s.listTools(ctx, gen) // its tools as this generation has them (a new version may bring others)
 	}
 	ready <- true
 }
@@ -359,6 +360,62 @@ func (s *plugSup) status() PluginStatus {
 	defer s.mu.Unlock()
 	return PluginStatus{Name: s.name, State: s.state, Generation: s.gen, PID: s.pid, Addr: s.addr,
 		Since: s.since.Format(time.RFC3339), Error: s.lastErr}
+}
+
+// listTools lists a generation's MCP tools for her tasks: each call checked to reach that generation (a call to a
+// process replaced since, stopped or restarting, is refused, never sent to whatever answers at its address).
+func (s *plugSup) listTools(ctx context.Context, gen int) {
+	p := s.P()
+	ts := p.dial(ctx, s.name, "http://"+s.addr+"/mcp")
+	out := make([]tasks.Tool, 0, len(ts))
+	for _, t := range ts {
+		call := t.Call
+		t.Call = func(ctx context.Context, args map[string]any) (string, string) {
+			s.mu.Lock()
+			now, state := s.gen, s.state
+			s.mu.Unlock()
+			if now != gen || state != "ready" {
+				return "error", fmt.Sprintf("plugin %s changed since this task began (generation %d, now %d, %s): not called", s.name, gen, now, state)
+			}
+			return call(ctx, args)
+		}
+		if p.tool != nil {
+			t = p.tool(t)
+		}
+		out = append(out, t)
+	}
+	s.mu.Lock()
+	current := s.gen == gen
+	if current {
+		s.tools, s.toolsGen = out, gen
+	}
+	s.mu.Unlock()
+	if current && ctx.Err() == nil {
+		p.logf("plugin %s: %d tools for her tasks (generation %d)", s.name, len(out), gen)
+	}
+}
+
+// Tools are her plugins' tools for a task starting now: those of the plugins ready now, by plugin name.
+func (p *procs) Tools() []tasks.Tool {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	sups := make([]*plugSup, 0, len(p.sups))
+	for _, s := range p.sups {
+		sups = append(sups, s)
+	}
+	p.mu.Unlock()
+	sort.Slice(sups, func(i, j int) bool { return sups[i].name < sups[j].name })
+	var out []tasks.Tool
+	for _, s := range sups {
+		s.mu.Lock()
+		if s.state == "ready" && s.toolsGen == s.gen {
+			out = append(out, s.tools...)
+		}
+		s.mu.Unlock()
+	}
+	return out
 }
 
 var errNoPlugin = errors.New("no such plugin process")

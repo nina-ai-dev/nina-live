@@ -484,15 +484,12 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	a.listed = listed
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"),
-		tool: func(t tasks.Tool) {
-			if k.Tasks == nil {
-				stdlog.Printf("plugins: %s: her tasks are off, the tool is not used", t.Name)
-				return
-			}
-			k.Tasks.AddTool(uncovered(L, t)) // each call: an action no card covered (as Home Assistant's MCP)
-		},
+		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
 		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }}
+	if k.Tasks != nil { // each task's tools as it starts: hers, and her plugins' ready now (plugin-lifecycle step 3)
+		k.Tasks.SetCatalog(func(_ *tasks.Task, base []tasks.Tool) []tasks.Tool { return append(base, a.procs.Tools()...) })
+	}
 	a.procs.adopt(b.homeProcs)            // her home's process, started before her (remotehome.go): its posts and tools hers now
 	if c.Persona != "" && c.Voice != "" { // the charter: Nina's character, then the voice's protocol
 		p, err1 := os.ReadFile(expand(c.Persona))
