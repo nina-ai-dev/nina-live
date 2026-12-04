@@ -10,6 +10,9 @@ package app
 //	  home: true               # it is her home: started before her, its map, devices, players, lists and readings
 //	                           # through its nina_home_* tools and its posts (remotehome.go; the user, 2026-12-04: Home
 //	                           # Assistant, its plugin and Nina three separate parts)
+//	  media: [videos, photos]  # it brings her screen's videos, her albums' picker (procmedia.go)
+//	  overlap: false           # its new version may run beside the old during an upgrade (declared; not built yet:
+//	                           # every upgrade stops the old one first)
 //
 // is started by her from her plugin store, with its own data folder and an address, and started again when it
 // stops. The boundary is HTTP both ways: she calls its /mcp; it posts to her panel (the observe action: lines into
@@ -62,6 +65,10 @@ type Process struct {
 	// Media: what of her screens it brings ("videos": her screen tool's YouTube; "photos": her albums' picker):
 	// procmedia.go
 	Media []string `yaml:"media"`
+	// Overlap: its new version may run beside the old one during an upgrade (a new address, swapped on ready). Not
+	// built yet: every upgrade stops the old version first (supervisor.go), the safe way for a plugin holding something
+	// exclusive (WhatsApp's linked session, her home's posts). Declared now so a plugin can say it.
+	Overlap bool `yaml:"overlap"`
 }
 
 // pluginProcess reads a plugin's process: and finds its binary for this machine; ok false when it declares none.

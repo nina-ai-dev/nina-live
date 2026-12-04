@@ -39,7 +39,8 @@ func TestPluginCards(t *testing.T) {
 	}
 	var blocks map[string]yaml.Node
 	yaml.Unmarshal([]byte("web:\n  addr: 127.0.0.1:8770\n  static: {\"/nina/\": /srv/nina}\n"), &blocks)
-	if err := servePlugins(blocks, ps); err != nil {
+	webDir := filepath.Join(dir, "plugins-web")
+	if err := servePlugins(blocks, webDir, len(ps) > 0); err != nil {
 		t.Fatal(err)
 	}
 	var web struct {
@@ -48,7 +49,7 @@ func TestPluginCards(t *testing.T) {
 	}
 	n := blocks["web"]
 	n.Decode(&web)
-	if web.Addr != "127.0.0.1:8770" || web.Static["/nina/"] != "/srv/nina" || web.Static["/plugins/google-services/"] != filepath.Join(g, "web") {
+	if web.Addr != "127.0.0.1:8770" || web.Static["/nina/"] != "/srv/nina" || web.Static["/plugins/"] != webDir {
 		t.Errorf("served: %+v", web)
 	}
 	v := pluginsView(ps)

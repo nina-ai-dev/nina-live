@@ -1,0 +1,250 @@
+package app
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+
+	stdlog "log"
+)
+
+// Her plugins as they are now (subject plugin-lifecycle, step 2): what her screens show of them (their cards, their
+// web part at /plugins/<name>/, their settings cards) follows the plugins installed, uninstalled, stopped or started
+// while she runs, with no restart of her.
+//
+// Her web panel serves one folder at /plugins/ (plugins-web, beside her log): each shown plugin's web part copied into
+// plugins-web/<name>, removed when it is no longer shown (its URLs then 404). The panel's static files go through an
+// os.Root, which refuses a link leaving the folder, so the web parts are copied, not linked. Her screens learn of a
+// change by her settings event (its plugins and its market), which her side page already reloads on.
+
+type livePlugins struct {
+	web string // the folder served at /plugins/
+
+	mu       sync.Mutex
+	listed   []Plugin
+	plugins  []plugin // shown: their cards
+	settings []pluginSettings
+	disabled map[string]bool // stopped by the person: not shown, not started
+}
+
+func (l *livePlugins) view() any {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return pluginsView(l.plugins)
+}
+
+func (l *livePlugins) settingsNow() []pluginSettings {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.settings
+}
+
+func (l *livePlugins) listedNow() []Plugin {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.listed
+}
+
+// show sets what is shown: each plugin's web part copied into the served folder, the others' removed.
+func (l *livePlugins) show(listed []Plugin, settings []pluginSettings, warn func(string, ...any)) []plugin {
+	l.mu.Lock()
+	off := map[string]bool{}
+	for k, v := range l.disabled {
+		off[k] = v
+	}
+	l.mu.Unlock()
+	var shown []Plugin
+	for _, p := range listed {
+		if !off[p.Name] {
+			shown = append(shown, p)
+		}
+	}
+	ps := loadPlugins(shown, warn)
+	keep := map[string]bool{}
+	if l.web != "" {
+		os.MkdirAll(l.web, 0o755)
+		for _, p := range ps {
+			keep[p.Name] = true
+			dst := filepath.Join(l.web, p.Name)
+			tmp := dst + ".new"
+			os.RemoveAll(tmp)
+			if err := copyTree(p.dir, tmp); err != nil {
+				warn("plugins: %s: its web part: %v", p.Name, err)
+				os.RemoveAll(tmp)
+				continue
+			}
+			os.RemoveAll(dst)
+			os.Rename(tmp, dst)
+		}
+		if es, err := os.ReadDir(l.web); err == nil {
+			for _, e := range es {
+				if !keep[e.Name()] {
+					os.RemoveAll(filepath.Join(l.web, e.Name()))
+				}
+			}
+		}
+	}
+	l.mu.Lock()
+	l.listed, l.plugins, l.settings = listed, ps, settings
+	l.mu.Unlock()
+	return ps
+}
+
+// copyTree copies a folder's regular files and folders (links are not followed: a plugin's web part is files).
+func copyTree(src, dst string) error {
+	return filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		out := filepath.Join(dst, rel)
+		switch {
+		case d.IsDir():
+			return os.MkdirAll(out, 0o755)
+		case !d.Type().IsRegular():
+			return nil
+		}
+		in, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		f, err := os.OpenFile(out, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(f, in); err != nil {
+			f.Close()
+			return err
+		}
+		return f.Close()
+	})
+}
+
+// reloadPlugins reads her plugins again (her store, their settings) and makes her match it: a plugin process newly
+// installed started, one uninstalled stopped, the cards and settings shown as they are now, her screens told.
+func (a *App) reloadPlugins() {
+	if a.live == nil {
+		return
+	}
+	listed, settings := pluginList(a.c)
+	if a.procs != nil {
+		names := map[string]bool{}
+		for _, pl := range listed {
+			names[pl.Name] = true
+			if pl.Path == "" || a.procs.sup(pl.Name) != nil || a.live.isOff(pl.Name) || a.procs.root == nil {
+				continue
+			}
+			proc, bin, ok, err := pluginProcess(expand(pl.Path))
+			if !ok {
+				continue
+			}
+			if err == nil {
+				_, err = a.procs.launch(a.procs.root, pl, proc, bin)
+			}
+			if err != nil {
+				stdlog.Printf("plugin %s: %v (not started)", pl.Name, err)
+			}
+		}
+		for _, st := range a.procs.Status() {
+			if !names[st.Name] && st.State != "stopped" {
+				a.procs.StopPlugin(st.Name) // uninstalled
+			}
+		}
+		for _, pl := range listed { // its settings changed (her Settings' card): its process started with them
+			s := a.procs.sup(pl.Name)
+			if s == nil {
+				continue
+			}
+			s.mu.Lock()
+			changed := !bytes.Equal(mustJSON(s.pl.Config), mustJSON(pl.Config))
+			if changed {
+				s.pl.Config = pl.Config
+			}
+			s.mu.Unlock()
+			if changed && s.status().State != "stopped" {
+				stdlog.Printf("plugin %s: its settings changed: restarted with them", pl.Name)
+				if err := a.procs.RestartPlugin(pl.Name); err != nil {
+					stdlog.Printf("plugin %s: %v", pl.Name, err)
+				}
+			}
+		}
+	}
+	ps := a.live.show(listed, settings, stdlog.Printf)
+	stdlog.Printf("plugins: shown %s", firstOf(pluginNames(ps), "none"))
+	if a.K != nil {
+		a.K.MarketChanged()
+	}
+}
+
+func (l *livePlugins) isOff(name string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.disabled[name]
+}
+
+// DisablePlugin: a plugin off while she runs (its process stopped, its cards gone); EnablePlugin: on again.
+func (a *App) DisablePlugin(name string) error {
+	if a.live == nil {
+		return fmt.Errorf("no plugins")
+	}
+	if !a.isListed(name) {
+		return fmt.Errorf("%s is not one of her plugins", name)
+	}
+	a.live.mu.Lock()
+	if a.live.disabled == nil {
+		a.live.disabled = map[string]bool{}
+	}
+	a.live.disabled[name] = true
+	a.live.mu.Unlock()
+	if a.procs != nil && a.procs.sup(name) != nil {
+		a.procs.StopPlugin(name)
+	}
+	a.reloadPlugins()
+	return nil
+}
+
+func (a *App) EnablePlugin(name string) error {
+	if a.live == nil {
+		return fmt.Errorf("no plugins")
+	}
+	if !a.isListed(name) {
+		return fmt.Errorf("%s is not one of her plugins", name)
+	}
+	a.live.mu.Lock()
+	delete(a.live.disabled, name)
+	a.live.mu.Unlock()
+	var err error
+	if a.procs != nil && a.procs.sup(name) != nil && a.procs.sup(name).status().State == "stopped" {
+		err = a.procs.StartPlugin(name)
+	}
+	a.reloadPlugins() // a process not started before (installed while off): started there
+	return err
+}
+
+func (a *App) isListed(name string) bool {
+	for _, p := range a.live.listedNow() {
+		if p.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// disabledNames: the plugins off now, by name.
+func (l *livePlugins) disabledNames() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []string
+	for n, off := range l.disabled {
+		if off {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}

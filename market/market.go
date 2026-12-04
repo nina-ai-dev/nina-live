@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,7 +98,8 @@ func (s *Source) UnmarshalJSON(b []byte) error {
 
 // Known is a marketplace added: where it comes from and its checkout.
 type Known struct {
-	From   string `json:"from"` // owner/repo, a git URL or a local path, as added
+	From   string `json:"from"`          // owner/repo, a git URL or a local path, as added (without #branch)
+	Ref    string `json:"ref,omitempty"` // the branch it was added at ("": its default); its key is then name#branch
 	Dir    string `json:"dir"`
 	Commit string `json:"commit,omitempty"`
 	Added  string `json:"added"`
@@ -109,10 +111,36 @@ type Installed struct {
 	Marketplace string `json:"marketplace"`
 	Version     string `json:"version,omitempty"`
 	Commit      string `json:"commit,omitempty"`
-	Path        string `json:"path"` // its checkout: plugin.yaml there
+	Ref         string `json:"ref,omitempty"` // the branch it came from ("": the default): part of its identity
+	Path        string `json:"path"`          // its checkout: plugin.yaml there
 	Installed   string `json:"installed"`
 	// Previous: the version this one replaced, its files kept beside (Path + "@prev") for a rollback
 	Previous *Installed `json:"previous,omitempty"`
+}
+
+// Identity is how it is named in her logs and settings: name@marketplace (branch, commit).
+func (in Installed) Identity() string {
+	c := in.Commit
+	if len(c) > 7 {
+		c = c[:7]
+	}
+	return fmt.Sprintf("%s@%s (%s, %s)", in.Name, in.Marketplace, firstOf(in.Ref, "default branch"), firstOf(c, "no commit"))
+}
+
+// splitRef: "owner/repo#branch" → its source and branch ("" none).
+func splitRef(from string) (string, string) {
+	if i := strings.LastIndex(from, "#"); i > 0 {
+		return from[:i], from[i+1:]
+	}
+	return from, ""
+}
+
+// marketKey: a marketplace's key, its name, and name#branch when added at a branch (never the same as main's).
+func marketKey(name, ref string) string {
+	if ref == "" {
+		return name
+	}
+	return name + "#" + ref
 }
 
 // Staged is a plugin's new version fetched beside the installed one (Path + ".new"), not yet in place: Swap puts it
@@ -183,6 +211,7 @@ type Store struct {
 	Git      string       // the git binary (default "git"), for git sources only
 	HTTP     *http.Client // default http.DefaultClient
 	Codeload string       // GitHub's archives (default https://codeload.github.com)
+	API      string       // GitHub's API (default https://api.github.com): a branch's commit, its archive then
 	Releases string       // GitHub's release downloads (default https://github.com): a plugin process's binary
 	Now      func() time.Time
 	Has      []string // what the deployment has (nil: not checked): an install needing more is refused
@@ -317,13 +346,14 @@ func validName(n string) bool {
 
 // AddMarketplace adds the marketplace at from (owner/repo, a git URL or a local path): its listing fetched and
 // read; its name is the listing's. Adding a marketplace is the person's choice of whom to trust.
-func (s *Store) AddMarketplace(from string) (Marketplace, error) {
+func (s *Store) AddMarketplace(spec string) (Marketplace, error) {
+	from, ref := splitRef(spec) // owner/repo#branch: that branch's listing, refreshed from it
 	tmp, err := os.MkdirTemp(s.ensure("marketplaces"), ".add-")
 	if err != nil {
 		return Marketplace{}, err
 	}
 	defer os.RemoveAll(tmp)
-	commit, err := s.fetch(from, "", "", filepath.Join(tmp, "m"))
+	commit, err := s.fetch(from, ref, "", filepath.Join(tmp, "m"))
 	if err != nil {
 		return Marketplace{}, err
 	}
@@ -335,15 +365,16 @@ func (s *Store) AddMarketplace(from string) (Marketplace, error) {
 	if err != nil {
 		return m, err
 	}
-	if k, ok := known[m.Name]; ok && k.From != from {
-		return m, fmt.Errorf("a marketplace %q is added already, from %s", m.Name, k.From)
+	key := marketKey(m.Name, ref)
+	if k, ok := known[key]; ok && k.From != from {
+		return m, fmt.Errorf("a marketplace %q is added already, from %s", key, k.From)
 	}
-	dir := filepath.Join(s.Root, "marketplaces", m.Name)
+	dir := filepath.Join(s.Root, "marketplaces", strings.ReplaceAll(key, "/", "%2F"))
 	_ = os.RemoveAll(dir)
 	if err := os.Rename(filepath.Join(tmp, "m"), dir); err != nil {
 		return m, err
 	}
-	known[m.Name] = Known{From: from, Dir: dir, Commit: commit, Added: s.now()}
+	known[key] = Known{From: from, Ref: ref, Dir: dir, Commit: commit, Added: s.now()}
 	return m, s.save("known_marketplaces.json", known)
 }
 
@@ -368,7 +399,7 @@ func (s *Store) UpdateMarketplace(name string) (Marketplace, error) {
 		return Marketplace{}, err
 	}
 	defer os.RemoveAll(tmp)
-	commit, err := s.fetch(k.From, "", "", filepath.Join(tmp, "m"))
+	commit, err := s.fetch(k.From, k.Ref, "", filepath.Join(tmp, "m")) // its branch, when added at one
 	if err != nil {
 		return Marketplace{}, err
 	}
@@ -376,7 +407,7 @@ func (s *Store) UpdateMarketplace(name string) (Marketplace, error) {
 	if err != nil {
 		return m, err
 	}
-	if m.Name != name {
+	if marketKey(m.Name, k.Ref) != name {
 		return m, fmt.Errorf("%s now calls itself %q", k.From, m.Name)
 	}
 	_ = os.RemoveAll(k.Dir)
@@ -502,8 +533,8 @@ func (s *Store) stage(spec string) (*Staged, error) {
 			}
 		}
 	}
-	final := filepath.Join(s.ensure(filepath.Join("cache", mk)), e.Name)
-	dir := final + ".new" // fetched here; Swap puts it in place
+	final := filepath.Join(s.ensure(filepath.Join("cache", strings.ReplaceAll(mk, "/", "%2F"))), e.Name) // a branch's key flat
+	dir := final + ".new"                                                                                // fetched here; Swap puts it in place
 	_ = os.RemoveAll(dir)
 	src := e.Source
 	var commit string
@@ -590,7 +621,11 @@ func (s *Store) stage(spec string) (*Staged, error) {
 			return nil, fmt.Errorf("%s: %w", e.Name, err)
 		}
 	}
-	in := Installed{Name: e.Name, Marketplace: mk, Version: firstOf(man.Version, e.Version), Commit: commit, Path: final,
+	ref := src.Ref // its branch: its source's, or (a plugin inside the marketplace) the marketplace's
+	if src.Kind == "path" {
+		ref = k.Ref
+	}
+	in := Installed{Name: e.Name, Marketplace: mk, Version: firstOf(man.Version, e.Version), Commit: commit, Ref: ref, Path: final,
 		Installed: s.now()}
 	all, err := s.Installed()
 	if err != nil {
@@ -681,6 +716,11 @@ func (s *Store) saveRemoved(r map[string]bool) error {
 func (s *Store) fetch(from, ref, sha, dst string) (string, error) {
 	if r, ok := gitHub(from); ok {
 		at := firstOf(sha, firstOf(ref, "HEAD"))
+		if sha == "" && ref != "" { // a branch: its commit now (a branch's archive is cached stale for minutes; a commit's never changes)
+			if c, err := s.headOf(r, ref); err == nil {
+				at = c
+			}
+		}
 		return s.tarball(firstOf(s.Codeload, "https://codeload.github.com")+"/"+r+"/tar.gz/"+at, dst)
 	}
 	if local(from) && ref == "" && sha == "" { // a local path at a ref or pinned: a clone, below
@@ -755,6 +795,28 @@ func (s *Store) release(repo, version, exe, dir string) error {
 
 // tarball fetches a GitHub archive and puts its files at dst (its top folder dropped); its commit is the archive's
 // pax comment (git archive writes the commit there).
+// headOf: the commit a GitHub repository's branch is at now (its API's commits/REF as a sha).
+func (s *Store) headOf(repo, ref string) (string, error) {
+	c := s.HTTP
+	if c == nil {
+		c = http.DefaultClient
+	}
+	req, _ := http.NewRequest("GET", firstOf(s.API, "https://api.github.com")+"/repos/"+repo+"/commits/"+url.PathEscape(ref), nil)
+	req.Header.Set("Accept", "application/vnd.github.sha")
+	req.Header.Set("Cache-Control", "no-cache") // its answer is cached a minute otherwise
+	resp, err := c.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 128))
+	sha := strings.TrimSpace(string(b))
+	if resp.StatusCode != http.StatusOK || len(sha) != 40 || strings.Trim(sha, "0123456789abcdef") != "" {
+		return "", fmt.Errorf("%s at %s: %s", repo, ref, resp.Status)
+	}
+	return sha, nil
+}
+
 func (s *Store) tarball(url, dst string) (string, error) {
 	c := s.HTTP
 	if c == nil {

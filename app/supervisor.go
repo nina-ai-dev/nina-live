@@ -165,14 +165,14 @@ func (s *plugSup) begin() {
 	token := newToken()
 	s.mu.Lock()
 	s.gen++
-	gen, bin := s.gen, s.bin
+	gen, bin, cfg := s.gen, s.bin, mustJSON(s.pl.Config)
 	s.stop, s.done, s.readyCh, s.disabled = cancel, make(chan struct{}), make(chan bool, 1), false
 	done, ready := s.done, s.readyCh
 	s.mu.Unlock()
 	s.P().setToken(s.name, token)
 	s.set("starting", "")
 	env := append(os.Environ(), "NINA_PLUGIN_NAME="+s.name, "NINA_PLUGIN_LISTEN="+s.addr, "NINA_PLUGIN_DATA="+s.data,
-		"NINA_URL="+s.P().panel, "NINA_PLUGIN_CONFIG="+string(mustJSON(s.pl.Config)), "NINA_PLUGIN_TOKEN="+token)
+		"NINA_URL="+s.P().panel, "NINA_PLUGIN_CONFIG="+string(cfg), "NINA_PLUGIN_TOKEN="+token)
 	exited := make(chan struct{})
 	go s.run(ctx, gen, bin, env, done, exited)
 	go s.watch(ctx, gen, exited, ready)
@@ -335,6 +335,7 @@ func (s *plugSup) end() {
 	<-done
 	s.P().setToken(s.name, "")
 	s.set("stopped", "")
+	s.P().logf("plugin %s: stopped (asked)", s.name)
 }
 
 // startReady starts a new generation and waits for it: an error when it is not ready in time.
@@ -395,15 +396,15 @@ func (p *procs) StartPlugin(name string) error {
 }
 
 // UpgradePlugin changes a plugin's version: its process stopped, swap puts the new version's files in place, its
-// process (the binary plugin.yaml names there) started; not ready in time: back puts the old version's files back and
+// process (the binary plugin.yaml names at path, the new version's: "" the same) started; not ready in time: back puts the old version's files back and
 // the old process runs again, and the upgrade is an error. The new version keeps the address and her side of it.
-func (p *procs) UpgradePlugin(name string, swap, back func() error) error {
+func (p *procs) UpgradePlugin(name, path string, swap, back func() error) error {
 	s := p.sup(name)
 	if s == nil {
 		return fmt.Errorf("%s: %w", name, errNoPlugin)
 	}
 	s.mu.Lock()
-	oldBin := s.bin
+	oldBin, oldPath := s.bin, s.pl.Path
 	s.mu.Unlock()
 	s.end()
 	if err := swap(); err != nil {
@@ -412,10 +413,13 @@ func (p *procs) UpgradePlugin(name string, swap, back func() error) error {
 		}
 		return fmt.Errorf("plugin %s: its new version not put in place: %v (the old one runs)", name, err)
 	}
-	_, bin, ok, err := pluginProcess(expand(s.pl.Path))
+	if path == "" {
+		path = oldPath
+	}
+	_, bin, ok, err := pluginProcess(expand(path))
 	if err == nil && ok {
 		s.mu.Lock()
-		s.bin = bin
+		s.bin, s.pl.Path = bin, path
 		s.mu.Unlock()
 		if err = s.startReady(); err == nil {
 			return nil
@@ -429,7 +433,7 @@ func (p *procs) UpgradePlugin(name string, swap, back func() error) error {
 		return fmt.Errorf("plugin %s: the upgrade failed (%v) and its old version's files did not come back: %v", name, why, err)
 	}
 	s.mu.Lock()
-	s.bin = oldBin
+	s.bin, s.pl.Path = oldBin, oldPath
 	s.mu.Unlock()
 	if err := s.startReady(); err != nil {
 		return fmt.Errorf("plugin %s: the upgrade failed (%v), rolled back, and the old version is not ready: %v", name, why, err)

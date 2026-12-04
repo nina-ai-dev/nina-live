@@ -82,7 +82,11 @@ func run(s *market.Store, a []string) error {
 				return err
 			}
 			for _, n := range sorted(known) {
-				fmt.Printf("%-24s %s\n", n, known[n].From)
+				from := known[n].From
+				if known[n].Ref != "" {
+					from += "#" + known[n].Ref
+				}
+				fmt.Printf("%-24s %s\n", n, from)
 			}
 			return nil
 		case "update":
@@ -116,7 +120,11 @@ func run(s *market.Store, a []string) error {
 		}
 		for _, n := range sorted(in) {
 			i := in[n]
-			fmt.Printf("%-22s %-8s %s@%s  %s\n", n, i.Version, n, i.Marketplace, short(i.Commit))
+			ref := ""
+			if i.Ref != "" {
+				ref = "  " + i.Ref
+			}
+			fmt.Printf("%-22s %-8s %s@%s  %s%s\n", n, i.Version, n, i.Marketplace, short(i.Commit), ref)
 		}
 		if len(a) > 1 && a[1] == "-a" {
 			if err := official(s); err != nil {
