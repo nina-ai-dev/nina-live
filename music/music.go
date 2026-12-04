@@ -887,12 +887,6 @@ func (h *Host) Name(handle string) (string, bool) {
 	return "", false
 }
 
-// RadioBrowser searches radio-browser.info: by tag, or by the person's words in the name and the
-// tags. Only the genre or the words are sent.
-func RadioBrowser(ctx context.Context, tag, words string) ([]Station, error) {
-	return radioBrowser(ctx, tag, words, "")
-}
-
 // RadioBrowserIn searches in each language in turn (the first that has stations), then in any.
 func RadioBrowserIn(languages ...string) func(ctx context.Context, tag, words string) ([]Station, error) {
 	return func(ctx context.Context, tag, words string) ([]Station, error) {
@@ -1067,14 +1061,6 @@ func (h *Host) follow() {
 	}
 	h.mu.Unlock()
 	h.call("volume", v, "")
-}
-
-// MPDLevel is the dB (relative to 100 %) of MPD's software volume v (0..1).
-func MPDLevel(v float64) float64 {
-	if v <= 0 {
-		return -120
-	}
-	return 20 * math.Log10((math.Exp(4*v)-1)/(math.Exp(4)-1))
 }
 
 // MPDVolume is the software volume (0..1) for db relative to 100 %.

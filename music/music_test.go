@@ -145,3 +145,11 @@ func TestAStationsNameIsThatStation(t *testing.T) {
 		t.Fatalf("played %+v", h.cur)
 	}
 }
+
+// MPDLevel (test only) is the dB (relative to 100 %) of MPD's software volume v (0..1).
+func MPDLevel(v float64) float64 {
+	if v <= 0 {
+		return -120
+	}
+	return 20 * math.Log10((math.Exp(4*v)-1)/(math.Exp(4)-1))
+}

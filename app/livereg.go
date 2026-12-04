@@ -295,16 +295,3 @@ func (a *App) isListed(name string) bool {
 	return false
 }
 
-// disabledNames: the plugins off now, by name.
-func (l *livePlugins) disabledNames() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	var out []string
-	for n, off := range l.disabled {
-		if off {
-			out = append(out, n)
-		}
-	}
-	sort.Strings(out)
-	return out
-}

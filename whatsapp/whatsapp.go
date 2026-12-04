@@ -339,7 +339,7 @@ func sortStrings(s []string) {
 // Connect starts the channel (linked).
 func (c *Client) Connect(ctx context.Context) error {
 	if !c.LoggedIn() {
-		return fmt.Errorf("whatsapp: not linked (nina-whatsapp link PHONE)")
+		return fmt.Errorf("whatsapp: not linked (her settings' Communication card: Link a device)")
 	}
 	if err := c.cli.ConnectContext(ctx); err != nil {
 		return err

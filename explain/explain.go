@@ -529,15 +529,6 @@ func (x *Explainer) Surprises(ctx context.Context, question string) (string, err
 	return x.Ask(ctx, sys, p.String())
 }
 
-// Surprise narrates a surprise with the trace that led to it (the last two minutes).
-func (x *Explainer) Surprise(ctx context.Context, what string) (string, error) {
-	lines, doms, err := x.Trace(ctx, x.now()-120)
-	if err != nil {
-		return "", err
-	}
-	return x.narrate(ctx, "Something surprised the home: "+what+". Say what was expected, what happened instead, and what is not understood.", lines, doms, "")
-}
-
 // waiting is the last request, of the act's domain, that was still being answered when the act came (-1: none).
 func waiting(lines []Line, act Line) int {
 	for i := len(lines) - 1; i >= 0 && lines[i].At >= act.At-120; i-- {

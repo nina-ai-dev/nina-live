@@ -2,7 +2,6 @@ package setup
 
 import (
 	"context"
-	"strings"
 )
 
 // Integrations are what Nina herself can be given: her keys. A plugin brings its own (Google's:
@@ -44,26 +43,4 @@ func Integrations() []Integration {
 				Check: checkOpenRouter, Save: saveKey(func(p Paths) string { return p.OpenRouter }, "OPENROUTER_API_KEY"),
 			}}},
 	}
-}
-
-// now is a step's check as an integration's status (what is there now).
-func now(check func(context.Context, *Setup, string) Result) func(context.Context, *Setup) Result {
-	return func(ctx context.Context, s *Setup) Result { return check(ctx, s, "") }
-}
-
-func andList(xs []string) string {
-	switch len(xs) {
-	case 0:
-		return "nothing"
-	case 1:
-		return xs[0]
-	}
-	return strings.Join(xs[:len(xs)-1], ", ") + " and " + xs[len(xs)-1]
-}
-
-func firstOf(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }

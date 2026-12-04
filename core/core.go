@@ -680,13 +680,6 @@ func (k *Core) herLight(mood string, now time.Time) {
 	}
 }
 
-// Mood is Nina's temperament now (the dashboard's and the tools' view).
-func (k *Core) Mood() persona.State {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return k.moodState
-}
-
 // routineOwner is the character's routines' name in the world's schedule.
 const routineOwner = "routine"
 

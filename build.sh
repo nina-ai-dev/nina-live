@@ -38,5 +38,5 @@ for d in catalog/domains/build/home.image.v-*; do [ "$d" = "catalog/domains/buil
 mkdir -p bin
 go build ./...                                    # the persona compiles (app/: a deployment's cmd/nina runs it, acasa's at home)
 rm -f bin/nina                                    # no binary of a home here since the redesign's step 1 (acasa builds bin/nina)
-go build -o bin/nina-whatsapp ./cmd/nina-whatsapp # her WhatsApp, linked by hand (whatsapp/)
-echo "built → the image, bin/nina-whatsapp (bin/nina: acasa's live/build.sh)"
+rm -f bin/nina-whatsapp                           # her WhatsApp is the communication plugin's, linked from its card (2026-12-04)
+echo "built → the image (bin/nina: acasa's live/build.sh)"

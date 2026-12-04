@@ -14,7 +14,7 @@ deployment or restart a service.
 
 | piece | where | built by |
 |---|---|---|
-| her binary `bin/nina` (+ `bin/nina-whatsapp`) | `cmd/nina`, the packages | `./build.sh` (cgo: metis-lang's `libmetis_rt`) |
+| her binary `bin/nina` | `cmd/nina`, the packages | `./build.sh` (cgo: metis-lang's `libmetis_rt`) |
 | the composition image | `catalog/domains/build/home.image.v-<hash>` (not committed) | `metisc build .` inside `./build.sh` |
 | the image's pinned hash | `catalog/domains/image.golden` (committed) | you, when a rules change is meant |
 | her voice | `github.com/nina-ai-dev/fsttm-live` (a Go module, pinned in go.mod) | `go get …@main` |
@@ -26,7 +26,7 @@ Repos sit side by side under one root (`~/repo`): nina-live, fsttm-live, `peroth
 ## Commands
 
 ```sh
-./build.sh                     # image (checked against image.golden) → bin/nina, bin/nina-whatsapp
+./build.sh                     # image (checked against image.golden) → bin/nina
 ./build.sh test -count=1 ./... # every package; sets METISC so core's rule tests really run
 scripts/persona-build.sh       # the persona whole: metisc if missing, ./build.sh, the radar
 scripts/persona-build.sh --pull  # pull the persona's repos first (fast-forward only)

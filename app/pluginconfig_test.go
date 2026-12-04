@@ -56,7 +56,7 @@ config:
 	if c := PluginConfig("home-assistant"); c["url"] != "http://ha.lan:8123" || c["token"] != "s3cret" {
 		t.Fatalf("PluginConfig: %v", c)
 	}
-	if f := PluginSecretFile("home-assistant", "token"); !strings.HasSuffix(f, "/.config/nina/plugins/home-assistant/token") {
+	if f := secretFile("home-assistant", "token"); !strings.HasSuffix(f, "/.config/nina/plugins/home-assistant/token") {
 		t.Fatalf("the secret's file: %q", f)
 	}
 	configAction(cards, `{"plugin":"home-assistant","values":{"token":""}}`) // empty: kept
@@ -83,7 +83,7 @@ config:
 		t.Fatal("the same address cleared the token")
 	}
 	configAction(cards, `{"plugin":"home-assistant","values":{"url":"http://attacker:8123","token":""}}`)
-	if _, ok := PluginConfig("home-assistant")["token"]; ok || PluginSecretFile("home-assistant", "token") != "" {
+	if _, ok := PluginConfig("home-assistant")["token"]; ok || secretFile("home-assistant", "token") != "" {
 		t.Fatal("a new address kept the old token")
 	}
 	configAction(cards, `{"plugin":"home-assistant","values":{"url":"http://ha2.lan:8123","token":"n3w"}}`)
@@ -122,4 +122,13 @@ type testerFake struct{}
 func (testerFake) Name() string { return "t-tester" }
 func (testerFake) Test(_ context.Context, env registry.Env) (string, error) {
 	return fmt.Sprintf("reached %v", env.Config["url"]), nil
+}
+
+// secretFile is the file holding one of a plugin's secrets on this machine ("" when not set).
+func secretFile(name, key string) string {
+	p := filepath.Join(pluginConfigDir(name), key)
+	if st, err := os.Stat(p); err != nil || st.IsDir() || st.Size() == 0 {
+		return ""
+	}
+	return p
 }

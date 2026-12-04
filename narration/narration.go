@@ -207,9 +207,6 @@ func (n *Narrator) systemPrompt() string {
 	return n.system
 }
 
-// SystemChars is the resident prompt's size (the card's footnote, the report).
-func (n *Narrator) SystemChars() int { return len(n.systemPrompt()) }
-
 // Run follows the log until ctx ends.
 func (n *Narrator) Run(ctx context.Context) {
 	n.defaults()

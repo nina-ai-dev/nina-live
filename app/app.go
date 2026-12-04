@@ -124,7 +124,7 @@ type Config struct {
 		Key       string            `yaml:"key"`       // the API key's file
 		Playlists map[string]string `yaml:"playlists"` // her own: name → id (unlisted ones the key cannot list)
 	} `yaml:"youtube"`
-	// WhatsApp (whatsapp/): her own number's channel, a linked device (nina-whatsapp link PHONE first)
+	// WhatsApp (whatsapp/): her own number's channel, a linked device (linked from the communication plugin's card)
 	WhatsApp struct {
 		Enabled bool          `yaml:"enabled"`
 		Store   string        `yaml:"store"`    // its SQLite file (whatsmeow's keys, her messages)
