@@ -408,7 +408,7 @@ func (p *procs) dial(ctx context.Context, name, url string) {
 			if terr == nil {
 				n := 0
 				for _, t := range ts {
-					if strings.HasPrefix(t.Name, homeToolPrefix) { // her home's own calls (remotehome.go): not her tasks'
+					if strings.HasPrefix(t.Name, ownToolPrefix) { // hers (nina_home_*, nina_plugin_test): not her tasks'
 						continue
 					}
 					p.tool(t)

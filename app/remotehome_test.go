@@ -46,6 +46,7 @@ func fakeHome(t *testing.T) (*httptest.Server, func() []string) {
 		case "tools/list":
 			res = map[string]any{"tools": []any{
 				map[string]any{"name": "nina_home_do", "inputSchema": map[string]any{"type": "object"}},
+				map[string]any{"name": "nina_plugin_test", "inputSchema": map[string]any{"type": "object"}},
 				map[string]any{"name": "ha_search", "inputSchema": map[string]any{"type": "object"}}}}
 		case "tools/call":
 			a, _ := json.Marshal(q.Params.Args)
@@ -169,7 +170,7 @@ func TestHerHomeIsItsOwnProcess(t *testing.T) {
 		t.Errorf("posted: applied %v lines %v observed %v presence %v", applied, lines, hw.Observed(), pres)
 	}
 
-	// her tasks: its own tools, not the nina_home_ ones
+	// her tasks: its own tools, not her own (nina_home_*, nina_plugin_test)
 	var tools []string
 	p2 := &procs{logf: t.Logf, tool: func(tl tasks.Tool) { tools = append(tools, tl.Name) }}
 	p2.dial(ctx, "home-assistant", srv.URL)

@@ -59,6 +59,9 @@ import (
 
 const homeToolPrefix = "nina_home_"
 
+// ownToolPrefix: a plugin process's tools for Nina herself (her home's, her Settings' Test), never her tasks'.
+const ownToolPrefix = "nina_"
+
 // homeCaps is what the home's process says it brings (nina_home_wire).
 type homeCaps struct {
 	Has      []string          `json:"has"`

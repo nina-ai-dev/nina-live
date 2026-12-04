@@ -479,21 +479,21 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		go h.tune(b["O"], strings.TrimSpace(words), st)
 	case "off_none": // her rules had nothing on, but the player may still play (a station from before her restart, 2026-11-29:
 		// "the ■ is there, but it doesn't stop the music"): it stops all the same
-		go h.call("media_player", "media_stop", nil)
+		go h.call("stop", 0, "")
 	case "off", "away":
 		h.mu.Lock()
 		h.leaving()
 		h.cur = nil
 		h.mu.Unlock()
 		h.tellAudible()
-		go h.call("media_player", "media_stop", nil)
+		go h.call("stop", 0, "")
 	case "yield": // a video with its sound: the radio waits, paused (one sound at a time)
 		h.mu.Lock()
 		h.hushed = true
 		h.hushGen++ // a resume still in its pause: not played
 		h.mu.Unlock()
 		h.tellAudible()
-		go h.call("media_player", "media_stop", nil) // a live stream: stopped, and played again live at resume
+		go h.call("stop", 0, "") // a live stream: stopped, and played again live at resume
 	case "resume": // the video is over: the station again (the stream live, where the radio is now), after a pause
 		h.mu.Lock()
 		if !h.hushed {
@@ -524,13 +524,13 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		}
 		v := h.vol
 		h.mu.Unlock()
-		go h.call("media_player", "volume_set", map[string]any{"volume_level": v})
+		go h.call("volume", v, "")
 	case "duck", "unduck":
 		h.mu.Lock()
 		h.ducked = rule == "duck"
 		v := h.volume()
 		h.mu.Unlock()
-		go h.call("media_player", "volume_set", map[string]any{"volume_level": v})
+		go h.call("volume", v, "")
 	case "night":
 		h.mu.Lock()
 		h.off = -18
@@ -539,7 +539,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 			v = h.volume()
 		}
 		h.mu.Unlock()
-		go h.call("media_player", "volume_set", map[string]any{"volume_level": v})
+		go h.call("volume", v, "")
 	case "learn":
 		h.mu.Lock()
 		if h.cur != nil {
@@ -702,7 +702,7 @@ func (h *Host) tune(g, words string, st Station) {
 		}
 		return
 	}
-	h.call("media_player", "volume_set", map[string]any{"volume_level": v})
+	h.call("volume", v, "")
 }
 
 // playOne plays st on the player, else the next that will (alts; then, when those are spent, a search for the genre
@@ -810,7 +810,7 @@ func (h *Host) unhush(gen int) {
 	h.mu.Unlock()
 	h.tellAudible()
 	if cur != nil {
-		h.call("media_player", "play_media", map[string]any{"media_content_type": "music", "media_content_id": cur.station.URL})
+		h.call("play", 0, cur.station.URL)
 	}
 }
 
@@ -838,10 +838,10 @@ func norm(s string) string {
 	return strings.Join(strings.Fields(strings.ToLower(strings.Trim(s, " .,!?"))), " ")
 }
 
-func (h *Host) call(domain, service string, data map[string]any) {
-	if service == "volume_set" {
+func (h *Host) call(op string, v float64, url string) {
+	if op == "volume" {
 		h.mu.Lock()
-		h.sent, _ = data["volume_level"].(float64)
+		h.sent = v
 		h.mu.Unlock()
 	}
 	if h.Backend == nil {
@@ -849,14 +849,12 @@ func (h *Host) call(domain, service string, data map[string]any) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	switch service {
-	case "play_media":
-		url, _ := data["media_content_id"].(string)
+	switch op {
+	case "play":
 		h.Backend.Play(ctx, url)
-	case "media_stop":
+	case "stop":
 		h.Backend.Stop(ctx)
-	case "volume_set":
-		v, _ := data["volume_level"].(float64)
+	case "volume":
 		h.Backend.Volume(ctx, v)
 	}
 }
@@ -1068,7 +1066,7 @@ func (h *Host) follow() {
 		return
 	}
 	h.mu.Unlock()
-	h.call("media_player", "volume_set", map[string]any{"volume_level": v})
+	h.call("volume", v, "")
 }
 
 // MPDLevel is the dB (relative to 100 %) of MPD's software volume v (0..1).
