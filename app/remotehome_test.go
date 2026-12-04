@@ -1,0 +1,179 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+
+	"github.com/nina-ai-dev/nina-live/core"
+	registry "github.com/nina-ai-dev/nina-live/plugin"
+	"github.com/nina-ai-dev/nina-live/tasks"
+)
+
+// fakeHome: a home's process as MCP (its nina_home_ tools and one of its own for her tasks), keeping what it was asked.
+func fakeHome(t *testing.T) (*httptest.Server, func() []string) {
+	var mu sync.Mutex
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				Name string         `json:"name"`
+				Args map[string]any `json:"arguments"`
+			} `json:"params"`
+		}
+		json.NewDecoder(r.Body).Decode(&q)
+		if len(q.ID) == 0 {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		var res any = map[string]any{}
+		text := func(v any) map[string]any {
+			b, _ := json.Marshal(v)
+			return map[string]any{"content": []any{map[string]any{"type": "text", "text": string(b)}}}
+		}
+		switch q.Method {
+		case "initialize":
+			res = map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{"tools": map[string]any{}}}
+		case "tools/list":
+			res = map[string]any{"tools": []any{
+				map[string]any{"name": "nina_home_do", "inputSchema": map[string]any{"type": "object"}},
+				map[string]any{"name": "ha_search", "inputSchema": map[string]any{"type": "object"}}}}
+		case "tools/call":
+			a, _ := json.Marshal(q.Params.Args)
+			mu.Lock()
+			got = append(got, q.Params.Name+" "+string(a))
+			mu.Unlock()
+			switch q.Params.Name {
+			case "nina_home_wire":
+				res = text(homeCaps{Has: []string{"hass"}, Device: true, Music: true, Agenda: true, Handles: map[string]string{"shopping": "todo.shopping"},
+					Reader: true, Hosts: []homeHostCaps{{Package: "glow", Outcomes: []string{"done"}, MoodKind: "colour"}}, Watch: true, Observed: true, Presence: true})
+			case "nina_home_do":
+				res = text(map[string]bool{"ok": q.Params.Args["op"] == "on"})
+			case "nina_home_agenda":
+				res = text(map[string]any{"items": []string{"milk"}})
+			case "nina_home_read":
+				res = text(map[string]any{"lists": []registry.Named{{ID: "todo.shopping", Name: "Shopping"}}})
+			case "nina_home_host":
+				res = text(map[string]any{"lines": []string{"+glow_ready"}, "mood_now": "sleep"})
+			default:
+				res = text(map[string]any{})
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": res})
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), got...) }
+}
+
+// Her home in its own process (the user, 2026-12-04: Home Assistant, its plugin and Nina three parts): what it says it
+// brings is wired, her rules' commands, player, lists and the glow's beats cross its MCP; what it posts reaches her world
+// only with its own token; her tasks see its own tools, never the nina_home_ ones. CONTROLS: a device it says no to is
+// false; a post with another's token is refused; a reading before her world takes it is an error it retries on.
+func TestHerHomeIsItsOwnProcess(t *testing.T) {
+	srv, got := fakeHome(t)
+	h := &remoteHome{name: "home-assistant", url: srv.URL}
+	ctx := context.Background()
+	var caps homeCaps
+	if err := h.call(ctx, "nina_home_wire", map[string]any{"map": "{}"}, &caps); err != nil {
+		t.Fatal(err)
+	}
+	var hw registry.HomeWiring
+	h.wire(caps, &hw)
+	if hw.Device == nil || hw.Music == nil || hw.Agenda == nil || hw.Reader == nil || len(hw.Hosts) != 1 || hw.Watch == nil || hw.Observed == nil {
+		t.Fatalf("wired: %+v", hw)
+	}
+	if !hw.Device.Do("light", "bedroom", "on", 1) || hw.Device.Do("light", "bedroom", "off", nil) {
+		t.Error("the device's answers: on true, off (CONTROL) false")
+	}
+	if err := hw.Music.Play(ctx, "http://jazz"); err != nil {
+		t.Error(err)
+	}
+	if it, err := hw.Agenda.Items(ctx, "todo.shopping"); err != nil || len(it) != 1 || it[0] != "milk" {
+		t.Errorf("items %v %v", it, err)
+	}
+	if ls := hw.Reader.Lists(); len(ls) != 1 || ls[0].Name != "Shopping" {
+		t.Errorf("lists %v", ls)
+	}
+	host := hw.Hosts[0].Host
+	if l := host.Tick(map[string]int{"x": 1}); len(l) != 1 || l[0] != "+glow_ready" {
+		t.Errorf("tick %v", l)
+	}
+	if m, ok := host.(core.Moody); !ok || m.MoodNow() != "sleep" || m.MoodKind() != "colour" {
+		t.Errorf("moody host: %v", ok)
+	}
+	host.OnEvent("glow", []string{"warm"}, nil)
+	calls := strings.Join(got(), "\n")
+	for _, w := range []string{`nina_home_do {"kind":"light","op":"on","role":"bedroom","value":1}`, `nina_home_music {"op":"play","url":"http://jazz"}`,
+		`nina_home_host {"args":["warm"],"name":"glow","op":"event","package":"glow","payload":null}`} {
+		if !strings.Contains(calls, w) {
+			t.Errorf("not asked %s:\n%s", w, calls)
+		}
+	}
+
+	// its posts, through her panel's action with its token
+	p := &procs{logf: t.Logf, running: map[string]string{"home-assistant": "x"}, tokens: map[string]string{"tok": "home-assistant", "other": "tuya"}, home: h}
+	post := func(action string, v map[string]any, tok string) error {
+		v["token"] = tok
+		b, _ := json.Marshal(v)
+		_, err := p.Action(action, string(b))
+		return err
+	}
+	ev := map[string]any{"event": semhome.Event{At: 1, Kind: "feed_down"}}
+	if err := post("home_event", ev, "tok"); err == nil {
+		t.Error("CONTROL: a reading before her world takes it was taken")
+	}
+	var applied []string
+	var lines []string
+	go hw.Watch(ctx, func(e semhome.Event) (semhome.Out, error) {
+		applied = append(applied, e.Kind)
+		return semhome.Out{}, nil
+	},
+		func(k, s string) { lines = append(lines, k+"="+s) })
+	var pres []core.Presence
+	go hw.Presence(ctx, func(x core.Presence) { pres = append(pres, x) })
+	for i := 0; i < 200; i++ { // Watch and Presence take hold (her start)
+		h.mu.Lock()
+		ok := h.apply != nil && h.presence != nil
+		h.mu.Unlock()
+		if ok {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := post("home_event", ev, "tok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := post("home_line", map[string]any{"key": "weather.home", "text": "sunny"}, "tok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := post("home_observed", map[string]any{"lines": []string{"Shopping: milk"}}, "tok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := post("home_presence", map[string]any{"presence": core.Presence{Present: true, Distance: 1.2}}, "tok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := post("home_line", map[string]any{"key": "x", "text": "y"}, "other"); err == nil {
+		t.Error("CONTROL: another plugin's token was taken for her home's")
+	}
+	if strings.Join(applied, ",") != "feed_down" || strings.Join(lines, ",") != "weather.home=sunny" || hw.Observed()[0] != "Shopping: milk" || len(pres) != 1 || pres[0].Distance != 1.2 {
+		t.Errorf("posted: applied %v lines %v observed %v presence %v", applied, lines, hw.Observed(), pres)
+	}
+
+	// her tasks: its own tools, not the nina_home_ ones
+	var tools []string
+	p2 := &procs{logf: t.Logf, tool: func(tl tasks.Tool) { tools = append(tools, tl.Name) }}
+	p2.dial(ctx, "home-assistant", srv.URL)
+	if strings.Join(tools, ",") != "ha_search" {
+		t.Errorf("her tasks got %v", tools)
+	}
+}

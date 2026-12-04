@@ -17,6 +17,18 @@ import (
 // as before and the backends unchanged: no home (the user, 2026-11-29: the plugins are installed first).
 func WithHome(ctx context.Context, c Config, b Backends) (Backends, error) {
 	listed, _ := pluginList(c)
+	// a home in its own process (remotehome.go): started now, before her, and wired over its MCP
+	if p, hw, ok, err := startRemoteHome(ctx, c, listed); ok {
+		if err != nil { // its process runs (its settings, Home Assistant away): she starts without a home, and says so
+			stdlog.Printf("home: %v: no home until it is set (her Settings)", err)
+			b.homeProcs = p
+			_, err := HomeMap(ctx, c, nil)
+			return b, err
+		}
+		b = homeOver(b, hw)
+		b.homeProcs = p
+		return b, nil
+	}
 	var ls []registry.Listed
 	for _, p := range listed {
 		ls = append(ls, registry.Listed{Name: p.Name, Dir: expand(p.Path), Config: p.Config})

@@ -7,6 +7,9 @@ package app
 //	  exec: nina-google        # its binary: bin/<os>-<arch>/<exec> in its install (or bin/<exec>)
 //	  mcp: true                # it serves MCP at /mcp: its tools go to her tasks (each call logged uncovered)
 //	  channel: whatsapp        # it is her WhatsApp: her settings' card links it and shows its groups (remoteWhatsApp)
+//	  home: true               # it is her home: started before her, its map, devices, players, lists and readings
+//	                           # through its nina_home_* tools and its posts (remotehome.go; the user, 2026-12-04: Home
+//	                           # Assistant, its plugin and Nina three separate parts)
 //
 // is started by her from her plugin store, with its own data folder and an address, and started again when it
 // stops. The boundary is HTTP both ways: she calls its /mcp; it posts to her panel (the observe action: lines into
@@ -58,6 +61,7 @@ type Process struct {
 	Exec    string `yaml:"exec"`
 	MCP     bool   `yaml:"mcp"`
 	Channel string `yaml:"channel"`
+	Home    bool   `yaml:"home"`
 }
 
 // pluginProcess reads a plugin's process: and finds its binary for this machine; ok false when it declares none.
@@ -126,6 +130,7 @@ type procs struct {
 	mu      sync.Mutex
 	running map[string]string // name → its address
 	tokens  map[string]string // token → its plugin's name
+	home    *remoteHome       // her home's process (remotehome.go), started before her
 }
 
 // who is the plugin a token is of ("" none).
@@ -142,6 +147,16 @@ func (p *procs) who(token string) string {
 func (p *procs) Action(action, arg string) (bool, error) {
 	if action == "plugin_call" {
 		return true, p.call(arg)
+	}
+	if strings.HasPrefix(action, "home_") && p.home != nil { // her home's process: its readings, lines, presence
+		var a struct {
+			Token string `json:"token"`
+		}
+		json.Unmarshal([]byte(arg), &a)
+		if p.who(a.Token) != p.home.name {
+			return true, fmt.Errorf("%s: not her home's process (its token)", action)
+		}
+		return true, p.home.post(action, []byte(arg))
 	}
 	switch action {
 	case "observe", "plugin_event", "plugin_changed", "plugin_task":
@@ -276,36 +291,81 @@ func (p *procs) start(ctx context.Context, listed []Plugin) {
 			p.logf("plugin %s: %v (not started)", pl.Name, err)
 			continue
 		}
-		addr, err := freePort()
-		if err != nil {
-			p.logf("plugin %s: %v (not started)", pl.Name, err)
-			continue
-		}
-		data := filepath.Join(p.data, pl.Name)
-		if err := os.MkdirAll(data, 0o700); err != nil {
-			p.logf("plugin %s: its data folder: %v (not started)", pl.Name, err)
-			continue
-		}
-		cfg, _ := json.Marshal(pl.Config)
-		tb := make([]byte, 16)
-		rand.Read(tb)
-		token := hex.EncodeToString(tb)
-		env := append(os.Environ(), "NINA_PLUGIN_NAME="+pl.Name, "NINA_PLUGIN_LISTEN="+addr, "NINA_PLUGIN_DATA="+data,
-			"NINA_URL="+p.panel, "NINA_PLUGIN_CONFIG="+string(cfg), "NINA_PLUGIN_TOKEN="+token)
 		p.mu.Lock()
-		if p.running == nil {
-			p.running, p.tokens = map[string]string{}, map[string]string{}
-		}
-		p.running[pl.Name] = addr
-		p.tokens[token] = pl.Name
+		_, up := p.running[pl.Name] // started before her (her home: remotehome.go)
 		p.mu.Unlock()
-		if proc.Channel == "whatsapp" && p.whatsapp != nil {
-			p.whatsapp(&remoteWhatsApp{p: p, name: pl.Name})
+		if up {
+			if proc.MCP {
+				go p.dial(ctx, pl.Name, "http://"+p.addr(pl.Name)+"/mcp")
+			}
+			continue
 		}
-		go p.supervise(ctx, pl.Name, bin, env)
-		if proc.MCP {
-			go p.dial(ctx, pl.Name, "http://"+addr+"/mcp")
+		if _, err := p.launch(ctx, pl, proc, bin); err != nil {
+			p.logf("plugin %s: %v (not started)", pl.Name, err)
 		}
+	}
+}
+
+// launch starts one plugin's process (supervised) and returns its address; its MCP tools are dialled for her tasks.
+func (p *procs) launch(ctx context.Context, pl Plugin, proc Process, bin string) (string, error) {
+	addr, err := freePort()
+	if err != nil {
+		return "", err
+	}
+	data := filepath.Join(p.data, pl.Name)
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		return "", fmt.Errorf("its data folder: %v", err)
+	}
+	cfg, _ := json.Marshal(pl.Config)
+	tb := make([]byte, 16)
+	rand.Read(tb)
+	token := hex.EncodeToString(tb)
+	env := append(os.Environ(), "NINA_PLUGIN_NAME="+pl.Name, "NINA_PLUGIN_LISTEN="+addr, "NINA_PLUGIN_DATA="+data,
+		"NINA_URL="+p.panel, "NINA_PLUGIN_CONFIG="+string(cfg), "NINA_PLUGIN_TOKEN="+token)
+	p.mu.Lock()
+	if p.running == nil {
+		p.running, p.tokens = map[string]string{}, map[string]string{}
+	}
+	p.running[pl.Name] = addr
+	p.tokens[token] = pl.Name
+	p.mu.Unlock()
+	if proc.Channel == "whatsapp" && p.whatsapp != nil {
+		p.whatsapp(&remoteWhatsApp{p: p, name: pl.Name})
+	}
+	go p.supervise(ctx, pl.Name, bin, env)
+	if proc.MCP && p.tool != nil {
+		go p.dial(ctx, pl.Name, "http://"+addr+"/mcp")
+	}
+	return addr, nil
+}
+
+// addr is a running plugin's address ("" none).
+func (p *procs) addr(name string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.running[name]
+}
+
+// adopt takes the processes another procs started (her home's, before her) as this one's.
+func (p *procs) adopt(o *procs) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.running == nil {
+		p.running, p.tokens = map[string]string{}, map[string]string{}
+	}
+	for k, v := range o.running {
+		p.running[k] = v
+	}
+	for k, v := range o.tokens {
+		p.tokens[k] = v
+	}
+	if o.home != nil {
+		p.home = o.home
 	}
 }
 
@@ -346,10 +406,15 @@ func (p *procs) dial(ctx context.Context, name, url string) {
 			ts, terr := c.Tools(cctx)
 			cancel()
 			if terr == nil {
+				n := 0
 				for _, t := range ts {
+					if strings.HasPrefix(t.Name, homeToolPrefix) { // her home's own calls (remotehome.go): not her tasks'
+						continue
+					}
 					p.tool(t)
+					n++
 				}
-				p.logf("plugin %s: %d tools for her tasks", name, len(ts))
+				p.logf("plugin %s: %d tools for her tasks", name, n)
 				return
 			}
 			err = terr

@@ -1,0 +1,541 @@
+package app
+
+// Her home through a plugin's own process (the user, 2026-12-04: "Home Assistant, its plugin and Nina are three
+// separate parts of software; only the integration brings them together"). A plugin whose plugin.yaml declares
+//
+//	process:
+//	  exec: nina-ha
+//	  mcp: true
+//	  home: true
+//
+// is started before her (her home's map comes first), and everything her home was in her own process (plugin.Home's
+// discovery and HomeWiring) crosses the process's boundary: she calls its MCP tools named nina_home_… (never shown to
+// her tasks: its other tools are theirs), and it posts to her panel what happens at home. Nothing here knows which
+// home it is: Home Assistant is the plugin's.
+//
+// Her calls (MCP tools/call; each answers one JSON text):
+//
+//	nina_home_discover {prev, overrides}            → {map, report, summary, notes}   the home's map (JSON strings)
+//	nina_home_wire     {map, map_path}              → what it brings: {has, device, music, agenda, handles, reader,
+//	                                                   hosts: [{package, outcomes, mood_kind}], publish, presence,
+//	                                                   albums, watch, observed}
+//	nina_home_do       {kind, role, op, value}      → {ok}             a rule's command to a device
+//	nina_home_music    {op: play|stop|volume, url, volume}
+//	nina_home_agenda   {op: create_event|add_item|remove_item|items, id, summary, start, end, note, due, item} → {items}
+//	nina_home_read     {op: named|items|events|forecast, id, status, window_s, n, kind}
+//	                                                → {lists, calendars, weathers} | {items} | {text}
+//	nina_home_host     {package, op: tick|event|name|her_mood|set_moods, counts, name, args, payload, handle, mood, tags}
+//	                                                → {lines, mood_now} | {name, ok}
+//	nina_home_publish  {state, attrs}
+//	nina_home_albums   {}                           → {albums}
+//
+// Its posts (her panel's POST /api/do, arg JSON with its token, as every plugin process's):
+//
+//	home_event    {event}       a reading into her world (a semantic-world home event) → its out
+//	home_line     {key, text}   a line of the home's for her context and her screens
+//	home_observed {lines}       the home's lines for her silent context, all of them, when they change
+//	home_presence {presence}    someone in front of the screen (core.Presence)
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	stdlog "log"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
+	"github.com/nina-ai-dev/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-live/mcp"
+	registry "github.com/nina-ai-dev/nina-live/plugin"
+)
+
+const homeToolPrefix = "nina_home_"
+
+// homeCaps is what the home's process says it brings (nina_home_wire).
+type homeCaps struct {
+	Has      []string          `json:"has"`
+	Device   bool              `json:"device"`
+	Music    bool              `json:"music"`
+	Agenda   bool              `json:"agenda"`
+	Handles  map[string]string `json:"handles"`
+	Reader   bool              `json:"reader"`
+	Hosts    []homeHostCaps    `json:"hosts"`
+	Publish  bool              `json:"publish"`
+	Presence bool              `json:"presence"`
+	Albums   bool              `json:"albums"`
+	Watch    bool              `json:"watch"`
+	Observed bool              `json:"observed"`
+}
+
+type homeHostCaps struct {
+	Package  string   `json:"package"`
+	Outcomes []string `json:"outcomes"`
+	MoodKind string   `json:"mood_kind"`
+}
+
+// remoteHome is one home process: its MCP session, and where its posts go.
+type remoteHome struct {
+	name, url string
+
+	mu       sync.Mutex
+	c        *mcp.Client
+	apply    func(semhome.Event) (semhome.Out, error)
+	line     func(key, text string)
+	presence func(core.Presence)
+	observed []string
+}
+
+// call: one of its nina_home_ tools, its JSON answer into out (nil: none wanted). A session lost (the process started
+// again) is opened again once.
+func (h *remoteHome) call(ctx context.Context, tool string, args map[string]any, out any) error {
+	for try := 0; ; try++ {
+		h.mu.Lock()
+		c := h.c
+		h.mu.Unlock()
+		var err error
+		if c == nil {
+			if c, err = mcp.Dial(ctx, mcp.Server{Name: h.name, URL: h.url, Bare: true}); err == nil {
+				h.mu.Lock()
+				h.c = c
+				h.mu.Unlock()
+			}
+		}
+		var text string
+		var isErr bool
+		if err == nil {
+			text, isErr, err = c.Call(ctx, tool, args)
+			if err == nil && isErr {
+				return fmt.Errorf("%s %s: %s", h.name, tool, text)
+			}
+		}
+		if err != nil {
+			h.mu.Lock()
+			h.c = nil
+			h.mu.Unlock()
+			if try == 0 && ctx.Err() == nil {
+				continue
+			}
+			return fmt.Errorf("%s %s: %w", h.name, tool, err)
+		}
+		if out == nil || text == "" {
+			return nil
+		}
+		if err := json.Unmarshal([]byte(text), out); err != nil {
+			return fmt.Errorf("%s %s: its answer: %v", h.name, tool, err)
+		}
+		return nil
+	}
+}
+
+// ready: its MCP server answers (it was just started: tried for a minute).
+func (h *remoteHome) ready(ctx context.Context) error {
+	var err error
+	for i := 0; i < 60 && ctx.Err() == nil; i++ {
+		cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		var c *mcp.Client
+		c, err = mcp.Dial(cctx, mcp.Server{Name: h.name, URL: h.url, Bare: true})
+		cancel()
+		if err == nil {
+			h.mu.Lock()
+			h.c = c
+			h.mu.Unlock()
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+		}
+	}
+	return fmt.Errorf("%s: its MCP server did not answer: %v", h.name, err)
+}
+
+func callCtx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), 20*time.Second)
+}
+
+// startRemoteHome: the first listed plugin whose process is a home, started (supervised) before her, its map
+// discovered and its parts wired. ok false: none listed.
+func startRemoteHome(ctx context.Context, c Config, listed []Plugin) (*procs, registry.HomeWiring, bool, error) {
+	for _, pl := range listed {
+		if pl.Path == "" {
+			continue
+		}
+		proc, bin, ok, err := pluginProcess(expand(pl.Path))
+		if !ok || !proc.Home {
+			continue
+		}
+		if err != nil {
+			return nil, registry.HomeWiring{}, true, fmt.Errorf("plugin %s: %v", pl.Name, err)
+		}
+		p := &procs{logf: stdlog.Printf, panel: panelURL(webAddr(c)), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data")}
+		addr, err := p.launch(ctx, pl, proc, bin)
+		if err != nil {
+			return nil, registry.HomeWiring{}, true, fmt.Errorf("plugin %s: %v", pl.Name, err)
+		}
+		h := &remoteHome{name: pl.Name, url: "http://" + addr + "/mcp"}
+		p.home = h
+		hw, err := h.wireUp(ctx, c)
+		return p, hw, true, err
+	}
+	return nil, registry.HomeWiring{}, false, nil
+}
+
+// wireUp: its map discovered (HomeMap: kept as the last discovery's when it fails), then its parts.
+func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring, error) {
+	var hw registry.HomeWiring
+	if err := h.ready(ctx); err != nil {
+		return hw, err
+	}
+	fetch := func(ctx context.Context, prev, ov []byte) (*registry.Discovery, error) {
+		var d struct {
+			Map     json.RawMessage `json:"map"`
+			Report  json.RawMessage `json:"report"`
+			Summary string          `json:"summary"`
+			Notes   []string        `json:"notes"`
+		}
+		if err := h.call(ctx, homeToolPrefix+"discover", map[string]any{"prev": string(prev), "overrides": string(ov)}, &d); err != nil {
+			return nil, err
+		}
+		if len(d.Map) == 0 || string(d.Map) == "null" {
+			return nil, fmt.Errorf("%s discovers no home", h.name)
+		}
+		return &registry.Discovery{Map: d.Map, Report: d.Report, Summary: d.Summary, Notes: d.Notes}, nil
+	}
+	path, err := HomeMap(ctx, c, fetch)
+	if err != nil {
+		return hw, err
+	}
+	m, err := os.ReadFile(path)
+	if err != nil {
+		return hw, err
+	}
+	var caps homeCaps
+	if err := h.call(ctx, homeToolPrefix+"wire", map[string]any{"map": string(m), "map_path": path}, &caps); err != nil {
+		return hw, err
+	}
+	h.wire(caps, &hw)
+	stdlog.Printf("home: %s, its own process (%s)", h.name, path)
+	return hw, nil
+}
+
+// wire: her parts over what it brings.
+func (h *remoteHome) wire(caps homeCaps, hw *registry.HomeWiring) {
+	hw.Has = caps.Has
+	if caps.Device {
+		hw.Device = remoteDevice{h}
+	}
+	if caps.Music {
+		hw.Music = remoteMusic{h}
+	}
+	if caps.Agenda {
+		hw.Agenda, hw.AgendaHandles = remoteAgenda{h}, caps.Handles
+	}
+	if caps.Reader {
+		hw.Reader = &remoteReader{h: h}
+	}
+	for _, hc := range caps.Hosts {
+		var host metishome.Host = &remoteHost{h: h, pkg: hc.Package}
+		if hc.MoodKind != "" {
+			host = &remoteMoodyHost{remoteHost{h: h, pkg: hc.Package}, hc.MoodKind}
+		}
+		hw.Hosts = append(hw.Hosts, core.PluginHost{Package: hc.Package, Host: host, Outcomes: hc.Outcomes})
+	}
+	if caps.Publish {
+		hw.Publish = func(state string, attrs map[string]any) {
+			go func() {
+				ctx, cancel := callCtx()
+				defer cancel()
+				if err := h.call(ctx, homeToolPrefix+"publish", map[string]any{"state": state, "attrs": attrs}, nil); err != nil {
+					stdlog.Printf("home: %v", err)
+				}
+			}()
+		}
+	}
+	if caps.Presence {
+		hw.Presence = func(ctx context.Context, set func(core.Presence)) {
+			h.mu.Lock()
+			h.presence = set
+			h.mu.Unlock()
+			<-ctx.Done()
+		}
+	}
+	if caps.Albums {
+		hw.Albums = func(ctx context.Context) ([]string, error) {
+			var r struct {
+				Albums []string `json:"albums"`
+			}
+			err := h.call(ctx, homeToolPrefix+"albums", nil, &r)
+			return r.Albums, err
+		}
+	}
+	if caps.Watch {
+		hw.Watch = func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string)) {
+			h.mu.Lock()
+			h.apply, h.line = apply, line
+			h.mu.Unlock()
+			<-ctx.Done()
+		}
+	}
+	if caps.Observed {
+		hw.Observed = func() []string {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			return append([]string(nil), h.observed...)
+		}
+	}
+}
+
+var errHomeNotReady = errors.New("her home is not taking it yet (she is starting)")
+
+// post: what the home's process posts to her panel (procs.Action, its token checked there).
+func (h *remoteHome) post(action string, arg []byte) error {
+	_, err := h.posted(action, arg)
+	return err
+}
+
+func (h *remoteHome) posted(action string, arg []byte) (any, error) {
+	h.mu.Lock()
+	apply, line, presence := h.apply, h.line, h.presence
+	h.mu.Unlock()
+	switch action {
+	case "home_event":
+		var a struct {
+			Event semhome.Event `json:"event"`
+		}
+		if err := json.Unmarshal(arg, &a); err != nil {
+			return nil, fmt.Errorf("home_event: %v", err)
+		}
+		if apply == nil {
+			return nil, errHomeNotReady
+		}
+		return apply(a.Event)
+	case "home_line":
+		var a struct{ Key, Text string }
+		if err := json.Unmarshal(arg, &a); err != nil || a.Key == "" {
+			return nil, fmt.Errorf("home_line: a key (%v)", err)
+		}
+		if line == nil {
+			return nil, errHomeNotReady
+		}
+		line(a.Key, a.Text)
+	case "home_observed":
+		var a struct {
+			Lines []string `json:"lines"`
+		}
+		if err := json.Unmarshal(arg, &a); err != nil {
+			return nil, fmt.Errorf("home_observed: %v", err)
+		}
+		h.mu.Lock()
+		h.observed = a.Lines
+		h.mu.Unlock()
+	case "home_presence":
+		var a struct {
+			Presence core.Presence `json:"presence"`
+		}
+		if err := json.Unmarshal(arg, &a); err != nil {
+			return nil, fmt.Errorf("home_presence: %v", err)
+		}
+		if presence == nil {
+			return nil, errHomeNotReady
+		}
+		presence(a.Presence)
+	}
+	return nil, nil
+}
+
+// remoteDevice: her rules' commands to the home's devices.
+type remoteDevice struct{ h *remoteHome }
+
+func (d remoteDevice) Do(kind, role, op string, value any) bool {
+	ctx, cancel := callCtx()
+	defer cancel()
+	var r struct {
+		OK bool `json:"ok"`
+	}
+	if err := d.h.call(ctx, homeToolPrefix+"do", map[string]any{"kind": kind, "role": role, "op": op, "value": value}, &r); err != nil {
+		stdlog.Printf("home: %v", err)
+		return false
+	}
+	return r.OK
+}
+
+// remoteMusic: the home's player.
+type remoteMusic struct{ h *remoteHome }
+
+func (m remoteMusic) Play(ctx context.Context, url string) error {
+	return m.h.call(ctx, homeToolPrefix+"music", map[string]any{"op": "play", "url": url}, nil)
+}
+func (m remoteMusic) Stop(ctx context.Context) error {
+	return m.h.call(ctx, homeToolPrefix+"music", map[string]any{"op": "stop"}, nil)
+}
+func (m remoteMusic) Volume(ctx context.Context, v float64) error {
+	return m.h.call(ctx, homeToolPrefix+"music", map[string]any{"op": "volume", "volume": v}, nil)
+}
+
+// remoteAgenda: the home's lists and calendars.
+type remoteAgenda struct{ h *remoteHome }
+
+func (a remoteAgenda) CreateEvent(ctx context.Context, id, summary, start, end, note string) error {
+	return a.h.call(ctx, homeToolPrefix+"agenda", map[string]any{"op": "create_event", "id": id, "summary": summary, "start": start, "end": end, "note": note}, nil)
+}
+func (a remoteAgenda) AddItem(ctx context.Context, id, summary, due, note string) error {
+	return a.h.call(ctx, homeToolPrefix+"agenda", map[string]any{"op": "add_item", "id": id, "summary": summary, "due": due, "note": note}, nil)
+}
+func (a remoteAgenda) RemoveItem(ctx context.Context, id, item string) error {
+	return a.h.call(ctx, homeToolPrefix+"agenda", map[string]any{"op": "remove_item", "id": id, "item": item}, nil)
+}
+func (a remoteAgenda) Items(ctx context.Context, id string) ([]string, error) {
+	var r struct {
+		Items   []string `json:"items"`
+		Unknown bool     `json:"unknown"`
+	}
+	if err := a.h.call(ctx, homeToolPrefix+"agenda", map[string]any{"op": "items", "id": id}, &r); err != nil {
+		return nil, err
+	}
+	if r.Unknown {
+		return nil, agenda.ErrNoItems
+	}
+	return r.Items, nil
+}
+
+// remoteReader: what her read tools show of the home (its names kept a minute).
+type remoteReader struct {
+	h     *remoteHome
+	mu    sync.Mutex
+	at    time.Time
+	named struct{ Lists, Calendars, Weathers []registry.Named }
+}
+
+func (r *remoteReader) names() (l, c, w []registry.Named) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if time.Since(r.at) > time.Minute {
+		ctx, cancel := callCtx()
+		var n struct{ Lists, Calendars, Weathers []registry.Named }
+		if err := r.h.call(ctx, homeToolPrefix+"read", map[string]any{"op": "named"}, &n); err == nil {
+			r.named, r.at = n, time.Now()
+		} else {
+			stdlog.Printf("home: %v", err)
+		}
+		cancel()
+	}
+	return r.named.Lists, r.named.Calendars, r.named.Weathers
+}
+
+func (r *remoteReader) Lists() []registry.Named     { l, _, _ := r.names(); return l }
+func (r *remoteReader) Calendars() []registry.Named { _, c, _ := r.names(); return c }
+func (r *remoteReader) Weathers() []registry.Named  { _, _, w := r.names(); return w }
+func (r *remoteReader) Items(ctx context.Context, id, status string) ([]string, error) {
+	var o struct {
+		Items []string `json:"items"`
+	}
+	err := r.h.call(ctx, homeToolPrefix+"read", map[string]any{"op": "items", "id": id, "status": status}, &o)
+	return o.Items, err
+}
+func (r *remoteReader) Events(ctx context.Context, id string, window time.Duration, n int) ([]string, error) {
+	var o struct {
+		Items []string `json:"items"`
+	}
+	err := r.h.call(ctx, homeToolPrefix+"read", map[string]any{"op": "events", "id": id, "window_s": window.Seconds(), "n": n}, &o)
+	return o.Items, err
+}
+func (r *remoteReader) Forecast(ctx context.Context, id, kind string, n int) (string, error) {
+	var o struct {
+		Text string `json:"text"`
+	}
+	err := r.h.call(ctx, homeToolPrefix+"read", map[string]any{"op": "forecast", "id": id, "kind": kind, "n": n}, &o)
+	return o.Text, err
+}
+
+// remoteHost: a rule package's host that lives in the home's process (Home Assistant's glow): each beat and each
+// fired event crosses over; its taste is its own there (her world's taste does not cross).
+type remoteHost struct {
+	h   *remoteHome
+	pkg string
+
+	mu  sync.Mutex
+	now string // the mood it holds the home in, as its last beat said
+}
+
+func (r *remoteHost) Tick(counts map[string]int) []string {
+	ctx, cancel := callCtx()
+	defer cancel()
+	var o struct {
+		Lines   []string `json:"lines"`
+		MoodNow string   `json:"mood_now"`
+	}
+	if err := r.h.call(ctx, homeToolPrefix+"host", map[string]any{"package": r.pkg, "op": "tick", "counts": counts}, &o); err != nil {
+		return nil
+	}
+	r.mu.Lock()
+	r.now = o.MoodNow
+	r.mu.Unlock()
+	return o.Lines
+}
+
+func (r *remoteHost) OnEvent(name string, args []string, payload map[string]any) {
+	ctx, cancel := callCtx()
+	defer cancel()
+	if err := r.h.call(ctx, homeToolPrefix+"host", map[string]any{"package": r.pkg, "op": "event", "name": name, "args": args, "payload": payload}, nil); err != nil {
+		stdlog.Printf("home: %v", err)
+	}
+}
+
+func (r *remoteHost) Name(handle string) (string, bool) {
+	ctx, cancel := callCtx()
+	defer cancel()
+	var o struct {
+		Name string `json:"name"`
+		OK   bool   `json:"ok"`
+	}
+	if err := r.h.call(ctx, homeToolPrefix+"host", map[string]any{"package": r.pkg, "op": "name", "handle": handle}, &o); err != nil {
+		return "", false
+	}
+	return o.Name, o.OK
+}
+
+// remoteMoodyHost: one that follows the home's moods (core.Moody).
+type remoteMoodyHost struct {
+	remoteHost
+	kind string
+}
+
+func (r *remoteMoodyHost) MoodKind() string { return r.kind }
+func (r *remoteMoodyHost) SetMoods(tags map[string][]string) {
+	ctx, cancel := callCtx()
+	defer cancel()
+	r.h.call(ctx, homeToolPrefix+"host", map[string]any{"package": r.pkg, "op": "set_moods", "tags": tags}, nil)
+}
+func (r *remoteMoodyHost) HerMood(m string) {
+	ctx, cancel := callCtx()
+	defer cancel()
+	r.h.call(ctx, homeToolPrefix+"host", map[string]any{"package": r.pkg, "op": "her_mood", "mood": m}, nil)
+}
+func (r *remoteMoodyHost) MoodNow() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.now
+}
+
+// webAddr is her panel's address as her dialogue's config sets it (its web plugin), "" the default.
+func webAddr(c Config) string {
+	dcfg, err := dialogue.LoadConfig(expand(c.Dialogue))
+	if err != nil {
+		return ""
+	}
+	var web struct {
+		Addr string `yaml:"addr"`
+	}
+	if n, ok := dcfg.Plugins["web"]; ok {
+		n.Decode(&web)
+	}
+	return web.Addr
+}

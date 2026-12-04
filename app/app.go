@@ -211,6 +211,7 @@ type Backends struct {
 	Agenda agenda.Backend   // her calendars and lists
 	// AgendaHandles: the agenda domain's handles on the deployment's (or its home's) lists and calendars
 	AgendaHandles map[string]string
+	homeProcs     *procs                                   // her home's process, started before her (remotehome.go): adopted by her plugins' processes
 	Music         music.Backend                            // the music's player
 	Hosts         []core.PluginHost                        // her plugins' rules' hosts (Home Assistant's glow)
 	Publish       func(state string, attrs map[string]any) // her persona where the home's screens see it
@@ -479,6 +480,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		},
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
 		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }}
+	a.procs.adopt(b.homeProcs)            // her home's process, started before her (remotehome.go): its posts and tools hers now
 	if c.Persona != "" && c.Voice != "" { // the charter: Nina's character, then the voice's protocol
 		p, err1 := os.ReadFile(expand(c.Persona))
 		v, err2 := os.ReadFile(expand(c.Voice))
@@ -547,7 +549,12 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
 		a.Market.st.Has = b.Has
 		a.Market.settings = settings
-		a.Market.test = func(ctx context.Context, name string) (string, error) { return testPlugin(ctx, c, listed, name) }
+		a.Market.test = func(ctx context.Context, name string) (string, error) {
+			if addr := a.procs.addr(name); addr != "" { // a plugin's own process: its nina_plugin_test, with its settings as saved now
+				return testProcess(ctx, name, "http://"+addr+"/mcp", listed)
+			}
+			return testPlugin(ctx, c, listed, name)
+		}
 		if c.Home.Discover { // the home's candidates in her plugins' view (what she controls, read only)
 			a.Market.discovery = filepath.Join(filepath.Dir(mapTarget(c)), "home.discovery.json")
 		}

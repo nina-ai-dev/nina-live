@@ -10,9 +10,11 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/nina-ai-dev/nina-live/mcp"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
@@ -312,6 +314,33 @@ func PluginSecretFile(name, key string) string {
 		return ""
 	}
 	return p
+}
+
+// testProcess: a plugin process's own check (its MCP tool nina_plugin_test {config}: its words), with its settings as
+// saved now (the person may have just saved them; the process runs with those it was started with).
+func testProcess(ctx context.Context, name, url string, list []Plugin) (string, error) {
+	conf := map[string]any{}
+	for _, l := range list {
+		if l.Name == name {
+			for k, v := range l.Config {
+				conf[k] = v
+			}
+		}
+	}
+	for k, v := range PluginConfig(name) {
+		conf[k] = v
+	}
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cl, err := mcp.Dial(cctx, mcp.Server{Name: name, URL: url, Bare: true})
+	if err != nil {
+		return "", fmt.Errorf("%s: %v", name, err)
+	}
+	text, isErr, err := cl.Call(cctx, "nina_plugin_test", map[string]any{"config": conf})
+	if err == nil && isErr {
+		err = fmt.Errorf("%s", text)
+	}
+	return text, err
 }
 
 // testPlugin runs a plugin's own check (registry.Tester) with its settings as saved now (read again, since the person
