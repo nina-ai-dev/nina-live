@@ -811,7 +811,7 @@ func readTools(o Reader) []tasks.Tool {
 		return map[string]any{"type": "object", "properties": props}
 	}
 	return []tasks.Tool{
-		{Name: "lists", Domain: "lists", Description: "Read the to-do and shopping lists (Home Assistant's: the shopping list, local and Google lists): their open items.",
+		{Name: "lists", Domain: "lists", Description: "Read the person's to-do and shopping lists: their open items (whatever keeps them: Google Tasks, Home Assistant). For \"what's on my list\"; adding or removing is home_agenda's.",
 			Parameters: obj(map[string]any{"list": map[string]any{"type": "string", "description": "a list's name; empty: every list"}}),
 			Call: func(ctx context.Context, a map[string]any) (string, string) {
 				want, _ := a["list"].(string)
@@ -836,7 +836,7 @@ func readTools(o Reader) []tasks.Tool {
 				}
 				return "done", strings.Join(out, "\n")
 			}},
-		{Name: "calendar", Domain: "calendar", Description: "Read the calendars' coming events (Home Assistant's calendars: Google, local).",
+		{Name: "calendar", Domain: "calendar", Description: "Read the calendars' coming events (whatever keeps them: Google Calendar, Home Assistant).",
 			Parameters: obj(map[string]any{"days": map[string]any{"type": "number", "description": "how many days ahead (default 7)"}}),
 			Call: func(ctx context.Context, a map[string]any) (string, string) {
 				days, _ := a["days"].(float64)
