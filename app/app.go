@@ -331,10 +331,14 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if len(active) > 0 {
 		stdlog.Printf("plugins: Go parts of %s", activeNames(active))
 	}
+	var a *App // her processes, once made: a provider's skills call them (skills.go)
+	if pw := withProvidedAgenda(c, listed, w, func() *procs { return a.procs }); pw.Agenda != w.Agenda {
+		w, b.Agenda = pw, pw.Agenda // a provider's process: her agenda, as a linked plugin's was
+	}
 	if b, err = Direct(c, b, w); err != nil { // the plugins' lists and lines, the weather, over the deployment's
 		return fail(err)
 	}
-	a := &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L)}
+	a = &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L)}
 
 	ents := b.AgendaHandles // the deployment's (its home's: Home Assistant's entities)
 	switch {
@@ -428,16 +432,17 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		ws.Strain = func(err error) { strainOf("search", err) }
 		reads = append(reads, ws.Tool())
 	}
-	var stageLog func(string, map[string]any) // her screens, once her voice is (the stage's "stage" events)
-	yt := w.Videos                            // her screen's videos: a plugin's (Google's YouTube), nil: none
-	if yt == nil {                            // a plugin's own process (procmedia.go): found at each call
+	reads = append(reads, withMail(listed, func() *procs { return a.procs })...) // her mail skill (skills.go)
+	var stageLog func(string, map[string]any)                                    // her screens, once her voice is (the stage's "stage" events)
+	yt := w.Videos                                                               // her screen's videos: a plugin's (Google's YouTube), nil: none
+	if yt == nil {                                                               // a plugin's own process (procmedia.go): found at each call
 		if n := mediaPlugin(listed, "videos"); n != "" {
-			yt = &procMedia{name: n, procs: func() *procs { return a.procs }}
+			yt = &procMedia{procSkill{name: n, procs: func() *procs { return a.procs }}}
 		}
 	}
 	if b.Photos == nil {
 		if n := mediaPlugin(listed, "photos"); n != "" {
-			b.Photos = &procMedia{name: n, procs: func() *procs { return a.procs }}
+			b.Photos = &procMedia{procSkill{name: n, procs: func() *procs { return a.procs }}}
 		}
 	}
 	var pick *tasks.Tool

@@ -2,9 +2,7 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"slices"
-	"sync"
 
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
@@ -29,7 +27,7 @@ func mediaPlugin(listed []Plugin, kind string) string {
 			continue
 		}
 		proc, _, ok, _ := pluginProcess(expand(p.Path)) // what it declares (its binary missing: its start says so)
-		if ok && slices.Contains(proc.Media, kind) {
+		if ok && slices.Contains(proc.Provides.Media, kind) {
 			return p.Name
 		}
 	}
@@ -37,32 +35,7 @@ func mediaPlugin(listed []Plugin, kind string) string {
 }
 
 // procMedia: one plugin's process as her videos and photos.
-type procMedia struct {
-	name  string
-	procs func() *procs // hers, once made
-
-	mu  sync.Mutex
-	rh  *remoteHome // its MCP client (remoteHome's call: JSON answers, a lost session opened again)
-	url string
-}
-
-func (m *procMedia) call(ctx context.Context, tool string, args map[string]any, out any) error {
-	var addr string
-	if p := m.procs(); p != nil {
-		addr = p.addr(m.name)
-	}
-	if addr == "" {
-		return fmt.Errorf("%s is not running", m.name)
-	}
-	url := "http://" + addr + "/mcp"
-	m.mu.Lock()
-	if m.rh == nil || m.url != url { // started again elsewhere
-		m.rh, m.url = &remoteHome{name: m.name, url: url}, url
-	}
-	rh := m.rh
-	m.mu.Unlock()
-	return rh.call(ctx, tool, args, out)
-}
+type procMedia struct{ procSkill }
 
 // Search: registry.Videos.
 func (m *procMedia) Search(ctx context.Context, words string, n int) ([]registry.Video, error) {

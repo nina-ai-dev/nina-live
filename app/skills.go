@@ -1,0 +1,220 @@
+package app
+
+// Nina's skills and the plugins that provide them (nina-narratives methodology/SKILLS-AND-PROVIDERS.md; the user,
+// 2026-12-04): a skill is hers, its port, its rules and its card; a plugin's process provides it over MCP, with her
+// own tools on its server (nina_<skill>_*, never her tasks'). A plugin says what it provides in its plugin.yaml:
+//
+//	provides:
+//	  agenda:    {handles: {nina_cal: primary, my_tasks: "@default"}}   # agenda.Backend, her read tools' lists
+//	  media:     [videos, photos]                                       # her screen's videos, her albums' picker
+//	  mail:      [read, draft]                                          # her mail tool (no send: the person sends)
+//
+// The old process: media: list is read as provides: media.
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	registry "github.com/nina-ai-dev/nina-live/plugin"
+	"github.com/nina-ai-dev/nina-live/tasks"
+)
+
+// Provides is what a plugin's process provides of her skills.
+type Provides struct {
+	Agenda *AgendaProvides `yaml:"agenda"`
+	Media  []string        `yaml:"media"` // videos, photos
+	Mail   []string        `yaml:"mail"`  // read, draft
+}
+
+// AgendaProvides: the agenda domain's handles on the provider's own calendars and lists.
+type AgendaProvides struct {
+	Handles map[string]string `yaml:"handles"`
+}
+
+// provider: the first listed plugin whose process provides what has asks for ("" none), and what it provides.
+func provider(listed []Plugin, has func(Provides) bool) (string, Provides) {
+	for _, p := range listed {
+		if p.Path == "" {
+			continue
+		}
+		proc, _, ok, _ := pluginProcess(expand(p.Path)) // what it declares (its binary missing: its start says so)
+		if ok && has(proc.Provides) {
+			return p.Name, proc.Provides
+		}
+	}
+	return "", Provides{}
+}
+
+// procSkill calls one plugin's process for one of her skills: each call finds the process then (her tools are made
+// before her processes start), and a process not up is an error of that call only.
+type procSkill struct {
+	name  string
+	procs func() *procs // hers, once made
+	mu    sync.Mutex
+	rh    *remoteHome // its MCP client (remoteHome's call: JSON answers, a lost session opened again)
+	url   string
+}
+
+func (m *procSkill) call(ctx context.Context, tool string, args map[string]any, out any) error {
+	var addr string
+	if p := m.procs(); p != nil {
+		addr = p.addr(m.name)
+	}
+	if addr == "" {
+		return fmt.Errorf("%s is not running", m.name)
+	}
+	url := "http://" + addr + "/mcp"
+	m.mu.Lock()
+	if m.rh == nil || m.url != url { // started again elsewhere
+		m.rh, m.url = &remoteHome{name: m.name, url: url}, url
+	}
+	rh := m.rh
+	m.mu.Unlock()
+	return rh.call(ctx, tool, args, out)
+}
+
+// procAgenda: a provider's calendars and lists, as the agenda domain's backend (agenda.Backend) and her read tools'
+// lists and calendars (registry.Lists).
+type procAgenda struct {
+	procSkill
+	nmu   sync.Mutex
+	named struct{ Lists, Calendars []registry.Named }
+	at    time.Time
+}
+
+func (a *procAgenda) CreateEvent(ctx context.Context, id, summary, start, end, note string) error {
+	return a.call(ctx, "nina_agenda_event", map[string]any{"id": id, "summary": summary, "start": start, "end": end, "note": note}, nil)
+}
+
+func (a *procAgenda) AddItem(ctx context.Context, id, summary, due, note string) error {
+	return a.call(ctx, "nina_agenda_add", map[string]any{"id": id, "summary": summary, "due": due, "note": note}, nil)
+}
+
+func (a *procAgenda) RemoveItem(ctx context.Context, id, item string) error {
+	return a.call(ctx, "nina_agenda_remove", map[string]any{"id": id, "item": item}, nil)
+}
+
+// Items: a list's open items (agenda.Backend; its status: needs_action only, the provider's open ones).
+func (a *procAgenda) Items(ctx context.Context, id string) ([]string, error) {
+	var r struct{ Items []string }
+	err := a.call(ctx, "nina_agenda_items", map[string]any{"id": id}, &r)
+	return r.Items, err
+}
+
+func (a *procAgenda) names() (l, c []registry.Named) {
+	a.nmu.Lock()
+	defer a.nmu.Unlock()
+	if time.Since(a.at) > time.Minute {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		var n struct{ Lists, Calendars []registry.Named }
+		if err := a.call(ctx, "nina_agenda_names", nil, &n); err == nil {
+			a.named, a.at = n, time.Now()
+		}
+	}
+	return a.named.Lists, a.named.Calendars
+}
+
+// Lists: registry.Lists (kept a minute; the provider not up: none).
+func (a *procAgenda) Lists() []registry.Named { l, _ := a.names(); return l }
+
+// Calendars: registry.Lists.
+func (a *procAgenda) Calendars() []registry.Named { _, c := a.names(); return c }
+
+// Events: registry.Lists.
+func (a *procAgenda) Events(ctx context.Context, id string, window time.Duration, n int) ([]string, error) {
+	var r struct{ Events []string }
+	err := a.call(ctx, "nina_agenda_events", map[string]any{"id": id, "days": max(1, int(window.Hours()/24)), "n": n}, &r)
+	return r.Events, err
+}
+
+// agendaLists is procAgenda as registry.Lists, whose Items takes a status (the provider gives its open items).
+type agendaLists struct{ *procAgenda }
+
+func (l agendaLists) Items(ctx context.Context, id, _ string) ([]string, error) {
+	return l.procAgenda.Items(ctx, id)
+}
+
+// withProvidedAgenda: a provider's agenda when no linked plugin brought one and the deployment names none (its
+// agenda: section wins). The household's shopping list stays the home's (keepShopping, at the agenda's wiring).
+func withProvidedAgenda(c Config, listed []Plugin, w registry.Wiring, procsOf func() *procs) registry.Wiring {
+	if w.Agenda != nil || len(c.Agenda) > 0 {
+		return w
+	}
+	n, p := provider(listed, func(p Provides) bool { return p.Agenda != nil })
+	if n == "" {
+		return w
+	}
+	a := &procAgenda{procSkill: procSkill{name: n, procs: procsOf}}
+	w.Agenda, w.AgendaHandles = a, p.Agenda.Handles
+	if w.Lists == nil {
+		w.Lists = agendaLists{a}
+	}
+	return w
+}
+
+// providesMedia: the old process: media: list, read as provides: media.
+func providesMedia(p Process) []string {
+	return slices.Concat(p.Provides.Media, p.Media)
+}
+
+// mailTool is her mail skill (the voice's and the tasks'), whoever provides it: search, read a thread, draft. No
+// sending: a draft waits in the person's mailbox, and the person sends it (a send would be a lasting deed for her
+// rules, with consent: the proposal service's, not yet).
+func mailTool(m *procSkill) tasks.Tool {
+	str := func(a map[string]any, k string) string { v, _ := a[k].(string); return strings.TrimSpace(v) }
+	return tasks.Tool{Name: "mail", Domain: "mail",
+		Description: "The person's mail. search: the threads a search finds (default the inbox; who, subject, when, a line, " +
+			"the thread's id); read: one thread's messages (by its id); draft: write a draft for the person to read and " +
+			"send (never sent by you; a reply: reply_to is a message's id from read).",
+		Parameters: map[string]any{"type": "object", "required": []any{"action"}, "properties": map[string]any{
+			"action":   map[string]any{"type": "string", "enum": []any{"search", "read", "draft"}},
+			"query":    map[string]any{"type": "string", "description": "search: the mail's own search words (e.g. is:unread, from:anna)"},
+			"thread":   map[string]any{"type": "string", "description": "read: the thread's id"},
+			"to":       map[string]any{"type": "string", "description": "draft: the recipients' addresses, comma separated (not for a reply)"},
+			"subject":  map[string]any{"type": "string", "description": "draft: the subject (not for a reply)"},
+			"body":     map[string]any{"type": "string", "description": "draft: the text, plain"},
+			"reply_to": map[string]any{"type": "string", "description": "draft: a message's id, to reply to it"},
+		}},
+		Call: func(ctx context.Context, a map[string]any) (string, string) {
+			var tool string
+			args := map[string]any{}
+			switch str(a, "action") {
+			case "search":
+				tool, args["query"] = "nina_mail_search", str(a, "query")
+			case "read":
+				if str(a, "thread") == "" {
+					return "error", "read needs the thread's id (search gives it)"
+				}
+				tool, args["thread"] = "nina_mail_read", str(a, "thread")
+			case "draft":
+				if str(a, "body") == "" || (str(a, "to") == "" && str(a, "reply_to") == "") {
+					return "error", "a draft needs its text and a recipient (or the message it replies to)"
+				}
+				tool = "nina_mail_draft"
+				for _, k := range []string{"to", "subject", "body", "reply_to"} {
+					args[k] = str(a, k)
+				}
+			default:
+				return "error", "action: search, read or draft"
+			}
+			var text string
+			if err := m.call(ctx, tool, args, &text); err != nil {
+				return "error", err.Error()
+			}
+			return "done", text
+		}}
+}
+
+// withMail: her mail tool when a plugin provides mail.
+func withMail(listed []Plugin, procsOf func() *procs) []tasks.Tool {
+	n, _ := provider(listed, func(p Provides) bool { return len(p.Mail) > 0 })
+	if n == "" {
+		return nil
+	}
+	return []tasks.Tool{mailTool(&procSkill{name: n, procs: procsOf})}
+}

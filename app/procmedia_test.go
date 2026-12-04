@@ -52,6 +52,17 @@ func fakeMedia(t *testing.T) (*httptest.Server, func() []string) {
 				res = text(map[string]any{"ID": "s1", "URI": "https://photos.google.com/pick/s1"})
 			case "nina_photos_copy":
 				res = text(map[string]any{"copied": 3})
+			case "nina_agenda_names": // skills_test.go: her agenda from a provider
+				res = text(map[string]any{"Lists": []any{map[string]any{"ID": "@default", "Name": "My Tasks"}},
+					"Calendars": []any{map[string]any{"ID": "primary", "Name": "Ana"}}})
+			case "nina_agenda_items":
+				res = text(map[string]any{"Items": []any{"milk", "bread"}})
+			case "nina_agenda_events":
+				res = text(map[string]any{"Events": []any{"Mon 10:00 dentist"}})
+			case "nina_agenda_add", "nina_agenda_remove", "nina_agenda_event":
+				res = text(map[string]any{})
+			case "nina_mail_search", "nina_mail_read", "nina_mail_draft": // her mail: the provider answers in words
+				res = map[string]any{"content": []any{map[string]any{"type": "text", "text": q.Params.Name + " answered"}}}
 			default:
 				res = map[string]any{"content": []any{map[string]any{"type": "text", "text": "no such tool"}}, "isError": true}
 			}
@@ -83,7 +94,7 @@ func TestHerVideosAndPhotosFromAPluginsProcess(t *testing.T) {
 
 	srv, got := fakeMedia(t)
 	p := &procs{logf: t.Logf}
-	m := &procMedia{name: "google-services", procs: func() *procs { return p }}
+	m := &procMedia{procSkill{name: "google-services", procs: func() *procs { return p }}}
 	ctx := context.Background()
 	if _, err := m.Search(ctx, "jazz", 10); err == nil || len(got()) != 0 {
 		t.Errorf("CONTROL: before its process runs: %v, %v", err, got())

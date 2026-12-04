@@ -157,6 +157,10 @@ func (h *remoteHome) call(ctx context.Context, tool string, args map[string]any,
 			}
 			return fmt.Errorf("%s %s: %w", h.name, tool, err)
 		}
+		if s, ok := out.(*string); ok { // an answer in words (a skill's provider formats it: skills.go)
+			*s = text
+			return nil
+		}
 		if out == nil || text == "" {
 			return nil
 		}

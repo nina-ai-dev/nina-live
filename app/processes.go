@@ -69,6 +69,8 @@ type Process struct {
 	// built yet: every upgrade stops the old version first (supervisor.go), the safe way for a plugin holding something
 	// exclusive (WhatsApp's linked session, her home's posts). Declared now so a plugin can say it.
 	Overlap bool `yaml:"overlap"`
+	// Provides: what of her skills it provides (plugin.yaml's top-level provides:, skills.go)
+	Provides Provides `yaml:"-"`
 }
 
 // pluginProcess reads a plugin's process: and finds its binary for this machine; ok false when it declares none.
@@ -78,7 +80,8 @@ func pluginProcess(root string) (Process, string, bool, error) {
 		return Process{}, "", false, err
 	}
 	var m struct {
-		Process *Process `yaml:"process"`
+		Process  *Process `yaml:"process"`
+		Provides Provides `yaml:"provides"`
 	}
 	if err := yaml.Unmarshal(b, &m); err != nil {
 		return Process{}, "", false, err
@@ -87,6 +90,8 @@ func pluginProcess(root string) (Process, string, bool, error) {
 		return Process{}, "", false, nil
 	}
 	p := *m.Process
+	p.Provides = m.Provides
+	p.Provides.Media = providesMedia(p)
 	if strings.ContainsAny(p.Exec, `/\`) || p.Exec == ".." {
 		return p, "", true, fmt.Errorf("process exec %q: a file name in its bin/", p.Exec)
 	}
