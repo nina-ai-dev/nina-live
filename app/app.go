@@ -543,7 +543,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		return nil
 	}, "prefs")
-	tools := gateTools(voiceTools(k, reads, c.Cards), a.gate, k)
+	tools := withPersonWords(gateTools(voiceTools(k, reads, c.Cards), a.gate, k))
 	if cc.ChoiceHooks != nil {
 		tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice))
 	}
@@ -900,12 +900,12 @@ func voiceTools(k *core.Core, reads []tasks.Tool, cards string) dialogue.Tools {
 			ParametersJsonSchema: map[string]any{"type": "object", "properties": map[string]any{
 				"goal": map[string]any{"type": "string", "description": "the goal, in the person's terms, complete"}},
 				"required": []any{"goal"}}}
-		delFn = func(_ context.Context, args map[string]any) map[string]any {
+		delFn = func(ctx context.Context, args map[string]any) map[string]any {
 			goal, _ := args["goal"].(string)
 			if strings.TrimSpace(goal) == "" {
 				return map[string]any{"status": "error", "text": "a goal is needed"}
 			}
-			t := k.Tasks.Delegate(goal, "important")
+			t := k.Tasks.DelegateContext(ctx, goal, "important")
 			return map[string]any{"status": "accepted", "task": t.ID, "text": "I'm on it; the result will come as a note."}
 		}
 	}

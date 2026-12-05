@@ -21,6 +21,7 @@ import (
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -82,6 +83,7 @@ var (
 	rigLog   string
 	rigBeat  time.Duration // the next rig's beat (zero: 100 ms)
 	rigRoot  string        // a catalog other than ../catalog (the live workspace's: cognition_test.go)
+	rigMap   string        // a synthetic map for a fixture with reachable devices
 )
 
 type rig struct {
@@ -123,7 +125,7 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	r.stop = stop
 	t.Cleanup(stop)
 	// NINA_TEST_ROUTE=1: every card's intent through the director (the redesign's step 4): the whole suite again
-	cfg := Config{Log: L, Root: root, Metisc: os.Getenv("METISC"), Composed: true, Device: device{&r.k},
+	cfg := Config{Log: L, Root: root, Map: rigMap, Metisc: os.Getenv("METISC"), Composed: true, Device: device{&r.k},
 		RouteIntents:   os.Getenv("NINA_TEST_ROUTE") != "",
 		Ontology:       rigOntology(),                         // NINA_TEST_ONTOLOGY=FOLDER: the gate on, the whole suite again
 		ExplainConeOff: os.Getenv("NINA_TEST_CONE_OFF") != "", // NINA_TEST_CONE_OFF=1: the whole suite with the why-cone off
@@ -235,7 +237,8 @@ func TestADelegatedSceneIsSteeredWithThePackagesLines(t *testing.T) {
 			return say("The home is in night mode: the lights and the TV were already off, the ventilation was stopped.")
 		},
 	})
-	tk = r.k.Tasks.Delegate("Set the home to night mode and tell me what each part did.", "important")
+	ctx := dialoguegate.WithPersonWords(context.Background(), "Set the home to night mode.")
+	tk = r.k.Tasks.DelegateContext(ctx, "Set the home to night mode and tell me what each part did.", "important")
 	wait(t, tk)
 	for _, p := range []string{"HOME (reported by the home's systems, after your call): lights", "air", "media"} {
 		if !strings.Contains(sawSteer, p) {

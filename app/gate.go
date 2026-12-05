@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
@@ -8,6 +9,16 @@ import (
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
+
+// withPersonWords uses the source turn attached by the dialogue transport in every gate mode.
+func withPersonWords(t dialogue.Tools) dialogue.Tools {
+	for name, fn := range t.Funcs {
+		t.Funcs[name] = func(ctx context.Context, args map[string]any) map[string]any {
+			return fn(dialoguegate.WithPersonWords(ctx, dialogue.ToolTurnWords(ctx)), args)
+		}
+	}
+	return t
+}
 
 // newGate: the dialogue gate (dialoguegate) by the config's gate: "" or "shadow" records its
 // verdicts and blocks nothing, "enforce" refuses what it does not commit, "off" none.

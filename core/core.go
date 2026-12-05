@@ -32,6 +32,7 @@ import (
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-live/agenda"
 	"github.com/nina-ai-dev/nina-live/cognition"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/escalate"
 	"github.com/nina-ai-dev/nina-live/explain"
 	"github.com/nina-ai-dev/nina-live/habits"
@@ -1148,6 +1149,9 @@ func (k *Core) WorldLines() []string {
 // Call is a card call (the voice's, a task's): the rules' outcome; one they answered done is the
 // person's habit, kept in the log (stream call) for "again" and "the usual".
 func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metishome.Outcome {
+	if tool == "home_scenes" && !k.Cfg.Composed && args["except"] != nil && args["except"] != "" {
+		return metishome.Outcome{Status: "refused", Text: "This home cannot apply a scene with an exception. Which individual changes do you want?"}
+	}
 	if msg := timers.Check(tool, args); msg != "" { // what the rules would take a slot for, and guess the rest
 		in, _ := args["intent"].(string)
 		// what the person's own words say of it: for a REPEAT only (a once-only alarm must not become a daily one)
@@ -1218,6 +1222,12 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		out = append(out, tasks.Tool{Name: name, Description: t.Function.Description, Parameters: t.Function.Parameters,
 			Domain: strings.TrimPrefix(name, "home_"),
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
+				if msg := dialoguegate.CheckSceneSweep(ctx, name, args); msg != "" {
+					k.Log.Append(k.Cfg.Now(), "gate", "verdict", "", "", map[string]any{
+						"tool": name, "outcome": dialoguegate.Clarify, "reason": msg, "enforced": true, "check": "scene scope",
+					}, 1)
+					return "refused", msg
+				}
 				c, cancel := context.WithTimeout(ctx, k.Cfg.CallTimeout)
 				defer cancel()
 				o := k.Call(metishome.WithRole(c, from), name, args)

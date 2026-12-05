@@ -255,6 +255,11 @@ const Quiet = "quiet"
 
 // Delegate starts a run for the goal → its id at once; the result comes as a NOTE at the level.
 func (r *Runner) Delegate(goal, level string) *Task {
+	return r.DelegateContext(context.Background(), goal, level)
+}
+
+// DelegateContext carries the request's source into the tool calls while the task runs on its own deadline.
+func (r *Runner) DelegateContext(ctx context.Context, goal, level string) *Task {
 	if level == "" {
 		level = "important"
 	}
@@ -268,7 +273,7 @@ func (r *Runner) Delegate(goal, level string) *Task {
 	t.start = r.pick(t.chain)
 	r.agent(t, t.chain[t.start].model)
 	r.log("created", t.ID, map[string]any{"goal": goal, "level": level, "mech": r.cfg.Mech, "model": t.chain[t.start].model.ID})
-	go r.run(t)
+	go r.run(context.WithoutCancel(ctx), t)
 	return t
 }
 
@@ -597,9 +602,9 @@ func (r *Runner) watched(ctx context.Context, t *Task, f func(context.Context) e
 	return err
 }
 
-func (r *Runner) run(t *Task) {
+func (r *Runner) run(parent context.Context, t *Task) {
 	defer close(t.Done)
-	ctx, cancel := context.WithTimeout(context.Background(), r.cfg.Timeout)
+	ctx, cancel := context.WithTimeout(parent, r.cfg.Timeout)
 	defer cancel()
 	try := func() agent.AgentState {
 		if t.chain[t.start].key() == "" {
