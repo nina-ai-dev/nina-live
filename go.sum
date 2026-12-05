@@ -90,6 +90,8 @@ github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261205154746-f305f32b0a46 h1:ip4ZWbrfhGfyFLSwz7PHk/i8LEme//nNEl8eNKK0Xgw=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261205154746-f305f32b0a46/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261205205808-f91598926ca4 h1:BN7KiKECDlj/SnvCDKCYRk8PL0s29GL73cuDTDBNQMc=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261205205808-f91598926ca4/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
 github.com/nina-ai-dev/nina-google-plugin v0.5.1-0.20261204213809-58a96b723394 h1:Do98PRx0He2IfqWI2kjKNQQNno9IDLx/j7lDPzR67Xw=
 github.com/nina-ai-dev/nina-google-plugin v0.5.1-0.20261204213809-58a96b723394/go.mod h1:GOs0fVyvbbTHn2uhYw+l9xQdJymhJ0AkDede3A0ezwU=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
