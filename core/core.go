@@ -749,22 +749,31 @@ func (k *Core) routine(m string) {
 type Reading struct {
 	Text           string
 	SeqFrom, SeqTo int64
+	Rules          []string // the rules it tells (their names, without bindings)
 }
 
-// readingFor: the newest reading that covers the last act (focus last), or "".
-func (k *Core) readingFor(ctx context.Context) string {
+// readingFor: the newest reading about the act the question asks about (explain.AskedAct), or "". A reading is about
+// it when it covers its row and, for a rule's act, tells that rule (the Pixel, 2026-12-05: "why did you put on that
+// radio station?" answered from a reading of the music's ducking that followed the station's choice).
+func (k *Core) readingFor(ctx context.Context, question string) string {
 	if k.Readings == nil || k.Explain == nil {
 		return ""
 	}
-	seq, ok := k.Explain.LastAct(ctx)
+	act, ok := k.Explain.AskedAct(ctx, question)
 	if !ok {
 		return ""
 	}
+	rule, _, _ := strings.Cut(act.Rule, "[")
 	rs := k.Readings()
 	for i := len(rs) - 1; i >= 0; i-- {
-		if r := rs[i]; strings.TrimSpace(r.Text) != "" && r.SeqFrom <= seq && seq <= r.SeqTo {
-			return strings.TrimSpace(r.Text)
+		r := rs[i]
+		if strings.TrimSpace(r.Text) == "" || r.SeqFrom > act.Seq || act.Seq > r.SeqTo {
+			continue
 		}
+		if rule != "" && !slices.Contains(r.Rules, rule) {
+			continue
+		}
+		return strings.TrimSpace(r.Text)
 	}
 	return ""
 }
@@ -797,8 +806,11 @@ func (k *Core) ExplainTool() tasks.Tool {
 					k.surprisesNow()
 					return text, err
 				case args["focus"] == "last":
-					if r := k.readingFor(c); r != "" { // her narration told it already: at once, no model
+					if r := k.readingFor(c, q); r != "" { // her narration told it already: at once, no model
 						return r, nil
+					}
+					if act, ok := k.Explain.AskedAct(c, q); ok { // the act the question names, not only the last
+						return k.Explain.WhyOf(c, q, act.Seq)
 					}
 					return k.Explain.Why(c, q)
 				default:

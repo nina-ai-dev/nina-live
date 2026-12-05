@@ -14,6 +14,7 @@ audio:
   ref: -1
   vad_mode: 3
   hang: 700ms
+  pre_roll: 1500ms # the sound before the detector opened goes to the transcriber too (2026-12-05: "I told my friend that" lost asleep)
   min_level: -60
   max_utterance: 25s
   confirm: # the noise filter: a neural detector holds each utterance until it hears a voice (taps, clicks, a keyboard
