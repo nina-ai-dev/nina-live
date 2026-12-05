@@ -1168,6 +1168,9 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	}
 	from := k.Log.Last()
 	o := k.Home.Call(ctx, tool, args)
+	if tool == "home_scenes" && o.Status == "error" && strings.HasPrefix(o.Text, "mapper: no room for except ") {
+		return metishome.Outcome{Status: "refused", Text: "I can't find that exception in this home. Which room or light should I leave as it is?"}
+	}
 	if o.Status == "done" && k.commanded(ctx, from) { // the house was told; a reading confirms it (B01-C02)
 		o.Text += " (" + SentNote + ")"
 	}

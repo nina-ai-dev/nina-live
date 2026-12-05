@@ -65,10 +65,12 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 	for _, tt := range []struct {
 		name, intent, except, words string
 		lightsOff                   []string
+		refused                     bool
 	}{
-		{"night except room", "NIGHT", "living room", scopedNightWords, []string{"l2"}},
-		{"away except light", "AWAY", "reading lamp", "Set away mode, except the reading lamp.", []string{"l1", "l2"}},
-		{"night through habits", "NIGHT", "", "", []string{"l1", "l2", "l3"}},
+		{"night except room", "NIGHT", "living room", scopedNightWords, []string{"l2"}, false},
+		{"away except light", "AWAY", "reading lamp", "Set away mode, except the reading lamp.", []string{"l1", "l2"}, false},
+		{"night through habits", "NIGHT", "", "", []string{"l1", "l2", "l3"}, false},
+		{"unknown exception", "NIGHT", "patio", "Set night mode, except the patio.", nil, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			mapPath := filepath.Join(t.TempDir(), "map.json")
@@ -101,7 +103,12 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 			} else {
 				args["except"] = tt.except
 				ctx := dialoguegate.WithPersonWords(context.Background(), tt.words)
-				if status, text := sceneTool(t, r.k, FromVoice).Call(ctx, args); status != "done" {
+				status, text := sceneTool(t, r.k, FromVoice).Call(ctx, args)
+				if tt.refused {
+					if status != "refused" || !strings.HasSuffix(text, "?") {
+						t.Fatalf("scene with an unknown exception returned %s %s, want a question", status, text)
+					}
+				} else if status != "done" {
 					t.Fatalf("scene returned %s %s", status, text)
 				}
 			}
@@ -145,8 +152,12 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 				}, "tick", "reasoning", "world")
 				t.Fatalf("lights swept %v, want %v", lightsOff, tt.lightsOff)
 			}
-			if appliedMode != strings.ToLower(tt.intent) {
-				t.Fatalf("home mode applied %q, want %s", appliedMode, tt.intent)
+			wantMode := strings.ToLower(tt.intent)
+			if tt.refused {
+				wantMode = ""
+			}
+			if appliedMode != wantMode {
+				t.Fatalf("home mode applied %q, want %q", appliedMode, wantMode)
 			}
 		})
 	}
