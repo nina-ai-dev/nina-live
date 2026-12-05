@@ -2,11 +2,15 @@ package nina
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
@@ -100,35 +104,103 @@ func parsePlace(v string) (string, bool) {
 	return fmt.Sprintf("{lat: %.4f, lon: %.4f}", lat, lon), true
 }
 
+// geocoder: Open-Meteo's geocoding (CC BY 4.0, no key; her forecast's Open-Meteo already), for a place typed by its
+// name (tests: a fake).
+var geocoder = "https://geocoding-api.open-meteo.com/v1/search"
+
+// findPlace: a place by its name ("Bucharest", "Paris, France"): its "lat, lon" and how it is called, or why not.
+// The name goes to the geocoder only when the person typed it in her setup.
+func findPlace(ctx context.Context, name string) (coords, label string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	city, hint, _ := strings.Cut(name, ",") // "Paris, France": the geocoder takes the name alone; the rest picks among its answers
+	city, hint = strings.TrimSpace(city), strings.ToLower(strings.TrimSpace(hint))
+	q := url.Values{"name": {city}, "count": {"10"}, "format": {"json"}, "language": {"en"}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, geocoder+"?"+q.Encode(), nil)
+	if err != nil {
+		return "", "", err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", "", fmt.Errorf("the place search is not reachable: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", "", fmt.Errorf("the place search answered %s", resp.Status)
+	}
+	var r struct {
+		Results []struct {
+			Name      string  `json:"name"`
+			Admin1    string  `json:"admin1"`
+			Country   string  `json:"country"`
+			Latitude  float64 `json:"latitude"`
+			Longitude float64 `json:"longitude"`
+		} `json:"results"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+		return "", "", fmt.Errorf("the place search's answer: %v", err)
+	}
+	for _, p := range r.Results {
+		if hint != "" && !strings.Contains(strings.ToLower(p.Country+" "+p.Admin1), hint) {
+			continue
+		}
+		label = p.Name
+		for _, part := range []string{p.Admin1, p.Country} {
+			if part != "" && part != p.Name {
+				label += ", " + part
+			}
+		}
+		return fmt.Sprintf("%.4f, %.4f", p.Latitude, p.Longitude), label, nil
+	}
+	return "", "", fmt.Errorf("no place called %q found", name)
+}
+
+// resolvePlace: what was typed as "lat, lon": two numbers as they are, else a place's name, found (findPlace).
+func resolvePlace(ctx context.Context, v string) (coords, label string, err error) {
+	v = strings.TrimSpace(v)
+	if _, ok := parsePlace(v); ok {
+		return v, "", nil
+	}
+	return findPlace(ctx, v)
+}
+
 // placeSetup is her place for the weather as a step of her own setup (it was the app's plain start page's, now gone):
-// optional, typed as "lat, lon", checked, written to the same file (0600), read at her next start (she restarts with
-// it). Its status: the place kept, or not set (optional: her weather has no place then).
+// optional, typed as a town's name or as "lat, lon" (the user, 2026-12-05: a name rather than coordinates), checked,
+// written as "lat, lon" to the same file (0600), read at her next start (she restarts with it). Its status: the place
+// kept, or not set (optional: her weather has no place then).
 func placeSetup(path string) setup.Integration {
-	check := func(_ context.Context, _ *setup.Setup, v string) setup.Result {
+	check := func(ctx context.Context, _ *setup.Setup, v string) setup.Result {
 		if v == "" { // what is there now
 			if w, ok := place(path); ok {
 				return setup.Result{OK: true, Detail: "her place for the weather is " + w}
 			}
-			return setup.Result{Detail: "no place set", Hint: "Type its latitude and longitude, e.g. 48.85, 2.35, then press Check and keep."}
+			return setup.Result{Detail: "no place set", Hint: "Type your town (e.g. Paris, France) or its latitude and longitude, then press Check and keep."}
 		}
-		w, ok := parsePlace(v)
-		if !ok {
-			return setup.Result{Detail: "not a place: two numbers, latitude (-90 to 90) and longitude (-180 to 180)",
-				Hint: "Type it as latitude, longitude, e.g. 48.85, 2.35."}
+		coords, label, err := resolvePlace(ctx, v)
+		if err != nil {
+			return setup.Result{Detail: err.Error(), Hint: "Type a town's name (add its country if there are several), or its latitude and longitude, e.g. 48.85, 2.35."}
+		}
+		w, _ := parsePlace(coords)
+		if label != "" {
+			w = label + " " + w
 		}
 		return setup.Result{OK: true, Detail: "her place for the weather is " + w}
 	}
 	return setup.Integration{ID: "place", Title: "Her place for the weather", Optional: true,
-		Why: "where her weather is for: a latitude and longitude, kept on this device",
-		Steps: []setup.Step{{ID: "place", Title: "Her place", Input: "text", Placeholder: "48.85, 2.35",
-			Text:  "Type the latitude and longitude of where you are (e.g. 48.85, 2.35), then Check and keep, then Next.",
-			Say:   "Type the latitude and longitude of where you are, for my weather, then press Check and keep, and Next.",
+		Why: "where her weather is for: your town, kept on this device as its latitude and longitude",
+		Steps: []setup.Step{{ID: "place", Title: "Her place", Input: "text", Placeholder: "Paris, France  or  48.85, 2.35",
+			Text:  "Type your town (or its latitude and longitude), then Check and keep, then Next.",
+			Say:   "Type the town you live in, for my weather, then press Check and keep, and Next.",
 			Check: check,
 			Save: func(_ *setup.Setup, v string) error {
+				coords, _, err := resolvePlace(context.Background(), v)
+				if err != nil {
+					return err
+				}
 				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 					return err
 				}
-				return os.WriteFile(path, []byte(strings.TrimSpace(v)+"\n"), 0o600)
+				return os.WriteFile(path, []byte(coords+"\n"), 0o600)
 			}}},
 		Status: func(ctx context.Context, s *setup.Setup) setup.Result { return check(ctx, s, "") }}
 }
