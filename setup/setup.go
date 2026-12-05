@@ -608,3 +608,13 @@ func (s *Setup) Recheck(ctx context.Context, input string) {
 
 // Declared: the person said the integration is done (its steps have no check).
 func (s *Setup) Declared(id string) bool { return s.declared(id) }
+
+// KeysGuide is the integration that gives her her Gemini keys: Google's (a plugin's: a sign-in, and her keys made in
+// the person's own projects) where it is in her list, else her own Gemini key's (pasted from AI Studio). Her setup
+// mode opens it at her start (PROTOTYPE s-5621d2ba).
+func (s *Setup) KeysGuide() string {
+	if _, ok := s.find("google"); ok {
+		return "google"
+	}
+	return "gemini"
+}

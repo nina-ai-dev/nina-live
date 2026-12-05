@@ -15,13 +15,16 @@ import (
 // Paths are where a machine keeps what the setup writes and checks (her config's: each key a file,
 // chmod 600; ~/ the home directory).
 type Paths struct {
-	Gemini     string // the voice's key (the dialogue's key:), her tasks' and her web search's when the same
-	YouTube    string // youtube.key
-	OpenRouter string // her tasks' backup models (tasks.fallback's openrouter key: OPENROUTER_API_KEY=…)
-	Google     string // services.google.token: the client and the person's refresh token
-	Client     string // an OAuth client's JSON, when pasted (Google Cloud's download)
-	Clients    string // the directory where OAuth clients are looked for (the ones downloaded before)
-	SearXNG    string // her web search's own engine (search.searxng)
+	Gemini string // the voice's key (the dialogue's key:), her tasks' and her web search's when the same
+	// GeminiTasks: her tasks' own key (tasks.key, search.key: another file than the voice's), made in another of the
+	// person's projects than the voice's (separate quotas; PROTOTYPE s-5621d2ba); "": one key for both (a desktop)
+	GeminiTasks string
+	YouTube     string // youtube.key
+	OpenRouter  string // her tasks' backup models (tasks.fallback's openrouter key: OPENROUTER_API_KEY=…)
+	Google      string // services.google.token: the client and the person's refresh token
+	Client      string // an OAuth client's JSON, when pasted (Google Cloud's download)
+	Clients     string // the directory where OAuth clients are looked for (the ones downloaded before)
+	SearXNG     string // her web search's own engine (search.searxng)
 }
 
 // Endpoints are the far ends the checks call (tests: an httptest server's).

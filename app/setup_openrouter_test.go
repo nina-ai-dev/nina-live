@@ -70,7 +70,7 @@ func openRouterSetup(t *testing.T, conf string) (s *setup.Setup, home string, go
 	if err := LoadConfig([]byte(conf), &c); err != nil {
 		t.Fatal(err)
 	}
-	s = newSetup(c, "", Backends{}, nil, &App{}, L)
+	s = newSetup(c, "", "", Backends{}, nil, &App{}, L)
 	s.Say = func(string) {}
 	s.E = setup.Endpoints{OpenRouter: fake.URL}
 	s.HTTP = &http.Client{Transport: onlyFake{fake.Listener.Addr().String()}}

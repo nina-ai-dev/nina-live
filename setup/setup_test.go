@@ -49,3 +49,22 @@ func TestAnIntegrationsHooks(t *testing.T) {
 		t.Fatal("its close")
 	}
 }
+
+// PROTOTYPE (s-5621d2ba): her setup mode opens the guide that gives her keys: Google's where its plugin is in her list
+// (her keys made in the person's projects), else her own Gemini key's.
+func TestTheKeysGuide(t *testing.T) {
+	s := New(Paths{Gemini: t.TempDir() + "/none.key"})
+	if g := s.KeysGuide(); g != "gemini" {
+		t.Fatalf("without Google: %q", g)
+	}
+	s.List = append(s.List, Integration{ID: "google", Title: "Google", Steps: []Step{{ID: "x"}}})
+	if g := s.KeysGuide(); g != "google" {
+		t.Fatalf("with Google: %q", g)
+	}
+	if ok, err := s.Action("setup_add", s.KeysGuide()); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if a, _ := s.View()["active"].(map[string]any); a == nil || a["integration"] != "google" {
+		t.Fatalf("the guide opened: %v", s.View()["active"])
+	}
+}

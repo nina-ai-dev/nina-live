@@ -272,6 +272,9 @@ type App struct {
 	listed  []Plugin                           // her plugins, listed and installed (at her start)
 	live    *livePlugins                       // her plugins as they are now (livereg.go)
 	binding *binding                           // her premises (binding.go): nil premise-free
+	// SetupOnly: she started without any Gemini key (keys.go): her panel and her guided setup only, the setup's
+	// Google integration (else her Gemini key's) opened at her start; its Restart brings her up whole
+	SetupOnly bool
 }
 
 // LoadConfig reads nina.yaml into the persona's Config (yaml: its own sections; a deployment reads its own).
@@ -315,6 +318,18 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		return nil, err
 	}
 	fail := func(err error) (*App, error) { L.Close(); return nil, err }
+	// her voice's config first: its key's file with her tasks' decides her setup mode (keys.go, PROTOTYPE s-5621d2ba)
+	dcfg, err := dialogue.LoadConfig(expand(c.Dialogue))
+	if err != nil {
+		return fail(err)
+	}
+	voiceKey, tasksKey := dcfg.Key, tasksKeyFile(c, dcfg.Key) // as her config names them: where her setup writes them
+	setupOnly := resolveGeminiKeys(&c, &dcfg.Key, liveVoice(dcfg.Models.Mind))
+	if setupOnly {
+		setupOnlyConfig(&c)
+		stdlog.Printf("setup mode: no Gemini key yet (%s, %s): her panel and her guided setup only, no voice, tasks or search until she restarts with her keys",
+			firstOf(voiceKey, "no voice key file"), firstOf(tasksKey, "no tasks key file"))
+	}
 	// her plugins' Go parts (the registry, docs/design/registry.md): a plugin's part over the deployment's (Google's
 	// agenda over Home Assistant's, as her services were), for the plugins the config lists or the person installed;
 	// their config, where none is given, the deployment's old sections (services:, youtube:)
@@ -338,7 +353,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err = Direct(c, b, w); err != nil { // the plugins' lists and lines, the weather, over the deployment's
 		return fail(err)
 	}
-	a = &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L)}
+	a = &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L), SetupOnly: setupOnly}
 
 	ents := b.AgendaHandles // the deployment's (its home's: Home Assistant's entities)
 	switch {
@@ -480,10 +495,6 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		k.Tasks != nil, time.Since(t0).Seconds())
 
 	// her voice: the dialogue, its preferences from the log, the core's tools (and delegate)
-	dcfg, err := dialogue.LoadConfig(expand(c.Dialogue))
-	if err != nil {
-		return fail(err)
-	}
 	// their cards: served at /plugins/<name>/, told in the settings event; as they are now (livereg.go)
 	a.live = &livePlugins{web: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-web"), disabled: disabledAtStart(c)}
 	plugins := a.live.show(listed, settings, stdlog.Printf)
@@ -543,6 +554,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		return nil
 	}, "prefs")
+	if setupOnly { // no voice yet: her microphone off for this start (not saved: her next start has her own choice)
+		dcfg.Prefs.Mic = false
+	}
 	tools := withPersonWords(gateTools(voiceTools(k, reads, c.Cards), a.gate, k))
 	if cc.ChoiceHooks != nil {
 		tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice))
@@ -590,7 +604,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 	}
 	go a.programs.Every(ctx.Done())
-	a.Setup = newSetup(c, dcfg.Key, b, d, a, L)
+	a.Setup = newSetup(c, voiceKey, tasksKey, b, d, a, L)
 	a.Setup.List = withIntegrations(a.Setup.List, registry.SetupIntegrations(a.active)) // her plugins' steps, before her channel
 	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged                         // each step and check: her screens told
 	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil {                      // the plugin marketplaces (market.go): plugin_… actions
@@ -761,7 +775,15 @@ func (a *App) Start(ctx context.Context) error {
 			k.BackupsChanged()
 		})
 	}
-	go func() { a.Setup.Refresh(ctx); k.SetupChanged() }() // what this machine has: each integration checked
+	go func() { // what this machine has: each integration checked
+		a.Setup.Refresh(ctx)
+		if a.SetupOnly { // her setup mode: the guide that gives her keys, opened (and said) at once
+			if _, err := a.Setup.Action("setup_add", a.Setup.KeysGuide()); err != nil {
+				stdlog.Printf("setup mode: %v", err)
+			}
+		}
+		k.SetupChanged()
+	}()
 	if err := d.StartPlugins(ctx); err != nil {
 		return err
 	}
