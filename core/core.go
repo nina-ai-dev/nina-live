@@ -1168,6 +1168,9 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	}
 	from := k.Log.Last()
 	o := k.Home.Call(ctx, tool, args)
+	if dialoguegate.VentilationQuery(tool, args) {
+		return o
+	}
 	if tool == "home_scenes" && o.Status == "error" && strings.HasPrefix(o.Text, "mapper: no room for except ") {
 		return metishome.Outcome{Status: "refused", Text: "I can't find that exception in this home. Which room or light should I leave as it is?"}
 	}
@@ -1224,12 +1227,12 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		}
 		description := t.Function.Description
 		if name == "home_air" {
-			description += " To answer whether ventilation is running, use the current HOME device readings."
+			description += " Use QUERY to read whether a unit is running and its current speed mode."
 		}
 		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: t.Function.Parameters,
 			Domain: strings.TrimPrefix(name, "home_"),
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
-				check, msg := "read-only turn", dialoguegate.CheckDeviceActuation(ctx, name)
+				check, msg := "read-only turn", dialoguegate.CheckDeviceActuation(ctx, name, args)
 				if msg == "" {
 					check, msg = "scene scope", dialoguegate.CheckSceneSweep(ctx, name, args)
 				}

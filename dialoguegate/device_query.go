@@ -13,11 +13,13 @@ var (
 
 // CheckDeviceActuation requires an actuation proposal to agree with the whole turn's
 // speech act. A model's quoted evidence cannot turn a request to read into a request to act.
-// The device cards listed here change state. Their read-only counterparts use world readings.
-func CheckDeviceActuation(ctx context.Context, tool string) string {
+func CheckDeviceActuation(ctx context.Context, tool string, args map[string]any) string {
 	switch tool {
 	case "home_air", "home_lights", "home_media", "home_glow", "home_scenes", "home_music", "home_habits":
 	default:
+		return ""
+	}
+	if VentilationQuery(tool, args) {
 		return ""
 	}
 	source, _ := ctx.Value(personWordsKey{}).(string)
@@ -25,7 +27,12 @@ func CheckDeviceActuation(ctx context.Context, tool string) string {
 	words = strings.TrimPrefix(strings.TrimPrefix(words, "hey nina "), "nina ")
 	words = strings.TrimPrefix(words, "please ")
 	if stateInquiry.MatchString(words) || strings.ContainsAny(source, "?？؟") && !changeRequest.MatchString(words) {
-		return "The person asked for information. Answer from the current readings without changing a device."
+		return "The person asked for information. Use a read-only query or the current readings to answer."
 	}
 	return ""
+}
+
+// VentilationQuery is the air domain's state read.
+func VentilationQuery(tool string, args map[string]any) bool {
+	return tool == "home_air" && args["intent"] == "QUERY"
 }

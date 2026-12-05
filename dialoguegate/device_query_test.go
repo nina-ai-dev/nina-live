@@ -18,7 +18,7 @@ func TestDeviceActuationChecksTheTurnRatherThanTheToolQuote(t *testing.T) {
 		{"home_air", "Could you start the bedroom fan?", false},
 	} {
 		ctx := WithPersonWords(context.Background(), tt.words)
-		if got := CheckDeviceActuation(ctx, tt.tool) != ""; got != tt.held {
+		if got := CheckDeviceActuation(ctx, tt.tool, nil) != ""; got != tt.held {
 			t.Errorf("%s for %q held=%v, want %v", tt.tool, tt.words, got, tt.held)
 		}
 	}
