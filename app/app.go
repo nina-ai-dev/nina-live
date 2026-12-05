@@ -832,6 +832,15 @@ func (a *App) Start(ctx context.Context) error {
 		}
 		n := &narration.Narrator{Log: L, Rules: k.Explain.Rules, Domains: doms, Emit: d.Log, Cfg: nc}
 		a.narr.Store(n)
+		k.Readings = func() []core.Reading { // "why?" from what she told already
+			var rs []core.Reading
+			for _, t := range n.History() {
+				if t.Err == "" {
+					rs = append(rs, core.Reading{Text: t.Text, SeqFrom: t.SeqFrom, SeqTo: t.SeqTo})
+				}
+			}
+			return rs
+		}
 		go n.Run(ctx)
 	}
 	go k.Run(ctx, c.Home.Beat)

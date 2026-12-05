@@ -67,3 +67,32 @@ func TestNarrateAnswersAtOnce(t *testing.T) {
 		t.Fatalf("CONTROL: her tasks: %s %q", st, text)
 	}
 }
+
+// "Why?" is answered from her narration's reading of the act asked about when one covers it: at once, no model (the
+// maintainer, 2026-12-05). CONTROL: a reading that does not cover the last act is not used (the explainer's own answer).
+func TestWhyFromHerNarrationFirst(t *testing.T) {
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	now := float64(time.Now().Unix())
+	L.Append(now-30, "reasoning", "result", "music", "", map[string]string{"line": "music done: I play calm music."}, 1)
+	var seq int64
+	L.Read(context.Background(), 0, func(e nlog.Event) error { seq = e.Seq; return nil })
+	k := &Core{Explain: &explain.Explainer{Log: L, Now: func() float64 { return now }}}
+	k.voice = &voice{}
+	k.Readings = func() []Reading {
+		return []Reading{{Text: "You came home late, so I played something calm.", SeqFrom: seq, SeqTo: seq}}
+	}
+	tool := k.ExplainTool()
+	t0 := time.Now()
+	st, text := tool.Call(context.Background(), map[string]any{"intent": "NARRATE", "focus": "last", "question": "why the music?"})
+	if st != "done" || text != "You came home late, so I played something calm." || time.Since(t0) > time.Second {
+		t.Fatalf("from her reading: %s %q", st, text)
+	}
+	k.Readings = func() []Reading { return []Reading{{Text: "Something older.", SeqFrom: seq + 10, SeqTo: seq + 12}} }
+	if _, text := tool.Call(context.Background(), map[string]any{"intent": "NARRATE", "focus": "last"}); text == "Something older." {
+		t.Fatal("CONTROL: a reading of another act used")
+	}
+}

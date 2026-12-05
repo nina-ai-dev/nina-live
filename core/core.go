@@ -135,6 +135,9 @@ type Core struct {
 	Taste     *taste.World // the semantic world's taste, as the hosts use it
 	// Explain narrates the inference trace ("why did you do that?", a surprise); nil without tasks
 	Explain *explain.Explainer
+	// Readings: her narration's chains told already, in the background (narration History, newest last): "why?" is
+	// answered from the one that covers the act asked about, at once, before any model (the maintainer, 2026-12-05)
+	Readings func() []Reading
 
 	lastSurprise float64
 	unseen       int               // surprises since the person last asked about them
@@ -743,6 +746,30 @@ func (k *Core) routine(m string) {
 	}()
 }
 
+// Reading is one of her narration's told chains: its sentence and the log rows it covers.
+type Reading struct {
+	Text           string
+	SeqFrom, SeqTo int64
+}
+
+// readingFor: the newest reading that covers the last act (focus last), or "".
+func (k *Core) readingFor(ctx context.Context) string {
+	if k.Readings == nil || k.Explain == nil {
+		return ""
+	}
+	seq, ok := k.Explain.LastAct(ctx)
+	if !ok {
+		return ""
+	}
+	rs := k.Readings()
+	for i := len(rs) - 1; i >= 0; i-- {
+		if r := rs[i]; strings.TrimSpace(r.Text) != "" && r.SeqFrom <= seq && seq <= r.SeqTo {
+			return strings.TrimSpace(r.Text)
+		}
+	}
+	return ""
+}
+
 // ExplainTool is "explain yourself" as a tool: the voice's and the tasks'.
 func (k *Core) ExplainTool() tasks.Tool {
 	return tasks.Tool{Name: "narrate", Domain: "explain",
@@ -771,6 +798,9 @@ func (k *Core) ExplainTool() tasks.Tool {
 					k.surprisesNow()
 					return text, err
 				case args["focus"] == "last":
+					if r := k.readingFor(c); r != "" { // her narration told it already: at once, no model
+						return r, nil
+					}
 					return k.Explain.Why(c, q)
 				default:
 					if q == "" {
@@ -790,7 +820,7 @@ func (k *Core) ExplainTool() tasks.Tool {
 					}
 					d.Do("say", text)
 				}()
-				return "started", "Your explanation is being put together; it is spoken to the person by itself, word for word, as soon as it is ready. Now say only, at once: \"Let me look at what I did.\" (in the person's language), nothing else."
+				return "started", "Your explanation is being put together; it is shown and read to the person by itself as soon as it is ready, in your voice, while you stay free to talk. Now say only, at once: \"Let me look at what I did.\" (in the person's language), nothing else."
 			}
 			text, err := narrate(ctx) // her tasks: the explanation as the result
 			if err != nil {

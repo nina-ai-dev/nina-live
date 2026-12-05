@@ -279,6 +279,21 @@ func (x *Explainer) Explain(ctx context.Context, question string, minutes float6
 	return x.narrate(withTraceTime(ctx, time.Since(t0)), question, lines, doms, "")
 }
 
+// LastAct is the log's seq of the last thing the home did in the last 15 minutes (what "why did you do that?" asks
+// about), read from the trace without a model; false: none.
+func (x *Explainer) LastAct(ctx context.Context) (int64, bool) {
+	lines, _, err := x.Trace(ctx, x.now()-15*60)
+	if err != nil {
+		return 0, false
+	}
+	for i := len(lines) - 1; i >= 0; i-- {
+		if lines[i].Act {
+			return lines[i].Seq, true
+		}
+	}
+	return 0, false
+}
+
 // Why answers "why did you do that?": the closest act in the trace (the last thing the home did, in
 // the last 15 minutes) and the chain that led to it: back to the request that started it, or two
 // minutes before it.
