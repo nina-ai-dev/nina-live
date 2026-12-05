@@ -42,6 +42,7 @@ type Config struct {
 	Env   map[string]string                     // its environment
 	Tools []Tool                                // its MCP tools
 	Tell  func(action string, arg []byte) error // its posts to her actions (the caller adds who it is)
+	Home  func(query string) ([]byte, error)    // its questions about her home (the home facility; nil: none answered)
 	Out   http.RoundTripper                     // its HTTP (nil: http.DefaultTransport)
 	Log   io.Writer                             // its log lines (and stdout, stderr)
 	Tick  time.Duration                         // how often nina_tick (0: a second; <0: never, the caller ticks)

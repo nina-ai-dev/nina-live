@@ -1,0 +1,319 @@
+package app
+
+// Her home from several providers (the user, 2026-12-05: "the Nina persona keeps abstract interfaces which those
+// plugins fill in as data providers"). The home is hers: its map (the role slots of the household's home_map, bound
+// to rooms, words and devices), her world built over it, her rules' commands. Every listed plugin that declares
+// home: true provides some of it. The first is the map's own (Home Assistant's discovery: its areas, lights, units);
+// each further one brings its devices, which join the map:
+//
+//	nina_home_discover {prev, overrides} → {devices: [{kind, entity, name, room, temperature, humidity}], summary}
+//	nina_home_do       {kind, role, op, value, entity} → {ok}
+//
+// A device's room is a word (the room the person gave it): the map's room of that name or word, else a free room
+// slot named so. A light takes a free light slot (its own again when the last map had it there); a thermometer is
+// its room's unless the room has one already. Each entry it brings carries its provider (source), so her rules'
+// commands to it go to that provider (homeRouter), and a provider that cannot be reached at her start keeps its
+// entries from the last map. Its readings come as any home's do: home_event (a semantic-world home event) to her
+// world, under the entities it gave.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	stdlog "log"
+	"math"
+	"os"
+	"strings"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+)
+
+// homeDevice is one device a provider brings to her home's map.
+type homeDevice struct {
+	Kind        string `json:"kind"` // light | thermometer
+	Entity      string `json:"entity"`
+	Name        string `json:"name"`
+	Room        string `json:"room"`
+	Temperature string `json:"temperature"`
+	Humidity    string `json:"humidity"`
+}
+
+// mergeHome adds a provider's devices to the map (its JSON, every member kept as it is), and says what it did.
+// prev: the last map, for slots and, when devices is nil (the provider not reached), its entries carried over.
+func mergeHome(m map[string]any, prev map[string]any, source string, devices []homeDevice, reached bool) []string {
+	var notes []string
+	obj := func(m map[string]any, k string) map[string]any {
+		o, _ := m[k].(map[string]any)
+		if o == nil {
+			o = map[string]any{}
+			if m != nil {
+				m[k] = o
+			}
+		}
+		return o
+	}
+	rooms, lights, therms := obj(m, "rooms"), obj(m, "lights"), obj(m, "thermometers")
+	if !reached { // its entries from the last map, and their rooms
+		pr := obj(prev, "rooms")
+		carry := func(slot string) {
+			if _, ok := rooms[slot]; !ok && pr[slot] != nil {
+				rooms[slot] = pr[slot]
+			}
+		}
+		for k, v := range obj(prev, "lights") {
+			if e, _ := v.(map[string]any); e != nil && e["source"] == source {
+				if _, taken := lights[k]; !taken {
+					lights[k] = e
+					carry(fmt.Sprint(e["room"]))
+				}
+			}
+		}
+		for k, v := range obj(prev, "thermometers") {
+			if e, _ := v.(map[string]any); e != nil && e["source"] == source {
+				if _, taken := therms[k]; !taken {
+					therms[k] = e
+					carry(k)
+				}
+			}
+		}
+		return []string{source + ": not reached; its devices as the last map had them"}
+	}
+	room := func(word string) string {
+		w := strings.ToLower(strings.TrimSpace(word))
+		if w == "" {
+			return ""
+		}
+		for _, k := range sortedKeys(rooms) {
+			r, _ := rooms[k].(map[string]any)
+			if strings.EqualFold(fmt.Sprint(r["name"]), w) {
+				return k
+			}
+			ws, _ := r["words"].([]any)
+			for _, x := range ws {
+				if strings.EqualFold(fmt.Sprint(x), w) {
+					return k
+				}
+			}
+		}
+		pr := obj(prev, "rooms") // a room of its own the last map gave a slot
+		for k, v := range pr {
+			if r, _ := v.(map[string]any); r != nil && strings.EqualFold(fmt.Sprint(r["name"]), w) {
+				if _, taken := rooms[k]; !taken {
+					rooms[k] = r
+					return k
+				}
+			}
+		}
+		k := freeSlot(rooms, "r", 8)
+		if k == "" {
+			return ""
+		}
+		rooms[k] = map[string]any{"name": w, "words": []any{w}}
+		notes = append(notes, fmt.Sprintf("%s: a room %q (%s)", source, w, k))
+		return k
+	}
+	for _, d := range devices {
+		r := room(d.Room)
+		switch {
+		case d.Room == "":
+			notes = append(notes, fmt.Sprintf("%s: %s has no room (the person names it on its card)", source, d.Name))
+		case r == "":
+			notes = append(notes, fmt.Sprintf("%s: %s: no room slot left for %q", source, d.Name, d.Room))
+		case d.Kind == "light" && d.Entity != "":
+			slot := ""
+			for k, v := range lights {
+				if e, _ := v.(map[string]any); e != nil && fmt.Sprint(e["entity"]) == d.Entity {
+					slot = k
+				}
+			}
+			if slot == "" {
+				for k, v := range obj(prev, "lights") {
+					if e, _ := v.(map[string]any); e != nil && fmt.Sprint(e["entity"]) == d.Entity && lights[k] == nil {
+						slot = k
+					}
+				}
+			}
+			if slot == "" {
+				slot = freeSlot(lights, "l", 16)
+			}
+			if slot == "" {
+				notes = append(notes, fmt.Sprintf("%s: %s: no light slot left", source, d.Name))
+				continue
+			}
+			name := strings.ToLower(fmt.Sprint(obj(rooms, r)["name"]))
+			words := []any{name + " light", name + " lamp"}
+			if n := strings.ToLower(strings.TrimSpace(d.Name)); n != "" && n != name {
+				words = append([]any{n}, words...)
+			}
+			lights[slot] = map[string]any{"room": r, "words": words, "entity": d.Entity, "source": source}
+			notes = append(notes, fmt.Sprintf("%s: %s %s (%s)", source, slot, d.Entity, name))
+		case d.Kind == "thermometer" && d.Temperature != "":
+			if e, _ := therms[r].(map[string]any); e != nil && e["source"] != source {
+				notes = append(notes, fmt.Sprintf("%s: %s: the %s has a thermometer already (%v)", source, d.Name, d.Room, e["temperature"]))
+				continue
+			}
+			therms[r] = map[string]any{"temperature": d.Temperature, "humidity": d.Humidity, "source": source}
+			notes = append(notes, fmt.Sprintf("%s: thermometer %s (%s)", source, d.Temperature, d.Room))
+		}
+	}
+	return notes
+}
+
+func freeSlot(m map[string]any, prefix string, n int) string {
+	for i := 1; i <= n; i++ {
+		if k := fmt.Sprintf("%s%d", prefix, i); m[k] == nil {
+			return k
+		}
+	}
+	return ""
+}
+
+// discoverDevices: a further provider's devices (nil, false: not reached).
+func (h *remoteHome) discoverDevices(ctx context.Context, prev, ov []byte) ([]homeDevice, string, bool) {
+	if err := h.ready(ctx); err != nil {
+		stdlog.Printf("home: %s: %v", h.name, err)
+		return nil, "", false
+	}
+	var d struct {
+		Devices []homeDevice `json:"devices"`
+		Summary string       `json:"summary"`
+	}
+	if err := h.call(ctx, homeToolPrefix+"discover", map[string]any{"prev": string(prev), "overrides": string(ov)}, &d); err != nil {
+		stdlog.Printf("home: %v", err)
+		return nil, "", false
+	}
+	return d.Devices, d.Summary, true
+}
+
+// withProviders: the first provider's map with the others' devices. Its owners: a light's slot → its provider.
+func withProviders(ctx context.Context, first json.RawMessage, prev []byte, ov []byte, more []*remoteHome) (json.RawMessage, []string, error) {
+	var m, pm map[string]any
+	if err := json.Unmarshal(first, &m); err != nil || m == nil {
+		return nil, nil, fmt.Errorf("its map: %v", err)
+	}
+	json.Unmarshal(prev, &pm)
+	var notes []string
+	for _, h := range more {
+		ds, sum, ok := h.discoverDevices(ctx, prev, ov)
+		notes = append(notes, mergeHome(m, pm, h.name, ds, ok)...)
+		if sum != "" {
+			notes = append(notes, h.name+": "+sum)
+		}
+	}
+	b, err := json.MarshalIndent(m, "", "  ")
+	return b, notes, err
+}
+
+// owners: each light slot's provider, from a map's sources ("" the first's).
+func owners(mapJSON []byte) map[string]string {
+	var m struct {
+		Lights map[string]struct {
+			Source string `json:"source"`
+			Entity string `json:"entity"`
+		} `json:"lights"`
+	}
+	json.Unmarshal(mapJSON, &m)
+	o := map[string]string{}
+	for k, l := range m.Lights {
+		if l.Source != "" {
+			o[k] = l.Source + "\x00" + l.Entity
+		}
+	}
+	return o
+}
+
+// homeRouter: her rules' commands, each to the provider of its device (the first's otherwise).
+type homeRouter struct {
+	first metishome.Device
+	by    map[string]*remoteHome // provider name → it
+	owner map[string]string      // light slot → provider \x00 entity
+}
+
+func (r homeRouter) Do(kind, role, op string, value any) bool {
+	if o, ok := r.owner[role]; ok && kind == "light" {
+		name, entity, _ := strings.Cut(o, "\x00")
+		if h := r.by[name]; h != nil {
+			ctx, cancel := callCtx()
+			defer cancel()
+			var a struct {
+				OK bool `json:"ok"`
+			}
+			if err := h.call(ctx, homeToolPrefix+"do", map[string]any{"kind": kind, "role": role, "op": op, "value": value, "entity": entity}, &a); err != nil {
+				stdlog.Printf("home: %v", err)
+				return false
+			}
+			return a.OK
+		}
+	}
+	if r.first == nil {
+		return false
+	}
+	return r.first.Do(kind, role, op, value)
+}
+
+// askHome answers a plugin's question about her home (wasmplug's home facility; ABI.md):
+//
+//	rooms      → [{slot, name, words, temperature, humidity}]  her home's rooms (its map), with what her world
+//	             knows of each now (a reading her world is no longer sure of left out)
+//	entry ID   → the world's entry: {id, kind, name, in, attrs, vars}
+func (p *procs) askHome(q string) ([]byte, error) {
+	verb, arg, _ := strings.Cut(strings.TrimSpace(q), " ")
+	var w *semhome.Home
+	if p.world != nil {
+		w = p.world.Home
+	}
+	switch verb {
+	case "rooms":
+		var m struct {
+			Rooms map[string]struct {
+				Name  string   `json:"name"`
+				Words []string `json:"words"`
+			} `json:"rooms"`
+		}
+		b, err := os.ReadFile(os.Getenv("METIS_HOME_MAP"))
+		if err == nil {
+			err = json.Unmarshal(b, &m)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("her home's map: %v", err)
+		}
+		type room struct {
+			Slot        string   `json:"slot"`
+			Name        string   `json:"name"`
+			Words       []string `json:"words"`
+			Temperature *float64 `json:"temperature,omitempty"`
+			Humidity    *float64 `json:"humidity,omitempty"`
+		}
+		out := []room{}
+		if w != nil {
+			w.W.Lock()
+			defer w.W.Unlock()
+		}
+		for _, k := range sortedKeys(m.Rooms) {
+			r := room{Slot: k, Name: m.Rooms[k].Name, Words: m.Rooms[k].Words}
+			if w != nil {
+				for name, at := range map[string]**float64{"temperature": &r.Temperature, "humidity": &r.Humidity} {
+					if v := w.W.Var(k, name); v != nil && v.G.Known && !v.Unsure {
+						x := math.Round(v.G.Mean*10) / 10
+						*at = &x
+					}
+				}
+			}
+			out = append(out, r)
+		}
+		return json.Marshal(out)
+	case "entry":
+		if w == nil {
+			return nil, fmt.Errorf("her world is not open yet")
+		}
+		w.W.Lock()
+		defer w.W.Unlock()
+		e := w.W.Entries[arg]
+		if e == nil {
+			return nil, fmt.Errorf("no entry %q in her world", arg)
+		}
+		return json.Marshal(e)
+	}
+	return nil, fmt.Errorf("a question about her home: rooms, or entry ID")
+}

@@ -108,7 +108,8 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 		}
 	}
 	m, err := wasmplug.Load(ctx, wasm, wasmplug.Config{Name: s.name, Data: s.data, Env: own, Log: w, Cache: moduleCache,
-		Tools: s.proc.Tools, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) }})
+		Tools: s.proc.Tools, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) },
+		Home: func(q string) ([]byte, error) { return s.P().askHome(q) }})
 	if err != nil {
 		failed(err)
 		return

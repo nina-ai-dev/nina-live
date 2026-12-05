@@ -55,6 +55,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/wasmplug"
+	"github.com/nina-ai-dev/nina-live/world"
 )
 
 // Process is a plugin's process as its plugin.yaml declares it.
@@ -163,6 +164,8 @@ type procs struct {
 	running map[string]string // name → its address
 	tokens  map[string]string // token → its plugin's name
 	home    *remoteHome       // her home's process (remotehome.go), started before her
+	homes   []*remoteHome     // the further providers of her home (homes.go)
+	world   *world.World      // her world, for the plugins' questions about her home (askHome); nil before it opens
 	sups    map[string]*plugSup
 	root    context.Context // the processes' (her run's)
 }
@@ -182,15 +185,18 @@ func (p *procs) Action(action, arg string) (bool, error) {
 	if action == "plugin_call" {
 		return true, p.call(arg)
 	}
-	if strings.HasPrefix(action, "home_") && p.home != nil { // her home's process: its readings, lines, presence
+	if strings.HasPrefix(action, "home_") && p.home != nil { // her home's providers: their readings, lines, presence
 		var a struct {
 			Token string `json:"token"`
 		}
 		json.Unmarshal([]byte(arg), &a)
-		if p.who(a.Token) != p.home.name {
-			return true, fmt.Errorf("%s: not her home's process (its token)", action)
+		who := p.who(a.Token)
+		for _, h := range append([]*remoteHome{p.home}, p.homes...) {
+			if who != "" && who == h.name {
+				return true, h.post(action, []byte(arg))
+			}
 		}
-		return true, p.home.post(action, []byte(arg))
+		return true, fmt.Errorf("%s: not her home's process (its token)", action)
 	}
 	switch action {
 	case "observe", "plugin_event", "plugin_changed", "plugin_task":
@@ -369,7 +375,7 @@ func (p *procs) adopt(o *procs) {
 		p.tokens[k] = v
 	}
 	if o.home != nil {
-		p.home = o.home
+		p.home, p.homes = o.home, o.homes
 	}
 	if p.sups == nil {
 		p.sups = map[string]*plugSup{}

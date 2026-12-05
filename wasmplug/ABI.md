@@ -57,6 +57,7 @@ A negative n (the top bit set) is a failure; its reason is the out text.
 | `random(out)` | random bytes. |
 | `qr(text, out) → n` | a QR code of text, as a PNG data URL (for its card). |
 | `log(text)` | a line in her log, under its name. |
+| `home(query, out) → n` | a question about her home, its answer's JSON: `rooms` (`[{slot, name, words, temperature, humidity}]`: her home's rooms, with what her world knows of each now) or `entry ID` (her world's entry: kind, name, the place it is in, its variables). |
 
 Time is WASI's clock. The data folder is no longer mounted: its settings are config_get/config_set.
 

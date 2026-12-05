@@ -50,6 +50,7 @@ func (p *Plugin) facilities(ctx context.Context) error {
 	def("random", p.fRandom, []api.ValueType{i32, i32}, nil)
 	def("qr", p.fQR, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
 	def("log", p.fLog, []api.ValueType{i32, i32}, nil)
+	def("home", p.fHome, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
 	_, err := b.Instantiate(ctx)
 	return err
 }
@@ -255,6 +256,20 @@ func (p *Plugin) fQR(_ context.Context, m api.Module, st []uint64) {
 		return
 	}
 	i32res(st, give(m, st[2], st[3], []byte("data:image/png;base64,"+base64.StdEncoding.EncodeToString(png))))
+}
+
+// fHome: a question about her home (rooms, entry ID), its answer's JSON.
+func (p *Plugin) fHome(_ context.Context, m api.Module, st []uint64) {
+	if p.c.Home == nil {
+		i32res(st, refuse(m, st[2], st[3], "home: nobody to ask"))
+		return
+	}
+	b, err := p.c.Home(string(view(m, st[0], st[1])))
+	if err != nil {
+		i32res(st, refuse(m, st[2], st[3], err.Error()))
+		return
+	}
+	i32res(st, give(m, st[2], st[3], b))
 }
 
 func (p *Plugin) fLog(_ context.Context, m api.Module, st []uint64) {

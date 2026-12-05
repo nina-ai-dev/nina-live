@@ -96,6 +96,11 @@ type remoteHome struct {
 	observed []string
 	mapPath  string                         // the map it was wired with (its process started anew: wired again)
 	moods    map[string]map[string][]string // a host's mood tags as she set them (package → tags): given again
+
+	// more: the further providers of her home (homes.go), their devices joined to this one's map; first: for one of
+	// them, the first (its posts go where the first's do)
+	more  []*remoteHome
+	first *remoteHome
 }
 
 // rewire: its process started anew (a new generation, plugin-lifecycle): the map and the hosts' moods it had from her
@@ -197,10 +202,12 @@ func callCtx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 20*time.Second)
 }
 
-// startRemoteHome: the first listed plugin whose process is a home, started (supervised) before her, its map
-// discovered and its parts wired. ok false: none listed.
+// startRemoteHome: every listed plugin that is a home (a process or a module), started (supervised) before her: the
+// first's map discovered with the others' devices joined (homes.go), and its parts wired. ok false: none listed.
 func startRemoteHome(ctx context.Context, c Config, listed []Plugin) (*procs, registry.HomeWiring, bool, error) {
 	off := disabledAtStart(c) // turned off by the person: not started, like any plugin (livereg.go)
+	var p *procs
+	var first *remoteHome
 	for _, pl := range listed {
 		if pl.Path == "" {
 			continue
@@ -216,24 +223,42 @@ func startRemoteHome(ctx context.Context, c Config, listed []Plugin) (*procs, re
 			continue
 		}
 		if err != nil {
-			return nil, registry.HomeWiring{}, true, fmt.Errorf("plugin %s: %v", pl.Name, err)
+			if first == nil {
+				return nil, registry.HomeWiring{}, true, fmt.Errorf("plugin %s: %v", pl.Name, err)
+			}
+			stdlog.Printf("home: plugin %s: %v", pl.Name, err)
+			continue
 		}
-		p := &procs{logf: stdlog.Printf, panel: panelURL(webAddr(c)), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data")}
+		if p == nil {
+			p = &procs{logf: stdlog.Printf, panel: panelURL(webAddr(c)), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data")}
+		}
 		addr, err := p.launch(ctx, pl, proc, bin)
 		if err != nil {
-			return nil, registry.HomeWiring{}, true, fmt.Errorf("plugin %s: %v", pl.Name, err)
+			if first == nil {
+				return nil, registry.HomeWiring{}, true, fmt.Errorf("plugin %s: %v", pl.Name, err)
+			}
+			stdlog.Printf("home: plugin %s: %v", pl.Name, err)
+			continue
 		}
 		h := &remoteHome{name: pl.Name, url: "http://" + addr + "/mcp"}
-		p.home = h
+		if first != nil { // a further provider: its devices join the first's map
+			h.first = first
+			first.more = append(first.more, h)
+			p.homes = append(p.homes, h)
+			continue
+		}
+		first, p.home = h, h
 		if s := p.sup(pl.Name); s != nil {
 			s.mu.Lock()
 			s.onReady = append(s.onReady, h.rewire)
 			s.mu.Unlock()
 		}
-		hw, err := h.wireUp(ctx, c)
-		return p, hw, true, err
 	}
-	return nil, registry.HomeWiring{}, false, nil
+	if first == nil {
+		return nil, registry.HomeWiring{}, false, nil
+	}
+	hw, err := first.wireUp(ctx, c)
+	return p, hw, true, err
 }
 
 // wireUp: its map discovered (HomeMap: kept as the last discovery's when it fails), then its parts.
@@ -245,6 +270,7 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 	fetch := func(ctx context.Context, prev, ov []byte) (*registry.Discovery, error) {
 		var d struct {
 			Map     json.RawMessage `json:"map"`
+			Devices []homeDevice    `json:"devices"`
 			Report  json.RawMessage `json:"report"`
 			Summary string          `json:"summary"`
 			Notes   []string        `json:"notes"`
@@ -253,7 +279,24 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 			return nil, err
 		}
 		if len(d.Map) == 0 || string(d.Map) == "null" {
-			return nil, fmt.Errorf("%s discovers no home", h.name)
+			if d.Devices == nil {
+				return nil, fmt.Errorf("%s discovers no home", h.name)
+			}
+			// a provider of devices only: they join the last map (the catalog's at first)
+			var m, pm map[string]any
+			if json.Unmarshal(prev, &m) != nil || m == nil {
+				m = map[string]any{}
+			}
+			json.Unmarshal(prev, &pm)
+			d.Notes = append(d.Notes, mergeHome(m, pm, h.name, d.Devices, true)...)
+			d.Map, _ = json.MarshalIndent(m, "", "  ")
+		}
+		if len(h.more) > 0 {
+			merged, notes, err := withProviders(ctx, d.Map, prev, ov, h.more)
+			if err != nil {
+				return nil, err
+			}
+			d.Map, d.Notes = merged, append(d.Notes, notes...)
 		}
 		return &registry.Discovery{Map: d.Map, Report: d.Report, Summary: d.Summary, Notes: d.Notes}, nil
 	}
@@ -270,6 +313,13 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 		return hw, err
 	}
 	h.wire(caps, &hw)
+	if len(h.more) > 0 { // her rules' commands, each to its device's provider
+		r := homeRouter{first: hw.Device, by: map[string]*remoteHome{}, owner: owners(m)}
+		for _, o := range h.more {
+			r.by[o.name] = o
+		}
+		hw.Device = r
+	}
 	h.mu.Lock()
 	h.mapPath = path
 	h.mu.Unlock()
@@ -353,9 +403,13 @@ func (h *remoteHome) post(action string, arg []byte) error {
 }
 
 func (h *remoteHome) posted(action string, arg []byte) (any, error) {
-	h.mu.Lock()
-	apply, line, presence := h.apply, h.line, h.presence
-	h.mu.Unlock()
+	src := h
+	if h.first != nil { // a further provider: into her world as the first's posts go
+		src = h.first
+	}
+	src.mu.Lock()
+	apply, line, presence := src.apply, src.line, src.presence
+	src.mu.Unlock()
 	switch action {
 	case "home_event":
 		var a struct {
@@ -366,6 +420,9 @@ func (h *remoteHome) posted(action string, arg []byte) (any, error) {
 		}
 		if apply == nil {
 			return nil, errHomeNotReady
+		}
+		if a.Event.At == 0 { // a module has no clock of its own to give: her time
+			a.Event.At = float64(time.Now().UnixNano()) / 1e9
 		}
 		return apply(a.Event)
 	case "home_line":

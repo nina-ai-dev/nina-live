@@ -504,7 +504,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"),
 		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
-		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }}
+		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }, world: k.World}
 	if k.Tasks != nil { // each task's tools as it starts: hers, and her plugins' ready now (plugin-lifecycle step 3)
 		k.Tasks.SetCatalog(func(_ *tasks.Task, base []tasks.Tool) []tasks.Tool { return append(base, a.procs.Tools()...) })
 	}
