@@ -509,6 +509,15 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 	default:
 		text, err = n.speak(ctx, u.String())
 	}
+	// Google unavailable (a 503, a refusal, no answer): told on this machine when its model is there, nothing leaving
+	// it, so the narration keeps going (the user, 2026-12-05: Gemma answered 503 all morning and her card showed only
+	// rows). The failure stays in the record.
+	if st.Using == Google && strings.TrimSpace(text) == "" && err != nil && n.Status().LocalThere {
+		if lt, lerr := n.speak(ctx, u.String()); lerr == nil && strings.TrimSpace(lt) != "" {
+			text, t.Model, t.Where = lt, n.localModel(), "here"
+			err = fmt.Errorf("%v: told on this machine instead", err)
+		}
+	}
 	t.ModelMS = float64(time.Since(t0).Microseconds()) / 1000
 	t.Told = float64(time.Now().UnixNano()) / 1e9
 	t.Lag = t.Told - t.End

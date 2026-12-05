@@ -60,7 +60,9 @@ func googled(t *testing.T, answer func(w http.ResponseWriter, r *http.Request)) 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { L.Close() })
-	n := &Narrator{Log: L, Rules: func(string) string { return "" }, Cfg: Config{Enabled: true, Provider: Google, GoogleKey: key, GoogleURL: f.URL, File: filepath.Join(dir, "narration.jsonl")}}
+	// URL: no local model (a port nothing listens on), whatever this machine runs: Google's own failures are told as rows
+	n := &Narrator{Log: L, Rules: func(string) string { return "" }, Cfg: Config{Enabled: true, Provider: Google, GoogleKey: key, GoogleURL: f.URL,
+		URL: "http://127.0.0.1:1", File: filepath.Join(dir, "narration.jsonl")}}
 	n.defaults()
 	n.loadSettings(context.Background())
 	n.check(context.Background())
@@ -506,5 +508,40 @@ func TestGoogleSwitchedOffJustBeforeACall(t *testing.T) {
 		if want := map[bool]int{true: 1, false: 0}[change == ""]; f.calls() != want || len(n.history) != want {
 			t.Errorf("%q: %d calls, %d told, want %d (with none: the control)", change, f.calls(), len(n.history), want)
 		}
+	}
+}
+
+// Google unavailable (Pascal, 2026-12-05: Gemma's 503 all morning): with this machine's model there, the chain is told
+// here, marked as told here, the failure kept; nothing of it was told by Google. CONTROL: without a local model, the rows.
+func TestGoogleUnavailableIsToldHere(t *testing.T) {
+	quick(t)
+	var chats int
+	ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			io.WriteString(w, `{"models":[{"name":"gpt-oss:20b"}]}`)
+		case "/api/chat":
+			chats++
+			io.WriteString(w, `{"message":{"content":"I set your cake timer and turned the hall light on."},"done":false}`+"\n"+`{"message":{"content":""},"done":true,"done_reason":"stop"}`+"\n")
+		}
+	}))
+	t.Cleanup(ollama.Close)
+	n, f, _ := googled(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) })
+	n.Cfg.URL, n.Cfg.Model = ollama.URL, "gpt-oss:20b"
+	n.check(context.Background())
+	if !n.Status().LocalThere {
+		t.Fatal("the fake local model is not seen")
+	}
+	n.tell(context.Background(), [][]Row{chainOf(t)})
+	got := n.last(t)
+	if got.Where != "here" || got.Model != "gpt-oss:20b" || !strings.Contains(got.Text, "hall light on") || !strings.Contains(got.Err, "503") ||
+		!strings.Contains(got.Err, "told on this machine instead") || chats != 1 || f.calls() != 3 {
+		t.Fatalf("told %+v (chats %d, Google asked %d times)", got, chats, f.calls())
+	}
+	n.Cfg.URL = "http://127.0.0.1:1" // CONTROL: no local model
+	n.check(context.Background())
+	n.tell(context.Background(), [][]Row{chainOf(t)})
+	if got := n.last(t); got.Where != Google || got.Model != "" || !strings.Contains(got.Text, "hall light") {
+		t.Errorf("without a local model: %+v", got)
 	}
 }
