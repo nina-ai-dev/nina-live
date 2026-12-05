@@ -19,11 +19,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -684,9 +686,19 @@ func (h *Host) tune(g, words string, st Station) {
 			st, alts = sts[0], sts[1:]
 		}
 	}
+	h.tuneTo(g, words, st, alts)
+}
+
+// tuneTo plays st (alts: the next to try when it will not play; none: the genre's next in her list, then a search).
+func (h *Host) tuneTo(g, words string, st Station, alts []Station) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
 	h.mu.Lock()
 	if g == "" {
 		g = h.genreOf(st.ID())
+	}
+	if len(alts) == 0 {
+		alts = h.known(st, g, words)
 	}
 	h.cur = &current{genre: g, words: words, station: st, at: h.now()}
 	h.changed++ // chosen now: what the dialogue's Hush stopped is not resumed over it
@@ -768,6 +780,121 @@ func (h *Host) playOne(ctx context.Context, st Station, alts []Station, g, words
 		st, alts = alts[0], alts[1:]
 	}
 	return st, false
+}
+
+// Next: another station of the genre playing now (her Radio card's "another station", the maintainer, 2026-12-05:
+// "it should control the radio directly", not through her voice): the genre's next in her list, else a search, by the
+// same path as a station that will not play (tune: the next, silently, when one fails). The one left is a skip of
+// the person's (her taste learns it); her rules see the station change as for a station she chose. Error: nothing plays.
+func (h *Host) Next() error {
+	h.mu.Lock()
+	if h.cur == nil || h.cur.station.URL == "" {
+		h.mu.Unlock()
+		return errors.New("music: nothing is playing")
+	}
+	cur, g, words := h.cur.station, h.cur.genre, h.cur.words
+	alts := h.known(cur, g, words)
+	h.leaving()
+	h.mu.Unlock()
+	if len(alts) == 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		tag, q := g, ""
+		if g == "gx" || g == "" {
+			tag, q = "", words
+		}
+		if tag == "" && q == "" && len(cur.Tags) > 0 {
+			tag = cur.Tags[0]
+		}
+		search := h.Search
+		if search == nil {
+			search = RadioBrowserIn(h.Languages...)
+		}
+		sts, err := search(ctx, tag, q)
+		if err != nil {
+			return fmt.Errorf("music: no other station: %v", err)
+		}
+		h.mu.Lock()
+		for _, x := range h.alive(sts) {
+			if x.URL != cur.URL && len(alts) < 5 {
+				alts = append(alts, x)
+			}
+		}
+		h.register(alts, g)
+		h.mu.Unlock()
+		if len(alts) == 0 {
+			return errors.New("music: no other station of this kind")
+		}
+	}
+	go h.tuneTo(g, words, alts[0], alts[1:])
+	return nil
+}
+
+// Replace: the station playing (url) stopped by itself after it had opened (the player's error, the stream ended):
+// marked for a day and the genre's next started at once, silently (the maintainer, 2026-12-05: "Just start next
+// station"). False: it is not the station playing, or no other would play: her rules are told it stopped (Gone).
+func (h *Host) Replace(url string) bool {
+	h.mu.Lock()
+	if h.cur == nil || url == "" || h.cur.station.URL != url {
+		h.mu.Unlock()
+		return false
+	}
+	h.cur.counted = true // a failure says nothing of the person's taste: no skip
+	if h.dead == nil {
+		h.dead = map[string]time.Time{}
+	}
+	h.dead[h.cur.station.ID()] = h.now()
+	h.mu.Unlock()
+	return h.Next() == nil
+}
+
+// known: the genre's next stations in her list after st, in her taste's order (at most 4; none dead, none outside the
+// place's languages): started at once, silently, when st will not play (the maintainer, 2026-12-05: "Just start next
+// station"); a search only once they are used up. Holds h.mu.
+func (h *Host) known(st Station, g, words string) []Station {
+	var tags []string
+	switch {
+	case g == "gx" && words != "":
+		tags = []string{words}
+	case g != "" && g != "gx":
+		tags = []string{g}
+	default:
+		return nil
+	}
+	ex := []string{st.ID()}
+	for id, x := range h.stations {
+		if !h.speaks(x) || len(h.alive([]Station{x})) == 0 {
+			ex = append(ex, id)
+		}
+	}
+	var out []Station
+	for len(out) < 4 {
+		c, ok := h.taste().Select("station", tags, h.context(), ex)
+		if !ok {
+			break
+		}
+		ex = append(ex, c.ID)
+		if x, ok := h.station(c.ID); ok && x.URL != "" && x.URL != st.URL {
+			out = append(out, x)
+		}
+	}
+	if len(out) == 0 && g != "gx" { // no taste to rank them (none yet): her stations of the genre, playable kinds first
+		skip := map[string]bool{}
+		for _, id := range ex {
+			skip[id] = true
+		}
+		for id, x := range h.stations {
+			if !skip[id] && x.URL != st.URL && (slices.Contains(x.Tags, g) || h.genreOf(id) == g) {
+				out = append(out, x)
+			}
+		}
+		sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+		preferPlayable(out)
+		if len(out) > 4 {
+			out = out[:4]
+		}
+	}
+	return out
 }
 
 // deadIDs: the ids of the stations the player failed to open within a day. Holds h.mu.
