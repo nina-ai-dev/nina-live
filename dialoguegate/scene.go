@@ -3,7 +3,10 @@ package dialoguegate
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
+
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
 type personWordsKey struct{}
@@ -23,51 +26,134 @@ var (
 	lightingTail   = regexp.MustCompile(`(?: (?:on|bright|lit|alone|untouched|as it is|as they are|for me|please))+$`)
 )
 
-// CheckSceneSweep is enforced for model tool calls in every dialogue-gate mode. Callers pass
-// the resolved card name, including for attended calls. Scheduled and replayed actions go
-// straight to the domain and do not depend on a conversation turn.
-func CheckSceneSweep(ctx context.Context, tool string, args map[string]any) string {
-	if tool != "home_scenes" {
-		return ""
-	}
+const sceneScopeQuestion = "Which room or light should I leave as it is when I apply the scene?"
+
+// CheckSceneSweep returns the scene exception role authorized by the original turn, or a
+// clarification. This gate applies to model tool calls, including attended calls.
+func CheckSceneSweep(ctx context.Context, args map[string]any, home *semhome.Map) (role, refusal string) {
 	switch str(args["intent"]) {
 	case "HOME", "MOOD":
-		return ""
+		return "", ""
 	case "NIGHT", "AWAY":
 	default:
 		// The generic act "scene" can be mapped to the first sweep by the intent mapper.
-		return "Which scene do you want to apply?"
+		return "", "Which scene do you want to apply?"
 	}
 	source, _ := ctx.Value(personWordsKey{}).(string)
 	words := strings.Join(tokens(strings.ReplaceAll(source, "’", "'")), " ")
 	if words == "" || strings.HasSuffix(strings.TrimSpace(source), "?") && strings.HasPrefix(words, "should i ") {
-		return "Do you want me to apply this scene to the whole home?"
+		return "", "Do you want me to apply this scene to the whole home?"
 	}
 	if sceneCondition.MatchString(words) {
-		return "Which scene should I apply once the condition is confirmed?"
+		return "", "Which scene should I apply once the condition is confirmed?"
 	}
 	exceptArg, validString := args["except"].(string)
 	if args["except"] != nil && !validString {
-		return "Which one room or light should I leave as it is when I apply the scene?"
+		return "", sceneScopeQuestion
 	}
-	except := strings.Join(tokens(exceptArg), " ")
+	hasExcept := strings.TrimSpace(exceptArg) != ""
 	marker := sceneException.FindStringIndex(words)
 	if marker == nil {
 		if keep := keepLight.FindStringSubmatchIndex(words); keep != nil {
 			marker = keep[2:4]
 		}
 	}
-	if marker == nil && except == "" {
-		return ""
+	if marker == nil && !hasExcept {
+		return "", ""
 	}
-	if marker != nil && except != "" {
+	if marker != nil && hasExcept {
 		clause := strings.TrimSpace(words[marker[1]:])
 		clause = lightingLead.ReplaceAllString(clause, "")
 		clause = lightingTail.ReplaceAllString(clause, "")
-		// A room name can stand for its lighting, including a request that it stay bright.
-		if clause == except || clause == except+" light" || clause == except+" lights" {
-			return ""
+		sourceRole := resolveLightingRole(home, clause)
+		proposedRole := resolveLightingRole(home, exceptArg)
+		if sourceRole.agreesWith(proposedRole) {
+			// A room and one of its lights can refer to the same part of the home.
+			// The original turn still decides whether one light or the room is preserved.
+			return sourceRole.id, ""
 		}
 	}
-	return "Which room or light should I leave as it is when I apply the scene?"
+	return "", sceneScopeQuestion
+}
+
+type lightingRole struct {
+	id, room string
+	light    bool
+}
+
+func (r lightingRole) agreesWith(other lightingRole) bool {
+	if r.id == "" || other.id == "" {
+		return false
+	}
+	if r.light == other.light {
+		return r.id == other.id
+	}
+	return r.room != "" && r.room == other.room
+}
+
+func lightingName(s string) string {
+	return strings.TrimPrefix(strings.Join(tokens(s), " "), "the ")
+}
+
+func roleNamed(words, id, name string, aliases []string) bool {
+	return lightingName(id) == words || lightingName(name) == words ||
+		slices.ContainsFunc(aliases, func(alias string) bool { return lightingName(alias) == words })
+}
+
+func lightingRoom(home *semhome.Map, words string) (roomID string, ambiguous bool) {
+	for id, room := range home.Rooms {
+		if roleNamed(words, id, room.Name, room.Words) {
+			if roomID != "" {
+				return "", true
+			}
+			roomID = id
+		}
+	}
+	return roomID, false
+}
+
+func resolveLightingRole(home *semhome.Map, label string) lightingRole {
+	words := lightingName(label)
+	if home == nil || words == "" {
+		return lightingRole{}
+	}
+	room, ambiguous := lightingRoom(home, words)
+	if ambiguous {
+		return lightingRole{}
+	}
+	role := lightingRole{id: room, room: room}
+	for id, light := range home.Lights {
+		if roleNamed(words, id, "", light.Words) {
+			if role.id != "" {
+				return lightingRole{}
+			}
+			role = lightingRole{id: id, room: light.Room, light: true}
+		}
+	}
+	if role.id != "" {
+		return role
+	}
+	// A plural identifies the room. A singular needs one light in that room
+	// unless a specific alias above already identified it.
+	roomName, plural := strings.CutSuffix(words, " lights")
+	if !plural {
+		var singular bool
+		roomName, singular = strings.CutSuffix(words, " light")
+		if !singular {
+			return lightingRole{}
+		}
+	}
+	room, _ = lightingRoom(home, roomName)
+	if room == "" || plural {
+		return lightingRole{id: room, room: room}
+	}
+	for id, light := range home.Lights {
+		if light.Room == room {
+			if role.id != "" {
+				return lightingRole{}
+			}
+			role = lightingRole{id: id, room: room, light: true}
+		}
+	}
+	return role
 }

@@ -1233,8 +1233,17 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 			Domain: strings.TrimPrefix(name, "home_"),
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
 				check, msg := "read-only turn", dialoguegate.CheckDeviceActuation(ctx, name, args)
-				if msg == "" {
-					check, msg = "scene scope", dialoguegate.CheckSceneSweep(ctx, name, args)
+				if msg == "" && name == "home_scenes" {
+					var home *semhome.Map
+					if k.World != nil && k.World.Home != nil {
+						home = k.World.Home.M
+					}
+					role, refusal := dialoguegate.CheckSceneSweep(ctx, args, home)
+					check, msg = "scene scope", refusal
+					if role != "" {
+						args = maps.Clone(args)
+						args["except"] = role
+					}
 				}
 				if msg != "" {
 					dialoguegate.RecordToolVerdict(ctx, check, dialoguegate.Clarify, msg, true)

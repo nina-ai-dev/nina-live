@@ -68,6 +68,16 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 		refused                     bool
 	}{
 		{"night except room", "NIGHT", "living room", scopedNightWords, []string{"l2"}, false},
+		{"room scope survives the model naming a light", "NIGHT", "living room light", "Good night, but keep the living room bright.", []string{"l2"}, false},
+		{"room alias and model light role", "AWAY", "l1", "Set away mode, except the lounge lights.", []string{"l2"}, false},
+		{"light aliases resolve to one role", "AWAY", "floor lamp", "Set away mode, except the living room light.", []string{"l2", "l3"}, false},
+		{"unnamed light in a room with just one", "AWAY", "bedroom", "Set away mode, except the bedroom light.", []string{"l1", "l3"}, false},
+		{"unnamed light in a room with several", "AWAY", "floor lamp", "Set away mode, except the lounge light.", nil, true},
+		{"light scope survives the model naming its room", "NIGHT", "living room", "Good night, but keep the reading lamp on.", []string{"l1", "l2"}, false},
+		{"two lights in the same room are distinct", "AWAY", "floor lamp", "Set away mode, except the reading lamp.", nil, true},
+		{"another room cannot stand for the named lamp", "AWAY", "bedroom", "Set away mode, except the reading lamp.", nil, true},
+		{"multiple exceptions need a question", "AWAY", "floor lamp", "Set away mode, except the floor lamp and reading lamp.", nil, true},
+		{"ambiguous alias needs a question", "AWAY", "living room", "Set away mode, except the shared lamp.", nil, true},
 		{"away except light", "AWAY", "reading lamp", "Set away mode, except the reading lamp.", []string{"l1", "l2"}, false},
 		{"night through habits", "NIGHT", "", "", []string{"l1", "l2", "l3"}, false},
 		{"unknown exception", "NIGHT", "patio", "Set night mode, except the patio.", nil, true},
@@ -75,11 +85,11 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mapPath := filepath.Join(t.TempDir(), "map.json")
 			const fixture = `{
-				"rooms":{"r1":{"name":"bedroom","words":["bedroom"]},"r2":{"name":"living room","words":["living room"]}},
+				"rooms":{"r1":{"name":"bedroom","words":["bedroom"]},"r2":{"name":"living room","words":["living room","lounge"]}},
 				"lights":{
-					"l1":{"room":"r2","words":["floor lamp"],"entity":"light.test_floor"},
+					"l1":{"room":"r2","words":["floor lamp","living room light","shared lamp"],"entity":"light.test_floor"},
 					"l2":{"room":"r1","words":["bedroom lamp"],"entity":"light.test_bedroom"},
-					"l3":{"room":"r2","words":["reading lamp"],"entity":"light.test_reading"}
+					"l3":{"room":"r2","words":["reading lamp","shared lamp"],"entity":"light.test_reading"}
 				}
 			}`
 			if err := os.WriteFile(mapPath, []byte(fixture), 0600); err != nil {
@@ -104,6 +114,9 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 				args["except"] = tt.except
 				ctx := dialoguegate.WithPersonWords(context.Background(), tt.words)
 				status, text := sceneTool(t, r.k, FromVoice).Call(ctx, args)
+				if args["except"] != tt.except {
+					t.Errorf("the original proposal was mutated to %v", args["except"])
+				}
 				if tt.refused {
 					if status != "refused" || !strings.HasSuffix(text, "?") {
 						t.Fatalf("scene with an unknown exception returned %s %s, want a question", status, text)

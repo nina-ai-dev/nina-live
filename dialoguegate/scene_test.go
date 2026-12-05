@@ -2,10 +2,17 @@ package dialoguegate
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
+
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
 func TestSceneSweepChecksTheWholeTurn(t *testing.T) {
+	var home semhome.Map
+	if err := json.Unmarshal([]byte(`{"rooms":{"r1":{"name":"bedroom"},"r2":{"name":"living room"}}}`), &home); err != nil {
+		t.Fatal(err)
+	}
 	for _, tt := range []struct {
 		words, except string
 		held          bool
@@ -20,7 +27,7 @@ func TestSceneSweepChecksTheWholeTurn(t *testing.T) {
 		{"Set night mode", "living room", true},
 	} {
 		ctx := WithPersonWords(context.Background(), tt.words)
-		question := CheckSceneSweep(ctx, "home_scenes", map[string]any{"intent": "NIGHT", "except": tt.except})
+		_, question := CheckSceneSweep(ctx, map[string]any{"intent": "NIGHT", "except": tt.except}, &home)
 		if (question != "") != tt.held {
 			t.Errorf("scene for %q except %q returned %q, want held %v", tt.words, tt.except, question, tt.held)
 		}
