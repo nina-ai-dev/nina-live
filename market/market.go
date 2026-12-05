@@ -603,6 +603,9 @@ func (s *Store) stage(spec string) (*Staged, error) {
 		Process struct {
 			Exec string `yaml:"exec"`
 		} `yaml:"process"`
+		Module struct {
+			Wasm string `yaml:"wasm"`
+		} `yaml:"module"`
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
 	if err == nil {
@@ -617,6 +620,12 @@ func (s *Store) stage(spec string) (*Staged, error) {
 	}
 	if man.Process.Exec != "" && src.Kind == "github" { // its own process: the binary for this machine, from its release
 		if err := s.release(src.Repo, firstOf(man.Version, e.Version), man.Process.Exec, dir); err != nil {
+			os.RemoveAll(dir)
+			return nil, fmt.Errorf("%s: %w", e.Name, err)
+		}
+	}
+	if man.Module.Wasm != "" && src.Kind == "github" { // its code as a WASM module: one file for every machine, from its release
+		if err := s.module(src.Repo, firstOf(man.Version, e.Version), man.Module.Wasm, dir); err != nil {
 			os.RemoveAll(dir)
 			return nil, fmt.Errorf("%s: %w", e.Name, err)
 		}
@@ -759,15 +768,28 @@ func (s *Store) release(repo, version, exe, dir string) error {
 		return fmt.Errorf("process exec %q: a file name", exe)
 	}
 	at := filepath.Join(dir, "bin", runtime.GOOS+"-"+runtime.GOARCH)
-	if _, err := os.Stat(filepath.Join(at, exe)); err == nil {
+	return s.asset(repo, version, exe+"-"+runtime.GOOS+"-"+runtime.GOARCH, filepath.Join(at, exe), 0o755,
+		"its process "+exe, "no binary for this machine in that release")
+}
+
+// module fetches a plugin's WASM module (module: wasm:) from its release: the same file for every machine, at bin/.
+func (s *Store) module(repo, version, wasm, dir string) error {
+	if strings.ContainsAny(wasm, `/\`) || wasm == ".." || wasm == "." || !strings.HasSuffix(wasm, ".wasm") {
+		return fmt.Errorf("module wasm %q: a file name ending .wasm", wasm)
+	}
+	return s.asset(repo, version, wasm, filepath.Join(dir, "bin", wasm), 0o644, "its module "+wasm, "no module in that release")
+}
+
+// asset fetches one file of a GitHub release to path (kept when it is there already: a plugin's own copy).
+func (s *Store) asset(repo, version, name, path string, mode os.FileMode, what, missing string) error {
+	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
 	r, ok := gitHub(repo)
 	if !ok || version == "" {
-		return fmt.Errorf("its process %s: no release to take it from (repo %q, version %q)", exe, repo, version)
+		return fmt.Errorf("%s: no release to take it from (repo %q, version %q)", what, repo, version)
 	}
-	asset := exe + "-" + runtime.GOOS + "-" + runtime.GOARCH
-	url := firstOf(s.Releases, "https://github.com") + "/" + r + "/releases/download/v" + strings.TrimPrefix(version, "v") + "/" + asset
+	url := firstOf(s.Releases, "https://github.com") + "/" + r + "/releases/download/v" + strings.TrimPrefix(version, "v") + "/" + name
 	c := s.HTTP
 	if c == nil {
 		c = http.DefaultClient
@@ -778,12 +800,12 @@ func (s *Store) release(repo, version, exe, dir string) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("its process %s: %s: %s (no binary for this machine in that release)", exe, url, resp.Status)
+		return fmt.Errorf("%s: %s: %s (%s)", what, url, resp.Status, missing)
 	}
-	if err := os.MkdirAll(at, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(at, exe), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 	if err != nil {
 		return err
 	}

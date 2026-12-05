@@ -58,7 +58,10 @@ import (
 
 // Process is a plugin's process as its plugin.yaml declares it.
 type Process struct {
-	Exec    string `yaml:"exec"`
+	Exec string `yaml:"exec"`
+	// Wasm: its code as a WASM module in her process (plugin.yaml module: {wasm: x.wasm}, the file at its bin/), not a
+	// process of its own (the maintainer, 2026-12-05): modules.go
+	Wasm    string `yaml:"wasm"`
 	MCP     bool   `yaml:"mcp"`
 	Channel string `yaml:"channel"`
 	Home    bool   `yaml:"home"`
@@ -81,10 +84,24 @@ func pluginProcess(root string) (Process, string, bool, error) {
 	}
 	var m struct {
 		Process  *Process `yaml:"process"`
+		Module   *Process `yaml:"module"`
 		Provides Provides `yaml:"provides"`
 	}
 	if err := yaml.Unmarshal(b, &m); err != nil {
 		return Process{}, "", false, err
+	}
+	if m.Module != nil && m.Module.Wasm != "" { // a module in her process
+		p := *m.Module
+		p.Exec, p.Provides = "", m.Provides
+		p.Provides.Media = providesMedia(p)
+		if strings.ContainsAny(p.Wasm, `/\`) || !strings.HasSuffix(p.Wasm, ".wasm") {
+			return p, "", true, fmt.Errorf("module wasm %q: a file name in its bin/, ending .wasm", p.Wasm)
+		}
+		f := filepath.Join(root, "bin", p.Wasm)
+		if st, err := os.Stat(f); err != nil || !st.Mode().IsRegular() {
+			return p, "", true, fmt.Errorf("no %s in its bin/ (its release's module)", p.Wasm)
+		}
+		return p, f, true, nil
 	}
 	if m.Process == nil || m.Process.Exec == "" {
 		return Process{}, "", false, nil

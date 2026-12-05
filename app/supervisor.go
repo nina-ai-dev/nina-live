@@ -93,7 +93,10 @@ func newToken() string {
 // launch starts one plugin's process under its supervisor and returns its address; its MCP tools are dialled for her
 // tasks once it is ready.
 func (p *procs) launch(ctx context.Context, pl Plugin, proc Process, bin string) (string, error) {
-	addr, err := freePort()
+	addr, err := pl.Name+moduleHost, error(nil) // a module: reached by its name, in her process
+	if proc.Wasm == "" {
+		addr, err = freePort()
+	}
 	if err != nil {
 		return "", err
 	}
@@ -176,7 +179,11 @@ func (s *plugSup) begin() {
 	env := append(os.Environ(), "NINA_PLUGIN_NAME="+s.name, "NINA_PLUGIN_LISTEN="+s.addr, "NINA_PLUGIN_DATA="+s.data,
 		"NINA_URL="+s.P().panel, "NINA_PLUGIN_CONFIG="+string(cfg), "NINA_PLUGIN_TOKEN="+token)
 	exited := make(chan struct{})
-	go s.run(ctx, gen, bin, env, done, exited)
+	if s.proc.Wasm != "" {
+		go s.runModule(ctx, gen, bin, env, done, exited)
+	} else {
+		go s.run(ctx, gen, bin, env, done, exited)
+	}
 	go s.watch(ctx, gen, exited, ready)
 }
 
@@ -301,6 +308,10 @@ func (s *plugSup) awaitReady(ctx context.Context, exited chan struct{}) bool {
 		var err error
 		if s.proc.MCP {
 			_, err = mcp.Dial(cctx, mcp.Server{Name: s.name, URL: "http://" + s.addr + "/mcp", Bare: true})
+		} else if s.proc.Wasm != "" {
+			if !modules.has(s.addr) {
+				err = fmt.Errorf("not loaded yet")
+			}
 		} else {
 			var c net.Conn
 			if c, err = (&net.Dialer{}).DialContext(cctx, "tcp", s.addr); err == nil {

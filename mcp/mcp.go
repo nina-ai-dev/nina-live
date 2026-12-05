@@ -35,6 +35,10 @@ type Server struct {
 	Role      string   `yaml:"role"`       // what Nina's own tools use it for (hatools: assist, config)
 }
 
+// Transport carries every client's requests (nil: Go's default). Nina sets it once, at her start, so a plugin whose
+// code is a module in her process (app/modules.go) is reached at its own host name, with no port.
+var Transport http.RoundTripper
+
 // Client is one server's session.
 type Client struct {
 	S       Server
@@ -55,7 +59,7 @@ func expand(p string) string {
 
 // Dial opens a session: initialize, then the initialized notification.
 func Dial(ctx context.Context, s Server) (*Client, error) {
-	c := &Client{S: s, hc: &http.Client{Timeout: 60 * time.Second}}
+	c := &Client{S: s, hc: &http.Client{Timeout: 60 * time.Second, Transport: Transport}}
 	if s.TokenFile != "" {
 		b, err := os.ReadFile(expand(s.TokenFile))
 		if err != nil {

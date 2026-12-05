@@ -78,6 +78,21 @@ func ninaStart() {
 			http.Error(w, err.Error(), 500)
 		}
 	})
+	m.HandleFunc("POST /tell", func(w http.ResponseWriter, r *http.Request) { // an event on her screens, with its token
+		which, _ := io.ReadAll(r.Body)
+		token := os.Getenv("NINA_PLUGIN_TOKEN")
+		if string(which) == "bad" {
+			token = "not-its-token"
+		}
+		arg, _ := json.Marshal(map[string]any{"token": token, "kind": "hello", "data": map[string]any{"from": "guest"}})
+		body, _ := json.Marshal(map[string]string{"action": "plugin_event", "arg": string(arg)})
+		resp, err := http.Post("http://nina/api/do", "application/json", bytes.NewReader(body))
+		if err != nil {
+			http.Error(w, err.Error(), 502)
+			return
+		}
+		fmt.Fprint(w, resp.StatusCode)
+	})
 	mux = m
 	go func() { // a loop of its own: it runs in Nina's ticks
 		for {
