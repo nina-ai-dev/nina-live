@@ -2,7 +2,9 @@ package setup
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 )
 
 // An integration's own code (a plugin's) reaches the engine only through its hooks: its verbs (Act), its view
@@ -99,5 +101,46 @@ func TestAStepPassedOverOpensNoPage(t *testing.T) {
 	apply = true
 	if p := pages(); p[1] != "https://personal" || p[2] != "https://apis" {
 		t.Errorf("CONTROL: %q", p)
+	}
+}
+
+// PROTOTYPE (s-5621d2ba; the maintainer, 2026-12-05): no Restart button. An integration that wrote what her start
+// reads (WantRestart) restarts her by itself once its last step is passed, after saying so; her screens see
+// "restarting". CONTROL: where she cannot restart herself, she says to restart her, and nothing restarts.
+func TestSheRestartsByHerself(t *testing.T) {
+	old := RestartAfter
+	RestartAfter = 10 * time.Millisecond
+	defer func() { RestartAfter = old }()
+	for _, can := range []bool{true, false} {
+		s := New(Paths{Gemini: t.TempDir() + "/none.key"})
+		var said []string
+		s.Say = func(x string) { said = append(said, x) }
+		restarted := make(chan bool, 1)
+		if can {
+			s.Restart = func() { restarted <- true }
+		}
+		s.List = append(s.List, Integration{ID: "thing", Title: "A thing",
+			Steps: []Step{{ID: "keys", Title: "Keys", Input: "cloud", Check: func(ctx context.Context, s *Setup, v string) Result {
+				s.WantRestart()
+				return Result{OK: true, Detail: "made"}
+			}}},
+			Status: func(ctx context.Context, s *Setup) Result { return Result{OK: true, Detail: "made"} }})
+		s.Action("setup_add", "thing")
+		s.Action("setup_next", "")
+		last := strings.Join(said, " | ")
+		if !can {
+			if !strings.Contains(last, "restart me when you are ready") || s.View()["restarting"] == true {
+				t.Errorf("cannot restart: %s", last)
+			}
+			continue
+		}
+		if !strings.Contains(last, "I restart now") || s.View()["restarting"] != true {
+			t.Fatalf("restart: %s %v", last, s.View()["restarting"])
+		}
+		select {
+		case <-restarted:
+		case <-time.After(2 * time.Second):
+			t.Fatal("she did not restart")
+		}
 	}
 }

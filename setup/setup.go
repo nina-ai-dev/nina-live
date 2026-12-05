@@ -111,8 +111,11 @@ type Setup struct {
 	status  map[string]Result
 	at      *session
 	narrate bool
-	restart bool            // a key written: she reads it at her next start
-	said    map[string]bool // integrations done by the person's word (their steps have no check: a project made)
+	restart bool // a key written: she reads it at her next start
+	// restarting: she restarts by herself, her integration finished with something her start reads (PROTOTYPE
+	// s-5621d2ba; the maintainer, 2026-12-05: no Restart button on her setup's card): her screens wait for her
+	restarting bool
+	said       map[string]bool // integrations done by the person's word (their steps have no check: a project made)
 }
 
 type session struct {
@@ -404,9 +407,23 @@ func (s *Setup) finish(ctx context.Context, in *Integration, how string) {
 	restart := s.restart
 	s.mu.Unlock()
 	s.log("setup", map[string]any{"verb": "finished", "integration": in.ID, "how": how, "ok": r.OK, "skipped": skipped})
+	if restart && s.Restart != nil { // what her start reads was written: she restarts at once, no button
+		s.mu.Lock()
+		s.restarting = true
+		s.mu.Unlock()
+		switch {
+		case r.OK:
+			s.say(in.Title + " is set. I restart now with it; I am back in a few seconds.")
+		default:
+			s.say(in.Title + " is not complete yet: " + r.Detail + ". I restart now with what is kept; I am back in a few seconds.")
+		}
+		s.log("setup", map[string]any{"verb": "restart", "integration": in.ID, "how": "finished"})
+		go func() { time.Sleep(RestartAfter); s.Restart() }()
+		return
+	}
 	switch {
 	case r.OK && restart:
-		s.say(in.Title + " is set. I use it from my next start: press Restart when you are ready.")
+		s.say(in.Title + " is set. I use it from my next start: restart me when you are ready.")
 	case r.OK:
 		s.say(in.Title + " is set and works.")
 	case skipped > 0:
@@ -514,7 +531,7 @@ func (s *Setup) View() map[string]any {
 		}
 		list = append(list, e)
 	}
-	v := map[string]any{"integrations": list, "narrate": s.narrate, "restart": s.restart}
+	v := map[string]any{"integrations": list, "narrate": s.narrate, "restart": s.restart, "restarting": s.restarting}
 	for i := range s.List {
 		if f := s.List[i].View; f != nil {
 			f(s, v)
@@ -596,7 +613,11 @@ func (s *Setup) SetStatus(id string, r Result) {
 	s.mu.Unlock()
 }
 
-// WantRestart: something written she reads at her start (a key, a sign-in): Restart is offered.
+// RestartAfter: her words said and her screens told before she restarts by herself (a finished integration).
+var RestartAfter = 4 * time.Second
+
+// WantRestart: something written she reads at her start (a key, a sign-in): she restarts once its integration is
+// finished (Restart offered where she cannot).
 func (s *Setup) WantRestart() {
 	s.mu.Lock()
 	s.restart = true
