@@ -9,6 +9,7 @@ require (
 	github.com/nina-ai-dev/nina-google-plugin v0.5.1-0.20261204213809-58a96b723394
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/sky-valley/pi v1.6.32
+	github.com/tetratelabs/wazero v1.12.0
 	google.golang.org/genai v1.79.1
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.63.0
