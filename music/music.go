@@ -697,11 +697,20 @@ func (h *Host) tuneTo(g, words string, st Station, alts []Station) {
 	if g == "" {
 		g = h.genreOf(st.ID())
 	}
+	var left string // the station left for this one: not its next (the person skipped it)
+	if h.cur != nil {
+		left = h.cur.station.URL
+	}
 	if len(alts) == 0 {
-		alts = h.known(st, g, words)
+		for _, x := range h.known(st, g, words) {
+			if x.URL != left {
+				alts = append(alts, x)
+			}
+		}
 	}
 	h.cur = &current{genre: g, words: words, station: st, at: h.now()}
 	h.changed++ // chosen now: what the dialogue's Hush stopped is not resumed over it
+	me := h.cur
 	v := h.volume()
 	over := h.videoOn && h.OnVideoOver != nil
 	h.hushed = false // chosen now: heard now (a video over it is closed)
@@ -710,9 +719,9 @@ func (h *Host) tuneTo(g, words string, st Station, alts []Station) {
 		h.OnVideoOver()
 	}
 	h.tellAudible()
-	played, ok := h.playOne(ctx, st, alts, g, words)
+	played, ok := h.playOne(ctx, st, alts, g, words, left)
 	h.mu.Lock()
-	mine := h.cur != nil && h.cur.station.URL == st.URL // not overtaken by a newer choice meanwhile
+	mine := h.cur == me // not overtaken by a newer choice meanwhile
 	if mine {
 		h.cur.station = played
 	}
@@ -733,12 +742,12 @@ func (h *Host) tuneTo(g, words string, st Station, alts []Station) {
 // or the words): a station the player cannot open is set aside for a day (dead), so her taste does not choose it
 // again (pero, 2026-12-04: a station gone 404 chosen for "ambient" each time, and silence). It returns the station
 // playing, or the last tried and false.
-func (h *Host) playOne(ctx context.Context, st Station, alts []Station, g, words string) (Station, bool) {
+func (h *Host) playOne(ctx context.Context, st Station, alts []Station, g, words, left string) (Station, bool) {
 	if h.Backend == nil {
 		return st, true
 	}
 	searched := false
-	for tries := 0; tries < 6; tries++ {
+	for tries := 1; ; tries++ {
 		err := h.Backend.Play(ctx, st.URL)
 		if err == nil {
 			return st, true
@@ -766,7 +775,12 @@ func (h *Host) playOne(ctx context.Context, st Station, alts []Station, g, words
 			}
 			if sts, err := search(ctx, tag, q); err == nil {
 				h.mu.Lock()
-				alts = h.alive(sts)
+				alts = nil
+				for _, x := range h.alive(sts) {
+					if x.URL != left { // the station the person left for this one: not brought back
+						alts = append(alts, x)
+					}
+				}
 				if len(alts) > 5 {
 					alts = alts[:5]
 				}
@@ -774,23 +788,48 @@ func (h *Host) playOne(ctx context.Context, st Station, alts []Station, g, words
 				h.mu.Unlock()
 			}
 		}
-		if len(alts) == 0 || ctx.Err() != nil {
-			return st, false
+		if len(alts) == 0 || ctx.Err() != nil || tries >= 6 {
+			return st, false // the last tried (marked): her rules are told it stopped, once
 		}
+		prev := st
 		st, alts = alts[0], alts[1:]
+		h.mu.Lock() // the station tried now is the one playing, for Next and Replace (not when a newer choice overtook it)
+		if h.cur != nil && h.cur.station.URL == prev.URL {
+			h.cur.station = st
+		}
+		h.mu.Unlock()
 	}
-	return st, false
 }
 
 // Next: another station of the genre playing now (her Radio card's "another station", the maintainer, 2026-12-05:
 // "it should control the radio directly", not through her voice): the genre's next in her list, else a search, by the
 // same path as a station that will not play (tune: the next, silently, when one fails). The one left is a skip of
 // the person's (her taste learns it); her rules see the station change as for a station she chose. Error: nothing plays.
-func (h *Host) Next() error {
+func (h *Host) Next() error { return h.next("", false) }
+
+// next: Next, or (expect: the station that failed while playing) Replace's: the check that it is still the station
+// playing, its mark and the choice of the next are one step (a newer station chosen meanwhile is left alone).
+func (h *Host) next(expect string, failed bool) error {
 	h.mu.Lock()
 	if h.cur == nil || h.cur.station.URL == "" {
 		h.mu.Unlock()
 		return errors.New("music: nothing is playing")
+	}
+	if expect != "" && h.cur.station.URL != expect {
+		h.mu.Unlock()
+		return errors.New("music: another station plays now")
+	}
+	if failed {
+		if _, dead := h.dead[h.cur.station.ID()]; dead {
+			// marked already: her tune tried it and every next one it knew (playOne) and gave up; no second round
+			h.mu.Unlock()
+			return errors.New("music: no station would play")
+		}
+		h.cur.counted = true // a failure says nothing of the person's taste: no skip
+		if h.dead == nil {
+			h.dead = map[string]time.Time{}
+		}
+		h.dead[h.cur.station.ID()] = h.now()
 	}
 	cur, g, words := h.cur.station, h.cur.genre, h.cur.words
 	alts := h.known(cur, g, words)
@@ -834,18 +873,10 @@ func (h *Host) Next() error {
 // marked for a day and the genre's next started at once, silently (the maintainer, 2026-12-05: "Just start next
 // station"). False: it is not the station playing, or no other would play: her rules are told it stopped (Gone).
 func (h *Host) Replace(url string) bool {
-	h.mu.Lock()
-	if h.cur == nil || url == "" || h.cur.station.URL != url {
-		h.mu.Unlock()
+	if url == "" {
 		return false
 	}
-	h.cur.counted = true // a failure says nothing of the person's taste: no skip
-	if h.dead == nil {
-		h.dead = map[string]time.Time{}
-	}
-	h.dead[h.cur.station.ID()] = h.now()
-	h.mu.Unlock()
-	return h.Next() == nil
+	return h.next(url, true) == nil
 }
 
 // known: the genre's next stations in her list after st, in her taste's order (at most 4; none dead, none outside the

@@ -3,8 +3,10 @@ package music
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -224,5 +226,90 @@ func TestAStationThatFailsWhilePlayingIsReplaced(t *testing.T) {
 	h.mu.Unlock()
 	if st, _, _, _ := h.Playing(); st.URL != "http://c" || !marked {
 		t.Fatalf("playing %q, marked %v", st.URL, marked)
+	}
+}
+
+// A player that opens nothing (down for a while): her tune tries at most its six, her rules are told once, and the
+// station it reports gone is not replaced again by a second round that would mark the whole list dead (review,
+// 2026-12-05). CONTROL: a station failing while playing, not marked yet, is replaced.
+func TestADownPlayerIsOneRoundNotTheWholeList(t *testing.T) {
+	var known []Event
+	for i := 0; i < 8; i++ {
+		known = append(known, Event{Kind: "tuned", Genre: "jazz", Station: Station{Name: fmt.Sprintf("J%d", i), URL: fmt.Sprintf("http://j%d", i), Tags: []string{"jazz"}}, At: float64(i + 1)})
+	}
+	be := &failAll{}
+	h := New(known)
+	h.Backend = be
+	h.Search = func(context.Context, string, string) ([]Station, error) {
+		var out []Station
+		for i := 0; i < 30; i++ {
+			out = append(out, Station{Name: fmt.Sprintf("S%d", i), URL: fmt.Sprintf("http://s%d", i), Tags: []string{"jazz"}})
+		}
+		return out, nil
+	}
+	var mu sync.Mutex
+	told := 0
+	h.OnGone = func(url string) { // as core's RadioStopped: replaced, else her rules told
+		if !h.Replace(url) {
+			mu.Lock()
+			told++
+			mu.Unlock()
+		}
+	}
+	h.tune("jazz", "", known[0].Station)
+	time.Sleep(50 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if n := be.count(); n > 6 || told != 1 {
+		t.Fatalf("%d plays, told %d", n, told)
+	}
+}
+
+type failAll struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (b *failAll) Play(context.Context, string) error {
+	b.mu.Lock()
+	b.n++
+	b.mu.Unlock()
+	return errors.New("down")
+}
+func (b *failAll) Stop(context.Context) error { return nil }
+func (b *failAll) Volume(context.Context, float64) error {
+	return nil
+}
+func (b *failAll) count() int { b.mu.Lock(); defer b.mu.Unlock(); return b.n }
+
+// "Another station" never brings back the station just left: its next, when that will not play, is another (a
+// search), not the skipped one (review, 2026-12-05). CONTROL: the station that will play is played.
+func TestNextNeverBringsBackTheOneLeft(t *testing.T) {
+	a := Station{Name: "A Jazz", URL: "http://a", Tags: []string{"jazz"}}
+	c := Station{Name: "C Jazz", URL: "http://c", Tags: []string{"jazz"}}
+	d := Station{Name: "D Jazz", URL: "http://d", Tags: []string{"jazz"}}
+	be := &deadBackend{dead: map[string]bool{"http://c": true}}
+	h := New([]Event{{Kind: "tuned", Genre: "jazz", Station: a, At: 1}, {Kind: "tuned", Genre: "jazz", Station: c, At: 2}})
+	h.Backend = be
+	h.Search = func(context.Context, string, string) ([]Station, error) { return []Station{a, d}, nil }
+	h.tune("jazz", "", a)
+	be.ops = nil
+	if err := h.Next(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 200; i++ {
+		if st, _, _, ok := h.Playing(); ok && st.URL == "http://d" {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	be.mu.Lock()
+	ops := append([]string(nil), be.ops...)
+	be.mu.Unlock()
+	if slices.Contains(ops, "play http://a") {
+		t.Fatalf("the station left came back: %q", ops)
+	}
+	if st, _, _, _ := h.Playing(); st.URL != "http://d" {
+		t.Fatalf("CONTROL: playing %q, the player saw %q", st.URL, ops)
 	}
 }
