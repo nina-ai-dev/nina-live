@@ -746,7 +746,7 @@ func (k *Core) routine(m string) {
 // ExplainTool is "explain yourself" as a tool: the voice's and the tasks'.
 func (k *Core) ExplainTool() tasks.Tool {
 	return tasks.Tool{Name: "narrate", Domain: "explain",
-		Description: "Narrate yourself from the home's trace and its rules' comments (Metis's narrate). intent NARRATE: \"narrate\", \"explain what you did\" (focus recent: the last minutes in order), \"why did you do that?\" (focus last: only the last thing the home did and what led to it). intent SURPRISES: \"what surprised you?\": where the rules did not expect what happened, and where the loop is with it. The narration is spoken to the person by itself, word for word: when the result says so, say nothing.",
+		Description: "Narrate yourself from the home's trace and its rules' comments (Metis's narrate). intent NARRATE: \"narrate\", \"explain what you did\" (focus recent: the last minutes in order), \"why did you do that?\" (focus last: only the last thing the home did and what led to it). intent SURPRISES: \"what surprised you?\": where the rules did not expect what happened, and where the loop is with it. It answers at once: say only the few words its result gives you; the explanation follows by itself, word for word, once it is ready.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"intent":   map[string]any{"type": "string", "enum": []string{"NARRATE", "SURPRISES"}},
 			"focus":    map[string]any{"type": "string", "enum": []string{"last", "recent"}, "description": "NARRATE: last for \"why did you do that?\", recent for the last minutes"},
@@ -759,37 +759,44 @@ func (k *Core) ExplainTool() tasks.Tool {
 			}
 			q, _ := args["question"].(string)
 			m, _ := args["minutes"].(float64)
-			c, cancel := context.WithTimeout(ctx, 60*time.Second)
-			defer cancel()
-			var text string
-			var err error
-			switch intent, _ := args["intent"].(string); {
-			case intent == "SURPRISES":
-				text, err = k.Explain.Surprises(c, q)
-				k.mu.Lock()
-				k.unseen = 0 // the person has heard them
-				k.mu.Unlock()
-				k.surprisesNow()
-			case args["focus"] == "last":
-				text, err = k.Explain.Why(c, q)
-			default:
-				if q == "" {
-					q = "Narrate what you did, in order, and why."
+			narrate := func(ctx context.Context) (string, error) {
+				c, cancel := context.WithTimeout(ctx, 60*time.Second)
+				defer cancel()
+				switch intent, _ := args["intent"].(string); {
+				case intent == "SURPRISES":
+					text, err := k.Explain.Surprises(c, q)
+					k.mu.Lock()
+					k.unseen = 0 // the person has heard them
+					k.mu.Unlock()
+					k.surprisesNow()
+					return text, err
+				case args["focus"] == "last":
+					return k.Explain.Why(c, q)
+				default:
+					if q == "" {
+						q = "Narrate what you did, in order, and why."
+					}
+					return k.Explain.Explain(c, q, m)
 				}
-				text, err = k.Explain.Explain(c, q, m)
 			}
+			// her voice: she answers at once in a few words, and her explanation follows by itself, in full, as written
+			// (the user, 2026-11-24), as her narration (a SAY line) once it is ready (the Pixel, 2026-12-05: 15 to 30 s
+			// of silence while it was made, then her turn given up on)
+			if d, ok := k.Voice().(interface{ Do(string, string) error }); ok {
+				go func() {
+					text, err := narrate(context.WithoutCancel(ctx))
+					if text = strings.TrimSpace(text); err != nil || text == "" {
+						text = "I could not put my explanation together this time. Ask me again in a moment."
+					}
+					d.Do("say", text)
+				}()
+				return "started", "Your explanation is being put together; it is spoken to the person by itself, word for word, as soon as it is ready. Now say only, at once: \"Let me look at what I did.\" (in the person's language), nothing else."
+			}
+			text, err := narrate(ctx) // her tasks: the explanation as the result
 			if err != nil {
 				return "error", err.Error()
 			}
-			// in full, as written (the user, 2026-11-24): a tool result the voice retells in its own
-			// shorter words, so the narration goes to it as a SAY message (prompts/voice.md: spoken
-			// exactly), right after this call; the result asks it to say nothing meanwhile
-			text = strings.TrimSpace(text)
-			if d, ok := k.Voice().(interface{ Do(string, string) error }); ok && text != "" {
-				go func() { time.Sleep(300 * time.Millisecond); d.Do("say", text) }()
-				return "done", "The narration is being spoken to the person word for word right after this. Say nothing now: no introduction, no summary."
-			}
-			return "done", text
+			return "done", strings.TrimSpace(text)
 		}}
 }
 
