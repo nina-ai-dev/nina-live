@@ -1,6 +1,6 @@
 # Nina's plugin contract (WASM modules)
 
-Status: proposed (the maintainer, 2026-12-05). Not yet implemented; today's modules use the HTTP-shaped contract in
+Status: agreed (the maintainer, 2026-12-05), being implemented. Not yet implemented; today's modules use the HTTP-shaped contract in
 `wasmplug.go` (nina_serve, nina.http with JSON messages, the data folder mounted at /data).
 
 ## Why
@@ -12,13 +12,14 @@ So the frameworks live once, in Nina, and a plugin carries only what is its own:
 
 ## Rules for a plugin
 
-- **No allocation after start.** Its buffers and state are fixed at start (package-level arrays); its own garbage
-  collector is off (`debug.SetGCPercent(-1)` in nina_start), so a stray allocation shows as growing memory.
-  Every entry point has a test that counts allocations per call and wants zero. TinyGo `-gc=none` (any heap
-  allocation is a link error) where it builds.
+- **Small.** No frameworks in the module: no net/http, encoding/json, crypto, os/files, fmt; Nina's facilities
+  below. Small standard packages (strings, strconv, encoding/hex and base64, sort, time) are fine.
+- **It may allocate, and keeps no growing garbage**: its state is bounded (no caches that grow without end, no
+  structures that keep each other alive). Certified per plugin: its module size and its cost in a Nina-sized
+  process, after a run of its loop and its calls (the maintainer, 2026-12-05: "we can certify plugin").
+- **The calls between them allocate nothing per call**, on either side: requests and answers go through buffers
+  made once (the plugin's in- and out-buffers, Nina's call stack); a test counts allocations per call and wants zero.
 - **No goroutines, no sleeping.** Nina calls it; it keeps its own schedule in its state and acts in nina_tick.
-- **No frameworks.** No net/http, encoding/json, crypto, os/files, fmt in the module: Nina's facilities below.
-  Pure helpers that write into a caller's buffer (strconv.Append*, encoding/hex and base64 Encode) are fine.
 
 ## Calls between them
 
@@ -63,7 +64,7 @@ Nina serves MCP for the plugin from `plugin.yaml` (`tools:` name, description, i
 ## Sizes to check
 
 Each plugin's module size and its cost in a Nina-sized process (the wasm-mem probe with 150 MB live), recorded in its
-README. Target: Go's floor (~24 MB in her process) with standard Go; a few MB with TinyGo.
+README. Target: near Go's floor (~24 MB in her process for a 1.7 MB module).
 
 ## Order
 
