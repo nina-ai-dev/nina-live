@@ -68,3 +68,36 @@ func TestTheKeysGuide(t *testing.T) {
 		t.Fatalf("the guide opened: %v", s.View()["active"])
 	}
 }
+
+// The click that goes on opens the page of the step the engine lands on: a step that does not apply (When false)
+// lends its place to the next one, its own page never opened (Google's personal setup after Nina's own sign-in, seen
+// on the local harness 2026-12-05). A step that applies with no page opens nothing. A When that asks the setup itself
+// (its lock) does not deadlock the view. CONTROL: with every step applying, each step's own page.
+func TestAStepPassedOverOpensNoPage(t *testing.T) {
+	s := New(Paths{Gemini: t.TempDir() + "/none.key"})
+	apply := false
+	s.List = append(s.List, Integration{ID: "g", Title: "G", Steps: []Step{
+		{ID: "signin", Title: "Sign in", Input: "signin"},
+		{ID: "client", Title: "Their own client", URL: "https://personal", When: func(s *Setup) bool { s.Current(); return apply }},
+		{ID: "apis", Title: "APIs", URL: "https://apis", When: func(*Setup) bool { return apply }},
+		{ID: "cloud", Title: "Keys", URL: "https://cloud"},
+		{ID: "wait", Title: "Wait"},
+		{ID: "end", Title: "End", URL: "https://end"},
+	}})
+	pages := func() []string {
+		for _, e := range s.View()["integrations"].([]map[string]any) {
+			if e["id"] == "g" {
+				return e["pages"].([]string)
+			}
+		}
+		t.Fatal("no g")
+		return nil
+	}
+	if p := pages(); p[1] != "https://cloud" || p[2] != "https://cloud" || p[3] != "https://cloud" || p[4] != "" || p[5] != "https://end" {
+		t.Errorf("passed over: %q", p)
+	}
+	apply = true
+	if p := pages(); p[1] != "https://personal" || p[2] != "https://apis" {
+		t.Errorf("CONTROL: %q", p)
+	}
+}

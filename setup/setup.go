@@ -496,6 +496,7 @@ func (s *Setup) whatsApp() WhatsApp {
 
 // View is the setup as her screens show it (the settings event's setup): no secret in it.
 func (s *Setup) View() map[string]any {
+	ahead := s.pagesAhead() // before the lock: a step's When may ask the setup itself
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var list []map[string]any
@@ -503,10 +504,7 @@ func (s *Setup) View() map[string]any {
 		if in.Hidden {
 			continue
 		}
-		pages := make([]string, len(in.Steps)) // each step's page: her screen opens it with the click that goes there
-		for i, st := range in.Steps {
-			pages[i] = s.page(st)
-		}
+		pages := ahead[in.ID]
 		e := map[string]any{"id": in.ID, "title": in.Title, "why": in.Why, "optional": in.Optional, "steps": len(in.Steps), "pages": pages}
 		if len(in.Needs) > 0 {
 			e["needs"] = in.Needs
@@ -550,6 +548,29 @@ func (s *Setup) View() map[string]any {
 }
 
 // page: a step's page (made from the person's choices, or its URL); the caller may hold s.mu
+// pagesAhead: per integration, each step's page as her screen opens it with the click that goes there: the page of
+// the first step from there on that applies (When), since the engine passes over the others. A step that does not
+// apply must not open its page: Google's personal setup opened after Nina's own sign-in, which makes it needless.
+func (s *Setup) pagesAhead() map[string][]string {
+	out := map[string][]string{}
+	for _, in := range s.List {
+		if in.Hidden {
+			continue
+		}
+		pages := make([]string, len(in.Steps))
+		next := ""
+		for i := len(in.Steps) - 1; i >= 0; i-- {
+			st := in.Steps[i]
+			if st.When == nil || st.When(s) {
+				next = s.page(st)
+			}
+			pages[i] = next
+		}
+		out[in.ID] = pages
+	}
+	return out
+}
+
 func (s *Setup) page(st Step) string {
 	if st.Page != nil {
 		return st.Page(s)
