@@ -1237,6 +1237,7 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 					check, msg = "scene scope", dialoguegate.CheckSceneSweep(ctx, name, args)
 				}
 				if msg != "" {
+					dialoguegate.RecordToolVerdict(ctx, check, dialoguegate.Clarify, msg, true)
 					k.Log.Append(k.Cfg.Now(), "gate", "verdict", "", "", map[string]any{
 						"tool": name, "outcome": dialoguegate.Clarify, "reason": msg, "enforced": true, "check": check,
 					}, 1)

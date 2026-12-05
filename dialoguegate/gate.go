@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"unicode"
 )
 
@@ -221,6 +223,11 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 // ToolFunc is the voice's tool function (fsttm-live's dialogue.ToolFunc).
 type ToolFunc = func(ctx context.Context, args map[string]any) map[string]any
 
+// RecordToolVerdict attaches a gate decision to its voice tool event when tracing is enabled.
+func RecordToolVerdict(ctx context.Context, check, outcome, reason string, enforced bool) {
+	dialogue.RecordToolVerdict(ctx, dialogue.ToolVerdict{Check: check, Outcome: outcome, Reason: reason, Enforced: enforced})
+}
+
 // Wrap puts the gate in front of a voice tool that asks the home for something. The
 // interpreter's evidence and also arguments are the gate's; the rest goes to the tool.
 func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
@@ -252,6 +259,7 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		}
 		g.rec("claim", p.Turn, claim)
 		g.rec("verdict", p.Turn, map[string]any{"tool": name, "outcome": v.Outcome, "reason": v.Reason, "enforced": g.Enforce})
+		RecordToolVerdict(ctx, "dialogue", v.Outcome, v.Reason, g.Enforce)
 		if g.Enforce && v.Outcome != Committed {
 			return refusal(v)
 		}

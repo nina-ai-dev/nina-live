@@ -87,10 +87,10 @@ func TestTheQuestionsWordsAreNeverRead(t *testing.T) {
 	}
 }
 
-// Off ("explain: {cone: false}"): today's prompt, byte for byte against main's (dbab394's, testdata), except that
-// main gave the director's rules when the question said "director", and the off branch gives them to no light's act.
+// Off ("explain: {cone: false}") preserves the window prompt with proposal attribution.
+// The old director question gave director rules for a light's act.
 // Off asks no cone and logs no explain/why row.
-func TestOffIsMainsBytes(t *testing.T) {
+func TestOffKeepsTheWindowWithProposalAttribution(t *testing.T) {
 	local := time.Local // the prompts hold local times, and testdata was made in UTC+2: the same bytes in any zone
 	time.Local = time.FixedZone("UTC+2", 2*60*60)
 	t.Cleanup(func() { time.Local = local })
@@ -99,7 +99,7 @@ func TestOffIsMainsBytes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return string(b)
+		return strings.ReplaceAll(string(b), "call: the person asked", "call: Nina proposed")
 	}
 	strip := func(p string) string { return strings.SplitN(p, "# The question", 2)[0] }
 	var why string
@@ -159,7 +159,7 @@ func TestTheConeReplacesTheWindow(t *testing.T) {
 	body := strings.SplitN(got, "# The question", 2)[0]
 	for _, want := range []string{"(lights)", "- move light on:", "- move entered:", "Somebody came into the living room.", "I turn the living room ceiling light on.",
 		"came from outside this domain: do +cmd_light_on(l1) (1)", "already so when this run began (2)", "made by the move entered (not followed further) (3)",
-		"# The request before it", "call: the person asked home_lights"} {
+		"# The proposal before it", "call: Nina proposed home_lights"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("no %q in:\n%s", want, body)
 		}

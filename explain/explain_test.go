@@ -33,7 +33,7 @@ func TestTheTraceAndTheScripts(t *testing.T) {
 		t.Fatalf("%q %v", ans, err)
 	}
 	for _, want := range []string{
-		"call: the person asked home_scenes",
+		"call: Nina called home_scenes",
 		"scenes (result): scenes done: I switch the home to its night mode.",
 		"route: the director carried scene_music to music",
 		"## music", `night: "Good night: the music fades to a whisper."`,

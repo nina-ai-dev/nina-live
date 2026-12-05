@@ -64,6 +64,64 @@ func TestASlowCallIsOneRequest(t *testing.T) {
 	}
 }
 
+func TestWhyAttributesTheVentilationProposalToNina(t *testing.T) {
+	const words = "Is the bedroom ventilation running?"
+	const command = "I start the bedroom ventilation."
+	for _, trial := range []struct {
+		status, reason, mode string
+		enforced             bool
+	}{
+		{"done", "no evidence", "shadow", false},
+		{"refused", "information question", "enforced", true},
+	} {
+		t.Run(trial.mode, func(t *testing.T) {
+			x, l := traced(t, 1020)
+			put(t, l, 1000, "dialog", "tool", "", map[string]any{
+				"name": "home_air", "args": map[string]any{"intent": "ON", "device": "bedroom ventilation"},
+				"result": map[string]any{"status": trial.status},
+				"trace": map[string]any{"turn": 1, "call": "call-1", "words": words, "verdicts": []any{
+					map[string]any{"check": "dialogue", "outcome": "clarify", "reason": trial.reason, "enforced": trial.enforced},
+				}},
+			})
+			if !trial.enforced {
+				put(t, l, 1001, "reasoning", "result", "air", map[string]any{"line": command, "status": "done"})
+			}
+			ls, _, err := x.Trace(context.Background(), 900)
+			if c := texts(ls); err != nil || len(c) != 1 || !strings.Contains(c[0], words) ||
+				!strings.Contains(c[0], trial.reason) || strings.Contains(c[0], "the person asked") {
+				t.Errorf("incorrect trace attribution: %v %q", err, c)
+			}
+			x.Ask = func(_ context.Context, _, prompt string) (string, error) {
+				if !strings.Contains(prompt, "Nina proposed") || !strings.Contains(prompt, "clarify") ||
+					!strings.Contains(prompt, trial.mode) || strings.Contains(prompt, words) ||
+					strings.Contains(prompt, "the person asked") || strings.Contains(prompt, command) == trial.enforced {
+					t.Errorf("incorrect model attribution: %q", prompt)
+				}
+				return "ok", nil
+			}
+			if _, err := x.Why(context.Background(), "Why?"); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestAttendedToolKeepsTheResolvedCardAndOneProposal(t *testing.T) {
+	x, l := traced(t, 1020)
+	put(t, l, 1000, "call", "air", "", map[string]any{
+		"tool": "home_air", "args": map[string]any{"intent": "ON", "device": "bedroom ventilation"},
+	})
+	put(t, l, 1000.2, "dialog", "tool", "", map[string]any{
+		"name": "attended", "ms": 400, "args": map[string]any{"intent": "ON", "slots": map[string]any{"device": "bedroom ventilation"}},
+		"result": map[string]any{"status": "done"},
+		"trace":  map[string]any{"turn": 1, "call": "call-1", "target": "home_air", "words": "Please turn on the bedroom ventilation."},
+	})
+	lines, _, err := x.Trace(context.Background(), 900)
+	if c := texts(lines); err != nil || len(c) != 1 || !strings.Contains(c[0], "Nina proposed home_air") || !strings.Contains(c[0], "Please turn on") {
+		t.Errorf("incorrect attended call: %v %q", err, c)
+	}
+}
+
 // Why finds the request of an act that took more than 5 s, and of one that was answered pending.
 func TestWhyFindsTheRequestOfASlowAct(t *testing.T) {
 	for _, c := range []struct {
@@ -76,7 +134,7 @@ func TestWhyFindsTheRequestOfASlowAct(t *testing.T) {
 		put(t, l, 950, "reasoning", "event", "glow", map[string]any{"line": "glow noticed: something else"})
 		asked(t, l, 1000, c.ms, "air", c.status, map[string]any{"intent": "ON", "device": "the bedroom"})
 		put(t, l, c.act, "reasoning", "result", "air", map[string]any{"line": "air done: I start it.", "status": "done", "rule": "air_on[U=u1]"})
-		if _, err := x.Why(context.Background(), "why?"); err != nil || !strings.Contains(got, "the person asked home_air") {
+		if _, err := x.Why(context.Background(), "why?"); err != nil || !strings.Contains(got, "Nina proposed home_air") {
 			t.Errorf("%s: %v: the request is not in what is sent:\n%s", c.status, err, got)
 		}
 		if strings.Contains(got, "something else") {

@@ -85,7 +85,8 @@ func chainOf(t *testing.T) []Row {
 	t.Helper()
 	return []Row{
 		row(t, "dialog", "tool", "", map[string]any{"name": "home_timers", "ms": 10.0, "result": map[string]any{"status": "done"},
-			"args": map[string]any{"intent": "SET", "subject": "the SECRET cake", "device": "the SECRET lamp"}}),
+			"args":  map[string]any{"intent": "SET", "subject": "the SECRET cake", "device": "the SECRET lamp"},
+			"trace": map[string]any{"call": "call-1", "turn": 1, "words": "ORIGINAL SOURCE WORDS"}}),
 		row(t, "reasoning", "result", "lights", map[string]any{"rule": "light_on[L=l1]", "status": "done", "text": "I turn the hall light on.", "line": "I turn the hall light on."}),
 		row(t, "surprise", "surprise", "conversation", map[string]any{"key": "the SECRET door", "why": `heard "SECRET", believed "closed"`}),
 	}
@@ -121,10 +122,10 @@ func TestGoogleTellsWhatIsNotThought(t *testing.T) {
 			t.Errorf("%s: %d calls, %q", what, f.calls(), f.urls)
 		}
 		sent := f.bodies[0]
-		if strings.Contains(sent, fakeKey) {
-			t.Errorf("%s: the key is in the body: %s", what, sent)
+		if strings.Contains(sent, fakeKey) || strings.Contains(sent, "ORIGINAL SOURCE WORDS") {
+			t.Errorf("%s: the key or source words are in the body", what)
 		}
-		for _, want := range []string{"hall light", "turn the hall light on.", "the SECRET cake", "request: the person asked timers", `\"intent\":\"SET\"`, `"thinkingLevel":"minimal"`, `"maxOutputTokens":512`} {
+		for _, want := range []string{"hall light", "turn the hall light on.", "the SECRET cake", "request: Nina proposed timers", `\"intent\":\"SET\"`, `"thinkingLevel":"minimal"`, `"maxOutputTokens":512`} {
 			if want == "home_timers" {
 				want = "timers SET"
 			}

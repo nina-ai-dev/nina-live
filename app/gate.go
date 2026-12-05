@@ -14,6 +14,9 @@ import (
 func withPersonWords(t dialogue.Tools) dialogue.Tools {
 	for name, fn := range t.Funcs {
 		t.Funcs[name] = func(ctx context.Context, args map[string]any) map[string]any {
+			if strings.HasPrefix(name, "home_") || name == "attended" {
+				dialogue.TraceTool(ctx)
+			}
 			return fn(dialoguegate.WithPersonWords(ctx, dialogue.ToolTurnWords(ctx)), args)
 		}
 	}

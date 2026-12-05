@@ -51,7 +51,7 @@ const System = `You explain what Nina's home did and why, from its rules and its
 
 The rules are Metis rules, grouped by domain: each has a name, its meaning (the comment, which is also the line the home says when it fires), and what it takes and leaves (before ⊸ after; a $ marks what it only reads). The director routes one domain's wish to another.
 
-The trace lists what happened, oldest first: the person's requests (call), each domain's lines (what a rule said when it fired), the director's routing (route), the world's surprises (surprise), the tasks (task).
+The trace lists what happened, oldest first: Nina's tool proposals and any source verdicts (call), each domain's lines (what a rule said when it fired), the director's routing (route), the world's surprises (surprise), the tasks (task). Attribute proposals to Nina. Only the original words show what the person asked.
 
 Explain the chain in the order it happened: what started it (a request, a reading, the clock), which domain concluded what, how the director carried it to another domain, what was done in the end. Where domains disagreed, a rule refused, or something surprised the home, say so plainly, and say what is not understood. Never invent a step the trace does not show; if the trace is too thin to answer, say what is missing.
 
@@ -70,8 +70,13 @@ type Line struct {
 	Beat   int    // the beat the rule fired in (the reply's ref.beat); 0 none
 	Call   bool   // a request (the person's, or a task's)
 
-	end  float64 // a request: when it was answered (At: when it was made)
-	what string  // a request: its tool and arguments, as JSON
+	end      float64 // a request: when it was answered (At: when it was made)
+	what     string  // a request: its tool and arguments, as JSON
+	safeText string  // a proposal with its verdicts and its source words kept in the local record
+}
+
+func (l Line) modelText() string {
+	return firstNonEmpty(l.safeText, l.Text)
 }
 
 // pendingFor: how long after a request that was answered pending its outcome is still taken as its own.
@@ -85,7 +90,7 @@ func callKey(tool string, args any) string {
 
 // Trace is what happened since `since` (world time) and up to now, as lines in the order they happened, and
 // the domains it touched. The log is read from the window's first row (Log.SeqAt), not from its beginning.
-// The person's requests are the dialog's home tool calls (every one, refused too, at the time it was made);
+// The dialog's home tool calls are Nina's proposals (every one, refused too, at the time it was made);
 // the call stream (the habits' record: the calls that were done, written after them) only where the dialog
 // has none (a task's call).
 func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string, error) {
@@ -122,25 +127,26 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 			beat, _ := d["beat"].(float64)
 			out = append(out, Line{At: e.At, Domain: dom, Text: text, Act: e.Kind == "result" || e.Kind == "event", Rule: s("rule"), Seq: e.Seq,
 				Row: int(row), Run: s("run"), Beat: int(beat)})
-		case "dialog": // a tool the voice called: the person's request, when it is the home's
-			name := s("name")
-			if !strings.HasPrefix(name, "home_") {
+		case "dialog":
+			name, a := nlog.ToolProposal(d)
+			if name == "" {
 				return nil
 			}
-			args, _ := json.Marshal(d["args"])
+			args, _ := json.Marshal(a)
 			ms, _ := d["ms"].(float64)
 			res, _ := d["result"].(map[string]any)
 			st, _ := res["status"].(string)
 			dom := strings.TrimPrefix(name, "home_")
 			doms[dom] = true
-			out = append(out, Line{At: e.At - ms/1000, Domain: dom, Text: fmt.Sprintf("call: the person asked %s %s (answered %s)", name, args, st), Act: true, Seq: e.Seq, Call: true,
-				end: e.At, what: callKey(name, d["args"])})
+			proposal := fmt.Sprintf("call: Nina proposed %s %s (answered %s)", name, args, st)
+			out = append(out, Line{At: e.At - ms/1000, Domain: dom, Text: proposal + nlog.ToolTraceText(d, true), Act: true, Seq: e.Seq, Call: true,
+				end: e.At, what: callKey(name, a), safeText: proposal + nlog.ToolTraceText(d, false)})
 			if st == "pending" {
 				out[len(out)-1].end = e.At + pendingFor
 			}
 		case "call":
 			args, _ := json.Marshal(d["args"])
-			calls = append(calls, Line{At: e.At, Domain: e.Kind, Text: fmt.Sprintf("call: the person asked %s %s", s("tool"), args), Act: true, Seq: e.Seq, Call: true,
+			calls = append(calls, Line{At: e.At, Domain: e.Kind, Text: fmt.Sprintf("call: Nina called %s %s", s("tool"), args), Act: true, Seq: e.Seq, Call: true,
 				end: e.At, what: callKey(s("tool"), d["args"])})
 		case "tick":
 			if e.Kind == "tick-relay" && d["what"] == "goal" {
@@ -399,7 +405,7 @@ func (x *Explainer) conePrompt(ctx context.Context, lines, chain []Line, act Lin
 		for _, l := range byRow[e.Row] {
 			if l.Rule == e.Rule {
 				cone = append(cone, l)
-				fmt.Fprintf(&rows, "%s %s\n", time.Unix(int64(l.At), 0).Format("15:04:05"), l.Text)
+				fmt.Fprintf(&rows, "%s %s\n", time.Unix(int64(l.At), 0).Format("15:04:05"), l.modelText())
 				got = true
 			}
 		}
@@ -422,7 +428,7 @@ func (x *Explainer) conePrompt(ctx context.Context, lines, chain []Line, act Lin
 		p.WriteString(s)
 	}
 	if len(chain) > 0 && chain[0].Call {
-		fmt.Fprintf(&p, "\n# The request before it\n\n%s %s\n", time.Unix(int64(chain[0].At), 0).Format("15:04:05"), chain[0].Text)
+		fmt.Fprintf(&p, "\n# The proposal before it\n\n%s %s\n", time.Unix(int64(chain[0].At), 0).Format("15:04:05"), chain[0].modelText())
 	}
 	return p.String(), fmt.Sprintf("%d rows, %d stops", len(c.Entries), len(c.Stops))
 }
@@ -561,7 +567,7 @@ func (x *Explainer) narrate(ctx context.Context, question string, lines []Line, 
 	}
 	p.WriteString("# The trace\n\n")
 	for _, l := range lines {
-		fmt.Fprintf(&p, "%s %s\n", time.Unix(int64(l.At), 0).Format("15:04:05"), l.Text)
+		fmt.Fprintf(&p, "%s %s\n", time.Unix(int64(l.At), 0).Format("15:04:05"), l.modelText())
 	}
 	return x.ask(ctx, question, p.String(), doms, len(lines))
 }

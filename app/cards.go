@@ -144,6 +144,7 @@ func twoCards(k *core.Core, reads []tasks.Tool, delegate *genai.FunctionDeclarat
 				}
 			}
 			args["intent"] = a["intent"]
+			dialogue.RecordToolTarget(ctx, t.Name)
 			musicWords(t.Name, args)
 			return core.ToolResult(t.Call(ctx, args))
 		},

@@ -58,3 +58,32 @@ func TestNoWordsOfAPersonLeave(t *testing.T) {
 		}
 	}
 }
+
+func TestVentilationProposalKeepsItsActualSource(t *testing.T) {
+	const question = "Is the bedroom ventilation running?"
+	for _, trial := range []struct {
+		status, reason string
+		enforced       bool
+	}{
+		{"done", "no evidence", false},
+		{"refused", "information question", true},
+	} {
+		row := row(t, "dialog", "tool", "", map[string]any{
+			"name": "home_air", "args": map[string]any{"intent": "ON", "device": "bedroom ventilation"},
+			"result": map[string]any{"status": trial.status},
+			"trace": map[string]any{"turn": 1, "call": "call-1", "words": question, "verdicts": []any{
+				map[string]any{"check": "dialogue", "outcome": "clarify", "reason": trial.reason, "enforced": trial.enforced},
+			}},
+		})
+		if !strings.Contains(row.Text, question) || !strings.Contains(row.Text, "Nina proposed") ||
+			!strings.Contains(row.Text, trial.reason) || strings.Contains(row.Text, "the person asked") {
+			t.Errorf("incorrect local attribution: %s", row.Text)
+		}
+		remote := Remote([]Row{row})[0].Text
+		if strings.Contains(remote, question) || strings.Contains(remote, "bedroom") ||
+			strings.Contains(remote, "the person asked") || !strings.Contains(remote, "Nina proposed") ||
+			!strings.Contains(remote, "clarify") {
+			t.Errorf("incorrect remote attribution: %s", remote)
+		}
+	}
+}

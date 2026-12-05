@@ -8,7 +8,7 @@
 //   - tick: the director's routing (tick-relay goal), its beats (tick-director), a question to it and its
 //     answer (tick-question), a request it holds (tick-held), a card, an error
 //   - surprise: something nobody expected: a reading, or what was heard in a conversation
-//   - dialog tool (home_*): the person's request, with its outcome
+//   - dialog tool (home_*): Nina's proposal, its source turn, and its outcome
 //
 // Dropped: the clock's beats with nothing fired (tick-relay status, tick-status), the world's settles and
 // states, the dialog's other rows (the person's own words are not narrated).
@@ -73,9 +73,11 @@ type Row struct {
 	Text   string  `json:"text"` // the row as the model reads it (on this device)
 	// a request's verb and device, and its other words (a timer's subject, a to-do, a message): those never
 	// go to OpenRouter (Remote)
-	Verb    string   `json:"verb,omitempty"`
-	Device  string   `json:"device,omitempty"`
-	private []string // not kept in the file either
+	Verb       string   `json:"verb,omitempty"`
+	Device     string   `json:"device,omitempty"`
+	private    []string // not kept in the file either
+	localTrace string
+	safeTrace  string
 }
 
 // Rule is a rule a chain's rows name, with its entry in its domain's script.
@@ -179,7 +181,7 @@ const Instructions = `You tell a person, as it happens, what the domain models o
 
 Each domain has a script below: its moves (rules), each with its meaning in quotes (also the line the domain says when it fires), what it needs and what it leaves.
 
-You get a chain of trace rows: what the person asked (request), each rule that fired (with the domain, the move's name, its bindings and its line), the director carrying a wish from one domain to another (route), a question the director was asked and its answer (question), a request held back (held), something nobody expected (surprise: its row says in brackets where it came from; from "conversation" it came up while talking, and is not a sensor's reading).
+You get a chain of trace rows: tool proposals and their source turns and verdicts (request), each rule that fired (with the domain, the move's name, its bindings and its line), the director carrying a wish from one domain to another (route), a question the director was asked and its answer (question), a request held back (held), something nobody expected (surprise: its row says in brackets where it came from; from "conversation" it came up while talking, and is not a sensor's reading).
 
 Tell the chain in ONE or TWO short plain sentences, in the person's language: what started it (their request, a reading, the clock) and what came of it, and why, using the moves' meanings. Speak as the home, in the first person ("I turned off…").
 - Never say a step the rows do not show. Never add a reason the rows and the moves' meanings do not give.
@@ -188,7 +190,7 @@ Tell the chain in ONE or TWO short plain sentences, in the person's language: wh
 - A refusal, a doubt, a held request and a surprise are said as such, plainly; a surprise only ever from the source its row names.
 - Each rule row is marked asked (a command sent), did (the home acted: its line is in the first person), noticed (a state it saw or passed on), or its refusing status (refused, failed, doubted, busy, expired): only a did row is something you did, and a refused or failed one is said as such.
 - An asked row is a command the home sent to a device, not yet a fact: say "I asked the living room light to turn on", never that it is on or done, unless a later row shows the device's reading.
-- The person only asks (their request rows). Everything a rule did, the home did: never say the person turned, switched or set anything. For example, "the night scene: the bedroom recuperator gets its wish" then "the bedroom recuperator is stopped: nothing to quiet for the night" means it was left as it was: never that it was set to night mode.
+- Attribute tool proposals to Nina. Use the original words when describing what the person said, and the gate verdict to describe how the house treated the proposal. Everything a rule did, the home did. For example, "the night scene: the bedroom recuperator gets its wish" then "the bedroom recuperator is stopped: nothing to quiet for the night" means it was left as it was.
 - Group what repeats ("I turned off the six lights that were on; the rest were already off"), naming things as the rows name them.
 - No rule names, no underscores, no ids like l3 or r2, no lists, no markup. Only the sentences.`
 
@@ -269,20 +271,23 @@ func rowOf(e nlog.Event) (Row, bool) {
 		r.Text = fmt.Sprintf("%s (%s%s)%s: %s", r.Domain, e.Kind, map[bool]string{true: ", " + r.Status, false: ""}[r.Status != ""], move, firstNonEmpty(s("text"), s("line")))
 		return r, true
 	case "dialog":
-		name := s("name")
-		if e.Kind != "tool" || !strings.HasPrefix(name, "home_") {
+		name, a := nlog.ToolProposal(d)
+		if e.Kind != "tool" || name == "" {
 			return r, false
 		}
-		args, _ := json.Marshal(d["args"])
+		args, _ := json.Marshal(a)
 		res, _ := d["result"].(map[string]any)
 		st, _ := res["status"].(string)
 		ms, _ := d["ms"].(float64)
 		r.At = e.At - ms/1000
 		r.Domain, r.Kind, r.Status = strings.TrimPrefix(name, "home_"), "request", st
-		r.Text = fmt.Sprintf("request: the person asked %s %s (answered %s)", r.Domain, args, st)
-		a, _ := d["args"].(map[string]any)
+		r.localTrace, r.safeTrace = nlog.ToolTraceText(d, true), nlog.ToolTraceText(d, false)
+		r.Text = fmt.Sprintf("request: Nina proposed %s %s (answered %s)%s", r.Domain, args, st, r.localTrace)
 		r.Verb, _ = a["intent"].(string)
 		r.Device, _ = a["device"].(string)
+		if words := nlog.ToolSourceWords(d); words != "" {
+			r.private = append(r.private, words)
+		}
 		for k, v := range a {
 			if x, ok := v.(string); ok && k != "intent" && k != "device" && len(strings.TrimSpace(x)) >= 2 {
 				r.private = append(r.private, x)
@@ -461,6 +466,12 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 		// words too (the user, 2026-12-05: the filter left Gemma "r1" for the bedroom and made its sentences wrong)
 		if st.Using == OpenRouter {
 			rows = Remote(rows)
+		} else {
+			rows = append([]Row(nil), rows...)
+			for i := range rows {
+				r := &rows[i]
+				r.Text = strings.TrimSuffix(r.Text, r.localTrace) + r.safeTrace
+			}
 		}
 	}
 	var u strings.Builder
@@ -900,7 +911,7 @@ func Remote(rows []Row) []Row {
 			if !plainVerb.MatchString(verb) {
 				verb = "something"
 			}
-			r.Text = "request: the person asked " + dom + " " + verb + " (answered " + r.Status + ")"
+			r.Text = "request: Nina proposed " + dom + " " + verb + " (answered " + r.Status + ")" + r.safeTrace
 		case r.Kind == "rule" && homeLines[r.Domain], r.Kind == "route", r.Kind == "director":
 			for _, p := range private {
 				r.Text = strings.ReplaceAll(r.Text, p, "[their words]")

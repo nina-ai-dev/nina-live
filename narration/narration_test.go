@@ -65,7 +65,7 @@ func TestRows(t *testing.T) {
 // routes of one wish are one line; the card's rows are untouched.
 func TestThin(t *testing.T) {
 	rows := []Row{
-		{Kind: "request", Domain: "scenes", Text: "request: the person asked scenes {\"intent\":\"NIGHT\"} (answered done)"},
+		{Kind: "request", Domain: "scenes", Text: "request: Nina proposed scenes {\"intent\":\"NIGHT\"} (answered done)"},
 		{Kind: "route", Domain: "director", Text: "route: the director carried home_mode(night) to air"},
 		{Kind: "route", Domain: "director", Text: "route: the director carried home_mode(night) to lights"},
 		{Kind: "rule", Domain: "air", Rule: "fan_night[U=u1,R=r1,M=home]", Text: "air (event) [noticed] by move fan night [U=u1,R=r1,M=home]: The night scene: the living room recuperator gets its wish."},
