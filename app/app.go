@@ -218,6 +218,7 @@ type Backends struct {
 	AgendaHandles map[string]string
 	homeProcs     *procs                                   // her home's process, started before her (remotehome.go): adopted by her plugins' processes
 	Music         music.Backend                            // the music's player
+	Hush          []registry.Husher                        // the home's other players, stopped while the person and she talk (her dialogue's hushers)
 	Hosts         []core.PluginHost                        // her plugins' rules' hosts (Home Assistant's glow)
 	Publish       func(state string, attrs map[string]any) // her persona where the home's screens see it
 	Reader        Reader                                   // the lists, calendars and weather to read
@@ -591,6 +592,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		// maintainer, 2026-12-05: "when we detect the wake word, we just stop output sound from any source"); the core's
 		// host, rebuilt from the log at start, not the one given to it
 		d.OnHush(k.Music)
+	}
+	for _, hu := range b.Hush { // the home's other players (Home Assistant's hush_players)
+		d.OnHush(hu)
 	}
 	// one sound at a time (program.go): the radio and her screens' videos; her voice in program audio while either is heard
 	var videoTo func(bool)

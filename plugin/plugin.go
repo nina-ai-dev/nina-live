@@ -94,6 +94,16 @@ type HomeWiring struct {
 	Tools    []tasks.Tool
 	// TaskTools: her tasks' only, not the voice's (what no card of hers covers: each call logged as uncovered)
 	TaskTools []tasks.Tool
+	// Hush: its players that stop while the person and she talk, and go on when she sleeps (her dialogue's hushers;
+	// her own radio is the music host's: Music)
+	Hush []Husher
+}
+
+// Husher is a sound of the home that stops while the person and she talk (Hush) and goes on after (Continue):
+// fsttm-live's dialogue.Husher, without its import.
+type Husher interface {
+	Hush()
+	Continue()
 }
 
 // Wirer: the plugin's backends, wired at her start.

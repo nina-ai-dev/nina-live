@@ -80,6 +80,7 @@ func homeOver(b Backends, h registry.HomeWiring) Backends {
 		b.Music = h.Music
 	}
 	b.Hosts = append(b.Hosts, h.Hosts...)
+	b.Hush = append(b.Hush, h.Hush...)
 	if b.Publish == nil {
 		b.Publish = h.Publish
 	}
