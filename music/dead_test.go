@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // deadBackend: a player that cannot open the streams in dead (MPD's 404, found as it opens them).
@@ -112,5 +113,116 @@ func TestPlayableStationsFirst(t *testing.T) {
 	want := []string{"Smooth AAC", "Jazz MP3", "Unknown", "Jazz HLS", "Classic Vinyl HD Opus", "Ogg"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("%q", got)
+	}
+}
+
+// "Just start next station" (the maintainer, 2026-12-05): a station of her list that will not play gives way at once
+// to the genre's next station she knows, with no search between, and nobody is told; it is marked and not picked
+// again. CONTROL: when her list is used up, a search finds the next; only when nothing plays at all is she told.
+func TestTheNextKnownStationStartsAtOnce(t *testing.T) {
+	gone := Station{Name: "Opus FM", URL: "http://opus", Tags: []string{"jazz"}, Codec: "OPUS"}
+	smooth := Station{Name: "Smooth", URL: "http://smooth", Tags: []string{"jazz"}, Codec: "MP3"}
+	be := &deadBackend{dead: map[string]bool{"http://opus": true}}
+	h := New([]Event{{Kind: "tuned", Genre: "jazz", Station: gone, At: 1}, {Kind: "tuned", Genre: "jazz", Station: smooth, At: 2}})
+	h.Backend = be
+	searches := 0
+	h.Search = func(context.Context, string, string) ([]Station, error) { searches++; return nil, nil }
+	var told []string
+	h.OnGone = func(url string) { told = append(told, url) }
+	h.tune("jazz", "", gone) // her rules chose it (their favourite)
+	if !slices.Equal(be.ops, []string{"play http://opus", "play http://smooth"}) {
+		t.Fatalf("the player saw %q", be.ops)
+	}
+	if st, _, _, ok := h.Playing(); !ok || st.URL != "http://smooth" || searches != 0 || len(told) != 0 {
+		t.Fatalf("playing %v %v, %d searches, told %q, the player saw %q", st.URL, ok, searches, told, be.ops)
+	}
+	be.ops = nil
+	h.tune("jazz", "", Station{})
+	if slices.Contains(be.ops, "play http://opus") {
+		t.Fatalf("the failed station picked again: %q", be.ops)
+	}
+
+	// CONTROL: her list used up: a search, then she is told only when nothing plays
+	be2 := &deadBackend{dead: map[string]bool{"http://opus": true, "http://found": true}}
+	h2 := New([]Event{{Kind: "tuned", Genre: "jazz", Station: gone, At: 1}})
+	h2.Backend = be2
+	s2 := 0
+	h2.Search = func(context.Context, string, string) ([]Station, error) {
+		s2++
+		return []Station{{Name: "Found", URL: "http://found", Tags: []string{"jazz"}}}, nil
+	}
+	var told2 []string
+	h2.OnGone = func(url string) { told2 = append(told2, url) }
+	h2.tune("jazz", "", gone)
+	if s2 != 1 || len(told2) != 1 {
+		t.Fatalf("CONTROL: %d searches, told %q, the player saw %q", s2, told2, be2.ops)
+	}
+}
+
+// Her Radio card's "another station" (the maintainer, 2026-12-05: directly, not through her voice): the genre's next
+// station she knows plays; one that will not play gives way to the next, silently. CONTROL: with nothing playing, Next
+// is an error and nothing plays.
+func TestNextPlaysTheGenresNextStation(t *testing.T) {
+	a := Station{Name: "A Jazz", URL: "http://a", Tags: []string{"jazz"}, Codec: "MP3"}
+	b := Station{Name: "B Jazz", URL: "http://b", Tags: []string{"jazz"}, Codec: "OPUS"}
+	c := Station{Name: "C Jazz", URL: "http://c", Tags: []string{"jazz"}, Codec: "MP3"}
+	be := &deadBackend{dead: map[string]bool{"http://b": true}}
+	h := New([]Event{{Kind: "tuned", Genre: "jazz", Station: a, At: 1}, {Kind: "tuned", Genre: "jazz", Station: b, At: 2}, {Kind: "tuned", Genre: "jazz", Station: c, At: 3}})
+	h.Backend = be
+	h.Search = func(context.Context, string, string) ([]Station, error) {
+		t.Error("searched with stations known")
+		return nil, nil
+	}
+	if err := h.Next(); err == nil {
+		t.Fatal("CONTROL: Next with nothing playing")
+	}
+	if len(be.ops) != 0 {
+		t.Fatalf("CONTROL: played %q", be.ops)
+	}
+	h.tune("jazz", "", a)
+	be.ops = nil
+	if err := h.Next(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 200; i++ {
+		if st, _, _, ok := h.Playing(); ok && st.URL != "http://a" && st.URL != "http://b" {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	be.mu.Lock()
+	ops := append([]string(nil), be.ops...)
+	be.mu.Unlock()
+	if st, _, _, ok := h.Playing(); !ok || st.URL != "http://c" || slices.Contains(ops, "play http://a") {
+		t.Fatalf("playing %v, the player saw %q", st.URL, ops)
+	}
+}
+
+// A station that stops by itself while it plays (the stream ended, the player's error) gives way to the genre's next,
+// silently, and is marked. CONTROL: another station's end (not the one playing) changes nothing.
+func TestAStationThatFailsWhilePlayingIsReplaced(t *testing.T) {
+	a := Station{Name: "A Jazz", URL: "http://a", Tags: []string{"jazz"}}
+	c := Station{Name: "C Jazz", URL: "http://c", Tags: []string{"jazz"}}
+	be := &deadBackend{dead: map[string]bool{}}
+	h := New([]Event{{Kind: "tuned", Genre: "jazz", Station: a, At: 1}, {Kind: "tuned", Genre: "jazz", Station: c, At: 2}})
+	h.Backend = be
+	h.tune("jazz", "", a)
+	if h.Replace("http://other") {
+		t.Fatal("CONTROL: replaced for another station's end")
+	}
+	if !h.Replace("http://a") {
+		t.Fatal("not replaced")
+	}
+	for i := 0; i < 200; i++ {
+		if st, _, _, ok := h.Playing(); ok && st.URL == "http://c" {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	h.mu.Lock()
+	_, marked := h.dead[a.ID()]
+	h.mu.Unlock()
+	if st, _, _, _ := h.Playing(); st.URL != "http://c" || !marked {
+		t.Fatalf("playing %q, marked %v", st.URL, marked)
 	}
 }
