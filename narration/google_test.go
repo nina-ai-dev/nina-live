@@ -85,7 +85,7 @@ func chainOf(t *testing.T) []Row {
 	t.Helper()
 	return []Row{
 		row(t, "dialog", "tool", "", map[string]any{"name": "home_timers", "ms": 10.0, "result": map[string]any{"status": "done"},
-			"args":  map[string]any{"intent": "SET", "subject": "the SECRET cake", "device": "the SECRET lamp"},
+			"args":  map[string]any{"intent": "SET", "subject": "the SECRET cake", "device": "the SECRET lamp", "evidence": "ORIGINAL SOURCE WORDS"},
 			"trace": map[string]any{"call": "call-1", "turn": 1, "words": "ORIGINAL SOURCE WORDS"}}),
 		row(t, "reasoning", "result", "lights", map[string]any{"rule": "light_on[L=l1]", "status": "done", "text": "I turn the hall light on.", "line": "I turn the hall light on."}),
 		row(t, "surprise", "surprise", "conversation", map[string]any{"key": "the SECRET door", "why": `heard "SECRET", believed "closed"`}),

@@ -77,7 +77,7 @@ func TestWhyAttributesTheVentilationProposalToNina(t *testing.T) {
 		t.Run(trial.mode, func(t *testing.T) {
 			x, l := traced(t, 1020)
 			put(t, l, 1000, "dialog", "tool", "", map[string]any{
-				"name": "home_air", "args": map[string]any{"intent": "ON", "device": "bedroom ventilation"},
+				"name": "home_air", "args": map[string]any{"intent": "ON", "device": "bedroom ventilation", "evidence": words},
 				"result": map[string]any{"status": trial.status},
 				"trace": map[string]any{"turn": 1, "call": "call-1", "words": words, "verdicts": []any{
 					map[string]any{"check": "dialogue", "outcome": "clarify", "reason": trial.reason, "enforced": trial.enforced},

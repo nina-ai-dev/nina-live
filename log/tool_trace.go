@@ -11,7 +11,7 @@ func ToolProposal(event map[string]any) (string, map[string]any) {
 	name, _ := event["name"].(string)
 	args, _ := event["args"].(map[string]any)
 	if strings.HasPrefix(name, "home_") {
-		return name, args
+		return name, proposalArgs(args)
 	}
 	if name != "attended" {
 		return "", nil
@@ -19,13 +19,23 @@ func ToolProposal(event map[string]any) (string, map[string]any) {
 	trace := verifiedToolTrace(event)
 	target, _ := trace["target"].(string)
 	if !strings.HasPrefix(target, "home_") {
-		return name, args
+		return name, proposalArgs(args)
 	}
 	slots, _ := args["slots"].(map[string]any)
 	mapped := make(map[string]any, len(slots)+1)
 	maps.Copy(mapped, slots)
 	mapped["intent"] = args["intent"]
+	delete(mapped, "evidence")
+	delete(mapped, "also")
 	return target, mapped
+}
+
+// Evidence fields are dialogue-gate input. The device parameters describe the proposal.
+func proposalArgs(args map[string]any) map[string]any {
+	params := maps.Clone(args)
+	delete(params, "evidence")
+	delete(params, "also")
+	return params
 }
 
 func verifiedToolTrace(event map[string]any) map[string]any {
