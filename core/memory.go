@@ -23,6 +23,57 @@ import (
 	"github.com/nina-ai-dev/nina-live/taste"
 )
 
+// Earlier is her memory for a task (its TransformContext, tasks.Mechanisms.Recall): the episodes its words find
+// (what the person said, what she answered, what she was asked to keep, what played), none at or after before, the
+// best matches first, each once, at most five, each at most a few lines (the memory subject s-556bc2b6, step 1).
+func (k *Core) Earlier(ctx context.Context, words string, before float64) []string {
+	if k.Log == nil {
+		return nil
+	}
+	q := ftsQuery(words)
+	if q == "" {
+		return nil
+	}
+	eps, err := k.Log.Recall(ctx, q, 20)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, e := range eps {
+		t := strings.Join(strings.Fields(e.Text), " ")
+		if e.At >= before || t == "" || seen[strings.ToLower(t)] {
+			continue
+		}
+		seen[strings.ToLower(t)] = true
+		if r := []rune(t); len(r) > 240 {
+			t = string(r[:240]) + "…"
+		}
+		out = append(out, time.Unix(int64(e.At), 0).Format("Mon 2 Jan 15:04")+" · "+episodeKind(e.Kind)+" · "+t)
+		if len(out) == 5 {
+			break
+		}
+	}
+	return out
+}
+
+// episodeKind: an episode's stream and kind in her words.
+func episodeKind(k string) string {
+	switch k {
+	case "dialog.heard", "dialog.turn":
+		return "the person said"
+	case "dialog.typed":
+		return "the person wrote"
+	case "dialog.reply_done":
+		return "I said"
+	case "memory.fact":
+		return "I was asked to keep"
+	case "music.tuned":
+		return "played"
+	}
+	return k
+}
+
 // played is one tuned event of the music's stream.
 type played struct {
 	At    float64
