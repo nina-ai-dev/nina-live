@@ -3,32 +3,23 @@
 // binary per machine: one module for every architecture, loaded from the plugin's folder, and unloaded (Close) to load
 // a new one while Nina runs (the maintainer, 2026-12-05: plugins in her process, reloadable).
 //
-// The module keeps its own Go runtime (its memory, its goroutines); Nina and the module meet at a few functions:
+// The contract is ABI.md: the frameworks are Nina's (HTTP with TLS, JSON, MCP, settings, crypto, QR codes) and a
+// module carries only what is its own, since a plugin's cost in her process is its code. Nina calls a module's few
+// exports (nina_in, nina_start, nina_tick, nina_tool, nina_ui) and it calls her facilities (module "nina"); values
+// pass as bytes in its memory, through buffers made once, so a call between them allocates nothing.
 //
-//	the module's exports     nina_alloc(n) ptr          a buffer for Nina to write a request into
-//	                         nina_start()               set up: its settings, its routes, its loop
-//	                         nina_serve(ptr, n) answer  one HTTP request to its routes (MCP, its card's /ui/*)
-//	                         nina_tick()                its goroutines run (a module runs only while called)
-//	Nina's imports ("nina")  http(ptr, n) id<<32|len    the module's HTTP (it has no sockets): Nina makes it
-//	                         take(id, ptr)              the answer copied into the module's buffer
-//
-// A request and an answer are JSON (wire). A request to http://nina/… is Nina's own (her panel's handler, in her
-// process); any other goes out through Out. Its data folder is mounted at /data. One call at a time: a module is one
-// thread, so its requests, ticks and start take turns (mu).
+// One runtime per plugin (a runtime shared by all saved nothing measurable, and each loads and unloads alone). One
+// call at a time: a module is one thread, so its ticks, tools and card calls take turns (mu).
 package wasmplug
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"runtime/debug"
-	"strings"
 	"sync"
 	"time"
 
@@ -37,46 +28,43 @@ import (
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 )
 
-// NinaHost is the host name a module uses for Nina's own panel (http://nina/api/do).
-const NinaHost = "nina"
+// Tool is one of a plugin's MCP tools (plugin.yaml): Nina serves MCP for it and calls nina_tool.
+type Tool struct {
+	Name        string         `yaml:"name" json:"name"`
+	Description string         `yaml:"description" json:"description"`
+	Schema      map[string]any `yaml:"input_schema" json:"inputSchema"`
+}
 
 // Config is how a module is loaded.
 type Config struct {
-	Name  string            // the plugin's name (its log lines)
-	Data  string            // its data folder, mounted at /data ("" none)
-	Env   map[string]string // its environment (NINA_PLUGIN_DATA=/data and NINA_URL=http://nina are set)
-	Nina  http.Handler      // her panel, for the module's requests to http://nina
-	Out   http.RoundTripper // its other HTTP (nil: http.DefaultTransport)
-	Log   io.Writer         // its stdout and stderr
-	Tick  time.Duration     // how often its goroutines run (0: a second; <0: never, the caller ticks)
+	Name  string                                // the plugin's name (its log lines)
+	Data  string                                // its data folder: its settings are its file "config" there
+	Env   map[string]string                     // its environment
+	Tools []Tool                                // its MCP tools
+	Tell  func(action string, arg []byte) error // its posts to her actions (the caller adds who it is)
+	Out   http.RoundTripper                     // its HTTP (nil: http.DefaultTransport)
+	Log   io.Writer                             // its log lines (and stdout, stderr)
+	Tick  time.Duration                         // how often nina_tick (0: a second; <0: never, the caller ticks)
 	Cache wazero.CompilationCache
 }
 
 // Plugin is a loaded module.
 type Plugin struct {
-	c       Config
-	rt      wazero.Runtime
-	mod     api.Module
-	alloc   api.Function
-	serve   api.Function
-	tick    api.Function
-	mu      sync.Mutex
-	answers map[uint32][]byte
-	next    uint32
-	stop    chan struct{}
-	done    chan struct{}
+	c                         Config
+	rt                        wazero.Runtime
+	mod                       api.Module
+	mem                       api.Memory
+	in, start, tick, tool, ui api.Function
+	stack                     []uint64 // the calls' stack, made once
+	hc                        *http.Client
+	mu                        sync.Mutex
+	stop, done                chan struct{}
 }
 
-type wire struct {
-	Method string      `json:"method,omitempty"`
-	URL    string      `json:"url,omitempty"`
-	Status int         `json:"status,omitempty"`
-	Header http.Header `json:"header,omitempty"`
-	Body   []byte      `json:"body,omitempty"`
-	Error  string      `json:"error,omitempty"`
-}
+// failed marks an export's answer as a failure (its reason is the text it points at).
+const failed = uint64(1) << 63
 
-// Load compiles and starts a module.
+// Load compiles (or takes from the cache) and starts a module.
 func Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
 	if c.Log == nil {
 		c.Log = io.Discard
@@ -88,43 +76,34 @@ func Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
 	if c.Cache != nil {
 		rc = rc.WithCompilationCache(c.Cache)
 	}
-	p := &Plugin{c: c, rt: wazero.NewRuntimeWithConfig(ctx, rc), answers: map[uint32][]byte{}}
+	p := &Plugin{c: c, rt: wazero.NewRuntimeWithConfig(ctx, rc), stack: make([]uint64, 8),
+		hc: &http.Client{Transport: c.Out, Timeout: 30 * time.Second}}
 	fail := func(err error) (*Plugin, error) {
 		p.rt.Close(ctx)
 		return nil, fmt.Errorf("%s: %w", c.Name, err)
 	}
 	wasi_snapshot_preview1.MustInstantiate(ctx, p.rt)
-	_, err := p.rt.NewHostModuleBuilder("nina").
-		NewFunctionBuilder().WithFunc(p.hostHTTP).Export("http").
-		NewFunctionBuilder().WithFunc(p.hostTake).Export("take").
-		Instantiate(ctx)
-	if err != nil {
-		return fail(err)
-	}
-	compiled, err := p.rt.CompileModule(ctx, wasm)
-	if err != nil {
+	if err := p.facilities(ctx); err != nil {
 		return fail(err)
 	}
 	mc := wazero.NewModuleConfig().WithName(c.Name).WithStartFunctions("_initialize").
 		WithStdout(c.Log).WithStderr(c.Log).WithRandSource(rand.Reader).
-		WithSysWalltime().WithSysNanotime().WithSysNanosleep().
-		WithEnv("NINA_URL", "http://"+NinaHost)
-	if c.Data != "" {
-		mc = mc.WithFSConfig(wazero.NewFSConfig().WithDirMount(c.Data, "/data")).WithEnv("NINA_PLUGIN_DATA", "/data")
-	}
+		WithSysWalltime().WithSysNanotime().WithSysNanosleep()
 	for k, v := range c.Env {
 		mc = mc.WithEnv(k, v)
 	}
-	if p.mod, err = p.rt.InstantiateModule(ctx, compiled, mc); err != nil {
+	var err error
+	if p.mod, err = p.rt.InstantiateWithConfig(ctx, wasm, mc); err != nil {
 		return fail(err)
 	}
-	p.alloc, p.serve, p.tick = p.mod.ExportedFunction("nina_alloc"), p.mod.ExportedFunction("nina_serve"), p.mod.ExportedFunction("nina_tick")
-	start := p.mod.ExportedFunction("nina_start")
-	if p.alloc == nil || p.serve == nil || p.tick == nil || start == nil {
-		return fail(errors.New("not a Nina plugin module (nina_alloc, nina_start, nina_serve, nina_tick)"))
+	p.mem = p.mod.Memory()
+	ex := p.mod.ExportedFunction
+	p.in, p.start, p.tick, p.tool, p.ui = ex("nina_in"), ex("nina_start"), ex("nina_tick"), ex("nina_tool"), ex("nina_ui")
+	if p.in == nil || p.start == nil || p.tick == nil || p.tool == nil || p.ui == nil || p.mem == nil {
+		return fail(errors.New("not a Nina plugin module (nina_in, nina_start, nina_tick, nina_tool, nina_ui: wasmplug/ABI.md)"))
 	}
 	p.mu.Lock()
-	_, err = start.Call(ctx)
+	_, err = p.answer(ctx, p.start)
 	p.mu.Unlock()
 	if err != nil {
 		return fail(fmt.Errorf("nina_start: %w", err))
@@ -137,12 +116,103 @@ func Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
 		p.stop, p.done = make(chan struct{}), make(chan struct{})
 		go p.ticks(every)
 	}
-	// compiling a module (2.5 s, a first load) leaves ~170 MB of garbage on Go's heap, which goes back to the system
-	// only slowly: given back now, a plugin costs her what it keeps, ~30 MB (2026-12-05: 200 MB otherwise). One runtime
-	// a plugin: a runtime shared by all saved nothing measurable (1, 3 and 5 plugins), and each loads and unloads alone
+	// loading leaves its garbage (a first compile's ~170 MB) on Go's heap, given back to the system only slowly: given
+	// back now, a plugin costs her what it keeps
 	debug.FreeOSMemory()
 	return p, nil
 }
+
+// Failure is a module's own refusal (its reason).
+type Failure struct{ Reason string }
+
+func (f *Failure) Error() string { return f.Reason }
+
+// answer calls an export whose answer is ptr<<32 | n (failed set: n bytes of its reason): its bytes, a view of the
+// module's memory valid until the next call (no copy). Its parameters are p.stack's first values.
+func (p *Plugin) answer(ctx context.Context, f api.Function) ([]byte, error) {
+	if err := f.CallWithStack(ctx, p.stack); err != nil {
+		return nil, err
+	}
+	r := p.stack[0]
+	b, ok := p.mem.Read(uint32(r>>32)&0x7fffffff, uint32(r))
+	if !ok {
+		return nil, errors.New("its answer is outside its memory")
+	}
+	if r&failed != 0 {
+		return nil, &Failure{string(b)}
+	}
+	return b, nil
+}
+
+// put writes a request into the module's in-buffer (nina_in).
+func (p *Plugin) put(ctx context.Context, parts ...[]byte) error {
+	n := 0
+	for _, b := range parts {
+		n += len(b)
+	}
+	p.stack[0] = uint64(n)
+	if err := p.in.CallWithStack(ctx, p.stack); err != nil {
+		return err
+	}
+	at := uint32(p.stack[0])
+	if at == 0 {
+		return fmt.Errorf("its in-buffer is smaller than %d bytes", n)
+	}
+	for _, b := range parts {
+		if !p.mem.Write(at, b) {
+			return errors.New("its in-buffer is outside its memory")
+		}
+		at += uint32(len(b))
+	}
+	return nil
+}
+
+var (
+	space, newline = []byte(" "), []byte("\n")
+	errClosed      = errors.New("the plugin is not loaded")
+)
+
+// Tool calls one of its tools: its result text (a view of its memory, valid until the next call; no allocation).
+func (p *Plugin) Tool(ctx context.Context, name, args []byte) ([]byte, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.mod == nil {
+		return nil, errClosed
+	}
+	if err := p.put(ctx, name, args); err != nil {
+		return nil, err
+	}
+	p.stack[0], p.stack[1] = uint64(len(name)), uint64(len(args))
+	return p.answer(ctx, p.tool)
+}
+
+// UI is its card's call (/ui/…): its status and body (a view of its memory, valid until the next call; no
+// allocation).
+func (p *Plugin) UI(ctx context.Context, method, path, body []byte) (int, []byte, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.mod == nil {
+		return 0, nil, errClosed
+	}
+	if err := p.put(ctx, method, space, path, newline, body); err != nil {
+		return 0, nil, err
+	}
+	p.stack[0] = uint64(len(method) + len(path) + 2 + len(body))
+	b, err := p.answer(ctx, p.ui)
+	if err != nil {
+		return 0, nil, err
+	}
+	status, i := 0, 0
+	for ; i < len(b) && b[i] >= '0' && b[i] <= '9'; i++ {
+		status = status*10 + int(b[i]-'0')
+	}
+	if i == 0 || i == len(b) || b[i] != '\n' {
+		return 0, nil, errNotUI
+	}
+	return status, b[i+1:], nil
+}
+
+var errNotUI = errors.New("its card's answer is not STATUS\\n then the body")
 
 func (p *Plugin) ticks(every time.Duration) {
 	defer close(p.done)
@@ -154,123 +224,22 @@ func (p *Plugin) ticks(every time.Duration) {
 			return
 		case <-t.C:
 			if err := p.Tick(context.Background()); err != nil {
-				fmt.Fprintf(p.c.Log, "%s: tick: %v\n", p.c.Name, err)
+				fmt.Fprintf(p.c.Log, "its tick: %v (it ticks no more)\n", err)
 				return
 			}
 		}
 	}
 }
 
-// Tick runs the module's goroutines once (Load's ticker does, unless Config.Tick < 0).
+// Tick calls nina_tick with the time now (Load's ticker does, unless Config.Tick < 0).
 func (p *Plugin) Tick(ctx context.Context) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.mod == nil {
-		return errors.New("closed")
+		return errClosed
 	}
-	_, err := p.tick.Call(ctx)
-	return err
-}
-
-// RoundTrip hands an HTTP request to the module's routes: a Plugin is an http.RoundTripper, so whatever called a
-// plugin's process over HTTP (her MCP client, her card's plugin_call) calls the module the same way.
-func (p *Plugin) RoundTrip(r *http.Request) (*http.Response, error) {
-	q := wire{Method: r.Method, URL: r.URL.RequestURI(), Header: r.Header}
-	if r.Body != nil {
-		b, err := io.ReadAll(r.Body)
-		r.Body.Close()
-		if err != nil {
-			return nil, err
-		}
-		q.Body = b
-	}
-	in, _ := json.Marshal(q)
-	ctx := r.Context()
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.mod == nil {
-		return nil, fmt.Errorf("%s is not loaded", p.c.Name)
-	}
-	res, err := p.alloc.Call(ctx, uint64(len(in)))
-	if err != nil {
-		return nil, err
-	}
-	ptr := uint32(res[0])
-	if !p.mod.Memory().Write(ptr, in) {
-		return nil, errors.New("its memory: out of range")
-	}
-	res, err = p.serve.Call(ctx, uint64(ptr), uint64(len(in)))
-	if err != nil {
-		return nil, err
-	}
-	out, ok := p.mod.Memory().Read(uint32(res[0]>>32), uint32(res[0]))
-	if !ok {
-		return nil, errors.New("its answer: out of range")
-	}
-	var a wire
-	if err := json.Unmarshal(out, &a); err != nil {
-		return nil, fmt.Errorf("its answer: %w", err)
-	}
-	if a.Error != "" && a.Status == 0 {
-		return nil, errors.New(a.Error)
-	}
-	return &http.Response{StatusCode: a.Status, Status: fmt.Sprintf("%d %s", a.Status, http.StatusText(a.Status)),
-		Header: a.Header, Body: io.NopCloser(bytes.NewReader(a.Body)), ContentLength: int64(len(a.Body)),
-		Request: r, Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1}, nil
-}
-
-// hostHTTP: the module's request, made by Nina (her own panel in her process; anything else out), its answer kept
-// for take. Called inside a call into the module, so p.mu is held.
-func (p *Plugin) hostHTTP(ctx context.Context, m api.Module, ptr, n uint32) uint64 {
-	var a wire
-	if b, ok := m.Memory().Read(ptr, n); !ok {
-		a.Error = "the request: out of range"
-	} else if err := json.Unmarshal(b, &a); err != nil {
-		a = wire{Error: "the request: " + err.Error()}
-	} else {
-		a = p.do(ctx, a)
-	}
-	out, _ := json.Marshal(a)
-	p.next++
-	p.answers[p.next] = out
-	return uint64(p.next)<<32 | uint64(len(out))
-}
-
-func (p *Plugin) hostTake(_ context.Context, m api.Module, id, ptr uint32) {
-	b := p.answers[id]
-	delete(p.answers, id)
-	m.Memory().Write(ptr, b)
-}
-
-func (p *Plugin) do(ctx context.Context, q wire) wire {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	r, err := http.NewRequestWithContext(ctx, q.Method, q.URL, bytes.NewReader(q.Body))
-	if err != nil {
-		return wire{Error: err.Error()}
-	}
-	r.Header = q.Header
-	if r.Header == nil {
-		r.Header = http.Header{}
-	}
-	if strings.EqualFold(r.URL.Hostname(), NinaHost) { // her own panel, in her process
-		if p.c.Nina == nil {
-			return wire{Error: "no panel for this plugin"}
-		}
-		w := httptest.NewRecorder()
-		p.c.Nina.ServeHTTP(w, r)
-		return wire{Status: w.Code, Header: w.Header(), Body: w.Body.Bytes()}
-	}
-	resp, err := p.c.Out.RoundTrip(r)
-	if err != nil {
-		return wire{Error: err.Error()}
-	}
-	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-	if err != nil {
-		return wire{Error: err.Error()}
-	}
-	return wire{Status: resp.StatusCode, Header: resp.Header, Body: b}
+	p.stack[0] = uint64(time.Now().UnixMilli())
+	return p.tick.CallWithStack(ctx, p.stack)
 }
 
 // Close stops its ticks and frees the module (its memory, its compiled code unless cached).
@@ -282,6 +251,9 @@ func (p *Plugin) Close(ctx context.Context) error {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.mod == nil {
+		return nil
+	}
 	p.mod = nil
 	return p.rt.Close(ctx)
 }

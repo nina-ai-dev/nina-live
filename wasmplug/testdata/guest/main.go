@@ -1,195 +1,173 @@
-//go:build wasip1
-
-// A test guest for wasmplug: the edges of a Nina plugin module (as the tuya plugin's cmd/nina-tuya/wasm.go), with
-// routes and a loop of its own.
+// A test plugin on Nina's contract (../../ABI.md): every facility, and its own allocation count (mallocs), so a test
+// can see that a call between them allocates nothing on its side either.
 package main
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-	"net/http"
-	"os"
+	"encoding/hex"
 	"runtime"
-	"strings"
-	"time"
+	"strconv"
 	"unsafe"
 )
 
 var (
-	ticks int
-	mux   http.Handler
-	held  = map[uint32][]byte{} // buffers given to Nina, until read
-	last  []byte                // the last reply, until Nina's next call
+	in      [64 << 10]byte // Nina writes a request here (nina_in)
+	out     [64 << 10]byte // an answer
+	scratch [64 << 10]byte // a facility's output
+	ticks   int64
+	saved   int // config bytes at start
 )
-
-func main() {} // a reactor: Nina calls its exports
 
 func ptr(b []byte) uint32 { return uint32(uintptr(unsafe.Pointer(unsafe.SliceData(b)))) }
 
-func reply(b []byte) uint64 {
-	last = b
-	if len(b) == 0 {
+func answer(b []byte) uint64 { return uint64(ptr(b))<<32 | uint64(len(b)) }
+
+func fail(why string) uint64 { n := copy(out[:], why); return 1<<63 | answer(out[:n]) }
+
+//go:wasmimport nina http
+func hostHTTP(reqP, reqN, outP, outCap uint32) int64
+
+//go:wasmimport nina json
+func hostJSON(docP, docN, pathP, pathN, outP, outCap uint32) int32
+
+//go:wasmimport nina config_get
+func hostConfigGet(outP, outCap uint32) int32
+
+//go:wasmimport nina config_set
+func hostConfigSet(p, n uint32) int32
+
+//go:wasmimport nina tell
+func hostTell(actP, actN, argP, argN, outP, outCap uint32) int32
+
+//go:wasmimport nina hmac_sha256
+func hostHMAC(keyP, keyN, inP, inN, outP uint32)
+
+//go:wasmimport nina aes_gcm_seal
+func hostSeal(keyP, keyN, nonceP, nonceN, inP, inN, outP, outCap uint32) int32
+
+//go:wasmimport nina aes_gcm_open
+func hostOpen(keyP, keyN, nonceP, nonceN, inP, inN, outP, outCap uint32) int32
+
+//go:wasmimport nina qr
+func hostQR(p, n, outP, outCap uint32) int32
+
+//go:wasmimport nina log
+func hostLog(p, n uint32)
+
+func str(s string) (uint32, uint32) {
+	return uint32(uintptr(unsafe.Pointer(unsafe.StringData(s)))), uint32(len(s))
+}
+
+// arg is the arguments' value at path, in scratch.
+func arg(args []byte, path string) []byte {
+	pp, pn := str(path)
+	n := hostJSON(ptr(args), uint32(len(args)), pp, pn, ptr(scratch[:]), uint32(len(scratch)))
+	if n < 0 {
+		return nil
+	}
+	return scratch[:n]
+}
+
+//go:wasmexport nina_in
+func ninaIn(n uint32) uint32 {
+	if int(n) > len(in) {
 		return 0
 	}
-	return uint64(ptr(b))<<32 | uint64(len(b))
+	return ptr(in[:])
 }
 
-func take(p, n uint32) []byte {
-	b := held[p]
-	delete(held, p)
-	return b[:n]
-}
-
-//go:wasmexport nina_alloc
-func ninaAlloc(n uint32) uint32 {
-	b := make([]byte, max(n, 1))
-	held[ptr(b)] = b
-	return ptr(b)
-}
-
-// nina_start: the plugin set up (its settings read, its routes, its loop started: it runs in Nina's ticks).
-//
 //go:wasmexport nina_start
-func ninaStart() {
-	http.DefaultTransport = hostTransport{}
-	m := http.NewServeMux()
-	m.HandleFunc("POST /echo", func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		w.Header().Set("X-Guest", "yes")
-		w.Write(append([]byte("echo: "), b...))
-	})
-	m.HandleFunc("GET /ticks", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, ticks) })
-	m.HandleFunc("POST /fetch", func(w http.ResponseWriter, r *http.Request) { // its HTTP out, through Nina
-		u, _ := io.ReadAll(r.Body)
-		resp, err := http.Post(string(u), "text/plain", strings.NewReader("from the guest, data "+os.Getenv("NINA_PLUGIN_DATA")))
-		if err != nil {
-			http.Error(w, err.Error(), 502)
-			return
-		}
-		b, _ := io.ReadAll(resp.Body)
-		fmt.Fprintf(w, "%d %s", resp.StatusCode, b)
-	})
-	m.HandleFunc("POST /save", func(w http.ResponseWriter, r *http.Request) { // its data folder
-		b, _ := io.ReadAll(r.Body)
-		if err := os.WriteFile(os.Getenv("NINA_PLUGIN_DATA")+"/saved.txt", b, 0o600); err != nil {
-			http.Error(w, err.Error(), 500)
-		}
-	})
-	m.HandleFunc("POST /tell", func(w http.ResponseWriter, r *http.Request) { // an event on her screens, with its token
-		which, _ := io.ReadAll(r.Body)
-		token := os.Getenv("NINA_PLUGIN_TOKEN")
-		if string(which) == "bad" {
-			token = "not-its-token"
-		}
-		arg, _ := json.Marshal(map[string]any{"token": token, "kind": "hello", "data": map[string]any{"from": "guest"}})
-		body, _ := json.Marshal(map[string]string{"action": "plugin_event", "arg": string(arg)})
-		resp, err := http.Post("http://nina/api/do", "application/json", bytes.NewReader(body))
-		if err != nil {
-			http.Error(w, err.Error(), 502)
-			return
-		}
-		fmt.Fprint(w, resp.StatusCode)
-	})
-	mux = m
-	go func() { // a loop of its own: it runs in Nina's ticks
-		for {
-			time.Sleep(20 * time.Millisecond)
-			ticks++
-		}
-	}()
+func ninaStart() uint64 {
+	saved = int(hostConfigGet(ptr(scratch[:]), uint32(len(scratch))))
+	return answer(out[:0])
 }
 
-// nina_tick: its goroutines run until none can (a reading under way finishes in this tick: Nina's HTTP is synchronous).
-//
 //go:wasmexport nina_tick
-func ninaTick() {
-	time.Sleep(time.Millisecond)
-	runtime.Gosched()
-}
+func ninaTick(now int64) { ticks++ }
 
-// wire is a request or an answer as Nina and the module pass them (a body as base64, encoding/json's []byte).
-type wire struct {
-	Method string      `json:"method,omitempty"`
-	URL    string      `json:"url,omitempty"`
-	Status int         `json:"status,omitempty"`
-	Header http.Header `json:"header,omitempty"`
-	Body   []byte      `json:"body,omitempty"`
-	Error  string      `json:"error,omitempty"`
-}
-
-// nina_serve: one request to its routes (Nina's MCP call, her card's /ui/*), its answer.
-//
-//go:wasmexport nina_serve
-func ninaServe(p, n uint32) uint64 {
-	var q wire
-	if err := json.Unmarshal(take(p, n), &q); err != nil || mux == nil {
-		b, _ := json.Marshal(wire{Status: http.StatusBadRequest, Error: "not a request, or not started"})
-		return reply(b)
-	}
-	r, err := http.NewRequest(q.Method, q.URL, bytes.NewReader(q.Body))
-	if err != nil {
-		b, _ := json.Marshal(wire{Status: http.StatusBadRequest, Error: err.Error()})
-		return reply(b)
-	}
-	r.Header = q.Header
-	w := &recorder{h: http.Header{}, status: http.StatusOK}
-	mux.ServeHTTP(w, r)
-	b, _ := json.Marshal(wire{Status: w.status, Header: w.h, Body: w.body.Bytes()})
-	return reply(b)
-}
-
-type recorder struct {
-	h      http.Header
-	status int
-	body   bytes.Buffer
-	wrote  bool
-}
-
-func (w *recorder) Header() http.Header { return w.h }
-func (w *recorder) WriteHeader(s int) {
-	if !w.wrote {
-		w.status, w.wrote = s, true
-	}
-}
-func (w *recorder) Write(b []byte) (int, error) { w.wrote = true; return w.body.Write(b) }
-
-// Nina's HTTP for the module: the request, then its answer copied into a buffer the module made for it.
-//
-//go:wasmimport nina http
-func hostHTTP(p, n uint32) uint64 // (an id << 32) | the answer's length; Nina keeps it until taken
-
-//go:wasmimport nina take
-func hostTake(id, p uint32)
-
-type hostTransport struct{}
-
-func (hostTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	q := wire{Method: r.Method, URL: r.URL.String(), Header: r.Header}
-	if r.Body != nil {
-		b, err := io.ReadAll(r.Body)
-		r.Body.Close()
-		if err != nil {
-			return nil, err
+//go:wasmexport nina_tool
+func ninaTool(nlen, alen uint32) uint64 {
+	name, args := in[:nlen], in[nlen:nlen+alen]
+	switch string(name) {
+	case "echo":
+		return answer(out[:copy(out[:], arg(args, "text"))])
+	case "fetch":
+		u := arg(args, "url")
+		req := append(append(out[:0], "GET "...), u...)
+		req = append(req, "\nX-From: the guest\n\n"...)
+		r := hostHTTP(ptr(req), uint32(len(req)), ptr(scratch[:]), uint32(len(scratch)))
+		if r < 0 {
+			return fail("fetch: " + string(scratch[:-r]))
 		}
-		q.Body = b
+		b := strconv.AppendInt(out[:0], r>>32, 10)
+		b = append(b, ' ')
+		return answer(append(b, scratch[:uint32(r)]...))
+	case "save":
+		t := arg(args, "text")
+		if hostConfigSet(ptr(t), uint32(len(t))) != 0 {
+			return fail("not saved")
+		}
+		return answer(out[:copy(out[:], "saved")])
+	case "saved":
+		return answer(strconv.AppendInt(out[:0], int64(saved), 10))
+	case "tell":
+		a, x := str("observe")
+		g, gn := str(`{"key":"guest","line":"the guest is here"}`)
+		if n := hostTell(a, x, g, gn, ptr(scratch[:]), uint32(len(scratch))); n < 0 {
+			return fail("tell: " + string(scratch[:-n]))
+		}
+		return answer(out[:copy(out[:], "told")])
+	case "hmac":
+		k, kn := str("key")
+		m, mn := str("The quick brown fox jumps over the lazy dog")
+		hostHMAC(k, kn, m, mn, ptr(scratch[:]))
+		return answer(hex.AppendEncode(out[:0], scratch[:32]))
+	case "aes":
+		k, kn := str("0123456789abcdef")
+		nc, nn := str("twelve bytes")
+		t := arg(args, "text")
+		t = append(in[:0:0], t...) // its own copy: scratch is the output
+		n := hostSeal(k, kn, nc, nn, ptr(t), uint32(len(t)), ptr(scratch[:]), uint32(len(scratch)))
+		if n < 0 {
+			return fail("seal")
+		}
+		m := hostOpen(k, kn, nc, nn, ptr(scratch[:]), uint32(n), ptr(out[:]), uint32(len(out)))
+		if m < 0 {
+			return fail("open")
+		}
+		return answer(out[:m])
+	case "qr":
+		t, tn := str("hello")
+		n := hostQR(t, tn, ptr(out[:]), uint32(len(out)))
+		if n < 0 {
+			return fail("qr")
+		}
+		return answer(out[:22]) // "data:image/png;base64,"
+	case "ticks":
+		return answer(strconv.AppendInt(out[:0], ticks, 10))
+	case "mallocs":
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return answer(strconv.AppendUint(out[:0], m.Mallocs, 10))
+	case "log":
+		l, ln := str("a line from the guest")
+		hostLog(l, ln)
+		return answer(out[:0])
 	}
-	b, _ := json.Marshal(q)
-	res := hostHTTP(ptr(b), uint32(len(b)))
-	runtime.KeepAlive(b)
-	id, n := uint32(res>>32), uint32(res)
-	a := make([]byte, max(n, 1))
-	hostTake(id, ptr(a))
-	var w wire
-	if err := json.Unmarshal(a[:n], &w); err != nil {
-		return nil, err
-	}
-	if w.Error != "" {
-		return nil, errors.New(w.Error)
-	}
-	return &http.Response{StatusCode: w.Status, Status: http.StatusText(w.Status), Header: w.Header,
-		Body: io.NopCloser(bytes.NewReader(w.Body)), ContentLength: int64(len(w.Body)), Request: r,
-		Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1}, nil
+	return fail("no tool " + string(name))
 }
+
+//go:wasmexport nina_ui
+func ninaUI(n uint32) uint64 {
+	line := in[:n]
+	for i, c := range line {
+		if c == '\n' {
+			line = line[:i]
+			break
+		}
+	}
+	b := append(out[:0], "200\n{\"got\":\""...)
+	b = append(b, line...)
+	return answer(append(b, "\"}"...))
+}
+
+func main() {}

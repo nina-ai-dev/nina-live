@@ -5,14 +5,12 @@ package app
 // same as a process's (supervisor.go: its generations, stop, restart, upgrade, its tools for her tasks); only a
 // generation's run differs: the module loaded, served at a host name of its own (NAME.plugin.nina, no port) through
 // the transport every plugin call takes (pluginHTTP, her MCP clients), its posts to her panel's /api/do handed to her
-// plugin actions directly (procs.Action, its token checked as a process's is), and closed when the generation ends.
+// plugin actions through tell (procs.Action, its token added and checked as a process's), and closed when the generation ends.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -98,19 +96,19 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 			moduleCache = c
 		}
 	})
-	own := map[string]string{} // only hers to give: NINA_* (never her own environment's keys)
+	own, token := map[string]string{}, "" // only hers to give: NINA_PLUGIN_* (never her own environment's keys)
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
-		switch k {
-		case "NINA_PLUGIN_LISTEN", "NINA_PLUGIN_DATA", "NINA_URL": // a module has no port; its data at /data; her at http://nina
-		default:
-			if strings.HasPrefix(k, "NINA_PLUGIN_") {
-				own[k] = v
-			}
+		switch {
+		case k == "NINA_PLUGIN_TOKEN":
+			token = v // Nina's, for its tells: the module never sees it
+		case k == "NINA_PLUGIN_LISTEN", k == "NINA_PLUGIN_DATA": // a module has no port; its settings through her
+		case strings.HasPrefix(k, "NINA_PLUGIN_"):
+			own[k] = v
 		}
 	}
 	m, err := wasmplug.Load(ctx, wasm, wasmplug.Config{Name: s.name, Data: s.data, Env: own, Log: w, Cache: moduleCache,
-		Nina: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { s.do(rw, r) })})
+		Tools: s.proc.Tools, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) }})
 	if err != nil {
 		failed(err)
 		return
@@ -124,26 +122,18 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 	close(exited)
 }
 
-// do is a module's post to her panel (/api/do {"action", "arg"}): her plugin actions, as a process's post reaches them.
-func (s *plugSup) do(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/api/do" {
-		http.Error(w, "a module reaches her /api/do only", http.StatusNotFound)
-		return
+// tell is a module's post to her plugin actions (observe, plugin_event, …): its arg with its generation's token, so
+// her actions check it as a process's post is checked.
+func (s *plugSup) tell(token, action string, arg []byte) error {
+	var a map[string]any
+	if err := json.Unmarshal(arg, &a); err != nil || a == nil {
+		return fmt.Errorf("%s: its arg is not a JSON object", action)
 	}
-	b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-	var a struct{ Action, Arg string }
-	if err := json.NewDecoder(bytes.NewReader(b)).Decode(&a); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+	a["token"] = token
+	b, _ := json.Marshal(a)
+	ok, err := s.P().Action(action, string(b))
+	if !ok {
+		return fmt.Errorf("%s: not a plugin's action", action)
 	}
-	ok, err := s.P().Action(a.Action, a.Arg)
-	switch {
-	case !ok:
-		http.Error(w, a.Action+": not a plugin's action", http.StatusNotFound)
-	case err != nil:
-		http.Error(w, err.Error(), http.StatusBadRequest)
-	default:
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"ok":true}`))
-	}
+	return err
 }

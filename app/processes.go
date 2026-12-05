@@ -54,6 +54,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/wasmplug"
 )
 
 // Process is a plugin's process as its plugin.yaml declares it.
@@ -61,10 +62,12 @@ type Process struct {
 	Exec string `yaml:"exec"`
 	// Wasm: its code as a WASM module in her process (plugin.yaml module: {wasm: x.wasm}, the file at its bin/), not a
 	// process of its own (the maintainer, 2026-12-05): modules.go
-	Wasm    string `yaml:"wasm"`
-	MCP     bool   `yaml:"mcp"`
-	Channel string `yaml:"channel"`
-	Home    bool   `yaml:"home"`
+	Wasm string `yaml:"wasm"`
+	// Tools: a module's MCP tools (name, description, input_schema): Nina serves MCP for it (wasmplug/ABI.md)
+	Tools   []wasmplug.Tool `yaml:"tools"`
+	MCP     bool            `yaml:"mcp"`
+	Channel string          `yaml:"channel"`
+	Home    bool            `yaml:"home"`
 	// Media: what of her screens it brings ("videos": her screen tool's YouTube; "photos": her albums' picker):
 	// procmedia.go
 	Media []string `yaml:"media"`

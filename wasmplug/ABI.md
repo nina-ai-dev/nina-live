@@ -1,6 +1,7 @@
 # Nina's plugin contract (WASM modules)
 
-Status: agreed (the maintainer, 2026-12-05), being implemented. Not yet implemented; today's modules use the HTTP-shaped contract in
+Status: agreed (the maintainer, 2026-12-05); Nina's side implemented (wasmplug, tested: every facility, zero
+allocations a call on both sides); Tuya being ported. Not yet implemented; today's modules use the HTTP-shaped contract in
 `wasmplug.go` (nina_serve, nina.http with JSON messages, the data folder mounted at /data).
 
 ## Why
@@ -47,7 +48,7 @@ A negative n (the top bit set) is a failure; its reason is the out text.
 | `json(doc, path, out) → n` | a value in a JSON document: path `a.b.3.c`; a string comes unquoted, anything else as its JSON; `path#` is the count of an array or object's members. Missing: failure. |
 | `config_get(out) → n` | its settings as it last saved them (bytes it chose; none: 0). Nina keeps them in its data folder, mode 600. |
 | `config_set(in) → n` | saves its settings, atomically. |
-| `tell(kind, data) → n` | to her: `observe` (data `key\nline`: a line in her world), `event` (data: JSON for her screens). She knows which plugin calls: no token. |
+| `tell(action, arg, out) → n` | to her plugin actions: `observe` (`{"key", "line"}`: a line in her world), `plugin_event` (`{"kind", "data"}`: her screens), … (arg a JSON object). Nina adds who it is (its generation's token, which the module never sees); her refusal is in out. |
 | `md5(in, out16)`, `sha256(in, out32)`, `hmac_sha256(key, in, out32)` | hashes. |
 | `aes_gcm_seal(key, nonce, plain, out) → n`, `aes_gcm_open(key, nonce, sealed, out) → n` | AES-GCM (no additional data). |
 | `random(out)` | random bytes. |
@@ -58,8 +59,15 @@ Time is WASI's clock. The data folder is no longer mounted: its settings are con
 
 ### MCP
 
-Nina serves MCP for the plugin from `plugin.yaml` (`tools:` name, description, input schema) and calls
-`nina_tool`; the plugin has no MCP code.
+Nina serves MCP for the plugin from `plugin.yaml` and calls `nina_tool`; the plugin has no MCP code:
+
+```yaml
+module:
+  wasm: nina-tuya.wasm
+  mcp: true
+  tools:
+    - {name: tuya_sensors, description: "…", input_schema: {type: object}}
+```
 
 ## Sizes to check
 
