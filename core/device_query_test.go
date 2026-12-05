@@ -28,6 +28,8 @@ func TestVentilationStateQuestionDoesNotStartIt(t *testing.T) {
 		{"read in shadow", question, "QUERY", "", "done", FromVoice, false, true, false, false},
 		{"read in enforce with evidence", question, "QUERY", question, "done", FromVoice, false, false, true, false},
 		{"direct change phrased politely", "Could you turn on the bedroom ventilation?", "ON", "", "done", FromVoice, false, true, false, true},
+		{"polite request after a preamble", "It's stuffy in here, is it possible to turn on the bedroom ventilation?", "ON", "", "done", FromVoice, false, true, false, true},
+		{"hypothetical followed by a modal", "If I asked you to, would you turn on the bedroom ventilation?", "ON", "turn on the bedroom ventilation", "refused", FromVoice, false, true, false, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			r := newRig(t, tasks.All)
