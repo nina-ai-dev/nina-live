@@ -614,8 +614,8 @@ func TestNinaWritesHerOwnCalendarAndYourTasks(t *testing.T) {
 // TestTheMusicLearnsThePerson: the music's rules on a fake player and a fake station directory.
 // A station kept on leaves a taste token for this time of day; "something" then plays the
 // favourite; "something" again explores a genre never kept at this hour; the person's own words,
-// once kept, find their station again by fuzzy match; the music ducks while anyone holds the
-// floor and comes back; good night fades it; after a restart the taste is still there.
+// once kept, find their station again by fuzzy match; the music is not turned down while anyone holds the
+// floor (the dialogue's Hush stops it, music/hush.go); good night fades it; after a restart the taste is still there.
 func TestTheMusicLearnsThePerson(t *testing.T) {
 	var mu sync.Mutex
 	var played []string
@@ -696,11 +696,14 @@ func TestTheMusicLearnsThePerson(t *testing.T) {
 	homeCall(t, r.k, "home_music", map[string]any{"intent": "PLAY", "genre": "the reading one", "words": "calm reading music"})
 	waitFor("the same station by fuzzy words", func() bool { return lastPlayed() == "http://radio/words-something-calm-for-reading" })
 
-	// the floor, and good night
+	// the floor (no duck any more), and good night
+	before := lastVol()
 	r.k.Floor("USER")
-	waitFor("ducked", func() bool { return lastVol() > 0 && lastVol() < 0.15 })
+	time.Sleep(600 * time.Millisecond)
+	if v := lastVol(); v != before {
+		t.Fatalf("the music turned to %v under a voice (was %v)", v, before)
+	}
 	r.k.Floor("FREEu")
-	waitFor("back up", func() bool { return lastVol() > 0.25 })
 	homeCall(t, r.k, "home_scenes", map[string]any{"intent": "NIGHT"})
 	waitFor("a whisper", func() bool { return lastVol() == 0.08 })
 	waitHeard(t, r.v, "Good night: the music fades to a whisper")

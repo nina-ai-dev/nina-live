@@ -347,7 +347,7 @@ domain, as the home's commands do: the domain's rules decide, and its host calls
 | tasks | `todo` (Shopping List, Local To-do, Google Tasks) | Google Tasks `todo.my_tasks`, `todo.shopping_list`, the local test `todo.nina_local` | running: the lines and `lists`; the `agenda` domain adds Nina's to-dos to your tasks |
 | calendar, reminders | `calendar` (Google Calendar, Local Calendar) | Google: your calendar, Birthdays, Holidays, and Nina's own `calendar.nina`; the local test `calendar.nina_local` | running: the lines and `calendar`; the `agenda` domain writes Nina's events on her own calendar |
 | time | `timer`, `schedule` | none in use | Nina's own `timers` stay (her scheduler must not depend on Home Assistant) |
-| media | `media_player` (MPD, Radio Browser; Music Assistant later) | MPD (`media_player.music_player_daemon`, a user service), the Echo Dot, Radio Browser | running: the `music` domain (taste per time of day, ducking, scenes) |
+| media | `media_player` (MPD, Radio Browser; Music Assistant later) | MPD (`media_player.music_player_daemon`, a user service), the Echo Dot, Radio Browser | running: the `music` domain (taste per time of day, paused while the person and she talk, scenes) |
 | people | `person`, `device_tracker` | `person.nina` | the lines |
 | news | Feedreader | none | later |
 | cooking, inventory | Mealie, Grocy (servers of their own) | none | later |
@@ -391,7 +391,7 @@ matching on the last use is just another domain, a cross-domain skill".
   favourite and runner-up, or a genre never kept at this hour to explore: "play something" is the
   favourite, "something else" the runner-up or something new, "again" the last genre of this hour.
   What the card cannot name is the person's own words: a fuzzy search, and once kept, those words
-  find that station again. The floor machine ducks the music while anyone talks; a scene's wish
+  find that station again. The dialogue stops the music while the person and she talk (music/hush.go); a scene's wish
   fades it at night and stops it when everyone is out. The taste is the log's: it outlives restarts.
 - **`habits`** ("again", "the usual", in any domain; host `habits/`). Every card call the rules
   answer done is kept (stream `call`). "Again" is the most recent, "the usual" the most frequent at

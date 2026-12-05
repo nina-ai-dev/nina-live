@@ -5,6 +5,7 @@
 log: ~/.local/share/nina/nina.db   # her memory: outside the folders an app update replaces (catalog, nina, nina-ui)
 home:
   root: ~/catalog
+  discover: true   # the home from the home-assistant plugin's registries, once installed (else the catalog's empty house)
   beat: 1s
   checkpoint_every: 60
   call_timeout: 6s
@@ -13,22 +14,24 @@ dialogue: ~/nina/dialogue.yaml
 levels: {result: context, event: info, surprise: info, error: context}
 persona: ~/nina/nina.md
 voice: ~/nina/voice.md
+# her two Gemini keys (PROTOTYPE s-5621d2ba): her voice's (dialogue.yaml's key: ~/.config/fsttm/gemini.key) and her
+# tasks' (here: tasks, search, narration), each made by her setup in one of the person's own Google Cloud projects (their
+# quotas apart). A key missing: the other's is used (nina-live app/keys.go); both missing: her setup mode
 tasks:
   enabled: true
   provider: google
   model: gemini-3.8-flash
-  key: ~/.config/fsttm/gemini.key
+  key: ~/.config/fsttm/gemini-tasks.key
   fallback:
-    - {provider: google, model: gemini-3.5-flash, key: ~/.config/fsttm/gemini.key}
-    - {provider: google, model: gemini-3.5-flash-lite, key: ~/.config/fsttm/gemini.key}
-    - {provider: google, model: gemini-3.1-flash-lite, key: ~/.config/fsttm/gemini.key}
-    - {provider: openrouter, model: deepseek/deepseek-v4.1-flash, key: ~/.config/nina/openrouter.env}
+    - {provider: google, model: gemini-3.5-flash, key: ~/.config/fsttm/gemini-tasks.key}
+    - {provider: google, model: gemini-3.5-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}
+    - {provider: google, model: gemini-3.1-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}
   max_turns: 10
   timeout: 5m
 search:
   enabled: true
   models: [gemini-3.8-flash]
-  key: ~/.config/fsttm/gemini.key
+  key: ~/.config/fsttm/gemini-tasks.key
   daily: 300
 music:
   languages: [english]
@@ -37,12 +40,18 @@ youtube:
   playlists:
     Claudia: PLSh0S6uPqqgA
 radar: false
-whatsapp:          # the person's number, linked from her setup (the QR on her screen); read only here: Pascal's Nina
-  enabled: true    # answers in the self-chat, and two answering would say everything twice (answer: self to make it this one)
-  answer: none
-  keep: [self]
-  store: ~/.local/share/nina/whatsapp.db   # outside the folders an app update replaces
-services:          # her direct services: the weather from Met.no for her place (no key; no Home Assistant here)
-  weather: {lat: 45.75, lon: 21.23}
+# no WhatsApp here: one Nina has the communication plugin (the home's), and two on one number would both answer (the
+# user, 2026-11-30: "only one Nina with com plugin, but all instances of Nina can communicate": the Ninas' own network
+# is the next plugin)
+# her place for the weather (Met.no) is not here: it is the person's, typed on the app's start page beside her keys
+# and kept in its private files (~/.config/nina/place: "lat, lon"); persona.go adds services.weather from it
 plugins:           # her plugins' cards on her screens (nina-live docs/design/plugin-cards.md): the app ships them in plugins/
   - {name: google-services, path: ~/plugins/nina-google-plugin}
+  - {name: nina-android, path: ~/plugins/nina-android}   # the app's own plugin: its card on her settings page (an update installs over its data)
+# narration: Google's Gemma with the person's own Gemini key, on the free tier (the user, 2026-12-01), off until they
+# turn it on. What her rules did then goes to Google, without their own words. The app asks for no other key.
+narration:
+  enabled: true
+  start_on: false
+  provider: google
+  google_key: ~/.config/fsttm/gemini-tasks.key

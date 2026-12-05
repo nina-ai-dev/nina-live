@@ -12,7 +12,13 @@ import (
 // believe it still plays, and she sleeps after each reply (the user's tablet, 2026-12-01). A newer station is left
 // alone (false). It returns the rules' answer.
 func (k *Core) RadioStopped(url string, person bool) (status string, told bool) {
-	if k.Music == nil || !k.Music.Gone(url, person) {
+	if k.Music == nil {
+		return "", false
+	}
+	if !person && k.Music.Replace(url) { // failed while playing: the next station plays, nobody told
+		return "", false
+	}
+	if !k.Music.Gone(url, person) {
 		return "", false
 	}
 	from := FromDevice

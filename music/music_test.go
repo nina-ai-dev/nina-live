@@ -11,8 +11,8 @@ import (
 	"github.com/nina-ai-dev/nina-live/taste"
 )
 
-// One knob: the music at her voice's level (lively), under it by 10 dB while anyone talks, on a
-// stream at -19 dBFS at 100 % and her voice at -36 dBFS; the knob up moves both.
+// One knob: the music at her voice's level (lively), on a stream at -19 dBFS at 100 % and her voice at -36 dBFS;
+// the knob up moves both.
 func TestLink(t *testing.T) {
 	her := -36.0
 	h := New(nil)
@@ -25,11 +25,7 @@ func TestLink(t *testing.T) {
 	if d := db(); d != -42 {
 		t.Fatalf("calm: %v, want -42", d)
 	}
-	h.ducked = true
-	if d := db(); d != -46 {
-		t.Fatalf("ducked: %v, want -46", d)
-	}
-	h.ducked, h.off = false, 0
+	h.off = 0
 	her = -30 // the knob at 2 m... 4 m
 	if d := db(); d != -30 {
 		t.Fatalf("knob up: %v, want -30", d)
@@ -38,9 +34,10 @@ func TestLink(t *testing.T) {
 		t.Fatalf("round trip: %v", v)
 	}
 	h.Link = nil
-	h.vol, h.ducked = 0.5, true
-	if v := h.volume(); v != 0.15 {
-		t.Fatalf("unlinked duck: %v", v)
+	h.vol = 0.5
+	h.Talking(true) // CONTROL: the music is not under anyone's voice any more (the dialogue's Hush stops it)
+	if v := h.volume(); v != 0.5 {
+		t.Fatalf("unlinked, someone talking: %v, want its own 0.5", v)
 	}
 }
 
@@ -72,23 +69,21 @@ func TestSpeaks(t *testing.T) {
 	}
 }
 
-// Heeding (her name heard, awake) holds the music down as talking does, through the turns' gaps (the user,
-// 2026-11-30: "keep down while Nina is awake").
-func TestHeedingIsTalkingForTheDuck(t *testing.T) {
+// The rules' duck is gone (2026-12-05: the dialogue's Hush stops the radio instead): no floor for the rules, whoever
+// talks. CONTROL: the first beat asserts the taste's lines (untasted).
+func TestNoDuckUnderAVoice(t *testing.T) {
 	h := New(nil)
-	h.Tick(nil)
-	h.Heeding(true)
-	if out := h.Tick(nil); !slices.Contains(out, "+talking") || !slices.Contains(out, "-floor_free") {
-		t.Fatalf("her name heard, the music not down: %q", out)
+	if out := h.Tick(nil); !slices.Contains(out, "+untasted") || slices.Contains(out, "+floor_free") {
+		t.Fatalf("CONTROL: the first beat: %q", out)
 	}
 	h.Talking(true)
-	h.Talking(false) // a gap between turns, she still awake
-	if out := h.Tick(nil); slices.Contains(out, "+floor_free") {
-		t.Fatalf("up in a gap while she is awake: %q", out)
+	for _, l := range h.Tick(nil) {
+		if strings.Contains(l, "talking") || strings.Contains(l, "floor_free") {
+			t.Fatalf("someone talking: a floor for the rules: %q", l)
+		}
 	}
-	h.Heeding(false)
-	if out := h.Tick(nil); !slices.Contains(out, "+floor_free") {
-		t.Fatalf("asleep, the music not back: %q", out)
+	if playing, talking := h.Busy(); playing || !talking {
+		t.Fatalf("her temperament's floor: %v %v", playing, talking)
 	}
 }
 

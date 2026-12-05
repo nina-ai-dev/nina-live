@@ -1,0 +1,64 @@
+// nina-local is Nina Pocket's persona on a desktop, for testing her keyless setup in a desktop browser before the
+// phone (PROTOTYPE s-5621d2ba; the maintainer, 2026-12-05). The same Go package as the app (nina-live mobile/: her
+// Google Services plugin registered as on the phone, Google Play services' sign-in unavailable here, so her setup uses
+// the browser's loopback sign-in with Nina's Desktop client), the phone's nina.yaml, a desktop dialogue.yaml (no
+// microphone, no sound: run.sh writes it), everything under -home (HOME is set to it: her keys, her Google token, her
+// log, her catalog). Nothing of the machine's own Nina is read or written. Her setup's Restart starts this program again.
+//
+//	nina-local -home DIR      (run.sh prepare DIR first)
+package main
+
+import (
+	"context"
+	"flag"
+	stdlog "log"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sync/atomic"
+	"syscall"
+
+	"github.com/nina-ai-dev/nina-live/mobile" // as in the app: her Google plugin (and its platform sign-in, unavailable here), the HA plugin, her place
+	"github.com/nina-ai-dev/nina-live/app"
+)
+
+func main() {
+	home := flag.String("home", "", "her files (HOME for her: run.sh prepare made them)")
+	flag.Parse()
+	if *home == "" {
+		stdlog.Fatal("nina-local: -home DIR")
+	}
+	h, err := filepath.Abs(*home)
+	if err != nil {
+		stdlog.Fatal(err)
+	}
+	os.Setenv("HOME", h) // every ~ of her config, her setup's paths and her plugins': under DIR
+	raw, err := os.ReadFile(filepath.Join(h, "nina", "nina.yaml"))
+	if err != nil {
+		stdlog.Fatalf("her config: %v", err)
+	}
+	raw = append(raw, nina.Place(h)...) // her place for the weather, as the phone reads it
+	var c app.Config
+	if err := app.LoadConfig(raw, &c); err != nil {
+		stdlog.Fatalf("her config: %v", err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	var again atomic.Bool
+	b := app.Backends{Device: app.NoDevice{}, // an empty house, as on the phone before the home-assistant plugin
+		Restart: func() { again.Store(true); stop() }, // her setup's Restart: this program again (below)
+		Has:     []string{"desktop-local"},
+		Setup:   nina.Setup(h)} // the phone's own steps: her place for the weather
+	if b, err = app.WithHome(ctx, c, b); err != nil {
+		stdlog.Fatalf("the home: %v", err)
+	}
+	err = app.Run(ctx, c, b)
+	stop()
+	if again.Load() {
+		self, _ := os.Executable()
+		stdlog.Printf("nina-local: her setup's restart: %s again", self)
+		stdlog.Fatal(syscall.Exec(self, os.Args, os.Environ()))
+	}
+	if err != nil {
+		stdlog.Fatal(err)
+	}
+}

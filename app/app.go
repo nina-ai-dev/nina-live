@@ -108,7 +108,7 @@ type Config struct {
 	} `yaml:"search"`
 	Music struct { // one knob for the music and her voice (music.Link; fsttm-live scripts/calib)
 		Top       float64  `yaml:"top"`       // the stream's level at 100 %, dBFS RMS on the speakers' feed (0: the music's own volume)
-		Under     float64  `yaml:"under"`     // dB under her voice while anyone talks (default 10)
+		Under     float64  `yaml:"under"`     // unused since the hush (2026-12-05: the music stops while the person and she talk); kept so old configs load
 		Curve     string   `yaml:"curve"`     // the player's volume law: mpd (software mixer) | pulse (MPD's mixer_type hardware on PulseAudio)
 		Languages []string `yaml:"languages"` // the stations' languages this place listens to (Radio Browser's: english, romanian…; empty: any)
 		// MPD: the player, a Music Player Daemon spoken to directly (host:port, 127.0.0.1:6600), where no plugin gives her
@@ -218,6 +218,7 @@ type Backends struct {
 	AgendaHandles map[string]string
 	homeProcs     *procs                                   // her home's process, started before her (remotehome.go): adopted by her plugins' processes
 	Music         music.Backend                            // the music's player
+	Hush          []registry.Husher                        // the home's other players, stopped while the person and she talk (her dialogue's hushers)
 	Hosts         []core.PluginHost                        // her plugins' rules' hosts (Home Assistant's glow)
 	Publish       func(state string, attrs map[string]any) // her persona where the home's screens see it
 	Reader        Reader                                   // the lists, calendars and weather to read
@@ -244,6 +245,9 @@ type Backends struct {
 	Has []string
 	// Weather: Met.no for her place (services.weather; set by Direct): her weather card's meteogram (weather_series)
 	Weather *weather.Source
+	// Setup: the deployment's own steps in her guided setup, after her plugins' (her app's place for the weather:
+	// PROTOTYPE s-5621d2ba, the maintainer, 2026-12-05: the app opens her own pages only, no start page before them)
+	Setup []setup.Integration
 }
 
 // Named and Reader are the registry's (a plugin's backends are read by the same tools).
@@ -272,6 +276,11 @@ type App struct {
 	listed  []Plugin                           // her plugins, listed and installed (at her start)
 	live    *livePlugins                       // her plugins as they are now (livereg.go)
 	binding *binding                           // her premises (binding.go): nil premise-free
+	// SetupOnly: she started without any Gemini key (keys.go): her panel and her guided setup only, the setup's
+	// Google integration (else her Gemini key's) opened at her start; its Restart brings her up whole
+	SetupOnly bool
+	// VoiceOff: her tasks' Gemini key and no voice key (keys.go: her voice not wanted): whole, her microphone off
+	VoiceOff bool
 }
 
 // LoadConfig reads nina.yaml into the persona's Config (yaml: its own sections; a deployment reads its own).
@@ -315,6 +324,21 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		return nil, err
 	}
 	fail := func(err error) (*App, error) { L.Close(); return nil, err }
+	// her voice's config first: its key's file with her tasks' decides her setup mode (keys.go, PROTOTYPE s-5621d2ba)
+	dcfg, err := dialogue.LoadConfig(expand(c.Dialogue))
+	if err != nil {
+		return fail(err)
+	}
+	voiceKey, tasksKey := dcfg.Key, tasksKeyFile(c, dcfg.Key) // as her config names them: where her setup writes them
+	setupOnly, voiceOff := resolveGeminiKeys(&c, &dcfg.Key, liveVoice(dcfg.Models.Mind))
+	if voiceOff {
+		stdlog.Printf("no voice key (%s): her tasks' key alone, her voice off (her microphone off for this start)", voiceKey)
+	}
+	if setupOnly {
+		setupOnlyConfig(&c)
+		stdlog.Printf("setup mode: no Gemini key yet (%s, %s): her panel and her guided setup only, no voice, tasks or search until she restarts with her keys",
+			firstOf(voiceKey, "no voice key file"), firstOf(tasksKey, "no tasks key file"))
+	}
 	// her plugins' Go parts (the registry, docs/design/registry.md): a plugin's part over the deployment's (Google's
 	// agenda over Home Assistant's, as her services were), for the plugins the config lists or the person installed;
 	// their config, where none is given, the deployment's old sections (services:, youtube:)
@@ -338,7 +362,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err = Direct(c, b, w); err != nil { // the plugins' lists and lines, the weather, over the deployment's
 		return fail(err)
 	}
-	a = &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L)}
+	a = &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L), SetupOnly: setupOnly, VoiceOff: voiceOff}
 
 	ents := b.AgendaHandles // the deployment's (its home's: Home Assistant's entities)
 	switch {
@@ -480,10 +504,6 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		k.Tasks != nil, time.Since(t0).Seconds())
 
 	// her voice: the dialogue, its preferences from the log, the core's tools (and delegate)
-	dcfg, err := dialogue.LoadConfig(expand(c.Dialogue))
-	if err != nil {
-		return fail(err)
-	}
 	// their cards: served at /plugins/<name>/, told in the settings event; as they are now (livereg.go)
 	a.live = &livePlugins{web: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-web"), disabled: disabledAtStart(c)}
 	plugins := a.live.show(listed, settings, stdlog.Printf)
@@ -543,6 +563,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		return nil
 	}, "prefs")
+	if setupOnly || voiceOff { // no voice key: her microphone off for this start (not saved: her next start has her own choice)
+		dcfg.Prefs.Mic = false
+	}
 	tools := withPersonWords(gateTools(voiceTools(k, reads, c.Cards), a.gate, k))
 	if cc.ChoiceHooks != nil {
 		tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice))
@@ -562,9 +585,16 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	k.SetVoice(d)
 	if c.Music.Top != 0 && d.Calibrated() && k.Music != nil { // one knob: the music in dB from her voice's level
 		// on the core's host (rebuilt from the log at start), not the one given to it
-		k.Music.Link = &music.Link{Top: c.Music.Top, Under: c.Music.Under, Voice: d.Volume, Now: d.Loudness, Knob: d.Knob, Curve: c.Music.Curve}
-		d.OnDuck = func(bool) { k.Music.Follow() } // a person over her: the music down with her at once
-		stdlog.Printf("music: one knob with her voice (top %.0f dBFS, %.0f dB under her while anyone talks)", c.Music.Top, c.Music.Under)
+		k.Music.Link = &music.Link{Top: c.Music.Top, Voice: d.Volume, Knob: d.Knob, Curve: c.Music.Curve}
+		stdlog.Printf("music: one knob with her voice (top %.0f dBFS)", c.Music.Top)
+	}
+	if k.Music != nil { // the radio stops while the person and she talk, and goes on when she sleeps (music/hush.go; the
+		// maintainer, 2026-12-05: "when we detect the wake word, we just stop output sound from any source"); the core's
+		// host, rebuilt from the log at start, not the one given to it
+		d.OnHush(k.Music)
+	}
+	for _, hu := range b.Hush { // the home's other players (Home Assistant's hush_players)
+		d.OnHush(hu)
 	}
 	// one sound at a time (program.go): the radio and her screens' videos; her voice in program audio while either is heard
 	var videoTo func(bool)
@@ -590,10 +620,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 	}
 	go a.programs.Every(ctx.Done())
-	a.Setup = newSetup(c, dcfg.Key, b, d, a, L)
-	a.Setup.List = withIntegrations(a.Setup.List, registry.SetupIntegrations(a.active)) // her plugins' steps, before her channel
-	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged                         // each step and check: her screens told
-	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil {                      // the plugin marketplaces (market.go): plugin_… actions
+	a.Setup = newSetup(c, voiceKey, tasksKey, b, d, a, L)
+	// her plugins' steps, then the deployment's own
+	a.Setup.List = withIntegrations(a.Setup.List, append(registry.SetupIntegrations(a.active), b.Setup...))
+	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged    // each step and check: her screens told
+	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil { // the plugin marketplaces (market.go): plugin_… actions
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
 		a.Market.st.Has = b.Has
 		a.Market.settings = a.live.settingsNow
@@ -650,10 +681,22 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		if action == "music" { // her Music card's buttons (off Home Assistant): her music rules' own verbs, nothing else
 			verb := strings.ToUpper(strings.TrimSpace(arg))
+			if verb == "NEXT" { // her Radio card's "another station": the host's next station, directly (no voice, no reply)
+				if k.Music == nil {
+					return true, errors.New("music: no music here")
+				}
+				err := k.Music.Next()
+				f := map[string]any{"intent": "NEXT", "status": "done"}
+				if err != nil {
+					f["status"], f["text"] = "error", err.Error()
+				}
+				d.Log("music_button", f)
+				return true, err
+			}
 			switch verb {
 			case "SOMETHING", "AGAIN", "STOP", "LOUDER", "QUIETER":
 			default:
-				return true, fmt.Errorf("music: %q is not one of something, again, stop, louder, quieter", arg)
+				return true, fmt.Errorf("music: %q is not one of something, again, next, stop, louder, quieter", arg)
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
@@ -751,7 +794,7 @@ func (a *App) Start(ctx context.Context) error {
 		}
 		ch.Start(ctx) // it connects in the background
 	}
-	go logDialogue(ctx, d, L, k.Floor, k.Heed, k.Woke, a.gate)
+	go logDialogue(ctx, d, L, k.Floor, k.Woke, a.gate)
 	if keep := backupKeep(c); keep > 0 { // her memory copied each day
 		go runBackups(ctx, L, expand(c.Log), keep, func(bk Backup, err error) {
 			if err != nil {
@@ -761,7 +804,15 @@ func (a *App) Start(ctx context.Context) error {
 			k.BackupsChanged()
 		})
 	}
-	go func() { a.Setup.Refresh(ctx); k.SetupChanged() }() // what this machine has: each integration checked
+	go func() { // what this machine has: each integration checked
+		a.Setup.Refresh(ctx)
+		if a.SetupOnly { // her setup mode: the guide that gives her keys, opened (and said) at once
+			if _, err := a.Setup.Action("setup_add", a.Setup.KeysGuide()); err != nil {
+				stdlog.Printf("setup mode: %v", err)
+			}
+		}
+		k.SetupChanged()
+	}()
 	if err := d.StartPlugins(ctx); err != nil {
 		return err
 	}
@@ -801,6 +852,20 @@ func (a *App) Start(ctx context.Context) error {
 		}
 		n := &narration.Narrator{Log: L, Rules: k.Explain.Rules, Domains: doms, Emit: d.Log, Cfg: nc}
 		a.narr.Store(n)
+		k.Readings = func() []core.Reading { // "why?" from what she told already
+			var rs []core.Reading
+			for _, t := range n.History() {
+				if t.Err == "" {
+					var rules []string
+					for _, r := range t.Rules {
+						name, _, _ := strings.Cut(r.Name, "[")
+						rules = append(rules, name)
+					}
+					rs = append(rs, core.Reading{Text: t.Text, SeqFrom: t.SeqFrom, SeqTo: t.SeqTo, Rules: rules})
+				}
+			}
+			return rs
+		}
 		go n.Run(ctx)
 	}
 	go k.Run(ctx, c.Home.Beat)
@@ -972,7 +1037,7 @@ func voiceStrain(kind string, e map[string]any) {
 
 // logDialogue writes the dialogue's events to the log (stream dialog) and indexes what was
 // heard and said for recall.
-func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), heed func(bool), woke func(), g *dialoguegate.Gate) {
+func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func(), g *dialoguegate.Gate) {
 	ch, cancel := d.Subscribe()
 	defer cancel()
 	asleep := true // the voice logs wake for every line typed; a conversation opens only from her sleep
@@ -992,10 +1057,6 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 			if kind == "floor" && floor != nil {
 				to, _ := e["to"].(string)
 				floor(to)
-			}
-			if kind == "heeding" && heed != nil {
-				on, _ := e["on"].(bool)
-				heed(on)
 			}
 			switch kind {
 			case "sleep":

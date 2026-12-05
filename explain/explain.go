@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	nlog "github.com/nina-ai-dev/nina-live/log"
@@ -283,6 +284,72 @@ func (x *Explainer) Explain(ctx context.Context, question string, minutes float6
 		return "Nothing happened in the home in the last few minutes that I could explain.", nil
 	}
 	return x.narrate(withTraceTime(ctx, time.Since(t0)), question, lines, doms, "")
+}
+
+// domainWords: the words that name a domain in a question ("why did you put on that radio station?": music), besides
+// the domain's own name.
+var domainWords = map[string][]string{
+	"music":  {"music", "radio", "station", "song", "songs", "jazz", "classical", "ambient", "playing", "channel"},
+	"lights": {"light", "lights", "lamp", "lamps", "bright", "dark", "dim"},
+	"light":  {"light", "lights", "lamp", "lamps", "bright", "dark", "dim"},
+	"scenes": {"scene", "night", "morning", "evening"},
+	"timers": {"timer", "timers", "alarm", "alarms"},
+}
+
+// namedDomain: the domain among doms the question names (by its name, its singular, or its words), "" none; several
+// named: the one whose act is latest (the caller's order: doms latest last).
+func namedDomain(question string, doms []string) string {
+	ws := map[string]bool{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(question), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		ws[w] = true
+	}
+	found := ""
+	for _, d := range doms {
+		names := append([]string{d, strings.TrimSuffix(d, "s")}, domainWords[d]...)
+		for _, n := range names {
+			if ws[n] {
+				found = d
+				break
+			}
+		}
+	}
+	return found
+}
+
+// AskedAct is the act a "why?" asks about, from the trace of the last 15 minutes, without a model: when the question
+// names a domain ("why did you put on that radio station?": music), that domain's last request of the person's (home_music
+// PLAY), else its last act; when it names none, the last act. False: none.
+func (x *Explainer) AskedAct(ctx context.Context, question string) (Line, bool) {
+	lines, _, err := x.Trace(ctx, x.now()-15*60)
+	if err != nil {
+		return Line{}, false
+	}
+	var doms []string
+	seen := map[string]bool{}
+	for _, l := range lines {
+		if l.Act && !seen[l.Domain] {
+			seen[l.Domain] = true
+			doms = append(doms, l.Domain)
+		}
+	}
+	if d := namedDomain(question, doms); d != "" {
+		for i := len(lines) - 1; i >= 0; i-- {
+			if lines[i].Call && lines[i].Domain == d {
+				return lines[i], true
+			}
+		}
+		for i := len(lines) - 1; i >= 0; i-- {
+			if lines[i].Act && lines[i].Domain == d {
+				return lines[i], true
+			}
+		}
+	}
+	for i := len(lines) - 1; i >= 0; i-- {
+		if lines[i].Act {
+			return lines[i], true
+		}
+	}
+	return Line{}, false
 }
 
 // Why answers "why did you do that?": the closest act in the trace (the last thing the home did, in

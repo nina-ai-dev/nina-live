@@ -728,6 +728,14 @@ func kindOf(rows []Row) string {
 	return k
 }
 
+// History is the chains told last (newest last): her explanation of "why?" reads one that covers the act asked about
+// before asking a model (core's Readings).
+func (n *Narrator) History() []Told {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]Told(nil), n.history...)
+}
+
 func (n *Narrator) publish(t Told) {
 	n.mu.Lock()
 	n.history = append(n.history, t)

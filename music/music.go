@@ -19,11 +19,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -45,6 +47,29 @@ type Station struct {
 	URL      string   `json:"url"`
 	Tags     []string `json:"tags,omitempty"`
 	Language string   `json:"language,omitempty"` // Radio Browser's (e.g. "english", "french,english")
+	Codec    string   `json:"codec,omitempty"`    // Radio Browser's (MP3, AAC, AAC+, OGG, OPUS, FLAC; "" unknown)
+	HLS      bool     `json:"hls,omitempty"`
+}
+
+// codecRank: how surely a player opens the stream (lower first). Android's MediaPlayer opens MP3 and AAC over HTTP;
+// an Opus or Ogg stream over HTTP failed after 34 s ("GenericSource: cannot create extractor", the Pixel, 2026-12-05).
+func codecRank(s Station) int {
+	switch c := strings.ToUpper(strings.TrimSpace(s.Codec)); {
+	case c == "MP3" || c == "AAC" || c == "AAC+":
+		if s.HLS {
+			return 1
+		}
+		return 0
+	case c == "" || c == "UNKNOWN":
+		return 1
+	default: // OGG, OPUS, FLAC, …
+		return 2
+	}
+}
+
+// preferPlayable orders stations by codecRank, keeping the directory's order within a rank.
+func preferPlayable(sts []Station) {
+	sort.SliceStable(sts, func(i, j int) bool { return codecRank(sts[i]) < codecRank(sts[j]) })
 }
 
 // ID is a station's item id in the taste.
@@ -80,7 +105,7 @@ type Host struct {
 	SkipWithin time.Duration       // a station left within this is skipped (default 90 s)
 	Mood       string              // the mood now (the director's mood wish sets it)
 	Moods      map[string][]string // mood → the tags a station of that mood carries (catalog/character.yaml)
-	// Link ties the music's loudness to her voice's (nil: a volume of its own, ducked to 0.3 of it).
+	// Link ties the music's loudness to her voice's (nil: a volume of its own).
 	Link *Link
 	// OnVideoOver: a station chosen while a video plays with its sound (the person's latest choice): the video is
 	// closed (one sound at a time; its end then finds the station playing). OnAudible: the radio is heard or not
@@ -102,9 +127,7 @@ type Host struct {
 	favID    string  // their items' ids
 	altID    string
 	talking  bool
-	heeding  bool // she attends (her name heard, awake): the music stays down, through the turns' gaps
 	vol      float64
-	ducked   bool    // the floor is held: the music under her voice
 	off      float64 // linked: the music's dB over her voice (the mood's; 0 lively)
 	sent     float64 // linked: the volume last set
 	cur      *current
@@ -118,6 +141,9 @@ type Host struct {
 	hushGen  int                  // each yield and resume: a pending resume's play is the latest's only
 	audible  bool                 // what OnAudible was last told
 	dead     map[string]time.Time // a station's id → when the player failed to open it: not chosen again for a day
+	holding  bool                 // between the dialogue's Hush and Continue (hush.go): the radio stopped for the person and her
+	held     *held                // what Hush stopped, for Continue
+	changed  int                  // each station chosen, the radio off, a video over it: what Hush stopped is not resumed
 }
 
 type current struct {
@@ -232,20 +258,11 @@ func (h *Host) taste() taste.Client {
 	return h.Taste
 }
 
-// Talking is the voice's floor: someone holds it (the person or Nina).
+// Talking is the voice's floor: someone holds it (the person or Nina), for her temperament (Busy). The music no
+// longer goes down under it: the dialogue's Hush stops it (hush.go).
 func (h *Host) Talking(on bool) {
 	h.mu.Lock()
 	h.talking = on
-	h.mu.Unlock()
-}
-
-// Heeding: she attends, from her name heard for as long as she is awake (fsttm-live's "heeding"). The music is
-// ducked all that while, as while anyone talks (the user, 2026-11-30: "when the wake word is detected the music
-// should go down and keep down while Nina is awake"; it came up in every gap between turns, and burst between her
-// name and her waking).
-func (h *Host) Heeding(on bool) {
-	h.mu.Lock()
-	h.heeding = on
 	h.mu.Unlock()
 }
 
@@ -288,12 +305,9 @@ func (h *Host) Tick(map[string]int) []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	c := h.context()
+	// no floor for the rules (their duck, talking and floor_free, is gone from the catalog): while the person and she
+	// talk the dialogue's Hush stops the radio (hush.go)
 	want := map[string]bool{}
-	if h.talking || h.heeding {
-		want["talking"] = true
-	} else {
-		want["floor_free"] = true
-	}
 	playing := ""
 	if h.cur != nil {
 		playing = h.cur.station.ID()
@@ -479,11 +493,15 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		go h.tune(b["O"], strings.TrimSpace(words), st)
 	case "off_none": // her rules had nothing on, but the player may still play (a station from before her restart, 2026-11-29:
 		// "the ■ is there, but it doesn't stop the music"): it stops all the same
+		h.mu.Lock()
+		h.changed++ // stopped while the dialogue held it: not resumed
+		h.mu.Unlock()
 		go h.call("stop", 0, "")
 	case "off", "away":
 		h.mu.Lock()
 		h.leaving()
 		h.cur = nil
+		h.changed++
 		h.mu.Unlock()
 		h.tellAudible()
 		go h.call("stop", 0, "")
@@ -491,6 +509,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		h.mu.Lock()
 		h.hushed = true
 		h.hushGen++ // a resume still in its pause: not played
+		h.changed++ // the video's end brings it back, not the dialogue's Continue
 		h.mu.Unlock()
 		h.tellAudible()
 		go h.call("stop", 0, "") // a live stream: stopped, and played again live at resume
@@ -523,12 +542,6 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 			h.vol = max(0.05, h.vol-0.1)
 		}
 		v := h.vol
-		h.mu.Unlock()
-		go h.call("volume", v, "")
-	case "duck", "unduck":
-		h.mu.Lock()
-		h.ducked = rule == "duck"
-		v := h.volume()
 		h.mu.Unlock()
 		go h.call("volume", v, "")
 	case "night":
@@ -673,11 +686,31 @@ func (h *Host) tune(g, words string, st Station) {
 			st, alts = sts[0], sts[1:]
 		}
 	}
+	h.tuneTo(g, words, st, alts)
+}
+
+// tuneTo plays st (alts: the next to try when it will not play; none: the genre's next in her list, then a search).
+func (h *Host) tuneTo(g, words string, st Station, alts []Station) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
 	h.mu.Lock()
 	if g == "" {
 		g = h.genreOf(st.ID())
 	}
+	var left string // the station left for this one: not its next (the person skipped it)
+	if h.cur != nil {
+		left = h.cur.station.URL
+	}
+	if len(alts) == 0 {
+		for _, x := range h.known(st, g, words) {
+			if x.URL != left {
+				alts = append(alts, x)
+			}
+		}
+	}
 	h.cur = &current{genre: g, words: words, station: st, at: h.now()}
+	h.changed++ // chosen now: what the dialogue's Hush stopped is not resumed over it
+	me := h.cur
 	v := h.volume()
 	over := h.videoOn && h.OnVideoOver != nil
 	h.hushed = false // chosen now: heard now (a video over it is closed)
@@ -686,9 +719,9 @@ func (h *Host) tune(g, words string, st Station) {
 		h.OnVideoOver()
 	}
 	h.tellAudible()
-	played, ok := h.playOne(ctx, st, alts, g, words)
+	played, ok := h.playOne(ctx, st, alts, g, words, left)
 	h.mu.Lock()
-	mine := h.cur != nil && h.cur.station.URL == st.URL // not overtaken by a newer choice meanwhile
+	mine := h.cur == me // not overtaken by a newer choice meanwhile
 	if mine {
 		h.cur.station = played
 	}
@@ -709,12 +742,12 @@ func (h *Host) tune(g, words string, st Station) {
 // or the words): a station the player cannot open is set aside for a day (dead), so her taste does not choose it
 // again (pero, 2026-12-04: a station gone 404 chosen for "ambient" each time, and silence). It returns the station
 // playing, or the last tried and false.
-func (h *Host) playOne(ctx context.Context, st Station, alts []Station, g, words string) (Station, bool) {
+func (h *Host) playOne(ctx context.Context, st Station, alts []Station, g, words, left string) (Station, bool) {
 	if h.Backend == nil {
 		return st, true
 	}
 	searched := false
-	for tries := 0; tries < 6; tries++ {
+	for tries := 1; ; tries++ {
 		err := h.Backend.Play(ctx, st.URL)
 		if err == nil {
 			return st, true
@@ -742,7 +775,12 @@ func (h *Host) playOne(ctx context.Context, st Station, alts []Station, g, words
 			}
 			if sts, err := search(ctx, tag, q); err == nil {
 				h.mu.Lock()
-				alts = h.alive(sts)
+				alts = nil
+				for _, x := range h.alive(sts) {
+					if x.URL != left { // the station the person left for this one: not brought back
+						alts = append(alts, x)
+					}
+				}
 				if len(alts) > 5 {
 					alts = alts[:5]
 				}
@@ -750,12 +788,144 @@ func (h *Host) playOne(ctx context.Context, st Station, alts []Station, g, words
 				h.mu.Unlock()
 			}
 		}
-		if len(alts) == 0 || ctx.Err() != nil {
-			return st, false
+		if len(alts) == 0 || ctx.Err() != nil || tries >= 6 {
+			return st, false // the last tried (marked): her rules are told it stopped, once
 		}
+		prev := st
 		st, alts = alts[0], alts[1:]
+		h.mu.Lock() // the station tried now is the one playing, for Next and Replace (not when a newer choice overtook it)
+		if h.cur != nil && h.cur.station.URL == prev.URL {
+			h.cur.station = st
+		}
+		h.mu.Unlock()
 	}
-	return st, false
+}
+
+// Next: another station of the genre playing now (her Radio card's "another station", the maintainer, 2026-12-05:
+// "it should control the radio directly", not through her voice): the genre's next in her list, else a search, by the
+// same path as a station that will not play (tune: the next, silently, when one fails). The one left is a skip of
+// the person's (her taste learns it); her rules see the station change as for a station she chose. Error: nothing plays.
+func (h *Host) Next() error { return h.next("", false) }
+
+// next: Next, or (expect: the station that failed while playing) Replace's: the check that it is still the station
+// playing, its mark and the choice of the next are one step (a newer station chosen meanwhile is left alone).
+func (h *Host) next(expect string, failed bool) error {
+	h.mu.Lock()
+	if h.cur == nil || h.cur.station.URL == "" {
+		h.mu.Unlock()
+		return errors.New("music: nothing is playing")
+	}
+	if expect != "" && h.cur.station.URL != expect {
+		h.mu.Unlock()
+		return errors.New("music: another station plays now")
+	}
+	if failed {
+		if _, dead := h.dead[h.cur.station.ID()]; dead {
+			// marked already: her tune tried it and every next one it knew (playOne) and gave up; no second round
+			h.mu.Unlock()
+			return errors.New("music: no station would play")
+		}
+		h.cur.counted = true // a failure says nothing of the person's taste: no skip
+		if h.dead == nil {
+			h.dead = map[string]time.Time{}
+		}
+		h.dead[h.cur.station.ID()] = h.now()
+	}
+	cur, g, words := h.cur.station, h.cur.genre, h.cur.words
+	alts := h.known(cur, g, words)
+	h.leaving()
+	h.mu.Unlock()
+	if len(alts) == 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		tag, q := g, ""
+		if g == "gx" || g == "" {
+			tag, q = "", words
+		}
+		if tag == "" && q == "" && len(cur.Tags) > 0 {
+			tag = cur.Tags[0]
+		}
+		search := h.Search
+		if search == nil {
+			search = RadioBrowserIn(h.Languages...)
+		}
+		sts, err := search(ctx, tag, q)
+		if err != nil {
+			return fmt.Errorf("music: no other station: %v", err)
+		}
+		h.mu.Lock()
+		for _, x := range h.alive(sts) {
+			if x.URL != cur.URL && len(alts) < 5 {
+				alts = append(alts, x)
+			}
+		}
+		h.register(alts, g)
+		h.mu.Unlock()
+		if len(alts) == 0 {
+			return errors.New("music: no other station of this kind")
+		}
+	}
+	go h.tuneTo(g, words, alts[0], alts[1:])
+	return nil
+}
+
+// Replace: the station playing (url) stopped by itself after it had opened (the player's error, the stream ended):
+// marked for a day and the genre's next started at once, silently (the maintainer, 2026-12-05: "Just start next
+// station"). False: it is not the station playing, or no other would play: her rules are told it stopped (Gone).
+func (h *Host) Replace(url string) bool {
+	if url == "" {
+		return false
+	}
+	return h.next(url, true) == nil
+}
+
+// known: the genre's next stations in her list after st, in her taste's order (at most 4; none dead, none outside the
+// place's languages): started at once, silently, when st will not play (the maintainer, 2026-12-05: "Just start next
+// station"); a search only once they are used up. Holds h.mu.
+func (h *Host) known(st Station, g, words string) []Station {
+	var tags []string
+	switch {
+	case g == "gx" && words != "":
+		tags = []string{words}
+	case g != "" && g != "gx":
+		tags = []string{g}
+	default:
+		return nil
+	}
+	ex := []string{st.ID()}
+	for id, x := range h.stations {
+		if !h.speaks(x) || len(h.alive([]Station{x})) == 0 {
+			ex = append(ex, id)
+		}
+	}
+	var out []Station
+	for len(out) < 4 {
+		c, ok := h.taste().Select("station", tags, h.context(), ex)
+		if !ok {
+			break
+		}
+		ex = append(ex, c.ID)
+		if x, ok := h.station(c.ID); ok && x.URL != "" && x.URL != st.URL {
+			out = append(out, x)
+		}
+	}
+	if len(out) == 0 && g != "gx" { // no taste to rank them (none yet): her stations of the genre, playable kinds first
+		skip := map[string]bool{}
+		for _, id := range ex {
+			skip[id] = true
+		}
+		for id, x := range h.stations {
+			if !skip[id] && x.URL != st.URL && (slices.Contains(x.Tags, g) || h.genreOf(id) == g) {
+				out = append(out, x)
+			}
+		}
+		sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+		preferPlayable(out)
+		if len(out) > 4 {
+			out = out[:4]
+		}
+	}
+	return out
 }
 
 // deadIDs: the ids of the stations the player failed to open within a day. Holds h.mu.
@@ -807,6 +977,12 @@ func (h *Host) unhush(gen int) {
 	}
 	h.hushed = false
 	cur := h.cur
+	if cur != nil && h.holding { // the video ended while the person and she talk: the radio again at Continue, not now
+		h.held = &held{url: cur.station.URL, gen: h.changed}
+		h.mu.Unlock()
+		h.tellAudible()
+		return
+	}
 	h.mu.Unlock()
 	h.tellAudible()
 	if cur != nil {
@@ -922,6 +1098,8 @@ func radioBrowser(ctx context.Context, tag, words, language string) ([]Station, 
 			URL      string `json:"url_resolved"`
 			Tags     string `json:"tags"`
 			Language string `json:"language"`
+			Codec    string `json:"codec"`
+			HLS      int    `json:"hls"`
 		}
 		if err := json.NewDecoder(resp.Body).Decode(&xs); err != nil {
 			return nil, err
@@ -937,8 +1115,10 @@ func radioBrowser(ctx context.Context, tag, words, language string) ([]Station, 
 					tags = append(tags, t)
 				}
 			}
-			out = append(out, Station{Name: strings.TrimSpace(x.Name), URL: x.URL, Tags: tags, Language: x.Language})
+			out = append(out, Station{Name: strings.TrimSpace(x.Name), URL: x.URL, Tags: tags, Language: x.Language,
+				Codec: strings.TrimSpace(x.Codec), HLS: x.HLS == 1})
 		}
+		preferPlayable(out)
 		return out, nil
 	}
 	out, err := get(q)
@@ -994,22 +1174,20 @@ func (h *Host) Context() sw.Context {
 
 // Link is the one knob (the user, 2026-11-25: as on an Echo, one sound knob for the music and
 // her voice; apart, the music can drown what she hears and says). The music is set in dB from her
-// voice's level: the mood's offset over it (lively 0, calm -6, sleep -12, night -18), and while
-// anyone talks under her by Under dB, wherever it was. So the knob that sets how far her voice
-// carries (fsttm-live prefs.bubble, the acoustic calibration's 1 to 4 m) sets the music too, and
-// the music is never louder than what her echo canceller was calibrated for.
+// voice's level: the mood's offset over it (lively 0, calm -6, sleep -12, night -18). So the knob
+// that sets how far her voice carries (fsttm-live prefs.bubble, the acoustic calibration's 1 to 4 m)
+// sets the music too, and the music is never louder than what her echo canceller was calibrated for.
+// While the person and she talk the music is not under her: it is stopped (hush.go).
 //
 // MPD's software volume is exponential, (e^(4v) - 1) / (e^4 - 1) of full scale (measured on the
 // speakers' feed, scripts/calib): "0.3 of the volume" took 76 % to 23 %, 22 dB, the music gone.
 type Link struct {
 	Top   float64              // the stream's level at 100 %, dBFS RMS on the speakers' feed
-	Under float64              // dB under her voice while anyone talks (0: 10)
 	Voice func() float64       // her voice's level at the knob, dBFS RMS (the bubble's edge)
-	Now   func() float64       // her voice's level now (aimed at the person, within the bubble)
 	Knob  func(step int) error // the knob a step up or down (+-3 dB); nil: the music's own steps
 	// Curve is the player's volume law: "mpd" (MPD's software mixer, exponential; applied before
 	// its output buffer: heard ~1 s late) or "pulse" (PulseAudio's stream volume, cubic, applied at
-	// the mix: heard at once; live, 2026-11-25: the radio lagged her duck by a second on "mpd")
+	// the mix: heard at once; live, 2026-11-25: the radio lagged a volume change by a second on "mpd")
 	Curve string
 }
 
@@ -1023,29 +1201,12 @@ func (l *Link) volume(db float64) float64 {
 // volume is the MPD volume (0..1) to set now. Holds h.mu.
 func (h *Host) volume() float64 {
 	if h.Link == nil {
-		if h.ducked {
-			return h.vol * 0.3
-		}
 		return h.vol
 	}
 	l := h.Link
 	db := l.Voice() + h.off
-	if h.ducked {
-		under := l.Under
-		if under == 0 {
-			under = 10
-		}
-		now := l.Voice()
-		if l.Now != nil {
-			now = l.Now()
-		}
-		db = math.Min(db, now-under)
-	}
 	return math.Max(0.02, l.volume(db-l.Top))
 }
-
-// Follow sets the music's volume again now (linked, playing): her duck, the knob.
-func (h *Host) Follow() { h.follow() }
 
 // follow sets the music's volume again when the knob moved (linked, playing).
 func (h *Host) follow() {

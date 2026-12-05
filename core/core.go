@@ -120,7 +120,6 @@ type Core struct {
 	Log         *nlog.Log
 	World       *world.World
 	Home        *metishome.Service
-	soon        chan struct{} // a beat of the rules now, not at the next tick (Heed)
 	Tasks       *tasks.Runner
 	Timers      *timers.Host
 	// View is the one view port: the rules' lines, the world's, the services' and what she is to say
@@ -135,6 +134,9 @@ type Core struct {
 	Taste     *taste.World // the semantic world's taste, as the hosts use it
 	// Explain narrates the inference trace ("why did you do that?", a surprise); nil without tasks
 	Explain *explain.Explainer
+	// Readings: her narration's chains told already, in the background (narration History, newest last): "why?" is
+	// answered from the one that covers the act asked about, at once, before any model (the maintainer, 2026-12-05)
+	Readings func() []Reading
 
 	lastSurprise float64
 	unseen       int               // surprises since the person last asked about them
@@ -194,7 +196,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	if c.Levels == nil {
 		c.Levels = map[string]string{"result": "context", "event": "info", "surprise": "info", "error": "context"}
 	}
-	k := &Core{Cfg: c, Log: c.Log, port: port.New(port.Default), soon: make(chan struct{}, 1)}
+	k := &Core{Cfg: c, Log: c.Log, port: port.New(port.Default)}
 	k.View = &view.Port{Levels: c.Levels,
 		Voice: func() view.Voice {
 			if v := k.Voice(); v != nil {
@@ -743,10 +745,43 @@ func (k *Core) routine(m string) {
 	}()
 }
 
+// Reading is one of her narration's told chains: its sentence and the log rows it covers.
+type Reading struct {
+	Text           string
+	SeqFrom, SeqTo int64
+	Rules          []string // the rules it tells (their names, without bindings)
+}
+
+// readingFor: the newest reading about the act the question asks about (explain.AskedAct), or "". A reading is about
+// it when it covers its row and, for a rule's act, tells that rule (the Pixel, 2026-12-05: "why did you put on that
+// radio station?" answered from a reading of the music's ducking that followed the station's choice).
+func (k *Core) readingFor(ctx context.Context, question string) string {
+	if k.Readings == nil || k.Explain == nil {
+		return ""
+	}
+	act, ok := k.Explain.AskedAct(ctx, question)
+	if !ok {
+		return ""
+	}
+	rule, _, _ := strings.Cut(act.Rule, "[")
+	rs := k.Readings()
+	for i := len(rs) - 1; i >= 0; i-- {
+		r := rs[i]
+		if strings.TrimSpace(r.Text) == "" || r.SeqFrom > act.Seq || act.Seq > r.SeqTo {
+			continue
+		}
+		if rule != "" && !slices.Contains(r.Rules, rule) {
+			continue
+		}
+		return strings.TrimSpace(r.Text)
+	}
+	return ""
+}
+
 // ExplainTool is "explain yourself" as a tool: the voice's and the tasks'.
 func (k *Core) ExplainTool() tasks.Tool {
 	return tasks.Tool{Name: "narrate", Domain: "explain",
-		Description: "Narrate yourself from the home's trace and its rules' comments (Metis's narrate). intent NARRATE: \"narrate\", \"explain what you did\" (focus recent: the last minutes in order), \"why did you do that?\" (focus last: only the last thing the home did and what led to it). intent SURPRISES: \"what surprised you?\": where the rules did not expect what happened, and where the loop is with it. The narration is spoken to the person by itself, word for word: when the result says so, say nothing.",
+		Description: "Narrate yourself from the home's trace and its rules' comments (Metis's narrate). intent NARRATE: \"narrate\", \"explain what you did\" (focus recent: the last minutes in order), \"why did you do that?\" (focus last: only the last thing the home did and what led to it). intent SURPRISES: \"what surprised you?\": where the rules did not expect what happened, and where the loop is with it. It answers at once: say only the few words its result gives you; the explanation follows by itself, word for word, once it is ready.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"intent":   map[string]any{"type": "string", "enum": []string{"NARRATE", "SURPRISES"}},
 			"focus":    map[string]any{"type": "string", "enum": []string{"last", "recent"}, "description": "NARRATE: last for \"why did you do that?\", recent for the last minutes"},
@@ -759,37 +794,50 @@ func (k *Core) ExplainTool() tasks.Tool {
 			}
 			q, _ := args["question"].(string)
 			m, _ := args["minutes"].(float64)
-			c, cancel := context.WithTimeout(ctx, 60*time.Second)
-			defer cancel()
-			var text string
-			var err error
-			switch intent, _ := args["intent"].(string); {
-			case intent == "SURPRISES":
-				text, err = k.Explain.Surprises(c, q)
-				k.mu.Lock()
-				k.unseen = 0 // the person has heard them
-				k.mu.Unlock()
-				k.surprisesNow()
-			case args["focus"] == "last":
-				text, err = k.Explain.Why(c, q)
-			default:
-				if q == "" {
-					q = "Narrate what you did, in order, and why."
+			narrate := func(ctx context.Context) (string, error) {
+				c, cancel := context.WithTimeout(ctx, 60*time.Second)
+				defer cancel()
+				switch intent, _ := args["intent"].(string); {
+				case intent == "SURPRISES":
+					text, err := k.Explain.Surprises(c, q)
+					k.mu.Lock()
+					k.unseen = 0 // the person has heard them
+					k.mu.Unlock()
+					k.surprisesNow()
+					return text, err
+				case args["focus"] == "last":
+					if r := k.readingFor(c, q); r != "" { // her narration told it already: at once, no model
+						return r, nil
+					}
+					if act, ok := k.Explain.AskedAct(c, q); ok { // the act the question names, not only the last
+						return k.Explain.WhyOf(c, q, act.Seq)
+					}
+					return k.Explain.Why(c, q)
+				default:
+					if q == "" {
+						q = "Narrate what you did, in order, and why."
+					}
+					return k.Explain.Explain(c, q, m)
 				}
-				text, err = k.Explain.Explain(c, q, m)
 			}
+			// her voice: she answers at once in a few words, and her explanation follows by itself, in full, as written
+			// (the user, 2026-11-24), as her narration (a SAY line) once it is ready (the Pixel, 2026-12-05: 15 to 30 s
+			// of silence while it was made, then her turn given up on)
+			if d, ok := k.Voice().(interface{ Do(string, string) error }); ok {
+				go func() {
+					text, err := narrate(context.WithoutCancel(ctx))
+					if text = strings.TrimSpace(text); err != nil || text == "" {
+						text = "I could not put my explanation together this time. Ask me again in a moment."
+					}
+					d.Do("say", text)
+				}()
+				return "started", "Your explanation is being put together; it is shown and read to the person by itself as soon as it is ready, in your voice, while you stay free to talk. Now say only, at once: \"Let me look at what I did.\" (in the person's language), nothing else."
+			}
+			text, err := narrate(ctx) // her tasks: the explanation as the result
 			if err != nil {
 				return "error", err.Error()
 			}
-			// in full, as written (the user, 2026-11-24): a tool result the voice retells in its own
-			// shorter words, so the narration goes to it as a SAY message (prompts/voice.md: spoken
-			// exactly), right after this call; the result asks it to say nothing meanwhile
-			text = strings.TrimSpace(text)
-			if d, ok := k.Voice().(interface{ Do(string, string) error }); ok && text != "" {
-				go func() { time.Sleep(300 * time.Millisecond); d.Do("say", text) }()
-				return "done", "The narration is being spoken to the person word for word right after this. Say nothing now: no introduction, no summary."
-			}
-			return "done", text
+			return "done", strings.TrimSpace(text)
 		}}
 }
 
@@ -836,27 +884,11 @@ func (k *Core) loadCharacter(ctx context.Context) error {
 	return nil
 }
 
-// Floor is the voice's floor machine's state (fsttm: USER, SYSTEM, FREEu, FREEs): while anyone
-// holds it, the music's rules duck the music.
+// Floor is the voice's floor machine's state (fsttm: USER, SYSTEM, FREEu, FREEs): whether anyone holds it, for her
+// temperament (the music no longer goes down under it: the dialogue's Hush stops it, music/hush.go).
 func (k *Core) Floor(to string) {
 	if k.Music != nil {
 		k.Music.Talking(to == "USER" || to == "SYSTEM")
-	}
-}
-
-// Heed is the voice's attention: her name heard, or awake (fsttm-live's "heeding"): the music's rules keep the music
-// down all that while. From her name on at once: its rules get a beat of their own, not up to a second later (the
-// user, 2026-12-01: "hey Nina, then lower the music volume, wait 2 seconds for the command").
-func (k *Core) Heed(on bool) {
-	if k.Music == nil {
-		return
-	}
-	k.Music.Heeding(on)
-	if on {
-		select {
-		case k.soon <- struct{}{}:
-		default: // one is coming
-		}
 	}
 }
 
@@ -1027,8 +1059,6 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 			k.World.Checkpoint(k.Cfg.Now())
 			k.World.Snapshot(k.Cfg.Now()) // the next start restores it; the world events before it go
 			return
-		case <-k.soon:
-			k.homeBeat()
 		case <-tk.C:
 			k.homeBeat()
 			k.clock()

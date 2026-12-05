@@ -8,7 +8,8 @@
 //     tab); the screen shows only the step's short line, the narration in full when asked;
 //   - the step's check proves it was done (the key answers, the sign-in gives the scopes, the device is
 //     linked) before the next step; a failed check says why and what to try;
-//   - a step the person cannot do is skipped: that integration stays incomplete, the others go on.
+//   - no step is skipped (the maintainer, 2026-12-05): within a guide there is Back, Check and Next; a failed
+//     check is tried again, and an integration not wanted is closed (it stays incomplete, the others go on).
 //
 // What a machine already has is found first: a key that is set and answers needs nothing but its check.
 // A new key is checked before it is written, and the file it replaces is kept beside it (.prev): a key
@@ -21,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -44,8 +44,11 @@ type Step struct {
 	URL   string // the page for it, opened in a new tab
 	// Input is what the person gives here: "" (nothing: the check alone, or "done" when Check is nil),
 	// "secret" (a key, pasted), "client" (an OAuth client's JSON, pasted, or a file found chosen),
-	// "signin" (a sign-in, started here), "whatsapp" (her device linked by its QR)
+	// "signin" (a sign-in, started here), "whatsapp" (her device linked by its QR), "text" (a value typed, not
+	// secret, that her start reads: her place for the weather)
 	Input string
+	// Placeholder: the text input's example (Input "text")
+	Placeholder string
 	// Check proves the step (value: what the person gave; "" checks what is there now); nil: the person
 	// says it is done
 	Check func(ctx context.Context, s *Setup, value string) Result
@@ -111,16 +114,18 @@ type Setup struct {
 	status  map[string]Result
 	at      *session
 	narrate bool
-	restart bool            // a key written: she reads it at her next start
-	said    map[string]bool // integrations done by the person's word (their steps have no check: a project made)
+	restart bool // a key written: she reads it at her next start
+	// restarting: she restarts by herself, her integration finished with something her start reads (PROTOTYPE
+	// s-5621d2ba; the maintainer, 2026-12-05: no Restart button on her setup's card): her screens wait for her
+	restarting bool
+	said       map[string]bool // integrations done by the person's word (their steps have no check: a project made)
 }
 
 type session struct {
-	ID      string
-	Step    int
-	Result  *Result         // the current step's last check
-	Skipped map[string]bool // step ids
-	Done    bool            // the integration's steps all passed or skipped
+	ID     string
+	Step   int
+	Result *Result // the current step's last check
+	Done   bool    // the integration's steps all passed (no step is skipped: the maintainer, 2026-12-05)
 }
 
 // New is the setup for these paths, with the integrations Nina knows.
@@ -163,7 +168,7 @@ func (s *Setup) act(ctx context.Context, verb, arg string) error {
 			return fmt.Errorf("setup: no integration %q", arg)
 		}
 		s.mu.Lock()
-		s.at = &session{ID: in.ID, Skipped: map[string]bool{}}
+		s.at = &session{ID: in.ID}
 		s.mu.Unlock()
 		s.log("setup", map[string]any{"verb": "add", "integration": in.ID})
 		s.enter(ctx)
@@ -239,14 +244,8 @@ func (s *Setup) act(ctx context.Context, verb, arg string) error {
 		r := st.Result
 		s.mu.Unlock()
 		if in.Steps[n].Check != nil && (r == nil || !r.OK) {
-			return errors.New("not yet: check it first, or skip it")
+			return errors.New("not yet: check it first")
 		}
-		s.next(ctx, in)
-	case "skip": // a step the person cannot do: on without it
-		s.mu.Lock()
-		st.Skipped[in.Steps[n].ID] = true
-		s.mu.Unlock()
-		s.log("setup", map[string]any{"verb": "skip", "integration": in.ID, "step": in.Steps[n].ID})
 		s.next(ctx, in)
 	case "back":
 		s.mu.Lock()
@@ -303,6 +302,8 @@ func (s *Setup) enter(ctx context.Context) {
 			next := "Press Next to keep it."
 			if step.Input == "secret" || step.Input == "client" {
 				next = "Press Next to keep it, or paste a new one to replace it."
+			} else if step.Input == "text" {
+				next = "Press Next to keep it, or type a new one to replace it."
 			}
 			said := r.Say
 			if said == "" {
@@ -345,7 +346,7 @@ func (s *Setup) check(ctx context.Context, in *Integration, n int, value string)
 func (s *Setup) value(ctx context.Context, in *Integration, n int, v string) error {
 	step := in.Steps[n]
 	v = strings.TrimSpace(v)
-	if step.Input != "secret" && step.Input != "client" {
+	if step.Input != "secret" && step.Input != "client" && step.Input != "text" {
 		return fmt.Errorf("setup: %s takes nothing to paste", step.Title)
 	}
 	if v == "" {
@@ -366,7 +367,7 @@ func (s *Setup) value(ctx context.Context, in *Integration, n int, v string) err
 			s.mu.Unlock()
 			return err
 		}
-		if step.Input == "secret" { // a key: read at her start (an OAuth client is read by the sign-in, now)
+		if step.Input == "secret" || step.Input == "text" { // a key, a value: read at her start (an OAuth client is read by the sign-in, now)
 			s.mu.Lock()
 			s.restart = true
 			s.mu.Unlock()
@@ -392,7 +393,7 @@ func (s *Setup) next(ctx context.Context, in *Integration) {
 
 func (s *Setup) finish(ctx context.Context, in *Integration, how string) {
 	s.mu.Lock()
-	if manual(in) && len(s.at.Skipped) == 0 { // nothing to check: the person's word
+	if manual(in) { // nothing to check: the person's word
 		s.said[in.ID] = true
 	}
 	s.mu.Unlock()
@@ -400,17 +401,28 @@ func (s *Setup) finish(ctx context.Context, in *Integration, how string) {
 	s.mu.Lock()
 	s.at.Done = true
 	s.status[in.ID] = r
-	skipped := len(s.at.Skipped)
 	restart := s.restart
 	s.mu.Unlock()
-	s.log("setup", map[string]any{"verb": "finished", "integration": in.ID, "how": how, "ok": r.OK, "skipped": skipped})
+	s.log("setup", map[string]any{"verb": "finished", "integration": in.ID, "how": how, "ok": r.OK})
+	if restart && s.Restart != nil { // what her start reads was written: she restarts at once, no button
+		s.mu.Lock()
+		s.restarting = true
+		s.mu.Unlock()
+		switch {
+		case r.OK:
+			s.say(in.Title + " is set. I restart now with it; I am back in a few seconds.")
+		default:
+			s.say(in.Title + " is not complete yet: " + r.Detail + ". I restart now with what is kept; I am back in a few seconds.")
+		}
+		s.log("setup", map[string]any{"verb": "restart", "integration": in.ID, "how": "finished"})
+		go func() { time.Sleep(RestartAfter); s.Restart() }()
+		return
+	}
 	switch {
 	case r.OK && restart:
-		s.say(in.Title + " is set. I use it from my next start: press Restart when you are ready.")
+		s.say(in.Title + " is set. I use it from my next start: restart me when you are ready.")
 	case r.OK:
 		s.say(in.Title + " is set and works.")
-	case skipped > 0:
-		s.say(in.Title + " is not complete: you skipped a step. You can come back to it any time.")
 	default:
 		s.say(in.Title + " does not work yet: " + r.Detail)
 	}
@@ -496,6 +508,7 @@ func (s *Setup) whatsApp() WhatsApp {
 
 // View is the setup as her screens show it (the settings event's setup): no secret in it.
 func (s *Setup) View() map[string]any {
+	ahead := s.pagesAhead() // before the lock: a step's When may ask the setup itself
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var list []map[string]any
@@ -503,10 +516,7 @@ func (s *Setup) View() map[string]any {
 		if in.Hidden {
 			continue
 		}
-		pages := make([]string, len(in.Steps)) // each step's page: her screen opens it with the click that goes there
-		for i, st := range in.Steps {
-			pages[i] = s.page(st)
-		}
+		pages := ahead[in.ID]
 		e := map[string]any{"id": in.ID, "title": in.Title, "why": in.Why, "optional": in.Optional, "steps": len(in.Steps), "pages": pages}
 		if len(in.Needs) > 0 {
 			e["needs"] = in.Needs
@@ -516,7 +526,7 @@ func (s *Setup) View() map[string]any {
 		}
 		list = append(list, e)
 	}
-	v := map[string]any{"integrations": list, "narrate": s.narrate, "restart": s.restart}
+	v := map[string]any{"integrations": list, "narrate": s.narrate, "restart": s.restart, "restarting": s.restarting}
 	for i := range s.List {
 		if f := s.List[i].View; f != nil {
 			f(s, v)
@@ -525,18 +535,15 @@ func (s *Setup) View() map[string]any {
 	if st := s.at; st != nil {
 		in, _ := s.find(st.ID)
 		a := map[string]any{"integration": in.ID, "title": in.Title, "step": st.Step, "of": len(in.Steps), "done": st.Done}
-		var sk []string
-		for id := range st.Skipped {
-			sk = append(sk, id)
-		}
-		sort.Strings(sk)
-		a["skipped"] = sk
 		if st.Done {
 			a["status"] = s.status[in.ID]
 		} else if st.Step < len(in.Steps) {
 			step := in.Steps[st.Step]
 			a["current"] = map[string]any{"id": step.ID, "title": step.Title, "text": step.Text, "say": step.Say,
 				"url": s.page(step), "input": step.Input, "shortcut": step.Shortcut, "manual": step.Check == nil}
+			if step.Placeholder != "" {
+				a["current"].(map[string]any)["placeholder"] = step.Placeholder
+			}
 			if st.Result != nil {
 				a["result"] = *st.Result
 			}
@@ -550,6 +557,29 @@ func (s *Setup) View() map[string]any {
 }
 
 // page: a step's page (made from the person's choices, or its URL); the caller may hold s.mu
+// pagesAhead: per integration, each step's page as her screen opens it with the click that goes there: the page of
+// the first step from there on that applies (When), since the engine passes over the others. A step that does not
+// apply must not open its page: Google's personal setup opened after Nina's own sign-in, which makes it needless.
+func (s *Setup) pagesAhead() map[string][]string {
+	out := map[string][]string{}
+	for _, in := range s.List {
+		if in.Hidden {
+			continue
+		}
+		pages := make([]string, len(in.Steps))
+		next := ""
+		for i := len(in.Steps) - 1; i >= 0; i-- {
+			st := in.Steps[i]
+			if st.When == nil || st.When(s) {
+				next = s.page(st)
+			}
+			pages[i] = next
+		}
+		out[in.ID] = pages
+	}
+	return out
+}
+
 func (s *Setup) page(st Step) string {
 	if st.Page != nil {
 		return st.Page(s)
@@ -575,7 +605,11 @@ func (s *Setup) SetStatus(id string, r Result) {
 	s.mu.Unlock()
 }
 
-// WantRestart: something written she reads at her start (a key, a sign-in): Restart is offered.
+// RestartAfter: her words said and her screens told before she restarts by herself (a finished integration).
+var RestartAfter = 4 * time.Second
+
+// WantRestart: something written she reads at her start (a key, a sign-in): she restarts once its integration is
+// finished (Restart offered where she cannot).
 func (s *Setup) WantRestart() {
 	s.mu.Lock()
 	s.restart = true
@@ -608,3 +642,13 @@ func (s *Setup) Recheck(ctx context.Context, input string) {
 
 // Declared: the person said the integration is done (its steps have no check).
 func (s *Setup) Declared(id string) bool { return s.declared(id) }
+
+// KeysGuide is the integration that gives her her Gemini keys: Google's (a plugin's: a sign-in, and her keys made in
+// the person's own projects) where it is in her list, else her own Gemini key's (pasted from AI Studio). Her setup
+// mode opens it at her start (PROTOTYPE s-5621d2ba).
+func (s *Setup) KeysGuide() string {
+	if _, ok := s.find("google"); ok {
+		return "google"
+	}
+	return "gemini"
+}

@@ -46,16 +46,17 @@ func geminiFile(c Config, voiceKey string) string {
 // newSetup is her guided setup on this machine's files (her config's, or where a new machine keeps
 // them: ~/.config/nina). Her narration is said word for word (the dialogue's SAY); her screens hear of
 // it in the settings event; what was done goes to her log (stream setup), nothing secret in it.
-func newSetup(c Config, voiceKey string, b Backends, d *dialogue.Dialogue, a *App, L *nlog.Log) *setup.Setup {
+func newSetup(c Config, voiceKey, tasksKey string, b Backends, d *dialogue.Dialogue, a *App, L *nlog.Log) *setup.Setup {
 	or := openRouterFile(c)
 	s := setup.New(setup.Paths{
-		Gemini:     geminiFile(c, voiceKey),
-		YouTube:    firstOf(c.YouTube.Key, "~/.config/nina/youtube.key"),
-		OpenRouter: or,
-		Google:     firstOf(c.Services.Google.Token, "~/.config/nina/google-token.json"),
-		Client:     "~/.config/nina/google-oauth-client.json",
-		Clients:    "~/.config/nina",
-		SearXNG:    c.Search.SearXNG,
+		Gemini:      geminiFile(c, voiceKey),
+		GeminiTasks: tasksKey,
+		YouTube:     firstOf(c.YouTube.Key, "~/.config/nina/youtube.key"),
+		OpenRouter:  or,
+		Google:      firstOf(c.Services.Google.Token, "~/.config/nina/google-token.json"),
+		Client:      "~/.config/nina/google-oauth-client.json",
+		Clients:     "~/.config/nina",
+		SearXNG:     c.Search.SearXNG,
 	})
 	if or == "" { // not a step here at all: neither checked at a start (a hidden one is), nor found by an action
 		s.List = slices.DeleteFunc(s.List, func(in setup.Integration) bool { return in.ID == "openrouter" })

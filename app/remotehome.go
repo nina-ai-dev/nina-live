@@ -76,6 +76,10 @@ type homeCaps struct {
 	Albums   bool              `json:"albums"`
 	Watch    bool              `json:"watch"`
 	Observed bool              `json:"observed"`
+	// MusicPause: its music tool pauses, resumes and reads its player (ops pause, resume, state): her hush pauses
+	// her radio there instead of stopping it. Hush: its other players are hushed too (nina_home_hush).
+	MusicPause bool `json:"music_pause"`
+	Hush       bool `json:"hush"`
 }
 
 type homeHostCaps struct {
@@ -335,6 +339,12 @@ func (h *remoteHome) wire(caps homeCaps, hw *registry.HomeWiring) {
 	}
 	if caps.Music {
 		hw.Music = remoteMusic{h}
+		if caps.MusicPause {
+			hw.Music = remotePausingMusic{remoteMusic{h}}
+		}
+	}
+	if caps.Hush {
+		hw.Hush = append(hw.Hush, remoteHush{h})
 	}
 	if caps.Agenda {
 		hw.Agenda, hw.AgendaHandles = remoteAgenda{h}, caps.Handles
@@ -486,6 +496,63 @@ func (m remoteMusic) Stop(ctx context.Context) error {
 }
 func (m remoteMusic) Volume(ctx context.Context, v float64) error {
 	return m.h.call(ctx, homeToolPrefix+"music", map[string]any{"op": "volume", "volume": v}, nil)
+}
+
+// HushByStop (music.HushByStop): the home's player has no pause in its tool (an older plugin): her station is
+// stopped while the person and she talk, and played again, live, when she sleeps.
+func (remoteMusic) HushByStop() bool { return true }
+
+// remotePausingMusic: the home's player whose tool pauses, resumes and says its state (music_pause): her hush
+// pauses it (music.Pauser), and resumes it only if it is still paused on what it played.
+type remotePausingMusic struct{ remoteMusic }
+
+type playerState struct {
+	State string `json:"state"` // playing, paused, idle
+	Media string `json:"media"`
+}
+
+func (m remotePausingMusic) state(ctx context.Context) (playerState, error) {
+	var s playerState
+	err := m.h.call(ctx, homeToolPrefix+"music", map[string]any{"op": "state"}, &s)
+	return s, err
+}
+
+// Pause (music.Pauser): paused if it plays; what it played ("?" when it does not say).
+func (m remotePausingMusic) Pause(ctx context.Context) (string, error) {
+	s, err := m.state(ctx)
+	if err != nil || s.State != "playing" {
+		return "", err
+	}
+	if err := m.h.call(ctx, homeToolPrefix+"music", map[string]any{"op": "pause"}, nil); err != nil {
+		return "", err
+	}
+	if s.Media == "" {
+		return "?", nil
+	}
+	return s.Media, nil
+}
+
+// Resume (music.Pauser): played again only if still paused on what (stopped, or another media: left be).
+func (m remotePausingMusic) Resume(ctx context.Context, what string) (bool, error) {
+	s, err := m.state(ctx)
+	if err != nil || s.State != "paused" || (what != "?" && s.Media != what) {
+		return false, err
+	}
+	return true, m.h.call(ctx, homeToolPrefix+"music", map[string]any{"op": "resume"}, nil)
+}
+
+// remoteHush: the home's other players (its hush_players), paused while the person and she talk and played on
+// when she sleeps, by the plugin (nina_home_hush).
+type remoteHush struct{ h *remoteHome }
+
+func (r remoteHush) Hush()     { r.do("hush") }
+func (r remoteHush) Continue() { r.do("continue") }
+func (r remoteHush) do(op string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := r.h.call(ctx, homeToolPrefix+"hush", map[string]any{"op": op}, nil); err != nil {
+		stdlog.Printf("home: %s: %v", op, err)
+	}
 }
 
 // remoteAgenda: the home's lists and calendars.

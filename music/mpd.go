@@ -13,7 +13,7 @@ import (
 // MPD plays the stations on a Music Player Daemon directly (its text protocol on Addr), with no Home Assistant between:
 // the persona alone in Docker on a Pi plays the radio through the host's MPD (the user, 2026-12-04: "we lost music in
 // the Docker image; it played from the local music daemon"). Its volume is the player's (MPD's mixer: on pero a
-// PulseAudio stream's, so her duck is heard at once).
+// PulseAudio stream's, so a volume change is heard at once). It pauses and resumes (Pauser) for the dialogue's Hush.
 type MPD struct {
 	Addr     string // host:port (127.0.0.1:6600)
 	Password string
@@ -139,4 +139,46 @@ func (m *MPD) Stop(ctx context.Context) error { return m.command(ctx, "stop") }
 // Volume: the player's own, 0..1.
 func (m *MPD) Volume(ctx context.Context, v float64) error {
 	return m.command(ctx, fmt.Sprintf("setvol %d", int(math.Round(math.Max(0, math.Min(1, v))*100))))
+}
+
+// state is MPD's status and current song: its state (play, pause, stop) and the song's file (the stream's URL).
+func (m *MPD) state(ctx context.Context) (state, file string, err error) {
+	lines, err := m.exchange(ctx, "status", "currentsong")
+	if err != nil {
+		return "", "", err
+	}
+	for _, l := range lines {
+		k, v, _ := strings.Cut(l, ": ")
+		switch k {
+		case "state":
+			state = v
+		case "file":
+			file = v
+		}
+	}
+	return state, file, nil
+}
+
+// Pause (Pauser): paused if it plays, whatever plays (hers or not); what is its file. Nothing playing: "".
+func (m *MPD) Pause(ctx context.Context) (string, error) {
+	state, file, err := m.state(ctx)
+	if err != nil || state != "play" {
+		return "", err
+	}
+	if err := m.command(ctx, "pause 1"); err != nil {
+		return "", err
+	}
+	if file == "" {
+		file = "?" // something played: resumed only if still paused
+	}
+	return file, nil
+}
+
+// Resume (Pauser): played again only if still paused on what (stopped, or another song: the person's, left be).
+func (m *MPD) Resume(ctx context.Context, what string) (bool, error) {
+	state, file, err := m.state(ctx)
+	if err != nil || state != "pause" || (what != "?" && file != what) {
+		return false, err
+	}
+	return true, m.command(ctx, "pause 0")
 }
