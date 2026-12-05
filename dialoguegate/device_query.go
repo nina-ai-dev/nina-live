@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	stateInquiry  = regexp.MustCompile(`^(?:is|are|was|were|has|did|does|what|which|who|when|where|why|(?:do|have) (?:you|i|we|they|any)|how (?:is|are|much|many|long|warm|cold|hot|bright|loud)|check|read|tell me|show me|look up|find out|let me know|(?:can|could|will|would) you (?:please )?(?:check|tell me|show me|read|find out|let me know))\b`)
+	stateInquiry  = regexp.MustCompile(`^(?:am|is|are|was|were|has|did|does|can|could|will|would|should|may|might|what|which|who|when|where|why|(?:do|have) (?:you|i|we|they|any)|how (?:is|are|much|many|long|warm|cold|hot|bright|loud)|check|read|tell me|show me|look up|find out|let me know)\b`)
 	changeRequest = regexp.MustCompile(`^(?:(?:can|could|will|would) you )?(?:please )?(?:mind )?(?:start|stop|turn|switch|set|put|boost|enable|disable|play|pause|resume|mute|unmute|dim|brighten|repeat|lower|raise|starting|stopping|turning|switching|setting|putting|playing|dimming)\b`)
 )
 
@@ -26,7 +26,7 @@ func CheckDeviceActuation(ctx context.Context, tool string, args map[string]any)
 	words := strings.Join(tokens(source), " ")
 	words = strings.TrimPrefix(strings.TrimPrefix(words, "hey nina "), "nina ")
 	words = strings.TrimPrefix(words, "please ")
-	if stateInquiry.MatchString(words) || strings.ContainsAny(source, "?？؟") && !changeRequest.MatchString(words) {
+	if !changeRequest.MatchString(words) && (stateInquiry.MatchString(words) || strings.ContainsAny(source, "?？؟")) {
 		return "The person asked for information. Use a read-only query or the current readings to answer."
 	}
 	return ""
