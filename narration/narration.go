@@ -456,7 +456,12 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 	leaves := st.Using == OpenRouter || st.Using == Google
 	if leaves {
 		t.Where = st.Using
-		rows = Remote(rows) // what leaves the device: the verbs, the domains, the rules' lines; none of the person's words
+		// OpenRouter (a paid third party): only the verbs, the domains and the rules' lines, none of the person's words.
+		// Google (Gemma with the person's own key): the rows as the local model reads them, the rooms' and the rules' own
+		// words too (the user, 2026-12-05: the filter left Gemma "r1" for the bedroom and made its sentences wrong)
+		if st.Using == OpenRouter {
+			rows = Remote(rows)
+		}
 	}
 	var u strings.Builder
 	if leaves && len(t.Rules) > 0 { // no scripts resident there: the chain's rules, each once

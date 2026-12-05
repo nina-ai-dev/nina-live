@@ -102,7 +102,8 @@ func (n *Narrator) last(t *testing.T) Told {
 }
 
 // Gemma's answer has two parts, an empty thought first (all 23 of the measured answers): only what is not thought is
-// told, and only the Remote rows left, with the key in its header alone.
+// told. Google gets the rows as the local model does, the rules' own words too (the user, 2026-12-05), the key in its
+// header alone.
 func TestGoogleTellsWhatIsNotThought(t *testing.T) {
 	for what, c := range map[string][]string{
 		"an empty thought first":    {`{"text":"","thought":true}`, `{"text":"I asked the hall light to turn on."}`},
@@ -120,10 +121,10 @@ func TestGoogleTellsWhatIsNotThought(t *testing.T) {
 			t.Errorf("%s: %d calls, %q", what, f.calls(), f.urls)
 		}
 		sent := f.bodies[0]
-		if strings.Contains(strings.ToUpper(sent), "SECRET") || strings.Contains(sent, fakeKey) {
-			t.Errorf("%s: a private word or the key left the device: %s", what, sent)
+		if strings.Contains(sent, fakeKey) {
+			t.Errorf("%s: the key is in the body: %s", what, sent)
 		}
-		for _, want := range []string{"hall light", "surprise (conversation)", "home_timers", `"thinkingLevel":"minimal"`, `"maxOutputTokens":512`} {
+		for _, want := range []string{"hall light", "turn the hall light on.", "the SECRET cake", "request: the person asked timers", `\"intent\":\"SET\"`, `"thinkingLevel":"minimal"`, `"maxOutputTokens":512`} {
 			if want == "home_timers" {
 				want = "timers SET"
 			}
