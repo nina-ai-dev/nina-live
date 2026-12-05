@@ -280,9 +280,9 @@ func (h *Host) Tick(map[string]int) []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	c := h.context()
-	// the floor is always free for the rules: their duck (talking) is the dialogue's Hush now (hush.go), and the
-	// host turns nothing down under a voice (the rules' duck and unduck are left to do nothing until the catalog drops them)
-	want := map[string]bool{"floor_free": true}
+	// no floor for the rules (their duck, talking and floor_free, is gone from the catalog): while the person and she
+	// talk the dialogue's Hush stops the radio (hush.go)
+	want := map[string]bool{}
 	playing := ""
 	if h.cur != nil {
 		playing = h.cur.station.ID()
@@ -519,7 +519,6 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		v := h.vol
 		h.mu.Unlock()
 		go h.call("volume", v, "")
-	case "duck", "unduck": // the rules' old duck: nothing (the host asserts no talking; the dialogue's Hush stops the radio)
 	case "night":
 		h.mu.Lock()
 		h.off = -18

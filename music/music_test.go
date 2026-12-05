@@ -69,16 +69,18 @@ func TestSpeaks(t *testing.T) {
 	}
 }
 
-// The rules' duck is gone from the host (2026-12-05: the dialogue's Hush stops the radio instead): the floor is free
-// for the rules whoever talks, so their duck never fires. CONTROL: the first beat asserts floor_free.
+// The rules' duck is gone (2026-12-05: the dialogue's Hush stops the radio instead): no floor for the rules, whoever
+// talks. CONTROL: the first beat asserts the taste's lines (untasted).
 func TestNoDuckUnderAVoice(t *testing.T) {
 	h := New(nil)
-	if out := h.Tick(nil); !slices.Contains(out, "+floor_free") {
-		t.Fatalf("CONTROL: the floor not free at first: %q", out)
+	if out := h.Tick(nil); !slices.Contains(out, "+untasted") || slices.Contains(out, "+floor_free") {
+		t.Fatalf("CONTROL: the first beat: %q", out)
 	}
 	h.Talking(true)
-	if out := h.Tick(nil); slices.Contains(out, "+talking") || slices.Contains(out, "-floor_free") {
-		t.Fatalf("someone talking: the rules would duck: %q", out)
+	for _, l := range h.Tick(nil) {
+		if strings.Contains(l, "talking") || strings.Contains(l, "floor_free") {
+			t.Fatalf("someone talking: a floor for the rules: %q", l)
+		}
 	}
 	if playing, talking := h.Busy(); playing || !talking {
 		t.Fatalf("her temperament's floor: %v %v", playing, talking)
