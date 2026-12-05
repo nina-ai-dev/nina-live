@@ -14,11 +14,13 @@ audio:
   ref: -1
   vad_mode: 3
   hang: 700ms
+  pre_roll: 1500ms # the sound before the detector opened goes to the transcriber too (2026-12-05: "I told my friend that" lost asleep)
   min_level: -60
   max_utterance: 25s
 dialog:
   follow_up: 0s # in front, all she hears while awake is for her
   awake_for: 12h # no wake word: she stays awake while in front (the app's mic is off otherwise)
+  hushed_awake_for: 30s # the radio paused for her (hush): asleep after this long without a turn, and it plays on
   start_asleep: false # no wake word: in front, she listens
   note_gap: 2s
   wake:

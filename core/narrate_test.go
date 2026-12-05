@@ -96,3 +96,32 @@ func TestWhyFromHerNarrationFirst(t *testing.T) {
 		t.Fatal("CONTROL: a reading of another act used")
 	}
 }
+
+// "Why did you put on that radio station?" asks about the station's choice (the person's home_music PLAY), not the
+// music's own ducking that followed it (the Pixel, 2026-12-05: answered "the floor is free and the music comes back
+// up"). A reading of the ducking is not used; CONTROL: the reading of the request is, at once.
+func TestWhyAnswersTheActAskedAbout(t *testing.T) {
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	now := float64(time.Now().Unix())
+	L.Append(now-60, "dialog", "tool", "", "", map[string]any{"name": "home_music", "args": map[string]any{"intent": "PLAY", "genre": "jazz"},
+		"result": map[string]any{"status": "done"}, "ms": 300}, 1)
+	L.Append(now-20, "reasoning", "event", "music", "", map[string]string{"line": "music noticed: The floor is free: the music comes back up.", "rule": "floor_free[]"}, 1)
+	var seqs []int64
+	L.Read(context.Background(), 0, func(e nlog.Event) error { seqs = append(seqs, e.Seq); return nil })
+	k := &Core{Explain: &explain.Explainer{Log: L, Now: func() float64 { return now }}}
+	k.voice = &voice{}
+	duck := Reading{Text: "I noticed the floor is free and the music comes back up.", SeqFrom: seqs[1], SeqTo: seqs[1], Rules: []string{"floor_free"}}
+	k.Readings = func() []Reading { return []Reading{duck} }
+	if r := k.readingFor(context.Background(), "why did you put on that radio station?"); r != "" {
+		t.Fatalf("the ducking's reading used: %q", r)
+	}
+	play := Reading{Text: "You asked for jazz, so I put on a jazz station you liked before.", SeqFrom: seqs[0], SeqTo: seqs[0]}
+	k.Readings = func() []Reading { return []Reading{play, duck} }
+	if r := k.readingFor(context.Background(), "why did you put on that radio station?"); r != play.Text {
+		t.Fatalf("CONTROL: the request's reading not used: %q", r)
+	}
+}

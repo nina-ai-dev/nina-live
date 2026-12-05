@@ -45,6 +45,29 @@ type Station struct {
 	URL      string   `json:"url"`
 	Tags     []string `json:"tags,omitempty"`
 	Language string   `json:"language,omitempty"` // Radio Browser's (e.g. "english", "french,english")
+	Codec    string   `json:"codec,omitempty"`    // Radio Browser's (MP3, AAC, AAC+, OGG, OPUS, FLAC; "" unknown)
+	HLS      bool     `json:"hls,omitempty"`
+}
+
+// codecRank: how surely a player opens the stream (lower first). Android's MediaPlayer opens MP3 and AAC over HTTP;
+// an Opus or Ogg stream over HTTP failed after 34 s ("GenericSource: cannot create extractor", the Pixel, 2026-12-05).
+func codecRank(s Station) int {
+	switch c := strings.ToUpper(strings.TrimSpace(s.Codec)); {
+	case c == "MP3" || c == "AAC" || c == "AAC+":
+		if s.HLS {
+			return 1
+		}
+		return 0
+	case c == "" || c == "UNKNOWN":
+		return 1
+	default: // OGG, OPUS, FLAC, …
+		return 2
+	}
+}
+
+// preferPlayable orders stations by codecRank, keeping the directory's order within a rank.
+func preferPlayable(sts []Station) {
+	sort.SliceStable(sts, func(i, j int) bool { return codecRank(sts[i]) < codecRank(sts[j]) })
 }
 
 // ID is a station's item id in the taste.
@@ -922,6 +945,8 @@ func radioBrowser(ctx context.Context, tag, words, language string) ([]Station, 
 			URL      string `json:"url_resolved"`
 			Tags     string `json:"tags"`
 			Language string `json:"language"`
+			Codec    string `json:"codec"`
+			HLS      int    `json:"hls"`
 		}
 		if err := json.NewDecoder(resp.Body).Decode(&xs); err != nil {
 			return nil, err
@@ -937,8 +962,10 @@ func radioBrowser(ctx context.Context, tag, words, language string) ([]Station, 
 					tags = append(tags, t)
 				}
 			}
-			out = append(out, Station{Name: strings.TrimSpace(x.Name), URL: x.URL, Tags: tags, Language: x.Language})
+			out = append(out, Station{Name: strings.TrimSpace(x.Name), URL: x.URL, Tags: tags, Language: x.Language,
+				Codec: strings.TrimSpace(x.Codec), HLS: x.HLS == 1})
 		}
+		preferPlayable(out)
 		return out, nil
 	}
 	out, err := get(q)

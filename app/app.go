@@ -836,7 +836,12 @@ func (a *App) Start(ctx context.Context) error {
 			var rs []core.Reading
 			for _, t := range n.History() {
 				if t.Err == "" {
-					rs = append(rs, core.Reading{Text: t.Text, SeqFrom: t.SeqFrom, SeqTo: t.SeqTo})
+					var rules []string
+					for _, r := range t.Rules {
+						name, _, _ := strings.Cut(r.Name, "[")
+						rules = append(rules, name)
+					}
+					rs = append(rs, core.Reading{Text: t.Text, SeqFrom: t.SeqFrom, SeqTo: t.SeqTo, Rules: rules})
 				}
 			}
 			return rs

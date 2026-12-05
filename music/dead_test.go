@@ -91,3 +91,26 @@ func TestADeadStationGivesWayToTheNext(t *testing.T) {
 		t.Errorf("CONTROL: a station that plays: %q, told %q", ok.ops, told)
 	}
 }
+
+// The directory's stations are tried MP3 and AAC first (Android's player opens those over HTTP; an Opus stream failed
+// after 34 s on the Pixel, 2026-12-05), in its order within each kind. CONTROL: the order of stations of one kind is
+// kept, and an unknown codec comes before Opus and Ogg.
+func TestPlayableStationsFirst(t *testing.T) {
+	sts := []Station{
+		{Name: "Classic Vinyl HD Opus", Codec: "OPUS"},
+		{Name: "Unknown", Codec: ""},
+		{Name: "Smooth AAC", Codec: "AAC+"},
+		{Name: "Jazz MP3", Codec: "MP3"},
+		{Name: "Jazz HLS", Codec: "AAC", HLS: true},
+		{Name: "Ogg", Codec: "OGG"},
+	}
+	preferPlayable(sts)
+	var got []string
+	for _, s := range sts {
+		got = append(got, s.Name)
+	}
+	want := []string{"Smooth AAC", "Jazz MP3", "Unknown", "Jazz HLS", "Classic Vinyl HD Opus", "Ogg"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%q", got)
+	}
+}
