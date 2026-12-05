@@ -1,8 +1,9 @@
 # Nina's plugin contract (WASM modules)
 
-Status: agreed (the maintainer, 2026-12-05); Nina's side implemented (wasmplug, tested: every facility, zero
-allocations a call on both sides); Tuya being ported. Not yet implemented; today's modules use the HTTP-shaped contract in
-`wasmplug.go` (nina_serve, nina.http with JSON messages, the data folder mounted at /data).
+Status: agreed (the maintainer, 2026-12-05) and in use: Nina's side is wasmplug (tested: every facility, zero
+allocations a call on both sides); Tuya 0.3.0 is the first plugin on it. On Pascal, Nina with Tuya on this contract
+runs at ~300 MB (299 → 302 MB over five minutes after start). With the old Tuya (Go's net/http, TLS and JSON inside)
+she ran at ~450 MB, and without Tuya at 263–282 MB. The module went from 11.7 MB to 2.4 MB.
 
 ## Why
 
@@ -14,7 +15,9 @@ So the frameworks live once, in Nina, and a plugin carries only what is its own:
 ## Rules for a plugin
 
 - **Small.** No frameworks in the module: no net/http, encoding/json, crypto, os/files, fmt; Nina's facilities
-  below. Small standard packages (strings, strconv, encoding/hex and base64, sort, time) are fine.
+  below. Small standard packages (strings, strconv, slices, sort, time, errors, unicode/utf8) are fine; check with
+  `go list -deps` that fmt, reflect and os stay out: encoding/hex and encoding/base64 bring fmt in (Tuya writes its
+  own hex in ten lines).
 - **It may allocate, and keeps no growing garbage**: its state is bounded (no caches that grow without end, no
   structures that keep each other alive). Certified per plugin: its module size and its cost in a Nina-sized
   process, after a run of its loop and its calls (the maintainer, 2026-12-05: "we can certify plugin").
