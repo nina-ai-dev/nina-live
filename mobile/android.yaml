@@ -16,18 +16,37 @@ audio:
   hang: 700ms
   min_level: -60
   max_utterance: 25s
+  confirm: # the noise filter: a neural detector holds each utterance until it hears a voice (taps, clicks, a keyboard
+    # never take the floor); the person's choice in her settings (prefs.noise_filter), switched at once, offered where
+    # it loads (the arm64 build: Silero VAD in the ONNX runtime; the 32-bit tablet has neither: never shown there)
+    model: ~/models/vad/silero_vad.onnx
+    kind: silero
+    threshold: 0.5
+    min_speech: 0.1
+    pref: true
 dialog:
   follow_up: 0s # in front, all she hears while awake is for her
   awake_for: 12h # no wake word: she stays awake while in front (the app's mic is off otherwise)
+  hushed_awake_for: 30s # the radio paused for her (hush): asleep after this long without a turn, and it plays on
   start_asleep: false # no wake word: in front, she listens
   note_gap: 2s
   wake:
-    mode: cloud
+    mode: cloud # her name is the transcriber's, she listens while in front
+    # the wake word, the person's choice in her settings (prefs.wake_word) where this device has it (the arm64 build:
+    # its models and the ONNX runtime): on, she sleeps and only what "Nina" woke goes to the cloud; at her next start
+    pref: local
+    asleep_after: 90s
+    engine: oww
+    model: ~/models/oww
+    word: ~/models/oww/nina.onnx
+    label: NINA
+    threshold: 0.3 # Pascal's (2026-11-26)
 prefs:
   mic: true
   voice: true
   voice_name: Zephyr
   narration: important
+  noise_filter: true # where it loads (above)
   bubble: 1
 plugins:
   web: # her panel in the app's WebView

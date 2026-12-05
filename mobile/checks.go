@@ -1,4 +1,5 @@
-// Package nina (directory mobile/) embeds Nina in fsttm-live's Android app (bound with it: gomobile bind
+// Package nina (nina-live mobile/, its own module: only it links her plugins' bindings) embeds Nina in fsttm-live's
+// Android app, nina-pocket (bound with it: gomobile bind
 // github.com/nina-ai-dev/fsttm-live/pkg/mobile github.com/nina-ai-dev/nina-live/mobile). Proof stage
 // (2026-11-27): the persona's checks, registered with the app's bridge, run pi's task loop and open
 // the home's composition on the device.

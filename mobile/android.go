@@ -2,7 +2,14 @@ package nina
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
@@ -19,7 +26,11 @@ import (
 //   - one tool, android: her intents as Android intents that only open things: the person finishes the act in the
 //     app that opens (a number dialled, not called; a message composed, not sent).
 //
-// Each reaches the app through its fixed device actions (fsttm-live pkg/mobile Act), never a raw intent.
+// The tool is data (2026-11-29, the user: the Android plugin upgradable without a new app): its table (plugin/
+// intents.json: each intent's arguments, the Android action, the address and extras as templates, a fallback, what
+// she says she opened) is the marketplace's installed copy, else the one the app carries. The app's code is the
+// small set it can do (MainActivity intent.build, allow-listed actions and address schemes; app.open), never a raw
+// intent from the table; a table written for a newer action set than this app's (actionsLevel) is not taken.
 
 // androidMusic is the music domain's backend on the phone: the app's media player.
 type androidMusic struct{}
@@ -43,87 +54,268 @@ func (androidMusic) Volume(_ context.Context, v float64) error {
 	return act("radio.volume", map[string]any{"volume": v})
 }
 
-// intents: what the android tool can open, and the arguments each takes (the app builds the Android intent).
-var intents = map[string][]string{
-	"open_url":    {"url"},
-	"web_search":  {"query"},
-	"dial":        {"number"},
-	"sms":         {"number", "text"},
-	"email":       {"to", "subject", "text"},
-	"map":         {"query"},
-	"navigate":    {"destination"},
-	"share":       {"text"},
-	"open_app":    {"name"},
-	"play_search": {"query"},
-	"clock_alarm": {"hour", "minute", "label"},
-	"clock_timer": {"minutes", "label"},
-	"show_alarms": {},
-	"settings":    {"which"},
+// actionsLevel is this app's action set (MainActivity intent.build and app.open); a table needing more is refused.
+const actionsLevel = 1
+
+// table is plugin/intents.json (format nina-android-intents/1).
+type table struct {
+	Format  string `json:"format"`
+	Actions int    `json:"actions"`
+	Tool    struct{ Name, Description string }
+	Args    map[string]string `json:"args"`
+	Numbers []string          `json:"numbers"`
+	Intents map[string]intent `json:"intents"`
+	from    string            // where it was read
 }
 
-// intentsTool: the android tool, the voice's and the tasks'.
-func intentsTool() tasks.Tool {
-	var names []any
-	for _, k := range []string{"open_url", "web_search", "dial", "sms", "email", "map", "navigate", "share", "open_app",
-		"play_search", "clock_alarm", "clock_timer", "show_alarms", "settings"} {
+// step is one Android action as templates: {arg} or {arg|filter} (web, enc, int, 02, seconds, or:default, pick).
+type step struct {
+	Action  string            `json:"action"`
+	URI     string            `json:"uri"`
+	Type    string            `json:"type"`
+	Extras  map[string]string `json:"extras"`
+	Chooser string            `json:"chooser"`
+	App     string            `json:"app"` // open an app by its name (app.open)
+}
+
+type intent struct {
+	step
+	Args     []string          `json:"args"`
+	Said     string            `json:"said"`
+	Fallback *step             `json:"fallback"`
+	Pick     map[string]string `json:"pick"`
+}
+
+// loadTable reads the installed copy (the marketplace's store), else the app's own (files/plugins/nina-android).
+func loadTable(files string) (*table, error) {
+	var tries []string
+	if b, err := os.ReadFile(filepath.Join(files, ".local/share/nina/plugins/installed_plugins.json")); err == nil {
+		var in map[string]struct{ Path string }
+		if json.Unmarshal(b, &in) == nil && in["nina-android"].Path != "" {
+			tries = append(tries, filepath.Join(in["nina-android"].Path, "intents.json"))
+		}
+	}
+	tries = append(tries, filepath.Join(files, "plugins", "nina-android", "intents.json"))
+	var why []string
+	for _, p := range tries {
+		t, err := readTable(p)
+		if err == nil {
+			return t, nil
+		}
+		why = append(why, err.Error())
+	}
+	return nil, fmt.Errorf("android: no intent table: %s", strings.Join(why, "; "))
+}
+
+func readTable(p string) (*table, error) {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	var t table
+	if err := json.Unmarshal(b, &t); err != nil {
+		return nil, fmt.Errorf("%s: %w", p, err)
+	}
+	if t.Format != "nina-android-intents/1" || len(t.Intents) == 0 {
+		return nil, fmt.Errorf("%s: not an intent table (format nina-android-intents/1)", p)
+	}
+	if t.Actions > actionsLevel {
+		return nil, fmt.Errorf("%s: written for the app's action set %d, this app has %d", p, t.Actions, actionsLevel)
+	}
+	if t.Tool.Name == "" {
+		t.Tool.Name = "android"
+	}
+	t.from = p
+	return &t, nil
+}
+
+var tmplVar = regexp.MustCompile(`\{([a-z_]+)(?:\|([a-z0-9]+(?::[^}]*)?))?\}`)
+
+// uriEncode is Android's Uri.encode: everything but letters, digits and _-!.~'()* as %XX.
+func uriEncode(s string) string {
+	var b strings.Builder
+	for _, c := range []byte(s) {
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("_-!.~'()*", c) >= 0 {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
+}
+
+// fill is a template with the person's arguments; number tells whether the whole value is a number filter's.
+func fill(tmpl string, args map[string]any, pick map[string]string) (out string, number bool, err error) {
+	str := func(k string) string {
+		switch v := args[k].(type) {
+		case string:
+			return strings.TrimSpace(v)
+		case float64:
+			return strconv.FormatFloat(v, 'f', -1, 64)
+		case nil:
+			return ""
+		default:
+			return fmt.Sprint(v)
+		}
+	}
+	num := func(k string) float64 { f, _ := strconv.ParseFloat(str(k), 64); return f }
+	whole := tmplVar.FindStringIndex(tmpl)
+	number = whole != nil && whole[0] == 0 && whole[1] == len(tmpl)
+	out = tmplVar.ReplaceAllStringFunc(tmpl, func(m string) string {
+		g := tmplVar.FindStringSubmatch(m)
+		k, f := g[1], g[2]
+		switch {
+		case f == "":
+			number = false
+			return str(k)
+		case f == "enc":
+			number = false
+			return uriEncode(str(k))
+		case f == "web":
+			number = false
+			u := str(k)
+			if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+				u = "https://" + u
+			}
+			return u
+		case f == "int":
+			return strconv.Itoa(int(math.Round(num(k))))
+		case f == "02":
+			number = false
+			return fmt.Sprintf("%02d", int(math.Round(num(k))))
+		case f == "seconds":
+			return strconv.Itoa(int(math.Round(num(k) * 60)))
+		case strings.HasPrefix(f, "or:"):
+			number = false
+			if v := str(k); v != "" {
+				return v
+			}
+			return strings.TrimPrefix(f, "or:")
+		case f == "pick":
+			number = false
+			v, ok := pick[strings.ToLower(str(k))]
+			if !ok {
+				err = fmt.Errorf("%s: not one of the choices", k)
+			}
+			return v
+		}
+		err = fmt.Errorf("a template filter %q this app does not know", f)
+		return ""
+	})
+	return out, number, err
+}
+
+// request is a step filled in: what MainActivity's intent.build (or app.open) is asked.
+func request(s step, args map[string]any, pick map[string]string) (string, map[string]any, error) {
+	if s.App != "" {
+		name, _, err := fill(s.App, args, pick)
+		return "app.open", map[string]any{"name": name}, err
+	}
+	r := map[string]any{}
+	for k, t := range map[string]string{"action": s.Action, "uri": s.URI, "type": s.Type, "chooser": s.Chooser} {
+		if t == "" {
+			continue
+		}
+		v, _, err := fill(t, args, pick)
+		if err != nil {
+			return "", nil, err
+		}
+		r[k] = v
+	}
+	if len(s.Extras) > 0 {
+		ex := map[string]any{}
+		for k, t := range s.Extras {
+			v, number, err := fill(t, args, pick)
+			if err != nil {
+				return "", nil, err
+			}
+			if number {
+				n, _ := strconv.Atoi(v)
+				ex[k] = n
+			} else {
+				ex[k] = v
+			}
+		}
+		r["extras"] = ex
+	}
+	return "intent.build", r, nil
+}
+
+// intentsTool is the android tool from the table (the installed copy, else the app's).
+func intentsTool(files string) tasks.Tool {
+	t, err := loadTable(files)
+	if err != nil {
+		return tasks.Tool{Name: "android", Domain: "android", Description: "Opening things on this device is not available: " + err.Error(),
+			Parameters: map[string]any{"type": "object", "properties": map[string]any{}},
+			Call:       func(context.Context, map[string]any) (string, string) { return "error", err.Error() }}
+	}
+	return t.tool(func(kind string, args map[string]any) (map[string]any, error) { return fmobile.Act(kind, args) })
+}
+
+func (t *table) tool(do func(string, map[string]any) (map[string]any, error)) tasks.Tool {
+	var names []string
+	for k := range t.Intents {
 		names = append(names, k)
 	}
-	str := func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
-	num := func(d string) map[string]any { return map[string]any{"type": "number", "description": d} }
-	return tasks.Tool{Name: "android", Domain: "android",
-		Description: "Open something on this device for the person: a web page (open_url), a web search, the dialer with a number " +
-			"(dial: it does not call), a text message or an email ready to send (sms, email: the person sends it), a place on the map " +
-			"or directions (map, navigate), the share sheet with a text (share), an app by its name (open_app), music in another app " +
-			"(play_search), the Clock app's alarm or timer when the person asks for the Clock app (clock_alarm, clock_timer; her own " +
-			"timers are home_timers), the alarms list (show_alarms), or a settings screen (settings: wifi, bluetooth, sound, display, " +
-			"apps, battery). Only when the person asks for it.",
-		Parameters: map[string]any{"type": "object", "properties": map[string]any{
-			"intent":      map[string]any{"type": "string", "enum": names, "description": "what to open"},
-			"url":         str("open_url: the page's address (http or https)"),
-			"query":       str("web_search, map, play_search: what to look for"),
-			"number":      str("dial, sms: the phone number"),
-			"text":        str("sms, email, share: the message's text"),
-			"to":          str("email: the address"),
-			"subject":     str("email: the subject"),
-			"destination": str("navigate: where to"),
-			"name":        str("open_app: the app's name as the person said it"),
-			"hour":        num("clock_alarm: 0-23"),
-			"minute":      num("clock_alarm: 0-59"),
-			"minutes":     num("clock_timer: how long"),
-			"label":       str("clock_alarm, clock_timer: what it is for"),
-			"which":       str("settings: wifi, bluetooth, sound, display, apps or battery"),
-		}, "required": []any{"intent"}},
+	sort.Strings(names)
+	enum := make([]any, len(names))
+	for i, n := range names {
+		enum[i] = n
+	}
+	isNum := map[string]bool{}
+	for _, n := range t.Numbers {
+		isNum[n] = true
+	}
+	props := map[string]any{"intent": map[string]any{"type": "string", "enum": enum, "description": "what to open"}}
+	for k, d := range t.Args {
+		typ := "string"
+		if isNum[k] {
+			typ = "number"
+		}
+		props[k] = map[string]any{"type": typ, "description": d}
+	}
+	return tasks.Tool{Name: t.Tool.Name, Domain: "android", Description: t.Tool.Description,
+		Parameters: map[string]any{"type": "object", "properties": props, "required": []any{"intent"}},
 		Call: func(_ context.Context, a map[string]any) (string, string) {
 			kind, _ := a["intent"].(string)
-			keys, ok := intents[kind]
+			in, ok := t.Intents[kind]
 			if !ok {
-				return "refused", "intent: one of " + strings.Join(intentNames(), ", ")
+				return "refused", "intent: one of " + strings.Join(names, ", ")
 			}
-			args := map[string]any{"intent": kind}
-			for _, k := range keys {
+			args := map[string]any{}
+			for _, k := range in.Args { // only its own arguments
 				if v, ok := a[k]; ok {
 					args[k] = v
 				}
 			}
-			out, err := fmobile.Act("intent.open", args)
+			said, _, _ := fill(in.Said, args, in.Pick)
+			if said == "" {
+				said = kind
+			}
+			try := func(s step) error {
+				act, req, err := request(s, args, in.Pick)
+				if err != nil {
+					return err
+				}
+				if act == "intent.build" {
+					req["said"] = said
+				}
+				out, err := do(act, req)
+				if err != nil {
+					return err
+				}
+				if out["status"] == "error" {
+					return fmt.Errorf("%v", out["error"])
+				}
+				return nil
+			}
+			err := try(in.step)
+			if err != nil && in.Fallback != nil {
+				err = try(*in.Fallback)
+			}
 			if err != nil {
 				return "error", err.Error()
 			}
-			if out["status"] == "error" {
-				return "error", fmt.Sprint(out["error"])
-			}
-			opened, _ := out["opened"].(string)
-			if opened == "" {
-				opened = kind
-			}
-			return "done", "opened on the device: " + opened + "; the person finishes it there"
+			return "done", "opened on the device: " + said + "; the person finishes it there"
 		}}
-}
-
-func intentNames() []string {
-	var out []string
-	for k := range intents {
-		out = append(out, k)
-	}
-	return out
 }
