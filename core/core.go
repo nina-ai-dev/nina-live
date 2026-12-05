@@ -1222,12 +1222,20 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		if name == "home_escalate" && !k.Cfg.Escalate { // the redesign's step 6, off: the voice keeps delegate
 			continue
 		}
-		out = append(out, tasks.Tool{Name: name, Description: t.Function.Description, Parameters: t.Function.Parameters,
+		description := t.Function.Description
+		if name == "home_air" {
+			description += " To answer whether ventilation is running, use the current HOME device readings."
+		}
+		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: t.Function.Parameters,
 			Domain: strings.TrimPrefix(name, "home_"),
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
-				if msg := dialoguegate.CheckSceneSweep(ctx, name, args); msg != "" {
+				check, msg := "read-only turn", dialoguegate.CheckDeviceActuation(ctx, name)
+				if msg == "" {
+					check, msg = "scene scope", dialoguegate.CheckSceneSweep(ctx, name, args)
+				}
+				if msg != "" {
 					k.Log.Append(k.Cfg.Now(), "gate", "verdict", "", "", map[string]any{
-						"tool": name, "outcome": dialoguegate.Clarify, "reason": msg, "enforced": true, "check": "scene scope",
+						"tool": name, "outcome": dialoguegate.Clarify, "reason": msg, "enforced": true, "check": check,
 					}, 1)
 					return "refused", msg
 				}
