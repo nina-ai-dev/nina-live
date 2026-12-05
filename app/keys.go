@@ -12,6 +12,8 @@ import (
 // google_key, a Google fallback's: e.g. ~/.config/fsttm/gemini-tasks.key). A desktop has one key, named by all of
 // them: nothing changes for it. Where one of the two files is missing, what names it takes the other (as before: one
 // key for everything). Where neither has a key, she starts in her setup mode: her panel and her guided setup only.
+// Her voice is optional: her tasks' key alone (the person did not want her voice, so her setup made no voice project)
+// starts her whole with her microphone off (voiceOff); typed words still reach her on that key.
 
 // geminiRefs are the places of her config that name a Gemini key's file (pointers: a missing one is replaced).
 func geminiRefs(c *Config) []*string {
@@ -50,8 +52,9 @@ func tasksKeyFile(c Config, voiceKey string) string {
 // resolveGeminiKeys puts, wherever her config names a Gemini key file that has no key, the file of the other key
 // that has one (the voice's for her tasks, her tasks' for her voice): voiceKey is the dialogue's key: (changed when
 // the voice's file has none). live: her voice is a Gemini Live model (not a text mind's provider:model). setupOnly:
-// she has no Gemini key at all, and her voice needs one: her setup mode.
-func resolveGeminiKeys(c *Config, voiceKey *string, live bool) (setupOnly bool) {
+// she has no Gemini key at all, and her voice needs one: her setup mode. voiceOff: her voice's own file has no key and
+// her tasks' has (her voice not wanted): she starts whole, her microphone off.
+func resolveGeminiKeys(c *Config, voiceKey *string, live bool) (setupOnly, voiceOff bool) {
 	refs := geminiRefs(c)
 	other := ""
 	if hasKey(*voiceKey) {
@@ -63,10 +66,10 @@ func resolveGeminiKeys(c *Config, voiceKey *string, live bool) (setupOnly bool) 
 		}
 	}
 	if other == "" {
-		return live
+		return live, false
 	}
 	if *voiceKey != "" && !hasKey(*voiceKey) {
-		*voiceKey = other
+		*voiceKey, voiceOff = other, live
 	}
 	voice := *voiceKey
 	for _, p := range refs {
@@ -78,7 +81,7 @@ func resolveGeminiKeys(c *Config, voiceKey *string, live bool) (setupOnly bool) 
 			}
 		}
 	}
-	return false
+	return false, voiceOff
 }
 
 // setupOnlyConfig is her config in her setup mode: no tasks, no web search, no narration (each would need the key she

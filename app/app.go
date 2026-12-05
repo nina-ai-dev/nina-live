@@ -275,6 +275,8 @@ type App struct {
 	// SetupOnly: she started without any Gemini key (keys.go): her panel and her guided setup only, the setup's
 	// Google integration (else her Gemini key's) opened at her start; its Restart brings her up whole
 	SetupOnly bool
+	// VoiceOff: her tasks' Gemini key and no voice key (keys.go: her voice not wanted): whole, her microphone off
+	VoiceOff bool
 }
 
 // LoadConfig reads nina.yaml into the persona's Config (yaml: its own sections; a deployment reads its own).
@@ -324,7 +326,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		return fail(err)
 	}
 	voiceKey, tasksKey := dcfg.Key, tasksKeyFile(c, dcfg.Key) // as her config names them: where her setup writes them
-	setupOnly := resolveGeminiKeys(&c, &dcfg.Key, liveVoice(dcfg.Models.Mind))
+	setupOnly, voiceOff := resolveGeminiKeys(&c, &dcfg.Key, liveVoice(dcfg.Models.Mind))
+	if voiceOff {
+		stdlog.Printf("no voice key (%s): her tasks' key alone, her voice off (her microphone off for this start)", voiceKey)
+	}
 	if setupOnly {
 		setupOnlyConfig(&c)
 		stdlog.Printf("setup mode: no Gemini key yet (%s, %s): her panel and her guided setup only, no voice, tasks or search until she restarts with her keys",
@@ -353,7 +358,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err = Direct(c, b, w); err != nil { // the plugins' lists and lines, the weather, over the deployment's
 		return fail(err)
 	}
-	a = &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L), SetupOnly: setupOnly}
+	a = &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L), SetupOnly: setupOnly, VoiceOff: voiceOff}
 
 	ents := b.AgendaHandles // the deployment's (its home's: Home Assistant's entities)
 	switch {
@@ -554,7 +559,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		return nil
 	}, "prefs")
-	if setupOnly { // no voice yet: her microphone off for this start (not saved: her next start has her own choice)
+	if setupOnly || voiceOff { // no voice key: her microphone off for this start (not saved: her next start has her own choice)
 		dcfg.Prefs.Mic = false
 	}
 	tools := withPersonWords(gateTools(voiceTools(k, reads, c.Cards), a.gate, k))
