@@ -134,6 +134,9 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 		Code:           "test", CheckpointEvery: 5,
 		Tasks: &tasks.Config{ModelValue: r.faux.GetModel(), KeyFile: key, System: "test", Mech: mech, MaxTurns: 8,
 			Timeout: 30 * time.Second, Tools: extra}}
+	if rigDevice != nil {
+		cfg.Device = rigDevice
+	}
 	if rigAgenda != nil {
 		cfg.Agenda = rigAgenda
 	}
