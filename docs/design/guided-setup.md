@@ -12,7 +12,8 @@ integration is a loop over its steps:
    key yet (the user, 2026-11-28). The screen shows the step's short line (the full text on asking);
 3. the step's check proves it (the key answers, the sign-in gives its scopes, the device is linked), and
    a failed check says why and what to try (said, and shown);
-4. a step the person cannot do is skipped. That integration stays incomplete, and the others go on.
+4. no step is skipped (the maintainer, 2026-12-05): within a guide there is Back, Check and Next. An integration
+   not wanted is closed; it stays incomplete, and the others go on.
 
 Package `setup` (nina-live), wired in `app/setup.go`. There are no new HTTP endpoints, so fsttm-live does
 not change. The panel's `POST /api/do` takes the actions, and the sticky `settings` event carries the
@@ -56,16 +57,16 @@ or a phone it needs Pascal's tailnet https (later).
 
 ## Actions (`POST /api/do {action, arg}`)
 
-`setup_status`, `setup_add ID`, `setup_value KEY|CLIENT-JSON|file:NAME`, `setup_check`, `setup_done`
-(a step without a check, or the shortcut), `setup_next`, `setup_skip`, `setup_back`, `setup_close`,
+`setup_status`, `setup_add ID`, `setup_value KEY|CLIENT-JSON|file:NAME|TEXT`, `setup_check`, `setup_done`
+(a step without a check, or the shortcut), `setup_next`, `setup_back`, `setup_close`,
 `setup_services IDS`, `setup_signin`, `setup_signout`, `setup_link`, `setup_say`, `setup_narrate on|off`, `setup_restart`.
 
 The settings event's `setup`:
 
 ```
 {integrations: [{id, title, why, optional, needs, steps, pages, status: {ok, detail, hint}}], narrate, restart,
- active: {integration, title, step, of, done, skipped, status,
-          current: {id, title, text, say, url, input: "" | secret | client | signin | whatsapp, shortcut, manual},
+ active: {integration, title, step, of, done, status,
+          current: {id, title, text, say, url, input: "" | secret | client | signin | whatsapp | text, placeholder, shortcut, manual},
           result: {ok, detail, hint}, clients: [file names], signin: {url, redirect}}}
 ```
 

@@ -144,3 +144,52 @@ func TestSheRestartsByHerself(t *testing.T) {
 		}
 	}
 }
+
+// PROTOTYPE (s-5621d2ba; the maintainer, 2026-12-05). A value typed (her place for the weather): checked, kept, read at
+// her start (she restarts with it); what is there already is said and kept with Next. No step is skipped: Skip is no
+// action, Next waits for the step's check.
+func TestATypedValue(t *testing.T) {
+	var kept string
+	in := Integration{ID: "place", Title: "Her place", Optional: true, Steps: []Step{{ID: "place", Title: "Her place",
+		Say: "Type where you are.", Input: "text", Placeholder: "48.85, 2.35",
+		Check: func(_ context.Context, _ *Setup, v string) Result {
+			if v == "" {
+				v = kept
+			}
+			if v == "" || !strings.Contains(v, ",") {
+				return Result{Detail: "no place", Hint: "Type its latitude and longitude."}
+			}
+			return Result{OK: true, Detail: "her place is " + v}
+		},
+		Save: func(_ *Setup, v string) error { kept = v; return nil }}}}
+	s := New(Paths{})
+	s.List = []Integration{in}
+	var said []string
+	s.Say = func(x string) { said = append(said, x) }
+	if _, err := s.Action("setup_add", "place"); err != nil {
+		t.Fatal(err)
+	}
+	cur := s.View()["active"].(map[string]any)["current"].(map[string]any)
+	if cur["input"] != "text" || cur["placeholder"] != "48.85, 2.35" {
+		t.Fatalf("current: %v", cur)
+	}
+	if _, err := s.Action("setup_skip", ""); err == nil {
+		t.Fatal("a step skipped")
+	}
+	if _, err := s.Action("setup_next", ""); err == nil {
+		t.Fatal("on without her place")
+	}
+	if _, err := s.Action("setup_value", "48.85, 2.35"); err != nil || kept != "48.85, 2.35" {
+		t.Fatalf("kept %q: %v", kept, err)
+	}
+	if _, err := s.Action("setup_next", ""); err != nil {
+		t.Fatal(err)
+	}
+	if v := s.View(); v["restart"] != true {
+		t.Fatalf("not read at her start: %v", v)
+	}
+	s.Action("setup_add", "place") // again: what is there is said, Next keeps it
+	if last := said[len(said)-1]; !strings.Contains(last, "type a new one") {
+		t.Fatalf("said: %q", last)
+	}
+}

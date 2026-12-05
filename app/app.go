@@ -244,6 +244,9 @@ type Backends struct {
 	Has []string
 	// Weather: Met.no for her place (services.weather; set by Direct): her weather card's meteogram (weather_series)
 	Weather *weather.Source
+	// Setup: the deployment's own steps in her guided setup, after her plugins' (her app's place for the weather:
+	// PROTOTYPE s-5621d2ba, the maintainer, 2026-12-05: the app opens her own pages only, no start page before them)
+	Setup []setup.Integration
 }
 
 // Named and Reader are the registry's (a plugin's backends are read by the same tools).
@@ -610,9 +613,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	go a.programs.Every(ctx.Done())
 	a.Setup = newSetup(c, voiceKey, tasksKey, b, d, a, L)
-	a.Setup.List = withIntegrations(a.Setup.List, registry.SetupIntegrations(a.active)) // her plugins' steps, before her channel
-	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged                         // each step and check: her screens told
-	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil {                      // the plugin marketplaces (market.go): plugin_… actions
+	// her plugins' steps, then the deployment's own
+	a.Setup.List = withIntegrations(a.Setup.List, append(registry.SetupIntegrations(a.active), b.Setup...))
+	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged    // each step and check: her screens told
+	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil { // the plugin marketplaces (market.go): plugin_… actions
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
 		a.Market.st.Has = b.Has
 		a.Market.settings = a.live.settingsNow
