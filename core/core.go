@@ -120,7 +120,6 @@ type Core struct {
 	Log         *nlog.Log
 	World       *world.World
 	Home        *metishome.Service
-	soon        chan struct{} // a beat of the rules now, not at the next tick (Heed)
 	Tasks       *tasks.Runner
 	Timers      *timers.Host
 	// View is the one view port: the rules' lines, the world's, the services' and what she is to say
@@ -197,7 +196,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	if c.Levels == nil {
 		c.Levels = map[string]string{"result": "context", "event": "info", "surprise": "info", "error": "context"}
 	}
-	k := &Core{Cfg: c, Log: c.Log, port: port.New(port.Default), soon: make(chan struct{}, 1)}
+	k := &Core{Cfg: c, Log: c.Log, port: port.New(port.Default)}
 	k.View = &view.Port{Levels: c.Levels,
 		Voice: func() view.Voice {
 			if v := k.Voice(); v != nil {
@@ -873,27 +872,11 @@ func (k *Core) loadCharacter(ctx context.Context) error {
 	return nil
 }
 
-// Floor is the voice's floor machine's state (fsttm: USER, SYSTEM, FREEu, FREEs): while anyone
-// holds it, the music's rules duck the music.
+// Floor is the voice's floor machine's state (fsttm: USER, SYSTEM, FREEu, FREEs): whether anyone holds it, for her
+// temperament (the music no longer goes down under it: the dialogue's Hush stops it, music/hush.go).
 func (k *Core) Floor(to string) {
 	if k.Music != nil {
 		k.Music.Talking(to == "USER" || to == "SYSTEM")
-	}
-}
-
-// Heed is the voice's attention: her name heard, or awake (fsttm-live's "heeding"): the music's rules keep the music
-// down all that while. From her name on at once: its rules get a beat of their own, not up to a second later (the
-// user, 2026-12-01: "hey Nina, then lower the music volume, wait 2 seconds for the command").
-func (k *Core) Heed(on bool) {
-	if k.Music == nil {
-		return
-	}
-	k.Music.Heeding(on)
-	if on {
-		select {
-		case k.soon <- struct{}{}:
-		default: // one is coming
-		}
 	}
 }
 
@@ -1064,8 +1047,6 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 			k.World.Checkpoint(k.Cfg.Now())
 			k.World.Snapshot(k.Cfg.Now()) // the next start restores it; the world events before it go
 			return
-		case <-k.soon:
-			k.homeBeat()
 		case <-tk.C:
 			k.homeBeat()
 			k.clock()

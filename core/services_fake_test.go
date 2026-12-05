@@ -73,6 +73,8 @@ func (a haMusic) Stop(ctx context.Context) error {
 	return a.Call(ctx, "media_player", "media_stop", map[string]any{"entity_id": testPlayer})
 }
 
+func (haMusic) HushByStop() bool { return true } // as the home plugin's player (app/remotehome.go)
+
 func (a haMusic) Volume(ctx context.Context, v float64) error {
 	return a.Call(ctx, "media_player", "volume_set", map[string]any{"entity_id": testPlayer, "volume_level": v})
 }

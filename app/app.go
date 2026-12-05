@@ -108,7 +108,7 @@ type Config struct {
 	} `yaml:"search"`
 	Music struct { // one knob for the music and her voice (music.Link; fsttm-live scripts/calib)
 		Top       float64  `yaml:"top"`       // the stream's level at 100 %, dBFS RMS on the speakers' feed (0: the music's own volume)
-		Under     float64  `yaml:"under"`     // dB under her voice while anyone talks (default 10)
+		Under     float64  `yaml:"under"`     // unused since the hush (2026-12-05: the music stops while the person and she talk); kept so old configs load
 		Curve     string   `yaml:"curve"`     // the player's volume law: mpd (software mixer) | pulse (MPD's mixer_type hardware on PulseAudio)
 		Languages []string `yaml:"languages"` // the stations' languages this place listens to (Radio Browser's: english, romanian…; empty: any)
 		// MPD: the player, a Music Player Daemon spoken to directly (host:port, 127.0.0.1:6600), where no plugin gives her
@@ -584,9 +584,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	k.SetVoice(d)
 	if c.Music.Top != 0 && d.Calibrated() && k.Music != nil { // one knob: the music in dB from her voice's level
 		// on the core's host (rebuilt from the log at start), not the one given to it
-		k.Music.Link = &music.Link{Top: c.Music.Top, Under: c.Music.Under, Voice: d.Volume, Now: d.Loudness, Knob: d.Knob, Curve: c.Music.Curve}
-		d.OnDuck = func(bool) { k.Music.Follow() } // a person over her: the music down with her at once
-		stdlog.Printf("music: one knob with her voice (top %.0f dBFS, %.0f dB under her while anyone talks)", c.Music.Top, c.Music.Under)
+		k.Music.Link = &music.Link{Top: c.Music.Top, Voice: d.Volume, Knob: d.Knob, Curve: c.Music.Curve}
+		stdlog.Printf("music: one knob with her voice (top %.0f dBFS)", c.Music.Top)
+	}
+	if k.Music != nil { // the radio stops while the person and she talk, and goes on when she sleeps (music/hush.go; the
+		// maintainer, 2026-12-05: "when we detect the wake word, we just stop output sound from any source"); the core's
+		// host, rebuilt from the log at start, not the one given to it
+		d.OnHush(k.Music)
 	}
 	// one sound at a time (program.go): the radio and her screens' videos; her voice in program audio while either is heard
 	var videoTo func(bool)
@@ -774,7 +778,7 @@ func (a *App) Start(ctx context.Context) error {
 		}
 		ch.Start(ctx) // it connects in the background
 	}
-	go logDialogue(ctx, d, L, k.Floor, k.Heed, k.Woke, a.gate)
+	go logDialogue(ctx, d, L, k.Floor, k.Woke, a.gate)
 	if keep := backupKeep(c); keep > 0 { // her memory copied each day
 		go runBackups(ctx, L, expand(c.Log), keep, func(bk Backup, err error) {
 			if err != nil {
@@ -1012,7 +1016,7 @@ func voiceStrain(kind string, e map[string]any) {
 
 // logDialogue writes the dialogue's events to the log (stream dialog) and indexes what was
 // heard and said for recall.
-func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), heed func(bool), woke func(), g *dialoguegate.Gate) {
+func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func(), g *dialoguegate.Gate) {
 	ch, cancel := d.Subscribe()
 	defer cancel()
 	asleep := true // the voice logs wake for every line typed; a conversation opens only from her sleep
@@ -1032,10 +1036,6 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 			if kind == "floor" && floor != nil {
 				to, _ := e["to"].(string)
 				floor(to)
-			}
-			if kind == "heeding" && heed != nil {
-				on, _ := e["on"].(bool)
-				heed(on)
 			}
 			switch kind {
 			case "sleep":

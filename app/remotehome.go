@@ -488,6 +488,10 @@ func (m remoteMusic) Volume(ctx context.Context, v float64) error {
 	return m.h.call(ctx, homeToolPrefix+"music", map[string]any{"op": "volume", "volume": v}, nil)
 }
 
+// HushByStop (music.HushByStop): the home's player has no pause in its tool: her station is stopped while the person
+// and she talk, and played again, live, when she sleeps.
+func (remoteMusic) HushByStop() bool { return true }
+
 // remoteAgenda: the home's lists and calendars.
 type remoteAgenda struct{ h *remoteHome }
 

@@ -80,7 +80,7 @@ type Host struct {
 	SkipWithin time.Duration       // a station left within this is skipped (default 90 s)
 	Mood       string              // the mood now (the director's mood wish sets it)
 	Moods      map[string][]string // mood → the tags a station of that mood carries (catalog/character.yaml)
-	// Link ties the music's loudness to her voice's (nil: a volume of its own, ducked to 0.3 of it).
+	// Link ties the music's loudness to her voice's (nil: a volume of its own).
 	Link *Link
 	// OnVideoOver: a station chosen while a video plays with its sound (the person's latest choice): the video is
 	// closed (one sound at a time; its end then finds the station playing). OnAudible: the radio is heard or not
@@ -102,9 +102,7 @@ type Host struct {
 	favID    string  // their items' ids
 	altID    string
 	talking  bool
-	heeding  bool // she attends (her name heard, awake): the music stays down, through the turns' gaps
 	vol      float64
-	ducked   bool    // the floor is held: the music under her voice
 	off      float64 // linked: the music's dB over her voice (the mood's; 0 lively)
 	sent     float64 // linked: the volume last set
 	cur      *current
@@ -118,6 +116,9 @@ type Host struct {
 	hushGen  int                  // each yield and resume: a pending resume's play is the latest's only
 	audible  bool                 // what OnAudible was last told
 	dead     map[string]time.Time // a station's id → when the player failed to open it: not chosen again for a day
+	holding  bool                 // between the dialogue's Hush and Continue (hush.go): the radio stopped for the person and her
+	held     *held                // what Hush stopped, for Continue
+	changed  int                  // each station chosen, the radio off, a video over it: what Hush stopped is not resumed
 }
 
 type current struct {
@@ -232,20 +233,11 @@ func (h *Host) taste() taste.Client {
 	return h.Taste
 }
 
-// Talking is the voice's floor: someone holds it (the person or Nina).
+// Talking is the voice's floor: someone holds it (the person or Nina), for her temperament (Busy). The music no
+// longer goes down under it: the dialogue's Hush stops it (hush.go).
 func (h *Host) Talking(on bool) {
 	h.mu.Lock()
 	h.talking = on
-	h.mu.Unlock()
-}
-
-// Heeding: she attends, from her name heard for as long as she is awake (fsttm-live's "heeding"). The music is
-// ducked all that while, as while anyone talks (the user, 2026-11-30: "when the wake word is detected the music
-// should go down and keep down while Nina is awake"; it came up in every gap between turns, and burst between her
-// name and her waking).
-func (h *Host) Heeding(on bool) {
-	h.mu.Lock()
-	h.heeding = on
 	h.mu.Unlock()
 }
 
@@ -288,12 +280,9 @@ func (h *Host) Tick(map[string]int) []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	c := h.context()
-	want := map[string]bool{}
-	if h.talking || h.heeding {
-		want["talking"] = true
-	} else {
-		want["floor_free"] = true
-	}
+	// the floor is always free for the rules: their duck (talking) is the dialogue's Hush now (hush.go), and the
+	// host turns nothing down under a voice (the rules' duck and unduck are left to do nothing until the catalog drops them)
+	want := map[string]bool{"floor_free": true}
 	playing := ""
 	if h.cur != nil {
 		playing = h.cur.station.ID()
@@ -479,11 +468,15 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		go h.tune(b["O"], strings.TrimSpace(words), st)
 	case "off_none": // her rules had nothing on, but the player may still play (a station from before her restart, 2026-11-29:
 		// "the ■ is there, but it doesn't stop the music"): it stops all the same
+		h.mu.Lock()
+		h.changed++ // stopped while the dialogue held it: not resumed
+		h.mu.Unlock()
 		go h.call("stop", 0, "")
 	case "off", "away":
 		h.mu.Lock()
 		h.leaving()
 		h.cur = nil
+		h.changed++
 		h.mu.Unlock()
 		h.tellAudible()
 		go h.call("stop", 0, "")
@@ -491,6 +484,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		h.mu.Lock()
 		h.hushed = true
 		h.hushGen++ // a resume still in its pause: not played
+		h.changed++ // the video's end brings it back, not the dialogue's Continue
 		h.mu.Unlock()
 		h.tellAudible()
 		go h.call("stop", 0, "") // a live stream: stopped, and played again live at resume
@@ -525,12 +519,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		v := h.vol
 		h.mu.Unlock()
 		go h.call("volume", v, "")
-	case "duck", "unduck":
-		h.mu.Lock()
-		h.ducked = rule == "duck"
-		v := h.volume()
-		h.mu.Unlock()
-		go h.call("volume", v, "")
+	case "duck", "unduck": // the rules' old duck: nothing (the host asserts no talking; the dialogue's Hush stops the radio)
 	case "night":
 		h.mu.Lock()
 		h.off = -18
@@ -678,6 +667,7 @@ func (h *Host) tune(g, words string, st Station) {
 		g = h.genreOf(st.ID())
 	}
 	h.cur = &current{genre: g, words: words, station: st, at: h.now()}
+	h.changed++ // chosen now: what the dialogue's Hush stopped is not resumed over it
 	v := h.volume()
 	over := h.videoOn && h.OnVideoOver != nil
 	h.hushed = false // chosen now: heard now (a video over it is closed)
@@ -807,6 +797,12 @@ func (h *Host) unhush(gen int) {
 	}
 	h.hushed = false
 	cur := h.cur
+	if cur != nil && h.holding { // the video ended while the person and she talk: the radio again at Continue, not now
+		h.held = &held{url: cur.station.URL, gen: h.changed}
+		h.mu.Unlock()
+		h.tellAudible()
+		return
+	}
 	h.mu.Unlock()
 	h.tellAudible()
 	if cur != nil {
@@ -994,22 +990,20 @@ func (h *Host) Context() sw.Context {
 
 // Link is the one knob (the user, 2026-11-25: as on an Echo, one sound knob for the music and
 // her voice; apart, the music can drown what she hears and says). The music is set in dB from her
-// voice's level: the mood's offset over it (lively 0, calm -6, sleep -12, night -18), and while
-// anyone talks under her by Under dB, wherever it was. So the knob that sets how far her voice
-// carries (fsttm-live prefs.bubble, the acoustic calibration's 1 to 4 m) sets the music too, and
-// the music is never louder than what her echo canceller was calibrated for.
+// voice's level: the mood's offset over it (lively 0, calm -6, sleep -12, night -18). So the knob
+// that sets how far her voice carries (fsttm-live prefs.bubble, the acoustic calibration's 1 to 4 m)
+// sets the music too, and the music is never louder than what her echo canceller was calibrated for.
+// While the person and she talk the music is not under her: it is stopped (hush.go).
 //
 // MPD's software volume is exponential, (e^(4v) - 1) / (e^4 - 1) of full scale (measured on the
 // speakers' feed, scripts/calib): "0.3 of the volume" took 76 % to 23 %, 22 dB, the music gone.
 type Link struct {
 	Top   float64              // the stream's level at 100 %, dBFS RMS on the speakers' feed
-	Under float64              // dB under her voice while anyone talks (0: 10)
 	Voice func() float64       // her voice's level at the knob, dBFS RMS (the bubble's edge)
-	Now   func() float64       // her voice's level now (aimed at the person, within the bubble)
 	Knob  func(step int) error // the knob a step up or down (+-3 dB); nil: the music's own steps
 	// Curve is the player's volume law: "mpd" (MPD's software mixer, exponential; applied before
 	// its output buffer: heard ~1 s late) or "pulse" (PulseAudio's stream volume, cubic, applied at
-	// the mix: heard at once; live, 2026-11-25: the radio lagged her duck by a second on "mpd")
+	// the mix: heard at once; live, 2026-11-25: the radio lagged a volume change by a second on "mpd")
 	Curve string
 }
 
@@ -1023,29 +1017,12 @@ func (l *Link) volume(db float64) float64 {
 // volume is the MPD volume (0..1) to set now. Holds h.mu.
 func (h *Host) volume() float64 {
 	if h.Link == nil {
-		if h.ducked {
-			return h.vol * 0.3
-		}
 		return h.vol
 	}
 	l := h.Link
 	db := l.Voice() + h.off
-	if h.ducked {
-		under := l.Under
-		if under == 0 {
-			under = 10
-		}
-		now := l.Voice()
-		if l.Now != nil {
-			now = l.Now()
-		}
-		db = math.Min(db, now-under)
-	}
 	return math.Max(0.02, l.volume(db-l.Top))
 }
-
-// Follow sets the music's volume again now (linked, playing): her duck, the knob.
-func (h *Host) Follow() { h.follow() }
 
 // follow sets the music's volume again when the knob moved (linked, playing).
 func (h *Host) follow() {
