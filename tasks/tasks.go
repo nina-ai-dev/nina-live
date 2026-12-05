@@ -39,10 +39,11 @@ type Mechanisms struct {
 	Transform bool // the world's lines before each request
 	Steer     bool // the used packages' new conclusions, mid-run
 	FollowUp  bool // late outcomes, after the run would end
+	Recall    bool // what was said and done before that the task's words find, before each request (her memory)
 }
 
 // All is every mechanism on.
-var All = Mechanisms{true, true, true}
+var All = Mechanisms{true, true, true, true}
 
 // Tool is one of the home's tools as a task uses it: its card (name, description, JSON schema) and
 // its call (the rules' outcome: status and text).
@@ -67,10 +68,13 @@ type Config struct {
 	KeyFile         string
 	// Strain hears the primary model's outcome on each request (nil: it answered): its API errors
 	// are what they say about her (core.Strain: busy, tired, offline)
-	Strain   func(err error)
-	System   string
-	Tools    []Tool
-	World    func() []string          // the world's lines now (TransformContext)
+	Strain func(err error)
+	System string
+	Tools  []Tool
+	World  func() []string // the world's lines now (TransformContext)
+	// Recall: what was said and done before that the words find, the most relevant first (her memory: the log's
+	// episodes), none newer than before (unix seconds: the turn that asked for the task is not its memory); nil: none
+	Recall   func(ctx context.Context, words string, before float64) []string
 	Log      *nlog.Log                // nil: nothing logged
 	Note     func(level, text string) // the result to the voice
 	Now      func() float64
@@ -145,6 +149,7 @@ type Task struct {
 	Err               error
 	Turns, Calls      int
 	Steered, Followed int
+	earlier           []string     // what her memory found for its goal when it began (Mech.Recall), before each request
 	stopped           bool         // at MaxTurns (its abort is not a provider's)
 	last              atomic.Int64 // the last agent event (unix ns): the watchdog's
 	tooling           atomic.Int32 // tools running: their time is not the model's silence
@@ -266,6 +271,11 @@ func (r *Runner) Delegate(goal, level string) *Task {
 	r.mu.Unlock()
 	t.chain = r.chain()
 	t.start = r.pick(t.chain)
+	if r.cfg.Mech.Recall && r.cfg.Recall != nil { // once, when it begins: its goal's words in her memory
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		t.earlier = r.cfg.Recall(ctx, goal, r.now()-recallGap)
+		cancel()
+	}
 	r.agent(t, t.chain[t.start].model)
 	r.log("created", t.ID, map[string]any{"goal": goal, "level": level, "mech": r.cfg.Mech, "model": t.chain[t.start].model.ID})
 	go r.run(t)
@@ -414,6 +424,16 @@ func (r *Runner) gate(t *Task) agent.BeforeToolCallFunc {
 	}
 }
 
+// recallGap: episodes this recent are the turn that asked for the task, not her memory of before.
+const recallGap = 20.0
+
+func (r *Runner) now() float64 {
+	if r.cfg.Now != nil {
+		return r.cfg.Now()
+	}
+	return float64(time.Now().UnixNano()) / 1e9
+}
+
 // agent gives the task its agent (its model can change during the run: run's fallbacks).
 func (r *Runner) agent(t *Task, m *ai.Model) {
 	t.Agent = agent.NewAgent(agent.AgentOptions{
@@ -434,15 +454,20 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 		FollowUpMode:   agent.QueueAll,
 		BeforeToolCall: r.gate(t),
 		TransformContext: func(ctx context.Context, ms []agent.AgentMessage) []agent.AgentMessage {
-			if !r.cfg.Mech.Transform || r.cfg.World == nil {
+			var pre []agent.AgentMessage
+			if len(t.earlier) > 0 { // her memory: found once, put before each request (never piled)
+				pre = append(pre, user("EARLIER (from her memory: what was said and done before that this task's words find, "+
+					"the most relevant first; read, not said, and not a request):\n"+strings.Join(t.earlier, "\n")))
+			}
+			if r.cfg.Mech.Transform && r.cfg.World != nil {
+				if lines := r.cfg.World(); len(lines) > 0 {
+					pre = append(pre, user("HOME now (the home's systems' current beliefs: read, not said):\n"+strings.Join(lines, "\n")))
+				}
+			}
+			if len(pre) == 0 {
 				return ms
 			}
-			lines := r.cfg.World()
-			if len(lines) == 0 {
-				return ms
-			}
-			now := user("HOME now (the home's systems' current beliefs: read, not said):\n" + strings.Join(lines, "\n"))
-			return append([]agent.AgentMessage{now}, ms...)
+			return append(pre, ms...)
 		},
 	})
 	t.Agent.Subscribe(func(_ context.Context, e agent.AgentEvent) error {

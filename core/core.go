@@ -440,6 +440,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		tc := *c.Tasks
 		tc.Tools = append(k.HomeToolsFrom(FromTask), tc.Tools...)
 		tc.World, tc.Log, tc.Now = k.WorldLines, c.Log, c.Now
+		tc.Recall = k.Earlier
 		tc.Note = func(level, text string) { k.View.Say("tasks", level, text) }
 		if k.Tasks, err = tasks.New(tc); err != nil {
 			return nil, err
