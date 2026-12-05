@@ -27,6 +27,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,48 @@ import (
 
 // NinaHost is the host name a module uses for Nina's own panel (http://nina/api/do).
 const NinaHost = "nina"
+
+// Host is the one execution environment her plugins share (the maintainer, 2026-12-05): one wazero runtime, its
+// engine and compile cache, WASI and Nina's functions instantiated once. Each plugin is its own instance in it, with its
+// own memory (a Go-built module carries its own Go runtime: two cannot share one).
+type Host struct {
+	rt      wazero.Runtime
+	mu      sync.Mutex
+	plugins map[string]*Plugin // instance name → its plugin (Nina's functions find their caller by it)
+	seq     int
+}
+
+// NewHost makes the shared environment (cache: compiled modules kept across her runs; nil none).
+func NewHost(ctx context.Context, cache wazero.CompilationCache) (*Host, error) {
+	rc := wazero.NewRuntimeConfig()
+	if cache != nil {
+		rc = rc.WithCompilationCache(cache)
+	}
+	h := &Host{rt: wazero.NewRuntimeWithConfig(ctx, rc), plugins: map[string]*Plugin{}}
+	wasi_snapshot_preview1.MustInstantiate(ctx, h.rt)
+	_, err := h.rt.NewHostModuleBuilder("nina").
+		NewFunctionBuilder().WithFunc(func(ctx context.Context, m api.Module, ptr, n uint32) uint64 {
+		return h.caller(m).hostHTTP(ctx, m, ptr, n)
+	}).Export("http").
+		NewFunctionBuilder().WithFunc(func(ctx context.Context, m api.Module, id, ptr uint32) {
+		h.caller(m).hostTake(ctx, m, id, ptr)
+	}).Export("take").
+		Instantiate(ctx)
+	if err != nil {
+		h.rt.Close(ctx)
+		return nil, err
+	}
+	return h, nil
+}
+
+func (h *Host) caller(m api.Module) *Plugin {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.plugins[m.Name()]
+}
+
+// Close ends the environment and every plugin in it.
+func (h *Host) Close(ctx context.Context) error { return h.rt.Close(ctx) }
 
 // Config is how a module is loaded.
 type Config struct {
@@ -54,7 +97,9 @@ type Config struct {
 // Plugin is a loaded module.
 type Plugin struct {
 	c       Config
-	rt      wazero.Runtime
+	h       *Host
+	own     bool // its host is its own (Load), closed with it
+	code    wazero.CompiledModule
 	mod     api.Module
 	alloc   api.Function
 	serve   api.Function
@@ -75,36 +120,44 @@ type wire struct {
 	Error  string      `json:"error,omitempty"`
 }
 
-// Load compiles and starts a module.
+// Load compiles and starts a module in an environment of its own (a test, a tool); Nina's plugins share one (Host.Load).
 func Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
+	h, err := NewHost(ctx, c.Cache)
+	if err != nil {
+		return nil, err
+	}
+	p, err := h.Load(ctx, wasm, c)
+	if err != nil {
+		h.Close(ctx)
+		return nil, err
+	}
+	p.own = true
+	return p, nil
+}
+
+// Load compiles (or takes from the cache) and starts a module as one more instance in the shared environment.
+func (h *Host) Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
 	if c.Log == nil {
 		c.Log = io.Discard
 	}
 	if c.Out == nil {
 		c.Out = http.DefaultTransport
 	}
-	rc := wazero.NewRuntimeConfig()
-	if c.Cache != nil {
-		rc = rc.WithCompilationCache(c.Cache)
-	}
-	p := &Plugin{c: c, rt: wazero.NewRuntimeWithConfig(ctx, rc), answers: map[uint32][]byte{}}
-	fail := func(err error) (*Plugin, error) {
-		p.rt.Close(ctx)
+	p := &Plugin{c: c, h: h, answers: map[uint32][]byte{}}
+	var err error
+	if p.code, err = h.rt.CompileModule(ctx, wasm); err != nil {
 		return nil, fmt.Errorf("%s: %w", c.Name, err)
 	}
-	wasi_snapshot_preview1.MustInstantiate(ctx, p.rt)
-	_, err := p.rt.NewHostModuleBuilder("nina").
-		NewFunctionBuilder().WithFunc(p.hostHTTP).Export("http").
-		NewFunctionBuilder().WithFunc(p.hostTake).Export("take").
-		Instantiate(ctx)
-	if err != nil {
-		return fail(err)
+	h.mu.Lock()
+	h.seq++
+	inst := fmt.Sprintf("%s#%d", c.Name, h.seq) // unique in the environment: a reload's new instance beside the old
+	h.plugins[inst] = p
+	h.mu.Unlock()
+	fail := func(err error) (*Plugin, error) {
+		p.forget(ctx, inst)
+		return nil, fmt.Errorf("%s: %w", c.Name, err)
 	}
-	compiled, err := p.rt.CompileModule(ctx, wasm)
-	if err != nil {
-		return fail(err)
-	}
-	mc := wazero.NewModuleConfig().WithName(c.Name).WithStartFunctions("_initialize").
+	mc := wazero.NewModuleConfig().WithName(inst).WithStartFunctions("_initialize").
 		WithStdout(c.Log).WithStderr(c.Log).WithRandSource(rand.Reader).
 		WithSysWalltime().WithSysNanotime().WithSysNanosleep().
 		WithEnv("NINA_URL", "http://"+NinaHost)
@@ -114,7 +167,7 @@ func Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
 	for k, v := range c.Env {
 		mc = mc.WithEnv(k, v)
 	}
-	if p.mod, err = p.rt.InstantiateModule(ctx, compiled, mc); err != nil {
+	if p.mod, err = h.rt.InstantiateModule(ctx, p.code, mc); err != nil {
 		return fail(err)
 	}
 	p.alloc, p.serve, p.tick = p.mod.ExportedFunction("nina_alloc"), p.mod.ExportedFunction("nina_serve"), p.mod.ExportedFunction("nina_tick")
@@ -136,7 +189,23 @@ func Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
 		p.stop, p.done = make(chan struct{}), make(chan struct{})
 		go p.ticks(every)
 	}
+	// loading leaves its garbage (the module decoded, its code read in: tens of MB) on Go's heap, which gives memory
+	// back to the system only slowly: given back now, a plugin costs her what it keeps (2026-12-05: ~200 MB otherwise)
+	debug.FreeOSMemory()
 	return p, nil
+}
+
+// forget takes an instance out of the environment: its memory and its compiled code freed.
+func (p *Plugin) forget(ctx context.Context, inst string) {
+	if p.mod != nil {
+		p.mod.Close(ctx)
+	}
+	if p.code != nil {
+		p.code.Close(ctx)
+	}
+	p.h.mu.Lock()
+	delete(p.h.plugins, inst)
+	p.h.mu.Unlock()
 }
 
 func (p *Plugin) ticks(every time.Duration) {
@@ -268,7 +337,7 @@ func (p *Plugin) do(ctx context.Context, q wire) wire {
 	return wire{Status: resp.StatusCode, Header: resp.Header, Body: b}
 }
 
-// Close stops its ticks and frees the module (its memory, its compiled code unless cached).
+// Close stops its ticks and takes it out of the environment (its memory, its compiled code unless cached).
 func (p *Plugin) Close(ctx context.Context) error {
 	if p.stop != nil {
 		close(p.stop)
@@ -277,6 +346,23 @@ func (p *Plugin) Close(ctx context.Context) error {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.mod == nil {
+		return nil
+	}
+	p.forget(ctx, p.mod.Name())
 	p.mod = nil
-	return p.rt.Close(ctx)
+	if p.own {
+		return p.h.Close(ctx)
+	}
+	return nil
+}
+
+// MemoryBytes is the module's own memory now (its Go heap and runtime live there).
+func (p *Plugin) MemoryBytes() uint32 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.mod == nil {
+		return 0
+	}
+	return p.mod.Memory().Size()
 }

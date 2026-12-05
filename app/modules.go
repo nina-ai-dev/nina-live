@@ -72,8 +72,9 @@ func (r *moduleRouter) RoundTrip(q *http.Request) (*http.Response, error) {
 }
 
 var (
-	cacheOnce   sync.Once
-	moduleCache wazero.CompilationCache // compiled modules, kept across her runs (a start skips compiling)
+	hostOnce sync.Once
+	plugHost *wasmplug.Host // the one environment her plugins share (its compile cache in plugins-data/.modules)
+	hostErr  error
 )
 
 // runModule is a module generation's run: loaded, served until the generation ends, closed.
@@ -93,11 +94,17 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 		failed(err)
 		return
 	}
-	cacheOnce.Do(func() {
+	hostOnce.Do(func() {
+		var cache wazero.CompilationCache
 		if c, err := wazero.NewCompilationCacheWithDir(filepath.Join(p.data, ".modules")); err == nil {
-			moduleCache = c
+			cache = c
 		}
+		plugHost, hostErr = wasmplug.NewHost(context.Background(), cache)
 	})
+	if hostErr != nil {
+		failed(hostErr)
+		return
+	}
 	own := map[string]string{} // only hers to give: NINA_* (never her own environment's keys)
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
@@ -109,7 +116,7 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 			}
 		}
 	}
-	m, err := wasmplug.Load(ctx, wasm, wasmplug.Config{Name: s.name, Data: s.data, Env: own, Log: w, Cache: moduleCache,
+	m, err := plugHost.Load(ctx, wasm, wasmplug.Config{Name: s.name, Data: s.data, Env: own, Log: w,
 		Nina: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { s.do(rw, r) })})
 	if err != nil {
 		failed(err)
