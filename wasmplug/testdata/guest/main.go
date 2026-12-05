@@ -50,6 +50,21 @@ func hostOpen(keyP, keyN, nonceP, nonceN, inP, inN, outP, outCap uint32) int32
 //go:wasmimport nina qr
 func hostQR(p, n, outP, outCap uint32) int32
 
+//go:wasmimport nina mcp
+func hostMCP(reqP, reqN, outP, outCap uint32) int32
+
+//go:wasmimport nina data_get
+func hostDataGet(nameP, nameN, outP, outCap uint32) int32
+
+//go:wasmimport nina data_set
+func hostDataSet(nameP, nameN, p, n uint32) int32
+
+//go:wasmimport nina http_relay
+func hostRelay(fromP, fromN, toP, toN, outP, outCap uint32) int64
+
+//go:wasmimport nina clock
+func hostClock(outP, outCap uint32) int32
+
 //go:wasmimport nina log
 func hostLog(p, n uint32)
 
@@ -148,6 +163,48 @@ func ninaTool(nlen, alen uint32) uint64 {
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)
 		return answer(strconv.AppendUint(out[:0], m.Mallocs, 10))
+	case "mcp": // a tool on another MCP server: "URL TOOL\nAuthorization: …[\nMcp-Form: stateless]\n\n{args}"
+		req := append(append(out[:0], arg(args, "url")...), ' ')
+		req = append(req, arg(args, "tool")...)
+		req = append(req, "\nAuthorization: Bearer tok"...)
+		if string(arg(args, "stateless")) == "true" {
+			req = append(req, "\nMcp-Form: stateless"...)
+		}
+		req = append(append(req, "\n\n"...), `{"q":"x"}`...)
+		req = append(in[:0:0], req...)
+		n := hostMCP(ptr(req), uint32(len(req)), ptr(out[:]), uint32(len(out)))
+		if n < 0 {
+			return fail("mcp: " + string(out[:-n]))
+		}
+		return answer(out[:n])
+	case "data":
+		name := append(in[:0:0], arg(args, "name")...)
+		if t := arg(args, "text"); t != nil {
+			t = append(in[:0:0], t...)
+			if n := hostDataSet(ptr(name), uint32(len(name)), ptr(t), uint32(len(t))); n < 0 {
+				return fail("data_set: " + string(t[:0]))
+			}
+		}
+		n := hostDataGet(ptr(name), uint32(len(name)), ptr(out[:]), uint32(len(out)))
+		if n < 0 {
+			return fail("data_get: " + string(out[:-n]))
+		}
+		return answer(out[:n])
+	case "relay":
+		from := append(append(in[:0:0], "GET "...), arg(args, "from")...)
+		from = append(from, "\n\n"...)
+		to := append(append(in[:0:0], "POST "...), arg(args, "to")...)
+		to = append(to, "\nX-Goog-Upload-File-Name: a.jpg\n\n"...)
+		r := hostRelay(ptr(from), uint32(len(from)), ptr(to), uint32(len(to)), ptr(out[:]), uint32(len(out)))
+		if r < 0 {
+			return fail(string(out[:-r]))
+		}
+		b := strconv.AppendInt(scratch[:0], r>>32, 10)
+		b = append(b, ' ')
+		return answer(append(b, out[:uint32(r)]...))
+	case "clock":
+		n := hostClock(ptr(out[:]), uint32(len(out)))
+		return answer(out[:n])
 	case "log":
 		l, ln := str("a line from the guest")
 		hostLog(l, ln)

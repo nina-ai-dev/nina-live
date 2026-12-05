@@ -22,6 +22,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/skip2/go-qrcode"
 	"github.com/tetratelabs/wazero/api"
@@ -51,6 +53,11 @@ func (p *Plugin) facilities(ctx context.Context) error {
 	def("qr", p.fQR, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
 	def("log", p.fLog, []api.ValueType{i32, i32}, nil)
 	def("home", p.fHome, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
+	def("mcp", p.fMCP, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
+	def("data_get", p.fDataGet, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
+	def("data_set", p.fDataSet, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
+	def("http_relay", p.fRelay, []api.ValueType{i32, i32, i32, i32, i32, i32}, []api.ValueType{i64})
+	def("clock", p.fClock, []api.ValueType{i32, i32}, []api.ValueType{i32})
 	_, err := b.Instantiate(ctx)
 	return err
 }
@@ -81,49 +88,171 @@ func refuse(m api.Module, ptr, capacity uint64, why string) int32 {
 
 func i32res(stack []uint64, n int32) { stack[0] = api.EncodeI32(n) }
 
-// http(req, out) → status<<32 | n: req is "METHOD URL\n" + "Header: value\n"… + "\n" + body; out its body.
-func (p *Plugin) fHTTP(ctx context.Context, m api.Module, st []uint64) {
-	req, outP, outCap := view(m, st[0], st[1]), st[2], st[3]
-	fail := func(why string) { st[0] = uint64(int64(refuse(m, outP, outCap, why))) }
+// request is a module's HTTP request: "METHOD URL\n" + "Header: value\n"… + "\n" + body (the body copied: the
+// module's memory is not hers to hold).
+func request(ctx context.Context, req []byte) (*http.Request, error) {
 	head, body, _ := bytes.Cut(req, []byte("\n\n"))
 	lines := bytes.Split(head, []byte("\n"))
 	method, url, ok := bytes.Cut(lines[0], []byte(" "))
 	if !ok {
-		fail("http: the request's first line is METHOD URL")
-		return
+		return nil, errors.New("the request's first line is METHOD URL")
 	}
 	r, err := http.NewRequestWithContext(ctx, string(method), string(url), bytes.NewReader(bytes.Clone(body)))
 	if err != nil {
-		fail("http: " + err.Error())
-		return
+		return nil, err
 	}
 	for _, l := range lines[1:] {
 		if k, v, ok := bytes.Cut(l, []byte(":")); ok {
 			r.Header.Set(string(bytes.TrimSpace(k)), string(bytes.TrimSpace(v)))
 		}
 	}
-	resp, err := p.hc.Do(r)
-	if err != nil {
-		fail("http: " + err.Error())
-		return
-	}
-	defer resp.Body.Close()
+	return r, nil
+}
+
+// answerInto reads an answer's body into the module's buffer: status<<32 | n, or a failure.
+func answerInto(m api.Module, resp *http.Response, outP, outCap uint64, what string) uint64 {
 	out := view(m, outP, outCap)
 	if out == nil && outCap > 0 {
-		fail("http: its buffer is outside its memory")
-		return
+		return uint64(int64(refuse(m, outP, outCap, what+": its buffer is outside its memory")))
 	}
 	n, err := io.ReadFull(resp.Body, out)
 	if err == nil { // filled: more would not fit
 		if k, _ := resp.Body.Read(make([]byte, 1)); k > 0 {
-			fail("http: the answer is larger than its buffer (" + strconv.Itoa(len(out)) + " bytes)")
-			return
+			return uint64(int64(refuse(m, outP, outCap, what+": the answer is larger than its buffer ("+strconv.Itoa(len(out))+" bytes)")))
 		}
 	} else if err != io.ErrUnexpectedEOF && err != io.EOF {
-		fail("http: " + err.Error())
+		return uint64(int64(refuse(m, outP, outCap, what+": "+err.Error())))
+	}
+	return uint64(resp.StatusCode)<<32 | uint64(n)
+}
+
+// http(req, out) → status<<32 | n: req is "METHOD URL\n" + "Header: value\n"… + "\n" + body; out its body.
+func (p *Plugin) fHTTP(ctx context.Context, m api.Module, st []uint64) {
+	outP, outCap := st[2], st[3]
+	r, err := request(ctx, view(m, st[0], st[1]))
+	if err != nil {
+		st[0] = uint64(int64(refuse(m, outP, outCap, "http: "+err.Error())))
 		return
 	}
-	st[0] = uint64(resp.StatusCode)<<32 | uint64(n)
+	resp, err := p.hc.Do(r)
+	if err != nil {
+		st[0] = uint64(int64(refuse(m, outP, outCap, "http: "+err.Error())))
+		return
+	}
+	defer resp.Body.Close()
+	st[0] = answerInto(m, resp, outP, outCap, "http")
+}
+
+// http_relay(from, to, out) → status<<32 | n: from's answer (a 2xx) becomes to's body, streamed through Nina (a
+// photo from one service into another, never in the module's memory); out is to's answer.
+func (p *Plugin) fRelay(ctx context.Context, m api.Module, st []uint64) {
+	outP, outCap := st[4], st[5]
+	fail := func(why string) { st[0] = uint64(int64(refuse(m, outP, outCap, "http_relay: "+why))) }
+	from, err := request(ctx, view(m, st[0], st[1]))
+	if err != nil {
+		fail("from: " + err.Error())
+		return
+	}
+	to, err := request(ctx, view(m, st[2], st[3]))
+	if err != nil {
+		fail("to: " + err.Error())
+		return
+	}
+	src, err := p.hc.Do(from)
+	if err != nil {
+		fail("from: " + err.Error())
+		return
+	}
+	defer src.Body.Close()
+	if src.StatusCode >= 300 {
+		fail("from: " + src.Status)
+		return
+	}
+	to.Body, to.ContentLength, to.GetBody = src.Body, src.ContentLength, nil
+	if to.Header.Get("Content-Type") == "" && src.Header.Get("Content-Type") != "" {
+		to.Header.Set("Content-Type", src.Header.Get("Content-Type"))
+	}
+	resp, err := p.hc.Do(to)
+	if err != nil {
+		fail("to: " + err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	st[0] = answerInto(m, resp, outP, outCap, "http_relay")
+}
+
+// mcp(req, out) → n: a tool on another MCP server, through her MCP client (mcpclient.go): its result.
+func (p *Plugin) fMCP(ctx context.Context, m api.Module, st []uint64) {
+	q, err := parseMCP(view(m, st[0], st[1]))
+	if err == nil {
+		var b []byte
+		if b, err = p.mcpc.call(ctx, p.hc, q); err == nil {
+			i32res(st, give(m, st[2], st[3], b))
+			return
+		}
+	}
+	i32res(st, refuse(m, st[2], st[3], err.Error()))
+}
+
+// dataFile is a module's own file in its data folder: a plain name ("google-token.json"), nothing outside it.
+func (p *Plugin) dataFile(name string) (string, error) {
+	if p.c.Data == "" {
+		return "", errors.New("no data folder")
+	}
+	if name == "" || len(name) > 64 || name[0] == '.' {
+		return "", errors.New("not a file name: " + strconv.Quote(name))
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '.' || c == '-' || c == '_') {
+			return "", errors.New("not a file name: " + strconv.Quote(name))
+		}
+	}
+	return filepath.Join(p.c.Data, name), nil
+}
+
+// data_get(name, out) → n: its file (0: none yet).
+func (p *Plugin) fDataGet(_ context.Context, m api.Module, st []uint64) {
+	f, err := p.dataFile(string(view(m, st[0], st[1])))
+	if err != nil {
+		i32res(st, refuse(m, st[2], st[3], "data_get: "+err.Error()))
+		return
+	}
+	b, err := os.ReadFile(f)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		i32res(st, 0)
+	case err != nil:
+		i32res(st, refuse(m, st[2], st[3], "data_get: "+err.Error()))
+	default:
+		i32res(st, give(m, st[2], st[3], b))
+	}
+}
+
+// data_set(name, in) → 0: its file written whole (mode 600), or -1 (her log says why).
+func (p *Plugin) fDataSet(_ context.Context, m api.Module, st []uint64) {
+	f, err := p.dataFile(string(view(m, st[0], st[1])))
+	if err == nil {
+		err = p.write(f, view(m, st[2], st[3]))
+	}
+	if err != nil {
+		fmt.Fprintf(p.c.Log, "data_set: %v\n", err)
+		i32res(st, -1)
+		return
+	}
+	i32res(st, 0)
+}
+
+// write puts b in f whole (a new file renamed over it), mode 600.
+func (p *Plugin) write(f string, b []byte) error {
+	if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+		return err
+	}
+	tmp := f + ".new"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, f)
 }
 
 // json(doc, path, out) → n: the value at path (a string unquoted), or path# the count of members.
@@ -157,20 +286,11 @@ func (p *Plugin) fConfigGet(_ context.Context, m api.Module, st []uint64) {
 }
 
 func (p *Plugin) fConfigSet(_ context.Context, m api.Module, st []uint64) {
-	b := view(m, st[0], st[1])
 	if p.c.Data == "" {
 		i32res(st, -1)
 		return
 	}
-	err := os.MkdirAll(p.c.Data, 0o700)
-	tmp := p.configFile() + ".new"
-	if err == nil {
-		err = os.WriteFile(tmp, b, 0o600)
-	}
-	if err == nil {
-		err = os.Rename(tmp, p.configFile())
-	}
-	if err != nil {
+	if err := p.write(p.configFile(), view(m, st[0], st[1])); err != nil {
 		fmt.Fprintf(p.c.Log, "config_set: %v\n", err)
 		i32res(st, -1)
 		return
@@ -256,6 +376,32 @@ func (p *Plugin) fQR(_ context.Context, m api.Module, st []uint64) {
 		return
 	}
 	i32res(st, give(m, st[2], st[3], []byte("data:image/png;base64,"+base64.StdEncoding.EncodeToString(png))))
+}
+
+// fClock: her local time now and its zone's name, "2026-12-05T16:30:00+02:00 Europe/Bucharest" (a module's WASI clock
+// is UTC, and it has no zone data of its own); the name "" when none is known.
+func (p *Plugin) fClock(_ context.Context, m api.Module, st []uint64) {
+	now := time.Now()
+	if p.c.Now != nil {
+		now = p.c.Now()
+	}
+	i32res(st, give(m, st[0], st[1], []byte(now.Format(time.RFC3339)+" "+zoneName(now))))
+}
+
+// zoneName: the IANA name of a time's zone: its location's own, else TZ, else /etc/localtime's link.
+func zoneName(t time.Time) string {
+	if n := t.Location().String(); n == "UTC" || strings.Contains(n, "/") {
+		return n
+	}
+	if tz := strings.TrimPrefix(os.Getenv("TZ"), ":"); tz != "" && !strings.HasPrefix(tz, "/") {
+		return tz
+	}
+	if l, err := os.Readlink("/etc/localtime"); err == nil {
+		if i := strings.Index(l, "zoneinfo/"); i >= 0 {
+			return l[i+len("zoneinfo/"):]
+		}
+	}
+	return ""
 }
 
 // fHome: a question about her home (rooms, entry ID), its answer's JSON.

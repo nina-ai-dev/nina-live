@@ -57,6 +57,10 @@ A negative n (the top bit set) is a failure; its reason is the out text.
 | `random(out)` | random bytes. |
 | `qr(text, out) → n` | a QR code of text, as a PNG data URL (for its card). |
 | `log(text)` | a line in her log, under its name. |
+| `mcp(req, out) → n` | a tool on another MCP server, through her MCP client (its JSON-RPC, a session per server opened once and again when the server forgets it, answers as JSON or one SSE event). req: `URL TOOL\n` + `Header: value\n`… (its `Authorization`) + `\n` + the arguments' JSON; the header `Mcp-Form: stateless` (hers, not sent) asks for the stateless form (protocol 2026-07-28, as Gmail's server speaks it: no session, her client and its form elicitation declared in `_meta`, the call named in its headers). out: the tool's structured result, else its text. The tool's error answer, or a server asking the person to confirm (its questions), is a failure with its words. Nina says she is `nina` to every server. |
+| `data_get(name, out) → n`, `data_set(name, in) → n` | a file of its own in its data folder (a plain name: letters, digits, `.`, `-`, `_`; mode 600, written atomically); 0 from data_get when there is none yet. For files another tool writes there (Google's sign-in, `google-token.json`). |
+| `http_relay(from, to, out) → status<<32 \| n` | from's answer (a 2xx) becomes to's body, streamed through Nina: a photo from one service into another, never in the module's memory. Both as `http`'s req (to's body empty); out: to's answer. |
+| `clock(out) → n` | her local time and its zone's name: `2026-12-05T16:30:00+02:00 Europe/Bucharest` (a module's WASI clock is UTC and it has no zone data). |
 | `home(query, out) → n` | a question about her home, its answer's JSON: `rooms` (`[{slot, name, words, temperature, humidity}]`: her home's rooms, with what her world knows of each now) or `entry ID` (her world's entry: kind, name, the place it is in, its variables). |
 
 Time is WASI's clock. The data folder is no longer mounted: its settings are config_get/config_set.

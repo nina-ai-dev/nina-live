@@ -43,6 +43,7 @@ type Config struct {
 	Tools []Tool                                // its MCP tools
 	Tell  func(action string, arg []byte) error // its posts to her actions (the caller adds who it is)
 	Home  func(query string) ([]byte, error)    // its questions about her home (the home facility; nil: none answered)
+	Now   func() time.Time                      // her clock (the clock facility; nil: time.Now)
 	Out   http.RoundTripper                     // its HTTP (nil: http.DefaultTransport)
 	Log   io.Writer                             // its log lines (and stdout, stderr)
 	Tick  time.Duration                         // how often nina_tick (0: a second; <0: never, the caller ticks)
@@ -58,6 +59,7 @@ type Plugin struct {
 	in, start, tick, tool, ui api.Function
 	stack                     []uint64 // the calls' stack, made once
 	hc                        *http.Client
+	mcpc                      mcpClient // its calls to other MCP servers (mcpclient.go)
 	mu                        sync.Mutex
 	stop, done                chan struct{}
 }
