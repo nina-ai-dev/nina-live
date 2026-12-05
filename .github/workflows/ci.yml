@@ -29,6 +29,8 @@ jobs:
         with: {path: nina-live}
       - uses: actions/checkout@v4
         with: {repository: nina-ai-dev/nina-narratives, ref: main, path: nina-narratives}
+      - uses: actions/checkout@v4
+        with: {repository: nina-ai-dev/nina-household-plugin, ref: main, path: nina-household-plugin}   # the home's interface and map (devices/iface, shared link there)
       # her plugins' packages: nina-narratives devices/<pkg> links ../../<plugin>/domains/<pkg> (2026-11-28)
       - uses: actions/checkout@v4
         with: {repository: nina-ai-dev/nina-ha-plugin, ref: main, path: nina-ha-plugin}

@@ -5,7 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Her charter, premise-free (subject premises-binding, work 3; design PREMISES-AND-ROLES.md): her core persona and
@@ -13,6 +16,10 @@ import (
 // an office's community organizer) they hold a slot, {{premises.<name>}}, which the active binding's charter fills
 // (binds: charter:, the plugin's file, e.g. Home Assistant's charter/house.md), and with no binding her own defaults
 // (prompts/premises.md). {{premises}} is the place's own line: its rooms, from its map.
+//
+// {{skills}} is her installed plugins' skills (plugin.yaml skills: NAME: {charter: FILE}; the maintainer, 2026-12-05:
+// a plugin teaches her skills, Home Assistant its automations; SKILLS-AND-PROVIDERS.md): each skill's lines, in
+// any premises, a plugin's skills by name; none: the line left out.
 //
 // A charter fragment is markdown with slots: each runs from its marker, a line "<!-- slot: NAME -->", to the next
 // marker or the end (the newline before the next marker is the marker's). An empty slot leaves its line out.
@@ -50,10 +57,14 @@ func charterSlots(b []byte) (map[string]string, error) {
 
 // assembleCharter is her charter: persona, a blank line, voice; each {{premises.NAME}} from the binding's slots, else
 // the defaults; {{premises}} the place's line. A slot neither has is an error (a charter with a hole says nothing).
-func assembleCharter(persona, voice []byte, binding, defaults map[string]string, place string) (string, error) {
+func assembleCharter(persona, voice []byte, binding, defaults map[string]string, skills, place string) (string, error) {
 	v := strings.ReplaceAll(string(voice), "{{premises}}", place)
 	v = strings.ReplaceAll(v, "{{home}}", place) // prompts from before the split (a checkout's own): the same line
 	text := string(persona) + "\n\n" + v
+	if skills == "" {
+		text = strings.ReplaceAll(text, "\n{{skills}}\n", "\n")
+	}
+	text = strings.ReplaceAll(text, "{{skills}}", skills)
 	value := func(name string) (string, bool) {
 		if v, ok := binding[name]; ok {
 			return v, true
@@ -83,7 +94,7 @@ func assembleCharter(persona, voice []byte, binding, defaults map[string]string,
 
 // charterOf builds her charter from the config's persona and voice, the active binding's charter (path "" none) and
 // her defaults beside the persona (premises.md).
-func charterOf(personaPath, voicePath, bindingCharter, place string) (string, error) {
+func charterOf(personaPath, voicePath, bindingCharter, skills, place string) (string, error) {
 	p, err := os.ReadFile(personaPath)
 	if err != nil {
 		return "", err
@@ -108,5 +119,49 @@ func charterOf(personaPath, voicePath, bindingCharter, place string) (string, er
 			return "", fmt.Errorf("%s: %w", bindingCharter, err)
 		}
 	}
-	return assembleCharter(p, v, binding, defaults, place)
+	return assembleCharter(p, v, binding, defaults, skills, place)
+}
+
+// skillsCharter is her installed plugins' skills' lines for {{skills}}: each listed plugin not turned off, in the
+// list's order, its skills by name, each skill's charter file (inside the plugin) as it is; "" none.
+func skillsCharter(listed []Plugin, off map[string]bool) (string, error) {
+	var out []string
+	for _, p := range listed {
+		if p.Path == "" || off[p.Name] {
+			continue
+		}
+		dir := expand(p.Path)
+		b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
+		if err != nil {
+			continue // not installed here yet: its own start says so
+		}
+		var m struct {
+			Skills map[string]struct {
+				Charter string `yaml:"charter"`
+			} `yaml:"skills"`
+		}
+		if err := yaml.Unmarshal(b, &m); err != nil {
+			return "", fmt.Errorf("%s's plugin.yaml: %w", p.Name, err)
+		}
+		names := make([]string, 0, len(m.Skills))
+		for n := range m.Skills {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			f := m.Skills[n].Charter
+			if f == "" {
+				continue
+			}
+			if c := filepath.Clean(filepath.FromSlash(f)); filepath.IsAbs(c) || strings.HasPrefix(c, "..") {
+				return "", fmt.Errorf("%s's skill %s: charter %q leaves the plugin", p.Name, n, f)
+			}
+			t, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f)))
+			if err != nil {
+				return "", fmt.Errorf("%s's skill %s: %w", p.Name, n, err)
+			}
+			out = append(out, strings.TrimRight(string(t), "\n"))
+		}
+	}
+	return strings.Join(out, "\n"), nil
 }

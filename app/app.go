@@ -521,7 +521,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		a.binding = bound
 		// the place's rooms, from its map (one charter for every place, the user's 2026-11-29 discovery)
-		ch, err := charterOf(expand(c.Persona), expand(c.Voice), bound.charterPath(), homeLine(MapPath(c)))
+		skills, err := skillsCharter(listed, a.live.disabledSnapshot()) // her plugins' skills (Home Assistant's automations)
+		if err != nil {
+			stdlog.Printf("skills: %v: her charter without them", err)
+		}
+		ch, err := charterOf(expand(c.Persona), expand(c.Voice), bound.charterPath(), skills, homeLine(MapPath(c)))
 		if err != nil {
 			return fail(fmt.Errorf("her charter: %w", err))
 		}

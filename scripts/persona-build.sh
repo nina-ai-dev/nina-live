@@ -17,13 +17,13 @@ export PATH=/usr/local/go/bin:$PATH GOFLAGS=${GOFLAGS:--mod=mod}   # GOTOOLCHAIN
 PULL=0; [ "${1:-}" = "--pull" ] && PULL=1
 
 # the persona's repos: nina-live itself, her rules (nina-narratives), her voice, and Metis (the compiler, its runtime and agent)
-REPOS="nina-live nina-narratives nina-ha-plugin nina-google-plugin fsttm-live perotheia-packages/metis-lang
+REPOS="nina-live nina-narratives nina-household-plugin nina-ha-plugin nina-google-plugin fsttm-live perotheia-packages/metis-lang
        perotheia-packages/metis-loop perotheia-packages/metis-agent perotheia-packages/metis-worlds"
 # her rules are nina-narratives' (catalog/domains links to ../../nina-narratives/devices since the redesign's
 # step 2): a machine installed before it gets the clone here
 [ -d "$R/nina-narratives/.git" ] || git clone -q https://github.com/nina-ai-dev/nina-narratives.git "$R/nina-narratives"
 # her plugins' packages (nina-narratives devices/<pkg> links ../../<plugin>/domains/<pkg> since 2026-11-28): beside it
-for p in nina-ha-plugin nina-google-plugin; do
+for p in nina-household-plugin nina-ha-plugin nina-google-plugin; do   # Household: the home's interface and map (2026-12-05)
   [ -d "$R/$p/.git" ] || git clone -q "https://github.com/nina-ai-dev/$p.git" "$R/$p"
 done
 moved=""

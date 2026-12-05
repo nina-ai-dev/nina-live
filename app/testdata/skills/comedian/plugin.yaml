@@ -1,0 +1,4 @@
+name: comedian
+skills:
+  jokes: {charter: charter/jokes.md}
+  escape: {charter: ../../secret.md}
