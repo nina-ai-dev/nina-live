@@ -92,6 +92,8 @@ github.com/nina-ai-dev/fsttm-live v0.0.0-20261202214449-3a16321b98e6 h1:g2v/kyPG
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261202214449-3a16321b98e6/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261205102040-018775217fb2 h1:dvkXRSNlo2rQlU56CEbWGyXjQrO1FE8H3CvJ8HCF8UQ=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261205102040-018775217fb2/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261205102648-625d1fd7562a h1:tmOzCkmV2Phwpw628biUrr4iVcc3yz/dBXojEr2iwTA=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261205102648-625d1fd7562a/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
 github.com/nina-ai-dev/nina-google-plugin v0.5.1-0.20261204213809-58a96b723394 h1:Do98PRx0He2IfqWI2kjKNQQNno9IDLx/j7lDPzR67Xw=
 github.com/nina-ai-dev/nina-google-plugin v0.5.1-0.20261204213809-58a96b723394/go.mod h1:GOs0fVyvbbTHn2uhYw+l9xQdJymhJ0AkDede3A0ezwU=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
