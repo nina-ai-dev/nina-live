@@ -841,6 +841,26 @@ func (k *Core) standing(o routines.Origin, card string, args map[string]any) (st
 	return out.Status, out.Text
 }
 
+// RoutineButton is her Routines card's switch or remove ("on|off|forget <id>"): asked of the routines' card as any
+// request is, from the panel, the yes being the person's hand on her screen. The error is what the card shows.
+func (k *Core) RoutineButton(arg string) (metishome.Outcome, error) {
+	verb, id, _ := strings.Cut(strings.TrimSpace(arg), " ")
+	intent := map[string]string{"on": "KEEP", "off": "OFF", "forget": "FORGET"}[verb]
+	if k.Routines == nil || intent == "" || strings.TrimSpace(id) == "" {
+		return metishome.Outcome{}, fmt.Errorf("routine: %q is not on, off or forget with a routine's id", arg)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	o := k.Call(metishome.WithRole(ctx, FromPanel), "home_routines", map[string]any{"intent": intent, "name": strings.TrimSpace(id), "by": "the person, on her screen"})
+	if o.Status != "done" {
+		if o.Text == "" {
+			o.Text = "the routine: " + o.Status
+		}
+		return o, fmt.Errorf("%s", o.Text)
+	}
+	return o, nil
+}
+
 // deedOf is what a call to a card is to the agency ("open door") and whether that is lasting; "" with the ontology
 // off, or for what is no deed (a question).
 func (k *Core) deedOf(card string, args map[string]any) (string, bool) {

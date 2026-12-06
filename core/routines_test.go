@@ -149,3 +149,73 @@ func TestARoutinesLastingStepNeedsItsYes(t *testing.T) {
 		t.Fatalf("the step nobody said yes to was not declined:\n%s", all)
 	}
 }
+
+// TestTheRoutinesCardsButtons: her Routines card's switch and remove, with the real rules: off takes the routine's
+// moment out of the world, on puts it back (the yes: the person's hand on her screen), forget removes it; her own
+// routine is turned off, never forgotten; what is no button is an error for the card.
+func TestTheRoutinesCardsButtons(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.Routines == nil {
+		t.Skip("the composition has no routines member")
+	}
+	homeCall(t, r.k, "home_routines", map[string]any{"intent": "PROPOSE", "name": "Tea", "at": "23:59",
+		"steps": `[{"card":"home_timers","intent":"SET","minutes":1,"subject":"tea"}]`})
+	homeCall(t, r.k, "home_routines", map[string]any{"intent": "KEEP"})
+	item := func(id string) (routines.Item, bool) {
+		for _, it := range r.k.Routines.Items() {
+			if it.ID == id {
+				return it, true
+			}
+		}
+		return routines.Item{}, false
+	}
+	moment := func(id string) bool {
+		time.Sleep(300 * time.Millisecond)
+		for _, e := range r.k.World.Schedule("routines").Entries() {
+			if e.Slot == "m:"+id {
+				return true
+			}
+		}
+		return false
+	}
+	if it, ok := item("tea"); !ok || !it.On || !moment("tea") {
+		t.Fatalf("kept: %+v %v", it, ok)
+	}
+	if _, err := r.k.RoutineButton("off tea"); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ := item("tea"); it.On || moment("tea") {
+		t.Fatalf("off: %+v", it)
+	}
+	if _, err := r.k.RoutineButton("on tea"); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ := item("tea"); !it.On || !moment("tea") {
+		t.Fatalf("on again: %+v", it)
+	}
+	for _, d := range r.k.Routines.Defs() {
+		if d.ID == "tea" && d.By != "the person, on her screen" {
+			t.Fatalf("whose yes: %q", d.By)
+		}
+	}
+	if _, err := r.k.RoutineButton("forget sleep"); err == nil {
+		t.Fatal("her own routine was forgotten")
+	}
+	if _, err := r.k.RoutineButton("off sleep"); err != nil {
+		t.Fatalf("her own routine is not turned off: %v", err)
+	}
+	if it, _ := item("sleep"); it.On || !it.Hers {
+		t.Fatalf("sleep: %+v", it)
+	}
+	if _, err := r.k.RoutineButton("forget tea"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := item("tea"); ok || moment("tea") {
+		t.Fatal("forgotten, and still there")
+	}
+	for _, bad := range []string{"", "explode tea", "off", "off nothing-like-it"} {
+		if _, err := r.k.RoutineButton(bad); err == nil {
+			t.Fatalf("%q was taken for a button", bad)
+		}
+	}
+}
