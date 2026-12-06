@@ -240,3 +240,67 @@ func TestTheWatchHearsAStationGoQuiet(t *testing.T) {
 		t.Fatalf("CONTROL: a pause taken for quiet: %q %q %q", w.list(), *gone, *silent)
 	}
 }
+
+// A station's name typed (or said) is looked up by its name: not answered by her taste with any station of hers (the
+// user, 2026-12-06: "Radio Swiss Jazz" played BBC Radio 6 Music); the search's stations called so first; none called so:
+// she warns it was not found and nothing else plays. CONTROL: a genre is still her taste's choice.
+func TestANameTypedIsLookedUpByItsName(t *testing.T) {
+	bbc := Station{Name: "BBC Radio 6 Music", URL: "http://bbc6", Tags: []string{"jazz", "electronic"}}
+	swiss := Station{Name: "Radio Swiss Jazz", URL: "http://swiss", Tags: []string{"jazz"}}
+	other := Station{Name: "Jazz FM", URL: "http://jazzfm", Tags: []string{"jazz"}}
+	be := &typedBackend{}
+	h := New([]Event{{Kind: "tuned", Genre: "jazz", Station: bbc, At: 1}})
+	h.Backend = be
+	var asked string
+	h.Search = func(_ context.Context, tag, q string) ([]Station, error) {
+		asked = tag + "|" + q
+		if q == "Nowhere Radio" {
+			return []Station{other}, nil
+		}
+		return []Station{other, swiss}, nil
+	}
+	w := &warnings{}
+	h.OnWarn = w.add
+	h.tune("gx", "Radio Swiss Jazz", Station{})
+	if asked != "|Radio Swiss Jazz" || !be.saw("play http://swiss") || be.saw("play http://bbc6") {
+		t.Fatalf("searched %q, played %q", asked, be.ops)
+	}
+	h.tune("gx", "Nowhere Radio", Station{})
+	if g := w.list(); len(g) != 1 || !strings.Contains(g[0], "Nowhere Radio: was not found") {
+		t.Fatalf("not found: %q (played %q)", g, be.ops)
+	}
+	if be.saw("play http://jazzfm") {
+		t.Fatalf("a station of another name played for it: %q", be.ops)
+	}
+	be2 := &typedBackend{}
+	h2 := New(nil)
+	h2.Backend = be2
+	h2.Search = func(context.Context, string, string) ([]Station, error) { return []Station{bbc}, nil } // no "jazz" in its name
+	w2 := &warnings{}
+	h2.OnWarn = w2.add
+	h2.tune("jazz", "", Station{})
+	if !be2.saw("play http://bbc6") || len(w2.list()) != 0 {
+		t.Fatalf("CONTROL: a genre is not looked up by name: played %q, warnings %q", be2.ops, w2.list())
+	}
+}
+
+// The person's station gone quiet is told to her rules through OnStopped, which puts nothing in its place (the user,
+// 2026-12-06: a warning, not Heart 80s instead of BBC Radio 6 Music). CONTROL: with no OnStopped, OnGone as before.
+func TestAQuietPickIsStoppedNotReplaced(t *testing.T) {
+	st := Station{Name: "Radio X", URL: "http://x", Tags: []string{"rock"}}
+	be := &typedBackend{silent: map[string]bool{"http://x": true}}
+	h := New([]Event{{Kind: "tuned", Genre: "rock", Station: st, At: 1}})
+	h.Backend = be
+	var stopped, gone []string
+	h.OnStopped = func(u string) { stopped = append(stopped, u) }
+	h.OnGone = func(u string) { gone = append(gone, u) }
+	h.tune("gx", "Radio X", Station{})
+	if len(stopped) != 1 || len(gone) != 0 {
+		t.Fatalf("stopped %q, gone %q", stopped, gone)
+	}
+	h.OnStopped = nil
+	h.tune("gx", "Radio X", Station{})
+	if len(gone) != 1 {
+		t.Fatalf("CONTROL: no OnStopped: gone %q", gone)
+	}
+}

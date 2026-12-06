@@ -29,3 +29,14 @@ func (k *Core) RadioStopped(url string, person bool) (status string, told bool) 
 	defer cancel()
 	return k.Home.Call(metishome.WithRole(ctx, from), "home_music", map[string]any{"intent": "STOP"}).Status, true
 }
+
+// RadioQuiet: the person's own station gave no sound (url): her rules are told it stopped, and no other station is put
+// on in its place (the user, 2026-12-06: she warns, the person picks the next). A newer station is left alone.
+func (k *Core) RadioQuiet(url string) (status string, told bool) {
+	if k.Music == nil || !k.Music.Gone(url, false) {
+		return "", false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return k.Home.Call(metishome.WithRole(ctx, FromDevice), "home_music", map[string]any{"intent": "STOP"}).Status, true
+}

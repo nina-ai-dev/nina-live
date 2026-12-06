@@ -656,6 +656,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		k.Music.OnAudible = a.programs.Radio
 		k.Music.OnGone = func(url string) { go a.RadioStopped(url, false) }   // no station would play: her rules told it stopped
 		k.Music.OnSilent = func(url string) { go a.RadioStopped(url, false) } // hers gone quiet: the next of its kind
+		k.Music.OnStopped = func(url string) { go a.RadioQuiet(url) }         // the person's gone quiet: told, nothing in its place
 		k.Music.OnWarn = func(st music.Station, why string) {                 // the person's station gave no sound: her screens and her voice
 			d.Log("music_warning", map[string]any{"station": st.Name, "why": why})
 			_ = d.Note("info", fmt.Sprintf("The radio: %q %s. Tell the person in a few words, and offer another station.", st.Name, why))

@@ -121,6 +121,9 @@ type Host struct {
 	// kind, silently, as the maintainer asked on 2026-12-05). Either may be nil.
 	OnWarn   func(st Station, why string)
 	OnSilent func(url string)
+	// OnStopped: the person's station that gave no sound: her rules are to be told it stopped, nothing put on in its
+	// place (the app's RadioQuiet; nil: OnGone).
+	OnStopped func(url string)
 	// ResumeAfter: the quiet between a video's end and the radio again (default 2 s, the user, 2026-11-30: "music
 	// restored after video closed, put pause 2 sec"); a video again or the radio off within it: no radio then.
 	ResumeAfter time.Duration
@@ -688,8 +691,12 @@ func (h *Host) tune(g, words string, st Station) {
 				foreign = append(foreign, id)
 			}
 		}
-		if c, ok := h.taste().Select("station", tags, h.context(), foreign); ok {
-			st, _ = h.station(c.ID)
+		// a name asked for is looked up by its name (the station search), never answered by her taste with any station
+		// of hers (the user, 2026-12-06: "Radio Swiss Jazz" typed played BBC Radio 6 Music)
+		if !picked {
+			if c, ok := h.taste().Select("station", tags, h.context(), foreign); ok {
+				st, _ = h.station(c.ID)
+			}
 		}
 		h.mu.Unlock()
 		if st.URL == "" {
@@ -703,16 +710,25 @@ func (h *Host) tune(g, words string, st Station) {
 			}
 			sts, err := search(ctx, tag, q)
 			if err != nil || len(sts) == 0 {
+				if picked {
+					h.warned(Station{Name: words}, "was not found")
+				}
 				return
 			}
 			h.mu.Lock()
 			sts = h.alive(sts)
+			if picked { // a name: the stations called so, first (the search also returns near ones)
+				sts = byName(sts, words)
+			}
 			if len(sts) > 5 {
 				sts = sts[:5]
 			}
 			h.register(sts, g)
 			h.mu.Unlock()
 			if len(sts) == 0 {
+				if picked {
+					h.warned(Station{Name: words}, "was not found")
+				}
 				return
 			}
 			st, alts = sts[0], sts[1:]
@@ -770,9 +786,7 @@ func (h *Host) tuneTo(g, words string, st Station, alts []Station, picked bool) 
 	if !ok {
 		if mine {
 			h.warned(played, why)
-			if h.OnGone != nil {
-				h.OnGone(played.URL)
-			}
+			h.stopped(played.URL, picked)
 		}
 		return
 	}
@@ -1109,12 +1123,25 @@ func (h *Host) watchOnce(ctx context.Context, snd Sounder) {
 	log.Printf("music: %q went quiet: %s", cur.station.Name, why)
 	if picked || onSilent == nil {
 		h.warned(cur.station, why)
-		if onGone != nil {
-			onGone(url)
-		}
+		h.stopped(url, picked)
 		return
 	}
+	_ = onGone
 	onSilent(url)
+}
+
+// stopped tells her rules the station stopped: the person's pick through OnStopped (nothing in its place), else
+// OnGone.
+func (h *Host) stopped(url string, picked bool) {
+	h.mu.Lock()
+	f := h.OnGone
+	if picked && h.OnStopped != nil {
+		f = h.OnStopped
+	}
+	h.mu.Unlock()
+	if f != nil {
+		f(url)
+	}
 }
 
 // Replace: the station playing (url) stopped by itself after it had opened (the player's error, the stream ended):
@@ -1483,4 +1510,32 @@ func (h *Host) follow() {
 // MPDVolume is the software volume (0..1) for db relative to 100 %.
 func MPDVolume(db float64) float64 {
 	return math.Max(0, math.Min(1, math.Log(1+(math.Exp(4)-1)*math.Pow(10, db/20))/4))
+}
+
+// byName: the stations whose name holds every word of name, first, in the search's order; none holds them all: those
+// holding the most, so a near name still plays, best first. None with any word: none.
+func byName(sts []Station, name string) []Station {
+	want := strings.Fields(norm(name))
+	type scored struct {
+		st Station
+		n  int
+	}
+	var out []scored
+	for _, x := range sts {
+		have, n := norm(x.Name), 0
+		for _, w := range want {
+			if strings.Contains(have, w) {
+				n++
+			}
+		}
+		if n > 0 {
+			out = append(out, scored{x, n})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].n > out[j].n })
+	res := make([]Station, len(out))
+	for i, x := range out {
+		res[i] = x.st
+	}
+	return res
 }

@@ -106,3 +106,11 @@ func (a *App) RadioStopped(url string, person bool) {
 		a.D.Log("music_gone", map[string]any{"person": person, "status": status})
 	}
 }
+
+// RadioQuiet: the person's own station gave no sound: her music rules are told it stopped, nothing put on in its place
+// (core's RadioQuiet); her screens have the warning already.
+func (a *App) RadioQuiet(url string) {
+	if status, ok := a.K.RadioQuiet(url); ok {
+		a.D.Log("music_gone", map[string]any{"person": false, "quiet": true, "status": status})
+	}
+}
