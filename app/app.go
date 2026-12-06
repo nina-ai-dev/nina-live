@@ -736,6 +736,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		if ok, err := a.Market.Action(action, arg); ok { // the plugin marketplaces' (plugin_…)
 			return true, err
 		}
+		if action == "routine" { // her Routines card's switch and its remove: "on|off|forget <id>", the person's own hand
+			o, err := k.RoutineButton(arg)
+			if o.Status != "" {
+				d.Log("routine_button", map[string]any{"arg": arg, "status": o.Status, "text": o.Text})
+			}
+			return true, err
+		}
 		if k.Home == nil && (action == "music" || action == "music_play") {
 			return true, errors.New(premisesIssue)
 		}
@@ -934,6 +941,12 @@ func (a *App) Start(ctx context.Context) error {
 			v = newView(d.Log)
 		}
 		go v.watchTimers(ctx, k.Timers.Items)
+	}
+	if k.Routines != nil { // her routines on her screens, a list with its switches (the Routines card)
+		if v == nil {
+			v = newView(d.Log)
+		}
+		go v.watchRoutines(ctx, k.Routines.Items)
 	}
 	if k.Music != nil { // her Radio card's lines, with or without a home integration (her own player: MPD)
 		if v == nil {

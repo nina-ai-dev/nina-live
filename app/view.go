@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/nina-ai-dev/nina-live/music"
+	"github.com/nina-ai-dev/nina-live/routines"
 	"github.com/nina-ai-dev/nina-live/timers"
 
 	registry "github.com/nina-ai-dev/nina-live/plugin"
@@ -27,6 +28,8 @@ type view struct {
 	items func(key string) []registry.Item // a list line's items (nil: none)
 	// timers: her timers as items, for her timers' line (TimersKey; nil: none)
 	timers func() []timers.Item
+	// routines: her routines as items, for her routines' line (RoutinesKey; nil: none)
+	routines func() []routines.Item
 	// stations: her stations as items, for her Radio card's line (StationsKey; nil: none)
 	stations func() []music.Listed
 	radio    func() music.NowPlaying
@@ -54,6 +57,47 @@ func timersLine(its []timers.Item) string {
 		}
 	}
 	return "timers: " + strings.Join(parts, "; ")
+}
+
+// RoutinesKey is her routines' line on her screens: the Routines card lists them, each with its switch (the user,
+// 2026-12-06: all of them on the home screen, to turn off or remove the ones the person does not like).
+const RoutinesKey = "routines.nina"
+
+// routinesLine is her routines' line: each by its name, the ones turned off marked; "" when she keeps none.
+func routinesLine(its []routines.Item) string {
+	if len(its) == 0 {
+		return ""
+	}
+	parts := make([]string, len(its))
+	for i, r := range its {
+		parts[i] = r.Name + " (" + r.When + ": " + r.Text + ")"
+		if !r.On {
+			parts[i] += " (off)"
+		}
+		if !r.Last.IsZero() {
+			parts[i] += " last " + r.Last.Format("2 Jan 15:04")
+		}
+	}
+	return "routines: " + strings.Join(parts, "; ")
+}
+
+// watchRoutines puts her routines' line on her screens and keeps it as they change (every two seconds, until ctx ends).
+func (v *view) watchRoutines(ctx context.Context, items func() []routines.Item) {
+	v.mu.Lock()
+	v.routines = items
+	v.mu.Unlock()
+	last := "-"
+	for {
+		if l := routinesLine(items()); l != last {
+			v.set(RoutinesKey, l)
+			last = l
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+	}
 }
 
 // StationsKey is her stations' line on her screens: her Radio card's tiles (the user, 2026-12-03).
@@ -206,6 +250,10 @@ func (v *view) send() {
 		ls[i] = map[string]any{"key": k, "text": v.lines[k]}
 		if k == TimersKey && v.timers != nil {
 			if it := v.timers(); len(it) > 0 {
+				ls[i]["items"] = it
+			}
+		} else if k == RoutinesKey && v.routines != nil {
+			if it := v.routines(); len(it) > 0 {
 				ls[i]["items"] = it
 			}
 		} else if k == RadioKey && v.radio != nil {

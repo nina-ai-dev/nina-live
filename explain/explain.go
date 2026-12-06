@@ -176,9 +176,14 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 		case "habits":
 			b, _ := json.Marshal(d)
 			out = append(out, Line{At: e.At, Domain: "habits", Text: fmt.Sprintf("habits %s: %.300s", e.Kind, b), Seq: e.Seq})
+		case "routines": // what she did by herself: the routine, the moment that started it, each step and what its card answered
+			if text := routineLine(e.Kind, d); text != "" {
+				doms["routines"] = true
+				out = append(out, Line{At: e.At, Domain: "routines", Text: text, Act: e.Kind == "call", Seq: e.Seq, Call: e.Kind == "call"})
+			}
 		}
 		return nil
-	}, "reasoning", "call", "tick", "surprise", "task", "habits", "dialog")
+	}, "reasoning", "call", "tick", "surprise", "task", "habits", "dialog", "routines")
 	// a done call is in both streams when the voice made it: the same tool and arguments, logged by the rules while the
 	// dialog waited. Each dialog row stands for one such call; any other call is a request of its own (a task's).
 	used := map[int]bool{}
@@ -765,3 +770,42 @@ func (f fakeDir) Name() string               { return string(f) }
 func (f fakeDir) IsDir() bool                { return true }
 func (f fakeDir) Type() os.FileMode          { return os.ModeDir }
 func (f fakeDir) Info() (os.FileInfo, error) { return nil, nil }
+
+// routineLine is one of the routines' log events as the trace tells it ("" for what the trace leaves out).
+func routineLine(kind string, d map[string]any) string {
+	s := func(k string) string { v, _ := d[k].(string); return v }
+	n, _ := d["n"].(float64)
+	switch kind {
+	case "armed":
+		if def, ok := d["def"].(map[string]any); ok {
+			b, _ := json.Marshal(def)
+			return fmt.Sprintf("routine kept (%s said yes): %.400s", firstNonEmpty(s("by"), "the person"), b)
+		}
+		return fmt.Sprintf("routine %s turned on (%s said yes)", s("id"), firstNonEmpty(s("by"), "the person"))
+	case "disarmed":
+		return "routine " + s("id") + " turned off"
+	case "retired":
+		return "routine " + s("id") + " forgotten"
+	case "started":
+		return fmt.Sprintf("routine %s started as run %s: %s", s("id"), s("run"), s("moment"))
+	case "ignored":
+		return fmt.Sprintf("routine %s: its moment came again while its run was under way (%s): let go", s("id"), s("moment"))
+	case "missed":
+		return fmt.Sprintf("routine %s did not start (%s): too many runs under way", s("id"), s("moment"))
+	case "unmet":
+		return fmt.Sprintf("routine %s (run %s) did not go on: %s", s("id"), s("run"), s("why"))
+	case "call":
+		o, _ := d["origin"].(map[string]any)
+		args, _ := json.Marshal(d["args"])
+		return fmt.Sprintf("call: routine %v (run %v, step %v; %v said yes to it) asked %s %s", o["name"], o["run"], o["step"], firstNonEmpty(fmt.Sprint(o["by"]), "the person"), s("tool"), args)
+	case "step":
+		return fmt.Sprintf("run %s step %d (%s): %s %s", s("run"), int(n), s("card"), s("status"), firstNonEmpty(s("why"), s("text")))
+	case "wait":
+		return fmt.Sprintf("run %s waits %s", s("run"), s("text"))
+	case "resumed":
+		return "run " + s("run") + " goes on"
+	case "ended":
+		return fmt.Sprintf("run %s %s", s("run"), s("status"))
+	}
+	return ""
+}

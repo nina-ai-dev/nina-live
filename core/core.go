@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-live/agenda"
@@ -41,6 +42,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/persona"
 	"github.com/nina-ai-dev/nina-live/port"
+	"github.com/nina-ai-dev/nina-live/routines"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/taste"
 	"github.com/nina-ai-dev/nina-live/timers"
@@ -125,6 +127,8 @@ type Core struct {
 	Home        *metishome.Service
 	Tasks       *tasks.Runner
 	Timers      *timers.Host
+	gate        *ontolink.Gate // the home's gate, when the ontology is on
+	Routines    *routines.Host // what she does by herself when its moment comes (catalog/domains/routines), when the composition has it
 	// View is the one view port: the rules' lines, the world's, the services' and what she is to say
 	// on her own reach the voice and the tasks through it (view/)
 	View   *view.Port
@@ -245,6 +249,35 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		hosts = map[string]metishome.HostSpec{"timers": {New: func() metishome.Host { return k.Timers }, Outcomes: timers.Outcomes}}
 		if !slices.Contains(c.Packages, "timers") {
 			c.Packages = append(slices.Clone(c.Packages), "timers")
+		}
+	}
+	if c.Composed && has("routines") {
+		if _, err := os.Stat(filepath.Join(c.Root, "domains", "routines", "domain.yaml")); err == nil {
+			var past []routines.Event
+			c.Log.Read(ctx, 0, func(e nlog.Event) error {
+				var re routines.Event
+				if json.Unmarshal(e.Data, &re) == nil {
+					past = append(past, re)
+				}
+				return nil
+			}, routines.Owner)
+			k.Routines = routines.New(c.Now, func(e routines.Event) {
+				c.Log.Append(c.Now(), routines.Owner, e.Kind, e.ID, "", e, 1)
+				go k.routinesContext() // the host's lock is held here
+			}, past)
+			k.Routines.Card = func(card string) bool {
+				_, err := metishome.ToolFor(c.Root, strings.TrimPrefix(card, "home_"))
+				return err == nil && strings.HasPrefix(card, "home_")
+			}
+			k.Routines.Call = k.standing
+			k.Routines.Deed = k.deedOf
+			if hosts == nil {
+				hosts = map[string]metishome.HostSpec{}
+			}
+			hosts["routines"] = metishome.HostSpec{New: func() metishome.Host { return k.Routines }, Outcomes: routines.Outcomes}
+			if !slices.Contains(c.Packages, "routines") {
+				c.Packages = append(slices.Clone(c.Packages), "routines")
+			}
 		}
 	}
 	if c.Composed && has("escalate") {
@@ -446,6 +479,12 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 			return fmt.Errorf("the timers' schedule: %w", err)
 		}
 	}
+	if k.Routines != nil { // its moments are the world's: the schedule's times and the watches' changes
+		k.Routines.Read = k.World.Var
+		if err := k.Routines.Attach(k.World.Schedule(routines.Owner), k.World.Watches(routines.Owner)); err != nil {
+			return fmt.Errorf("the routines' moments: %w", err)
+		}
+	}
 	var gateOf func([]string) (metishome.DirectorGate, error)
 	// Compositions without intent cards use their own director rules directly.
 	// The home ontology adapter only connects the public intent cards.
@@ -473,6 +512,11 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 			k.project(out.Projected)
 			for _, d := range out.Due {
 				k.due(d)
+			}
+			for _, c := range out.Changed {
+				if c.Watch.Owner == routines.Owner && k.Routines != nil {
+					k.Routines.Changed(c)
+				}
 			}
 		}
 	}
@@ -704,10 +748,33 @@ func (k *Core) herLight(mood string, now time.Time) {
 const routineOwner = "routine"
 
 // scheduleRoutines makes the world's schedule hold the character's routines (bedtime: sleep;
-// morning: wake), each a daily entry at its time (slot: the mood), and nothing else of theirs.
+// morning: wake), each a daily entry at its time (slot: the mood), and nothing else of theirs. With the routines
+// package they are routines of hers like any other (her own: not the person's to forget), each a step asked of
+// the scenes' card, and the entries of before go.
 func (k *Core) scheduleRoutines() error {
 	s := k.World.Schedule(routineOwner)
 	want := map[string]string{}
+	if k.Routines != nil {
+		if k.Character != nil {
+			for _, m := range slices.Sorted(maps.Keys(k.Character.Routine)) {
+				at := k.Character.Routine[m]
+				c, err := timers.CronOf(at, "daily")
+				if err != nil {
+					return fmt.Errorf("the character's %s routine: %w", m, err)
+				}
+				if err := k.Routines.Install(routines.Def{Name: m, When: routines.When{At: at, Days: "daily", Cron: c},
+					Steps: []routines.Step{{Card: "home_scenes", Args: map[string]any{"intent": "MOOD", "mood": m}}}}); err != nil {
+					return err
+				}
+			}
+		}
+		for _, e := range s.Entries() {
+			if err := s.Cancel(e.Slot); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	if k.Character != nil {
 		for m, at := range k.Character.Routine {
 			c, err := timers.CronOf(at, "daily")
@@ -748,6 +815,81 @@ func (k *Core) due(d sw.Sched) {
 		}
 	case routineOwner:
 		k.routine(d.Slot)
+	case routines.Owner:
+		if k.Routines != nil {
+			k.Routines.Due(d.Slot)
+		}
+	}
+}
+
+// standing is a routine's step, asked of its card as a standing request: the card's own rules decide it now, as
+// they would a person's; where it comes from (which routine, which run and step, who said yes to it and in which
+// turn) is kept with the call (stream routines, kind call), so "why did you do that?" reaches the routine.
+func (k *Core) standing(o routines.Origin, card string, args map[string]any) (string, string) {
+	ctx, cancel := context.WithTimeout(context.Background(), k.Cfg.CallTimeout)
+	defer cancel()
+	k.Log.Append(k.Cfg.Now(), routines.Owner, "call", o.Routine, "", map[string]any{"origin": o, "tool": card, "args": args}, 1)
+	args = maps.Clone(args)
+	if args == nil {
+		args = map[string]any{}
+	}
+	args["routine"] = o.Routine // where it comes from, for the gate and the card's own log
+	if o.Consent != "" {
+		args["consent"] = o.Consent
+	}
+	out := k.Home.Call(metishome.WithRole(ctx, FromStanding), card, args)
+	return out.Status, out.Text
+}
+
+// RoutineButton is her Routines card's switch or remove ("on|off|forget <id>"): asked of the routines' card as any
+// request is, from the panel, the yes being the person's hand on her screen. The error is what the card shows.
+func (k *Core) RoutineButton(arg string) (metishome.Outcome, error) {
+	verb, id, _ := strings.Cut(strings.TrimSpace(arg), " ")
+	intent := map[string]string{"on": "KEEP", "off": "OFF", "forget": "FORGET"}[verb]
+	if k.Routines == nil || intent == "" || strings.TrimSpace(id) == "" {
+		return metishome.Outcome{}, fmt.Errorf("routine: %q is not on, off or forget with a routine's id", arg)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	o := k.Call(metishome.WithRole(ctx, FromPanel), "home_routines", map[string]any{"intent": intent, "name": strings.TrimSpace(id), "by": "the person, on her screen"})
+	if o.Status != "done" {
+		if o.Text == "" {
+			o.Text = "the routine: " + o.Status
+		}
+		return o, fmt.Errorf("%s", o.Text)
+	}
+	return o, nil
+}
+
+// deedOf is what a call to a card is to the agency ("open door") and whether that is lasting; "" with the ontology
+// off, or for what is no deed (a question).
+func (k *Core) deedOf(card string, args map[string]any) (string, bool) {
+	g := k.gate
+	if g == nil {
+		return "", false
+	}
+	p := g.L.Plugins[strings.TrimPrefix(card, "home_")]
+	verb, _ := args["intent"].(string)
+	if p == nil {
+		return "", false
+	}
+	o, ok := p.Bridge.Offers[strings.ToUpper(strings.TrimSpace(verb))]
+	if !ok {
+		return "", false
+	}
+	return o.Deed + " " + o.Class, g.L.T.Lasting[[2]string{o.Deed, o.Class}]
+}
+
+// routinesContext gives the voice the routines she keeps (its silent context, keyed "routines").
+func (k *Core) routinesContext() {
+	if v := k.Voice(); v != nil && k.Routines != nil {
+		text := k.Routines.Summary()
+		if k.World != nil { // what a routine can start on, or test: the world's own variables, by their names
+			if keys := k.World.Watchable(80); len(keys) > 0 {
+				text += "\nA routine can start on, or test, one of these (the world's variables and their readings): " + strings.Join(keys, "; ")
+			}
+		}
+		v.Context("routines", text)
 	}
 }
 
@@ -1270,6 +1412,20 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	}
 	if tool == "home_scenes" && !k.Cfg.Composed && args["except"] != nil && args["except"] != "" {
 		return metishome.Outcome{Status: "refused", Text: "This home cannot apply a scene with an exception. Which individual changes do you want?"}
+	}
+	if tool == "home_routines" && k.Routines != nil { // what its words name, before the rules answer from it
+		if in, _ := args["intent"].(string); strings.EqualFold(strings.TrimSpace(in), "KEEP") && args["by"] == nil {
+			args = maps.Clone(args) // whose yes it is, and the words it was said in: kept with the routine
+			args["by"], args["turn"] = "the person", k.lastSaid(ctx)
+		}
+		k.Routines.Before(args)
+		out := k.Home.Call(ctx, tool, args)
+		if why := k.Routines.Why(); why != "" && out.Status == "refused" {
+			out.Text = strings.TrimSpace(out.Text + " (" + why + ")")
+		} else if told := k.Routines.Told(args); told != "" && out.Status == "done" {
+			out.Text = strings.TrimSpace(out.Text + " " + told) // the routine itself, for her to say in her own words
+		}
+		return out
 	}
 	if msg := timers.Check(tool, args); msg != "" { // what the rules would take a slot for, and guess the rest
 		in, _ := args["intent"].(string)

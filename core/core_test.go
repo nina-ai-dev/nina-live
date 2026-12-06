@@ -24,6 +24,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/music"
+	"github.com/nina-ai-dev/nina-live/routines"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/taste"
 	"github.com/nina-ai-dev/nina-live/timers"
@@ -514,7 +515,11 @@ func TestTheTimesAreTheWorlds(t *testing.T) {
 		return r.k.World.Home.W.Sched.Get(owner, slot)
 	}
 	for m, c := range map[string]string{"sleep": "0 22 * * *", "wake": "0 7 * * *"} {
-		if e, ok := sched(routineOwner, m); !ok || e.Cron != c {
+		owner, slot := routineOwner, m
+		if r.k.Routines != nil { // her day's plan is two routines of hers: their moments are the routines' entries
+			owner, slot = routines.Owner, "m:"+m
+		}
+		if e, ok := sched(owner, slot); !ok || e.Cron != c {
 			t.Fatalf("the %s routine: %+v %v", m, e, ok)
 		}
 	}
@@ -540,15 +545,19 @@ func TestTheTimesAreTheWorlds(t *testing.T) {
 	if _, ok := sched(timers.Owner, slot); ok {
 		t.Fatal("cancelled, still in the world's schedule")
 	}
-	r.k.due(sw.Sched{Owner: routineOwner, Slot: "wake"})
+	fired, stream, kind := sw.Sched{Owner: routineOwner, Slot: "wake"}, "routine", "wake"
+	if r.k.Routines != nil { // the step is asked of the scenes' card, as any routine's
+		fired, stream, kind = sw.Sched{Owner: routines.Owner, Slot: "m:wake"}, "routines", "step"
+	}
+	r.k.due(fired)
 	for i := 0; ; i++ {
 		n := 0
 		r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
-			if e.Kind == "wake" {
+			if e.Kind == kind {
 				n++
 			}
 			return nil
-		}, "routine")
+		}, stream)
 		if n > 0 {
 			break
 		}

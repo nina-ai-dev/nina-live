@@ -27,6 +27,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
+	"strings"
 	"sync"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
@@ -350,6 +352,12 @@ func key(ev semhome.Event) string {
 		}
 	case "unschedule":
 		return ev.Member + "/" + ev.ID
+	case "watch":
+		if ev.Watch != nil {
+			return ev.Watch.Owner + "/" + ev.Watch.Slot
+		}
+	case "unwatch":
+		return ev.Member + "/" + ev.ID
 	}
 	return ""
 }
@@ -387,4 +395,71 @@ func (s *Schedule) Entries() []sw.Sched {
 	s.w.Home.W.Lock()
 	defer s.w.Home.W.Unlock()
 	return s.w.Home.W.Sched.Of(s.owner)
+}
+
+// Watches are the world's watches as OWNER writes them (its own; an owner is a member or a part of Nina's that
+// is told when a variable changes): every change an event, through Apply. The schedule's twin.
+func (w *World) Watches(owner string) *Watches { return &Watches{w: w, owner: owner} }
+
+// Watches is one owner's part of the world's watches.
+type Watches struct {
+	w     *World
+	owner string
+}
+
+// Set enters the owner's watch for its slot (its Owner is the owner's).
+func (s *Watches) Set(e sw.Watch) error {
+	e.Owner = s.owner
+	_, err := s.w.Apply(semhome.Event{At: s.w.now(), Kind: "watch", Watch: &e})
+	return err
+}
+
+// Cancel takes the owner's watch for the slot off.
+func (s *Watches) Cancel(slot string) error {
+	_, err := s.w.Apply(semhome.Event{At: s.w.now(), Kind: "unwatch", Member: s.owner, ID: slot})
+	return err
+}
+
+// Entries are the owner's watches now.
+func (s *Watches) Entries() []sw.Watch {
+	s.w.Home.W.Lock()
+	defer s.w.Home.W.Unlock()
+	return s.w.Home.W.Watches.Of(s.owner)
+}
+
+// Watchable are the world's variables as a routine can name them, each with the readings it can have: "entry.variable
+// (a|b|c)", "(yes|no)" or "(a number)"; sorted, at most max of them (0: all).
+func (w *World) Watchable(max int) []string {
+	w.Home.W.Lock()
+	defer w.Home.W.Unlock()
+	var out []string
+	for id, e := range w.Home.W.Entries {
+		for name, v := range e.Vars {
+			what := "yes|no"
+			switch {
+			case len(v.Values) > 0:
+				what = strings.Join(v.Values, "|")
+			case v.Kind == sw.VGauss:
+				what = "a number"
+			}
+			out = append(out, id+"."+name+" ("+what+")")
+		}
+	}
+	sort.Strings(out)
+	if max > 0 && len(out) > max {
+		out = out[:max]
+	}
+	return out
+}
+
+// Var is a copy of the world's variable for a key (entry.variable) as it is believed now; false when the world
+// has none.
+func (w *World) Var(key string) (sw.Var, bool) {
+	w.Home.W.Lock()
+	defer w.Home.W.Unlock()
+	v := w.Home.W.VarOf(key)
+	if v == nil {
+		return sw.Var{}, false
+	}
+	return *v, true
 }
