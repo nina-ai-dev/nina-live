@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # docker/smoke.sh IMAGE [PLUGIN...]: the persona's smoke test, with no key, so no model is ever called.
-# 1. alone, on a network with no way out: she starts and stays up, her panel, screens and setup answer;
+# 1. alone, on a network with no way out: she starts in her setup mode and stays up, her panel, screens and setup answer;
 # 2. a restart on the same /data keeps her memory;
 # 3. each PLUGIN installed from the marketplace into the running container (this needs the network), then a restart:
 #    she comes up with it and lists it. What an install brings today is the plugin's manifest and cards; its rules
@@ -26,11 +26,13 @@ docker exec "$ID" bash -c 'timeout 3 bash -c "exec 3<>/dev/tcp/1.1.1.1/443"' 2>/
 for p in /api/state /nina/shell.html /nina/setup.html /nina/nina-card.js; do page "$p"; done
 sleep 12; [ "$(docker inspect "$ID" --format '{{.State.Running}} {{.RestartCount}}')" = "true 0" ] || fail "she did not stay up with no key and no network"
 echo "ok: up with no key and no network"
+# with no key she is in her setup mode (since v0.6.0): her panel and her guided setup only; no tasks, so no model
 curl -fsS -m 5 "http://$IP:8770/api/state" | python3 -c '
 import json, sys
-m = json.load(sys.stdin)["facts"]["settings"].get("task_models") or {}
-assert m.get("active") and all(x.startswith("google/") for x in m["all"]), m
-print("ok: tasks are on with no key, and Gemini only:", len(m["all"]), "models")' || fail "her task models are not Gemini only, or tasks are off"
+s = json.load(sys.stdin)["facts"]["settings"]
+m = s.get("task_models") or {}
+assert s.get("setup") and not m.get("active"), {"setup": s.get("setup"), "task_models": m}
+print("ok: her setup mode with no key: the guide is there, no task model is on")' || fail "with no key she is not in her setup mode, or a task model is on"
 docker logs "$ID" 2>&1 | grep -q 'composed true' || fail "her rules are not composed"
 docker exec "$ID" test -s /data/nina.db || fail "no memory in /data"
 docker exec "$ID" sh -c 'touch /opt/nina/x 2>/dev/null' && fail "/opt/nina can be written" || echo "ok: /opt/nina cannot be written"

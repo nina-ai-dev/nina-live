@@ -1,0 +1,65 @@
+package dialoguegate
+
+import "context"
+
+// Forces are what a person's turn can be, as its one interpreter (the voice) names it with each call that asks for
+// something (the argument "act"). The gate reads no words to find it out: the interpreter says it, the gate carries
+// it, and the agency's rules say what becomes of a deed its words name (nina-narratives ontology/agency: a request
+// asks; a question, a supposition, a withdrawal, a report and a farewell leave the deed; a condition makes it wait).
+var Forces = []string{"request", "question", "supposition", "condition", "withdrawal", "report", "farewell"}
+
+// Request is the one force that asks for a deed.
+const Request = "request"
+
+func knownForce(f string) bool {
+	for _, x := range Forces {
+		if x == f {
+			return true
+		}
+	}
+	return false
+}
+
+type forceKey struct{}
+
+// WithForce carries the force of the turn a call belongs to.
+func WithForce(ctx context.Context, force string) context.Context {
+	return context.WithValue(ctx, forceKey{}, force)
+}
+
+// Force: the force a call was made with ("": no interpreter named one: a button, a routine's step, a test).
+func Force(ctx context.Context) string {
+	f, _ := ctx.Value(forceKey{}).(string)
+	return f
+}
+
+// Asked: may a tool of the host's own (one the agency does not judge: her notes, what she keeps in mind) write on
+// this call? Only a request asks; a call with no force named is not the voice's and is its caller's to answer for.
+func Asked(ctx context.Context) bool {
+	f := Force(ctx)
+	return f == "" || f == Request
+}
+
+// NotAsked says to the interpreter why a call that was no request did nothing.
+func NotAsked(ctx context.Context) string {
+	switch Force(ctx) {
+	case "question":
+		return "Not done: the person asked about it. Answer them in words; change nothing."
+	case "supposition":
+		return "Not done: the person asked what would happen, not for it to happen. Say what you would do; change nothing."
+	case "condition":
+		return "Not done yet: it depends on something that is not known yet. Find that out first, then ask for it as a request."
+	case "withdrawal":
+		return "Not done: the person took it back."
+	case "report":
+		return "Not done: the person told what somebody else said or wrote. Change nothing on that alone."
+	case "farewell":
+		return "Not done: the person only ended the conversation."
+	}
+	return "Not done: nobody asked for it."
+}
+
+// VentilationQuery is the air domain's state read.
+func VentilationQuery(tool string, args map[string]any) bool {
+	return tool == "home_air" && args["intent"] == "QUERY"
+}

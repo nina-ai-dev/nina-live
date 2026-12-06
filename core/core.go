@@ -71,6 +71,9 @@ type Config struct {
 	// Escalate: a goal for the task runner goes through the escalate package's rules (the redesign's step 6:
 	// its card replaces the voice's delegate); off, its card is hidden and it starts no task
 	Escalate bool
+	// TaskForce tells the dialogue gate the force a task's calls are said with (the turn that asked for it; a
+	// steer that says to change nothing).
+	TaskForce func(task, force string)
 	// RouteIntents: every card's intent enters through the composition's director (the redesign's channel A,
 	// s-b478fe59: home.route director); off, straight into the card as before
 	RouteIntents bool
@@ -112,6 +115,7 @@ type Config struct {
 }
 
 type Core struct {
+	owed sync.Map // card domain → the verb its last call for a while owes (core/owed.go)
 	strainState
 	// SetupView: her guided setup as her screens show it (the settings event's setup; nil: none)
 	SetupView func() map[string]any
@@ -128,7 +132,9 @@ type Core struct {
 	Tasks       *tasks.Runner
 	Timers      *timers.Host
 	gate        *ontolink.Gate // the home's gate, when the ontology is on
-	Routines    *routines.Host // what she does by herself when its moment comes (catalog/domains/routines), when the composition has it
+	bridgeMu    sync.Mutex
+	bridges     map[string]map[string]bool // a package → its own reads (offered)
+	Routines    *routines.Host             // what she does by herself when its moment comes (catalog/domains/routines), when the composition has it
 	// View is the one view port: the rules' lines, the world's, the services' and what she is to say
 	// on her own reach the voice and the tasks through it (view/)
 	View   *view.Port
@@ -284,9 +290,36 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		if _, err := os.Stat(filepath.Join(c.Root, "domains", "escalate", "domain.yaml")); err == nil {
 			eh := &escalate.Host{}
 			if c.Escalate { // its start rule starts the task; the load is the runner's
-				eh.Start = func(goal string) {
+				// what a task does on its way is said with the force of the turn that asked for it (the gate's)
+				said := func(id string, payload map[string]any, force string) {
+					if f, _ := payload["force"].(string); force == "" {
+						force = f
+					}
+					if c.TaskForce != nil && id != "" {
+						c.TaskForce(id, force)
+					}
+				}
+				eh.Start = func(goal string, payload map[string]any) {
 					if k.Tasks != nil {
-						k.Tasks.Delegate(goal, "important")
+						said(k.Tasks.Delegate(goal, "important").ID, payload, "")
+					}
+				}
+				eh.Steer = func(words string, payload map[string]any) {
+					if k.Tasks == nil {
+						return
+					}
+					id := k.Tasks.Latest()
+					if !k.Tasks.SteerTask(id, words) {
+						return
+					}
+					// "change nothing now": from here on its calls are said as taken back
+					if ch, _ := payload["changes"].(string); strings.EqualFold(strings.TrimSpace(ch), "none") {
+						said(id, payload, "withdrawal")
+					}
+				}
+				eh.Stop = func() {
+					if k.Tasks != nil {
+						k.Tasks.StopTask(k.Tasks.Latest())
 					}
 				}
 				eh.Running = func() int {
@@ -1444,8 +1477,20 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		}
 		return metishome.Outcome{Status: "error", Text: msg}
 	}
+	if o, missing := goalMissing(tool, args); missing {
+		return o
+	}
 	from := k.Log.Last()
 	o := k.Home.Call(ctx, tool, args)
+	if o.Status == "done" && args["manner"] == "while" { // done for a while: what takes it back is kept, for its time
+		o.Text = strings.TrimSpace(o.Text + " " + k.owe(ctx, tool, args))
+	}
+	if o.Status == "done" && goalAsked(tool, args) != "" { // the rules took it: the world keeps it
+		if err := k.keepGoal(ctx, from, args); err != nil {
+			k.Log.Diagnostic(k.Cfg.Now(), "core", tool, err.Error())
+			return metishome.Outcome{Status: "error", Text: display.Failed}
+		}
+	}
 	if o.Status == "error" {
 		k.Log.Diagnostic(k.Cfg.Now(), "core", tool, o.Text)
 		if tool == "home_scenes" && strings.HasPrefix(o.Text, "mapper: no room for except ") {
@@ -1546,8 +1591,23 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: t.Function.Parameters,
 			Domain: strings.TrimPrefix(name, "home_"),
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
-				check, msg := "device turn", dialoguegate.CheckDeviceActuation(ctx, name, args)
-				if msg == "" && name == "home_scenes" {
+				// the force of the turn goes with the request: the agency says what becomes of a deed that was only
+				// mentioned (a task's call carries its delegating turn's already, from the gate)
+				if f := dialoguegate.Force(ctx); f != "" {
+					args = maps.Clone(args)
+					args["force"] = f
+				}
+				// for a while: the manner of the request, for the agency (what is owed when the time is up)
+				if m, ok := forMinutes(args); ok {
+					args = maps.Clone(args)
+					args["manner"], args["for_minutes"] = "while", m
+				} else if args["for_minutes"] != nil || args["manner"] != nil {
+					args = maps.Clone(args)
+					delete(args, "for_minutes")
+					delete(args, "manner") // the manner is never the model's to name
+				}
+				check, msg := "scene scope", ""
+				if name == "home_scenes" {
 					var home *semhome.Map
 					if k.World != nil && k.World.Home != nil {
 						home = k.World.Home.M
@@ -1711,15 +1771,20 @@ func (k *Core) ReportTool() *tasks.Tool {
 			"The words as the person said them (for LATER, AGAIN and DONE, enough of them to tell which).",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"verb":  map[string]any{"type": "string", "enum": []any{"KEEP", "LATER", "AGAIN", "DONE"}},
-			"words": map[string]any{"type": "string", "description": "what to keep in mind, in the person's words"}},
+			"words": map[string]any{"type": "string", "description": "what to keep in mind, in the person's words"},
+			"for":   map[string]any{"type": "string", "enum": []any{"me", "others"}, "description": "whom it is to be brought up with: me (the person speaking) or others (anybody else, a group)"}},
 			"required": []any{"verb", "words"}},
 		Call: func(ctx context.Context, a map[string]any) (string, string) {
 			verb, _ := a["verb"].(string)
 			words, _ := a["words"].(string)
-			if strings.EqualFold(strings.TrimSpace(verb), "KEEP") {
-				if refusal := dialoguegate.PersonalReminderRefusal(ctx, k.wakeName()); refusal != "" {
-					return "refused", refusal
-				}
+			keep := strings.EqualFold(strings.TrimSpace(verb), "KEEP")
+			if keep && !dialoguegate.Asked(ctx) {
+				return "refused", dialoguegate.NotAsked(ctx)
+			}
+			// what she keeps in mind is brought up with the person who said it, in a later conversation: it reaches
+			// nobody else (the interpreter says whom it is for)
+			if who, _ := a["for"].(string); keep && strings.EqualFold(strings.TrimSpace(who), "others") {
+				return "refused", "I can only keep reminders for you. Which channel should get this, and has the group agreed?"
 			}
 			slot, kept, err := k.Cognition.Report(verb, words)
 			k.Log.Append(k.Cfg.Now(), "cognition", "report", slot, "", map[string]any{"verb": verb, "words": words, "slot": slot, "error": errText(err)}, 1)

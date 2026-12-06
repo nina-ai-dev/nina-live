@@ -20,7 +20,7 @@ concurrency:
 env:
   IMAGE: ghcr.io/nina-ai-dev/nina
   PIN_METIS_LANG: adc308087cb2783823494e42c190426d844bae31
-  PIN_NARRATIVES: 6fbe888cf9f3852e00ce3245124deab9bb751b58
+  PIN_NARRATIVES: b979a82ed3674bd6bec8cb346745bb05bfb28fe9
   PIN_UI: bd8d7c261e62a46abb53418e4ff8d089aacf7ca5
 
 jobs:

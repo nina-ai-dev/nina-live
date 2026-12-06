@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nina-ai-dev/nina-live/timers"
 )
@@ -254,6 +255,8 @@ func Moment(d Def) string {
 		fmt.Fprintf(&b, "when %s changes", w.Key)
 	case w.Cron != "":
 		fmt.Fprintf(&b, "at %s, %s", w.At, w.Days)
+	case w.Once > 0:
+		fmt.Fprintf(&b, "once, at %s", time.Unix(int64(w.Once), 0).Format("15:04"))
 	default:
 		fmt.Fprintf(&b, "every %s", ago(w.Every))
 	}

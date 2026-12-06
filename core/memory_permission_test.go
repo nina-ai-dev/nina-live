@@ -43,18 +43,22 @@ func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
 	const question = "What do you know about my preferences?"
 	const forget = "Orla, please forget the note that only says preferences."
 	last := L.Last()
-	for _, trial := range []struct{ words, ask, target string }{
-		{question, "KEEP", "preferences"},
-		{question, "FORGET", "preferences"},
-		{"Remember when we went hiking?", "KEEP", "when we went hiking"},
-		{"What do you remember about hiking", "KEEP", "hiking"},
-		{"Could you remember what I said about hiking?", "KEEP", "what I said about hiking"},
-		{"If I asked you to, would you forget preferences", "FORGET", "preferences"},
-		{forget, "FORGET", "preferences for hiking"},
-		{"Remember that I like hiking.", "KEEP", "I dislike swimming"},
-		{"", "KEEP", "preferences"},
+	// What the turn was is its interpreter's word (the call's force), not a reading of the words here: the same
+	// words with a request's force would write. A request still writes only what its words support.
+	for _, trial := range []struct{ force, words, ask, target string }{
+		{"question", question, "KEEP", "preferences"},
+		{"question", question, "FORGET", "preferences"},
+		{"question", "Remember when we went hiking?", "KEEP", "when we went hiking"},
+		{"question", "What do you remember about hiking", "KEEP", "hiking"},
+		{"question", "Could you remember what I said about hiking?", "KEEP", "what I said about hiking"},
+		{"supposition", "If I asked you to, would you forget preferences", "FORGET", "preferences"},
+		{"withdrawal", "Remember that I like hiking. No, leave it.", "KEEP", "I like hiking"},
+		{"request", forget, "FORGET", "preferences for hiking"},
+		{"request", "Remember that I like hiking.", "KEEP", "I dislike swimming"},
+		{"request", "", "KEEP", "preferences"},
 	} {
-		if status, reply := call(trial.words, trial.ask, trial.target); status != "refused" || L.Last() != last {
+		forced := dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, trial.words), trial.force)
+		if status, reply := tool.Call(forced, map[string]any{"ask": trial.ask, "fact": trial.target}); status != "refused" || L.Last() != last {
 			t.Fatalf("an unauthorized %s from %q changed memory: %s %q", trial.ask, trial.words, status, reply)
 		}
 	}

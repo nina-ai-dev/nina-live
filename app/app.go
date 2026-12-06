@@ -93,8 +93,11 @@ type Config struct {
 		Transform *bool         `yaml:"transform"`
 		Steer     *bool         `yaml:"steer"`
 		FollowUp  *bool         `yaml:"follow_up"`
-		Escalate  bool          `yaml:"escalate"` // a goal through the escalate package's rules instead of delegate (the redesign's step 6)
-		Fallback  []struct {
+		// a goal goes through the escalate package's rules (the redesign's step 6): whether one starts, and steering or
+		// stopping the one that runs. Default on (the maintainer, 2026-12-06: the rules decide); false: the voice's own
+		// delegate tool, as before
+		Escalate *bool `yaml:"escalate"`
+		Fallback []struct {
 			Provider string `yaml:"provider"`
 			Model    string `yaml:"model"`
 			Key      string `yaml:"key"`
@@ -165,7 +168,7 @@ type Config struct {
 	// Cards: the voice's home tools, "" one per package, "two" director and attended (cards.go, the redesign's step 5)
 	Cards string `yaml:"cards"`
 	// Gate: the dialogue gate between the voice's understanding and her deeds (dialoguegate):
-	// "" shadow (verdicts in the log's gate stream, nothing blocked), "enforce", "off"
+	// "" or "enforce" (what it does not commit is refused), "shadow" (verdicts in the log's gate stream, nothing blocked), "off"
 	Gate string       `yaml:"gate"`
 	MCP  []mcp.Server `yaml:"mcp"` // MCP servers whose tools her tasks use (mcp/): Home Assistant's first
 }
@@ -432,7 +435,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err := os.ReadFile(expand(c.Persona)); err == nil && c.Persona != "" {
 		persona = string(b)
 	}
-	cc := core.Config{Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, NoHome: premisesIssue != "", RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && c.Tasks.Escalate,
+	cc := core.Config{Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, NoHome: premisesIssue != "", RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
 	if root != baseRoot {
@@ -465,6 +468,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			Strain: func(err error) { strainOf("mind", err) }}
 		if a.gate != nil {
 			cc.Tasks.Gate = a.gate.TaskCall
+			cc.TaskForce = a.gate.TaskFrom
 		}
 	}
 	t0 := time.Now()

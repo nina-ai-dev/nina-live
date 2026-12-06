@@ -59,6 +59,7 @@ type When struct {
 	Days   string  `json:"days,omitempty"`  // … and its days
 	Cron   string  `json:"cron,omitempty"`  // the schedule's spec for them
 	Every  float64 `json:"every,omitempty"` // a period (s)
+	Once   float64 `json:"once,omitempty"`  // one time only (s): the routine is gone when its run has ended
 	Key    string  `json:"key,omitempty"`   // a change of this variable of the world
 	From   string  `json:"from,omitempty"`
 	To     string  `json:"to,omitempty"`
@@ -247,6 +248,11 @@ func (h *Host) apply(e Event) {
 			r.state = "running"
 		}
 	case "unmet", "ended":
+		if r := h.runs[e.Run]; r != nil {
+			if d := h.defs[r.id]; d != nil && d.When.Once > 0 { // its one time is over
+				delete(h.defs, r.id)
+			}
+		}
 		delete(h.runs, e.Run)
 	}
 }
@@ -317,6 +323,9 @@ func (h *Host) setMoment(d *Def) error {
 			Thresh: d.When.Thresh, Level: d.When.Level, For: d.When.Held})
 	}
 	h.watches.Cancel(slot)
+	if d.When.Once > 0 {
+		return h.sched.Set(sw.Sched{Slot: slot, Subject: d.Name, At: d.When.Once})
+	}
 	return h.sched.Set(sw.Sched{Slot: slot, Subject: d.Name, Cron: d.When.Cron, Every: d.When.Every})
 }
 
@@ -776,6 +785,17 @@ func (h *Host) Install(d Def) error {
 	kept := h.defs[d.ID]
 	h.mu.Unlock()
 	return h.setMoment(kept)
+}
+
+// Owe keeps what a deed done for a while owes: one stored call at a time, once (a routine for one time, kept on the
+// yes of the turn that asked for the deed). → its id.
+func (h *Host) Owe(name string, at float64, by, turn string, step Step, lasting []string) (string, error) {
+	h.mu.Lock()
+	d := Def{ID: fmt.Sprintf("owed-%s-%d", slug(name), int64(at)), Name: name, When: When{Once: at}, Steps: []Step{step}, Lasting: lasting}
+	h.record(Event{Kind: "armed", ID: d.ID, Def: &d, By: by, Turn: turn})
+	kept := h.defs[d.ID]
+	h.mu.Unlock()
+	return d.ID, h.setMoment(kept)
 }
 
 func sameDef(a, b Def) bool {

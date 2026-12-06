@@ -278,6 +278,53 @@ func (r *Runner) DelegateContext(ctx context.Context, goal, level string) *Task 
 	return t
 }
 
+// Latest is the task that runs now and began last ("": none runs).
+func (r *Runner) Latest() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	best, n := "", -1
+	for id := range r.live {
+		var k int
+		if _, err := fmt.Sscanf(id, "task%d", &k); err == nil && k > n {
+			best, n = id, k
+		}
+	}
+	return best
+}
+
+// SteerTask gives a running task the person's further words: it hears them after its current step (the agent's
+// steer), and goes on with them in mind. → whether that task runs.
+func (r *Runner) SteerTask(id, words string) bool {
+	r.mu.Lock()
+	t := r.live[id]
+	r.mu.Unlock()
+	if t == nil || t.Agent == nil || strings.TrimSpace(words) == "" {
+		return false
+	}
+	t.Agent.Steer(user("The person, meanwhile: " + words))
+	r.mu.Lock()
+	t.Steered++
+	r.mu.Unlock()
+	r.log("steered", id, map[string]any{"words": words, "by": "person"})
+	return true
+}
+
+// StopTask ends a running task: it reports what it has and stops. → whether that task runs.
+func (r *Runner) StopTask(id string) bool {
+	r.mu.Lock()
+	t := r.live[id]
+	if t != nil {
+		t.stopped = true
+	}
+	r.mu.Unlock()
+	if t == nil || t.Agent == nil {
+		return false
+	}
+	r.log("stopped", id, map[string]any{"by": "person"})
+	go t.Agent.Abort()
+	return true
+}
+
 // chain: the models of the chosen chain that have a key now; none has one: all of it (a request then ends as ErrNoKey).
 func (r *Runner) chain() []alt {
 	all := r.chosen()
