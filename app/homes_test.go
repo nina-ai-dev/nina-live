@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+
+	"github.com/nina-ai-dev/nina-live/world"
 )
 
 // A further provider's devices join the first's map: a light into a free slot of its room, a thermometer into its
@@ -187,5 +189,39 @@ func TestTheFirstProvidersOwnDevicesGetTheirEntity(t *testing.T) {
 	}
 	if g := strings.Join(pGot(), "\n"); !strings.Contains(g, `"entity":"prana_lab"`) {
 		t.Errorf("asked with no entity: %s", g)
+	}
+}
+
+// Her rooms' answer to a plugin carries each room's ventilation as her world believes it (the user, 2026-12-06: the
+// ventilation on her Sensors card beside the thermometers): on and its preset from the unit's fans. CONTROL: a room
+// with no unit has none.
+func TestHerRoomsCarryTheirVentilation(t *testing.T) {
+	mapJSON := `{"rooms":{"r1":{"name":"bedroom","words":["bedroom"]},"r4":{"name":"kitchen","words":["kitchen"]}},
+		"units":{"u1":{"room":"r1","prefix":"prana_badriom","words":["badriom"]}}}`
+	var m semhome.Map
+	if err := json.Unmarshal([]byte(mapJSON), &m); err != nil {
+		t.Fatal(err)
+	}
+	h := semhome.New(&m, semhome.DefaultParams)
+	for _, e := range []string{"fan.prana_badriom_supply_fan", "fan.prana_badriom_extract_fan"} {
+		if _, err := h.Apply(semhome.Event{At: 100, Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "on",
+			Attributes: map[string]any{"preset_mode": "night"}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := t.TempDir() + "/home.map.json"
+	writeIfChanged(path, []byte(mapJSON))
+	t.Setenv("METIS_HOME_MAP", path)
+	p := &procs{logf: t.Logf, world: &world.World{Home: h}}
+	b, err := p.askHome("rooms")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	if !strings.Contains(s, `"name":"bedroom","words":["bedroom"],"ventilation":{"unit":"u1","power":"on","preset":"night"}`) {
+		t.Errorf("the bedroom's ventilation: %s", s)
+	}
+	if strings.Contains(s, `"name":"kitchen","words":["kitchen"],"ventilation"`) {
+		t.Errorf("CONTROL: the kitchen has none: %s", s)
 	}
 }

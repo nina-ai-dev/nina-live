@@ -297,6 +297,13 @@ func (r homeRouter) Do(kind, role, op string, value any) bool {
 	return r.first.Do(kind, role, op, value)
 }
 
+// roomVent is a room's ventilation unit in her rooms' answer.
+type roomVent struct {
+	Unit   string `json:"unit"`
+	Power  string `json:"power"`            // on | off
+	Preset string `json:"preset,omitempty"` // normal | night | boost
+}
+
 // askHome answers a plugin's question about her home (wasmplug's home facility; ABI.md):
 //
 //	rooms      → [{slot, name, words, temperature, humidity}]  her home's rooms (its map), with what her world
@@ -315,6 +322,9 @@ func (p *procs) askHome(q string) ([]byte, error) {
 				Name  string   `json:"name"`
 				Words []string `json:"words"`
 			} `json:"rooms"`
+			Units map[string]struct {
+				Room string `json:"room"`
+			} `json:"units"`
 		}
 		b, err := os.ReadFile(os.Getenv("METIS_HOME_MAP"))
 		if err == nil {
@@ -329,6 +339,10 @@ func (p *procs) askHome(q string) ([]byte, error) {
 			Words       []string `json:"words"`
 			Temperature *float64 `json:"temperature,omitempty"`
 			Humidity    *float64 `json:"humidity,omitempty"`
+			// Ventilation: the room's ventilation unit as her world believes it now (power on|off, preset normal|night|
+			// boost), for a card that shows her rooms (the user, 2026-12-06: the ventilation on her Sensors card beside
+			// the thermometers); none when the room has no unit or her world is not sure of it
+			Ventilation *roomVent `json:"ventilation,omitempty"`
 		}
 		out := []room{}
 		if w != nil {
@@ -343,6 +357,25 @@ func (p *procs) askHome(q string) ([]byte, error) {
 						x := math.Round(v.G.Mean*10) / 10
 						*at = &x
 					}
+				}
+			}
+			if w != nil {
+				for _, u := range sortedKeys(m.Units) {
+					if m.Units[u].Room != k {
+						continue
+					}
+					if pw := w.W.Var(u, "power"); pw != nil && !pw.Unsure {
+						if v, p := pw.Top(); v != "" && p >= 0.6 {
+							vent := &roomVent{Unit: u, Power: v}
+							if pr := w.W.Var(u, "preset"); pr != nil && !pr.Unsure {
+								if pv, pp := pr.Top(); pv != "" && pp >= 0.6 {
+									vent.Preset = pv
+								}
+							}
+							r.Ventilation = vent
+						}
+					}
+					break
 				}
 			}
 			out = append(out, r)
