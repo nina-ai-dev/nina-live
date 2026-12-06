@@ -318,13 +318,19 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if bindErr != nil {
 		stdlog.Printf("premises: %v: premise-free until it is there", bindErr)
 	}
-	if err := bound.configureHome(&c); err != nil {
-		return nil, err
-	}
-	if err := bound.prepareImage(ctx, c); err != nil {
-		return nil, err
-	}
-	if bound != nil && bound.Composition != "" && bound.Map != "" && bound.Map != "discover" {
+	premisesIssue := ""
+	if err := bound.selectComposition(ctx, &c); err != nil {
+		problem := "missing or unreadable"
+		if errors.Is(err, errUncertifiedImage) {
+			problem = "uncertified"
+		}
+		premisesIssue = fmt.Sprintf("The %s premises image is %s. Home controls are disabled.", bound.Premises, problem)
+		stdlog.Print(premisesIssue)
+		c.Home.Root, c.Home.Map, c.Home.Discover, c.Home.Composed = baseRoot, "", false, false
+		c.Home.Packages, c.MCP = nil, nil
+		os.Unsetenv("METIS_HOME_MAP")
+		b = Backends{Restart: b.Restart, Has: b.Has, Setup: b.Setup, Presence: b.Presence}
+	} else if bound != nil && bound.Composition != "" && bound.Map != "" && bound.Map != "discover" {
 		if _, err := HomeMap(ctx, c, nil); err != nil {
 			return nil, err
 		}
@@ -343,6 +349,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		return nil, err
 	}
 	fail := func(err error) (*App, error) { L.Close(); return nil, err }
+	if premisesIssue != "" {
+		L.Append(now(), "sys", "premises_unavailable", bound.Premises, "", map[string]string{"reason": premisesIssue}, 1)
+	}
 	// her voice's config first: its key's file with her tasks' decides her setup mode (keys.go, PROTOTYPE s-5621d2ba)
 	dcfg, err := dialogue.LoadConfig(expand(c.Dialogue))
 	if err != nil {
@@ -362,6 +371,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// agenda over Home Assistant's, as her services were), for the plugins the config lists or the person installed;
 	// their config, where none is given, the deployment's old sections (services:, youtube:)
 	runtimePlugins := bound.runtimePlugins(listed)
+	if premisesIssue != "" {
+		runtimePlugins = nil // a disabled premises cannot start its providers or expose their tools
+	}
 	c.MCP = slices.DeleteFunc(slices.Clone(c.MCP), func(s mcp.Server) bool { return !bound.allowsPlugin(s.Name) })
 	b.Tools = slices.DeleteFunc(slices.Clone(b.Tools), func(t tasks.Tool) bool { return !bound.allowsPlugin(t.Domain) })
 	b.TaskTools = slices.DeleteFunc(slices.Clone(b.TaskTools), func(t tasks.Tool) bool { return !bound.allowsPlugin(t.Domain) })
@@ -403,7 +415,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b.Agenda != nil {
 		ag = &agenda.Host{Entities: ents, Backend: b.Agenda}
 	}
-	if b.Music == nil && c.Music.MPD != "" { // her own player: the host's MPD
+	if premisesIssue == "" && b.Music == nil && c.Music.MPD != "" { // her own player: the host's MPD
 		b.Music = &music.MPD{Addr: c.Music.MPD, Password: c.Music.MPDPassword}
 	}
 	var mu *music.Host
@@ -417,13 +429,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err := os.ReadFile(expand(c.Persona)); err == nil && c.Persona != "" {
 		persona = string(b)
 	}
-	cc := core.Config{Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
+	cc := core.Config{Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, NoHome: premisesIssue != "", RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && c.Tasks.Escalate,
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Now: now}
 	if root != baseRoot {
 		cc.Temperament = filepath.Join(baseRoot, "persona.yaml")
 	}
-	if len(c.Home.ChoiceShadowAddressees) > 0 {
+	if !cc.NoHome && len(c.Home.ChoiceShadowAddressees) > 0 {
 		if !c.Home.Composed || a.gate == nil {
 			return fail(fmt.Errorf("choice shadow requires a composition and the dialogue gate"))
 		}
@@ -481,16 +493,16 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		ws.Strain = func(err error) { strainOf("search", err) }
 		reads = append(reads, ws.Tool())
 	}
-	reads = append(reads, withMail(listed, func() *procs { return a.procs })...) // her mail skill (skills.go)
-	var stageLog func(string, map[string]any)                                    // her screens, once her voice is (the stage's "stage" events)
-	yt := w.Videos                                                               // her screen's videos: a plugin's (Google's YouTube), nil: none
-	if yt == nil {                                                               // a plugin's own process (procmedia.go): found at each call
-		if n := mediaPlugin(listed, "videos"); n != "" {
+	reads = append(reads, withMail(runtimePlugins, func() *procs { return a.procs })...) // her mail skill (skills.go)
+	var stageLog func(string, map[string]any)                                            // her screens, once her voice is (the stage's "stage" events)
+	yt := w.Videos                                                                       // her screen's videos: a plugin's (Google's YouTube), nil: none
+	if yt == nil {                                                                       // a plugin's own process (procmedia.go): found at each call
+		if n := mediaPlugin(runtimePlugins, "videos"); n != "" {
 			yt = &procMedia{procSkill{name: n, procs: func() *procs { return a.procs }}}
 		}
 	}
 	if b.Photos == nil {
-		if n := mediaPlugin(listed, "photos"); n != "" {
+		if n := mediaPlugin(runtimePlugins, "photos"); n != "" {
 			b.Photos = &procMedia{procSkill{name: n, procs: func() *procs { return a.procs }}}
 		}
 	}
@@ -524,9 +536,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			k.Tasks.AddTool(uncovered(L, t))
 		}
 	}
-	stdlog.Printf("the world rebuilt from snapshot %d (%s) and %d events (%d checkpoints checked, %d missed, genesis %v; %d pruned); %s backend, composed %v, tasks %v; %.2fs",
-		k.Report.Snapshot, k.Report.Refused, k.Report.Events, k.Report.Checked, len(k.Report.Mismatch), k.Report.Genesis, k.Report.Pruned, k.Home.Backend(), c.Home.Composed,
-		k.Tasks != nil, time.Since(t0).Seconds())
+	if k.Home != nil {
+		stdlog.Printf("the world rebuilt from snapshot %d (%s) and %d events (%d checkpoints checked, %d missed, genesis %v; %d pruned); %s backend, composed %v, tasks %v; %.2fs",
+			k.Report.Snapshot, k.Report.Refused, k.Report.Events, k.Report.Checked, len(k.Report.Mismatch), k.Report.Genesis, k.Report.Pruned, k.Home.Backend(), c.Home.Composed,
+			k.Tasks != nil, time.Since(t0).Seconds())
+	}
 
 	// her voice: the dialogue, its preferences from the log, the core's tools (and delegate)
 	// their cards: served at /plugins/<name>/, told in the settings event; as they are now (livereg.go)
@@ -567,7 +581,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		if err != nil {
 			stdlog.Printf("skills: %v: her charter without them", err)
 		}
-		ch, err := charterOf(expand(c.Persona), expand(c.Voice), bound.charterPath(), skills, homeLine(MapPath(c)))
+		place := premisesIssue
+		if place == "" {
+			place = homeLine(MapPath(c))
+		}
+		ch, err := charterOf(expand(c.Persona), expand(c.Voice), bound.charterPath(), skills, place)
 		if err != nil {
 			return fail(fmt.Errorf("her charter: %w", err))
 		}
@@ -645,6 +663,12 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.Setup = newSetup(c, voiceKey, tasksKey, b, d, a, L)
 	// her plugins' steps, then the deployment's own
 	a.Setup.List = withIntegrations(a.Setup.List, append(registry.SetupIntegrations(a.active), b.Setup...))
+	if premisesIssue != "" {
+		a.Setup.List = append(a.Setup.List, setup.Integration{
+			ID: "premises", Title: "Premises", Why: premisesIssue,
+			Status: func(context.Context, *setup.Setup) setup.Result { return setup.Result{} },
+		})
+	}
 	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged    // each step and check: her screens told
 	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil { // the plugin marketplaces (market.go): plugin_… actions
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
@@ -700,6 +724,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		if ok, err := a.Market.Action(action, arg); ok { // the plugin marketplaces' (plugin_…)
 			return true, err
+		}
+		if k.Home == nil && (action == "music" || action == "music_play") {
+			return true, errors.New(premisesIssue)
 		}
 		if action == "music" { // her Music card's buttons (off Home Assistant): her music rules' own verbs, nothing else
 			verb := strings.ToUpper(strings.TrimSpace(arg))
@@ -838,7 +865,7 @@ func (a *App) Start(ctx context.Context) error {
 	if err := d.StartPlugins(ctx); err != nil {
 		return err
 	}
-	if b.Watch != nil {
+	if b.Watch != nil && k.World != nil {
 		v := newView(d.Log)
 		v.items = b.ViewItems
 		go b.Watch(ctx, k.World.Apply, func(key, text string) { k.Observe(key, text); v.set(key, text) })
@@ -996,7 +1023,7 @@ func voiceTools(k *core.Core, reads []tasks.Tool, cards string) dialogue.Tools {
 			return map[string]any{"status": "accepted", "task": t.ID, "text": "I'm on it; the result will come as a note."}
 		}
 	}
-	if cards == "two" { // the redesign's step 5 (cards.go)
+	if cards == "two" && !k.Cfg.NoHome { // the redesign's step 5 (cards.go)
 		return twoCards(k, reads, del, delFn)
 	}
 	var decls []*genai.FunctionDeclaration

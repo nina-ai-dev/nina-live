@@ -18,8 +18,8 @@ import (
 func WithHome(ctx context.Context, c Config, b Backends) (Backends, error) {
 	listed, _ := pluginList(c)
 	bound, _ := activeBinding(c.Role, listed, disabledAtStart(c), stdlog.Printf)
-	if err := bound.configureHome(&c); err != nil {
-		return b, err
+	if err := bound.selectComposition(ctx, &c); err != nil {
+		return b, nil // New reports the disabled premises when it assembles Nina.
 	}
 	listed = bound.runtimePlugins(listed)
 	// a home in its own process (remotehome.go): started now, before her, and wired over its MCP

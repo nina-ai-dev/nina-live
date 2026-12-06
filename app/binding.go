@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,8 +12,11 @@ import (
 	"strings"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
+	"github.com/nina-ai-dev/nina-live/core"
 	"gopkg.in/yaml.v3"
 )
+
+var errUncertifiedImage = errors.New("the premises image is uncertified")
 
 // A plugin binds her to premises (subject premises-binding; design PREMISES-AND-ROLES.md): its plugin.yaml's binds:
 // block says what place and role it gives her and where its parts are. One premises per machine in this release: the
@@ -53,10 +57,11 @@ func (b *binding) configureHome(c *Config) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(path); err != nil {
+	root := filepath.Dir(filepath.Dir(path))
+	if _, err := core.Specialists(root); err != nil {
 		return fmt.Errorf("premises %s: %w", b.Premises, err)
 	}
-	c.Home.Root = filepath.Dir(filepath.Dir(path))
+	c.Home.Root = root
 	c.Home.Composed = true
 	c.Home.Packages = nil // the composition defines the package set
 	if b.Map != "" && b.Map != "discover" {
@@ -82,14 +87,11 @@ func (b *binding) prepareImage(ctx context.Context, c Config) error {
 	domains := filepath.Join(c.Home.Root, "domains")
 	verify := func(image *dagent.Composition) error {
 		want, err := os.ReadFile(filepath.Join(domains, "image.golden"))
-		if os.IsNotExist(err) {
-			return nil
-		}
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: %w", errUncertifiedImage, err)
 		}
-		if hash := strings.TrimSpace(string(want)); image.Hash != hash {
-			return fmt.Errorf("premises %s: image %s differs from the plugin's certified image %s", b.Premises, image.Hash, hash)
+		if hash := strings.TrimSpace(string(want)); hash == "" || image.Hash != hash {
+			return fmt.Errorf("%w: image %s differs from the plugin's certified image %s", errUncertifiedImage, image.Hash, hash)
 		}
 		return nil
 	}
@@ -111,6 +113,13 @@ func (b *binding) prepareImage(ctx context.Context, c Config) error {
 		return fmt.Errorf("premises %s: %w", b.Premises, err)
 	}
 	return verify(image)
+}
+
+func (b *binding) selectComposition(ctx context.Context, c *Config) error {
+	if err := b.configureHome(c); err != nil {
+		return err
+	}
+	return b.prepareImage(ctx, *c)
 }
 
 func (b *binding) allowsPlugin(name string) bool {

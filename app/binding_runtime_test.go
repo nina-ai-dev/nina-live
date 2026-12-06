@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
@@ -46,10 +48,15 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 		t.Skipf("house composition was not built: %v", err)
 	}
 	for _, trial := range []struct {
-		name, role string
+		name, role, problem string
 	}{
-		{"bound office", "office"},
-		{"premise-free control", ""},
+		{name: "bound office", role: "office"},
+		{name: "missing composition", role: "office", problem: "missing"},
+		{name: "unreadable composition", role: "office", problem: "unreadable"},
+		{name: "unbuildable image", role: "office", problem: "missing"},
+		{name: "wrong image certificate", role: "office", problem: "uncertified"},
+		{name: "absent image certificate", role: "office", problem: "uncertified"},
+		{name: "premise-free control"},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -67,6 +74,25 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			officePlugin := filepath.Join(dir, "office")
 			write(filepath.Join(officePlugin, "plugin.yaml"), string(manifest))
 			for _, name := range []string{"domains", "world"} {
+				if name == "domains" && trial.problem != "" {
+					if trial.problem == "uncertified" {
+						if trial.name == "wrong image certificate" {
+							write(filepath.Join(officePlugin, "domains", "image.golden"), "wrong-hash\n")
+						} else if err := os.Mkdir(filepath.Join(officePlugin, "domains"), 0700); err != nil {
+							t.Fatal(err)
+						}
+						for _, leaf := range []string{"composition.yaml", "build"} {
+							if err := os.Symlink(filepath.Join(office, "domains", leaf), filepath.Join(officePlugin, "domains", leaf)); err != nil {
+								t.Fatal(err)
+							}
+						}
+					} else if trial.problem == "unreadable" {
+						write(filepath.Join(officePlugin, "domains", "composition.yaml"), "specialists: [\n")
+					} else if trial.name == "unbuildable image" {
+						write(filepath.Join(officePlugin, "domains", "composition.yaml"), "name: broken\nspecialists: [absent-member]\n")
+					}
+					continue
+				}
 				if err := os.Symlink(filepath.Join(office, name), filepath.Join(officePlugin, name)); err != nil {
 					t.Fatal(err)
 				}
@@ -74,12 +100,16 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			charter := filepath.Join(dir, "charter.md")
 			write(charter, "Offline composition test.")
 			dialogue := filepath.Join(dir, "dialogue.yaml")
-			write(dialogue, fmt.Sprintf("charter: %q\nkey: %q\n", charter, filepath.Join(dir, "absent-key")))
+			key := filepath.Join(dir, "test-key")
+			write(key, "offline-fixture\n")
+			write(dialogue, fmt.Sprintf("charter: %q\nkey: %q\n", charter, key))
 			c := Config{
 				Log: filepath.Join(dir, "nina.db"), Dialogue: dialogue, Role: trial.role, PluginStore: "none",
 				Plugins: []Plugin{{Name: "home-assistant", Path: homeProvider}},
 			}
 			c.Home.Root, c.Home.Metisc, c.Home.Composed = house, metisc, true
+			c.Home.ChoiceShadowAddressees = []string{"member"}
+			c.Tasks.Enabled, c.Tasks.Provider, c.Tasks.Model, c.Tasks.Key = true, "google", "gemini-3.5-flash", key
 			c.Home.Packages = []string{"lights", "scenes"}
 			c.Home.Ontology = os.Getenv("NINA_TEST_ONTOLOGY")
 			c.Home.Map = filepath.Join(dir, "house.map.json")
@@ -101,6 +131,43 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { stop(); a.L.Close() }()
+			if a.D == nil || a.K.Tasks == nil || a.SetupOnly {
+				t.Fatal("the voice and task runner must be available")
+			}
+			if trial.problem != "" {
+				if a.K.Home != nil || a.K.World != nil || len(a.K.HomeTools()) != 0 || len(a.b.TaskTools) != 0 {
+					t.Fatal("a broken office composition opened a runtime or exposed device tools")
+				}
+				if o := a.K.Call(ctx, "home_lights", map[string]any{"intent": "ON", "device": "l2"}); o.Status != "refused" || len(device) != 0 {
+					t.Fatalf("a direct call could reach the house: %+v", o)
+				}
+				voice := voiceTools(a.K, nil, "two").Funcs
+				if voice["delegate"] == nil || voice["director"] != nil || voice["attended"] != nil || len(a.K.WorldLines()) == 0 {
+					t.Fatal("the degraded startup should delegate without exposing home cards")
+				}
+				found := false
+				for _, entry := range a.Setup.View()["integrations"].([]map[string]any) {
+					if entry["id"] == "premises" && strings.Contains(entry["why"].(string), trial.problem) {
+						found = true
+					}
+				}
+				if !found {
+					t.Fatal("Settings did not explain why the premises are disabled")
+				}
+				found = false
+				if err := a.L.Read(ctx, 0, func(e nlog.Event) error {
+					if e.Kind == "premises_unavailable" {
+						found = strings.Contains(string(e.Data), trial.problem)
+					}
+					return nil
+				}, "sys"); err != nil || !found {
+					t.Fatalf("the startup log did not explain why the premises are disabled: %v", err)
+				}
+				runCtx, cancel := context.WithTimeout(ctx, 15*time.Millisecond)
+				defer cancel()
+				a.K.Run(runCtx, time.Millisecond)
+				return
+			}
 			tools := make(map[string]bool)
 			for _, tool := range a.K.HomeTools() {
 				tools[tool.Name] = true

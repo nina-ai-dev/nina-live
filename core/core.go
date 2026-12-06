@@ -63,6 +63,7 @@ type Config struct {
 	Metisc   string
 	Packages []string // default metishome.Packages
 	Composed bool
+	NoHome   bool // a binding with an unavailable image: voice and tasks without a home world or rules
 	// Escalate: a goal for the task runner goes through the escalate package's rules (the redesign's step 6:
 	// its card replaces the voice's delegate); off, its card is hidden and it starts no task
 	Escalate bool
@@ -173,8 +174,10 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		c.Now = func() float64 { return float64(time.Now().UnixNano()) / 1e9 }
 	}
 	has := func(string) bool { return true }
-	if c.Composed { // only what its composition links: a persona alone has no home's packages
-		in, err := specialists(c.Root)
+	if c.NoHome {
+		has = func(string) bool { return false }
+	} else if c.Composed { // only what its composition links: a persona alone has no home's packages
+		in, err := Specialists(c.Root)
 		if err != nil {
 			return nil, err
 		}
@@ -380,7 +383,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			c.Packages = append(slices.Clone(c.Packages), "temperament")
 		}
 	}
-	if c.Composed {
+	if c.Composed && !c.NoHome {
 		if err := k.openCognition(ctx, &c, &hosts); err != nil {
 			return nil, err
 		}
@@ -388,57 +391,10 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 	if hosts != nil {
 		k.Cfg.Packages = c.Packages
 	}
-	var members []world.Member
-	for _, p := range c.Packages {
-		members = append(members, world.Member{Name: p, Manifest: filepath.Join(c.Root, "domains", p, "domain.yaml")})
-	}
-	if c.Map == "" {
-		c.Map = filepath.Join(c.Root, "world", "home.map.json")
-	}
-	k.names = mapNames(c.Map)
 	var err error
-	k.World, k.Report, err = world.Open(ctx, c.Log, world.Config{Map: c.Map,
-		Members: members, Code: c.Code, Every: c.CheckpointEvery, Now: c.Now})
-	if err != nil {
-		return nil, fmt.Errorf("the world: %w", err)
-	}
-	if len(k.Report.Mismatch) > 0 {
-		c.Log.Append(c.Now(), "sys", "replay_mismatch", "", "", k.Report, 1)
-	}
-	k.Taste.Home, k.Taste.Apply = k.World.Home, k.World.Apply
-	if k.Timers != nil { // its times are the world's schedule (W5)
-		if err := k.Timers.Attach(k.World.Schedule(timers.Owner)); err != nil {
-			return nil, fmt.Errorf("the timers' schedule: %w", err)
-		}
-	}
-	var gateOf func([]string) (metishome.DirectorGate, error)
-	// Compositions without intent cards use their own director rules directly.
-	// The home ontology adapter only connects the public intent cards.
-	if c.Ontology != "" && len(k.gated()) > 0 {
-		gateOf = k.gateOf
-	}
-	k.Home, err = metishome.Open(metishome.Options{GateOf: gateOf, Root: c.Root, Packages: c.Packages, Metisc: c.Metisc,
-		Sem: k.World.Home, Apply: k.World.Apply, Device: c.Device, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
-		OnSurprise:  func(domain string, r map[string]any) { k.surprise(domain, r) },
-		OnReasoning: k.reasoning, OnTick: k.tick, Choices: c.ChoiceHooks})
-	if err != nil {
-		return nil, err
-	}
-	if err := k.loadCharacter(ctx); err != nil {
-		return nil, err
-	}
-	if err := k.scheduleRoutines(); err != nil {
-		return nil, err
-	}
-	k.World.OnOut = func(e semhome.Event, out semhome.Out) {
-		for _, s := range out.Surprises {
-			k.surprise("world", map[string]any{"kind": s.Kind, "key": s.Key, "why": s.Why})
-		}
-		if e.Kind == "settle" {
-			k.project(out.Projected)
-			for _, d := range out.Due {
-				k.due(d)
-			}
+	if !c.NoHome {
+		if err := k.openHome(ctx, c, hosts); err != nil {
+			return nil, err
 		}
 	}
 	if c.Tasks != nil {
@@ -462,6 +418,63 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		k.Explain.UseCone, k.Explain.ConeStop = !c.ExplainConeOff, metishome.WhyStopRule{Kind: c.ExplainConeStop}
 	}
 	return k, nil
+}
+
+func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishome.HostSpec) error {
+	var members []world.Member
+	for _, p := range c.Packages {
+		members = append(members, world.Member{Name: p, Manifest: filepath.Join(c.Root, "domains", p, "domain.yaml")})
+	}
+	if c.Map == "" {
+		c.Map = filepath.Join(c.Root, "world", "home.map.json")
+	}
+	k.names = mapNames(c.Map)
+	var err error
+	k.World, k.Report, err = world.Open(ctx, c.Log, world.Config{Map: c.Map,
+		Members: members, Code: c.Code, Every: c.CheckpointEvery, Now: c.Now})
+	if err != nil {
+		return fmt.Errorf("the world: %w", err)
+	}
+	if len(k.Report.Mismatch) > 0 {
+		c.Log.Append(c.Now(), "sys", "replay_mismatch", "", "", k.Report, 1)
+	}
+	k.Taste.Home, k.Taste.Apply = k.World.Home, k.World.Apply
+	if k.Timers != nil { // its times are the world's schedule (W5)
+		if err := k.Timers.Attach(k.World.Schedule(timers.Owner)); err != nil {
+			return fmt.Errorf("the timers' schedule: %w", err)
+		}
+	}
+	var gateOf func([]string) (metishome.DirectorGate, error)
+	// Compositions without intent cards use their own director rules directly.
+	// The home ontology adapter only connects the public intent cards.
+	if c.Ontology != "" && len(k.gated()) > 0 {
+		gateOf = k.gateOf
+	}
+	k.Home, err = metishome.Open(metishome.Options{GateOf: gateOf, Root: c.Root, Packages: c.Packages, Metisc: c.Metisc,
+		Sem: k.World.Home, Apply: k.World.Apply, Device: c.Device, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
+		OnSurprise:  func(domain string, r map[string]any) { k.surprise(domain, r) },
+		OnReasoning: k.reasoning, OnTick: k.tick, Choices: c.ChoiceHooks})
+	if err != nil {
+		return err
+	}
+	if err := k.loadCharacter(ctx); err != nil {
+		return err
+	}
+	if err := k.scheduleRoutines(); err != nil {
+		return err
+	}
+	k.World.OnOut = func(e semhome.Event, out semhome.Out) {
+		for _, s := range out.Surprises {
+			k.surprise("world", map[string]any{"kind": s.Kind, "key": s.Key, "why": s.Why})
+		}
+		if e.Kind == "settle" {
+			k.project(out.Projected)
+			for _, d := range out.Due {
+				k.due(d)
+			}
+		}
+	}
+	return nil
 }
 
 // timersContext gives the voice what is set (its silent context, keyed "timers").
@@ -1041,7 +1054,7 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 	}
 	tk := time.NewTicker(beat)
 	defer tk.Stop()
-	if wb := k.Cfg.WorldBeat; wb > 0 { // the world's own clock: its settle, whatever the rules are doing
+	if wb := k.Cfg.WorldBeat; k.Home != nil && wb > 0 { // the world's own clock: its settle, whatever the rules are doing
 		go func() {
 			wt := time.NewTicker(wb)
 			defer wt.Stop()
@@ -1058,8 +1071,10 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 	for {
 		select {
 		case <-ctx.Done():
-			k.World.Checkpoint(k.Cfg.Now())
-			k.World.Snapshot(k.Cfg.Now()) // the next start restores it; the world events before it go
+			if k.World != nil {
+				k.World.Checkpoint(k.Cfg.Now())
+				k.World.Snapshot(k.Cfg.Now()) // the next start restores it; the world events before it go
+			}
 			return
 		case <-tk.C:
 			k.homeBeat()
@@ -1070,6 +1085,9 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 }
 
 func (k *Core) homeBeat() {
+	if k.Home == nil {
+		return
+	}
 	k.Home.Beat()
 	if k.Cfg.OnChoiceCards != nil {
 		k.Cfg.OnChoiceCards(k.Home.ChoiceCards())
@@ -1164,9 +1182,11 @@ func (k *Core) Observe(key, line string) {
 // integrations' and what the timers hold.
 func (k *Core) WorldLines() []string {
 	out := []string{"now: " + time.Unix(int64(k.Cfg.Now()), 0).Format("Mon 2 Jan 2006 15:04")}
-	for _, l := range k.World.Home.Lines(k.Cfg.Now()) {
-		if l.Stream == "env" {
-			out = append(out, ages.ReplaceAllString(l.Text, ageWord(l.Age)))
+	if k.World != nil {
+		for _, l := range k.World.Home.Lines(k.Cfg.Now()) {
+			if l.Stream == "env" {
+				out = append(out, ages.ReplaceAllString(l.Text, ageWord(l.Age)))
+			}
 		}
 	}
 	if k.Observed != nil {
@@ -1181,6 +1201,9 @@ func (k *Core) WorldLines() []string {
 // Call is a card call (the voice's, a task's): the rules' outcome; one they answered done is the
 // person's habit, kept in the log (stream call) for "again" and "the usual".
 func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metishome.Outcome {
+	if k.Home == nil {
+		return metishome.Outcome{Status: "refused", Text: "Home controls are unavailable. See the premises status in Settings."}
+	}
 	if tool == "home_scenes" && !k.Cfg.Composed && args["except"] != nil && args["except"] != "" {
 		return metishome.Outcome{Status: "refused", Text: "This home cannot apply a scene with an exception. Which individual changes do you want?"}
 	}
@@ -1251,6 +1274,9 @@ func (k *Core) HomeTools() []tasks.Tool { return k.HomeToolsFrom(FromVoice) }
 
 // HomeToolsFrom: the same, for a caller of another kind (gate.go).
 func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
+	if k.Home == nil {
+		return nil
+	}
 	var out []tasks.Tool
 	for _, t := range k.Home.Tools() {
 		name := t.Function.Name

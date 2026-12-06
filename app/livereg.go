@@ -136,6 +136,9 @@ func (a *App) reloadPlugins() {
 	listed, settings := pluginList(a.c)
 	if a.procs != nil {
 		runtimePlugins := a.binding.runtimePlugins(listed)
+		if a.K != nil && a.K.Cfg.NoHome {
+			runtimePlugins = nil
+		}
 		names := map[string]bool{}
 		for _, pl := range runtimePlugins {
 			names[pl.Name] = true

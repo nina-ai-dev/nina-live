@@ -8,8 +8,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// specialists are the packages the composition at root links: the only ones she may have hosts and tools for.
-func specialists(root string) ([]string, error) {
+// Specialists reads the packages linked by the composition at root.
+func Specialists(root string) ([]string, error) {
 	var c struct {
 		Specialists []string `yaml:"specialists"`
 	}
