@@ -90,7 +90,7 @@ func TestFailedProviderCommandReachesTheVoice(t *testing.T) {
 			t.Fatalf("wrong provider calls: %v", called)
 		}
 		words, _ := result["text"].(string)
-		if result["status"] == "done" || result["note"] != nil || !strings.Contains(strings.ToLower(words), "provider") {
+		if result["status"] != "failed" || result["note"] != nil || !strings.Contains(words, "provider") {
 			t.Errorf("the failing provider was reported as success: %v", result)
 		}
 		if err := r.k.Log.Read(context.Background(), before+1, func(e nlog.Event) error {
@@ -104,6 +104,22 @@ func TestFailedProviderCommandReachesTheVoice(t *testing.T) {
 			return nil
 		}, "call"); err != nil {
 			t.Fatal(err)
+		}
+		var failureTold bool
+		if err := r.k.Log.Read(context.Background(), before+1, func(e nlog.Event) error {
+			var row struct{ Status, Text string }
+			if err := json.Unmarshal(e.Data, &row); err != nil {
+				return err
+			}
+			if row.Status == "failed" && row.Text == words {
+				failureTold = true
+			}
+			return nil
+		}, "reasoning"); err != nil {
+			t.Fatal(err)
+		}
+		if !failureTold {
+			t.Error("the provider failure did not reach reasoning")
 		}
 		return
 	}
