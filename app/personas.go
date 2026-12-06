@@ -93,6 +93,7 @@ func (h *personaHost) faces() {
 		return
 	}
 	os.RemoveAll(h.webDir)
+	os.MkdirAll(h.webDir, 0o755) // there even with no face to serve: her panel mounts /personas/ at her start
 	for _, b := range h.reg.List() {
 		if b.FaceDir == "" {
 			continue
