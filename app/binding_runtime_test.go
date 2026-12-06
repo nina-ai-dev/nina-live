@@ -30,13 +30,17 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 	}
 	office := os.Getenv("NINA_TEST_OFFICE")
 	if office == "" {
-		office, err = filepath.Abs("../../nina-narratives/workspaces/office")
+		office, err = filepath.Abs("../../nina-office-worker")
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(office, "domains", "composition.yaml")); err != nil {
 		t.Skipf("office composition unavailable: %v", err)
+	}
+	manifest, err := os.ReadFile(filepath.Join(office, "plugin.yaml"))
+	if err != nil {
+		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(house, "domains", "build")); err != nil {
 		t.Skipf("house composition was not built: %v", err)
@@ -61,11 +65,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			homeProvider := filepath.Join(dir, "ha")
 			write(filepath.Join(homeProvider, "plugin.yaml"), "name: home-assistant\nkind: knowledge\n")
 			officePlugin := filepath.Join(dir, "office")
-			manifest := "name: office-worker\nkind: knowledge\nbinds:\n  premises: office\n  map: world/office.map.json\n  composition: domains/composition.yaml\n  tasks: {plugins: [communication]}\n"
-			if data, err := os.ReadFile(filepath.Join(office, "plugin.yaml")); err == nil {
-				manifest = string(data)
-			}
-			write(filepath.Join(officePlugin, "plugin.yaml"), manifest)
+			write(filepath.Join(officePlugin, "plugin.yaml"), string(manifest))
 			for _, name := range []string{"domains", "world"} {
 				if err := os.Symlink(filepath.Join(office, name), filepath.Join(officePlugin, name)); err != nil {
 					t.Fatal(err)
