@@ -29,6 +29,7 @@ type view struct {
 	timers func() []timers.Item
 	// stations: her stations as items, for her Radio card's line (StationsKey; nil: none)
 	stations func() []music.Listed
+	radio    func() music.NowPlaying
 	every    time.Duration
 }
 
@@ -93,6 +94,51 @@ func (v *view) watchStations(ctx context.Context, items func() []music.Listed) {
 	}
 }
 
+// RadioKey is her Radio card's now-playing line: the station, its state, a favourite, muted, the last warning.
+const RadioKey = "music.now"
+
+// radioLine is what plays as a line, "" when the radio is off with nothing to warn of.
+func radioLine(n music.NowPlaying) string {
+	var b strings.Builder
+	if n.Station != "" {
+		fmt.Fprintf(&b, "radio: %s (%s)", n.Station, n.State)
+		if n.Muted {
+			b.WriteString(", muted")
+		}
+	}
+	if n.Warn != nil {
+		if b.Len() > 0 {
+			b.WriteString("; ")
+		}
+		fmt.Fprintf(&b, "%s %s", n.Warn.Station, n.Warn.Why)
+	}
+	return b.String()
+}
+
+// watchRadio puts her radio's line on her screens, with its state as the line's item (every two seconds, until ctx ends).
+func (v *view) watchRadio(ctx context.Context, now func() music.NowPlaying) {
+	v.mu.Lock()
+	v.radio = now
+	v.mu.Unlock()
+	last := "-"
+	for {
+		n := now()
+		l := radioLine(n)
+		if l == "" && n.Prev != "" { // off: still a line, for its ⏮ and its ▶
+			l = "radio: off"
+		}
+		if l != last {
+			v.set(RadioKey, l)
+			last = l
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
 // watchTimers puts her timers' line on her screens and keeps it as they change (every two seconds, until ctx ends).
 func (v *view) watchTimers(ctx context.Context, items func() []timers.Item) {
 	v.mu.Lock()
@@ -149,6 +195,8 @@ func (v *view) send() {
 			if it := v.timers(); len(it) > 0 {
 				ls[i]["items"] = it
 			}
+		} else if k == RadioKey && v.radio != nil {
+			ls[i]["items"] = []music.NowPlaying{v.radio()}
 		} else if k == StationsKey && v.stations != nil {
 			if it := v.stations(); len(it) > 0 {
 				ls[i]["items"] = it

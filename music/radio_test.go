@@ -1,0 +1,242 @@
+package music
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// typedBackend: MPD's kind of player: a station's failure is a StationError, a down player any other error; it says
+// whether the station is still heard (Sounder).
+type typedBackend struct {
+	recBackend
+	silent map[string]bool // these give no sound
+	down   bool            // the player itself is not reachable
+	mu2    sync.Mutex
+	quiet  bool // Sounding: the station playing went quiet
+}
+
+func (b *typedBackend) TypedStationErrors() {}
+func (b *typedBackend) Play(_ context.Context, url string) error {
+	b.add("play " + url)
+	if b.down {
+		return errors.New("mpd 127.0.0.1:6600: dial tcp: connection refused")
+	}
+	if b.silent[url] {
+		return &StationError{Why: "gave no sound in 8 s"}
+	}
+	return nil
+}
+func (b *typedBackend) Sounding(context.Context) (bool, string, error) {
+	b.mu2.Lock()
+	defer b.mu2.Unlock()
+	if b.quiet {
+		return false, "the stream stalled", nil
+	}
+	return true, "", nil
+}
+
+type warnings struct {
+	mu  sync.Mutex
+	got []string
+}
+
+func (w *warnings) add(st Station, why string) {
+	w.mu.Lock()
+	w.got = append(w.got, st.Name+": "+why)
+	w.mu.Unlock()
+}
+func (w *warnings) list() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]string(nil), w.got...)
+}
+
+// The person's own station (its name, a tile, a favourite) that gives no sound is not swapped for another of its kind:
+// she warns (the user, 2026-12-06: "when a station doesn't deliver music after a few seconds, the user or Nina should
+// get a warning to switch to another station"), her rules are told it stopped, and her Radio card keeps the warning.
+// CONTROL: a station she chose herself for a genre gives way to the next of its kind, as before, with no warning.
+func TestThePersonsSilentStationIsWarnedNotSwapped(t *testing.T) {
+	jazz1 := Station{Name: "Silent Jazz", URL: "http://silent", Tags: []string{"jazz"}}
+	jazz2 := Station{Name: "Live Jazz", URL: "http://live", Tags: []string{"jazz"}}
+	be := &typedBackend{silent: map[string]bool{"http://silent": true}}
+	h := New([]Event{{Kind: "tuned", Genre: "jazz", Station: jazz1, At: 1}, {Kind: "tuned", Genre: "jazz", Station: jazz2, At: 2}})
+	h.Backend = be
+	h.Search = func(context.Context, string, string) ([]Station, error) { return nil, nil }
+	w := &warnings{}
+	h.OnWarn = w.add
+	var gone []string
+	h.OnGone = func(url string) { gone = append(gone, url) }
+
+	h.tune("gx", "Silent Jazz", Station{})
+	if be.saw("play http://live") {
+		t.Fatalf("the person's pick was swapped for another station: %q", be.ops)
+	}
+	if g := w.list(); len(g) != 1 || !strings.Contains(g[0], "Silent Jazz: gave no sound") {
+		t.Fatalf("warning: %q", g)
+	}
+	if len(gone) != 1 || gone[0] != "http://silent" {
+		t.Fatalf("her rules not told it stopped: %q", gone)
+	}
+	if n := h.Radio(); n.Warn == nil || n.Warn.Station != "Silent Jazz" {
+		t.Fatalf("her card's warning: %+v", n)
+	}
+
+	// CONTROL: her own choice of a genre: the next of its kind, silently
+	be2 := &typedBackend{silent: map[string]bool{"http://silent": true}}
+	h2 := New([]Event{{Kind: "tuned", Genre: "jazz", Station: jazz1, At: 1}, {Kind: "tuned", Genre: "jazz", Station: jazz2, At: 2}})
+	h2.Backend = be2
+	h2.Search = func(context.Context, string, string) ([]Station, error) { return nil, nil }
+	w2 := &warnings{}
+	h2.OnWarn = w2.add
+	h2.tuneTo("jazz", "", jazz1, nil, false)
+	if !be2.saw("play http://live") || len(w2.list()) != 0 {
+		t.Fatalf("CONTROL: her genre choice: ops %q, warnings %q", be2.ops, w2.list())
+	}
+	if n := h2.Radio(); n.Station != "Live Jazz" || n.State != "playing" || n.Warn != nil {
+		t.Fatalf("CONTROL: now playing: %+v", n)
+	}
+}
+
+// A player that is not reachable says nothing of the station: none set aside (the user, 2026-12-06: every station tried
+// while Home Assistant's player was away vanished from her Radio card for a day), no other tried, and the warning names
+// the player. CONTROL: a station that gives no sound is set aside, as before.
+func TestADownPlayerSetsNoStationAside(t *testing.T) {
+	st := Station{Name: "France Inter", URL: "http://fi", Tags: []string{"news"}}
+	be := &typedBackend{down: true}
+	h := New([]Event{{Kind: "tuned", Genre: "news", Station: st, At: 1}})
+	h.Backend = be
+	w := &warnings{}
+	h.OnWarn = w.add
+	h.tune("gx", "France Inter", Station{})
+	if g := w.list(); len(g) != 1 || !strings.Contains(g[0], "the player is not reachable") {
+		t.Fatalf("warning: %q", g)
+	}
+	if ls := h.Stations(12); len(ls) != 1 || ls[0].Name != "France Inter" {
+		t.Fatalf("the station was set aside for the player's fault: %+v", ls)
+	}
+	be.down, be.silent = false, map[string]bool{"http://fi": true}
+	h.tune("gx", "France Inter", Station{})
+	if ls := h.Stations(12); len(ls) != 0 {
+		t.Fatalf("CONTROL: a silent station still listed: %+v", ls)
+	}
+}
+
+// Her Radio card as a car radio's (the user, 2026-12-06): ⏮ the station before, ⭐ a favourite kept for good (in her
+// log: a new host from it has it, first on the card), 🔇 the player at 0 with its volume kept.
+func TestPrevFavouriteAndMute(t *testing.T) {
+	a := Station{Name: "Alpha", URL: "http://a", Tags: []string{"pop"}}
+	b := Station{Name: "Beta", URL: "http://b", Tags: []string{"pop"}}
+	be := &typedBackend{}
+	h := New([]Event{{Kind: "tuned", Genre: "pop", Station: a, At: 1}, {Kind: "tuned", Genre: "pop", Station: b, At: 2}})
+	h.Backend = be
+	var saved []Event
+	h.Save = func(e Event) { saved = append(saved, e) }
+	if err := h.Prev(); err == nil {
+		t.Fatal("a station before, with nothing played yet")
+	}
+	h.tune("gx", "Alpha", Station{})
+	h.tune("gx", "Beta", Station{})
+	if n := h.Radio(); n.Station != "Beta" || n.Prev != "Alpha" {
+		t.Fatalf("now: %+v", n)
+	}
+	if err := h.Prev(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 100 && h.Radio().Station != "Alpha"; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := h.Radio(); n.Station != "Alpha" || n.Prev != "Beta" {
+		t.Fatalf("⏮: %+v", n)
+	}
+
+	if err := h.Fav("Beta", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Fav("Nobody FM", true); err == nil {
+		t.Fatal("CONTROL: a favourite of no station")
+	}
+	h2 := New(append([]Event{{Kind: "tuned", Genre: "pop", Station: a, At: 1}, {Kind: "tuned", Genre: "pop", Station: b, At: 2}}, saved...))
+	if ls := h2.Stations(12); len(ls) == 0 || ls[0].Name != "Beta" || !ls[0].Fav {
+		t.Fatalf("the favourite, kept and first: %+v", ls)
+	}
+	if err := h2.Fav("Beta", false); err != nil {
+		t.Fatal(err)
+	}
+	if ls := h2.Stations(12); ls[0].Fav && ls[0].Name == "Beta" {
+		t.Fatalf("taken away, still a favourite: %+v", ls)
+	}
+
+	h.Mute(true)
+	if n := h.Radio(); !n.Muted {
+		t.Fatalf("🔇: %+v", n)
+	}
+	h.Mute(false)
+	if n := h.Radio(); n.Muted {
+		t.Fatalf("🔇 off: %+v", n)
+	}
+}
+
+// A station that goes quiet while playing (the user, 2026-12-06): the watch's second reading without sound. The
+// person's pick: a warning and her rules told it stopped. Her own choice: OnSilent (the next of its kind). CONTROL: a
+// pause for the person and her (Hush) is no silence.
+func TestTheWatchHearsAStationGoQuiet(t *testing.T) {
+	st := Station{Name: "Radio X", URL: "http://x", Tags: []string{"rock"}}
+	mk := func() (*Host, *typedBackend, *warnings, *[]string, *[]string) {
+		be := &typedBackend{}
+		h := New([]Event{{Kind: "tuned", Genre: "rock", Station: st, At: 1}})
+		h.Backend = be
+		w := &warnings{}
+		h.OnWarn = w.add
+		var gone, silent []string
+		h.OnGone = func(u string) { gone = append(gone, u) }
+		h.OnSilent = func(u string) { silent = append(silent, u) }
+		return h, be, w, &gone, &silent
+	}
+	read := func(h *Host, be *typedBackend, n int) {
+		h.mu.Lock()
+		h.grace = time.Time{}
+		h.mu.Unlock()
+		for i := 0; i < n; i++ {
+			h.watchOnce(context.Background(), be)
+		}
+	}
+
+	h, be, w, gone, silent := mk()
+	h.tune("gx", "Radio X", Station{})
+	read(h, be, 3)
+	if len(w.list())+len(*gone)+len(*silent) != 0 {
+		t.Fatalf("a station heard was taken for quiet: %q %q %q", w.list(), *gone, *silent)
+	}
+	be.mu2.Lock()
+	be.quiet = true
+	be.mu2.Unlock()
+	read(h, be, 1)
+	if len(*gone) != 0 {
+		t.Fatal("one reading without sound is not yet quiet")
+	}
+	read(h, be, 1)
+	if g := w.list(); len(g) != 1 || !strings.Contains(g[0], "stalled") || len(*gone) != 1 || len(*silent) != 0 {
+		t.Fatalf("the person's pick gone quiet: warnings %q gone %q silent %q", g, *gone, *silent)
+	}
+
+	h, be, w, gone, silent = mk()
+	h.tuneTo("rock", "", st, nil, false)
+	be.quiet = true
+	read(h, be, 2)
+	if len(*silent) != 1 || len(w.list()) != 0 {
+		t.Fatalf("her own choice gone quiet: silent %q warnings %q", *silent, w.list())
+	}
+
+	h, be, w, gone, silent = mk()
+	h.tune("gx", "Radio X", Station{})
+	be.quiet = true
+	h.Hush()
+	read(h, be, 3)
+	if len(w.list())+len(*gone)+len(*silent) != 0 {
+		t.Fatalf("CONTROL: a pause taken for quiet: %q %q %q", w.list(), *gone, *silent)
+	}
+}

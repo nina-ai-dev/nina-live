@@ -3,10 +3,12 @@ package music
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // fakeMPD answers as MPD does and keeps the commands it got; how: "" a station that plays,
@@ -49,6 +51,10 @@ func fakeMPD(t *testing.T, how string) (string, func() []string) {
 						switch {
 						case ack:
 							c.Write([]byte("ACK [50@1] {add} No such directory\n"))
+						case status && how == "silent":
+							c.Write([]byte("volume: 42\nstate: play\nelapsed: 0.000\nOK\n"))
+						case status && how == "stall":
+							c.Write([]byte("volume: 42\nstate: play\nbitrate: 128\nelapsed: 12.500\nOK\n"))
 						case status && how == "dead":
 							c.Write([]byte("volume: -1\nstate: stop\nerror: Failed to decode \"http://dead\"; got HTTP status 404\nOK\n"))
 						case status:
@@ -99,5 +105,34 @@ func TestTheRadioPlaysOnMPD(t *testing.T) {
 	}
 	if err := m.Play(ctx, "http://x\nkill"); err == nil {
 		t.Error("CONTROL: a URL with a newline was sent")
+	}
+}
+
+// A station that takes the stream and gives nothing is no music (the user, 2026-12-06): Play says so as a StationError
+// after its settle; a stream whose elapsed time stands still is not heard (Sounding). CONTROLS: a station playing with a
+// bitrate is heard; the player not reachable is an error of the player's, not a StationError.
+func TestMPDHearsSilence(t *testing.T) {
+	ctx := context.Background()
+	saddr, _ := fakeMPD(t, "silent")
+	err := (&MPD{Addr: saddr, Settle: 300 * time.Millisecond}).Play(ctx, "http://silent")
+	var se *StationError
+	if !errors.As(err, &se) || !strings.Contains(err.Error(), "no sound") {
+		t.Fatalf("a silent station: %v", err)
+	}
+	taddr, _ := fakeMPD(t, "stall")
+	m := &MPD{Addr: taddr}
+	if ok, why, err := m.Sounding(ctx); !ok || err != nil {
+		t.Fatalf("first reading: %v %q %v", ok, why, err)
+	}
+	if ok, why, _ := m.Sounding(ctx); ok || !strings.Contains(why, "stalled") {
+		t.Fatalf("elapsed standing still: %v %q", ok, why)
+	}
+	paddr, _ := fakeMPD(t, "")
+	if ok, _, err := (&MPD{Addr: paddr}).Sounding(ctx); !ok || err != nil {
+		t.Fatalf("CONTROL: playing: %v %v", ok, err)
+	}
+	err = (&MPD{Addr: "127.0.0.1:1"}).Play(ctx, "http://x")
+	if err == nil || errors.As(err, &se) {
+		t.Fatalf("CONTROL: the player down: %v", err)
 	}
 }

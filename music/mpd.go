@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -17,8 +19,23 @@ import (
 type MPD struct {
 	Addr     string // host:port (127.0.0.1:6600)
 	Password string
-	Settle   time.Duration // Play watches the station start this long (default 6 s)
+	Settle   time.Duration // Play watches the station start this long (default 8 s)
+
+	mu      sync.Mutex
+	elapsed float64 // Sounding's last reading of the stream's elapsed time (-1: none yet)
+	probed  bool
 }
+
+// StationError is a station that would not give sound (dead, refused by the decoder, silent): the station's fault,
+// not the player's. Any other error of the player's (not reachable, not an MPD) says nothing of the station: her host
+// does not set the station aside for it (the user, 2026-12-06: every station tried while the player was away was
+// hidden for a day).
+type StationError struct{ Why string }
+
+func (e *StationError) Error() string { return "the station " + e.Why }
+
+// TypedStationErrors (StationErrors): a station's failure is a StationError.
+func (m *MPD) TypedStationErrors() {}
 
 // command sends one exchange: the commands in a command list, OK or an ACK's error.
 func (m *MPD) command(ctx context.Context, cmds ...string) error {
@@ -84,8 +101,9 @@ func quote(s string) string {
 
 // Play: the station's stream, now (the queue holds it alone), and heard: MPD takes any URL at once and finds a dead
 // station only as it opens it (pero, 2026-12-04: a 404 left her saying "I put on ambient" over silence), so its status
-// is watched for Settle: its error is Play's (her music host then tries another station); playing with a bitrate, or
-// still opening at the end, is done.
+// is watched for Settle: playing with a bitrate (or its audio format) is done; its error, a stop, or still no sound at
+// the end is a StationError (the user, 2026-12-06: a station that gives nothing after a few seconds is told, not taken
+// for music).
 func (m *MPD) Play(ctx context.Context, url string) error {
 	if strings.ContainsAny(url, "\n\r") {
 		return fmt.Errorf("mpd: not a stream: %q", url)
@@ -93,37 +111,28 @@ func (m *MPD) Play(ctx context.Context, url string) error {
 	if err := m.command(ctx, "clearerror", "clear", "add "+quote(url), "play 0"); err != nil {
 		return err
 	}
+	m.mu.Lock()
+	m.probed = false
+	m.mu.Unlock()
 	settle := m.Settle
 	if settle == 0 {
-		settle = 6 * time.Second
+		settle = 8 * time.Second
 	}
 	end := time.Now().Add(settle)
 	for {
-		st, err := m.exchange(ctx, "status")
+		st, err := m.status(ctx)
 		if err != nil {
 			return err
 		}
-		var state, bitrate, failed string
-		for _, l := range st {
-			k, v, _ := strings.Cut(l, ": ")
-			switch k {
-			case "state":
-				state = v
-			case "bitrate":
-				bitrate = v
-			case "error":
-				failed = v
-			}
-		}
 		switch {
-		case failed != "":
-			return fmt.Errorf("mpd: the station did not play: %s", failed)
-		case state == "play" && bitrate != "" && bitrate != "0":
+		case st.failed != "":
+			return &StationError{Why: "did not play: " + st.failed}
+		case st.sounding():
 			return nil
-		case state == "stop":
-			return fmt.Errorf("mpd: the station stopped at once")
+		case st.state == "stop":
+			return &StationError{Why: "stopped at once"}
 		case time.Now().After(end):
-			return nil
+			return &StationError{Why: fmt.Sprintf("gave no sound in %d s", int(settle.Seconds()))}
 		}
 		select {
 		case <-ctx.Done():
@@ -131,6 +140,69 @@ func (m *MPD) Play(ctx context.Context, url string) error {
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
+}
+
+// mpdStatus is what Play and Sounding read of MPD's status.
+type mpdStatus struct {
+	state, bitrate, audio, failed string
+	elapsed                       float64
+	hasElapsed                    bool
+}
+
+// sounding: playing and decoding (a bitrate above 0, or the audio's format).
+func (s mpdStatus) sounding() bool {
+	return s.state == "play" && ((s.bitrate != "" && s.bitrate != "0") || s.audio != "")
+}
+
+func (m *MPD) status(ctx context.Context) (mpdStatus, error) {
+	lines, err := m.exchange(ctx, "status")
+	if err != nil {
+		return mpdStatus{}, err
+	}
+	var st mpdStatus
+	for _, l := range lines {
+		k, v, _ := strings.Cut(l, ": ")
+		switch k {
+		case "state":
+			st.state = v
+		case "bitrate":
+			st.bitrate = v
+		case "audio":
+			st.audio = v
+		case "error":
+			st.failed = v
+		case "elapsed":
+			if f, err := strconv.ParseFloat(v, 64); err == nil {
+				st.elapsed, st.hasElapsed = f, true
+			}
+		}
+	}
+	return st, nil
+}
+
+// Sounding: the station is still heard (her host's watch, every few seconds while it should play): MPD playing and
+// decoding, its elapsed time moving since the last reading. Not: why (its error, stopped, the stream stalled). err: the
+// player itself did not answer.
+func (m *MPD) Sounding(ctx context.Context) (bool, string, error) {
+	st, err := m.status(ctx)
+	if err != nil {
+		return false, "", err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	stalled := st.hasElapsed && m.probed && st.elapsed <= m.elapsed
+	m.elapsed, m.probed = st.elapsed, st.hasElapsed
+	switch {
+	case st.failed != "":
+		return false, st.failed, nil
+	case st.state != "play":
+		return false, "the player stopped", nil
+	case !st.sounding():
+		return false, "no sound from the stream", nil
+	case stalled:
+		return false, "the stream stalled", nil
+	}
+	return true, "", nil
 }
 
 // Stop: nothing plays.

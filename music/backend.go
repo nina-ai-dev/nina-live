@@ -9,3 +9,13 @@ type Backend interface {
 	Stop(ctx context.Context) error
 	Volume(ctx context.Context, v float64) error // the player's own volume, 0..1
 }
+
+// Sounder is a player that can say whether the station is still heard (MPD's status): her host's watch asks it every
+// few seconds while a station should play, and a silence of two readings is a station gone quiet.
+type Sounder interface {
+	Sounding(ctx context.Context) (ok bool, why string, err error)
+}
+
+// StationErrors is a player whose station failures are StationErrors (MPD): any other error of its is the player's own
+// (not reachable), which sets no station aside.
+type StationErrors interface{ TypedStationErrors() }

@@ -415,7 +415,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b.Agenda != nil {
 		ag = &agenda.Host{Entities: ents, Backend: b.Agenda}
 	}
-	if premisesIssue == "" && b.Music == nil && c.Music.MPD != "" { // her own player: the host's MPD
+	// her own player: the host's MPD, when her config names one, whatever plugin offers another (the user, 2026-12-06:
+	// "music can play without Home Assistant": its plugin off, the radio stopped with it)
+	if premisesIssue == "" && c.Music.MPD != "" {
 		b.Music = &music.MPD{Addr: c.Music.MPD, Password: c.Music.MPDPassword}
 	}
 	var mu *music.Host
@@ -652,8 +654,14 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	})
 	if k.Music != nil {
 		k.Music.OnAudible = a.programs.Radio
-		k.Music.OnGone = func(url string) { go a.RadioStopped(url, false) } // no station would play: her rules told it stopped
-		k.Music.OnVideoOver = func() {                                      // a station chosen over a video: the person's latest choice, the video closed
+		k.Music.OnGone = func(url string) { go a.RadioStopped(url, false) }   // no station would play: her rules told it stopped
+		k.Music.OnSilent = func(url string) { go a.RadioStopped(url, false) } // hers gone quiet: the next of its kind
+		k.Music.OnWarn = func(st music.Station, why string) {                 // the person's station gave no sound: her screens and her voice
+			d.Log("music_warning", map[string]any{"station": st.Name, "why": why})
+			_ = d.Note("info", fmt.Sprintf("The radio: %q %s. Tell the person in a few words, and offer another station.", st.Name, why))
+		}
+		go k.Music.Watch(ctx, 4*time.Second) // the station still heard (her own player: MPD)
+		k.Music.OnVideoOver = func() {       // a station chosen over a video: the person's latest choice, the video closed
 			if stageLog != nil {
 				stageLog("stage", map[string]any{"show": "close", "why": "music"})
 			}
@@ -730,12 +738,21 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		if action == "music" { // her Music card's buttons (off Home Assistant): her music rules' own verbs, nothing else
 			verb := strings.ToUpper(strings.TrimSpace(arg))
-			if verb == "NEXT" { // her Radio card's "another station": the host's next station, directly (no voice, no reply)
+			switch verb { // her Radio card's ⏭ ⏮ 🔇: the host, directly (no voice, no reply), as a car radio's buttons
+			case "NEXT", "PREV", "MUTE", "UNMUTE":
 				if k.Music == nil {
 					return true, errors.New("music: no music here")
 				}
-				err := k.Music.Next()
-				f := map[string]any{"intent": "NEXT", "status": "done"}
+				var err error
+				switch verb {
+				case "NEXT":
+					err = k.Music.Next()
+				case "PREV":
+					err = k.Music.Prev()
+				default:
+					k.Music.Mute(verb == "MUTE")
+				}
+				f := map[string]any{"intent": verb, "status": "done"}
 				if err != nil {
 					f["status"], f["text"] = "error", err.Error()
 				}
@@ -755,6 +772,18 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 				return true, errors.New(o.Text)
 			}
 			return true, nil
+		}
+		if action == "music_fav" { // her Radio card's ⭐: "on NAME" / "off NAME" (NAME "": the station playing), kept for good
+			if k.Music == nil {
+				return true, errors.New("music: no music here")
+			}
+			on, name, _ := strings.Cut(strings.TrimSpace(arg), " ")
+			if on != "on" && on != "off" {
+				return true, fmt.Errorf("music_fav: %q is not on NAME or off NAME", arg)
+			}
+			err := k.Music.Fav(name, on == "on")
+			d.Log("music_button", map[string]any{"intent": "FAV", "on": on == "on", "station": name, "status": map[bool]string{true: "error", false: "done"}[err != nil]})
+			return true, err
 		}
 		if action == "music_play" { // her Radio card's tile: that station, through her music rules as if its name were said
 			name := strings.TrimSpace(arg)
@@ -865,16 +894,21 @@ func (a *App) Start(ctx context.Context) error {
 	if err := d.StartPlugins(ctx); err != nil {
 		return err
 	}
+	var v *view
 	if b.Watch != nil && k.World != nil {
-		v := newView(d.Log)
+		v = newView(d.Log)
 		v.items = b.ViewItems
 		go b.Watch(ctx, k.World.Apply, func(key, text string) { k.Observe(key, text); v.set(key, text) })
 		if k.Timers != nil {
 			go v.watchTimers(ctx, k.Timers.Items) // her timers on her screens, a list (the Timers card)
 		}
-		if k.Music != nil {
-			go v.watchStations(ctx, func() []music.Listed { return k.Music.Stations(12) }) // her Radio card's tiles
+	}
+	if k.Music != nil { // her Radio card's lines, with or without a home integration (her own player: MPD)
+		if v == nil {
+			v = newView(d.Log)
 		}
+		go v.watchStations(ctx, func() []music.Listed { return k.Music.Stations(12) }) // its tiles
+		go v.watchRadio(ctx, k.Music.Radio)                                            // what plays, its warning
 	}
 	if c.Narration.Enabled && k.Explain != nil && k.Explain.Rules != nil {
 		nc := c.Narration
