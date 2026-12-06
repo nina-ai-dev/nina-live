@@ -15,6 +15,9 @@ func (k *Core) RadioStopped(url string, person bool) (status string, told bool) 
 	if k.Music == nil {
 		return "", false
 	}
+	if !person && k.Music.FailedPick(url) { // the person's own station failed: warned, stopped, nothing in its place
+		return k.RadioQuiet(url)
+	}
 	if !person && k.Music.Replace(url) { // failed while playing: the next station plays, nobody told
 		return "", false
 	}

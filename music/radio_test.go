@@ -355,3 +355,25 @@ func TestTheSearchListsItsStationsUntilCleared(t *testing.T) {
 		t.Fatalf("CONTROL: none called so: %v %+v", err, h.Radio())
 	}
 }
+
+// The phone's player reports a station gone mid-play (its error, the stream ended) with no watch (the user, 2026-12-06:
+// the radio on Android as on Pascal): the person's pick is warned (FailedPick true); her own choice is not (false: the
+// next of its kind, Replace).
+func TestAPhonesStoppedPickIsWarned(t *testing.T) {
+	st := Station{Name: "Radio X", URL: "http://x", Tags: []string{"rock"}}
+	h := New([]Event{{Kind: "tuned", Genre: "rock", Station: st, At: 1}})
+	h.Backend = &recBackend{}
+	w := &warnings{}
+	h.OnWarn = w.add
+	h.tune("gx", "Radio X", Station{})
+	if !h.FailedPick("http://x") || len(w.list()) != 1 {
+		t.Fatalf("the person's pick: %q", w.list())
+	}
+	h.tuneTo("rock", "", st, nil, false)
+	if h.FailedPick("http://x") || len(w.list()) != 1 {
+		t.Fatalf("CONTROL: her own choice warned: %q", w.list())
+	}
+	if h.FailedPick("http://other") {
+		t.Fatal("CONTROL: another station")
+	}
+}

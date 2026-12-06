@@ -1673,3 +1673,17 @@ func (h *Host) PlayID(id string) error {
 	go h.tuneTo(g, "", st, nil, true)
 	return nil
 }
+
+// FailedPick: the player stopped by itself playing url, and it is the person's own pick: she warns (the phone's player
+// reports a station gone mid-play this way, not through the watch); true then, for the app to tell her rules it stopped
+// without another in its place (RadioQuiet). False: not the station playing, or not the person's pick.
+func (h *Host) FailedPick(url string) bool {
+	h.mu.Lock()
+	cur := h.cur
+	ok := cur != nil && url != "" && cur.station.URL == url && cur.picked
+	h.mu.Unlock()
+	if ok {
+		h.warned(cur.station, "went silent")
+	}
+	return ok
+}
