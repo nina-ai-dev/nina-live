@@ -123,3 +123,35 @@ func TestWhoIsHere(t *testing.T) {
 		t.Errorf("the switches in her log: %d", n)
 	}
 }
+
+// A persona installed while she runs can be chosen at once, and one taken away while it is here gives Nina back (the
+// maintainer, 2026-12-06: the tablet's selector showed the new personas only after her restart).
+func TestWhoCanBeHereIsReadAgain(t *testing.T) {
+	root := t.TempDir()
+	L, err := nlog.Open(filepath.Join(root, "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	nina := &personas.Bundle{CharacterMD: "# Nina\nYou are Nina.\n"}
+	nina.Name, nina.Said, nina.Names, nina.Voice.Default = "nina", "Nina", []string{"Nina"}, "Zephyr"
+	solenne := standIn(t, root, "solenne")
+	h := newPersonaHost(personas.NewRegistry(nina, []string{solenne}), L, filepath.Join(root, "personas-web"))
+	f := &fakePersonaDialogue{}
+	h.d, h.charter = f, func(c string) (string, error) { return "CHARTER\n" + c, nil }
+	if _, err := h.Action("persona", "teodor"); err == nil {
+		t.Fatal("teodor chosen before he was installed")
+	}
+	teodor := standIn(t, root, "teodor")
+	h.reload([]string{solenne, teodor})
+	if _, err := h.Action("persona", "teodor"); err != nil || f.voice != "Achernar" || h.Active().Name != "teodor" {
+		t.Fatalf("teodor after his install: %v, voice %q", err, f.voice)
+	}
+	if _, err := os.Stat(filepath.Join(root, "personas-web", "teodor", "face", "neutral.webp")); err != nil {
+		t.Error("his face not where her panel serves it")
+	}
+	h.reload([]string{solenne}) // teodor taken away while he is here
+	if b := h.Active(); b.Name != "nina" || f.voice != "Zephyr" || !strings.Contains(f.system, "You are Nina") {
+		t.Fatalf("after he was taken away: %s here, voice %q", b.Name, f.voice)
+	}
+}

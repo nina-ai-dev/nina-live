@@ -134,6 +134,7 @@ func (a *App) reloadPlugins() {
 		return
 	}
 	listed, settings := pluginList(a.c)
+	a.personas.reload(personaDirs(listed)) // a persona installed or taken away: who can be here, read again
 	if a.procs != nil {
 		runtimePlugins := a.binding.runtimePlugins(listed)
 		if a.K != nil && a.K.Cfg.NoHome {

@@ -49,6 +49,7 @@ type personaHost struct {
 		SetWakeWord(model, label string, threshold float64) error
 		Log(kind string, f map[string]any)
 	}
+	regMu  sync.RWMutex // reg: read again when a plugin is installed or taken away (reload)
 	log    *nlog.Log
 	webDir string // personas-web: NAME/face → the bundle's face (her panel's /personas/)
 	mu     sync.Mutex
@@ -87,6 +88,55 @@ func newPersonaHost(reg *personas.Registry, L *nlog.Log, webDir string) *persona
 	return h
 }
 
+func (h *personaHost) registry() *personas.Registry {
+	h.regMu.RLock()
+	defer h.regMu.RUnlock()
+	return h.reg
+}
+
+// reload reads who can be here again from the installed plugins' folders (the maintainer, 2026-12-06: a persona just
+// installed was not in her Settings' selector until her next start): the new ones can be chosen at once, each one's
+// face is served, and if the one here was taken away, Nina is here again.
+func (h *personaHost) reload(dirs []string) {
+	if h == nil {
+		return
+	}
+	reg := personas.NewRegistry(h.registry().Nina, dirs)
+	h.regMu.Lock()
+	h.reg = reg
+	h.regMu.Unlock()
+	for _, e := range reg.Errors {
+		stdlog.Printf("personas: %s", e)
+	}
+	h.mu.Lock()
+	active := h.active
+	h.mu.Unlock()
+	if _, err := reg.Get(active); err != nil { // the one here was uninstalled: Nina
+		if err := h.apply(reg.Nina); err != nil {
+			stdlog.Printf("personas: Nina again after %s was taken away: %v", active, err)
+		}
+		h.mu.Lock()
+		h.active = ""
+		h.mu.Unlock()
+		h.append("active", map[string]any{"name": reg.Nina.Name})
+		h.d.Log("persona_here", map[string]any{"name": reg.Nina.Name, "said": reg.Nina.Said, "stands_in": false,
+			"text": reg.Nina.Said + " is here now"})
+	}
+	h.faces()
+	h.publish()
+}
+
+// personaDirs: the installed plugins' folders (any kind: the registry passes over those that are no persona).
+func personaDirs(listed []Plugin) []string {
+	var dirs []string
+	for _, p := range listed {
+		if p.Path != "" {
+			dirs = append(dirs, expand(p.Path))
+		}
+	}
+	return dirs
+}
+
 // faces copies each persona's face into personas-web (what was there before taken away first).
 func (h *personaHost) faces() {
 	if h.webDir == "" {
@@ -94,7 +144,7 @@ func (h *personaHost) faces() {
 	}
 	os.RemoveAll(h.webDir)
 	os.MkdirAll(h.webDir, 0o755) // there even with no face to serve: her panel mounts /personas/ at her start
-	for _, b := range h.reg.List() {
+	for _, b := range h.registry().List() {
 		if b.FaceDir == "" {
 			continue
 		}
@@ -118,7 +168,7 @@ func (h *personaHost) Active() *personas.Bundle {
 	h.mu.Lock()
 	n := h.active
 	h.mu.Unlock()
-	b, _ := h.reg.Get(n)
+	b, _ := h.registry().Get(n)
 	return b
 }
 
@@ -174,7 +224,7 @@ func (h *personaHost) Action(action, arg string) (bool, error) {
 	switch action {
 	case "persona":
 		name := strings.ToLower(strings.TrimSpace(arg))
-		b, err := h.reg.Get(name)
+		b, err := h.registry().Get(name)
 		if err != nil {
 			return true, err
 		}
@@ -194,7 +244,7 @@ func (h *personaHost) Action(action, arg string) (bool, error) {
 		return true, nil
 	case "persona_voice", "persona_hold":
 		name, val, _ := strings.Cut(strings.TrimSpace(arg), " ")
-		b, err := h.reg.Get(strings.ToLower(name))
+		b, err := h.registry().Get(strings.ToLower(name))
 		if err != nil {
 			return true, err
 		}
@@ -264,11 +314,11 @@ func (h *personaHost) publish() {
 		prefs[k] = v
 	}
 	h.mu.Unlock()
-	if b, err := h.reg.Get(active); err == nil {
+	if b, err := h.registry().Get(active); err == nil {
 		active = b.Name
 	}
 	var list []map[string]any
-	for _, b := range h.reg.List() {
+	for _, b := range h.registry().List() {
 		e := map[string]any{"name": b.Name, "said": b.Said, "stands_in": b.StandsIn, "credit": b.Credit,
 			"voice": b.Voice.Default, "alternative": b.Voice.Alternative, "moods": moodsOf(b), "face": b.FaceDir != ""}
 		if p, ok := prefs[b.Name]; ok {
@@ -278,7 +328,7 @@ func (h *personaHost) publish() {
 	}
 	voices := append([]string(nil), dialogue.LiveVoices...)
 	sort.Strings(voices)
-	h.d.Log("personas", map[string]any{"list": list, "active": active, "voices": voices, "errors": h.reg.Errors})
+	h.d.Log("personas", map[string]any{"list": list, "active": active, "voices": voices, "errors": h.registry().Errors})
 }
 
 func contains(xs []string, x string) bool {
@@ -305,15 +355,9 @@ func startPersonas(c Config, cc core.Config, k *core.Core, d *dialogue.Dialogue,
 		name = k.Cfg.WakeName
 	}
 	nina.Names, nina.Voice.Default, nina.Credit = []string{name}, "Zephyr", "Claudia by anabology · AI-generated"
-	var dirs []string
-	for _, p := range listed {
-		if p.Path != "" {
-			dirs = append(dirs, expand(p.Path))
-		}
-	}
-	h := newPersonaHost(personas.NewRegistry(nina, dirs), L, webDir)
+	h := newPersonaHost(personas.NewRegistry(nina, personaDirs(listed)), L, webDir)
 	h.d, h.charter = d, charter
-	for _, e := range h.reg.Errors {
+	for _, e := range h.registry().Errors {
 		stdlog.Printf("personas: %s", e)
 	}
 	if b := h.Active(); b != nil && b.StandsIn {

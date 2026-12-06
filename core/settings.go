@@ -100,7 +100,8 @@ func (k *Core) Action(action, arg string) (bool, error) {
 	switch action {
 	case "name":
 		st.Name = strings.TrimSpace(arg)
-	case "persona":
+	case "persona", "look": // her look (an artwork pinned, or auto). "look" is its name on her Settings since
+		// 2026-12-06: "persona" is also who is here (app/personas.go), which takes that action first
 		st.Persona = strings.TrimSpace(arg)
 	case "task_models": // "google/gemini-3.8-flash, openrouter/deepseek/deepseek-v4.1-flash"; "": her config's
 		st.TaskModels = nil
