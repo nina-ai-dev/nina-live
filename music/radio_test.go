@@ -261,10 +261,12 @@ func TestANameTypedIsLookedUpByItsName(t *testing.T) {
 	}
 	w := &warnings{}
 	h.OnWarn = w.add
+	h.Named("Radio Swiss Jazz")
 	h.tune("gx", "Radio Swiss Jazz", Station{})
 	if asked != "|Radio Swiss Jazz" || !be.saw("play http://swiss") || be.saw("play http://bbc6") {
 		t.Fatalf("searched %q, played %q", asked, be.ops)
 	}
+	h.Named("Nowhere Radio")
 	h.tune("gx", "Nowhere Radio", Station{})
 	if g := w.list(); len(g) != 1 || !strings.Contains(g[0], "Nowhere Radio: was not found") {
 		t.Fatalf("not found: %q (played %q)", g, be.ops)

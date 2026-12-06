@@ -160,6 +160,8 @@ type Host struct {
 	tuning   bool                 // a station being opened now
 	grace    time.Time            // the watch leaves the player alone until then (a station opening, a pause ending)
 	misses   int                  // the watch's readings in a row with no sound
+	named    string               // the words the panel said are a station's name (Named), for the next tune
+	namedAt  time.Time
 }
 
 // Warning is a station that gave no sound: its name, why, when.
@@ -662,12 +664,20 @@ func (h *Host) tune(g, words string, st Station) {
 	var alts []Station // the others found with st: tried in turn when the player cannot open it
 	// a station's own name (her Radio card's tile or its box, a favourite, or said): that station, the person's pick: it
 	// is not swapped for another of its kind when it gives no sound; she says so (the user, 2026-12-06)
-	picked := g == "gx" && words != ""
+	// named: the panel said these words are a station's name (its tile, its name box: Named), looked up by that name;
+	// other words (said: "something calm for reading") are her taste's to match, as before
+	h.mu.Lock()
+	named := g == "gx" && words != "" && h.named == norm(words) && h.now().Sub(h.namedAt) < time.Minute
+	if named {
+		h.named = ""
+	}
+	h.mu.Unlock()
+	picked := named
 	if st.URL == "" && g == "gx" && words != "" {
 		h.mu.Lock()
 		for _, x := range h.stations {
 			if norm(x.Name) == norm(words) {
-				st = x
+				st, picked = x, true
 				break
 			}
 		}
@@ -693,7 +703,7 @@ func (h *Host) tune(g, words string, st Station) {
 		}
 		// a name asked for is looked up by its name (the station search), never answered by her taste with any station
 		// of hers (the user, 2026-12-06: "Radio Swiss Jazz" typed played BBC Radio 6 Music)
-		if !picked {
+		if !named {
 			if c, ok := h.taste().Select("station", tags, h.context(), foreign); ok {
 				st, _ = h.station(c.ID)
 			}
@@ -710,14 +720,14 @@ func (h *Host) tune(g, words string, st Station) {
 			}
 			sts, err := search(ctx, tag, q)
 			if err != nil || len(sts) == 0 {
-				if picked {
+				if named {
 					h.warned(Station{Name: words}, "was not found")
 				}
 				return
 			}
 			h.mu.Lock()
 			sts = h.alive(sts)
-			if picked { // a name: the stations called so, first (the search also returns near ones)
+			if named { // a name: the stations called so, first (the search also returns near ones)
 				sts = byName(sts, words)
 			}
 			if len(sts) > 5 {
@@ -726,7 +736,7 @@ func (h *Host) tune(g, words string, st Station) {
 			h.register(sts, g)
 			h.mu.Unlock()
 			if len(sts) == 0 {
-				if picked {
+				if named {
 					h.warned(Station{Name: words}, "was not found")
 				}
 				return
@@ -1538,4 +1548,12 @@ func byName(sts []Station, name string) []Station {
 		res[i] = x.st
 	}
 	return res
+}
+
+// Named: the next play with these words is a station's name (her Radio card's tile or its name box): looked up by its
+// name, the person's pick (the user, 2026-12-06).
+func (h *Host) Named(name string) {
+	h.mu.Lock()
+	h.named, h.namedAt = norm(name), h.now()
+	h.mu.Unlock()
 }

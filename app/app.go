@@ -791,6 +791,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			if name == "" {
 				return true, fmt.Errorf("music_play: which station")
 			}
+			if k.Music != nil {
+				k.Music.Named(name) // a station's name: looked up by it, the person's pick
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			o := k.Home.Call(metishome.WithRole(ctx, core.FromPanel), "home_music", map[string]any{"intent": "PLAY", "genre": name, "words": name})
