@@ -10,6 +10,7 @@ import (
 	"time"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -208,6 +209,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			for tool, args := range map[string]map[string]any{
 				"home_lights": {"intent": "ON", "device": "bedroom light"},
 				"home_scenes": {"intent": "MOOD", "mood": "cozy"},
+				"home_timers": {"intent": "REPEAT", "at": "12:00", "every": "2031-02-14"},
 			} {
 				if o := a.K.Call(ctx, tool, args); o.Status != "error" {
 					t.Errorf("the office admitted %s: %+v", tool, o)
@@ -215,6 +217,26 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			}
 			if len(device) != 0 {
 				t.Fatal("the office sent a command to the home provider")
+			}
+			report := voiceTools(a.K, nil, "").Funcs["keep_in_mind"]
+			if report == nil {
+				t.Fatal("the office lost its commitments card")
+			}
+			for _, words := range []string{
+				"Remind everyone about lunch at noon tomorrow",
+				"Please remind the volunteer crew about lunch",
+				"Remind me and the organizers about lunch",
+			} {
+				group := dialoguegate.WithPersonWords(ctx, words)
+				out := report(group, map[string]any{"verb": "KEEP", "words": "lunch"})
+				if out["status"] != "refused" || len(a.K.Cognition.Kept()) != 0 {
+					t.Fatalf("the group request %q entered the personal ledger: %v", words, out)
+				}
+			}
+			personal := dialoguegate.WithPersonWords(ctx, "Remind me next time to bring my notebook")
+			out := report(personal, map[string]any{"verb": "KEEP", "words": "bring my notebook"})
+			if out["status"] != "done" || len(a.K.Cognition.Kept()) != 1 {
+				t.Fatalf("the personal reminder control did not reach commitments: %v", out)
 			}
 		})
 	}

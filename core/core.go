@@ -1456,9 +1456,14 @@ func (k *Core) ReportTool() *tasks.Tool {
 			"verb":  map[string]any{"type": "string", "enum": []any{"KEEP", "LATER", "AGAIN", "DONE"}},
 			"words": map[string]any{"type": "string", "description": "what to keep in mind, in the person's words"}},
 			"required": []any{"verb", "words"}},
-		Call: func(_ context.Context, a map[string]any) (string, string) {
+		Call: func(ctx context.Context, a map[string]any) (string, string) {
 			verb, _ := a["verb"].(string)
 			words, _ := a["words"].(string)
+			if strings.EqualFold(strings.TrimSpace(verb), "KEEP") {
+				if refusal := dialoguegate.PersonalReminderRefusal(ctx); refusal != "" {
+					return "refused", refusal
+				}
+			}
 			slot, kept, err := k.Cognition.Report(verb, words)
 			k.Log.Append(k.Cfg.Now(), "cognition", "report", slot, "", map[string]any{"verb": verb, "words": words, "slot": slot, "error": errText(err)}, 1)
 			if err != nil {
