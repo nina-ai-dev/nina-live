@@ -768,15 +768,11 @@ type Reading struct {
 	Rules          []string // the rules it tells (their names, without bindings)
 }
 
-// readingFor: the newest reading about the act the question asks about (explain.AskedAct), or "". A reading is about
+// readingFor: the newest reading about the recorded act, or "". A reading is about
 // it when it covers its row and, for a rule's act, tells that rule (the Pixel, 2026-12-05: "why did you put on that
 // radio station?" answered from a reading of the music's ducking that followed the station's choice).
-func (k *Core) readingFor(ctx context.Context, question string) string {
-	if k.Readings == nil || k.Explain == nil {
-		return ""
-	}
-	act, ok := k.Explain.AskedAct(ctx, question)
-	if !ok {
+func (k *Core) readingFor(act explain.Line) string {
+	if k.Readings == nil {
 		return ""
 	}
 	rule, _, _ := strings.Cut(act.Rule, "[")
@@ -794,6 +790,18 @@ func (k *Core) readingFor(ctx context.Context, question string) string {
 	return ""
 }
 
+func (k *Core) explanationSubject(question string) string {
+	question = strings.TrimSpace(question)
+	name := k.wakeName()
+	for _, address := range []string{"hey " + name, name} {
+		if len(question) > len(address) && strings.EqualFold(question[:len(address)], address) &&
+			strings.ContainsRune(", ", rune(question[len(address)])) {
+			return strings.TrimLeft(question[len(address):], ", ")
+		}
+	}
+	return question
+}
+
 // ExplainTool is "explain yourself" as a tool: the voice's and the tasks'.
 func (k *Core) ExplainTool() tasks.Tool {
 	return tasks.Tool{Name: "narrate", Domain: "explain",
@@ -809,11 +817,38 @@ func (k *Core) ExplainTool() tasks.Tool {
 				return "error", "no model to narrate with"
 			}
 			q, _ := args["question"].(string)
+			if original := dialoguegate.PersonWords(ctx); strings.TrimSpace(original) != "" {
+				q = original
+			}
+			intent, _ := args["intent"].(string)
 			m, _ := args["minutes"].(float64)
+			subject := k.explanationSubject(q)
+			const noRecord = "I have nothing in my record about that."
+			var act explain.Line
+			switch intent {
+			case "SURPRISES":
+				if !k.Explain.AskedSurprise(subject) {
+					return "refused", noRecord
+				}
+			case "NARRATE", "":
+				if args["focus"] == "last" {
+					var found bool
+					act, found = k.Explain.AskedAct(ctx, subject)
+					if !found {
+						return "refused", noRecord
+					}
+				} else if subject != "" {
+					if _, found := k.Explain.AskedRecentAct(ctx, subject, m); !found {
+						return "refused", noRecord
+					}
+				}
+			default:
+				return "refused", noRecord
+			}
 			narrate := func(ctx context.Context) (string, error) {
 				c, cancel := context.WithTimeout(ctx, 60*time.Second)
 				defer cancel()
-				switch intent, _ := args["intent"].(string); {
+				switch {
 				case intent == "SURPRISES":
 					text, err := k.Explain.Surprises(c, q)
 					k.mu.Lock()
@@ -822,13 +857,10 @@ func (k *Core) ExplainTool() tasks.Tool {
 					k.surprisesNow()
 					return text, err
 				case args["focus"] == "last":
-					if r := k.readingFor(c, q); r != "" { // her narration told it already: at once, no model
+					if r := k.readingFor(act); r != "" { // her narration told it already: at once, no model
 						return r, nil
 					}
-					if act, ok := k.Explain.AskedAct(c, q); ok { // the act the question names, not only the last
-						return k.Explain.WhyOf(c, q, act.Seq)
-					}
-					return k.Explain.Why(c, q)
+					return k.Explain.WhyOf(c, q, act.Seq)
 				default:
 					if q == "" {
 						q = "Narrate what you did, in order, and why."
@@ -1461,16 +1493,7 @@ func (k *Core) ReportTool() *tasks.Tool {
 			verb, _ := a["verb"].(string)
 			words, _ := a["words"].(string)
 			if strings.EqualFold(strings.TrimSpace(verb), "KEEP") {
-				name := k.Cfg.WakeName
-				if name == "" {
-					k.mu.Lock()
-					name = k.settings.Name
-					k.mu.Unlock()
-				}
-				if name == "" {
-					name = "Nina"
-				}
-				if refusal := dialoguegate.PersonalReminderRefusal(ctx, name); refusal != "" {
+				if refusal := dialoguegate.PersonalReminderRefusal(ctx, k.wakeName()); refusal != "" {
 					return "refused", refusal
 				}
 			}

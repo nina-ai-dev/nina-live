@@ -38,7 +38,12 @@ func TestNarrateAnswersAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer L.Close()
-	k := &Core{Explain: &explain.Explainer{Log: L, Now: func() float64 { return float64(time.Now().Unix()) }}}
+	now := float64(time.Now().Unix())
+	if _, err := L.Append(now-1, "reasoning", "result", "music", "", map[string]string{"line": "music done: I play the music."}, 1); err != nil {
+		t.Fatal(err)
+	}
+	k := &Core{Explain: &explain.Explainer{Log: L, Now: func() float64 { return now },
+		Ask: func(context.Context, string, string) (string, error) { return "The radio was played.", nil }}}
 	v := &sayVoice{}
 	k.voice = v
 	tool := k.ExplainTool()
@@ -57,13 +62,13 @@ func TestNarrateAnswersAtOnce(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	v.smu.Lock()
-	if len(v.said) != 1 || !strings.Contains(v.said[0], "Nothing happened") {
+	if len(v.said) != 1 || v.said[0] != "The radio was played." {
 		t.Fatalf("her narration: %q", v.said)
 	}
 	v.smu.Unlock()
 
 	k.voice = &voice{} // CONTROL: no Do
-	if st, text := tool.Call(context.Background(), map[string]any{"intent": "NARRATE"}); st != "done" || !strings.Contains(text, "Nothing happened") {
+	if st, text := tool.Call(context.Background(), map[string]any{"intent": "NARRATE"}); st != "done" || text != "The radio was played." {
 		t.Fatalf("CONTROL: her tasks: %s %q", st, text)
 	}
 }
@@ -115,13 +120,17 @@ func TestWhyAnswersTheActAskedAbout(t *testing.T) {
 	k := &Core{Explain: &explain.Explainer{Log: L, Now: func() float64 { return now }}}
 	k.voice = &voice{}
 	duck := Reading{Text: "I noticed the floor is free and the music comes back up.", SeqFrom: seqs[1], SeqTo: seqs[1], Rules: []string{"floor_free"}}
+	act, found := k.Explain.AskedAct(context.Background(), "why did you put on that radio station?")
+	if !found || act.Seq != seqs[0] {
+		t.Fatalf("the question selected %+v, want the station request", act)
+	}
 	k.Readings = func() []Reading { return []Reading{duck} }
-	if r := k.readingFor(context.Background(), "why did you put on that radio station?"); r != "" {
+	if r := k.readingFor(act); r != "" {
 		t.Fatalf("the ducking's reading used: %q", r)
 	}
 	play := Reading{Text: "You asked for jazz, so I put on a jazz station you liked before.", SeqFrom: seqs[0], SeqTo: seqs[0]}
 	k.Readings = func() []Reading { return []Reading{play, duck} }
-	if r := k.readingFor(context.Background(), "why did you put on that radio station?"); r != play.Text {
+	if r := k.readingFor(act); r != play.Text {
 		t.Fatalf("CONTROL: the request's reading not used: %q", r)
 	}
 }

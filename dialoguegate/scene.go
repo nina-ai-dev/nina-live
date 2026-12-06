@@ -16,6 +16,12 @@ func WithPersonWords(ctx context.Context, words string) context.Context {
 	return context.WithValue(ctx, personWordsKey{}, words)
 }
 
+// PersonWords returns the original turn carried by the dialogue transport.
+func PersonWords(ctx context.Context) string {
+	words, _ := ctx.Value(personWordsKey{}).(string)
+	return words
+}
+
 // These expressions find qualifiers in otherwise unrestricted scene requests. The current
 // scene model represents one lighting exception and has no slot for conditions or timing.
 var (

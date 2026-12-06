@@ -32,6 +32,18 @@ type Settings struct {
 	TaskModels []string `json:"task_models,omitempty"`
 }
 
+func (k *Core) wakeName() string {
+	if k.Cfg.WakeName != "" {
+		return k.Cfg.WakeName
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.settings.Name != "" {
+		return k.settings.Name
+	}
+	return "Nina"
+}
+
 // WhatsAppShows is her WhatsApp channel as her settings see it: the groups on her screen, its state,
 // and linking from her screens (link, unlink, the groups read again).
 type WhatsAppShows interface {
