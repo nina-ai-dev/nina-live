@@ -12,9 +12,9 @@ import (
 )
 
 type fakePersonaDialogue struct {
-	system, voice string
-	names         []string
-	events        []string
+	system, voice, wake string
+	names               []string
+	events              []string
 }
 
 func (f *fakePersonaDialogue) SetPersona(system string, names []string, voice string) error {
@@ -24,17 +24,23 @@ func (f *fakePersonaDialogue) SetPersona(system string, names []string, voice st
 	}
 	return nil
 }
-func (f *fakePersonaDialogue) SetVoiceName(v string) error       { f.voice = v; return nil }
+func (f *fakePersonaDialogue) SetVoiceName(v string) error { f.voice = v; return nil }
+func (f *fakePersonaDialogue) SetWakeWord(model, label string, th float64) error {
+	f.wake = label + " " + filepath.Base(model)
+	return nil
+}
 func (f *fakePersonaDialogue) Log(kind string, m map[string]any) { f.events = append(f.events, kind) }
 
 func standIn(t *testing.T, root, name string) string {
 	d := filepath.Join(root, "persona-"+name)
 	for p, c := range map[string]string{
-		"plugin.yaml":       "name: persona-" + name + "\nkind: persona\n",
-		"persona.yaml":      "name: " + name + "\nstands_in: true\nvoice: {default: Achernar, alternative: Vindemiatrix}\ncharacter: persona.md\ntemperament: t.yaml\nface: face\n",
-		"persona.md":        "# " + name + "\nYou are " + name + ", standing in.\n",
-		"t.yaml":            "moods:\n  hush: {kind: calm}\n  still: {kind: sleep}\n",
-		"face/neutral.webp": "x",
+		"plugin.yaml":            "name: persona-" + name + "\nkind: persona\n",
+		"persona.yaml":           "name: " + name + "\nstands_in: true\nvoice: {default: Achernar, alternative: Vindemiatrix}\ncharacter: persona.md\ntemperament: t.yaml\nface: face\nwake: wake/wake.yaml\n",
+		"wake/wake.yaml":         "model: " + name + ".onnx\nthreshold: 0.45\n",
+		"wake/" + name + ".onnx": "x",
+		"persona.md":             "# " + name + "\nYou are " + name + ", standing in.\n",
+		"t.yaml":                 "moods:\n  hush: {kind: calm}\n  still: {kind: sleep}\n",
+		"face/neutral.webp":      "x",
 	} {
 		os.MkdirAll(filepath.Dir(filepath.Join(d, p)), 0o755)
 		os.WriteFile(filepath.Join(d, p), []byte(c), 0o644)
@@ -72,6 +78,9 @@ func TestWhoIsHere(t *testing.T) {
 	if !strings.Contains(f.system, "You are solenne, standing in.") || strings.Contains(f.system, "You are Nina") || f.names[0] != "Solenne" || f.voice != "Achernar" {
 		t.Fatalf("the switch: %q %v %q", f.system, f.names, f.voice)
 	}
+	if f.wake != "SOLENNE solenne.onnx" {
+		t.Errorf("her own wake word: %q", f.wake)
+	}
 	if _, err := h.Action("persona_voice", "solenne Kore"); err != nil || f.voice != "Kore" {
 		t.Fatalf("her own voice: %v %q", err, f.voice)
 	}
@@ -99,6 +108,9 @@ func TestWhoIsHere(t *testing.T) {
 	}
 	if _, err := h.Action("persona", "nina"); err != nil || !strings.Contains(f.system, "You are Nina.") || f.voice != "Zephyr" || f.names[0] != "Nina" {
 		t.Fatalf("Nina again: %q %q %v", f.system, f.voice, f.names)
+	}
+	if f.wake != "NINA ." {
+		t.Errorf("Nina's own wake word again (the config's): %q", f.wake)
 	}
 	n := 0
 	L.Read(context.Background(), 0, func(e nlog.Event) error {

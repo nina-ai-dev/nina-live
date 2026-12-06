@@ -46,6 +46,7 @@ type personaHost struct {
 	d       interface {
 		SetPersona(system string, names []string, voice string) error
 		SetVoiceName(voice string) error
+		SetWakeWord(model, label string, threshold float64) error
 		Log(kind string, f map[string]any)
 	}
 	log    *nlog.Log
@@ -139,6 +140,15 @@ func (h *personaHost) apply(b *personas.Bundle) error {
 	}
 	if err := h.d.SetPersona(ch, b.Names, h.voiceOf(b)); err != nil {
 		return err
+	}
+	// her own wake word on the microphone (the maintainer, 2026-12-06: each persona's from the HDMI mic); Nina's (and a
+	// persona with none): the config's own; one that does not load leaves the cloud's name match, said in her log
+	model, th := "", 0.0
+	if b.WakeWord != nil && b.StandsIn {
+		model, th = b.WakeWord.Model, b.WakeWord.Threshold
+	}
+	if err := h.d.SetWakeWord(model, strings.ToUpper(b.Name), th); err != nil {
+		h.d.Log("persona_wake_error", map[string]any{"name": b.Name, "err": err.Error()})
 	}
 	if h.onHold != nil {
 		h.mu.Lock()
