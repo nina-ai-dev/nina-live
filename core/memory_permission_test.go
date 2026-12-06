@@ -47,9 +47,9 @@ func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
 		{question, "KEEP", "preferences"},
 		{question, "FORGET", "preferences"},
 		{"Remember when we went hiking?", "KEEP", "when we went hiking"},
-		{"Remember when we went hiking", "KEEP", "when we went hiking"},
+		{"What do you remember about hiking", "KEEP", "hiking"},
 		{"Could you remember what I said about hiking?", "KEEP", "what I said about hiking"},
-		{"Forget preferences if I ask again.", "FORGET", "preferences"},
+		{"If I asked you to, would you forget preferences", "FORGET", "preferences"},
 		{forget, "FORGET", "preferences for hiking"},
 		{"Remember that I like hiking.", "KEEP", "I dislike swimming"},
 		{"", "KEEP", "preferences"},
@@ -148,6 +148,27 @@ func TestTaskMemoryCannotWriteEvenWithAnOriginatingTurn(t *testing.T) {
 	for _, ask := range []string{"KEEP", "FORGET", "TELL"} {
 		if status, reply := tool.Call(ctx, map[string]any{"ask": ask, "fact": "keys are silver", "liked": true}); status != "refused" {
 			t.Fatalf("task memory permitted %s: %s %q", ask, status, reply)
+		}
+	}
+}
+
+func TestMemoryKeepsFactsWithTemporalWords(t *testing.T) {
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	k := &Core{Log: L, Cfg: Config{Now: func() float64 { return 100 }}}
+	tool := k.MemoryTool()
+	for _, fixture := range []struct{ words, fact string }{
+		{"Remember that I take my pills after breakfast", "I take my pills after breakfast"},
+		{"Remember that the cleaner comes when I am at work", "The cleaner comes when I am at work"},
+		{"Remember I water the plants once a week", "I water the plants once a week"},
+		{"Ține minte că plec după ce mănânc", "plec după ce mănânc"},
+	} {
+		ctx := dialoguegate.WithPersonWords(context.Background(), fixture.words)
+		if status, reply := tool.Call(ctx, map[string]any{"ask": "KEEP", "fact": fixture.fact}); status != "done" {
+			t.Errorf("the temporal fact %q was refused: %s %q", fixture.fact, status, reply)
 		}
 	}
 }

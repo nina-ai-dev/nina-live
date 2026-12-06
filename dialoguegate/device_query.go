@@ -40,9 +40,34 @@ func CheckDeviceActuation(ctx context.Context, tool string, args map[string]any)
 	return deviceTurnRefusal(source)
 }
 
+type deviceTurn uint8
+
+const (
+	ordinaryTurn deviceTurn = iota
+	farewellTurn
+	withdrawnTurn
+	revisedTurn
+	informationTurn
+)
+
 func deviceTurnRefusal(source string) string {
-	if bareFarewell.MatchString(strings.Join(tokens(source), " ")) {
+	switch classifyDeviceTurn(source) {
+	case farewellTurn:
 		return "The person only ended the conversation. Leave the devices as they are."
+	case withdrawnTurn:
+		return "The person withdrew the device request. Acknowledge it and leave the devices as they are."
+	case revisedTurn:
+		return "The person revised the device request. Ask which change they want before changing any devices."
+	case informationTurn:
+		return "The person asked for information. Use a read-only query or the current readings to answer."
+	default:
+		return ""
+	}
+}
+
+func classifyDeviceTurn(source string) deviceTurn {
+	if bareFarewell.MatchString(strings.Join(tokens(source), " ")) {
+		return farewellTurn
 	}
 	asked := strings.ContainsAny(source, "?？؟")
 	source = quotation.ReplaceAllString(strings.ReplaceAll(source, "’", "'"), " ")
@@ -78,13 +103,13 @@ func deviceTurnRefusal(source string) string {
 	}
 	switch {
 	case withdrawn:
-		return "The person withdrew the device request. Acknowledge it and leave the devices as they are."
+		return withdrawnTurn
 	case revised:
-		return "The person revised the device request. Ask which change they want before changing any devices."
+		return revisedTurn
 	case asked && !requested:
-		return "The person asked for information. Use a read-only query or the current readings to answer."
+		return informationTurn
 	default:
-		return ""
+		return ordinaryTurn
 	}
 }
 
