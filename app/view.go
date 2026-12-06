@@ -115,6 +115,23 @@ func radioLine(n music.NowPlaying) string {
 	return b.String()
 }
 
+// lineOf is her radio's line as sent: radioLine, "radio: off" when it is empty (her card knows her own radio is there:
+// its ▶, its ⏮, its search), the favourite and the card's search in its text, so that its items go out again whenever
+// what her card shows from them changes.
+func lineOf(n music.NowPlaying) string {
+	l := radioLine(n)
+	if l == "" {
+		l = "radio: off"
+	}
+	if n.Fav {
+		l += " ★"
+	}
+	if n.Query != "" {
+		l += fmt.Sprintf("; found for %q: %d", n.Query, len(n.Found))
+	}
+	return l
+}
+
 // watchRadio puts her radio's line on her screens, with its state as the line's item (every two seconds, until ctx ends).
 func (v *view) watchRadio(ctx context.Context, now func() music.NowPlaying) {
 	v.mu.Lock()
@@ -122,11 +139,7 @@ func (v *view) watchRadio(ctx context.Context, now func() music.NowPlaying) {
 	v.mu.Unlock()
 	last := "-"
 	for {
-		n := now()
-		l := radioLine(n)
-		if l == "" { // off: still a line (her card knows her own radio is there: its ▶, its ⏮, its search)
-			l = "radio: off"
-		}
+		l := lineOf(now())
 		if l != last {
 			v.set(RadioKey, l)
 			last = l
