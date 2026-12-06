@@ -1,0 +1,310 @@
+package app
+
+// Who is here (persona-plugin s-76e348cd; the maintainer, 2026-12-06: a stand-in replaces Nina for a while, one head,
+// its own voice, temperament and wake word). The registry (personas/) has Nina as #0 and the installed plugins of kind
+// persona; the switch is one interface, the panel's action
+//
+//	persona NAME             who is here now ("" or nina: Nina); her charter's character block, the names that wake
+//	                         her and her voice change, the voice session opened anew; memory, world and log stay
+//	persona_voice NAME VOICE that persona's voice ("" its own default), kept for it
+//	persona_hold NAME MOOD   that persona's temperament held in one of its moods ("" follow her days), kept for it
+//
+// Each is an event in her log (stream persona: active, prefs), read back at her start; her screens get the list as the
+// event "personas" (her Settings: Who is here today, Her voice, Her temperament).
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	stdlog "log"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/nina-ai-dev/nina-live/core"
+
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
+	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/personas"
+)
+
+// personaPrefs are a persona's own choices, kept for it.
+type personaPrefs struct {
+	Voice string `json:"voice,omitempty"` // a Live voice ("" its default)
+	Hold  string `json:"hold,omitempty"`  // one of its moods held ("" follow its days)
+}
+
+// personaHost runs the switch for the app.
+type personaHost struct {
+	reg     *personas.Registry
+	charter func(character string) (string, error) // her charter with this character block
+	d       interface {
+		SetPersona(system string, names []string, voice string) error
+		SetVoiceName(voice string) error
+		Log(kind string, f map[string]any)
+	}
+	log    *nlog.Log
+	webDir string // personas-web: NAME/face → the bundle's face (her panel's /personas/)
+	mu     sync.Mutex
+	active string
+	prefs  map[string]personaPrefs
+	onHold func(name, mood string) // the temperament held or let go (nil: none)
+}
+
+// newPersonaHost reads who can be here and who was (her log), and puts each face where her panel serves it.
+func newPersonaHost(reg *personas.Registry, L *nlog.Log, webDir string) *personaHost {
+	h := &personaHost{reg: reg, log: L, webDir: webDir, prefs: map[string]personaPrefs{}}
+	if L != nil {
+		L.Read(context.Background(), 0, func(e nlog.Event) error {
+			switch e.Kind {
+			case "active":
+				var a struct{ Name string }
+				if json.Unmarshal(e.Data, &a) == nil {
+					h.active = a.Name
+				}
+			case "prefs":
+				var p struct {
+					Name string
+					personaPrefs
+				}
+				if json.Unmarshal(e.Data, &p) == nil && p.Name != "" {
+					h.prefs[p.Name] = p.personaPrefs
+				}
+			}
+			return nil
+		}, "persona")
+	}
+	if _, err := reg.Get(h.active); err != nil { // uninstalled since: Nina
+		h.active = ""
+	}
+	h.faces()
+	return h
+}
+
+// faces links each persona's face into personas-web (its old links taken away first).
+func (h *personaHost) faces() {
+	if h.webDir == "" {
+		return
+	}
+	os.RemoveAll(h.webDir)
+	for _, b := range h.reg.List() {
+		if b.FaceDir == "" {
+			continue
+		}
+		d := filepath.Join(h.webDir, b.Name)
+		if os.MkdirAll(d, 0o755) == nil {
+			os.Symlink(b.FaceDir, filepath.Join(d, "face"))
+		}
+	}
+}
+
+// Active is who is here now.
+func (h *personaHost) Active() *personas.Bundle {
+	h.mu.Lock()
+	n := h.active
+	h.mu.Unlock()
+	b, _ := h.reg.Get(n)
+	return b
+}
+
+// voiceOf: the persona's voice: the one kept for it, else its own default.
+func (h *personaHost) voiceOf(b *personas.Bundle) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if v := h.prefs[b.Name].Voice; v != "" {
+		return v
+	}
+	return b.Voice.Default
+}
+
+// apply makes the dialogue this persona: her charter with its character, its names, its voice; the temperament held
+// as kept for it.
+func (h *personaHost) apply(b *personas.Bundle) error {
+	ch, err := h.charter(b.CharacterMD)
+	if err != nil {
+		return err
+	}
+	if err := h.d.SetPersona(ch, b.Names, h.voiceOf(b)); err != nil {
+		return err
+	}
+	if h.onHold != nil {
+		h.mu.Lock()
+		hold := h.prefs[b.Name].Hold
+		h.mu.Unlock()
+		h.onHold(b.Name, hold)
+	}
+	return nil
+}
+
+func (h *personaHost) append(kind string, data any) {
+	if h.log != nil {
+		h.log.Append(float64(time.Now().UnixNano())/1e9, "persona", kind, "", "", data, 1)
+	}
+}
+
+// Action is the panel's persona actions; false: not one of them.
+func (h *personaHost) Action(action, arg string) (bool, error) {
+	if h == nil {
+		return false, nil
+	}
+	switch action {
+	case "persona":
+		name := strings.ToLower(strings.TrimSpace(arg))
+		b, err := h.reg.Get(name)
+		if err != nil {
+			return true, err
+		}
+		if err := h.apply(b); err != nil {
+			return true, err
+		}
+		h.mu.Lock()
+		h.active = b.Name
+		h.mu.Unlock()
+		h.append("active", map[string]any{"name": b.Name})
+		say := fmt.Sprintf("%s is here now", b.Said)
+		if b.StandsIn {
+			say += ", standing in for Nina"
+		}
+		h.d.Log("persona_here", map[string]any{"name": b.Name, "said": b.Said, "stands_in": b.StandsIn, "text": say})
+		h.publish()
+		return true, nil
+	case "persona_voice", "persona_hold":
+		name, val, _ := strings.Cut(strings.TrimSpace(arg), " ")
+		b, err := h.reg.Get(strings.ToLower(name))
+		if err != nil {
+			return true, err
+		}
+		val = strings.TrimSpace(val)
+		h.mu.Lock()
+		p := h.prefs[b.Name]
+		h.mu.Unlock()
+		if action == "persona_voice" {
+			if val != "" && !contains(dialogue.LiveVoices, val) {
+				return true, fmt.Errorf("persona_voice: %q is not one of the Live voices", val)
+			}
+			p.Voice = val
+		} else {
+			if val != "" && !contains(moodsOf(b), val) {
+				return true, fmt.Errorf("persona_hold: %q is not one of %s's moods", val, b.Said)
+			}
+			p.Hold = val
+		}
+		h.mu.Lock()
+		h.prefs[b.Name] = p
+		here := h.active == b.Name || (h.active == "" && !b.StandsIn)
+		h.mu.Unlock()
+		h.append("prefs", map[string]any{"name": b.Name, "voice": p.Voice, "hold": p.Hold})
+		if here { // the one here now: at once
+			if action == "persona_voice" {
+				if err := h.d.SetVoiceName(h.voiceOf(b)); err != nil {
+					return true, err
+				}
+			} else if h.onHold != nil {
+				h.onHold(b.Name, p.Hold)
+			}
+		}
+		h.publish()
+		return true, nil
+	}
+	return false, nil
+}
+
+// moodsOf: a persona's moods (its temperament's), in their order.
+func moodsOf(b *personas.Bundle) []string {
+	if b.TempPath == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(b.TempPath)
+	if err != nil {
+		return nil
+	}
+	var t struct {
+		Moods yaml.Node `yaml:"moods"`
+	}
+	if yaml.Unmarshal(raw, &t) != nil || t.Moods.Kind != yaml.MappingNode {
+		return nil
+	}
+	var out []string
+	for i := 0; i+1 < len(t.Moods.Content); i += 2 {
+		out = append(out, t.Moods.Content[i].Value)
+	}
+	return out
+}
+
+// publish tells her screens who can be here, who is, and each one's choices (the event personas).
+func (h *personaHost) publish() {
+	h.mu.Lock()
+	active := h.active
+	prefs := map[string]personaPrefs{}
+	for k, v := range h.prefs {
+		prefs[k] = v
+	}
+	h.mu.Unlock()
+	if b, err := h.reg.Get(active); err == nil {
+		active = b.Name
+	}
+	var list []map[string]any
+	for _, b := range h.reg.List() {
+		e := map[string]any{"name": b.Name, "said": b.Said, "stands_in": b.StandsIn, "credit": b.Credit,
+			"voice": b.Voice.Default, "alternative": b.Voice.Alternative, "moods": moodsOf(b), "face": b.FaceDir != ""}
+		if p, ok := prefs[b.Name]; ok {
+			e["chosen_voice"], e["hold"] = p.Voice, p.Hold
+		}
+		list = append(list, e)
+	}
+	voices := append([]string(nil), dialogue.LiveVoices...)
+	sort.Strings(voices)
+	h.d.Log("personas", map[string]any{"list": list, "active": active, "voices": voices, "errors": h.reg.Errors})
+}
+
+func contains(xs []string, x string) bool {
+	for _, y := range xs {
+		if y == x {
+			return true
+		}
+	}
+	return false
+}
+
+// startPersonas builds who can be here (Nina as #0 from her own files: her character, temperament, name and voice;
+// then each installed plugin of kind persona), and makes the dialogue who was here before her start.
+func startPersonas(c Config, cc core.Config, k *core.Core, d *dialogue.Dialogue, L *nlog.Log, listed []Plugin,
+	charter func(string) (string, error), webDir string) *personaHost {
+	md, err := os.ReadFile(expand(c.Persona))
+	if err != nil {
+		return nil
+	}
+	nina := &personas.Bundle{CharacterMD: string(md), TempPath: cc.Temperament, Plugin: "nina", Title: "Nina"}
+	nina.Name, nina.Said, nina.StandsIn = "nina", "Nina", false
+	name := "Nina"
+	if k != nil && k.Cfg.WakeName != "" {
+		name = k.Cfg.WakeName
+	}
+	nina.Names, nina.Voice.Default, nina.Credit = []string{name}, "Zephyr", "Claudia by anabology · AI-generated"
+	var dirs []string
+	for _, p := range listed {
+		if p.Path != "" {
+			dirs = append(dirs, expand(p.Path))
+		}
+	}
+	h := newPersonaHost(personas.NewRegistry(nina, dirs), L, webDir)
+	h.d, h.charter = d, charter
+	for _, e := range h.reg.Errors {
+		stdlog.Printf("personas: %s", e)
+	}
+	if b := h.Active(); b != nil && b.StandsIn {
+		if err := h.apply(b); err != nil {
+			stdlog.Printf("personas: %s at her start: %v (Nina instead)", b.Name, err)
+			h.active = ""
+		} else {
+			stdlog.Printf("personas: %s is here (since before her start)", b.Said)
+		}
+	}
+	h.publish()
+	return h
+}

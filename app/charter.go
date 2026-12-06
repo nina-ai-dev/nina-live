@@ -99,6 +99,13 @@ func charterOf(personaPath, voicePath, bindingCharter, skills, place string) (st
 	if err != nil {
 		return "", err
 	}
+	return charterWith(p, filepath.Dir(personaPath), voicePath, bindingCharter, skills, place)
+}
+
+// charterWith is charterOf with the character block given (a persona's persona.md: persona-plugin s-76e348cd); the
+// house's premises (premises.md in premisesDir), the voice's protocol and the binding stay Nina's.
+func charterWith(p []byte, premisesDir, voicePath, bindingCharter, skills, place string) (string, error) {
+	personaPath := filepath.Join(premisesDir, "persona")
 	v, err := os.ReadFile(voicePath)
 	if err != nil {
 		return "", err

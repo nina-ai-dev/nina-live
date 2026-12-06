@@ -117,6 +117,7 @@ func servePlugins(blocks map[string]yaml.Node, dir string, some bool) error {
 		return err
 	}
 	static["/plugins/"] = dir
+	static["/personas/"] = filepath.Join(filepath.Dir(dir), "personas-web") // the personas' faces (personas.go)
 	web["static"] = static
 	var out yaml.Node
 	if err := out.Encode(web); err != nil {
