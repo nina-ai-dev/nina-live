@@ -16,7 +16,8 @@ func Integrations() []Integration {
 				Say: "Open Google AI Studio's page. Sign in with your Google account, press Create API key, " +
 					"choose your Nina project if you made one, or let it make one, then copy the key and paste it into my settings.",
 				Check: checkGemini, Save: saveKey(func(p Paths) string { return p.Gemini }, ""),
-			}}},
+			}},
+			Forget: func(s *Setup) error { return forgetFile(s.P.Gemini) }},
 		{ID: "search", Title: "Web search", Hidden: true, Why: "what she finds on the web: her own search engine first, then Google's through Gemini", Optional: true,
 			Status: func(ctx context.Context, s *Setup) Result {
 				if r := checkSearXNG(ctx, s, ""); r.OK {

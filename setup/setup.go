@@ -84,6 +84,9 @@ type Integration struct {
 	View func(s *Setup, v map[string]any)
 	// Close: the guide closed (a sign-in server stopped)
 	Close func(s *Setup)
+	// Forget: what the integration was given taken away (her key's file, kept as .prev), for setup_forget; nil: it
+	// cannot be (Google's has its own: signout)
+	Forget func(s *Setup) error
 }
 
 // WhatsApp is her WhatsApp channel as the setup sees it.
@@ -109,6 +112,8 @@ type Setup struct {
 	Log func(kind string, data map[string]any)
 
 	List []Integration
+	// Only: she started without her keys (her setup mode): her screens open her setup's page at their start
+	Only bool
 
 	mu      sync.Mutex
 	status  map[string]Result
@@ -193,6 +198,25 @@ func (s *Setup) act(ctx context.Context, verb, arg string) error {
 			if c := s.List[i].Close; c != nil {
 				c(s)
 			}
+		}
+		return nil
+	case "forget": // what an integration was given taken away (her key: the maintainer, 2026-12-07: "unsubscribe"); she
+		// reads her keys at her start, so she restarts (into her setup mode, without her Gemini key)
+		in, ok := s.find(strings.TrimSpace(arg))
+		if !ok || in.Forget == nil {
+			return fmt.Errorf("setup: nothing to forget for %q", arg)
+		}
+		if err := in.Forget(s); err != nil {
+			return err
+		}
+		s.log("setup", map[string]any{"verb": "forget", "integration": in.ID})
+		s.mu.Lock()
+		s.status[in.ID] = Result{Detail: "removed"}
+		s.restart = true
+		s.restarting = s.Restart != nil
+		s.mu.Unlock()
+		if s.Restart != nil {
+			go func() { time.Sleep(RestartAfter); s.Restart() }()
 		}
 		return nil
 	case "restart":
@@ -512,12 +536,16 @@ func (s *Setup) View() map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var list []map[string]any
+	keys := s.KeysGuide()
 	for _, in := range s.List {
-		if in.Hidden {
+		if in.Hidden && in.ID != keys { // her keys' guide is always there: to run again, or to take her key away
 			continue
 		}
 		pages := ahead[in.ID]
 		e := map[string]any{"id": in.ID, "title": in.Title, "why": in.Why, "optional": in.Optional, "steps": len(in.Steps), "pages": pages}
+		if in.Forget != nil {
+			e["forget"] = true
+		}
 		if len(in.Needs) > 0 {
 			e["needs"] = in.Needs
 		}
@@ -526,7 +554,7 @@ func (s *Setup) View() map[string]any {
 		}
 		list = append(list, e)
 	}
-	v := map[string]any{"integrations": list, "narrate": s.narrate, "restart": s.restart, "restarting": s.restarting}
+	v := map[string]any{"integrations": list, "narrate": s.narrate, "restart": s.restart, "restarting": s.restarting, "keys": keys, "only": s.Only}
 	for i := range s.List {
 		if f := s.List[i].View; f != nil {
 			f(s, v)
@@ -562,8 +590,9 @@ func (s *Setup) View() map[string]any {
 // apply must not open its page: Google's personal setup opened after Nina's own sign-in, which makes it needless.
 func (s *Setup) pagesAhead() map[string][]string {
 	out := map[string][]string{}
+	keys := s.KeysGuide()
 	for _, in := range s.List {
-		if in.Hidden {
+		if in.Hidden && in.ID != keys {
 			continue
 		}
 		pages := make([]string, len(in.Steps))

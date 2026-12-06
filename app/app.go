@@ -686,6 +686,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	go a.programs.Every(ctx.Done())
 	a.Setup = newSetup(c, voiceKey, tasksKey, b, d, a, L)
 	// her plugins' steps, then the deployment's own
+	a.Setup.Only = a.SetupOnly // her screens open her setup's page at their start
 	a.Setup.List = withIntegrations(a.Setup.List, append(registry.SetupIntegrations(a.active), b.Setup...))
 	if premisesIssue != "" {
 		a.Setup.List = append(a.Setup.List, setup.Integration{

@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -191,5 +192,44 @@ func TestATypedValue(t *testing.T) {
 	s.Action("setup_add", "place") // again: what is there is said, Next keeps it
 	if last := said[len(said)-1]; !strings.Contains(last, "type a new one") {
 		t.Fatalf("said: %q", last)
+	}
+}
+
+// Her keys' guide is on her settings page whatever else is (the maintainer, 2026-12-07: with her key set, her setup's
+// card was gone: nothing to run again or to take her key away with), and forgetting her key takes its file away
+// (kept as .prev) and restarts her.
+func TestHerKeyCanBeSetAgainOrForgotten(t *testing.T) {
+	key := t.TempDir() + "/gemini.key"
+	if err := os.WriteFile(key, []byte("k\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Paths{Gemini: key})
+	s.Only = true
+	restarted := make(chan bool, 1)
+	s.Restart = func() { restarted <- true }
+	old := RestartAfter
+	RestartAfter = 10 * time.Millisecond
+	defer func() { RestartAfter = old }()
+	v := s.View()
+	list, _ := v["integrations"].([]map[string]any)
+	if len(list) != 1 || list[0]["id"] != "gemini" || list[0]["forget"] != true || v["keys"] != "gemini" || v["only"] != true {
+		t.Fatalf("view: %+v", v)
+	}
+	if _, err := s.Action("setup_forget", "gemini"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(key); err == nil {
+		t.Fatal("her key is still there")
+	}
+	if _, err := os.Stat(key + ".prev"); err != nil {
+		t.Fatal("her key was not kept as .prev")
+	}
+	select {
+	case <-restarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("she did not restart")
+	}
+	if _, err := s.Action("setup_forget", "search"); err == nil {
+		t.Fatal("what cannot be forgotten was")
 	}
 }

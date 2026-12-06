@@ -244,6 +244,18 @@ func saveKey(path func(Paths) string, env string) func(s *Setup, v string) error
 	}
 }
 
+// forgetFile takes a key's file away, kept beside it as .prev (as writeFile keeps the old one).
+func forgetFile(path string) error {
+	if path == "" {
+		return fmt.Errorf("no file for it in her config")
+	}
+	p := expand(path)
+	if _, err := os.Stat(p); err != nil {
+		return fmt.Errorf("nothing to remove: %w", err)
+	}
+	return os.Rename(p, p+".prev")
+}
+
 // query is url.Values encoded (a tiny helper for the sign-in's URL).
 func query(kv ...string) string {
 	q := url.Values{}
