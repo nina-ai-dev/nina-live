@@ -625,11 +625,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		return err
 	}
 	k.SetVoice(d)
-	if c.Music.Top != 0 && d.Calibrated() && k.Music != nil { // one knob: the music in dB from her voice's level
-		// on the core's host (rebuilt from the log at start), not the one given to it
-		k.Music.Link = &music.Link{Top: c.Music.Top, Voice: d.Volume, Knob: d.Knob, Curve: c.Music.Curve}
-		stdlog.Printf("music: one knob with her voice (top %.0f dBFS)", c.Music.Top)
-	}
+	// the radio's volume is the person's own, apart from her voice's (the user, 2026-12-06: "radio should be independent
+	// from Nina voice because it's user preferences", her voice following the computer's own volume; the radio stops
+	// while they talk, so it does not drown her): the one knob of 2026-11-25 (music.Link) is no longer set
 	if k.Music != nil { // the radio stops while the person and she talk, and goes on when she sleeps (music/hush.go; the
 		// maintainer, 2026-12-05: "when we detect the wake word, we just stop output sound from any source"); the core's
 		// host, rebuilt from the log at start, not the one given to it

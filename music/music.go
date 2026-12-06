@@ -80,11 +80,12 @@ func (s Station) ID() string {
 
 // Event is one of the host's log events.
 type Event struct {
-	Kind    string  `json:"kind"` // tuned; fav, unfav (a favourite added, taken away: the person's own, kept)
+	Kind    string  `json:"kind"` // tuned; fav, unfav (a favourite added, taken away); volume: the person's own, kept
 	Genre   string  `json:"genre,omitempty"`
 	Part    string  `json:"part,omitempty"`
 	Words   string  `json:"words,omitempty"`
 	Station Station `json:"station,omitempty"`
+	Volume  float64 `json:"volume,omitempty"` // volume: the person's radio volume (0..1), kept
 	At      float64 `json:"at"`
 }
 
@@ -138,7 +139,6 @@ type Host struct {
 	talking  bool
 	vol      float64
 	off      float64 // linked: the music's dB over her voice (the mood's; 0 lively)
-	own      float64 // linked: the person's own dB on top (her Radio card's + and -), ownMin..ownMax
 	sent     float64 // linked: the volume last set
 	cur      *current
 	pend     []string // lines for the next beat (skipped)
@@ -161,6 +161,7 @@ type Host struct {
 	tuning   bool                 // a station being opened now
 	grace    time.Time            // the watch leaves the player alone until then (a station opening, a pause ending)
 	misses   int                  // the watch's readings in a row with no sound
+	pref     float64              // the person's own radio volume (0..1; 0: none set, the mood's)
 	named    string               // the words the panel said are a station's name (Named), for the next tune
 	namedAt  time.Time
 	query    string    // her Radio card's search (Find), until cleared
@@ -190,6 +191,9 @@ func New(past []Event) *Host {
 			h.last[e.Part] = e.Station
 			h.stations[e.Station.ID()] = e.Station
 			h.played(e.Station)
+		}
+		if e.Kind == "volume" && e.Volume > 0 {
+			h.pref = e.Volume
 		}
 		if (e.Kind == "fav" || e.Kind == "unfav") && e.Station.URL != "" {
 			h.stations[e.Station.ID()] = e.Station
@@ -564,25 +568,19 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		}
 		time.AfterFunc(wait, func() { h.unhush(gen) })
 	case "up", "down":
-		if h.Link != nil { // linked: the music's own +-3 dB over her voice's level (the user, 2026-12-06: the radio's
-			// + and - "not independent from master volume": they moved her voice's knob too; now hers stays)
-			h.mu.Lock()
-			if rule == "up" {
-				h.own = min(ownMax, h.own+3)
-			} else {
-				h.own = max(ownMin, h.own-3)
-			}
-			h.mu.Unlock()
-			go h.follow()
-			return
-		}
-		h.mu.Lock()
-		if rule == "up" {
-			h.vol = min(1, h.vol+0.1)
-		} else {
-			h.vol = max(0.05, h.vol-0.1)
-		}
+		h.mu.Lock() // the person's own volume (her Radio card's + and -, "louder"), kept as theirs from then on
 		v := h.vol
+		if h.pref > 0 {
+			v = h.pref
+		}
+		if rule == "up" {
+			v = min(1, v+0.1)
+		} else {
+			v = max(0.05, v-0.1)
+		}
+		h.pref = math.Round(v*100) / 100
+		v = h.pref
+		h.record(Event{Kind: "volume", Volume: v})
 		h.mu.Unlock()
 		go h.call("volume", v, "")
 	case "night":
@@ -1536,10 +1534,13 @@ func (l *Link) volume(db float64) float64 {
 // volume is the MPD volume (0..1) to set now. Holds h.mu.
 func (h *Host) volume() float64 {
 	if h.Link == nil {
+		if h.pref > 0 { // the person's own volume, once set, over the mood's
+			return h.pref
+		}
 		return h.vol
 	}
 	l := h.Link
-	db := l.Voice() + h.off + h.own
+	db := l.Voice() + h.off
 	return math.Max(0.02, l.volume(db-l.Top))
 }
 
@@ -1692,10 +1693,3 @@ func (h *Host) FailedPick(url string) bool {
 	}
 	return ok
 }
-
-// ownMin, ownMax: how far the person's + and - take the music from the mood's level over her voice (dB): down to near
-// silence, up a little over it (louder would drown what she hears: her echo canceller is calibrated to Top).
-const (
-	ownMin = -24.0
-	ownMax = 6.0
-)

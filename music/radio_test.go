@@ -378,65 +378,46 @@ func TestAPhonesStoppedPickIsWarned(t *testing.T) {
 	}
 }
 
-// The radio's + and - are the music's own (the user, 2026-12-06: "not independent from master volume"): her voice's
-// knob is not moved, the music's level over her voice is, +-3 dB a press, within ownMin..ownMax. CONTROL: no link, the
-// music's own steps as before.
-func TestTheRadiosVolumeIsItsOwn(t *testing.T) {
-	knob := 0
-	vols := []float64{}
-	var mu sync.Mutex
-	be := &volBackend{set: func(v float64) { mu.Lock(); vols = append(vols, v); mu.Unlock() }}
-	h := New([]Event{{Kind: "tuned", Genre: "jazz", Station: Station{Name: "J", URL: "http://j", Tags: []string{"jazz"}}, At: 1}})
-	h.Backend = be
-	h.Link = &Link{Top: -19, Voice: func() float64 { return -30 }, Knob: func(step int) error { knob += step; return nil }, Curve: "pulse"}
-	h.tune("gx", "J", Station{})
-	before := h.Radio()
-	_ = before
-	h.mu.Lock()
-	v0 := h.volume()
-	h.mu.Unlock()
-	h.OnEvent("up", nil, nil)
-	for i := 0; i < 100; i++ {
-		h.mu.Lock()
-		own := h.own
-		h.mu.Unlock()
-		if own == 3 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	h.mu.Lock()
-	v1 := h.volume()
-	h.mu.Unlock()
-	if knob != 0 || !(v1 > v0) {
-		t.Fatalf("her voice's knob moved %d; volume %.3f -> %.3f", knob, v0, v1)
-	}
-	for i := 0; i < 20; i++ {
-		h.OnEvent("up", nil, nil)
-	}
-	time.Sleep(20 * time.Millisecond)
-	h.mu.Lock()
-	if h.own != ownMax {
-		t.Errorf("past its top: %v", h.own)
-	}
-	h.mu.Unlock()
-	for i := 0; i < 40; i++ {
-		h.OnEvent("down", nil, nil)
-	}
-	time.Sleep(20 * time.Millisecond)
-	h.mu.Lock()
-	if h.own != ownMin {
-		t.Errorf("past its bottom: %v", h.own)
-	}
-	h.mu.Unlock()
-	if knob != 0 {
-		t.Fatalf("her voice's knob moved: %d", knob)
-	}
-}
-
 type volBackend struct {
 	recBackend
 	set func(float64)
 }
 
 func (b *volBackend) Volume(_ context.Context, v float64) error { b.set(v); return nil }
+
+// The radio's volume is the person's own (the user, 2026-12-06: apart from her voice's, a preference): + and - step it
+// by 0.1, it is kept (a new host from her log has it) and it is what a station plays at, over the mood's level.
+func TestTheRadiosVolumeIsThePersons(t *testing.T) {
+	var mu sync.Mutex
+	var vols []float64
+	be := &volBackend{set: func(v float64) { mu.Lock(); vols = append(vols, v); mu.Unlock() }}
+	st := Station{Name: "J", URL: "http://j", Tags: []string{"jazz"}}
+	h := New([]Event{{Kind: "tuned", Genre: "jazz", Station: st, At: 1}})
+	h.Backend = be
+	var saved []Event
+	h.Save = func(e Event) { saved = append(saved, e) }
+	h.OnEvent("up", nil, nil)
+	h.OnEvent("up", nil, nil)
+	time.Sleep(30 * time.Millisecond)
+	h.mu.Lock()
+	v := h.volume()
+	h.mu.Unlock()
+	if v < 0.49 || v > 0.51 { // 0.3 to start, two steps
+		t.Fatalf("volume %.2f, want 0.5", v)
+	}
+	h2 := New(append([]Event{{Kind: "tuned", Genre: "jazz", Station: st, At: 1}}, saved...))
+	h2.mu.Lock()
+	v2 := h2.volume()
+	h2.mu.Unlock()
+	if v2 != v {
+		t.Fatalf("not kept: %.2f", v2)
+	}
+	h2.OnEvent("mood_play(M=sleep)", nil, nil) // the mood's level does not override it
+	time.Sleep(10 * time.Millisecond)
+	h2.mu.Lock()
+	v3 := h2.volume()
+	h2.mu.Unlock()
+	if v3 != v {
+		t.Fatalf("the mood took it: %.2f", v3)
+	}
+}
