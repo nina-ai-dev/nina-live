@@ -412,7 +412,9 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		}
 	}
 	var gateOf func([]string) (metishome.DirectorGate, error)
-	if c.Ontology != "" {
+	// Compositions without intent cards use their own director rules directly.
+	// The home ontology adapter only connects the public intent cards.
+	if c.Ontology != "" && len(k.gated()) > 0 {
 		gateOf = k.gateOf
 	}
 	k.Home, err = metishome.Open(metishome.Options{GateOf: gateOf, Root: c.Root, Packages: c.Packages, Metisc: c.Metisc,

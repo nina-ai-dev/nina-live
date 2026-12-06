@@ -408,13 +408,19 @@ func (s *plugSup) listTools(ctx context.Context, gen int) {
 
 // Tools are her plugins' tools for a task starting now: those of the plugins ready now, by plugin name.
 func (p *procs) Tools() []tasks.Tool {
+	return p.toolsFor(func(string) bool { return true })
+}
+
+func (p *procs) toolsFor(allowed func(string) bool) []tasks.Tool {
 	if p == nil {
 		return nil
 	}
 	p.mu.Lock()
 	sups := make([]*plugSup, 0, len(p.sups))
 	for _, s := range p.sups {
-		sups = append(sups, s)
+		if allowed(s.name) {
+			sups = append(sups, s)
+		}
 	}
 	p.mu.Unlock()
 	sort.Slice(sups, func(i, j int) bool { return sups[i].name < sups[j].name })

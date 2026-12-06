@@ -285,8 +285,9 @@ func hasRules(dir string) bool {
 	}
 	var m struct {
 		Domains []string `yaml:"domains"`
+		Binds   Binds    `yaml:"binds"`
 	}
-	return yaml.Unmarshal(b, &m) == nil && len(m.Domains) > 0
+	return yaml.Unmarshal(b, &m) == nil && (len(m.Domains) > 0 || m.Binds.Composition != "")
 }
 
 // View is the settings event's market.

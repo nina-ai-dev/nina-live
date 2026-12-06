@@ -1,12 +1,16 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"gopkg.in/yaml.v3"
 )
 
@@ -21,17 +25,100 @@ import (
 //	  called: housekeeper             # the word to people (office: communication assistant)
 //	  charter: charter/house.md       # the slots of her core charter (app/charter.go), for both persona and voice
 //	  map: discover                   # discover: the plugin's process finds it; a file: fixed (world/office.map.json)
+//	  composition: domains/composition.yaml   # the binding's complete runtime catalogue
 //	  tasks: {plugins: [home-assistant, google-services, communication, tuya]}   # whose tools her tasks see
-//	  # to come (work 4b, 5, 6): composition, principals, day, initiative, escalate
 type Binds struct {
-	Premises string `yaml:"premises"`
-	Role     string `yaml:"role"`
-	Called   string `yaml:"called"`
-	Charter  string `yaml:"charter"`
-	Map      string `yaml:"map"`
-	Tasks    struct {
+	Premises    string `yaml:"premises"`
+	Role        string `yaml:"role"`
+	Called      string `yaml:"called"`
+	Charter     string `yaml:"charter"`
+	Map         string `yaml:"map"`
+	Composition string `yaml:"composition"`
+	Tasks       struct {
 		Plugins []string `yaml:"plugins"`
 	} `yaml:"tasks"`
+}
+
+// configureHome selects the catalogue before discovery or opening the rule engine.
+func (b *binding) configureHome(c *Config) error {
+	if b == nil || b.Composition == "" {
+		return nil
+	}
+	path := filepath.FromSlash(b.Composition)
+	domains := filepath.Dir(path)
+	if !filepath.IsLocal(path) || filepath.Base(path) != "composition.yaml" || filepath.Base(domains) != "domains" {
+		return fmt.Errorf("premises %s: composition %q must name a domains/composition.yaml inside its plugin", b.Premises, b.Composition)
+	}
+	path, err := filepath.Abs(filepath.Join(b.Dir, path))
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Errorf("premises %s: %w", b.Premises, err)
+	}
+	c.Home.Root = filepath.Dir(filepath.Dir(path))
+	c.Home.Composed = true
+	c.Home.Packages = nil // the composition defines the package set
+	if b.Map != "" && b.Map != "discover" {
+		p := filepath.FromSlash(b.Map)
+		if !filepath.IsLocal(p) {
+			return fmt.Errorf("premises %s: map %q leaves the plugin", b.Premises, b.Map)
+		}
+		c.Home.Map, c.Home.Discover = filepath.Join(b.Dir, p), false
+	}
+	if c.Home.Ontology != "" {
+		p := filepath.Join(c.Home.Root, "domains", "ontology")
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
+			c.Home.Ontology = p
+		}
+	}
+	return nil
+}
+
+func (b *binding) prepareImage(ctx context.Context, c Config) error {
+	if b == nil || b.Composition == "" {
+		return nil
+	}
+	domains := filepath.Join(c.Home.Root, "domains")
+	verify := func(image *dagent.Composition) error {
+		want, err := os.ReadFile(filepath.Join(domains, "image.golden"))
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if hash := strings.TrimSpace(string(want)); image.Hash != hash {
+			return fmt.Errorf("premises %s: image %s differs from the plugin's certified image %s", b.Premises, image.Hash, hash)
+		}
+		return nil
+	}
+	if image, err := dagent.ReadComposition(domains); err == nil {
+		return verify(image)
+	}
+	compiler := firstOf(expand(c.Home.Metisc), os.Getenv("METISC"))
+	if compiler == "" {
+		return fmt.Errorf("premises %s: the composition has no readable image; build it with metisc in %s", b.Premises, domains)
+	}
+	cmd := exec.CommandContext(ctx, compiler, "build", ".")
+	cmd.Dir = domains
+	cmd.Env = append(os.Environ(), "METIS_HOME="+domains)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("premises %s: build the composition: %w\n%s", b.Premises, err, output)
+	}
+	image, err := dagent.ReadComposition(domains)
+	if err != nil {
+		return fmt.Errorf("premises %s: %w", b.Premises, err)
+	}
+	return verify(image)
+}
+
+func (b *binding) allowsPlugin(name string) bool {
+	return b == nil || b.Composition == "" || b.Tasks.Plugins == nil || name == b.Plugin || slices.Contains(b.Tasks.Plugins, name)
+}
+
+func (b *binding) runtimePlugins(list []Plugin) []Plugin {
+	return slices.DeleteFunc(slices.Clone(list), func(p Plugin) bool { return !b.allowsPlugin(p.Name) })
 }
 
 // binding is the active premises: the plugin that binds her, where it is, what it says.

@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -310,6 +311,24 @@ func Run(ctx context.Context, c Config, b Backends) error {
 
 // New opens her log, her core (the world rebuilt from the log), her tools and her dialogue.
 func New(ctx context.Context, c Config, b Backends) (*App, error) {
+	baseRoot := expand(c.Home.Root)
+	listed, settings := pluginList(c)
+	disabled := disabledAtStart(c)
+	bound, bindErr := activeBinding(c.Role, listed, disabled, stdlog.Printf)
+	if bindErr != nil {
+		stdlog.Printf("premises: %v: premise-free until it is there", bindErr)
+	}
+	if err := bound.configureHome(&c); err != nil {
+		return nil, err
+	}
+	if err := bound.prepareImage(ctx, c); err != nil {
+		return nil, err
+	}
+	if bound != nil && bound.Composition != "" && bound.Map != "" && bound.Map != "discover" {
+		if _, err := HomeMap(ctx, c, nil); err != nil {
+			return nil, err
+		}
+	}
 	root := expand(c.Home.Root)
 	if err := os.MkdirAll(filepath.Dir(expand(c.Log)), 0o755); err != nil {
 		return nil, err
@@ -342,8 +361,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// her plugins' Go parts (the registry, docs/design/registry.md): a plugin's part over the deployment's (Google's
 	// agenda over Home Assistant's, as her services were), for the plugins the config lists or the person installed;
 	// their config, where none is given, the deployment's old sections (services:, youtube:)
-	listed, settings := pluginList(c) // listed or installed (a linked one is off until then), each with its config
-	active := activePlugins(listed, L, stdlog.Printf)
+	runtimePlugins := bound.runtimePlugins(listed)
+	c.MCP = slices.DeleteFunc(slices.Clone(c.MCP), func(s mcp.Server) bool { return !bound.allowsPlugin(s.Name) })
+	b.Tools = slices.DeleteFunc(slices.Clone(b.Tools), func(t tasks.Tool) bool { return !bound.allowsPlugin(t.Domain) })
+	b.TaskTools = slices.DeleteFunc(slices.Clone(b.TaskTools), func(t tasks.Tool) bool { return !bound.allowsPlugin(t.Domain) })
+	active := activePlugins(runtimePlugins, L, stdlog.Printf)
 	for i := range active {
 		pluginEnv(&active[i].Env, c)
 	}
@@ -356,13 +378,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		stdlog.Printf("plugins: Go parts of %s", activeNames(active))
 	}
 	var a *App // her processes, once made: a provider's skills call them (skills.go)
-	if pw := withProvidedAgenda(c, listed, w, func() *procs { return a.procs }); pw.Agenda != w.Agenda {
+	if pw := withProvidedAgenda(c, runtimePlugins, w, func() *procs { return a.procs }); pw.Agenda != w.Agenda {
 		w, b.Agenda = pw, pw.Agenda // a provider's process: her agenda, as a linked plugin's was
 	}
 	if b, err = Direct(c, b, w); err != nil { // the plugins' lists and lines, the weather, over the deployment's
 		return fail(err)
 	}
-	a = &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L), SetupOnly: setupOnly, VoiceOff: voiceOff}
+	a = &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L), binding: bound, SetupOnly: setupOnly, VoiceOff: voiceOff}
 
 	ents := b.AgendaHandles // the deployment's (its home's: Home Assistant's entities)
 	switch {
@@ -398,6 +420,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	cc := core.Config{Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: c.Tasks.Enabled && c.Tasks.Escalate,
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Now: now}
+	if root != baseRoot {
+		cc.Temperament = filepath.Join(baseRoot, "persona.yaml")
+	}
 	if len(c.Home.ChoiceShadowAddressees) > 0 {
 		if !c.Home.Composed || a.gate == nil {
 			return fail(fmt.Errorf("choice shadow requires a composition and the dialogue gate"))
@@ -505,7 +530,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 
 	// her voice: the dialogue, its preferences from the log, the core's tools (and delegate)
 	// their cards: served at /plugins/<name>/, told in the settings event; as they are now (livereg.go)
-	a.live = &livePlugins{web: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-web"), disabled: disabledAtStart(c)}
+	a.live = &livePlugins{web: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-web"), disabled: disabled}
 	plugins := a.live.show(listed, settings, stdlog.Printf)
 	if err := servePlugins(dcfg.Plugins, a.live.web, len(plugins) > 0); err != nil {
 		return fail(err)
@@ -520,28 +545,25 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if n, ok := dcfg.Plugins["web"]; ok {
 		n.Decode(&web)
 	}
-	a.listed = listed
+	a.listed = runtimePlugins
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"),
 		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
 		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }, world: k.World}
 	if k.Tasks != nil { // each task's tools as it starts: hers, and her plugins' ready now (plugin-lifecycle step 3)
-		k.Tasks.SetCatalog(func(_ *tasks.Task, base []tasks.Tool) []tasks.Tool { return append(base, a.procs.Tools()...) })
+		k.Tasks.SetCatalog(func(_ *tasks.Task, base []tasks.Tool) []tasks.Tool {
+			return append(base, a.procs.toolsFor(bound.allowsPlugin)...)
+		})
 	}
 	a.procs.adopt(b.homeProcs)            // her home's process, started before her (remotehome.go): its posts and tools hers now
 	if c.Persona != "" && c.Voice != "" { // the charter: Nina's character, then the voice's protocol, bound to her premises
-		bound, err := activeBinding(c.Role, listed, a.live.disabledSnapshot(), stdlog.Printf)
-		if err != nil { // she starts all the same, premise-free (its plugin off or away): never a start that fails for it
-			stdlog.Printf("premises: %v: premise-free until it is there", err)
-		}
 		if bound != nil {
 			stdlog.Printf("premises: %s, bound by %s (%s)", bound.Premises, bound.Plugin, firstOf(bound.Role, "no role named"))
 		} else {
 			stdlog.Printf("premises: none (premise-free)")
 		}
-		a.binding = bound
 		// the place's rooms, from its map (one charter for every place, the user's 2026-11-29 discovery)
-		skills, err := skillsCharter(listed, a.live.disabledSnapshot()) // her plugins' skills (Home Assistant's automations)
+		skills, err := skillsCharter(runtimePlugins, disabled) // the scoped plugins' skills
 		if err != nil {
 			stdlog.Printf("skills: %v: her charter without them", err)
 		}

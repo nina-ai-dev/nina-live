@@ -135,8 +135,9 @@ func (a *App) reloadPlugins() {
 	}
 	listed, settings := pluginList(a.c)
 	if a.procs != nil {
+		runtimePlugins := a.binding.runtimePlugins(listed)
 		names := map[string]bool{}
-		for _, pl := range listed {
+		for _, pl := range runtimePlugins {
 			names[pl.Name] = true
 			if pl.Path == "" || a.procs.sup(pl.Name) != nil || a.live.isOff(pl.Name) || a.procs.root == nil {
 				continue
@@ -157,7 +158,7 @@ func (a *App) reloadPlugins() {
 				a.procs.StopPlugin(st.Name) // uninstalled
 			}
 		}
-		for _, pl := range listed { // its settings changed (her Settings' card): its process started with them
+		for _, pl := range runtimePlugins { // its settings changed (her Settings' card): its process started with them
 			s := a.procs.sup(pl.Name)
 			if s == nil {
 				continue
@@ -294,4 +295,3 @@ func (a *App) isListed(name string) bool {
 	}
 	return false
 }
-
