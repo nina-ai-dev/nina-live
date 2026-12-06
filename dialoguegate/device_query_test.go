@@ -78,3 +78,32 @@ func TestDeviceActuationDistinguishesRequestsFromQuestions(t *testing.T) {
 		})
 	}
 }
+
+func TestDeviceActuationChecksCorrectionsAcrossTheTurn(t *testing.T) {
+	for _, tt := range []struct {
+		words string
+		held  bool
+	}{
+		{"Turn on the living room light, no, the bedroom one, actually both, wait, neither", true},
+		{"Turn on the living room light no wait neither", true},
+		{"Turn on the living room light no the bedroom one", true},
+		{"Play music actually leave it off", true},
+		{"Switch on the lamp. Scratch that.", true},
+		{"Turn off the bedroom light, no, the living room one", true},
+		{"Play music, actually leave it off.", true},
+		{"Never mind, please", true},
+		{"No, turn on the bedroom light", false},
+		{"Actually, turn on the bedroom light", false},
+		{"Turn on the hall light and the kitchen light", false},
+		{"Turn the lights on, don't wait", false},
+		{"Turn up the music no more than one notch", false},
+		{"Good night, but keep the living room bright", false},
+	} {
+		t.Run(tt.words, func(t *testing.T) {
+			ctx := WithPersonWords(context.Background(), tt.words)
+			if got := CheckDeviceActuation(ctx, "home_lights", nil) != ""; got != tt.held {
+				t.Errorf("held=%v, want %v", got, tt.held)
+			}
+		})
+	}
+}

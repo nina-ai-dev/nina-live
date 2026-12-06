@@ -1262,7 +1262,7 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: t.Function.Parameters,
 			Domain: strings.TrimPrefix(name, "home_"),
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
-				check, msg := "read-only turn", dialoguegate.CheckDeviceActuation(ctx, name, args)
+				check, msg := "device turn", dialoguegate.CheckDeviceActuation(ctx, name, args)
 				if msg == "" && name == "home_scenes" {
 					var home *semhome.Map
 					if k.World != nil && k.World.Home != nil {

@@ -19,10 +19,13 @@ var (
 	changeRequest  = regexp.MustCompile(`^(?:(?:can|could|will|would) you |do you mind |is it possible to |why don't you )?(?:please )?(?:mind )?` + changeVerb)
 	requestedPower = regexp.MustCompile(`^(?:can|could|may) (?:i|we) (?:please )?(?:have|get) ` + namedDevice + ` (?:on|off|running|stopped)(?: please)?$`)
 	devicePower    = regexp.MustCompile(`^` + namedDevice + ` (?:on|off)(?: please)?$`)
+	revision       = regexp.MustCompile(`^(?:no(?:$| (?:wait|sorry|the|not|both|neither)\b)|actually\b|rather\b|i mean\b|on second thought\b|hold on(?:$| no\b)|wait(?:$| (?:no|not|neither)\b))`)
+	withdrawal     = regexp.MustCompile(`^(?:neither(?: one)?|never mind|nevermind|scratch that|forget that|cancel that|don't do that|do nothing|leave everything as it is)(?: please)?$`)
+	runOnRevision  = regexp.MustCompile(`\b(?:no (?:wait|sorry|the|not)|wait (?:no|neither)|i mean|never mind|scratch that|cancel that|don't do that|on second thought|actually (?:both|neither|` + changeVerb + `))\b`)
 )
 
 // CheckDeviceActuation requires an actuation proposal to agree with the whole turn's
-// speech act. A model's quoted evidence cannot turn a request to read into a request to act.
+// speech act, including corrections that follow the initial request.
 func CheckDeviceActuation(ctx context.Context, tool string, args map[string]any) string {
 	switch tool {
 	case "home_air", "home_lights", "home_media", "home_glow", "home_scenes", "home_music", "home_habits":
@@ -33,16 +36,14 @@ func CheckDeviceActuation(ctx context.Context, tool string, args map[string]any)
 		return ""
 	}
 	source, _ := ctx.Value(personWordsKey{}).(string)
-	if asksForInformation(source) {
-		return "The person asked for information. Use a read-only query or the current readings to answer."
-	}
-	return ""
+	return deviceTurnRefusal(source)
 }
 
-func asksForInformation(source string) bool {
+func deviceTurnRefusal(source string) string {
 	asked := strings.ContainsAny(source, "?？؟")
 	source = quotation.ReplaceAllString(strings.ReplaceAll(source, "’", "'"), " ")
 	conditional := false
+	requested, revised, withdrawn := false, false, false
 	start := 0
 	for _, boundary := range append(clauseBoundary.FindAllStringIndex(source, -1), []int{len(source), len(source)}) {
 		clause := strings.Join(tokens(source[start:boundary[0]]), " ")
@@ -53,8 +54,16 @@ func asksForInformation(source string) bool {
 		// still belongs to the hypothetical. An independent sentence or "but" ends it.
 		conditional = conditional || hypothetical.MatchString(clause)
 		inquiry := stateInquiry.MatchString(clause)
-		if !conditional && (changeRequest.MatchString(clause) || requestedPower.MatchString(clause) || (!inquiry && devicePower.MatchString(clause))) {
-			return false
+		if !conditional {
+			switch {
+			case withdrawal.MatchString(clause):
+				withdrawn = true
+			case requested && revision.MatchString(clause):
+				revised, withdrawn = true, false
+			case changeRequest.MatchString(clause) || requestedPower.MatchString(clause) || (!inquiry && devicePower.MatchString(clause)):
+				revised = revised || withdrawn || runOnRevision.MatchString(clause)
+				requested, withdrawn = true, false
+			}
 		}
 		asked = asked || conditional || inquiry
 		separator := source[boundary[0]:boundary[1]]
@@ -63,7 +72,16 @@ func asksForInformation(source string) bool {
 		}
 		start = boundary[1]
 	}
-	return asked
+	switch {
+	case withdrawn:
+		return "The person withdrew the device request. Acknowledge it and leave the devices as they are."
+	case revised:
+		return "The person revised the device request. Ask which change they want before changing any devices."
+	case asked && !requested:
+		return "The person asked for information. Use a read-only query or the current readings to answer."
+	default:
+		return ""
+	}
 }
 
 // VentilationQuery is the air domain's state read.
