@@ -10,12 +10,13 @@ import (
 // Where a request comes from, as the gate's log says it. It is not who may ask: for now everybody asks as the owner
 // (the user, 2026-12-01, until there is a security ontology).
 const (
-	FromVoice   = "voice"   // the dialogue's tools
-	FromTask    = "task"    // a background task's (a message's answer is a task's too)
-	FromReplay  = "replay"  // "again", "the usual": an earlier request, asked as itself
-	FromRoutine = "routine" // her day's plan turns the home's mood
-	FromPanel   = "panel"   // a button on her screens
-	FromDevice  = "device"  // its own player stopped by itself (a station that failed)
+	FromVoice    = "voice"    // the dialogue's tools
+	FromTask     = "task"     // a background task's (a message's answer is a task's too)
+	FromReplay   = "replay"   // "again", "the usual": an earlier request, asked as itself
+	FromRoutine  = "routine"  // her day's plan turns the home's mood
+	FromStanding = "standing" // a routine's step: asked when its moment came, on the yes its routine was kept with
+	FromPanel    = "panel"    // a button on her screens
+	FromDevice   = "device"   // its own player stopped by itself (a station that failed)
 )
 
 // gateOf makes the home's gate (Config.Ontology: off when empty): every request is asked of the composition's own
