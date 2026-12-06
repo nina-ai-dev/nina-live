@@ -421,3 +421,29 @@ func TestTheRadiosVolumeIsThePersons(t *testing.T) {
 		t.Fatalf("the mood took it: %.2f", v3)
 	}
 }
+
+// Her Radio card's + and - step the volume whoever started the station: one picked on the card (PlayID) plays without
+// her music rules, which then do not step it (the maintainer, 2026-12-06: on the tablet the buttons did nothing).
+func TestTheCardsButtonsStepTheVolume(t *testing.T) {
+	var mu sync.Mutex
+	var vols []float64
+	be := &volBackend{set: func(v float64) { mu.Lock(); vols = append(vols, v); mu.Unlock() }}
+	st := Station{Name: "J", URL: "http://j", Tags: []string{"jazz"}}
+	h := New([]Event{{Kind: "tuned", Genre: "jazz", Station: st, At: 1}})
+	h.Backend = be
+	var saved []Event
+	h.Save = func(e Event) { saved = append(saved, e) }
+	if v := h.Step(true); v < 0.39 || v > 0.41 { // 0.3 to start
+		t.Fatalf("a step up: %.2f, want 0.4", v)
+	}
+	if v := h.Step(false); v < 0.29 || v > 0.31 {
+		t.Fatalf("a step down: %.2f, want 0.3", v)
+	}
+	time.Sleep(30 * time.Millisecond)
+	mu.Lock()
+	n := len(vols)
+	mu.Unlock()
+	if n != 2 || len(saved) != 2 || saved[1].Kind != "volume" {
+		t.Fatalf("the player set %d times, %d kept: %+v", n, len(saved), saved)
+	}
+}

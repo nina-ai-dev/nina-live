@@ -568,21 +568,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		}
 		time.AfterFunc(wait, func() { h.unhush(gen) })
 	case "up", "down":
-		h.mu.Lock() // the person's own volume (her Radio card's + and -, "louder"), kept as theirs from then on
-		v := h.vol
-		if h.pref > 0 {
-			v = h.pref
-		}
-		if rule == "up" {
-			v = min(1, v+0.1)
-		} else {
-			v = max(0.05, v-0.1)
-		}
-		h.pref = math.Round(v*100) / 100
-		v = h.pref
-		h.record(Event{Kind: "volume", Volume: v})
-		h.mu.Unlock()
-		go h.call("volume", v, "")
+		h.Step(rule == "up")
 	case "night":
 		h.mu.Lock()
 		h.off = -18
@@ -1032,6 +1018,29 @@ func (h *Host) isFav(st Station) bool {
 		}
 	}
 	return false
+}
+
+// Step: the person's own radio volume a step (0.1) up or down, kept as theirs from then on: "louder" through her music
+// rules (up, down), and her Radio card's + and - straight here, as its other buttons are. Her rules only step it
+// while they hold the music as theirs (active); a station picked on the card (a tile, the search: PlayID) plays without
+// them, and + and - then did nothing (the maintainer, 2026-12-06, on the tablet).
+func (h *Host) Step(up bool) float64 {
+	h.mu.Lock()
+	v := h.vol
+	if h.pref > 0 {
+		v = h.pref
+	}
+	if up {
+		v = min(1, v+0.1)
+	} else {
+		v = max(0.05, v-0.1)
+	}
+	h.pref = math.Round(v*100) / 100
+	v = h.pref
+	h.record(Event{Kind: "volume", Volume: v})
+	h.mu.Unlock()
+	go h.call("volume", v, "")
+	return v
 }
 
 // Mute: the player at 0 (on) or back at its volume; the music's volume is kept meanwhile.

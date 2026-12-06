@@ -762,7 +762,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		if action == "music" { // her Music card's buttons (off Home Assistant): her music rules' own verbs, nothing else
 			verb := strings.ToUpper(strings.TrimSpace(arg))
 			switch verb { // her Radio card's ⏭ ⏮ 🔇: the host, directly (no voice, no reply), as a car radio's buttons
-			case "NEXT", "PREV", "MUTE", "UNMUTE":
+			case "NEXT", "PREV", "MUTE", "UNMUTE", "LOUDER", "QUIETER":
 				if k.Music == nil {
 					return true, errors.New("music: no music here")
 				}
@@ -772,6 +772,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 					err = k.Music.Next()
 				case "PREV":
 					err = k.Music.Prev()
+				case "LOUDER", "QUIETER": // + and -: the radio's own volume, whoever started the station (her rules step it
+					// only while the music is theirs: a station picked on the card left them idle, and the buttons dead)
+					k.Music.Step(verb == "LOUDER")
 				default:
 					k.Music.Mute(verb == "MUTE")
 				}
@@ -783,7 +786,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 				return true, err
 			}
 			switch verb {
-			case "SOMETHING", "AGAIN", "STOP", "LOUDER", "QUIETER":
+			case "SOMETHING", "AGAIN", "STOP":
 			default:
 				return true, fmt.Errorf("music: %q is not one of something, again, next, stop, louder, quieter", arg)
 			}
