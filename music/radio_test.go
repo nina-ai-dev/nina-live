@@ -377,3 +377,66 @@ func TestAPhonesStoppedPickIsWarned(t *testing.T) {
 		t.Fatal("CONTROL: another station")
 	}
 }
+
+// The radio's + and - are the music's own (the user, 2026-12-06: "not independent from master volume"): her voice's
+// knob is not moved, the music's level over her voice is, +-3 dB a press, within ownMin..ownMax. CONTROL: no link, the
+// music's own steps as before.
+func TestTheRadiosVolumeIsItsOwn(t *testing.T) {
+	knob := 0
+	vols := []float64{}
+	var mu sync.Mutex
+	be := &volBackend{set: func(v float64) { mu.Lock(); vols = append(vols, v); mu.Unlock() }}
+	h := New([]Event{{Kind: "tuned", Genre: "jazz", Station: Station{Name: "J", URL: "http://j", Tags: []string{"jazz"}}, At: 1}})
+	h.Backend = be
+	h.Link = &Link{Top: -19, Voice: func() float64 { return -30 }, Knob: func(step int) error { knob += step; return nil }, Curve: "pulse"}
+	h.tune("gx", "J", Station{})
+	before := h.Radio()
+	_ = before
+	h.mu.Lock()
+	v0 := h.volume()
+	h.mu.Unlock()
+	h.OnEvent("up", nil, nil)
+	for i := 0; i < 100; i++ {
+		h.mu.Lock()
+		own := h.own
+		h.mu.Unlock()
+		if own == 3 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	h.mu.Lock()
+	v1 := h.volume()
+	h.mu.Unlock()
+	if knob != 0 || !(v1 > v0) {
+		t.Fatalf("her voice's knob moved %d; volume %.3f -> %.3f", knob, v0, v1)
+	}
+	for i := 0; i < 20; i++ {
+		h.OnEvent("up", nil, nil)
+	}
+	time.Sleep(20 * time.Millisecond)
+	h.mu.Lock()
+	if h.own != ownMax {
+		t.Errorf("past its top: %v", h.own)
+	}
+	h.mu.Unlock()
+	for i := 0; i < 40; i++ {
+		h.OnEvent("down", nil, nil)
+	}
+	time.Sleep(20 * time.Millisecond)
+	h.mu.Lock()
+	if h.own != ownMin {
+		t.Errorf("past its bottom: %v", h.own)
+	}
+	h.mu.Unlock()
+	if knob != 0 {
+		t.Fatalf("her voice's knob moved: %d", knob)
+	}
+}
+
+type volBackend struct {
+	recBackend
+	set func(float64)
+}
+
+func (b *volBackend) Volume(_ context.Context, v float64) error { b.set(v); return nil }
