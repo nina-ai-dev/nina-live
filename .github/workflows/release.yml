@@ -19,9 +19,9 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/nina-ai-dev/nina
-  PIN_METIS_LANG: e6b115099fc25d498d597e88fa3a482aa9136a48
-  PIN_NARRATIVES: 11c5536201e6e91bd7b37b3b0dbeb5fcab7b782b
-  PIN_UI: a3084b1251dfa7358953e53ece7b7be8a02ac028
+  PIN_METIS_LANG: adc308087cb2783823494e42c190426d844bae31
+  PIN_NARRATIVES: 6fbe888cf9f3852e00ce3245124deab9bb751b58
+  PIN_UI: bd8d7c261e62a46abb53418e4ff8d089aacf7ca5
 
 jobs:
   docker:
