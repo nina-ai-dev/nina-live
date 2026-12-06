@@ -30,6 +30,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -78,6 +79,7 @@ type Row struct {
 	private    []string // not kept in the file either
 	localTrace string
 	safeTrace  string
+	direct     bool // a recorded validation failure to report without inference
 }
 
 // Rule is a rule a chain's rows name, with its entry in its domain's script.
@@ -293,6 +295,12 @@ func rowOf(e nlog.Event) (Row, bool) {
 				r.private = append(r.private, x)
 			}
 		}
+		if text, _ := res["text"].(string); name == "home_timers" && strings.EqualFold(r.Verb, "REPEAT") && st == "error" &&
+			strings.HasPrefix(text, "REPEAT: days I can't read:") {
+			// The timer validator rejected the request before any Metis rule ran.
+			r.Text = "I could not read the recurrence days for the repeating reminder. Nothing was set."
+			r.direct = true
+		}
 		return r, true
 	case "surprise":
 		if e.Kind == "dropped" {
@@ -371,6 +379,10 @@ func hasRequest(rs []Row) bool {
 	return false
 }
 
+func hasDirectOutcome(rows []Row) bool {
+	return slices.ContainsFunc(rows, func(r Row) bool { return r.direct })
+}
+
 func (n *Narrator) closeLocked() {
 	if len(n.open) == 0 {
 		return
@@ -400,11 +412,11 @@ func (n *Narrator) teller(ctx context.Context) {
 				break
 			}
 			var batch [][]Row
-			if len(n.queue) >= n.Cfg.Batch {
+			if len(n.queue) >= n.Cfg.Batch && !hasDirectOutcome(n.queue[0]) {
 				// together, as many waiting chains as fit one prompt (MaxRows rows); the rest wait for the next
 				// call, in order: none is dropped, none is cut by the model's context
 				k, rows := 0, 0
-				for k < len(n.queue) && (k == 0 || rows+len(n.queue[k]) <= MaxRows) {
+				for k < len(n.queue) && (k == 0 || rows+len(n.queue[k]) <= MaxRows && !hasDirectOutcome(n.queue[k])) {
 					rows += len(n.queue[k])
 					k++
 				}
@@ -455,6 +467,13 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 	t := n.told(chains, rows)
 	st, on := n.active()
 	if !on { // switched off while it waited
+		return
+	}
+	if hasDirectOutcome(rows) {
+		t.itself()
+		t.Told = float64(time.Now().UnixNano()) / 1e9
+		t.Lag = t.Told - t.End
+		n.publish(t)
 		return
 	}
 	t.Model, t.Where = st.Model, "here"
@@ -717,7 +736,7 @@ func kindOf(rows []Row) string {
 			return "surprise"
 		case r.Kind == "held":
 			k = "held"
-		case r.Status == "refused" || r.Status == "failed" || r.Kind == "error":
+		case r.Status == "refused" || r.Status == "failed" || r.Kind == "error" || r.direct:
 			if k != "held" {
 				k = "refusal"
 			}

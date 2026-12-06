@@ -1,6 +1,7 @@
 package narration
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/timers"
 )
 
 func ev(t *testing.T, L *nlog.Log, at float64, stream, kind, key string, d any) {
@@ -416,6 +418,67 @@ func TestCutAnswer(t *testing.T) {
 			t.Errorf("%s: %q %v", name, text, err)
 		}
 		srv.Close()
+	}
+}
+
+func TestRepeatValidationKeepsTheRecordedCause(t *testing.T) {
+	calls := make(chan struct{}, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls <- struct{}{}
+		body, _ := io.ReadAll(r.Body)
+		if bytes.Contains(body, []byte("weekdays")) {
+			io.WriteString(w, `{"message":{"content":"I set the repeating reminder."},"done":true}`+"\n")
+			return
+		}
+		io.WriteString(w, `{"message":{"content":"The repeat-reminder rule is disabled."},"done":true}`+"\n")
+	}))
+	defer srv.Close()
+	n := &Narrator{Rules: func(string) string { return "" }, Cfg: Config{URL: srv.URL, Batch: 2}}
+	n.defaults()
+	n.set, n.state = Settings{On: true, Provider: Local}, State{Available: true, Using: Local, Model: "gpt-oss:20b"}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	bad := map[string]any{"intent": "REPEAT", "at": "12:00", "every": "2031-02-14"}
+	reason := timers.Check("home_timers", bad)
+	if !strings.Contains(reason, "days I can't read") {
+		t.Fatalf("the fixture missed recurrence validation: %q", reason)
+	}
+	ev(t, L, 10, "dialog", "tool", "", map[string]any{
+		"name": "attended", "args": map[string]any{"intent": "REPEAT", "slots": bad},
+		"trace":  map[string]any{"call": "fixture", "target": "home_timers"},
+		"result": map[string]any{"status": "error", "text": reason},
+	})
+	ev(t, L, 11, "dialog", "tool", "", map[string]any{
+		"name": "home_timers", "args": map[string]any{"intent": "REPEAT", "at": "12:00", "every": "weekdays"},
+		"result": map[string]any{"status": "done", "text": "I set the repeating reminder."},
+	})
+	var rows []Row
+	if err := L.Read(ctx, 0, func(e nlog.Event) error {
+		if row, ok := rowOf(e); ok {
+			rows = append(rows, row)
+		}
+		return nil
+	}, "dialog"); err != nil || len(rows) != 2 {
+		t.Fatalf("tool trace: %v, %d rows", err, len(rows))
+	}
+	n.queue = [][]Row{rows[:1], rows[1:]}
+	go n.teller(ctx)
+	n.wake <- struct{}{}
+	if !waitFor(func() bool { return len(n.History()) == 2 }) {
+		t.Fatalf("expected the failed and successful reminders in order: %+v", n.History())
+	}
+	history := n.History()
+	if history[0].Kind != "refusal" || !strings.Contains(history[0].Text, "could not read the recurrence days") ||
+		!strings.Contains(history[0].Text, "Nothing was set") || strings.Contains(history[0].Text, "disabled") || history[0].Model != "" {
+		t.Fatalf("recorded recurrence failure: %+v", history[0])
+	}
+	if len(calls) != 1 || history[1].Text != "I set the repeating reminder." {
+		t.Fatal("the successful timer no longer goes through ordinary narration")
 	}
 }
 
