@@ -16,7 +16,12 @@ var Outcomes = []string{"done", "refused"}
 
 // Host is the escalate package's host.
 type Host struct {
-	Start   func(goal string) // the task runner's start (nil: no task runner: the load is full)
+	// Start: the task runner's start, with the call's payload (its goal; the force of the turn that asked) (nil: no
+	// task runner: the load is full)
+	Start func(goal string, payload map[string]any)
+	// Steer: the person's further words for what she is on, given to the task that runs (the latest); Stop: it ends.
+	Steer func(words string, payload map[string]any)
+	Stop  func()
 	Running func() int        // tasks running now
 	Max     int               // tasks at once (default 2)
 	PerHour int               // tasks an hour (default 12)
@@ -83,21 +88,44 @@ func (h *Host) Tick(counts map[string]int) []string {
 	if counts["load("+want+")"] == 0 {
 		out = append(out, "+load("+want+")")
 	}
+	work := "resting" // is she on a task now: what a steer or a stop is about
+	if h.Running != nil && h.Running() > 0 {
+		work = "working"
+	}
+	for _, w := range []string{"working", "resting"} {
+		a := "work(" + w + ")"
+		if n := counts[a]; n > 0 && w != work {
+			out = append(out, "-"+a)
+		}
+	}
+	if counts["work("+work+")"] == 0 {
+		out = append(out, "+work("+work+")")
+	}
 	h.load = want
 	return out
 }
 
-// OnEvent: the start rule fired: the task, with the call's goal.
+// OnEvent: the start rule fired: the task, with the call's goal. The steer and stop rules: the task that runs
+// hears the person's further words, or ends.
 func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
-	if rule, _, _ := strings.Cut(name, "["); rule != "start" {
-		return
-	}
+	rule, _, _ := strings.Cut(name, "[")
 	goal, _ := payload["goal"].(string)
-	h.mu.Lock()
-	h.started = append(h.started, h.now())
-	start := h.Start
-	h.mu.Unlock()
-	if start != nil && goal != "" {
-		go start(goal)
+	switch rule {
+	case "start":
+		h.mu.Lock()
+		h.started = append(h.started, h.now())
+		start := h.Start
+		h.mu.Unlock()
+		if start != nil && goal != "" {
+			go start(goal, payload)
+		}
+	case "steer":
+		if h.Steer != nil && goal != "" {
+			go h.Steer(goal, payload)
+		}
+	case "stop":
+		if h.Stop != nil {
+			go h.Stop()
+		}
 	}
 }

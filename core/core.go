@@ -71,6 +71,9 @@ type Config struct {
 	// Escalate: a goal for the task runner goes through the escalate package's rules (the redesign's step 6:
 	// its card replaces the voice's delegate); off, its card is hidden and it starts no task
 	Escalate bool
+	// TaskForce tells the dialogue gate the force a task's calls are said with (the turn that asked for it; a
+	// steer that says to change nothing).
+	TaskForce func(task, force string)
 	// RouteIntents: every card's intent enters through the composition's director (the redesign's channel A,
 	// s-b478fe59: home.route director); off, straight into the card as before
 	RouteIntents bool
@@ -286,9 +289,36 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		if _, err := os.Stat(filepath.Join(c.Root, "domains", "escalate", "domain.yaml")); err == nil {
 			eh := &escalate.Host{}
 			if c.Escalate { // its start rule starts the task; the load is the runner's
-				eh.Start = func(goal string) {
+				// what a task does on its way is said with the force of the turn that asked for it (the gate's)
+				said := func(id string, payload map[string]any, force string) {
+					if f, _ := payload["force"].(string); force == "" {
+						force = f
+					}
+					if c.TaskForce != nil && id != "" {
+						c.TaskForce(id, force)
+					}
+				}
+				eh.Start = func(goal string, payload map[string]any) {
 					if k.Tasks != nil {
-						k.Tasks.Delegate(goal, "important")
+						said(k.Tasks.Delegate(goal, "important").ID, payload, "")
+					}
+				}
+				eh.Steer = func(words string, payload map[string]any) {
+					if k.Tasks == nil {
+						return
+					}
+					id := k.Tasks.Latest()
+					if !k.Tasks.SteerTask(id, words) {
+						return
+					}
+					// "change nothing now": from here on its calls are said as taken back
+					if ch, _ := payload["changes"].(string); strings.EqualFold(strings.TrimSpace(ch), "none") {
+						said(id, payload, "withdrawal")
+					}
+				}
+				eh.Stop = func() {
+					if k.Tasks != nil {
+						k.Tasks.StopTask(k.Tasks.Latest())
 					}
 				}
 				eh.Running = func() int {

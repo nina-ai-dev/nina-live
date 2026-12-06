@@ -291,6 +291,19 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 	}
 }
 
+// TaskFrom: a task was started for the current turn by the rules (the escalate card), or is steered: what it asks
+// of the home from here on is said with this force.
+func (g *Gate) TaskFrom(task, force string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.cur != nil && !g.cur.Note && g.tasks[task] == "" {
+		g.tasks[task] = g.cur.ID
+	}
+	if knownForce(force) {
+		g.force[task] = force
+	}
+}
+
 // TaskCall judges a tool call of a delegated task (pi's BeforeToolCall, a side plugin of the
 // agent core): a task is never the person's turn; its calls are Nina's proposals, and the turn
 // that asked for the task is their source. → whether to block, and why.
