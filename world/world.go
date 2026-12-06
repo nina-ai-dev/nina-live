@@ -27,6 +27,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
+	"strings"
 	"sync"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
@@ -423,6 +425,31 @@ func (s *Watches) Entries() []sw.Watch {
 	s.w.Home.W.Lock()
 	defer s.w.Home.W.Unlock()
 	return s.w.Home.W.Watches.Of(s.owner)
+}
+
+// Watchable are the world's variables as a routine can name them, each with the readings it can have: "entry.variable
+// (a|b|c)", "(yes|no)" or "(a number)"; sorted, at most max of them (0: all).
+func (w *World) Watchable(max int) []string {
+	w.Home.W.Lock()
+	defer w.Home.W.Unlock()
+	var out []string
+	for id, e := range w.Home.W.Entries {
+		for name, v := range e.Vars {
+			what := "yes|no"
+			switch {
+			case len(v.Values) > 0:
+				what = strings.Join(v.Values, "|")
+			case v.Kind == sw.VGauss:
+				what = "a number"
+			}
+			out = append(out, id+"."+name+" ("+what+")")
+		}
+	}
+	sort.Strings(out)
+	if max > 0 && len(out) > max {
+		out = out[:max]
+	}
+	return out
 }
 
 // Var is a copy of the world's variable for a key (entry.variable) as it is believed now; false when the world

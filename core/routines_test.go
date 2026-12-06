@@ -45,7 +45,7 @@ func TestARoutineEndToEnd(t *testing.T) {
 		t.Fatalf("turning off one she does not keep: %s %q", o.Status, o.Text)
 	}
 	homeCall(t, r.k, "home_routines", map[string]any{"intent": "KEEP"})
-	if d := kept(); len(d) != 1 || !d[0].Armed {
+	if d := kept(); len(d) != 1 || !d[0].Armed || d[0].By != "the person" {
 		t.Fatalf("kept: %+v", d)
 	}
 	waitHeard(t, r.v, "Time's up: routine tea")

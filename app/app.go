@@ -744,7 +744,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-			o := k.Call(metishome.WithRole(ctx, core.FromPanel), "home_routines", map[string]any{"intent": intent, "name": id})
+			o := k.Call(metishome.WithRole(ctx, core.FromPanel), "home_routines", map[string]any{"intent": intent, "name": id, "by": "the person, on her screen"})
 			d.Log("routine_button", map[string]any{"intent": intent, "id": id, "status": o.Status, "text": o.Text})
 			if o.Status != "done" {
 				if o.Text == "" {

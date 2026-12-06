@@ -266,3 +266,31 @@ func TestTheTasteOutlivesAMemberChange(t *testing.T) {
 		t.Fatalf("other members: %+v %v; taste kept %v", rep, err, w2.Home.W.Taste.HashText() == want)
 	}
 }
+
+// TestWatchable: the world's variables by the names a routine uses, each with its readings.
+func TestWatchable(t *testing.T) {
+	l, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	w, _, err := Open(context.Background(), l, cfg("test-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range day(t) {
+		w.Apply(ev)
+	}
+	got := w.Watchable(0)
+	if len(got) == 0 {
+		t.Fatal("no variable of the world can be named")
+	}
+	for _, k := range got {
+		if !strings.Contains(k, ".") || !strings.HasSuffix(k, ")") {
+			t.Fatalf("not a key with its readings: %q", k)
+		}
+	}
+	if one := w.Watchable(1); len(one) != 1 || one[0] != got[0] {
+		t.Fatalf("capped: %v", one)
+	}
+}

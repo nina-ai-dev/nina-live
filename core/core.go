@@ -863,7 +863,13 @@ func (k *Core) deedOf(card string, args map[string]any) (string, bool) {
 // routinesContext gives the voice the routines she keeps (its silent context, keyed "routines").
 func (k *Core) routinesContext() {
 	if v := k.Voice(); v != nil && k.Routines != nil {
-		v.Context("routines", k.Routines.Summary())
+		text := k.Routines.Summary()
+		if k.World != nil { // what a routine can start on, or test: the world's own variables, by their names
+			if keys := k.World.Watchable(80); len(keys) > 0 {
+				text += "\nA routine can start on, or test, one of these (the world's variables and their readings): " + strings.Join(keys, "; ")
+			}
+		}
+		v.Context("routines", text)
 	}
 }
 
@@ -1388,6 +1394,10 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		return metishome.Outcome{Status: "refused", Text: "This home cannot apply a scene with an exception. Which individual changes do you want?"}
 	}
 	if tool == "home_routines" && k.Routines != nil { // what its words name, before the rules answer from it
+		if in, _ := args["intent"].(string); strings.EqualFold(strings.TrimSpace(in), "KEEP") && args["by"] == nil {
+			args = maps.Clone(args) // whose yes it is, and the words it was said in: kept with the routine
+			args["by"], args["turn"] = "the person", k.lastSaid(ctx)
+		}
 		k.Routines.Before(args)
 		out := k.Home.Call(ctx, tool, args)
 		if why := k.Routines.Why(); why != "" && out.Status == "refused" {
