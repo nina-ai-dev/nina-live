@@ -54,6 +54,7 @@ The rules are Metis rules, grouped by domain: each has a name, its meaning (the 
 The trace lists what happened, oldest first: Nina's tool proposals and any source verdicts (call), each domain's lines (what a rule said when it fired), the director's routing (route), the world's surprises (surprise), the tasks (task). Attribute proposals to Nina. Only the original words show what the person asked.
 
 Explain the chain in the order it happened: what started it (a request, a reading, the clock), which domain concluded what, how the director carried it to another domain, what was done in the end. Where domains disagreed, a rule refused, or something surprised the home, say so plainly, and say what is not understood. Never invent a step the trace does not show; if the trace is too thin to answer, say what is missing.
+Only the recorded chain establishes what happened here. A question can mention devices or capabilities that the chain does not establish. Describe the recorded action and leave those capabilities unconfirmed.
 
 Speak to the person: two to five short sentences, in the language of their question, in Nina's voice. No lists, no markup, no rule names with underscores (say what the rule does).`
 
@@ -73,6 +74,7 @@ type Line struct {
 	end      float64 // a request: when it was answered (At: when it was made)
 	what     string  // a request: its tool and arguments, as JSON
 	safeText string  // a proposal with its verdicts and its source words kept in the local record
+	subjects []string
 }
 
 func (l Line) modelText() string {
@@ -126,7 +128,7 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 			row, _ := d["seq"].(float64)
 			beat, _ := d["beat"].(float64)
 			out = append(out, Line{At: e.At, Domain: dom, Text: text, Act: e.Kind == "result" || e.Kind == "event", Rule: s("rule"), Seq: e.Seq,
-				Row: int(row), Run: s("run"), Beat: int(beat)})
+				Row: int(row), Run: s("run"), Beat: int(beat), subjects: ruleSubjectValues(s("rule"))})
 		case "dialog":
 			name, a := nlog.ToolProposal(d)
 			if name == "" {
@@ -140,14 +142,14 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 			doms[dom] = true
 			proposal := fmt.Sprintf("call: Nina proposed %s %s (answered %s)", name, args, st)
 			out = append(out, Line{At: e.At - ms/1000, Domain: dom, Text: proposal + nlog.ToolTraceText(d, true), Act: true, Seq: e.Seq, Call: true,
-				end: e.At, what: callKey(name, a), safeText: proposal + nlog.ToolTraceText(d, false)})
+				end: e.At, what: callKey(name, a), safeText: proposal + nlog.ToolTraceText(d, false), subjects: callSubjectValues(a)})
 			if st == "pending" {
 				out[len(out)-1].end = e.At + pendingFor
 			}
 		case "call":
 			args, _ := json.Marshal(d["args"])
 			calls = append(calls, Line{At: e.At, Domain: e.Kind, Text: fmt.Sprintf("call: Nina called %s %s", s("tool"), args), Act: true, Seq: e.Seq, Call: true,
-				end: e.At, what: callKey(s("tool"), d["args"])})
+				end: e.At, what: callKey(s("tool"), d["args"]), subjects: callSubjectValues(d["args"])})
 		case "tick":
 			if e.Kind == "tick-relay" && d["what"] == "goal" {
 				doms["director"] = true
@@ -300,29 +302,30 @@ func (x *Explainer) AskedRecentAct(ctx context.Context, question string, minutes
 }
 
 func (x *Explainer) askedActSince(ctx context.Context, question string, minutes float64) (Line, bool) {
-	terms, reference := recordedSubjects(question, false)
-	if len(terms) == 0 && !reference {
-		return Line{}, false
-	}
+	words := searchWords(question)
 	lines, _, err := x.Trace(ctx, x.now()-minutes*60)
 	if err != nil {
 		return Line{}, false
 	}
-	var latest Line
-	found := false
+	var latest, best Line
+	bestScore := 0
 	for i := len(lines) - 1; i >= 0; i-- {
 		line := lines[i]
-		if !line.Act || !containsSubjects(terms, line.Domain, line.Text) {
+		if !line.Act {
 			continue
 		}
-		if len(terms) == 0 || line.Call {
-			return line, true
+		if latest.Seq == 0 {
+			latest = line
 		}
-		if !found {
-			latest, found = line, true
+		score := subjectScore(words, line.Domain, line.subjects)
+		if score > bestScore || score > 0 && score == bestScore && line.Call && !best.Call {
+			best, bestScore = line, score
 		}
 	}
-	return latest, found
+	if bestScore > 0 {
+		return best, true
+	}
+	return latest, latest.Seq != 0 && bareReference(words)
 }
 
 // Why answers "why did you do that?": the closest act in the trace (the last thing the home did, in
@@ -335,8 +338,17 @@ func (x *Explainer) Why(ctx context.Context, question string) (string, error) {
 // WhyOf is Why for the act with that log seq (0: the last act, as Why): the comparison of the cone with the window
 // asks it of each labelled act. The voice asks Why.
 func (x *Explainer) WhyOf(ctx context.Context, question string, seq int64) (string, error) {
+	return x.whyOf(ctx, question, seq, x.now()-15*60)
+}
+
+// WhyForRecentAct explains one act selected from a custom recent window.
+func (x *Explainer) WhyForRecentAct(ctx context.Context, question string, act Line) (string, error) {
+	return x.whyOf(ctx, question, act.Seq, min(x.now()-15*60, act.At-120))
+}
+
+func (x *Explainer) whyOf(ctx context.Context, question string, seq int64, since float64) (string, error) {
 	t0 := time.Now()
-	lines, _, err := x.Trace(ctx, x.now()-15*60)
+	lines, _, err := x.Trace(ctx, since)
 	if err != nil {
 		return "", err
 	}

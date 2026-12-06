@@ -831,16 +831,16 @@ func (k *Core) ExplainTool() tasks.Tool {
 					return "refused", noRecord
 				}
 			case "NARRATE", "":
+				var found bool
 				if args["focus"] == "last" {
-					var found bool
 					act, found = k.Explain.AskedAct(ctx, subject)
-					if !found {
-						return "refused", noRecord
-					}
 				} else if subject != "" {
-					if _, found := k.Explain.AskedRecentAct(ctx, subject, m); !found {
-						return "refused", noRecord
-					}
+					act, found = k.Explain.AskedRecentAct(ctx, subject, m)
+				} else {
+					found = true // an unqualified request for the recent trace
+				}
+				if !found {
+					return "refused", noRecord
 				}
 			default:
 				return "refused", noRecord
@@ -861,6 +861,8 @@ func (k *Core) ExplainTool() tasks.Tool {
 						return r, nil
 					}
 					return k.Explain.WhyOf(c, q, act.Seq)
+				case act.NamedSubject(subject):
+					return k.Explain.WhyForRecentAct(c, q, act)
 				default:
 					if q == "" {
 						q = "Narrate what you did, in order, and why."

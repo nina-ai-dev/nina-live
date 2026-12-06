@@ -1,20 +1,16 @@
 package explain
 
 import (
-	"encoding/json"
+	"slices"
 	"strings"
 	"unicode"
 )
 
-// Terms describe the subject of a trace search. The remaining words must be
-// supported by the same record. An unqualified reference can use the latest act.
-const questionWords = " about again ago am an and are as at be been can could did do does done explain for from had has have happened home how i if in is it just last me my narrate of on or please put recently s so than that the there this to up us was were what when where which who why with would you your "
-
 var domainWords = map[string][]string{
 	"music":  {"music", "radio", "station", "song", "songs", "playing", "channel", "quiet"},
-	"lights": {"light", "lights", "lamp", "lamps", "bright", "dark", "dim"},
-	"light":  {"light", "lights", "lamp", "lamps", "bright", "dark", "dim"},
-	"scenes": {"scene", "mode", "modes"},
+	"lights": {"light", "lights", "lamp", "lamps", "bright", "dark", "dim", "lumina", "lumină", "lumini"},
+	"light":  {"light", "lights", "lamp", "lamps", "bright", "dark", "dim", "lumina", "lumină", "lumini"},
+	"scenes": {"scene", "mode", "modes", "night", "away"},
 	"timers": {"timer", "timers", "alarm", "alarms"},
 }
 
@@ -24,52 +20,83 @@ func searchWords(text string) []string {
 	})
 }
 
-func recordedSubjects(question string, surprises bool) (terms []string, reference bool) {
-	words := searchWords(question)
-	reference = len(words) == 0
-	deictic, past := false, false
-	for _, word := range words {
-		switch word {
-		case "surprise", "surprises", "surprised":
-			if surprises {
-				reference = true
-				continue
-			}
-		case "why", "happened", "recently", "last", "did", "narrate":
-			reference = true
-		case "that", "it":
-			deictic = true
-		case "was", "were":
-			past = true
-		}
-		if !strings.Contains(questionWords, " "+word+" ") {
-			terms = append(terms, word)
-		}
+// bareReference is used only when no subject matched. It preserves short
+// references to something just done, such as "why?" and "what was that about?".
+func bareReference(words []string) bool {
+	if len(words) >= 2 && slices.Equal(words[len(words)-2:], []string{"just", "now"}) {
+		words = words[:len(words)-2]
 	}
-	return terms, reference || deictic && past
+	return len(words) == 0 || len(words) == 1 && (words[0] == "why" || words[0] == "narrate") ||
+		len(words) <= 5 && (slices.Contains(words, "that") || slices.Contains(words, "happened"))
 }
 
-func containsSubjects(terms []string, domain, text string) bool {
-	tags := make(map[string]bool)
-	for _, word := range searchWords(domain + " " + text) {
-		tags[word] = true
-	}
-	for _, word := range domainWords[domain] {
-		tags[word] = true
-	}
-	for _, term := range terms {
-		if !tags[term] {
-			return false
+func subjectScore(words []string, domain string, values []string) int {
+	subjects := make(map[string]bool)
+	if domain != "home" {
+		for _, word := range searchWords(domain) {
+			subjects[word] = true
 		}
 	}
-	return true
+	for _, word := range domainWords[domain] {
+		subjects[word] = true
+	}
+	for _, value := range values {
+		for _, word := range searchWords(value) {
+			switch word {
+			case "a", "an", "the", "of", "and", "in":
+			default:
+				subjects[word] = true
+			}
+		}
+	}
+	score := 0
+	for _, word := range words {
+		if subjects[word] {
+			score++
+			delete(subjects, word)
+		}
+	}
+	return score
+}
+
+func callSubjectValues(args any) []string {
+	slots, _ := args.(map[string]any)
+	var values []string
+	for key, value := range slots {
+		switch key {
+		case "intent", "evidence", "also", "words", "note", "text", "goal":
+			continue
+		}
+		if value, ok := value.(string); ok {
+			values = append(values, value)
+		}
+	}
+	return values
+}
+
+func ruleSubjectValues(rule string) []string {
+	_, bindings, _ := strings.Cut(strings.TrimSuffix(rule, "]"), "[")
+	var values []string
+	for _, binding := range strings.Split(bindings, ",") {
+		if _, value, ok := strings.Cut(binding, "="); ok {
+			values = append(values, value)
+		}
+	}
+	return values
+}
+
+// NamedSubject reports whether the question matched this act's subjects.
+func (l Line) NamedSubject(question string) bool {
+	return subjectScore(searchWords(question), l.Domain, l.subjects) > 0
 }
 
 // AskedSurprise checks for a surprise subject in the records the narrator uses.
 func (x *Explainer) AskedSurprise(question string) bool {
-	terms, reference := recordedSubjects(question, true)
-	if len(terms) == 0 {
-		return reference
+	words := searchWords(question)
+	if bareReference(words) || len(words) <= 4 && slices.ContainsFunc(words, func(word string) bool {
+		return word == "surprise" || word == "surprises" || word == "surprised"
+	}) {
+		return true
 	}
 	if x.WS == nil {
 		return false
@@ -78,8 +105,7 @@ func (x *Explainer) AskedSurprise(question string) bool {
 		if i == 20 {
 			break
 		}
-		reading, _ := json.Marshal(surprise.Reading)
-		if containsSubjects(terms, surprise.Member, surprise.Words+" "+string(reading)+" "+surprise.Status+" "+surprise.Verdict) {
+		if subjectScore(words, surprise.Member, callSubjectValues(surprise.Reading)) > 0 {
 			return true
 		}
 	}

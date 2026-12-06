@@ -19,13 +19,15 @@ func TestNarrationRequiresARecordedSubject(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer L.Close()
-	for i, row := range []struct{ domain, rule, text string }{
-		{"scenes", "scene_set", "I switch the home to its night mode."},
-		{"music", "play", "I play the radio."},
-		{"lights", "sweep_off", "I turn the test room light off."},
+	for i, row := range []struct{ domain, intent, slot, value string }{
+		{"lights", "OFF", "device", "the kitchen lamp"},
+		{"music", "PLAY", "genre", "jazz"},
+		{"lights", "OFF", "device", "desk lamp"},
 	} {
-		if _, err := L.Append(100+10*float64(i), "reasoning", "result", row.domain, "",
-			map[string]string{"rule": row.rule, "text": row.text, "status": "done"}, 1); err != nil {
+		if _, err := L.Append(100+10*float64(i), "dialog", "tool", "", "", map[string]any{
+			"name": "home_" + row.domain, "args": map[string]any{"intent": row.intent, row.slot: row.value},
+			"result": map[string]any{"status": "done"},
+		}, 1); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -34,10 +36,10 @@ func TestNarrationRequiresARecordedSubject(t *testing.T) {
 		t.Fatal(err)
 	}
 	var prompts []string
-	k := &Core{Explain: &explain.Explainer{Log: L, WS: workspace, Now: func() float64 { return 130 },
+	k := &Core{Explain: &explain.Explainer{Log: L, WS: workspace, Now: func() float64 { return 150 },
 		Ask: func(_ context.Context, _, prompt string) (string, error) {
 			prompts = append(prompts, prompt)
-			if strings.Contains(strings.ToLower(prompt), "difference between") || strings.Contains(prompt, "front door") {
+			if strings.Contains(prompt, "front door") {
 				return "Away locks the doors and sets the thermostat.", nil
 			}
 			return "That follows the recorded action.", nil
@@ -61,13 +63,27 @@ func TestNarrationRequiresARecordedSubject(t *testing.T) {
 	if len(prompts) != 0 {
 		t.Fatalf("capability questions reached the narrator %d times", len(prompts))
 	}
+	if _, err := L.Append(140, "reasoning", "result", "scenes", "", map[string]string{
+		"rule": "scene_set[S=night]", "text": "I switch the home to its night mode.", "status": "done",
+	}, 1); err != nil {
+		t.Fatal(err)
+	}
+	status, answer := tool.Call(dialoguegate.WithPersonWords(ctx, compare), map[string]any{"intent": "NARRATE", "focus": "recent"})
+	if status != "done" || len(prompts) != 1 || !strings.Contains(prompts[0], "I switch the home to its night mode.") ||
+		strings.Contains(prompts[0], "kitchen lamp") || strings.Contains(prompts[0], "jazz") || strings.Contains(prompts[0], "desk lamp") {
+		t.Fatalf("the scene question did not stick to its recorded act: %s %q, %v", status, answer, prompts)
+	}
 	for _, trial := range []struct{ question, record string }{
-		{"what happened recently?", "I turn the test room light off."},
-		{"why did you switch to night mode?", "I switch the home to its night mode."},
-		{"why is it so dark?", "I turn the test room light off."},
-		{"what was that about?", "I turn the test room light off."},
-		{"why's the radio on?", "I play the radio."},
-		{"Hey Nina, why is it so dark?", "I turn the test room light off."},
+		{"why did you turn off the kitchen lamp?", "kitchen lamp"},
+		{"why did the music start?", "jazz"},
+		{"why is it so dark in here?", "desk lamp"},
+		{"why did you do that just now?", "I switch the home to its night mode."},
+		{"why did you set night mode?", "I switch the home to its night mode."},
+		{"de ce ai stins lumina?", "desk lamp"},
+		{"what happened recently?", "I switch the home to its night mode."},
+		{"what was that about?", "I switch the home to its night mode."},
+		{"why's the radio on?", "jazz"},
+		{"Hey Nina, why is it so dark?", "desk lamp"},
 	} {
 		before := len(prompts)
 		source := dialoguegate.WithPersonWords(ctx, trial.question)
@@ -76,7 +92,7 @@ func TestNarrationRequiresARecordedSubject(t *testing.T) {
 			t.Errorf("recorded trace control %q: %s %q", trial.question, status, answer)
 		}
 	}
-	if status, _ := tool.Call(ctx, map[string]any{"intent": "SURPRISES", "question": "What surprised you?"}); status != "done" || len(prompts) != 7 {
+	if status, _ := tool.Call(ctx, map[string]any{"intent": "SURPRISES", "question": "What surprised you?"}); status != "done" || len(prompts) != 12 {
 		t.Fatal("the workspace surprise control did not reach the narrator")
 	}
 }
