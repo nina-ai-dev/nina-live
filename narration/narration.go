@@ -25,6 +25,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -273,9 +274,9 @@ func rowOf(e nlog.Event) (Row, bool) {
 				// With no separate result text, a protocol error's line is diagnostic.
 				line = s("text")
 			}
-			line = display.Failure(line)
+			line = display.Result(r.Status, line)
 			r.Result = line
-			if display.Diagnostics(r.Rule) {
+			if display.AdapterFailure(r.Status) && display.Diagnostics(r.Rule) {
 				r.Rule, _, _ = strings.Cut(r.Rule, "[")
 				if display.Diagnostics(r.Rule) {
 					r.Rule = ""
@@ -308,7 +309,9 @@ func rowOf(e nlog.Event) (Row, bool) {
 		r.Device, _ = a["device"].(string)
 		if r.unsuccessful() {
 			text, _ := res["text"].(string)
-			r.Result = display.Failure(text)
+			r.Result = display.Result(r.Status, text)
+		}
+		if display.AdapterFailure(r.Status) {
 			if display.Diagnostics(string(args)) {
 				args = nil
 			}
@@ -817,10 +820,15 @@ func (n *Narrator) publish(t Told) {
 	}
 }
 
+func (n *Narrator) diagnostic(operation, message string) {
+	n.Log.Diagnostic(float64(time.Now().UnixNano())/1e9, "narration", operation, message)
+}
+
 // speak is one turn on Ollama's chat: the resident scripts as the system message (the same prefix every
 // time: Ollama keeps its cache), the chain as the user's; kept loaded.
 func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 	if !loopback(n.Cfg.URL) { // local means this machine: no other host gets the trace
+		n.diagnostic("ollama address", n.Cfg.URL)
 		return "", fmt.Errorf("narration: the configured address is not this machine")
 	}
 	model := n.localModel()
@@ -839,15 +847,22 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 		"messages": []map[string]string{{"role": "system", "content": n.system}, {"role": "user", "content": user}}})
 	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(n.Cfg.URL, "/")+"/api/chat", bytes.NewReader(body))
 	if err != nil {
+		n.diagnostic("ollama request", err.Error())
 		return "", fmt.Errorf("ollama: the model did not answer")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := n.HTTP.Do(req)
 	if err != nil {
+		n.diagnostic("ollama request", err.Error())
 		return "", fmt.Errorf("ollama: the model did not answer")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if err != nil {
+			n.diagnostic("ollama response", err.Error())
+		}
+		n.diagnostic("ollama HTTP", resp.Status+": "+string(body))
 		return "", fmt.Errorf("ollama: HTTP %d", resp.StatusCode)
 	}
 	var out strings.Builder
@@ -867,6 +882,7 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 			continue
 		}
 		if ch.Error != "" {
+			n.diagnostic("ollama response", ch.Error)
 			return "", fmt.Errorf("ollama: the model returned an error")
 		}
 		out.WriteString(ch.Message.Content)
@@ -875,6 +891,7 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 		}
 	}
 	if err := sc.Err(); err != nil {
+		n.diagnostic("ollama response", err.Error())
 		return "", fmt.Errorf("ollama: the answer could not be read")
 	}
 	// a cut answer is not told as if whole: the card then shows the rows themselves

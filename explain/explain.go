@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/nina-ai-dev/nina-live/internal/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
@@ -120,10 +121,17 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 				dom = "home"
 			}
 			doms[dom] = true
-			text := fmt.Sprintf("%s (%s): %s", dom, e.Kind, firstNonEmpty(s("line"), s("text")))
+			line := firstNonEmpty(s("line"), s("text"))
+			status := s("status")
+			if e.Kind == "error" {
+				line = display.Failure(s("text"))
+			} else if display.AdapterFailure(status) {
+				line = display.Failure(firstNonEmpty(s("text"), s("line")))
+			}
+			text := fmt.Sprintf("%s (%s): %s", dom, e.Kind, line)
 			if r := s("rule"); r != "" { // in words, as its entry under the rules that fired says it ("move light on")
 				base, _, _ := strings.Cut(r, "[")
-				text = fmt.Sprintf("%s (%s, by move %s): %s", dom, e.Kind, strings.ReplaceAll(base, "_", " "), firstNonEmpty(s("line"), s("text")))
+				text = fmt.Sprintf("%s (%s, by move %s): %s", dom, e.Kind, strings.ReplaceAll(base, "_", " "), line)
 			}
 			row, _ := d["seq"].(float64)
 			beat, _ := d["beat"].(float64)

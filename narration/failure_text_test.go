@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/timers"
 )
 
@@ -69,20 +71,32 @@ func TestFailureRowsExcludeHostDiagnostics(t *testing.T) {
 
 func TestNarratorServiceErrorsDoNotPublishTheServiceResponse(t *testing.T) {
 	const body = "fixture-provider-response-body"
-	for _, provider := range []string{Local, OpenRouter} {
+	for _, provider := range []string{Local, OpenRouter, Google} {
 		t.Run(provider, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				if provider == OpenRouter {
+			handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if provider != Local {
 					http.Error(w, body, http.StatusBadGateway)
 					return
 				}
 				json.NewEncoder(w).Encode(map[string]string{"error": body})
-			}))
-			defer srv.Close()
-			n := &Narrator{Cfg: Config{URL: srv.URL, RemoteURL: srv.URL}}
-			n.defaults()
-			n.set = Settings{On: true, Provider: provider}
-			n.state = State{Available: true, Using: provider, Model: "fixture"}
+			})
+			var n *Narrator
+			if provider == Google {
+				quick(t)
+				n, _, _ = googled(t, handler)
+			} else {
+				srv := httptest.NewServer(handler)
+				defer srv.Close()
+				L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer L.Close()
+				n = &Narrator{Log: L, Cfg: Config{URL: srv.URL, RemoteURL: srv.URL}}
+				n.defaults()
+				n.set = Settings{On: true, Provider: provider}
+				n.state = State{Available: true, Using: provider, Model: "fixture"}
+			}
 			reading := row(t, "reasoning", "event", "lights", map[string]any{"text": "The hall light is on."})
 			n.tell(context.Background(), [][]Row{{reading}})
 			told := n.last(t)
@@ -95,6 +109,37 @@ func TestNarratorServiceErrorsDoNotPublishTheServiceResponse(t *testing.T) {
 			}
 			if strings.Contains(string(b), body) {
 				t.Fatal("the narrator published a host's response body")
+			}
+			found := false
+			if err := n.Log.Read(context.Background(), 0, func(ev nlog.Event) error {
+				found = found || strings.Contains(string(ev.Data), body)
+				return nil
+			}, nlog.DiagnosticStream); err != nil || !found {
+				t.Fatal("the original response was missing from the diagnostics log")
+			}
+		})
+	}
+}
+
+func TestAuthoredRefusalsKeepTheirExactWords(t *testing.T) {
+	for _, sentence := range []string{
+		"The lamp is already on/off as you asked.",
+		"Nothing is set for 6/12.",
+		"I can do that 24/7, but not now.",
+		"The fan runs at 2 m/s already.",
+		"The station and/or its stream is gone.",
+		"The password: I never keep those.",
+	} {
+		t.Run(sentence, func(t *testing.T) {
+			rule := row(t, "reasoning", "result", "lights", map[string]any{"status": "refused", "text": sentence})
+			call := row(t, "dialog", "tool", "", map[string]any{"name": "home_lights",
+				"result": map[string]any{"status": "refused", "text": sentence}})
+			for _, r := range []Row{rule, call} {
+				told := Told{Rows: []Row{r}}
+				told.itself()
+				if told.Text != sentence || r.Result != sentence {
+					t.Error("an authored refusal lost its original words")
+				}
 			}
 		})
 	}

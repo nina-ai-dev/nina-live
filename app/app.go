@@ -615,6 +615,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if cc.ChoiceHooks != nil {
 		tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice))
 	}
+	tools = withToolDiagnostics(tools, L, k.Cfg.Now)
 	d, err := dialogue.New(ctx, dcfg, dialogue.NewEvents(io.Discard), tools)
 	if err != nil {
 		return fail(err)
@@ -1006,6 +1007,7 @@ func readTools(o Reader) []tasks.Tool {
 					}
 					items, err := o.Items(ctx, l.ID, "needs_action")
 					if err != nil {
+						nlog.ReportDiagnostic(ctx, "reader", "lists", err.Error())
 						return "error", "I couldn't read the list service."
 					}
 					if len(items) == 0 {
@@ -1030,6 +1032,7 @@ func readTools(o Reader) []tasks.Tool {
 				for _, cal := range o.Calendars() {
 					evs, err := o.Events(ctx, cal.ID, time.Duration(days*24)*time.Hour, 20)
 					if err != nil {
+						nlog.ReportDiagnostic(ctx, "reader", "calendar", err.Error())
 						return "error", "I couldn't read the calendar service."
 					}
 					n := cal.Name
@@ -1055,6 +1058,7 @@ func readTools(o Reader) []tasks.Tool {
 				for _, w := range o.Weathers() {
 					f, err := o.Forecast(ctx, w.ID, kind, n)
 					if err != nil {
+						nlog.ReportDiagnostic(ctx, "reader", "weather", err.Error())
 						return "error", "I couldn't get the weather forecast."
 					}
 					out = append(out, f)

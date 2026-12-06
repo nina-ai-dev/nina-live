@@ -107,7 +107,7 @@ func (s *Searcher) Search(ctx context.Context, query string) (string, error) {
 			s.Strain(err)
 		}
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("%s: %.160s", m, err))
+			errs = append(errs, fmt.Sprintf("%s: %v", m, err))
 			continue
 		}
 		text := strings.TrimSpace(resp.Text())
@@ -166,6 +166,9 @@ func (s *Searcher) Tool() tasks.Tool {
 			}
 			text, err := s.Search(ctx, q)
 			if err != nil {
+				if s.Log != nil {
+					s.Log.Diagnostic(s.Now(), "search", "web search", err.Error())
+				}
 				return "error", "I couldn't complete the web search."
 			}
 			return "done", text

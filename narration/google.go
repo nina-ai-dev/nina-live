@@ -104,6 +104,7 @@ func (n *Narrator) askGoogle(ctx context.Context, model, system, user string) (t
 	defer cancel()
 	req, err := http.NewRequestWithContext(c, "POST", strings.TrimRight(n.Cfg.GoogleURL, "/")+"/models/"+model+":generateContent", bytes.NewReader(body))
 	if err != nil {
+		n.diagnostic("google request", err.Error())
 		return "", false, false, 0, errors.New("google: its address is not one")
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -115,6 +116,11 @@ func (n *Narrator) askGoogle(ctx context.Context, model, system, user string) (t
 	if err == nil {
 		defer resp.Body.Close()
 		b, err = io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	}
+	if err != nil && ctx.Err() == nil {
+		n.diagnostic("google request", err.Error())
+	} else if err == nil && resp.StatusCode != http.StatusOK {
+		n.diagnostic("google HTTP", resp.Status+": "+string(b))
 	}
 	switch {
 	case ctx.Err() != nil: // switched off, or Nina stops: nothing is wrong with Google
@@ -141,6 +147,9 @@ func (n *Narrator) askGoogle(ctx context.Context, model, system, user string) (t
 		return "", true, true, 0, fmt.Errorf("google: HTTP %d", resp.StatusCode)
 	}
 	text, err = geminiText(b)
+	if err != nil {
+		n.diagnostic("google response", string(b))
+	}
 	return text, true, false, 0, err
 }
 

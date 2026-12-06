@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
@@ -297,9 +298,11 @@ func (c *Client) Tools(ctx context.Context) ([]tasks.Tool, error) {
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
 				text, isErr, err := c.Call(ctx, name, args)
 				if err != nil {
+					nlog.ReportDiagnostic(ctx, "mcp", full, err.Error())
 					return "error", "I couldn't reach the connected tool."
 				}
 				if isErr {
+					nlog.ReportDiagnostic(ctx, "mcp", full, text)
 					return "error", "The connected tool reported a failure."
 				}
 				if len(text) > 12000 { // a model's context is not a log

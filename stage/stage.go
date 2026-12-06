@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	nlog "github.com/nina-ai-dev/nina-live/log"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -76,6 +77,7 @@ func Tool(yt registry.Videos, albums func(context.Context) ([]string, error), st
 				case str("query") != "":
 					vs, err := yt.Search(ctx, str("query"), 10)
 					if err != nil {
+						nlog.ReportDiagnostic(ctx, "media", "search videos", err.Error())
 						return "error", "I couldn't search for videos."
 					}
 					if len(vs) == 0 {
@@ -90,6 +92,7 @@ func Tool(yt registry.Videos, albums func(context.Context) ([]string, error), st
 				case str("playlist") != "":
 					id, title, err := yt.Playlist(ctx, str("playlist"))
 					if err != nil {
+						nlog.ReportDiagnostic(ctx, "media", "open playlist", err.Error())
 						return "error", "I couldn't open that playlist."
 					}
 					ev["playlist"], ev["title"] = id, title

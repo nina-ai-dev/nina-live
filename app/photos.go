@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	stdlog "log"
 	"time"
 
+	nlog "github.com/nina-ai-dev/nina-live/log"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/skip2/go-qrcode"
@@ -35,41 +35,44 @@ func pickTool(p Photos, show func(kind string, d map[string]any), note func(leve
 			}
 			s, err := p.NewPicking(ctx)
 			if err != nil {
+				nlog.ReportDiagnostic(ctx, "photos", "open picker", err.Error())
 				return "error", "I couldn't open the photo picker."
 			}
 			png, err := qrcode.Encode(s.URI, qrcode.Medium, 320)
 			if err != nil {
+				nlog.ReportDiagnostic(ctx, "photos", "encode picker code", err.Error())
 				return "error", "I couldn't make a code for the photo picker."
 			}
 			show("photos_pick", map[string]any{"state": "open", "album": album, "uri": s.URI,
 				"png": "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)})
-			go waitPicking(p, s, album, show, note)
+			go waitPicking(context.WithoutCancel(ctx), p, s, album, show, note)
 			return "done", fmt.Sprintf("The QR code for adding photos to %s is on my screen (the link: %s). Scan it, pick the photos and press Done; I'll copy them and say when.", album, s.URI)
 		}}
 }
 
-func waitPicking(p Photos, s registry.PickerSession, album string, show func(string, map[string]any), note func(string, string)) {
+func waitPicking(ctx context.Context, p Photos, s registry.PickerSession, album string, show func(string, map[string]any), note func(string, string)) {
 	end := s.Expires
 	if end.IsZero() || time.Until(end) > 30*time.Minute {
 		end = time.Now().Add(30 * time.Minute)
 	}
 	for time.Now().Before(end) {
 		time.Sleep(5 * time.Second)
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		cur, err := p.Picking(ctx, s.ID)
+		poll, cancel := context.WithTimeout(ctx, 20*time.Second)
+		cur, err := p.Picking(poll, s.ID)
 		cancel()
 		if err != nil {
-			stdlog.Printf("[photos] the picking: %v", err)
+			nlog.ReportDiagnostic(ctx, "photos", "poll picker", err.Error())
 			continue
 		}
 		if !cur.Done {
 			continue
 		}
 		show("photos_pick", map[string]any{"state": "copying", "album": album})
-		ctx, cancel = context.WithTimeout(context.Background(), 30*time.Minute)
-		n, err := p.CopyPicked(ctx, s.ID, album)
+		copyCtx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+		n, err := p.CopyPicked(copyCtx, s.ID, album)
 		cancel()
 		if err != nil {
+			nlog.ReportDiagnostic(ctx, "photos", "copy selection", err.Error())
 			show("photos_pick", map[string]any{"state": "failed", "album": album, "copied": n, "error": "The photo service couldn't copy all the photos."})
 			note("important", fmt.Sprintf("I copied %d of the photos into %s before the photo service stopped.", n, album))
 			return

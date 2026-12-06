@@ -7,6 +7,7 @@ import (
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-live/internal/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
@@ -18,6 +19,25 @@ func withPersonWords(t dialogue.Tools) dialogue.Tools {
 				dialogue.TraceTool(ctx)
 			}
 			return fn(dialoguegate.WithPersonWords(ctx, dialogue.ToolTurnWords(ctx)), args)
+		}
+	}
+	return t
+}
+
+// withToolDiagnostics gives all dialogue tools a private sink, including adapters
+// that do not own a log themselves.
+func withToolDiagnostics(t dialogue.Tools, L *nlog.Log, now func() float64) dialogue.Tools {
+	for name, fn := range t.Funcs {
+		t.Funcs[name] = func(ctx context.Context, args map[string]any) map[string]any {
+			ctx = nlog.WithDiagnostics(ctx, L, now)
+			result := fn(ctx, args)
+			status, _ := result["status"].(string)
+			text, _ := result["text"].(string)
+			if safe := display.Result(status, text); safe != text {
+				nlog.ReportDiagnostic(ctx, "voice tool", name, text)
+				result["text"] = safe
+			}
+			return result
 		}
 	}
 	return t

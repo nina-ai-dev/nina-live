@@ -8,18 +8,17 @@ import (
 
 const Failed = "I couldn't complete that request."
 
-// Diagnostics checks legacy strings and free-text host results for details that
-// belong in diagnostics, including endpoints, file paths and credential fields.
+// diagnostics recognizes legacy transport and filesystem diagnostics.
 var diagnostics = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://|` +
-	`(?:^|[\s"'=:(\[])(?:[a-z]:[\\/]|\\{2}|(?:\.{1,2}|~)?/\S|[a-z0-9_.-]+[\\/]\S)|` +
-	`\b(?:dial (?:tcp|udp|unix)|connection refused|connection reset by peer|broken pipe|unexpected eof|no such file or directory)\b|` +
-	`\b(?:authorization|x-goog-api-key|(?:api|access)[_ -]?(?:key|token)|token|password)\s*[:=]|\bbearer\s+\S`)
+	`(?:^|[\s"'=:(\[])(?:[a-z]:[\\/]|~?/\S)|` +
+	`\b(?:dial (?:tcp|udp|unix)|connection refused|connection reset by peer|broken pipe|unexpected eof|no such host|no such file or directory)\b|` +
+	`\b(?:authorization|x-goog-api-key)\s*:|\b(?:api_key|access_token)\s*=|\bbearer\s+\S`)
 
 func Diagnostics(text string) bool { return diagnostics.MatchString(text) }
 
-func Unsuccessful(status string) bool {
-	return status == "error" || status == "failed" || status == "refused"
-}
+func AdapterFailure(status string) bool { return status == "error" || status == "failed" }
+
+func Unsuccessful(status string) bool { return status == "refused" || AdapterFailure(status) }
 
 func Failure(text string) string {
 	if strings.TrimSpace(text) == "" || Diagnostics(text) {
@@ -29,7 +28,7 @@ func Failure(text string) string {
 }
 
 func Result(status, text string) string {
-	if Unsuccessful(status) {
+	if AdapterFailure(status) {
 		return Failure(text)
 	}
 	return text

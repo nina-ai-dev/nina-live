@@ -3,11 +3,14 @@ package app
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
+	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/services/weather"
 	"gopkg.in/yaml.v3"
 
@@ -203,10 +206,40 @@ func (failedReader) Forecast(context.Context, string, string, int) (string, erro
 }
 
 func TestReadToolsKeepProviderDiagnosticsOffTheTurn(t *testing.T) {
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	live := L.Subscribe(8)
+	tools := dialogue.Tools{Funcs: map[string]dialogue.ToolFunc{}}
 	for _, tool := range readTools(failedReader{}) {
-		status, text := tool.Call(context.Background(), nil)
-		if status != "error" || text == "" || strings.Contains(text, "fixture internal") {
-			t.Errorf("%s did not give a display-safe failure", tool.Name)
+		tools.Funcs[tool.Name] = func(ctx context.Context, args map[string]any) map[string]any {
+			status, text := tool.Call(ctx, args)
+			return map[string]any{"status": status, "text": text}
 		}
+	}
+	ctx := context.Background()
+	for name, call := range withToolDiagnostics(tools, L, func() float64 { return 100 }).Funcs {
+		result := call(ctx, nil)
+		text, _ := result["text"].(string)
+		if result["status"] != "error" || text == "" || strings.Contains(text, "fixture internal") {
+			t.Errorf("%s did not give a display-safe failure", name)
+		}
+	}
+	var entries int
+	if err := L.Read(ctx, 0, func(ev nlog.Event) error {
+		if ev.Key != "reader" || !strings.Contains(string(ev.Data), "fixture internal") {
+			t.Error("the raw provider error was missing")
+		}
+		entries++
+		return nil
+	}, nlog.DiagnosticStream); err != nil || entries != 3 {
+		t.Fatalf("read private diagnostics: %v, %d entries", err, entries)
+	}
+	select {
+	case <-live:
+		t.Error("a diagnostic went to live log subscribers")
+	default:
 	}
 }

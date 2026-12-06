@@ -662,13 +662,16 @@ func (r *Runner) run(parent context.Context, t *Task) {
 	r.mu.Unlock()
 	f := map[string]any{"result": t.Result, "turns": t.Turns, "calls": t.Calls, "steered": t.Steered, "followed": t.Followed}
 	if t.Err != nil {
-		f["error"] = t.Err.Error()
+		text := "I couldn't finish that task."
+		if errors.Is(t.Err, ErrNoKey) {
+			text = ErrNoKey.Error()
+		}
+		if r.cfg.Log != nil {
+			r.cfg.Log.Diagnostic(r.cfg.Now(), "tasks", t.ID, t.Err.Error())
+		}
+		f["error"] = text
 		r.log("failed", t.ID, f)
 		if r.cfg.Note != nil && t.Level != Quiet {
-			text := "I couldn't finish that task."
-			if errors.Is(t.Err, ErrNoKey) {
-				text = ErrNoKey.Error()
-			}
 			r.cfg.Note(t.Level, text)
 		}
 		return
@@ -709,7 +712,12 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 					t.used[tl.Domain] = true
 				}
 				r.mu.Unlock()
+				ctx = nlog.WithDiagnostics(ctx, r.cfg.Log, r.cfg.Now)
 				status, text := tl.Call(ctx, params)
+				if safe := display.Result(status, text); safe != text {
+					nlog.ReportDiagnostic(ctx, "task tool", tl.Name, text)
+					text = safe
+				}
 				r.mu.Lock()
 				if status == "pending" && tl.Domain != "" {
 					t.pending[tl.Domain] = true
@@ -724,7 +732,7 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 					}
 				}
 				r.mu.Unlock()
-				res := agent.AgentToolResult{Content: ai.ContentList{ai.TextContent{Text: status + ": " + display.Result(status, text)}}}
+				res := agent.AgentToolResult{Content: ai.ContentList{ai.TextContent{Text: status + ": " + text}}}
 				res.IsError = status == "error"
 				return res, nil
 			}})

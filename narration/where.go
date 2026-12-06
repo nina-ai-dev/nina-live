@@ -232,17 +232,24 @@ func (n *Narrator) speakRemote(ctx context.Context, model, system, user string) 
 		"messages":  []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": user}}})
 	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(n.Cfg.RemoteURL, "/")+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
+		n.diagnostic("openrouter request", err.Error())
 		return "", fmt.Errorf("openrouter: the model did not answer")
 	}
 	req.Header.Set("Authorization", "Bearer "+n.key)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := n.HTTP.Do(req)
 	if err != nil {
+		n.diagnostic("openrouter request", err.Error())
 		return "", fmt.Errorf("openrouter: the model did not answer")
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		n.diagnostic("openrouter response", err.Error())
+		return "", fmt.Errorf("openrouter: the answer could not be read")
+	}
 	if resp.StatusCode != 200 {
+		n.diagnostic("openrouter HTTP", resp.Status+": "+string(b))
 		return "", fmt.Errorf("openrouter: HTTP %d", resp.StatusCode)
 	}
 	var out struct {
@@ -254,9 +261,11 @@ func (n *Narrator) speakRemote(ctx context.Context, model, system, user string) 
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(b, &out); err != nil || len(out.Choices) == 0 {
+		n.diagnostic("openrouter response", string(b))
 		return "", fmt.Errorf("openrouter: no answer in what it sent")
 	}
 	if fr := out.Choices[0].FinishReason; fr != "" && fr != "stop" { // a cut answer (length…) is not told as whole
+		n.diagnostic("openrouter finish reason", fr)
 		return "", fmt.Errorf("openrouter: the answer did not finish")
 	}
 	return out.Choices[0].Message.Content, nil

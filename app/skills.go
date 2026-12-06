@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	nlog "github.com/nina-ai-dev/nina-live/log"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -204,6 +205,7 @@ func mailTool(m *procSkill) tasks.Tool {
 			}
 			var text string
 			if err := m.call(ctx, tool, args, &text); err != nil {
+				nlog.ReportDiagnostic(ctx, "mail", tool, err.Error())
 				return "error", "The mail service couldn't complete that request."
 			}
 			return "done", text

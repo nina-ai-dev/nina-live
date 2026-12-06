@@ -123,6 +123,9 @@ func insertEvent(db executor, ev Event) error {
 // publish requires mu and a committed event.
 func (l *Log) publish(ev Event) {
 	l.last = ev.Seq
+	if ev.Stream == DiagnosticStream {
+		return
+	}
 	for _, c := range l.subs {
 		select {
 		case c <- ev:
