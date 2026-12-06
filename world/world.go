@@ -135,6 +135,8 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 		return nil, rep, err
 	}
 	h := semhome.New(m, c.Params)
+	pl := &place{}
+	pl.offer(h)
 	g := genesis{MapHash: digest(mb), Map: c.Map, Params: c.Params, Code: c.Code}
 	for _, mem := range c.Members {
 		mf, err := os.ReadFile(mem.Manifest)
@@ -190,6 +192,7 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 		}
 		if rep.Refused != "" { // the events before it are gone: the world starts empty, but for the taste
 			h = semhome.New(m, c.Params)
+			pl.offer(h)
 			for _, mem := range c.Members {
 				if man, err := sw.ReadManifest(mem.Manifest, mem.Name); err == nil && (len(man.Beliefs) > 0 || len(man.Levels) > 0) {
 					h.B.Join(man)
@@ -238,6 +241,7 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 		}
 		rep.Genesis = true
 	}
+	pl.live = w.now()
 	w.Home.Live(w.now()) // live time begins: a mood set from now on is new (mood_new), the replayed one is not
 	if c.SnapshotEvery > 0 {
 		n, err := w.snapshot(w.now())
