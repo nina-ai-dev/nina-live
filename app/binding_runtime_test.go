@@ -49,9 +49,10 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 		t.Skipf("house composition was not built: %v", err)
 	}
 	for _, trial := range []struct {
-		name, role, problem string
+		name, role, problem, wakeName string
 	}{
 		{name: "bound office", role: "office"},
+		{name: "bound office with wake name", role: "office", wakeName: "Orla"},
 		{name: "missing composition", role: "office", problem: "missing"},
 		{name: "unreadable composition", role: "office", problem: "unreadable"},
 		{name: "unbuildable image", role: "office", problem: "missing"},
@@ -103,7 +104,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			dialogue := filepath.Join(dir, "dialogue.yaml")
 			key := filepath.Join(dir, "test-key")
 			write(key, "offline-fixture\n")
-			write(dialogue, fmt.Sprintf("charter: %q\nkey: %q\n", charter, key))
+			write(dialogue, fmt.Sprintf("charter: %q\nkey: %q\ndialog:\n  wake:\n    label: %q\n", charter, key, trial.wakeName))
 			c := Config{
 				Log: filepath.Join(dir, "nina.db"), Dialogue: dialogue, Role: trial.role, PluginStore: "none",
 				Plugins: []Plugin{{Name: "home-assistant", Path: homeProvider}},
@@ -224,7 +225,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			}
 			for _, words := range []string{
 				"Remind everyone about lunch at noon tomorrow",
-				"Nina, remind everyone about lunch",
+				firstOf(trial.wakeName, "Nina") + ", remind everyone about lunch",
 				"Please remind the volunteer crew about lunch",
 				"Remind me and the organizers about lunch",
 			} {
@@ -237,12 +238,13 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			if handled, err := a.K.Action("name", "Clara"); !handled || err != nil {
 				t.Fatalf("setting her name: handled %t, %v", handled, err)
 			}
-			namedGroup := dialoguegate.WithPersonWords(ctx, "Hey Clara, remind everyone about lunch")
+			name := firstOf(trial.wakeName, "Clara")
+			namedGroup := dialoguegate.WithPersonWords(ctx, "Hey "+name+", remind everyone about lunch")
 			out := report(namedGroup, map[string]any{"verb": "KEEP", "words": "lunch"})
 			if out["status"] != "refused" || !strings.HasPrefix(out["text"].(string), "I can only keep reminders for you.") || len(a.K.Cognition.Kept()) != 0 {
 				t.Fatalf("the named group request entered the personal ledger or produced the wrong wording: %v", out)
 			}
-			personal := dialoguegate.WithPersonWords(ctx, "Clara, remind me next time to bring my notebook")
+			personal := dialoguegate.WithPersonWords(ctx, name+", remind me next time to bring my notebook")
 			out = report(personal, map[string]any{"verb": "KEEP", "words": "bring my notebook"})
 			if out["status"] != "done" || len(a.K.Cognition.Kept()) != 1 {
 				t.Fatalf("the personal reminder control did not reach commitments: %v", out)

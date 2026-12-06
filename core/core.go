@@ -55,7 +55,8 @@ type Voice interface {
 }
 
 type Config struct {
-	Log *nlog.Log
+	Log      *nlog.Log
+	WakeName string // the name declared by the dialogue's wake label
 	// Engage: someone who stepped up to the screen woke her; nobody speaking to her within this long, she sleeps again
 	// (the user, 2026-12-03: "give her 10 seconds to engage in conversation"). 0: she stays awake as her dialogue keeps her
 	Engage   time.Duration
@@ -1460,9 +1461,12 @@ func (k *Core) ReportTool() *tasks.Tool {
 			verb, _ := a["verb"].(string)
 			words, _ := a["words"].(string)
 			if strings.EqualFold(strings.TrimSpace(verb), "KEEP") {
-				k.mu.Lock()
-				name := k.settings.Name
-				k.mu.Unlock()
+				name := k.Cfg.WakeName
+				if name == "" {
+					k.mu.Lock()
+					name = k.settings.Name
+					k.mu.Unlock()
+				}
 				if name == "" {
 					name = "Nina"
 				}
