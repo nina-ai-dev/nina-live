@@ -31,12 +31,15 @@ import (
 
 // homeDevice is one device a provider brings to her home's map.
 type homeDevice struct {
-	Kind        string `json:"kind"` // light | thermometer
+	Kind        string `json:"kind"` // light | thermometer | unit (a ventilation unit: its prefix names its entities)
 	Entity      string `json:"entity"`
 	Name        string `json:"name"`
 	Room        string `json:"room"`
 	Temperature string `json:"temperature"`
 	Humidity    string `json:"humidity"`
+	// Prefix: a unit's entities are fan.<prefix>_supply_fan, fan.<prefix>_extract_fan, switch.<prefix>_heater,
+	// switch.<prefix>_winter, sensor.<prefix>_outside_temperature (the world's ventilation unit, its readings)
+	Prefix string `json:"prefix"`
 }
 
 // mergeHome adds a provider's devices to the map (its JSON, every member kept as it is), and says what it did.
@@ -148,6 +151,38 @@ func mergeHome(m map[string]any, prev map[string]any, source string, devices []h
 			}
 			lights[slot] = map[string]any{"room": r, "words": words, "entity": d.Entity, "source": source}
 			notes = append(notes, fmt.Sprintf("%s: %s %s (%s)", source, slot, d.Entity, name))
+		case d.Kind == "unit" && d.Prefix != "":
+			// a ventilation unit (the user, 2026-12-06: the Prana units through their own plugin, Home Assistant's off):
+			// its slot again (its prefix), else the slot of the unit in its room (one unit to a room: the one a
+			// provider no longer brings gives way), else a free one
+			units := obj(m, "units")
+			slot := ""
+			for k, v := range units {
+				if e, _ := v.(map[string]any); e != nil && fmt.Sprint(e["prefix"]) == d.Prefix {
+					slot = k
+				}
+			}
+			if slot == "" {
+				for k, v := range units {
+					if e, _ := v.(map[string]any); e != nil && fmt.Sprint(e["room"]) == r && e["source"] != source {
+						slot = k
+					}
+				}
+			}
+			if slot == "" {
+				slot = freeSlot(units, "u", 8)
+			}
+			if slot == "" {
+				notes = append(notes, fmt.Sprintf("%s: %s: no unit slot left", source, d.Name))
+				continue
+			}
+			name := strings.ToLower(fmt.Sprint(obj(rooms, r)["name"]))
+			words := []any{name + " ventilation", name + " vent", name + " fan", name + " recuperator"}
+			if n := strings.ToLower(strings.TrimSpace(d.Name)); n != "" && n != name {
+				words = append([]any{n + " ventilation", n}, words...)
+			}
+			units[slot] = map[string]any{"room": r, "words": words, "prefix": d.Prefix, "source": source}
+			notes = append(notes, fmt.Sprintf("%s: %s %s (%s)", source, slot, d.Prefix, name))
 		case d.Kind == "thermometer" && d.Temperature != "":
 			if e, _ := therms[r].(map[string]any); e != nil && e["source"] != source {
 				notes = append(notes, fmt.Sprintf("%s: %s: the %s has a thermometer already (%v)", source, d.Name, d.Room, e["temperature"]))
@@ -205,19 +240,29 @@ func withProviders(ctx context.Context, first json.RawMessage, prev []byte, ov [
 	return b, notes, err
 }
 
-// owners: each light slot's provider, from a map's sources ("" the first's).
+// owners: each light's and unit's slot → its provider and its entity (a unit's: its prefix), from a map's sources
+// ("" the first's).
 func owners(mapJSON []byte) map[string]string {
 	var m struct {
 		Lights map[string]struct {
 			Source string `json:"source"`
 			Entity string `json:"entity"`
 		} `json:"lights"`
+		Units map[string]struct {
+			Source string `json:"source"`
+			Prefix string `json:"prefix"`
+		} `json:"units"`
 	}
 	json.Unmarshal(mapJSON, &m)
 	o := map[string]string{}
 	for k, l := range m.Lights {
 		if l.Source != "" {
 			o[k] = l.Source + "\x00" + l.Entity
+		}
+	}
+	for k, u := range m.Units {
+		if u.Source != "" {
+			o[k] = u.Source + "\x00" + u.Prefix
 		}
 	}
 	return o
@@ -227,11 +272,11 @@ func owners(mapJSON []byte) map[string]string {
 type homeRouter struct {
 	first metishome.Device
 	by    map[string]*remoteHome // provider name → it
-	owner map[string]string      // light slot → provider \x00 entity
+	owner map[string]string      // light or unit slot → provider \x00 entity (a unit's: its prefix)
 }
 
 func (r homeRouter) Do(kind, role, op string, value any) bool {
-	if o, ok := r.owner[role]; ok && kind == "light" {
+	if o, ok := r.owner[role]; ok && (kind == "light" || kind == "unit") {
 		name, entity, _ := strings.Cut(o, "\x00")
 		if h := r.by[name]; h != nil {
 			ctx, cancel := callCtx()

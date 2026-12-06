@@ -119,3 +119,59 @@ func TestHerHomesProvidersEachTakeTheirOwn(t *testing.T) {
 		t.Error("CONTROL: an entry answered with no world open")
 	}
 }
+
+// A provider's ventilation unit (the user, 2026-12-06: the Prana units through their own plugin, Home Assistant's off)
+// joins the map by its prefix: the slot of the unit already in its room (the one no provider brings now) is its, with
+// its room's words and its own name; a room with none, a free slot; again, its own slot by its prefix. Her rules' unit
+// commands go to it with its prefix. CONTROL: a unit with no room is left out and said.
+func TestAProvidersVentilationUnitJoinsHerHome(t *testing.T) {
+	var m map[string]any
+	json.Unmarshal([]byte(`{"rooms":{"r1":{"name":"bedroom","words":["bedroom"]},"r2":{"name":"living room","words":["living room","lab"]}},
+		"units":{"u1":{"room":"r1","prefix":"bedroom_badriom","words":["badriom"]}}}`), &m)
+	devs := []homeDevice{
+		{Kind: "unit", Name: "badriom", Room: "bedroom", Prefix: "prana_badriom"},
+		{Kind: "unit", Name: "lab", Room: "living room", Prefix: "prana_lab"},
+		{Kind: "unit", Name: "attic", Prefix: "prana_attic"},
+	}
+	notes := strings.Join(mergeHome(m, nil, "prana", devs, true), "\n")
+	b, _ := json.Marshal(m)
+	s := string(b)
+	for _, want := range []string{
+		`"u1":{"prefix":"prana_badriom","room":"r1","source":"prana","words":["badriom ventilation","badriom","bedroom ventilation"`,
+		`"u2":{"prefix":"prana_lab","room":"r2","source":"prana","words":["lab ventilation","lab","living room ventilation"`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("the map lacks %s:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "bedroom_badriom") {
+		t.Errorf("the room's old unit kept beside its new one: %s", s)
+	}
+	if !strings.Contains(notes, "attic has no room") {
+		t.Errorf("CONTROL: notes %s", notes)
+	}
+	m2 := map[string]any{}
+	json.Unmarshal(b, &m2)
+	mergeHome(m2, m, "prana", devs[:2], true)
+	if b2, _ := json.Marshal(m2); !strings.Contains(string(b2), `"u1":{"prefix":"prana_badriom"`) || strings.Contains(string(b2), `"u3"`) {
+		t.Errorf("again, its own slots: %s", b2)
+	}
+	o := owners(b)
+	if o["u1"] != "prana\x00prana_badriom" || o["u2"] != "prana\x00prana_lab" {
+		t.Errorf("owners %q", o)
+	}
+
+	pSrv, pGot := fakeHome(t)
+	haSrv, haGot := fakeHome(t)
+	prana := &remoteHome{name: "prana", url: pSrv.URL}
+	r := homeRouter{first: remoteDevice{&remoteHome{name: "tuya", url: haSrv.URL}}, by: map[string]*remoteHome{"prana": prana}, owner: o}
+	if !r.Do("unit", "u1", "on", nil) {
+		t.Fatal("the unit's command not taken")
+	}
+	if g := strings.Join(pGot(), "\n"); !strings.Contains(g, `"entity":"prana_badriom"`) || !strings.Contains(g, `"op":"on"`) || !strings.Contains(g, `"role":"u1"`) {
+		t.Errorf("prana was asked: %s", g)
+	}
+	if g := strings.Join(haGot(), "\n"); strings.Contains(g, "u1") {
+		t.Errorf("CONTROL: the first was asked for the unit: %s", g)
+	}
+}
