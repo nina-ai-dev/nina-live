@@ -1162,6 +1162,9 @@ func (k *Core) Presence(p Presence) {
 	case p.Present:
 		line, kind = fmt.Sprintf("presence: someone is in the room, %.1f m from the screen (%s)", p.Distance, p.Trend), "arrived"
 	}
+	if kind == "left" { // what was said of "me" was said of whoever was here
+		k.leftHere()
+	}
 	k.Observe("presence", line)
 	k.Log.Append(k.Cfg.Now(), "presence", kind, "", "", map[string]any{"distance": p.Distance, "trend": p.Trend, "near": p.Near}, 1)
 	if l, ok := k.Voice().(interface{ Log(string, map[string]any) }); ok { // to her screens (the activity card)
@@ -1425,6 +1428,9 @@ func (k *Core) Observe(key, line string) {
 // integrations' and what the timers hold.
 func (k *Core) WorldLines() []string {
 	out := []string{"now: " + time.Unix(int64(k.Cfg.Now()), 0).Format("Mon 2 Jan 2006 15:04")}
+	for _, l := range k.ToldLines() {
+		out = append(out, "told: "+l)
+	}
 	if k.World != nil {
 		for _, l := range k.World.Home.Lines(k.Cfg.Now()) {
 			if l.Stream == "env" {
@@ -1481,6 +1487,9 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	if o, missing := goalMissing(tool, args); missing {
 		return o
 	}
+	if o, missing := k.toldMissing(tool, args); missing {
+		return o
+	}
 	from := k.Log.Last()
 	o := k.Home.Call(ctx, tool, args)
 	if o.Status == "done" && args["manner"] == "while" { // done for a while: what takes it back is kept, for its time
@@ -1488,6 +1497,12 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	}
 	if o.Status == "done" && goalAsked(tool, args) != "" { // the rules took it: the world keeps it
 		if err := k.keepGoal(ctx, from, args); err != nil {
+			k.Log.Diagnostic(k.Cfg.Now(), "core", tool, err.Error())
+			return metishome.Outcome{Status: "error", Text: display.Failed}
+		}
+	}
+	if o.Status == "done" && toldAsked(tool, args) != "" { // the rules took it: the world keeps it
+		if err := k.keepTold(ctx, args); err != nil {
 			k.Log.Diagnostic(k.Cfg.Now(), "core", tool, err.Error())
 			return metishome.Outcome{Status: "error", Text: display.Failed}
 		}
