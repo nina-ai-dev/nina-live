@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-live/agenda"
@@ -126,6 +127,7 @@ type Core struct {
 	Home        *metishome.Service
 	Tasks       *tasks.Runner
 	Timers      *timers.Host
+	gate        *ontolink.Gate // the home's gate, when the ontology is on
 	Routines    *routines.Host // what she does by herself when its moment comes (catalog/domains/routines), when the composition has it
 	// View is the one view port: the rules' lines, the world's, the services' and what she is to say
 	// on her own reach the voice and the tasks through it (view/)
@@ -268,10 +270,14 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 				return err == nil && strings.HasPrefix(card, "home_")
 			}
 			k.Routines.Call = k.standing
+			k.Routines.Deed = k.deedOf
 			if hosts == nil {
 				hosts = map[string]metishome.HostSpec{}
 			}
 			hosts["routines"] = metishome.HostSpec{New: func() metishome.Host { return k.Routines }, Outcomes: routines.Outcomes}
+			if !slices.Contains(c.Packages, "routines") {
+				c.Packages = append(slices.Clone(c.Packages), "routines")
+			}
 		}
 	}
 	if c.Composed && has("escalate") {
@@ -823,8 +829,35 @@ func (k *Core) standing(o routines.Origin, card string, args map[string]any) (st
 	ctx, cancel := context.WithTimeout(context.Background(), k.Cfg.CallTimeout)
 	defer cancel()
 	k.Log.Append(k.Cfg.Now(), routines.Owner, "call", o.Routine, "", map[string]any{"origin": o, "tool": card, "args": args}, 1)
-	out := k.Home.Call(metishome.WithRole(ctx, FromStanding), card, maps.Clone(args))
+	args = maps.Clone(args)
+	if args == nil {
+		args = map[string]any{}
+	}
+	args["routine"] = o.Routine // where it comes from, for the gate and the card's own log
+	if o.Consent != "" {
+		args["consent"] = o.Consent
+	}
+	out := k.Home.Call(metishome.WithRole(ctx, FromStanding), card, args)
 	return out.Status, out.Text
+}
+
+// deedOf is what a call to a card is to the agency ("open door") and whether that is lasting; "" with the ontology
+// off, or for what is no deed (a question).
+func (k *Core) deedOf(card string, args map[string]any) (string, bool) {
+	g := k.gate
+	if g == nil {
+		return "", false
+	}
+	p := g.L.Plugins[strings.TrimPrefix(card, "home_")]
+	verb, _ := args["intent"].(string)
+	if p == nil {
+		return "", false
+	}
+	o, ok := p.Bridge.Offers[strings.ToUpper(strings.TrimSpace(verb))]
+	if !ok {
+		return "", false
+	}
+	return o.Deed + " " + o.Class, g.L.T.Lasting[[2]string{o.Deed, o.Class}]
 }
 
 // routinesContext gives the voice the routines she keeps (its silent context, keyed "routines").
@@ -1359,6 +1392,8 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		out := k.Home.Call(ctx, tool, args)
 		if why := k.Routines.Why(); why != "" && out.Status == "refused" {
 			out.Text = strings.TrimSpace(out.Text + " (" + why + ")")
+		} else if told := k.Routines.Told(args); told != "" && out.Status == "done" {
+			out.Text = strings.TrimSpace(out.Text + " " + told) // the routine itself, for her to say in her own words
 		}
 		return out
 	}

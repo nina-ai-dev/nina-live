@@ -736,6 +736,24 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		if ok, err := a.Market.Action(action, arg); ok { // the plugin marketplaces' (plugin_…)
 			return true, err
 		}
+		if action == "routine" { // her Routines card's switch and its remove: "on|off|forget <id>", the person's own hand
+			verb, id, _ := strings.Cut(strings.TrimSpace(arg), " ")
+			intent := map[string]string{"on": "KEEP", "off": "OFF", "forget": "FORGET"}[verb]
+			if k.Routines == nil || intent == "" || id == "" {
+				return true, fmt.Errorf("routine: %q is not on, off or forget with a routine's id", arg)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			o := k.Call(metishome.WithRole(ctx, core.FromPanel), "home_routines", map[string]any{"intent": intent, "name": id})
+			d.Log("routine_button", map[string]any{"intent": intent, "id": id, "status": o.Status, "text": o.Text})
+			if o.Status != "done" {
+				if o.Text == "" {
+					o.Text = "the routine: " + o.Status
+				}
+				return true, errors.New(o.Text)
+			}
+			return true, nil
+		}
 		if k.Home == nil && (action == "music" || action == "music_play") {
 			return true, errors.New(premisesIssue)
 		}
@@ -934,6 +952,12 @@ func (a *App) Start(ctx context.Context) error {
 			v = newView(d.Log)
 		}
 		go v.watchTimers(ctx, k.Timers.Items)
+	}
+	if k.Routines != nil { // her routines on her screens, a list with its switches (the Routines card)
+		if v == nil {
+			v = newView(d.Log)
+		}
+		go v.watchRoutines(ctx, k.Routines.Items)
 	}
 	if k.Music != nil { // her Radio card's lines, with or without a home integration (her own player: MPD)
 		if v == nil {

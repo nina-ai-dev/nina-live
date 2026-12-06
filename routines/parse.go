@@ -3,6 +3,8 @@ package routines
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -86,6 +88,11 @@ func (h *Host) parse(a map[string]any) (*Def, error) {
 			}
 			delete(m, "card")
 			st.Args = m
+			if h.Deed != nil {
+				if deed, lasting := h.Deed(st.Card, m); lasting && !slices.Contains(d.Lasting, deed) {
+					d.Lasting = append(d.Lasting, deed)
+				}
+			}
 		}
 		d.Steps = append(d.Steps, st)
 	}
@@ -197,7 +204,46 @@ func number(v any) float64 {
 // Describe is a routine in a sentence, as she reads it back and as her context has it.
 func Describe(d Def) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "“%s”: ", d.Name)
+	fmt.Fprintf(&b, "“%s”: %s: ", d.Name, Moment(d))
+	for i, st := range d.Steps {
+		if i > 0 {
+			b.WriteString("; then ")
+		}
+		if st.Card == "" {
+			b.WriteString("wait " + waitWords(st))
+			continue
+		}
+		args, _ := json.Marshal(st.Args)
+		fmt.Fprintf(&b, "%s %s", st.Card, args)
+	}
+	if len(d.Lasting) > 0 { // what the yes consents to: said when it is read back
+		fmt.Fprintf(&b, ". Keeping it is a yes, each time, to what is not taken back at a word: %s", strings.Join(d.Lasting, ", "))
+	}
+	return b.String()
+}
+
+// Plain is what a routine does, for her screens: each step by its card's name and what is asked of it, no braces.
+func Plain(d Def) string {
+	var parts []string
+	for _, st := range d.Steps {
+		if st.Card == "" {
+			parts = append(parts, "wait "+waitWords(st))
+			continue
+		}
+		words := []string{strings.TrimPrefix(st.Card, "home_") + ":", strings.ToLower(str(st.Args["intent"]))}
+		for _, k := range slices.Sorted(maps.Keys(st.Args)) {
+			if k != "intent" {
+				words = append(words, strings.TrimSpace(fmt.Sprint(st.Args[k])))
+			}
+		}
+		parts = append(parts, strings.Join(words, " "))
+	}
+	return strings.Join(parts, ", then ")
+}
+
+// Moment is when a routine starts, and the test it then makes, in words.
+func Moment(d Def) string {
+	var b strings.Builder
 	w := d.When
 	switch {
 	case w.Key != "" && w.Thresh != "":
@@ -221,18 +267,6 @@ func Describe(d Def) string {
 		} else {
 			fmt.Fprintf(&b, "%s is %s", t.Key, t.Is)
 		}
-	}
-	b.WriteString(": ")
-	for i, st := range d.Steps {
-		if i > 0 {
-			b.WriteString("; then ")
-		}
-		if st.Card == "" {
-			b.WriteString("wait " + waitWords(st))
-			continue
-		}
-		args, _ := json.Marshal(st.Args)
-		fmt.Fprintf(&b, "%s %s", st.Card, args)
 	}
 	return b.String()
 }

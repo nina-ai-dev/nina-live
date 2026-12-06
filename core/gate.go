@@ -1,7 +1,9 @@
 package core
 
 import (
+	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
@@ -27,7 +29,24 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 	if err != nil {
 		return nil, err
 	}
-	g.As = ontolink.Everybody
+	// Everybody asks as the owner (the user, 2026-12-01), but a routine's step: it asks as itself (standing), and a
+	// lasting deed of its goes only on the yes its routine was kept with (the user, 2026-12-06: the same policy as
+	// anyone's: a mild deed needs no concern, a lasting one the person's consent).
+	standing := false // the request being asked now is a routine's step (As and World run under the service's lock)
+	g.As = func(q metishome.Request) string {
+		if standing = q.Role == FromStanding; standing {
+			return FromStanding
+		}
+		return ontolink.Everybody(q)
+	}
+	g.L.World = func(f ontolink.Frame) []string {
+		deed, class, ok := strings.Cut(f["consent"], " ")
+		if !standing || !ok || f["routine"] == "" {
+			return nil
+		}
+		return []string{fmt.Sprintf("consented(%s,%s)", deed, class)}
+	}
+	k.gate = g
 	log := func(kind string, d map[string]any) { k.Log.Append(k.Cfg.Now(), "ontology", kind, "", "", d, 1) }
 	g.L.Log = func(c ontolink.Crossing) {
 		log("crossing", map[string]any{"from": c.From, "to": c.To, "what": c.What, "cause": c.Cause})

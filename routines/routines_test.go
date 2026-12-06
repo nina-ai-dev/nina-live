@@ -441,3 +441,27 @@ func TestHerOwnRoutines(t *testing.T) {
 		t.Fatalf("calls %v", r.calls)
 	}
 }
+
+// TestItemsForHerScreens: the routines as her Routines card lists them: the person's first, each with its moment and
+// what it does in plain words, on or off.
+func TestItemsForHerScreens(t *testing.T) {
+	h := New(func() float64 { return 1000 }, nil, nil)
+	if err := h.Install(Def{Name: "sleep", When: When{At: "22:00", Days: "daily", Cron: "0 22 * * *"},
+		Steps: []Step{{Card: "home_scenes", Args: map[string]any{"intent": "MOOD", "mood": "sleep"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	h.apply(Event{Kind: "armed", ID: "tea", Def: &Def{ID: "tea", Name: "Tea", When: When{Key: "kitchen.kettle", To: "on"},
+		Steps: []Step{{Card: "home_timers", Args: map[string]any{"intent": "SET", "minutes": 4.0, "subject": "the tea"}}, {Wait: 60},
+			{Card: "home_music", Args: map[string]any{"intent": "STOP"}}}}})
+	h.apply(Event{Kind: "disarmed", ID: "tea"})
+	its := h.Items()
+	if len(its) != 2 || its[0].Name != "Tea" || its[0].On || its[0].Hers || !its[1].Hers || !its[1].On {
+		t.Fatalf("items: %+v", its)
+	}
+	if its[0].When != "when kitchen.kettle becomes on" || its[0].Text != "timers: set 4 the tea, then wait for a minute, then music: stop" {
+		t.Fatalf("the person's: %q / %q", its[0].When, its[0].Text)
+	}
+	if its[1].When != "at 22:00, daily" || its[1].Text != "scenes: mood sleep" {
+		t.Fatalf("hers: %q / %q", its[1].When, its[1].Text)
+	}
+}

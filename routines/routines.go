@@ -17,10 +17,12 @@ package routines
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 )
@@ -96,6 +98,9 @@ type Def struct {
 	Since float64 `json:"since,omitempty"`
 	Last  float64 `json:"last,omitempty"` // when it last started
 	Hers  bool    `json:"hers,omitempty"` // her character's own (its day's plan): not the person's to forget
+	// Lasting are the steps' deeds that are not taken back at a word ("open a door"), as the agency names them: what
+	// the person's yes consents to when the routine is kept. A step whose deed is not here is asked without consent.
+	Lasting []string `json:"lasting,omitempty"`
 }
 
 // Origin is where a step's call comes from: what the agency is asked with, and what the trace keeps.
@@ -106,6 +111,9 @@ type Origin struct {
 	Step    int    `json:"step"`
 	By      string `json:"by,omitempty"`
 	Turn    string `json:"turn,omitempty"`
+	// Consent is the step's lasting deed the person said yes to when the routine was kept ("" for a mild step, or
+	// one the yes did not cover).
+	Consent string `json:"consent,omitempty"`
 }
 
 // Event is one of the host's log events (stream "routines").
@@ -144,6 +152,8 @@ type Host struct {
 	// Touches are the world's variables a call would set, when that can be told (nil: it cannot): a step on
 	// something a person set by hand within HandGrace is left alone.
 	Touches func(card string, args map[string]any) []string
+	// Deed is what a call is to the agency ("open a door") and whether it is lasting (nil, or "": it cannot be told).
+	Deed func(card string, args map[string]any) (deed string, lasting bool)
 
 	mu       sync.Mutex
 	sched    Schedule
@@ -634,6 +644,11 @@ func (h *Host) advance(slot string) {
 		}
 		n, st := r.n, d.Steps[r.n]
 		o := Origin{Routine: d.ID, Name: d.Name, Run: slot, Step: n, By: d.By, Turn: d.Turn}
+		if st.Card != "" && h.Deed != nil { // a lasting step goes on the yes the routine was kept with, if it covered it
+			if deed, lasting := h.Deed(st.Card, st.Args); lasting && slices.Contains(d.Lasting, deed) {
+				o.Consent = deed
+			}
+		}
 		if st.Card == "" { // a wait: the world wakes it
 			h.record(Event{Kind: "wait", Run: slot, N: n, Text: waitWords(st)})
 			h.lines = append(h.lines, "+pause("+slot+")")
@@ -781,6 +796,32 @@ func (h *Host) Defs() []Def {
 	return out
 }
 
+// Item is one routine as her screens list it (her Routines card).
+type Item struct {
+	ID   string    `json:"id"`
+	Name string    `json:"name"`
+	When string    `json:"when"` // its moment and its test, in words
+	Text string    `json:"text"` // what it does
+	On   bool      `json:"on"`
+	Hers bool      `json:"hers,omitempty"` // her character's own: turned off, never forgotten
+	Last time.Time `json:"last,omitempty"` // when it last started
+}
+
+// Items are the routines kept, hers after the person's, each by its name.
+func (h *Host) Items() []Item {
+	var out []Item
+	for _, d := range h.Defs() {
+		it := Item{ID: d.ID, Name: d.Name, On: d.Armed, Hers: d.Hers}
+		it.When, it.Text = Moment(d), Plain(d)
+		if d.Last > 0 {
+			it.Last = time.Unix(int64(d.Last), 0)
+		}
+		out = append(out, it)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return !out[i].Hers && out[j].Hers })
+	return out
+}
+
 // Draft is the routine read back and not kept yet.
 func (h *Host) Draft() (Def, bool) {
 	h.mu.Lock()
@@ -789,6 +830,26 @@ func (h *Host) Draft() (Def, bool) {
 		return Def{}, false
 	}
 	return *h.draft, true
+}
+
+// Told is what a request that went well adds to the rules' sentence: the routine as it was understood (read back),
+// the ones she keeps (a list), or one of them (shown). "" for the rest.
+func (h *Host) Told(args map[string]any) string {
+	switch strings.ToUpper(str(args["intent"])) {
+	case "PROPOSE", "CHANGE":
+		if d, ok := h.Draft(); ok {
+			return Describe(d)
+		}
+	case "LIST":
+		return h.Summary()
+	case "SHOW":
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if d := h.find(str(args["name"])); d != nil {
+			return Describe(*d)
+		}
+	}
+	return ""
 }
 
 // Name is a run's routine, for the rules' lines ({R}).
