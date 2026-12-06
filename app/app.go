@@ -270,6 +270,7 @@ type App struct {
 	D        *dialogue.Dialogue
 	gate     *dialoguegate.Gate
 	programs *programs          // what plays with its sound (program.go)
+	personas *personaHost       // who is here (personas.go)
 	hooks    *pluginHooks       // what her plugins call back once she runs
 	chans    []registry.Channel // her plugins' messaging channels (the communication plugin's WhatsApp)
 	// Setup: her guided setup (setup/): her keys, her Google account, her channels, from her settings
@@ -578,8 +579,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			return append(base, a.procs.toolsFor(bound.allowsPlugin)...)
 		})
 	}
-	a.procs.adopt(b.homeProcs)            // her home's process, started before her (remotehome.go): its posts and tools hers now
-	if c.Persona != "" && c.Voice != "" { // the charter: Nina's character, then the voice's protocol, bound to her premises
+	a.procs.adopt(b.homeProcs)                            // her home's process, started before her (remotehome.go): its posts and tools hers now
+	var charterFor func(character string) (string, error) // her charter with another character block (personas.go)
+	if c.Persona != "" && c.Voice != "" {                 // the charter: Nina's character, then the voice's protocol, bound to her premises
 		if bound != nil {
 			stdlog.Printf("premises: %s, bound by %s (%s)", bound.Premises, bound.Plugin, firstOf(bound.Role, "no role named"))
 		} else {
@@ -597,6 +599,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		ch, err := charterOf(expand(c.Persona), expand(c.Voice), bound.charterPath(), skills, place)
 		if err != nil {
 			return fail(fmt.Errorf("her charter: %w", err))
+		}
+		charterPath := bound.charterPath()
+		charterFor = func(character string) (string, error) {
+			return charterWith([]byte(character), filepath.Dir(expand(c.Persona)), expand(c.Voice), charterPath, skills, place)
 		}
 		path := filepath.Join(filepath.Dir(expand(c.Log)), "charter.md")
 		if os.WriteFile(path, []byte(ch), 0o644) == nil {
@@ -625,6 +631,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		return fail(err)
 	}
 	a.D = d
+	if charterFor != nil { // who can be here: Nina (#0) and the installed personas; who was here before her start
+		a.personas = startPersonas(c, cc, k, d, L, listed, charterFor, filepath.Join(filepath.Dir(a.live.web), "personas-web"))
+	}
 	if cc.ChoiceHooks != nil {
 		k.Cfg.OnChoiceCards = publishChoices(d, a.gate)
 	}
@@ -809,6 +818,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 			return true, err
 		}
+		if ok, err := a.personas.Action(action, arg); ok { // who is here, each one's voice and temperament (personas.go)
+			return true, err
+		}
 		if action == "music_fav" { // her Radio card's ⭐: "on NAME" / "off NAME" (NAME "": the station playing), kept for good
 			if k.Music == nil {
 				return true, errors.New("music: no music here")
@@ -932,6 +944,10 @@ func (a *App) Start(ctx context.Context) error {
 	}()
 	if err := d.StartPlugins(ctx); err != nil {
 		return err
+	}
+	if a.personas != nil { // who can be here, again now her panel listens (its sticky event: her Settings at load)
+		a.personas.publish()
+		time.AfterFunc(3*time.Second, a.personas.publish)
 	}
 	var v *view
 	if b.Watch != nil && k.World != nil {

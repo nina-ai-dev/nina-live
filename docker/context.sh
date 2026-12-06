@@ -25,6 +25,10 @@ W=$RULES/workspaces/persona/domains; rm -rf "$W/build"
 v=$(cat "$W/image.golden"); [ -d "$W/build/persona.image.v-$v" ] && [ "$(ls -d "$W"/build/*.image.v-* | wc -l)" = 1 ] || {
   echo "the persona's image is not its golden ($v)" >&2; exit 1; }
 cp -rL "$W" "$O/catalog/domains"; find "$O/catalog/domains" -type d \( -name records -o -name sim \) -prune -exec rm -rf {} +
+# her ontology: the gate of every composition with intent cards (without it she does not start, core b24358a): inside
+# the catalog's domains, where core.ontologyOf looks first
+[ -f "$RULES/ontology/ontology.llp" ] || { echo "context: no ontology at $RULES/ontology" >&2; exit 1; }
+mkdir -p "$O/catalog/domains/ontology" && cp -rL "$RULES/ontology/." "$O/catalog/domains/ontology/"
 cp catalog/character.yaml catalog/persona.yaml "$O/catalog/"; cp docker/home.map.json "$O/catalog/world/"
 python3 - "$O/catalog/world/home.map.json" <<'E'
 import json, sys
