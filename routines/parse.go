@@ -33,6 +33,11 @@ func (h *Host) parse(a map[string]any) (*Def, error) {
 			return nil, err
 		}
 		d.When = w
+	case at == "sunrise" || at == "sunset": // the sun's hour at her place, each day; offset: minutes after (before: negative)
+		if h.Sun == nil {
+			return nil, fmt.Errorf("no place is known for the %s: the weather's place gives it", at)
+		}
+		d.When = When{Sun: at, Offset: number(a["offset"]) * 60}
 	case at != "":
 		cron, err := timers.CronOf(at, every)
 		if err != nil {
@@ -43,6 +48,9 @@ func (h *Host) parse(a map[string]any) (*Def, error) {
 		d.When = When{Every: minutes * 60}
 	default:
 		return nil, fmt.Errorf("the routine has no moment: a time, a period, or a change")
+	}
+	if g := number(a["gap"]); g > 0 { // "at most once every …": minutes
+		d.When.Gap = g * 60
 	}
 	for _, part := range strings.Split(str(a["if"]), ";") {
 		part = strings.TrimSpace(part)
@@ -255,10 +263,19 @@ func Moment(d Def) string {
 		fmt.Fprintf(&b, "when %s changes", w.Key)
 	case w.Cron != "":
 		fmt.Fprintf(&b, "at %s, %s", w.At, w.Days)
+	case w.Sun != "" && w.Offset < 0:
+		fmt.Fprintf(&b, "%s before %s, daily", ago(-w.Offset), w.Sun)
+	case w.Sun != "" && w.Offset > 0:
+		fmt.Fprintf(&b, "%s after %s, daily", ago(w.Offset), w.Sun)
+	case w.Sun != "":
+		fmt.Fprintf(&b, "at %s, daily", w.Sun)
 	case w.Once > 0:
 		fmt.Fprintf(&b, "once, at %s", time.Unix(int64(w.Once), 0).Format("15:04"))
 	default:
 		fmt.Fprintf(&b, "every %s", ago(w.Every))
+	}
+	if w.Gap > 0 {
+		fmt.Fprintf(&b, ", at most once in %s", ago(w.Gap))
 	}
 	if w.Held > 0 {
 		fmt.Fprintf(&b, " and stays so for %s", ago(w.Held))

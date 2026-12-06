@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/sun"
 	"io"
 	stdlog "log"
 	"os"
@@ -961,6 +962,10 @@ func (a *App) Start(ctx context.Context) error {
 			v = newView(d.Log)
 		}
 		go v.watchTimers(ctx, k.Timers.Items)
+	}
+	if k.Routines != nil && b.Weather != nil { // the sun's hours at her place (the weather's): a routine "at sunset"
+		lat, lon := b.Weather.Lat, b.Weather.Lon
+		k.Routines.Sun = func(after float64, what string) (float64, bool) { return sun.Next(lat, lon, after, what) }
 	}
 	if k.Routines != nil { // her routines on her screens, a list with its switches (the Routines card)
 		if v == nil {
