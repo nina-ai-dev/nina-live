@@ -1359,12 +1359,34 @@ func (h *Host) Name(handle string) (string, bool) {
 // RadioBrowserIn searches in each language in turn (the first that has stations), then in any.
 func RadioBrowserIn(languages ...string) func(ctx context.Context, tag, words string) ([]Station, error) {
 	return func(ctx context.Context, tag, words string) ([]Station, error) {
+		var found []Station
 		for _, l := range languages {
 			if out, err := radioBrowser(ctx, tag, words, l); err == nil && len(out) > 0 {
-				return out, nil
+				if words == "" {
+					return out, nil
+				}
+				found = out
+				break
 			}
 		}
-		return radioBrowser(ctx, tag, words, "")
+		if words == "" {
+			return radioBrowser(ctx, tag, words, "")
+		}
+		// a name: the place's languages first, then any (the user, 2026-12-06: "Radio Swiss Jazz" has no language in the
+		// directory, and the English answers held only other stations)
+		all, err := radioBrowser(ctx, tag, words, "")
+		if err != nil && len(found) == 0 {
+			return nil, err
+		}
+		seen := map[string]bool{}
+		var out []Station
+		for _, x := range append(found, all...) {
+			if !seen[x.URL] {
+				seen[x.URL] = true
+				out = append(out, x)
+			}
+		}
+		return out, nil
 	}
 }
 
@@ -1522,32 +1544,33 @@ func MPDVolume(db float64) float64 {
 	return math.Max(0, math.Min(1, math.Log(1+(math.Exp(4)-1)*math.Pow(10, db/20))/4))
 }
 
-// byName: the stations whose name holds every word of name, first, in the search's order; none holds them all: those
-// holding the most, so a near name still plays, best first. None with any word: none.
+// byName: the stations whose name holds every telling word of name (not "radio", "fm" and the like: the user,
+// 2026-12-06: "Radio Swiss Jazz" was answered with "TOP 100 DJ CHARTS … RADIO"), in the search's order; none: none.
 func byName(sts []Station, name string) []Station {
-	want := strings.Fields(norm(name))
-	type scored struct {
-		st Station
-		n  int
+	filler := map[string]bool{"radio": true, "fm": true, "am": true, "the": true, "station": true, "live": true, "online": true, "stream": true, "web": true}
+	var want []string
+	for _, w := range strings.Fields(norm(name)) {
+		if !filler[w] {
+			want = append(want, w)
+		}
 	}
-	var out []scored
+	if len(want) == 0 {
+		want = strings.Fields(norm(name))
+	}
+	var out []Station
 	for _, x := range sts {
-		have, n := norm(x.Name), 0
+		have, all := norm(x.Name), true
 		for _, w := range want {
-			if strings.Contains(have, w) {
-				n++
+			if !strings.Contains(have, w) {
+				all = false
+				break
 			}
 		}
-		if n > 0 {
-			out = append(out, scored{x, n})
+		if all {
+			out = append(out, x)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].n > out[j].n })
-	res := make([]Station, len(out))
-	for i, x := range out {
-		res[i] = x.st
-	}
-	return res
+	return out
 }
 
 // Named: the next play with these words is a station's name (her Radio card's tile or its name box): looked up by its
@@ -1556,4 +1579,21 @@ func (h *Host) Named(name string) {
 	h.mu.Lock()
 	h.named, h.namedAt = norm(name), h.now()
 	h.mu.Unlock()
+}
+
+// PlainWhy: why a station gave no sound, in a few plain words for her voice and her screens (the player's raw error,
+// a decoder's URL and code, stays in her log: the user, 2026-12-06: "absolutely impossible to read").
+func PlainWhy(why string) string {
+	switch w := strings.ToLower(why); {
+	case strings.Contains(w, "not found"):
+		return "was not found"
+	case strings.Contains(w, "not reachable"):
+		return "could not play: the player is not answering"
+	case strings.Contains(w, "stalled"), strings.Contains(w, "player stopped"), strings.Contains(w, "no sound from the stream"):
+		return "went silent"
+	case strings.Contains(w, "404"), strings.Contains(w, "decode"), strings.Contains(w, "did not play"), strings.Contains(w, "stopped at once"):
+		return "is off the air"
+	default:
+		return "gave no sound"
+	}
 }

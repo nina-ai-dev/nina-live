@@ -248,6 +248,7 @@ func TestANameTypedIsLookedUpByItsName(t *testing.T) {
 	bbc := Station{Name: "BBC Radio 6 Music", URL: "http://bbc6", Tags: []string{"jazz", "electronic"}}
 	swiss := Station{Name: "Radio Swiss Jazz", URL: "http://swiss", Tags: []string{"jazz"}}
 	other := Station{Name: "Jazz FM", URL: "http://jazzfm", Tags: []string{"jazz"}}
+	charts := Station{Name: "# TOP 100 DJ CHARTS - DJ REMIX & CHARTS RADIO", URL: "http://charts", Tags: []string{"edm"}}
 	be := &typedBackend{}
 	h := New([]Event{{Kind: "tuned", Genre: "jazz", Station: bbc, At: 1}})
 	h.Backend = be
@@ -257,13 +258,13 @@ func TestANameTypedIsLookedUpByItsName(t *testing.T) {
 		if q == "Nowhere Radio" {
 			return []Station{other}, nil
 		}
-		return []Station{other, swiss}, nil
+		return []Station{charts, other, swiss}, nil // one shared word ("radio", "jazz") is no match
 	}
 	w := &warnings{}
 	h.OnWarn = w.add
 	h.Named("Radio Swiss Jazz")
 	h.tune("gx", "Radio Swiss Jazz", Station{})
-	if asked != "|Radio Swiss Jazz" || !be.saw("play http://swiss") || be.saw("play http://bbc6") {
+	if asked != "|Radio Swiss Jazz" || !be.saw("play http://swiss") || be.saw("play http://bbc6") || be.saw("play http://charts") {
 		t.Fatalf("searched %q, played %q", asked, be.ops)
 	}
 	h.Named("Nowhere Radio")
@@ -304,5 +305,20 @@ func TestAQuietPickIsStoppedNotReplaced(t *testing.T) {
 	h.tune("gx", "Radio X", Station{})
 	if len(gone) != 1 {
 		t.Fatalf("CONTROL: no OnStopped: gone %q", gone)
+	}
+}
+
+// Why in plain words (the user, 2026-12-06): no URL, code or decoder in what she says.
+func TestPlainWhy(t *testing.T) {
+	for in, want := range map[string]string{
+		"did not play: Failed to decode https://x.fm/?a; CURL failed: The requested URL returned error: 404": "is off the air",
+		"gave no sound in 8 s":        "gave no sound",
+		"the stream stalled":          "went silent",
+		"the player is not reachable": "could not play: the player is not answering",
+		"was not found":               "was not found",
+	} {
+		if got := PlainWhy(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
 }

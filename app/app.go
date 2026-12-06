@@ -659,7 +659,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		k.Music.OnStopped = func(url string) { go a.RadioQuiet(url) }         // the person's gone quiet: told, nothing in its place
 		k.Music.OnWarn = func(st music.Station, why string) {                 // the person's station gave no sound: her screens and her voice
 			d.Log("music_warning", map[string]any{"station": st.Name, "why": why})
-			_ = d.Note("info", fmt.Sprintf("The radio: %q %s. Tell the person in a few words, and offer another station.", st.Name, why))
+			_ = d.Note("info", fmt.Sprintf("The radio: %q %s. Tell the person in a few words, and offer another station.", st.Name, music.PlainWhy(why)))
 		}
 		go k.Music.Watch(ctx, 4*time.Second) // the station still heard (her own player: MPD)
 		k.Music.OnVideoOver = func() {       // a station chosen over a video: the person's latest choice, the video closed
