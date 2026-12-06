@@ -59,7 +59,7 @@ type Config struct {
 		CallTimeout     time.Duration `yaml:"call_timeout"`
 		Composed        bool          `yaml:"composed"`
 		WorldBeat       time.Duration `yaml:"world_beat"` // the semantic world's own clock (0: the rules' beat)
-		// the ontology's source folder: turns its gate on (core/gate.go); "": off, as before
+		// the ontology's source folder, when it is not beside the catalog (core ontologyOf); its gate is always on
 		Ontology               string   `yaml:"ontology"`
 		ChoiceShadowAddressees []string `yaml:"choice_shadow_addressees"`
 		Route                  string   `yaml:"route"` // director: every card's intent through the director (the redesign's step 4); "" straight to the card

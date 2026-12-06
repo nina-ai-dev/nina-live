@@ -74,8 +74,8 @@ type Config struct {
 	// RouteIntents: every card's intent enters through the composition's director (the redesign's channel A,
 	// s-b478fe59: home.route director); off, straight into the card as before
 	RouteIntents bool
-	// Ontology: the ontology's source folder (nina-narratives' ontology/), which turns its gate on (gate.go); "": off,
-	// a request goes as before. With it, a gate that cannot be made stops her start.
+	// Ontology: the ontology's source folder, when it is not where the catalog keeps it (ontologyOf). Its gate is
+	// always on: every request of a card is asked of the composition's director, which has the ontology.
 	Ontology string
 	// ExplainConeOff: "why?" reads the time window, as before. By default (false: the user, 2026-12-01, "keep it
 	// on") it reads the act's why-cone inside its domain (metishome Service.Why) where the act is a rule's row of a
@@ -488,7 +488,12 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 	var gateOf func([]string) (metishome.DirectorGate, error)
 	// Compositions without intent cards use their own director rules directly.
 	// The home ontology adapter only connects the public intent cards.
-	if c.Ontology != "" && len(k.gated()) > 0 {
+	// Every composition with intent cards is asked through its ontology's gate (the maintainer, 2026-12-06: no
+	// switch): without the ontology she does not start, rather than act with nobody asked.
+	if len(k.gated()) > 0 {
+		if k.Cfg.Ontology = ontologyOf(c); k.Cfg.Ontology == "" {
+			return fmt.Errorf("no ontology for the catalog's cards: none at %s, nor beside the catalog's domains", filepath.Join(c.Root, "domains", "ontology"))
+		}
 		gateOf = k.gateOf
 	}
 	k.Home, err = metishome.Open(metishome.Options{GateOf: gateOf, Root: c.Root, Packages: c.Packages, Metisc: c.Metisc,
@@ -1332,9 +1337,7 @@ func (k *Core) tick(kind string, f map[string]any) {
 	case "gate", "tick-question", "tick-held":
 		// the gate's own rows (what it turned back, held, or could not ask), and the questions its director was asked:
 		// with the gate only, in a stream of their own (never "call", which is the person's habits)
-		if k.Cfg.Ontology != "" {
-			k.Log.Append(k.Cfg.Now(), "ontology", kind, "", "", f, 1)
-		}
+		k.Log.Append(k.Cfg.Now(), "ontology", kind, "", "", f, 1)
 	}
 	if kind == "tick-relay" && f["what"] == "goal" && k.Tasks != nil {
 		// a scene's wish routed to a package: a task that used the planner has reached it too
@@ -1497,6 +1500,29 @@ func (k *Core) commanded(ctx context.Context, from int64) bool {
 		return nil
 	}, "world")
 	return found
+}
+
+// ontologyOf finds the ontology's source folder: the config's own; else the one in the catalog's domains (a bound
+// premises' workspace carries its own); else the one beside the catalog's domains (nina-narratives' ontology/,
+// the catalog's domains being its devices/). "": none.
+func ontologyOf(c Config) string {
+	has := func(d string) bool {
+		_, err := os.Stat(filepath.Join(d, "ontology.llp"))
+		return err == nil
+	}
+	if c.Ontology != "" {
+		return c.Ontology
+	}
+	domains := filepath.Join(c.Root, "domains")
+	if d := filepath.Join(domains, "ontology"); has(d) {
+		return d
+	}
+	if real, err := filepath.EvalSymlinks(domains); err == nil {
+		if d := filepath.Join(filepath.Dir(real), "ontology"); has(d) {
+			return d
+		}
+	}
+	return ""
 }
 
 // HomeTools are the home's cards as a task's tools.

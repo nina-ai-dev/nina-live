@@ -21,7 +21,7 @@ const (
 	FromDevice   = "device"   // its own player stopped by itself (a station that failed)
 )
 
-// gateOf makes the home's gate (Config.Ontology: off when empty): every request is asked of the composition's own
+// gateOf makes the home's gate: every request is asked of the composition's own
 // director, which has the ontology, before its package's rules see it. Its crossings go to the log (stream
 // ontology). What the ontology would say or do by itself is only logged: she neither says nor does it yet.
 func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
