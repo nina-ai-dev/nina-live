@@ -46,6 +46,9 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 		}
 		return []string{fmt.Sprintf("consented(%s,%s)", deed, class)}
 	}
+	if k.Routines != nil { // who keeps what a deed done for a while owes (core/owed.go)
+		g.Owed = func(q metishome.Request, verb string) { k.owed.Store(q.Domain, verb) }
+	}
 	k.gate = g
 	log := func(kind string, d map[string]any) { k.Log.Append(k.Cfg.Now(), "ontology", kind, "", "", d, 1) }
 	g.L.Log = func(c ontolink.Crossing) {

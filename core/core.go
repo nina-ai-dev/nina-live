@@ -115,6 +115,7 @@ type Config struct {
 }
 
 type Core struct {
+	owed sync.Map // card domain → the verb its last call for a while owes (core/owed.go)
 	strainState
 	// SetupView: her guided setup as her screens show it (the settings event's setup; nil: none)
 	SetupView func() map[string]any
@@ -1481,6 +1482,9 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	}
 	from := k.Log.Last()
 	o := k.Home.Call(ctx, tool, args)
+	if o.Status == "done" && args["manner"] == "while" { // done for a while: what takes it back is kept, for its time
+		o.Text = strings.TrimSpace(o.Text + " " + k.owe(ctx, tool, args))
+	}
 	if o.Status == "done" && goalAsked(tool, args) != "" { // the rules took it: the world keeps it
 		if err := k.keepGoal(ctx, from, args); err != nil {
 			k.Log.Diagnostic(k.Cfg.Now(), "core", tool, err.Error())
@@ -1592,6 +1596,15 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 				if f := dialoguegate.Force(ctx); f != "" {
 					args = maps.Clone(args)
 					args["force"] = f
+				}
+				// for a while: the manner of the request, for the agency (what is owed when the time is up)
+				if m, ok := forMinutes(args); ok {
+					args = maps.Clone(args)
+					args["manner"], args["for_minutes"] = "while", m
+				} else if args["for_minutes"] != nil || args["manner"] != nil {
+					args = maps.Clone(args)
+					delete(args, "for_minutes")
+					delete(args, "manner") // the manner is never the model's to name
 				}
 				check, msg := "scene scope", ""
 				if name == "home_scenes" {

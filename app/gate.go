@@ -113,6 +113,8 @@ func withEvidence(schema any) any {
 		"description": "what the person's turn was, for this call: request (they ask for it now) · question (they ask about it) · " +
 			"supposition (would you, what if) · condition (if/when/unless something not known yet) · withdrawal (they took it " +
 			"back: no, wait, leave it, don't) · report (somebody else's words) · farewell"}
+	props["for_minutes"] = map[string]any{"type": "number",
+		"description": "only when the person asked for it for a limited time (\"for ten minutes\", \"for an hour\"): how long, in minutes. It is then taken back by itself. Omit otherwise"}
 	if req, ok := s["required"].([]any); ok {
 		out["required"] = append(append([]any{}, req...), "act")
 	} else {
