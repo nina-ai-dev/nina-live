@@ -21,7 +21,7 @@ env:
   IMAGE: ghcr.io/nina-ai-dev/nina
   PIN_METIS_LANG: adc308087cb2783823494e42c190426d844bae31
   PIN_NARRATIVES: b979a82ed3674bd6bec8cb346745bb05bfb28fe9
-  PIN_UI: bd8d7c261e62a46abb53418e4ff8d089aacf7ca5
+  PIN_UI: e99118d6c92970a8e24fb293258f72651d2a3967
 
 jobs:
   docker:
