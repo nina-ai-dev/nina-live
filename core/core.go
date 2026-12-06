@@ -878,7 +878,7 @@ func (k *Core) ExplainTool() tasks.Tool {
 				go func() {
 					text, err := narrate(context.WithoutCancel(ctx))
 					if err != nil {
-						k.Log.Diagnostic(k.Cfg.Now(), "core", "explain", err.Error())
+						k.Explain.RecordFailure(err)
 					}
 					if text = strings.TrimSpace(text); err != nil || text == "" {
 						text = "I could not put my explanation together this time. Ask me again in a moment."
@@ -889,7 +889,7 @@ func (k *Core) ExplainTool() tasks.Tool {
 			}
 			text, err := narrate(ctx) // her tasks: the explanation as the result
 			if err != nil {
-				k.Log.Diagnostic(k.Cfg.Now(), "core", "explain", err.Error())
+				k.Explain.RecordFailure(err)
 				return "error", "I couldn't put my explanation together this time."
 			}
 			return "done", strings.TrimSpace(text)

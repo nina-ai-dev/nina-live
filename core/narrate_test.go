@@ -100,6 +100,10 @@ func TestWhyFromHerNarrationFirst(t *testing.T) {
 	if _, text := tool.Call(context.Background(), map[string]any{"intent": "NARRATE", "focus": "last"}); text == "Something older." {
 		t.Fatal("CONTROL: a reading of another act used")
 	}
+	if ev, ok, err := L.Latest(context.Background(), nlog.DiagnosticStream, "error"); err != nil || !ok ||
+		ev.At != now || !strings.Contains(string(ev.Data), "no model to narrate with") {
+		t.Fatal("the failure did not reach the explainer's private log with its configured time")
+	}
 }
 
 // "Why did you put on that radio station?" asks about the station's choice (the person's home_music PLAY), not the

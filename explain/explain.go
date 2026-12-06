@@ -279,6 +279,11 @@ func (x *Explainer) now() float64 {
 	return float64(time.Now().UnixNano()) / 1e9
 }
 
+// RecordFailure keeps the underlying error on the explainer's log and clock.
+func (x *Explainer) RecordFailure(err error) {
+	x.Log.Diagnostic(x.now(), "explain", "narrate", err.Error())
+}
+
 // Explain answers the person's question about the last minutes (default 10).
 func (x *Explainer) Explain(ctx context.Context, question string, minutes float64) (string, error) {
 	if minutes <= 0 {
