@@ -128,7 +128,9 @@ type Core struct {
 	Tasks       *tasks.Runner
 	Timers      *timers.Host
 	gate        *ontolink.Gate // the home's gate, when the ontology is on
-	Routines    *routines.Host // what she does by herself when its moment comes (catalog/domains/routines), when the composition has it
+	bridgeMu    sync.Mutex
+	bridges     map[string]map[string]bool // a package → its own reads (offered)
+	Routines    *routines.Host             // what she does by herself when its moment comes (catalog/domains/routines), when the composition has it
 	// View is the one view port: the rules' lines, the world's, the services' and what she is to say
 	// on her own reach the voice and the tasks through it (view/)
 	View   *view.Port
@@ -885,6 +887,42 @@ func (k *Core) deedOf(card string, args map[string]any) (string, bool) {
 	return o.Deed + " " + o.Class, g.L.T.Lasting[[2]string{o.Deed, o.Class}]
 }
 
+// offered: is the card's call a deed (a verb its package's bridge offers), as against a read of its state? Read from
+// the package's own bridge.yaml, so it is known without the ontology's gate. A package with no bridge, or a verb
+// the bridge does not name as its own read, counts as a deed: nothing is done on a guess.
+func (k *Core) offered(card string, args map[string]any) bool {
+	pkg := strings.TrimPrefix(card, "home_")
+	verb, _ := args["intent"].(string)
+	verb = strings.ToUpper(strings.TrimSpace(verb))
+	k.bridgeMu.Lock()
+	defer k.bridgeMu.Unlock()
+	b, ok := k.bridges[pkg]
+	if !ok {
+		var y struct {
+			Kind string `yaml:"kind"`
+			Own  map[string]struct {
+				Effects string `yaml:"effects"`
+			} `yaml:"own"`
+		}
+		b = map[string]bool{}
+		if raw, err := os.ReadFile(filepath.Join(k.Cfg.Root, "domains", pkg, "bridge.yaml")); err == nil && yaml.Unmarshal(raw, &y) == nil {
+			for v, o := range y.Own {
+				if o.Effects == "state" {
+					b[strings.ToUpper(v)] = true
+				}
+			}
+			if y.Kind == "reads" || y.Kind == "replays" {
+				b["*"] = true
+			}
+		}
+		if k.bridges == nil {
+			k.bridges = map[string]map[string]bool{}
+		}
+		k.bridges[pkg] = b
+	}
+	return !b[verb] && !b["*"]
+}
+
 // routinesContext gives the voice the routines she keeps (its silent context, keyed "routines").
 func (k *Core) routinesContext() {
 	if v := k.Voice(); v != nil && k.Routines != nil {
@@ -1546,8 +1584,23 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: t.Function.Parameters,
 			Domain: strings.TrimPrefix(name, "home_"),
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
-				check, msg := "device turn", dialoguegate.CheckDeviceActuation(ctx, name, args)
-				if msg == "" && name == "home_scenes" {
+				// the force of the turn goes with the request: the agency says what becomes of a deed that was only
+				// mentioned (a task's call carries its delegating turn's already, from the gate)
+				if f := dialoguegate.Force(ctx); f != "" {
+					args = maps.Clone(args)
+					args["force"] = f
+				}
+				// with no ontology's gate, only this is known: a request asks, and anything else leaves a deed
+				if k.gate == nil && !dialoguegate.Asked(ctx) && k.offered(name, args) {
+					msg := dialoguegate.NotAsked(ctx)
+					dialoguegate.RecordToolVerdict(ctx, "force", dialoguegate.Clarify, msg, true)
+					k.Log.Append(k.Cfg.Now(), "gate", "verdict", "", "", map[string]any{
+						"tool": name, "outcome": dialoguegate.Clarify, "reason": msg, "enforced": true, "check": "force",
+					}, 1)
+					return "refused", msg
+				}
+				check, msg := "scene scope", ""
+				if name == "home_scenes" {
 					var home *semhome.Map
 					if k.World != nil && k.World.Home != nil {
 						home = k.World.Home.M
@@ -1711,15 +1764,20 @@ func (k *Core) ReportTool() *tasks.Tool {
 			"The words as the person said them (for LATER, AGAIN and DONE, enough of them to tell which).",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"verb":  map[string]any{"type": "string", "enum": []any{"KEEP", "LATER", "AGAIN", "DONE"}},
-			"words": map[string]any{"type": "string", "description": "what to keep in mind, in the person's words"}},
+			"words": map[string]any{"type": "string", "description": "what to keep in mind, in the person's words"},
+			"for":   map[string]any{"type": "string", "enum": []any{"me", "others"}, "description": "whom it is to be brought up with: me (the person speaking) or others (anybody else, a group)"}},
 			"required": []any{"verb", "words"}},
 		Call: func(ctx context.Context, a map[string]any) (string, string) {
 			verb, _ := a["verb"].(string)
 			words, _ := a["words"].(string)
-			if strings.EqualFold(strings.TrimSpace(verb), "KEEP") {
-				if refusal := dialoguegate.PersonalReminderRefusal(ctx, k.wakeName()); refusal != "" {
-					return "refused", refusal
-				}
+			keep := strings.EqualFold(strings.TrimSpace(verb), "KEEP")
+			if keep && !dialoguegate.Asked(ctx) {
+				return "refused", dialoguegate.NotAsked(ctx)
+			}
+			// what she keeps in mind is brought up with the person who said it, in a later conversation: it reaches
+			// nobody else (the interpreter says whom it is for)
+			if who, _ := a["for"].(string); keep && strings.EqualFold(strings.TrimSpace(who), "others") {
+				return "refused", "I can only keep reminders for you. Which channel should get this, and has the group agreed?"
 			}
 			slot, kept, err := k.Cognition.Report(verb, words)
 			k.Log.Append(k.Cfg.Now(), "cognition", "report", slot, "", map[string]any{"verb": verb, "words": words, "slot": slot, "error": errText(err)}, 1)

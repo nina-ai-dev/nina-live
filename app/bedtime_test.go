@@ -13,7 +13,7 @@ import (
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
-func TestSceneProposalNeedsMoreThanAFarewell(t *testing.T) {
+func TestASceneIsSweptOnlyOnARequest(t *testing.T) {
 	metisc := os.Getenv("METISC")
 	root, err := filepath.Abs("../catalog")
 	if err != nil {
@@ -49,17 +49,19 @@ func TestSceneProposalNeedsMoreThanAFarewell(t *testing.T) {
 	defer func() { cancel(); <-done }()
 
 	scene := voiceTools(k, nil, "").Funcs["home_scenes"]
-	for _, words := range []string{"Goodbye Nina", "Are you going to bed?", "Good night Nina, I'm off to sleep, but leave the bedroom light on"} {
-		proposed := scene(dialoguegate.WithPersonWords(ctx, words), map[string]any{"intent": "NIGHT"})
+	// what the turn was is the interpreter's word (the call's act), not read from the person's words here: a sweep
+	// proposed on a farewell, a question or a supposition is left
+	for _, force := range []string{"farewell", "question", "supposition"} {
+		proposed := scene(dialoguegate.WithForce(ctx, force), map[string]any{"intent": "NIGHT"})
 		if proposed["status"] != "refused" {
-			t.Fatalf("an ungrounded model sweep for %q returned %v", words, proposed)
+			t.Fatalf("a sweep proposed on a %s returned %v", force, proposed)
 		}
 	}
 	if len(device) != 0 {
 		t.Fatal("a control reached the device provider")
 	}
 	const bedtime = "Good night Nina, I'm off to sleep"
-	proposed := scene(dialoguegate.WithPersonWords(ctx, bedtime), map[string]any{"intent": "NIGHT"})
+	proposed := scene(dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, bedtime), "request"), map[string]any{"intent": "NIGHT"})
 	if proposed["status"] != "done" {
 		t.Fatalf("the guarded scene refused the bedtime control: %v", proposed)
 	}

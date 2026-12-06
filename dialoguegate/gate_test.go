@@ -45,11 +45,11 @@ func TestTheSameWordsForTwoDeedsAreNotBothCommitted(t *testing.T) {
 	g, s, calls := setup(true)
 	f := g.Wrap("attended", tool(calls))
 	turn(g, "u1", "Fresh air sounds perfect.", false)
-	call(g, f, map[string]any{"card": "climate", "intent": "air", "evidence": "fresh air sounds perfect"})
+	call(g, f, map[string]any{"card": "climate", "intent": "air", "act": "request", "evidence": "fresh air sounds perfect"})
 	if last(s) != Committed {
 		t.Fatalf("airing: %v", s.verdicts)
 	}
-	r := call(g, f, map[string]any{"card": "climate", "intent": "off", "evidence": "fresh air sounds perfect"})
+	r := call(g, f, map[string]any{"card": "climate", "intent": "off", "act": "request", "evidence": "fresh air sounds perfect"})
 	if last(s) != Clarify || r["status"] != "refused" || *calls != 1 {
 		t.Fatalf("the second deed went through: %v %v calls=%d", s.verdicts, r, *calls)
 	}
@@ -60,7 +60,7 @@ func TestAQuoteNotSaidIsRejected(t *testing.T) {
 	g, s, calls := setup(true)
 	f := g.Wrap("attended", tool(calls))
 	turn(g, "u1", "It's warm in here.", false)
-	call(g, f, map[string]any{"card": "music", "intent": "play", "evidence": "play some jazz"})
+	call(g, f, map[string]any{"card": "music", "intent": "play", "act": "request", "evidence": "play some jazz"})
 	if last(s) != Rejected || *calls != 0 {
 		t.Fatalf("%v calls=%d", s.verdicts, *calls)
 	}
@@ -71,7 +71,7 @@ func TestAnAnswerNamingAnotherStepAsksWhichStep(t *testing.T) {
 	g, s, calls := setup(true)
 	f := g.Wrap("attended", tool(calls))
 	turn(g, "u1", "Yes, add the substitute ingredient to the prep list.", false)
-	call(g, f, map[string]any{"card": "dinner", "intent": "drop", "evidence": "yes", "also": []any{"add the substitute ingredient"}})
+	call(g, f, map[string]any{"card": "dinner", "intent": "drop", "act": "request", "evidence": "yes", "also": []any{"add the substitute ingredient"}})
 	if last(s) != Clarify || *calls != 0 {
 		t.Fatalf("%v calls=%d", s.verdicts, *calls)
 	}
@@ -82,7 +82,7 @@ func TestNewsIsNobodysTurn(t *testing.T) {
 	g, s, calls := setup(true)
 	f := g.Wrap("attended", tool(calls))
 	turn(g, "n1", "NOTE (info): the kitchen is 27°", true)
-	call(g, f, map[string]any{"card": "climate", "intent": "cool", "evidence": "the kitchen is 27"})
+	call(g, f, map[string]any{"card": "climate", "intent": "cool", "act": "request", "evidence": "the kitchen is 27"})
 	if last(s) != Rejected || *calls != 0 {
 		t.Fatalf("%v calls=%d", s.verdicts, *calls)
 	}
@@ -93,7 +93,7 @@ func TestOnceAndShadow(t *testing.T) {
 	g, s, calls := setup(false) // shadow: verdicts recorded, nothing blocked
 	f := g.Wrap("delegate", tool(calls))
 	turn(g, "u1", "Could you find out when the bakery opens tomorrow?", false)
-	a := map[string]any{"goal": "find when the bakery opens tomorrow", "evidence": "when the bakery opens tomorrow"}
+	a := map[string]any{"goal": "find when the bakery opens tomorrow", "act": "request", "evidence": "when the bakery opens tomorrow"}
 	call(g, f, a)
 	if last(s) != Committed {
 		t.Fatal(s.verdicts)
@@ -111,7 +111,7 @@ func TestOnceAndShadow(t *testing.T) {
 func TestNoTurn(t *testing.T) {
 	g, s, calls := setup(true)
 	f := g.Wrap("attended", tool(calls))
-	call(g, f, map[string]any{"card": "lights", "intent": "on", "evidence": "lights on"})
+	call(g, f, map[string]any{"card": "lights", "intent": "on", "act": "request", "evidence": "lights on"})
 	if last(s) != Rejected || *calls != 0 {
 		t.Fatal(s.verdicts)
 	}
@@ -131,7 +131,7 @@ func TestSaidToleratesTranscription(t *testing.T) {
 func TestASessionsTurnOneIsNotAnEarlierSessions(t *testing.T) {
 	g, s, calls := setup(true)
 	f := g.Wrap("home_lights", tool(calls))
-	a := map[string]any{"intent": "ON", "evidence": "lights on"}
+	a := map[string]any{"intent": "ON", "act": "request", "evidence": "lights on"}
 	turn(g, "1", "Lights on, please.", false)
 	call(g, f, a)
 	g.Observe(map[string]any{"ev": "sleep"})
@@ -154,12 +154,56 @@ func TestHerObservationIsNotTheirRequest(t *testing.T) {
 	if last(s) != Committed {
 		t.Fatal(s.verdicts)
 	}
-	call(g, m, map[string]any{"intent": "PLAY", "genre": "ambient", "evidence": "awful day at work"})
+	call(g, m, map[string]any{"intent": "PLAY", "genre": "ambient", "act": "request", "evidence": "awful day at work"})
 	if last(s) != Committed || *calls != 2 {
 		t.Fatalf("%v calls=%d", s.verdicts, *calls)
 	}
-	call(g, f, map[string]any{"intent": "MOOD", "mood": "calm", "evidence": "awful day at work"})
+	call(g, f, map[string]any{"intent": "MOOD", "mood": "calm", "act": "request", "evidence": "awful day at work"})
 	if last(s) != Clarify {
 		t.Fatal("a mood is the person's wish: the same words cannot carry it too", s.verdicts)
+	}
+}
+
+// TestTheForceIsTheInterpretersAndGoesWithTheCall: the gate reads no words to tell a question from a request. The
+// voice names the turn's act; a call with none is asked for it; one with an act goes on with it (what becomes of a
+// deed that was only mentioned is the agency's); with no quote the whole turn is the call's evidence, so timers and
+// lists are not held for the lack of one; and a task carries the force of the turn that asked for it.
+func TestTheForceIsTheInterpretersAndGoesWithTheCall(t *testing.T) {
+	g, recs, _ := setup(true)
+	var forces []string
+	f := g.Wrap("home_timers", func(ctx context.Context, a map[string]any) map[string]any {
+		forces = append(forces, Force(ctx))
+		if _, there := a["act"]; there {
+			t.Error("the act reached the tool's arguments")
+		}
+		return map[string]any{"status": "done"}
+	})
+	turn(g, "1", "set a timer for the tea, four minutes", false)
+	if r := call(g, f, map[string]any{"intent": "SET", "minutes": 4}); r["status"] != "refused" {
+		t.Fatalf("no act: %v", r)
+	}
+	if r := call(g, f, map[string]any{"intent": "SET", "minutes": 4, "act": "request"}); r["status"] != "done" {
+		t.Fatalf("a request with no quote: %v %v", r, recs.verdicts)
+	}
+	turn(g, "2", "is a timer running?", false)
+	if r := call(g, f, map[string]any{"intent": "SET", "minutes": 4, "act": "question", "force": "request"}); r["status"] != "done" {
+		t.Fatalf("a question goes on, with its force: %v", r)
+	}
+	if len(forces) != 2 || forces[0] != "request" || forces[1] != "question" {
+		t.Fatalf("forces: %v", forces)
+	}
+	d := g.Wrap("delegate", func(context.Context, map[string]any) map[string]any { return map[string]any{"task": "t7"} })
+	turn(g, "3", "what is the weather tomorrow?", false)
+	call(g, d, map[string]any{"goal": "tomorrow's weather", "act": "question"})
+	args := map[string]any{"intent": "ON", "force": "request"}
+	if block, _ := g.TaskCall("t7", "home_lights", args); block || args["force"] != "question" {
+		t.Fatalf("a task's call carries its turn's force: %v", args)
+	}
+	turn(g, "4", "look up the bakery's hours and put them on the list", false)
+	d2 := g.Wrap("delegate", func(context.Context, map[string]any) map[string]any { return map[string]any{"task": "t8"} })
+	call(g, d2, map[string]any{"goal": "the bakery's hours, on the list", "act": "request"})
+	args = map[string]any{"intent": "TODO", "force": "question"}
+	if g.TaskCall("t8", "home_agenda", args); args["force"] != nil {
+		t.Fatalf("a requested task asks as a request: %v", args)
 	}
 }

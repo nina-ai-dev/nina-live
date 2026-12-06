@@ -43,14 +43,15 @@ func withToolDiagnostics(t dialogue.Tools, L *nlog.Log, now func() float64) dial
 	return t
 }
 
-// newGate: the dialogue gate (dialoguegate) by the config's gate: "" or "shadow" records its
-// verdicts and blocks nothing, "enforce" refuses what it does not commit, "off" none.
+// newGate: the dialogue gate (dialoguegate) by the config's gate: "" or "enforce" refuses what it does not
+// commit (the maintainer, 2026-12-06: the gate is enforced), "shadow" records its verdicts and blocks nothing,
+// "off" none.
 func newGate(mode string, L *nlog.Log) *dialoguegate.Gate {
 	switch strings.TrimSpace(mode) {
 	case "off":
 		return nil
 	}
-	g := dialoguegate.New(mode == "enforce", func(kind, key string, data any) {
+	g := dialoguegate.New(mode != "shadow", func(kind, key string, data any) {
 		if L != nil {
 			L.Append(now(), "gate", kind, key, "", data, 1)
 		}
@@ -69,7 +70,7 @@ func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core) dialogue.To
 	if g == nil {
 		return t
 	}
-	asks := map[string]bool{"attended": true, "delegate": true}
+	asks := map[string]bool{"attended": true, "delegate": true, "memory": true, "keep_in_mind": true}
 	if k != nil {
 		for _, h := range k.HomeTools() {
 			asks[h.Name] = true
@@ -104,8 +105,21 @@ func withEvidence(schema any) any {
 			props[k] = v
 		}
 	}
+	acts := make([]any, len(dialoguegate.Forces))
+	for i, f := range dialoguegate.Forces {
+		acts[i] = f
+	}
+	props["act"] = map[string]any{"type": "string", "enum": acts,
+		"description": "what the person's turn was, for this call: request (they ask for it now) · question (they ask about it) · " +
+			"supposition (would you, what if) · condition (if/when/unless something not known yet) · withdrawal (they took it " +
+			"back: no, wait, leave it, don't) · report (somebody else's words) · farewell"}
+	if req, ok := s["required"].([]any); ok {
+		out["required"] = append(append([]any{}, req...), "act")
+	} else {
+		out["required"] = []any{"act"}
+	}
 	props["evidence"] = map[string]any{"type": "string",
-		"description": "the person's own words in this turn that ask for this, quoted as they said them"}
+		"description": "the person's own words in this turn that this call is about, quoted as they said them (omit: the whole turn)"}
 	props["also"] = map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 		"description": "any other step or option the person's words name that this call does not do (empty when none)"}
 	out["properties"] = props

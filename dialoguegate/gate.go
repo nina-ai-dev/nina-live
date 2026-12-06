@@ -56,6 +56,7 @@ type Proposal struct {
 	Tool       string         `json:"tool"`
 	Args       map[string]any `json:"args"`
 	Evidence   string         `json:"evidence,omitempty"`
+	Act        string         `json:"act,omitempty"` // the turn's force, as the interpreter named it (Forces)
 	Also       []string       `json:"also,omitempty"`
 }
 
@@ -87,6 +88,7 @@ type Gate struct {
 	turns   map[string]*Turn
 	once    map[string]Verdict
 	tasks   map[string]string // a delegated task's id → the turn that asked for it
+	force   map[string]string // … → the force of that turn: what the task does on its way is said with it
 	quote   map[string]string // a turn's evidence (normalized) → the deed it was first given for
 	choices choiceBook
 	n       int // the turns seen
@@ -94,7 +96,7 @@ type Gate struct {
 
 // New: a gate in shadow mode unless enforce.
 func New(enforce bool, rec Recorder) *Gate {
-	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, tasks: map[string]string{}, quote: map[string]string{}}
+	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, tasks: map[string]string{}, force: map[string]string{}, quote: map[string]string{}}
 }
 
 func (g *Gate) now() float64 {
@@ -183,12 +185,17 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	if p.Kind == "request" && g.Observations[p.Tool+" "+str(p.Args["intent"])] {
 		return Verdict{Committed, "her observation"}
 	}
-	// 2. evidence: the words that carry this meaning were said in this turn
-	if strings.TrimSpace(p.Evidence) == "" {
-		return Verdict{Clarify, "no evidence"}
+	// 2. force: the interpreter says what the turn was; the gate reads no words to find it out
+	if p.Kind == "request" && !knownForce(p.Act) {
+		return Verdict{Clarify, "no act"}
 	}
-	if !said(t.Words, p.Evidence) {
+	// 2b. evidence: a quote must have been said in this turn; with none, the whole turn is the call's evidence
+	quoted := strings.TrimSpace(p.Evidence) != ""
+	if quoted && !said(t.Words, p.Evidence) {
 		return Verdict{Rejected, "not what was said"}
+	}
+	if !quoted && strings.TrimSpace(t.Words) == "" {
+		return Verdict{Rejected, "no person's turn"}
 	}
 	// 3. Only an open, fully delivered generation may be answered.
 	g.mu.Lock()
@@ -207,7 +214,7 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	}
 	// 4b. One quote carries at most one deed in this turn.
 	q := p.Turn + "|" + strings.Join(tokens(p.Evidence), " ")
-	if first, ok := g.quote[q]; ok && first != deed(p) {
+	if first, ok := g.quote[q]; quoted && ok && first != deed(p) {
 		return Verdict{Clarify, "the same words for two deeds: " + first + " and " + deed(p)}
 	}
 	// 5. once
@@ -215,7 +222,9 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	if _, seen := g.once[k]; seen {
 		return Verdict{Duplicate, "already submitted in this turn"}
 	}
-	g.quote[q] = deed(p)
+	if quoted {
+		g.quote[q] = deed(p)
+	}
 	g.once[k] = Verdict{Committed, ""}
 	return Verdict{Committed, ""}
 }
@@ -240,6 +249,9 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 				p.Evidence = str(v)
 			case "also":
 				p.Also = strs(v)
+			case "act":
+				p.Act = strings.ToLower(strings.TrimSpace(str(v)))
+			case "force": // the gate's own: never the model's to set
 			default:
 				p.Args[k] = v
 			}
@@ -263,11 +275,15 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		if g.Enforce && v.Outcome != Committed {
 			return refusal(v)
 		}
+		if p.Kind != "observation" && knownForce(p.Act) {
+			ctx = WithForce(ctx, p.Act)
+		}
 		res := fn(ctx, p.Args)
 		if name == "delegate" && t != nil && !t.Note {
 			if id := str(res["task"]); id != "" {
 				g.mu.Lock()
 				g.tasks[id] = t.ID
+				g.force[id] = p.Act
 				g.mu.Unlock()
 			}
 		}
@@ -280,8 +296,14 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 // that asked for the task is their source. → whether to block, and why.
 func (g *Gate) TaskCall(task, tool string, args map[string]any) (bool, string) {
 	g.mu.Lock()
-	turn := g.tasks[task]
+	turn, force := g.tasks[task], g.force[task]
 	g.mu.Unlock()
+	// what a task asks of the home on its way is said with the force of the turn that asked for the task: a task
+	// looking something up for a question changes nothing (the agency leaves what it only mentions)
+	delete(args, "force")
+	if force != "" && force != Request {
+		args["force"] = force
+	}
 	origin := "nina"
 	if turn != "" {
 		origin = "delegated"
@@ -293,7 +315,7 @@ func (g *Gate) TaskCall(task, tool string, args map[string]any) (bool, string) {
 func refusal(v Verdict) map[string]any {
 	text := map[string]string{
 		"no person's turn":  "Nobody asked for this in this turn: do not act on news alone; say it, and let the person decide.",
-		"no evidence":       "Quote the person's own words that ask for this (evidence), or ask them.",
+		"no act":            "Say what the person's turn was (act): request, question, supposition, condition, withdrawal, report or farewell.",
 		"not what was said": "The person did not ask for this: their words were about something else. Do not do it; ask if unsure.",
 	}[v.Reason]
 	if text == "" {

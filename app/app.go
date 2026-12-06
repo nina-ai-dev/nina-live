@@ -165,7 +165,7 @@ type Config struct {
 	// Cards: the voice's home tools, "" one per package, "two" director and attended (cards.go, the redesign's step 5)
 	Cards string `yaml:"cards"`
 	// Gate: the dialogue gate between the voice's understanding and her deeds (dialoguegate):
-	// "" shadow (verdicts in the log's gate stream, nothing blocked), "enforce", "off"
+	// "" or "enforce" (what it does not commit is refused), "shadow" (verdicts in the log's gate stream, nothing blocked), "off"
 	Gate string       `yaml:"gate"`
 	MCP  []mcp.Server `yaml:"mcp"` // MCP servers whose tools her tasks use (mcp/): Home Assistant's first
 }
