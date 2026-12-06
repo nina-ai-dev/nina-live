@@ -322,3 +322,36 @@ func TestPlainWhy(t *testing.T) {
 		}
 	}
 }
+
+// Her Radio card's search (the user, 2026-12-06): several stations called so are kept as its list until the search is
+// cleared, each played by its id (that very stream); cleared, her list again. CONTROL: a name with none: an error, no list.
+func TestTheSearchListsItsStationsUntilCleared(t *testing.T) {
+	a := Station{Name: "Radio Swiss Jazz", URL: "http://rsj/aac", Tags: []string{"jazz"}}
+	b := Station{Name: "Radio Swiss Jazz", URL: "http://rsj/mp3", Tags: []string{"jazz"}}
+	c := Station{Name: "Radio Swiss Pop", URL: "http://rsp", Tags: []string{"pop"}}
+	be := &typedBackend{}
+	h := New(nil)
+	h.Backend = be
+	h.Search = func(context.Context, string, string) ([]Station, error) { return []Station{a, c, b, a}, nil }
+	found, err := h.Find(context.Background(), "swiss jazz")
+	if err != nil || len(found) != 2 {
+		t.Fatalf("found %+v %v", found, err)
+	}
+	if n := h.Radio(); n.Query != "swiss jazz" || len(n.Found) != 2 {
+		t.Fatalf("her card's list: %+v", n)
+	}
+	if err := h.PlayID(b.ID()); err != nil {
+		t.Fatal(err)
+	}
+	be.wait(t, "play http://rsj/mp3")
+	if _, err := h.Find(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if n := h.Radio(); n.Query != "" || len(n.Found) != 0 {
+		t.Fatalf("cleared: %+v", n)
+	}
+	h.Search = func(context.Context, string, string) ([]Station, error) { return []Station{c}, nil }
+	if _, err := h.Find(context.Background(), "swiss jazz"); err == nil || h.Radio().Query != "" {
+		t.Fatalf("CONTROL: none called so: %v %+v", err, h.Radio())
+	}
+}

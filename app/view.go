@@ -124,7 +124,7 @@ func (v *view) watchRadio(ctx context.Context, now func() music.NowPlaying) {
 	for {
 		n := now()
 		l := radioLine(n)
-		if l == "" && n.Prev != "" { // off: still a line, for its ⏮ and its ▶
+		if l == "" { // off: still a line (her card knows her own radio is there: its ▶, its ⏮, its search)
 			l = "radio: off"
 		}
 		if l != last {

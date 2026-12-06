@@ -774,6 +774,28 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 			return true, nil
 		}
+		if action == "music_search" || action == "music_play_id" { // her Radio card's search, and a station by its id
+			if k.Music == nil {
+				return true, errors.New("music: no music here")
+			}
+			if action == "music_play_id" {
+				err := k.Music.PlayID(strings.TrimSpace(arg))
+				d.Log("music_button", map[string]any{"intent": "PLAY", "id": strings.TrimSpace(arg), "status": map[bool]string{true: "error", false: "done"}[err != nil]})
+				return true, err
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			found, err := k.Music.Find(ctx, arg) // "" clears it: her favourites and top stations again
+			f := map[string]any{"intent": "SEARCH", "words": strings.TrimSpace(arg), "found": len(found), "status": "done"}
+			if err != nil {
+				f["status"], f["text"] = "error", err.Error()
+			}
+			d.Log("music_button", f)
+			if err == nil && len(found) == 1 { // one: it plays
+				err = k.Music.PlayID(found[0].ID())
+			}
+			return true, err
+		}
 		if action == "music_fav" { // her Radio card's ⭐: "on NAME" / "off NAME" (NAME "": the station playing), kept for good
 			if k.Music == nil {
 				return true, errors.New("music: no music here")

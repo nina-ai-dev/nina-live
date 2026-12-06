@@ -162,6 +162,8 @@ type Host struct {
 	misses   int                  // the watch's readings in a row with no sound
 	named    string               // the words the panel said are a station's name (Named), for the next tune
 	namedAt  time.Time
+	query    string    // her Radio card's search (Find), until cleared
+	found    []Station // its stations, shown in place of her list until then
 }
 
 // Warning is a station that gave no sound: its name, why, when.
@@ -1048,13 +1050,26 @@ type NowPlaying struct {
 	Muted   bool     `json:"muted,omitempty"`
 	Prev    string   `json:"prev,omitempty"`
 	Warn    *Warning `json:"warn,omitempty"`
+	Query   string   `json:"query,omitempty"` // her Radio card's search, while it stands
+	Found   []Listed `json:"found,omitempty"` // its stations (several): her card lists them until the search is cleared
 }
 
 // Radio is what her Radio card shows of the radio now.
 func (h *Host) Radio() NowPlaying {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	n := NowPlaying{State: "off", Muted: h.muted, Prev: h.prev.Name, Warn: h.warn}
+	n := NowPlaying{State: "off", Muted: h.muted, Prev: h.prev.Name, Warn: h.warn, Query: h.query}
+	playing := ""
+	if h.cur != nil {
+		playing = h.cur.station.URL
+	}
+	for _, st := range h.found {
+		g := ""
+		if len(st.Tags) > 0 {
+			g = st.Tags[0]
+		}
+		n.Found = append(n.Found, Listed{ID: st.ID(), Name: st.Name, Genre: g, Playing: st.URL == playing, Fav: h.isFav(st)})
+	}
 	if h.cur != nil {
 		n.Station, n.Genre, n.Fav = h.cur.station.Name, h.genreOf(h.cur.station.ID()), h.isFav(h.cur.station)
 		switch {
@@ -1596,4 +1611,65 @@ func PlainWhy(why string) string {
 	default:
 		return "gave no sound"
 	}
+}
+
+// Find searches the station directory for a name (her Radio card's box, the user, 2026-12-06): the stations called so
+// (every telling word, any language, none set aside as dead), at most 12, kept as the card's search until it is cleared
+// (Find("")). It returns them; one: the caller plays it; none: an error.
+func (h *Host) Find(ctx context.Context, name string) ([]Station, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		h.mu.Lock()
+		h.query, h.found = "", nil
+		h.mu.Unlock()
+		return nil, nil
+	}
+	search := h.Search
+	if search == nil {
+		search = RadioBrowserIn(h.Languages...)
+	}
+	sts, err := search(ctx, "", name)
+	if err != nil {
+		return nil, fmt.Errorf("music: the station search: %v", err)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	seen := map[string]bool{}
+	var out []Station
+	for _, x := range byName(h.alive(sts), name) {
+		if !seen[x.URL] && len(out) < 12 {
+			seen[x.URL] = true
+			out = append(out, x)
+		}
+	}
+	if len(out) == 0 {
+		h.query, h.found = "", nil // the list before is not left standing for another search
+		return nil, fmt.Errorf("music: no station called %q", name)
+	}
+	h.register(out, "gx")
+	h.query, h.found = name, out
+	return out, nil
+}
+
+// PlayID plays the station with that id (a search's result, a tile): the person's pick, that very stream (the same name
+// may stand for several). Error: no such station.
+func (h *Host) PlayID(id string) error {
+	h.mu.Lock()
+	st, ok := h.station(id)
+	if !ok || st.URL == "" {
+		for _, x := range h.found {
+			if x.ID() == id {
+				st, ok = x, true
+			}
+		}
+	}
+	if !ok || st.URL == "" {
+		h.mu.Unlock()
+		return fmt.Errorf("music: no station %q", id)
+	}
+	g := h.genreOf(id)
+	h.leaving()
+	h.mu.Unlock()
+	go h.tuneTo(g, "", st, nil, true)
+	return nil
 }
