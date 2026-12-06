@@ -71,7 +71,8 @@ type Row struct {
 	Kind   string  `json:"kind"`           // request, rule, route, director, question, held, surprise, card, error
 	Rule   string  `json:"rule,omitempty"` // the rule that fired, with its bindings (light_on[L=l1])
 	Status string  `json:"status,omitempty"`
-	Text   string  `json:"text"` // the row as the model reads it (on this device)
+	Text   string  `json:"text"`             // the row as the model reads it (on this device)
+	Result string  `json:"result,omitempty"` // the recorded words of an unsuccessful outcome
 	// a request's verb and device, and its other words (a timer's subject, a to-do, a message): those never
 	// go to OpenRouter (Remote)
 	Verb       string   `json:"verb,omitempty"`
@@ -79,7 +80,6 @@ type Row struct {
 	private    []string // not kept in the file either
 	localTrace string
 	safeTrace  string
-	direct     bool // a recorded validation failure to report without inference
 }
 
 // Rule is a rule a chain's rows name, with its entry in its domain's script.
@@ -190,6 +190,7 @@ Tell the chain in ONE or TWO short plain sentences, in the person's language: wh
 - Name only what the rows name, in their words: never a room, a device or a person the rows do not name (a move's meaning in the scripts tells what it does, not which thing it did it to).
 - Say a thing was done only when a row's line says the home did it ("I turn…", "I switch…"). A line that says a thing is so (the light is off), was already so (already off, stopped: nothing to do), has nothing to do, or "gets its wish" (the scene passed on to it: what came of it is in its later rows) is not an action: never turn it into one.
 - A refusal, a doubt, a held request and a surprise are said as such, plainly; a surprise only ever from the source its row names.
+- For an error, refusal or failure, give the recorded result as the reason. If the result gives no reason, report only the outcome. An unsuccessful request gives no evidence that the requested change happened.
 - Each rule row is marked asked (a command sent), did (the home acted: its line is in the first person), noticed (a state it saw or passed on), or its refusing status (refused, failed, doubted, busy, expired): only a did row is something you did, and a refused or failed one is said as such.
 - An asked row is a command the home sent to a device, not yet a fact: say "I asked the living room light to turn on", never that it is on or done, unless a later row shows the device's reading.
 - Attribute tool proposals to Nina. Use the original words when describing what the person said, and the gate verdict to describe how the house treated the proposal. Everything a rule did, the home did. For example, "the night scene: the bedroom recuperator gets its wish" then "the bedroom recuperator is stopped: nothing to quiet for the night" means it was left as it was.
@@ -262,15 +263,22 @@ func rowOf(e nlog.Event) (Row, bool) {
 	switch e.Stream {
 	case "reasoning":
 		r.Domain, r.Kind, r.Rule, r.Status = e.Key, "rule", s("rule"), s("status")
+		if e.Kind == "error" && r.Status == "" {
+			r.Status = "error"
+		}
+		line := firstNonEmpty(s("text"), s("line"))
+		if r.unsuccessful() {
+			r.Result = line
+		}
 		move := ""
 		if r.Rule != "" {
 			base, binds, _ := strings.Cut(r.Rule, "[")
-			move = " [" + label(r.Status, firstNonEmpty(s("text"), s("line"))) + "] by move " + strings.ReplaceAll(base, "_", " ")
+			move = " [" + label(r.Status, line) + "] by move " + strings.ReplaceAll(base, "_", " ")
 			if binds != "" {
 				move += " [" + binds
 			}
 		}
-		r.Text = fmt.Sprintf("%s (%s%s)%s: %s", r.Domain, e.Kind, map[bool]string{true: ", " + r.Status, false: ""}[r.Status != ""], move, firstNonEmpty(s("text"), s("line")))
+		r.Text = fmt.Sprintf("%s (%s%s)%s: %s", r.Domain, e.Kind, map[bool]string{true: ", " + r.Status, false: ""}[r.Status != ""], move, line)
 		return r, true
 	case "dialog":
 		name, a := nlog.ToolProposal(d)
@@ -283,6 +291,9 @@ func rowOf(e nlog.Event) (Row, bool) {
 		ms, _ := d["ms"].(float64)
 		r.At = e.At - ms/1000
 		r.Domain, r.Kind, r.Status = strings.TrimPrefix(name, "home_"), "request", st
+		if r.unsuccessful() {
+			r.Result, _ = res["text"].(string)
+		}
 		r.localTrace, r.safeTrace = nlog.ToolTraceText(d, true), nlog.ToolTraceText(d, false)
 		r.Text = fmt.Sprintf("request: Nina proposed %s %s (answered %s)%s", r.Domain, args, st, r.localTrace)
 		r.Verb, _ = a["intent"].(string)
@@ -294,12 +305,6 @@ func rowOf(e nlog.Event) (Row, bool) {
 			if x, ok := v.(string); ok && k != "intent" && k != "device" && len(strings.TrimSpace(x)) >= 2 {
 				r.private = append(r.private, x)
 			}
-		}
-		if text, _ := res["text"].(string); name == "home_timers" && strings.EqualFold(r.Verb, "REPEAT") && st == "error" &&
-			strings.HasPrefix(text, "REPEAT: days I can't read:") {
-			// The timer validator rejected the request before any Metis rule ran.
-			r.Text = "I could not read the recurrence days for the repeating reminder. Nothing was set."
-			r.direct = true
 		}
 		return r, true
 	case "surprise":
@@ -338,6 +343,7 @@ func rowOf(e nlog.Event) (Row, bool) {
 		case "tick-error":
 			b, _ := json.Marshal(d)
 			r.Domain, r.Kind = s("domain"), "error"
+			r.Result = s("error")
 			r.Text = fmt.Sprintf("error: %.300s", b)
 			return r, true
 		}
@@ -379,8 +385,12 @@ func hasRequest(rs []Row) bool {
 	return false
 }
 
-func hasDirectOutcome(rows []Row) bool {
-	return slices.ContainsFunc(rows, func(r Row) bool { return r.direct })
+func (r Row) unsuccessful() bool {
+	return r.Kind == "error" || r.Status == "error" || r.Status == "refused" || r.Status == "failed"
+}
+
+func hasUnsuccessfulOutcome(rows []Row) bool {
+	return slices.ContainsFunc(rows, Row.unsuccessful)
 }
 
 func (n *Narrator) closeLocked() {
@@ -412,11 +422,11 @@ func (n *Narrator) teller(ctx context.Context) {
 				break
 			}
 			var batch [][]Row
-			if len(n.queue) >= n.Cfg.Batch && !hasDirectOutcome(n.queue[0]) {
+			if len(n.queue) >= n.Cfg.Batch && !hasUnsuccessfulOutcome(n.queue[0]) {
 				// together, as many waiting chains as fit one prompt (MaxRows rows); the rest wait for the next
 				// call, in order: none is dropped, none is cut by the model's context
 				k, rows := 0, 0
-				for k < len(n.queue) && (k == 0 || rows+len(n.queue[k]) <= MaxRows && !hasDirectOutcome(n.queue[k])) {
+				for k < len(n.queue) && (k == 0 || rows+len(n.queue[k]) <= MaxRows && !hasUnsuccessfulOutcome(n.queue[k])) {
 					rows += len(n.queue[k])
 					k++
 				}
@@ -454,7 +464,7 @@ func (n *Narrator) told(chains [][]Row, rows []Row) Told {
 func (t *Told) itself() {
 	var ls []string
 	for _, r := range asked(append([]Row(nil), t.Rows...)) {
-		ls = append(ls, r.Text)
+		ls = append(ls, firstNonEmpty(r.Result, r.Text))
 	}
 	t.Text, t.Model = strings.Join(ls, " · "), ""
 }
@@ -469,7 +479,7 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 	if !on { // switched off while it waited
 		return
 	}
-	if hasDirectOutcome(rows) {
+	if hasUnsuccessfulOutcome(rows) {
 		t.itself()
 		t.Told = float64(time.Now().UnixNano()) / 1e9
 		t.Lag = t.Told - t.End
@@ -736,7 +746,7 @@ func kindOf(rows []Row) string {
 			return "surprise"
 		case r.Kind == "held":
 			k = "held"
-		case r.Status == "refused" || r.Status == "failed" || r.Kind == "error" || r.direct:
+		case r.unsuccessful():
 			if k != "held" {
 				k = "refusal"
 			}
@@ -951,7 +961,7 @@ func Remote(rows []Row) []Row {
 		default:
 			r.Text = r.Kind + " (" + dom + ")"
 		}
-		r.Domain, r.Device, r.private = dom, "", nil
+		r.Domain, r.Device, r.Result, r.private = dom, "", "", nil
 		out[i] = r
 	}
 	return out

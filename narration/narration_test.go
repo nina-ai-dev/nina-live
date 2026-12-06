@@ -421,8 +421,8 @@ func TestCutAnswer(t *testing.T) {
 	}
 }
 
-func TestRepeatValidationKeepsTheRecordedCause(t *testing.T) {
-	calls := make(chan struct{}, 2)
+func TestNarrationKeepsRecordedFailureReasons(t *testing.T) {
+	calls := make(chan struct{}, 5)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls <- struct{}{}
 		body, _ := io.ReadAll(r.Body)
@@ -444,16 +444,35 @@ func TestRepeatValidationKeepsTheRecordedCause(t *testing.T) {
 	}
 	defer L.Close()
 	bad := map[string]any{"intent": "REPEAT", "at": "12:00", "every": "2031-02-14"}
-	reason := timers.Check("home_timers", bad)
-	if !strings.Contains(reason, "days I can't read") {
-		t.Fatalf("the fixture missed recurrence validation: %q", reason)
+	repeatReason := timers.Check("home_timers", bad)
+	if !strings.Contains(repeatReason, "days I can't read") {
+		t.Fatalf("the fixture missed recurrence validation: %q", repeatReason)
 	}
 	ev(t, L, 10, "dialog", "tool", "", map[string]any{
 		"name": "attended", "args": map[string]any{"intent": "REPEAT", "slots": bad},
 		"trace":  map[string]any{"call": "fixture", "target": "home_timers"},
-		"result": map[string]any{"status": "error", "text": reason},
+		"result": map[string]any{"status": "error", "text": repeatReason},
 	})
+	badTime := map[string]any{"intent": "ALARM", "at": "after lunch"}
+	timeReason := timers.Check("home_timers", badTime)
+	if !strings.Contains(timeReason, "Nothing was set") {
+		t.Fatalf("the fixture missed clock time validation: %q", timeReason)
+	}
 	ev(t, L, 11, "dialog", "tool", "", map[string]any{
+		"name": "home_timers", "args": badTime,
+		"result": map[string]any{"status": "error", "text": timeReason},
+	})
+	const providerReason = "The device provider rejected the command."
+	ev(t, L, 12, "dialog", "tool", "", map[string]any{
+		"name": "home_lights", "args": map[string]any{"intent": "ON"},
+		"result": map[string]any{"status": "failed", "text": providerReason},
+	})
+	const refusalReason = "There is no item to add."
+	ev(t, L, 13, "dialog", "tool", "", map[string]any{
+		"name": "home_agenda", "args": map[string]any{"intent": "ADD"},
+		"result": map[string]any{"status": "refused", "text": refusalReason},
+	})
+	ev(t, L, 14, "dialog", "tool", "", map[string]any{
 		"name": "home_timers", "args": map[string]any{"intent": "REPEAT", "at": "12:00", "every": "weekdays"},
 		"result": map[string]any{"status": "done", "text": "I set the repeating reminder."},
 	})
@@ -463,21 +482,25 @@ func TestRepeatValidationKeepsTheRecordedCause(t *testing.T) {
 			rows = append(rows, row)
 		}
 		return nil
-	}, "dialog"); err != nil || len(rows) != 2 {
+	}, "dialog"); err != nil || len(rows) != 5 {
 		t.Fatalf("tool trace: %v, %d rows", err, len(rows))
 	}
-	n.queue = [][]Row{rows[:1], rows[1:]}
+	for i := range rows {
+		n.queue = append(n.queue, rows[i:i+1])
+	}
 	go n.teller(ctx)
 	n.wake <- struct{}{}
-	if !waitFor(func() bool { return len(n.History()) == 2 }) {
+	if !waitFor(func() bool { return len(n.History()) == 5 }) {
 		t.Fatalf("expected the failed and successful reminders in order: %+v", n.History())
 	}
 	history := n.History()
-	if history[0].Kind != "refusal" || !strings.Contains(history[0].Text, "could not read the recurrence days") ||
-		!strings.Contains(history[0].Text, "Nothing was set") || strings.Contains(history[0].Text, "disabled") || history[0].Model != "" {
-		t.Fatalf("recorded recurrence failure: %+v", history[0])
+	for i, want := range []string{repeatReason, timeReason, providerReason, refusalReason} {
+		got := history[i]
+		if got.Kind != "refusal" || got.Text != want || got.Model != "" {
+			t.Errorf("recorded failure %d: %+v, want %q", i, got, want)
+		}
 	}
-	if len(calls) != 1 || history[1].Text != "I set the repeating reminder." {
+	if len(calls) != 1 || history[4].Text != "I set the repeating reminder." {
 		t.Fatal("the successful timer no longer goes through ordinary narration")
 	}
 }
