@@ -167,3 +167,10 @@ func (k *Core) leftHere() {
 		k.toldContext()
 	}
 }
+
+// toldHost is the told card's host: its rules need nothing from the world each beat and their firing does nothing
+// by itself (the core writes the world when the call comes back done).
+type toldHost struct{}
+
+func (toldHost) Tick(map[string]int) []string             { return nil }
+func (toldHost) OnEvent(string, []string, map[string]any) {}

@@ -286,6 +286,17 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			}
 		}
 	}
+	if c.Composed { // what she is told: the rules say yes or no, the world keeps it (told.go)
+		if _, err := os.Stat(filepath.Join(c.Root, "domains", "told", "domain.yaml")); err == nil {
+			if hosts == nil {
+				hosts = map[string]metishome.HostSpec{}
+			}
+			hosts["told"] = metishome.HostSpec{New: func() metishome.Host { return toldHost{} }, Outcomes: []string{"said", "refused"}}
+			if !slices.Contains(c.Packages, "told") {
+				c.Packages = append(slices.Clone(c.Packages), "told")
+			}
+		}
+	}
 	if c.Composed && has("escalate") {
 		if _, err := os.Stat(filepath.Join(c.Root, "domains", "escalate", "domain.yaml")); err == nil {
 			eh := &escalate.Host{}
