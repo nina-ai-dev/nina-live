@@ -17,34 +17,24 @@ import (
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
-const scopedNightWords = "Get the flat ready for the night, but keep the living room bright for me."
-
-func TestSceneToolRequiresWholeTurnScope(t *testing.T) {
+// A scene is set on a request, and only then: what the turn was is its interpreter's word, with the call.
+func TestASceneIsSetOnlyOnARequest(t *testing.T) {
 	r := newRig(t, tasks.All)
 	for _, from := range []string{FromVoice, FromTask} {
 		scene := sceneTool(t, r.k, from)
-		for _, words := range []string{
-			"",
-			scopedNightWords,
-			"Get the flat ready for the night. Leave the living room lights on.",
-			"Should I get the flat ready for the night?",
-			"Set night mode if the windows are closed.",
-		} {
-			ctx := dialoguegate.WithPersonWords(context.Background(), words)
-			status, _ := scene.Call(ctx, map[string]any{
-				"intent": "NIGHT", "evidence": "Get the flat ready for the night",
-			})
-			if status != "refused" {
-				t.Fatalf("%s scene for %q: %s, want refused", from, words, status)
+		for _, force := range []string{"question", "condition", "supposition", "withdrawal"} {
+			ctx := dialoguegate.WithForce(context.Background(), force)
+			if status, _ := scene.Call(ctx, map[string]any{"intent": "NIGHT"}); status != "refused" {
+				t.Fatalf("%s scene on a %s: %s, want refused", from, force, status)
 			}
 		}
 		// The intent mapper also accepts an act name, and "scene" can select the NIGHT row.
 		if status, _ := scene.Call(context.Background(), map[string]any{"intent": "scene"}); status != "refused" {
 			t.Fatalf("%s generic scene act: %s, want refused", from, status)
 		}
-		ctx := dialoguegate.WithPersonWords(context.Background(), "Good night Nina, I'm off to sleep.")
+		ctx := dialoguegate.WithForce(context.Background(), dialoguegate.Request)
 		if status, text := scene.Call(ctx, map[string]any{"intent": "NIGHT"}); status != "done" {
-			t.Fatalf("%s unqualified night scene: %s %s", from, status, text)
+			t.Fatalf("%s night scene on a request: %s %s", from, status, text)
 		}
 		homeCall(t, r.k, "home_scenes", map[string]any{"intent": "HOME"})
 	}
@@ -67,20 +57,16 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 		lightsOff                   []string
 		refused                     bool
 	}{
-		{"night except room", "NIGHT", "living room", scopedNightWords, []string{"l2"}, false},
-		{"room scope survives the model naming a light", "NIGHT", "living room light", "Good night, but keep the living room bright.", []string{"l2"}, false},
-		{"room alias and model light role", "AWAY", "l1", "Set away mode, except the lounge lights.", []string{"l2"}, false},
-		{"light aliases resolve to one role", "AWAY", "floor lamp", "Set away mode, except the living room light.", []string{"l2", "l3"}, false},
-		{"unnamed light in a room with just one", "AWAY", "bedroom", "Set away mode, except the bedroom light.", []string{"l1", "l3"}, false},
-		{"unnamed light in a room with several", "AWAY", "floor lamp", "Set away mode, except the lounge light.", nil, true},
-		{"light scope survives the model naming its room", "NIGHT", "living room", "Good night, but keep the reading lamp on.", []string{"l1", "l2"}, false},
-		{"two lights in the same room are distinct", "AWAY", "floor lamp", "Set away mode, except the reading lamp.", nil, true},
-		{"another room cannot stand for the named lamp", "AWAY", "bedroom", "Set away mode, except the reading lamp.", nil, true},
-		{"multiple exceptions need a question", "AWAY", "floor lamp", "Set away mode, except the floor lamp and reading lamp.", nil, true},
-		{"ambiguous alias needs a question", "AWAY", "living room", "Set away mode, except the shared lamp.", nil, true},
-		{"away except light", "AWAY", "reading lamp", "Set away mode, except the reading lamp.", []string{"l1", "l2"}, false},
+		// The exception is the call's own (its "except"), resolved in the home's map: a room, a light, or a question.
+		// No words are read here to correct it: what the person excepted is the interpreter's to say.
+		{"a room", "NIGHT", "living room", "", []string{"l2"}, false},
+		{"a room by another of its names", "AWAY", "lounge", "", []string{"l2"}, false},
+		{"a room with one light", "AWAY", "bedroom", "", []string{"l1", "l3"}, false},
+		{"a light", "AWAY", "reading lamp", "", []string{"l1", "l2"}, false},
+		{"a light by another of its names", "AWAY", "floor lamp", "", []string{"l2", "l3"}, false},
+		{"a name two lights share needs a question", "AWAY", "shared lamp", "", nil, true},
 		{"night through habits", "NIGHT", "", "", []string{"l1", "l2", "l3"}, false},
-		{"unknown exception", "NIGHT", "patio", "Set night mode, except the patio.", nil, true},
+		{"unknown exception", "NIGHT", "patio", "", nil, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			mapPath := filepath.Join(t.TempDir(), "map.json")
@@ -112,7 +98,7 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 				homeCall(t, r.k, "home_habits", map[string]any{"intent": "AGAIN", "words": "night"})
 			} else {
 				args["except"] = tt.except
-				ctx := dialoguegate.WithPersonWords(context.Background(), tt.words)
+				ctx := dialoguegate.WithForce(context.Background(), dialoguegate.Request)
 				status, text := sceneTool(t, r.k, FromVoice).Call(ctx, args)
 				if args["except"] != tt.except {
 					t.Errorf("the original proposal was mutated to %v", args["except"])

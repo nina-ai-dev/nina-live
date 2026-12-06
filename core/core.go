@@ -917,42 +917,6 @@ func (k *Core) deedOf(card string, args map[string]any) (string, bool) {
 	return o.Deed + " " + o.Class, g.L.T.Lasting[[2]string{o.Deed, o.Class}]
 }
 
-// offered: is the card's call a deed (a verb its package's bridge offers), as against a read of its state? Read from
-// the package's own bridge.yaml, so it is known without the ontology's gate. A package with no bridge, or a verb
-// the bridge does not name as its own read, counts as a deed: nothing is done on a guess.
-func (k *Core) offered(card string, args map[string]any) bool {
-	pkg := strings.TrimPrefix(card, "home_")
-	verb, _ := args["intent"].(string)
-	verb = strings.ToUpper(strings.TrimSpace(verb))
-	k.bridgeMu.Lock()
-	defer k.bridgeMu.Unlock()
-	b, ok := k.bridges[pkg]
-	if !ok {
-		var y struct {
-			Kind string `yaml:"kind"`
-			Own  map[string]struct {
-				Effects string `yaml:"effects"`
-			} `yaml:"own"`
-		}
-		b = map[string]bool{}
-		if raw, err := os.ReadFile(filepath.Join(k.Cfg.Root, "domains", pkg, "bridge.yaml")); err == nil && yaml.Unmarshal(raw, &y) == nil {
-			for v, o := range y.Own {
-				if o.Effects == "state" {
-					b[strings.ToUpper(v)] = true
-				}
-			}
-			if y.Kind == "reads" || y.Kind == "replays" {
-				b["*"] = true
-			}
-		}
-		if k.bridges == nil {
-			k.bridges = map[string]map[string]bool{}
-		}
-		k.bridges[pkg] = b
-	}
-	return !b[verb] && !b["*"]
-}
-
 // routinesContext gives the voice the routines she keeps (its silent context, keyed "routines").
 func (k *Core) routinesContext() {
 	if v := k.Voice(); v != nil && k.Routines != nil {
@@ -1619,15 +1583,6 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 				if f := dialoguegate.Force(ctx); f != "" {
 					args = maps.Clone(args)
 					args["force"] = f
-				}
-				// with no ontology's gate, only this is known: a request asks, and anything else leaves a deed
-				if k.gate == nil && !dialoguegate.Asked(ctx) && k.offered(name, args) {
-					msg := dialoguegate.NotAsked(ctx)
-					dialoguegate.RecordToolVerdict(ctx, "force", dialoguegate.Clarify, msg, true)
-					k.Log.Append(k.Cfg.Now(), "gate", "verdict", "", "", map[string]any{
-						"tool": name, "outcome": dialoguegate.Clarify, "reason": msg, "enforced": true, "check": "force",
-					}, 1)
-					return "refused", msg
 				}
 				check, msg := "scene scope", ""
 				if name == "home_scenes" {

@@ -49,31 +49,3 @@ func TestWhatWasOnlyMentionedIsNotDone(t *testing.T) {
 		t.Errorf("a question's read: %s %q", status, text)
 	}
 }
-
-// TestWithNoOntologyOnlyARequestAsks: a Nina without the ontology's gate still does nothing on a turn that was no
-// request, and still answers a read (the package's own bridge says which verbs only read).
-func TestWithNoOntologyOnlyARequestAsks(t *testing.T) {
-	r := newRig(t, tasks.All)
-	if r.k.gate != nil {
-		t.Skip("this rig has the ontology's gate")
-	}
-	var timers *tasks.Tool
-	for _, h := range r.k.HomeTools() {
-		if h.Name == "home_timers" {
-			timers = &h
-		}
-	}
-	if timers == nil {
-		t.Skip("no timers card")
-	}
-	q := dialoguegate.WithForce(context.Background(), "question")
-	if status, text := timers.Call(q, map[string]any{"intent": "SET", "minutes": 3, "subject": "tea"}); status != "refused" || !strings.Contains(text, "asked about it") {
-		t.Errorf("a question's deed: %s %q", status, text)
-	}
-	if status, text := timers.Call(q, map[string]any{"intent": "QUERY"}); status != "done" {
-		t.Errorf("a question's read: %s %q", status, text)
-	}
-	if status, text := timers.Call(dialoguegate.WithForce(context.Background(), "request"), map[string]any{"intent": "SET", "minutes": 3, "subject": "tea"}); status != "done" {
-		t.Errorf("a request: %s %q", status, text)
-	}
-}
