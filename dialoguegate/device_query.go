@@ -22,6 +22,7 @@ var (
 	revision       = regexp.MustCompile(`^(?:no(?:$| (?:wait|sorry|the|not|both|neither)\b)|actually\b|rather\b|i mean\b|on second thought\b|hold on(?:$| no\b)|wait(?:$| (?:no|not|neither)\b))`)
 	withdrawal     = regexp.MustCompile(`^(?:neither(?: one)?|never mind|nevermind|scratch that|forget that|cancel that|don't do that|do nothing|leave everything as it is)(?: please)?$`)
 	runOnRevision  = regexp.MustCompile(`\b(?:no (?:wait|sorry|the|not)|wait (?:no|neither)|i mean|never mind|scratch that|cancel that|don't do that|on second thought|actually (?:both|neither|` + changeVerb + `))\b`)
+	bareFarewell   = regexp.MustCompile(`^(?:nina )?(?:good ?bye|bye|see you|go to sleep|stop listening)(?: nina)?$`)
 )
 
 // CheckDeviceActuation requires an actuation proposal to agree with the whole turn's
@@ -40,6 +41,9 @@ func CheckDeviceActuation(ctx context.Context, tool string, args map[string]any)
 }
 
 func deviceTurnRefusal(source string) string {
+	if bareFarewell.MatchString(strings.Join(tokens(source), " ")) {
+		return "The person only ended the conversation. Leave the devices as they are."
+	}
 	asked := strings.ContainsAny(source, "?？؟")
 	source = quotation.ReplaceAllString(strings.ReplaceAll(source, "’", "'"), " ")
 	conditional := false
