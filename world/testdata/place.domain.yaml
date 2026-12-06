@@ -1,0 +1,5 @@
+# a member of the persona's standalone composition: it reads the place's ports (nina-narratives workspaces/persona)
+program: timers.llp
+clock: {beats: 1, period: 60}
+beliefs: {mode_b: {port: place_mode, one: M}, mood_b: {port: place_mood, one: M}}
+levels: {place_mode: {from: {belief: place_mode}, at: [0.5], names: ["no", "yes"]}, place_mood: {from: {belief: place_mood}, at: [0.5], names: ["no", "yes"]}}
