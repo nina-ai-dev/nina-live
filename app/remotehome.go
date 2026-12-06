@@ -317,8 +317,10 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 		return hw, err
 	}
 	h.wire(caps, &hw)
-	if len(h.more) > 0 { // her rules' commands, each to its device's provider
-		r := homeRouter{first: hw.Device, by: map[string]*remoteHome{}, owner: owners(m)}
+	if o := owners(m); len(h.more) > 0 || len(o) > 0 { // her rules' commands, each to its device's provider with its
+		// entity: the first's own devices too, when they carry its source (a devices-only provider first: the user,
+		// 2026-12-06, the Prana plugin first with Home Assistant's off, its units' commands came with no prefix)
+		r := homeRouter{first: hw.Device, by: map[string]*remoteHome{h.name: h}, owner: o}
 		for _, o := range h.more {
 			r.by[o.name] = o
 		}

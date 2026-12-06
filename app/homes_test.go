@@ -175,3 +175,17 @@ func TestAProvidersVentilationUnitJoinsHerHome(t *testing.T) {
 		t.Errorf("CONTROL: the first was asked for the unit: %s", g)
 	}
 }
+
+// A devices-only provider that is her home's first (the user, 2026-12-06: the Prana plugin first, Home Assistant's off)
+// gets her rules' commands to its own devices with their entity (a unit's prefix), as a further provider does.
+func TestTheFirstProvidersOwnDevicesGetTheirEntity(t *testing.T) {
+	pSrv, pGot := fakeHome(t)
+	prana := &remoteHome{name: "prana", url: pSrv.URL}
+	r := homeRouter{first: remoteDevice{prana}, by: map[string]*remoteHome{"prana": prana}, owner: map[string]string{"u2": "prana\x00prana_lab"}}
+	if !r.Do("unit", "u2", "on", nil) {
+		t.Fatal("not taken")
+	}
+	if g := strings.Join(pGot(), "\n"); !strings.Contains(g, `"entity":"prana_lab"`) {
+		t.Errorf("asked with no entity: %s", g)
+	}
+}
