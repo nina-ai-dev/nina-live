@@ -55,12 +55,15 @@ type Watches interface {
 
 // When is a routine's moment: a clock time on some days (Cron), a period (Every, s), or a change (Key and the rest).
 type When struct {
-	At     string  `json:"at,omitempty"`    // as the person said it (HH:MM), for telling
-	Days   string  `json:"days,omitempty"`  // … and its days
-	Cron   string  `json:"cron,omitempty"`  // the schedule's spec for them
-	Every  float64 `json:"every,omitempty"` // a period (s)
-	Once   float64 `json:"once,omitempty"`  // one time only (s): the routine is gone when its run has ended
-	Key    string  `json:"key,omitempty"`   // a change of this variable of the world
+	At     string  `json:"at,omitempty"`     // as the person said it (HH:MM), for telling
+	Days   string  `json:"days,omitempty"`   // … and its days
+	Cron   string  `json:"cron,omitempty"`   // the schedule's spec for them
+	Every  float64 `json:"every,omitempty"`  // a period (s)
+	Once   float64 `json:"once,omitempty"`   // one time only (s): the routine is gone when its run has ended
+	Sun    string  `json:"sun,omitempty"`    // sunrise | sunset at her place, each day
+	Offset float64 `json:"offset,omitempty"` // … and so long after it (s; before: negative)
+	Gap    float64 `json:"gap,omitempty"`    // not again within this long of its last start (s; 0: no gap)
+	Key    string  `json:"key,omitempty"`    // a change of this variable of the world
 	From   string  `json:"from,omitempty"`
 	To     string  `json:"to,omitempty"`
 	Thresh string  `json:"thresh,omitempty"` // above | below
@@ -145,7 +148,9 @@ type run struct {
 
 // Host is the routines' host.
 type Host struct {
-	Now  func() float64
+	Now func() float64
+	// Sun gives the next sunrise or sunset at her place after a time (nil, or not ok: she has no place for it).
+	Sun  func(after float64, what string) (float64, bool)
 	Save func(Event)                                                            // each change, to the log (nil: kept in memory only)
 	Read func(key string) (sw.Var, bool)                                        // a variable of the world, as believed now
 	Call func(o Origin, card string, args map[string]any) (status, text string) // a step, asked of its card
@@ -323,6 +328,16 @@ func (h *Host) setMoment(d *Def) error {
 			Thresh: d.When.Thresh, Level: d.When.Level, For: d.When.Held})
 	}
 	h.watches.Cancel(slot)
+	if d.When.Sun != "" { // one time, set again at each firing: the sun's hour moves with the days
+		if h.Sun == nil {
+			return fmt.Errorf("no place is known for the %s", d.When.Sun)
+		}
+		t, ok := h.Sun(h.Now()-d.When.Offset, d.When.Sun)
+		if !ok {
+			return fmt.Errorf("there is no %s at her place these days", d.When.Sun)
+		}
+		return h.sched.Set(sw.Sched{Slot: slot, Subject: d.Name, At: t + d.When.Offset})
+	}
 	if d.When.Once > 0 {
 		return h.sched.Set(sw.Sched{Slot: slot, Subject: d.Name, At: d.When.Once})
 	}
@@ -360,6 +375,17 @@ func (h *Host) fired(slot, words string) {
 	case "m":
 		d := h.defs[id]
 		if d == nil || !d.Armed {
+			return
+		}
+		if d.When.Sun != "" { // tomorrow's
+			if err := h.setMoment(d); err != nil {
+				h.record(Event{Kind: "ignored", ID: id, Moment: words, Why: err.Error()})
+			}
+		}
+		// its own gap ("at most once in …"): too soon after its last start, this moment is let go. A change that
+		// flaps is the watch's to hold back (its margin, its held-for), not this
+		if since, gap := h.Now()-d.Last, d.When.Gap; gap > 0 && d.Last > 0 && since < gap {
+			h.record(Event{Kind: "ignored", ID: id, Moment: words, Why: fmt.Sprintf("it started %s ago", ago(since))})
 			return
 		}
 		for _, r := range h.runs {
@@ -780,6 +806,10 @@ func (h *Host) Install(d Def) error {
 	if old != nil && old.Armed && sameDef(*old, d) {
 		h.mu.Unlock()
 		return nil
+	}
+	if d.When.Sun != "" && h.Sun == nil { // before it is kept: a routine with no moment would never run
+		h.mu.Unlock()
+		return fmt.Errorf("no place is known for the %s", d.When.Sun)
 	}
 	h.record(Event{Kind: "armed", ID: d.ID, Def: &d, By: "nina"})
 	kept := h.defs[d.ID]
