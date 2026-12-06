@@ -48,8 +48,12 @@ func TestSteerAndStop(t *testing.T) {
 	var steered []string
 	stopped := 0
 	h := &Host{Start: func(string, map[string]any) {}, Running: func() int { return 1 },
-		Steer: func(w string, p map[string]any) { mu.Lock(); steered = append(steered, w+"|"+p["changes"].(string)); mu.Unlock() },
-		Stop:  func() { mu.Lock(); stopped++; mu.Unlock() }}
+		Steer: func(w string, p map[string]any) {
+			mu.Lock()
+			steered = append(steered, w+"|"+p["changes"].(string))
+			mu.Unlock()
+		},
+		Stop: func() { mu.Lock(); stopped++; mu.Unlock() }}
 	h.OnEvent("steer[A=escalate]", nil, map[string]any{"goal": "just tell me what you found", "changes": "none"})
 	h.OnEvent("stop", nil, nil)
 	h.OnEvent("steer_none", nil, map[string]any{"goal": "x", "changes": "none"})

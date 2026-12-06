@@ -20,11 +20,11 @@ type Host struct {
 	// task runner: the load is full)
 	Start func(goal string, payload map[string]any)
 	// Steer: the person's further words for what she is on, given to the task that runs (the latest); Stop: it ends.
-	Steer func(words string, payload map[string]any)
-	Stop  func()
-	Running func() int        // tasks running now
-	Max     int               // tasks at once (default 2)
-	PerHour int               // tasks an hour (default 12)
+	Steer   func(words string, payload map[string]any)
+	Stop    func()
+	Running func() int // tasks running now
+	Max     int        // tasks at once (default 2)
+	PerHour int        // tasks an hour (default 12)
 	Now     func() time.Time
 
 	mu      sync.Mutex
