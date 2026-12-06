@@ -923,9 +923,13 @@ func (a *App) Start(ctx context.Context) error {
 		v = newView(d.Log)
 		v.items = b.ViewItems
 		go b.Watch(ctx, k.World.Apply, func(key, text string) { k.Observe(key, text); v.set(key, text) })
-		if k.Timers != nil {
-			go v.watchTimers(ctx, k.Timers.Items) // her timers on her screens, a list (the Timers card)
+	}
+	if k.Timers != nil { // her timers on her screens, a list (the Timers card): hers, with or without a home integration
+		// (the user, 2026-12-06: Home Assistant's plugin off, its watch gone, and the card said "none running" over a timer)
+		if v == nil {
+			v = newView(d.Log)
 		}
+		go v.watchTimers(ctx, k.Timers.Items)
 	}
 	if k.Music != nil { // her Radio card's lines, with or without a home integration (her own player: MPD)
 		if v == nil {
