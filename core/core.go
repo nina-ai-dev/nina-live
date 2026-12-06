@@ -1476,8 +1476,17 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		}
 		return metishome.Outcome{Status: "error", Text: msg}
 	}
+	if o, missing := goalMissing(tool, args); missing {
+		return o
+	}
 	from := k.Log.Last()
 	o := k.Home.Call(ctx, tool, args)
+	if o.Status == "done" && goalAsked(tool, args) != "" { // the rules took it: the world keeps it
+		if err := k.keepGoal(ctx, from, args); err != nil {
+			k.Log.Diagnostic(k.Cfg.Now(), "core", tool, err.Error())
+			return metishome.Outcome{Status: "error", Text: display.Failed}
+		}
+	}
 	if o.Status == "error" {
 		k.Log.Diagnostic(k.Cfg.Now(), "core", tool, o.Text)
 		if tool == "home_scenes" && strings.HasPrefix(o.Text, "mapper: no room for except ") {
