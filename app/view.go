@@ -18,8 +18,10 @@ import (
 // view is her screens' copy of the lines her context gets from the house and the direct services (the
 // weather, the calendars, the lists, the timers, the players, the people): the domain cards on her own
 // screens show them, as Home Assistant's cards showed its entities (the user, 2026-11-28: the cards off the
-// Home Assistant dashboards). One "view" event with every line, at most once a second; sticky on her panel
-// (a page loading gets the last), not in the log.
+// Home Assistant dashboards). One "view" event with every line; a change goes out at once, and further ones within
+// "every" (0.3 s) go together after it (the maintainer, 2026-12-06: her screens' buttons lagged: a press showed 2 to
+// 3 s later, measured on the tablet at 2.5 s, since the radio's line was read every 2 s and then waited a second
+// more to be sent). Sticky on her panel (a page loading gets the last), not in the log.
 type view struct {
 	mu    sync.Mutex
 	lines map[string]string
@@ -34,6 +36,7 @@ type view struct {
 	stations func() []music.Listed
 	radio    func() music.NowPlaying
 	every    time.Duration
+	sent     time.Time // the last view event
 }
 
 // TimersKey is her timers' line on her screens: the Timers card lists them, each counting down (the user, 2026-12-02).
@@ -119,7 +122,7 @@ func stationsLine(its []music.Listed) string {
 	return "stations: " + strings.Join(parts, "; ")
 }
 
-// watchStations puts her stations' line on her screens and keeps it as they change (every three seconds, until ctx ends).
+// watchStations puts her stations' line on her screens and keeps it as they change (every second, until ctx ends).
 func (v *view) watchStations(ctx context.Context, items func() []music.Listed) {
 	v.mu.Lock()
 	v.stations = items
@@ -133,7 +136,7 @@ func (v *view) watchStations(ctx context.Context, items func() []music.Listed) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(3 * time.Second):
+		case <-time.After(time.Second):
 		}
 	}
 }
@@ -176,7 +179,8 @@ func lineOf(n music.NowPlaying) string {
 	return l
 }
 
-// watchRadio puts her radio's line on her screens, with its state as the line's item (every two seconds, until ctx ends).
+// watchRadio puts her radio's line on her screens, with its state as the line's item (four times a second, until ctx
+// ends: her Radio card's buttons show what they did as it happens; reading it is a lock and a few fields).
 func (v *view) watchRadio(ctx context.Context, now func() music.NowPlaying) {
 	v.mu.Lock()
 	v.radio = now
@@ -191,12 +195,12 @@ func (v *view) watchRadio(ctx context.Context, now func() music.NowPlaying) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(2 * time.Second):
+		case <-time.After(250 * time.Millisecond):
 		}
 	}
 }
 
-// watchTimers puts her timers' line on her screens and keeps it as they change (every two seconds, until ctx ends).
+// watchTimers puts her timers' line on her screens and keeps it as they change (twice a second, until ctx ends).
 func (v *view) watchTimers(ctx context.Context, items func() []timers.Item) {
 	v.mu.Lock()
 	v.timers = items
@@ -210,13 +214,13 @@ func (v *view) watchTimers(ctx context.Context, items func() []timers.Item) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(2 * time.Second):
+		case <-time.After(500 * time.Millisecond):
 		}
 	}
 }
 
 func newView(emit func(string, map[string]any)) *view {
-	return &view{lines: map[string]string{}, emit: emit, every: time.Second}
+	return &view{lines: map[string]string{}, emit: emit, every: 300 * time.Millisecond}
 }
 
 func (v *view) set(key, text string) {
@@ -234,12 +238,16 @@ func (v *view) set(key, text string) {
 		return
 	}
 	v.due = true
-	time.AfterFunc(v.every, v.send)
+	wait := v.every - time.Since(v.sent) // at once when the last one went out long enough ago
+	if wait < 0 {
+		wait = 0
+	}
+	time.AfterFunc(wait, v.send)
 }
 
 func (v *view) send() {
 	v.mu.Lock()
-	v.due = false
+	v.due, v.sent = false, time.Now()
 	keys := make([]string, 0, len(v.lines))
 	for k := range v.lines {
 		keys = append(keys, k)

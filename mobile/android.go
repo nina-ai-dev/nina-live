@@ -50,21 +50,8 @@ func (androidMusic) Play(_ context.Context, url string) error {
 	return act("radio.play", map[string]any{"url": url})
 }
 func (androidMusic) Stop(context.Context) error { return act("radio.stop", nil) }
-
-// Volume: the music host's volume (0..1) is counted on its player's scale, which on a host is MPD's software mixer:
-// exponential, (e^(4v)-1)/(e^4-1) of full scale (music.Link's note), so each 0.1 of it is about 3.5 dB. The app's
-// player (MediaPlayer.setVolume) takes a plain gain, where the same numbers were another loudness and uneven steps
-// (0.45, a lively mood: -7 dB here, -20 dB on a host; the maintainer, 2026-12-06: "check how it's counted"). The
-// number is put through MPD's law here, so a volume, a mood's level and a step of her Radio card's + and - are the
-// same on every device. It is the radio's own gain, under the device's volume keys and apart from her voice.
 func (androidMusic) Volume(_ context.Context, v float64) error {
-	return act("radio.volume", map[string]any{"volume": playerGain(v)})
-}
-
-// playerGain is MPD's volume law: the gain (0..1) of volume v (0..1).
-func playerGain(v float64) float64 {
-	v = math.Max(0, math.Min(1, v))
-	return (math.Exp(4*v) - 1) / (math.Exp(4) - 1)
+	return act("radio.volume", map[string]any{"volume": v})
 }
 
 // actionsLevel is this app's action set (MainActivity intent.build and app.open); a table needing more is refused.
