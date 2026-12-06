@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -75,8 +76,16 @@ func TestMemoryAndRecall(t *testing.T) {
 	// rock, and the person says they dislike it: TELL
 	homeCall(t, r.k, "home_music", map[string]any{"intent": "PLAY", "genre": "rock", "words": "some rock"})
 	time.Sleep(200 * time.Millisecond)
-	if s := memoryCall(t, r.k.MemoryTool(), map[string]any{"ask": "TELL", "liked": false}); !strings.Contains(s, "does not like Rock FM") {
-		t.Fatalf("TELL: %s", s)
+	tell := r.k.MemoryTool()
+	for _, words := range []string{"What do you know about my preferences?", "I love this station", "I don't like Jazz FM"} {
+		ctx := dialoguegate.WithPersonWords(context.Background(), words)
+		if status, reply := tell.Call(ctx, map[string]any{"ask": "TELL", "liked": false}); status != "refused" {
+			t.Fatalf("TELL with words %q: %s %s", words, status, reply)
+		}
+	}
+	tellCtx := dialoguegate.WithPersonWords(context.Background(), "I don’t like this station.")
+	if status, reply := tell.Call(tellCtx, map[string]any{"ask": "TELL", "liked": false}); status != "done" || !strings.Contains(reply, "does not like Rock FM") {
+		t.Fatalf("TELL: %s %s", status, reply)
 	}
 	homeCall(t, r.k, "home_music", map[string]any{"intent": "STOP"})
 	time.Sleep(200 * time.Millisecond)
@@ -110,7 +119,10 @@ func TestMemoryAndRecall(t *testing.T) {
 	}
 
 	// a fact to keep: recall finds it
-	memoryCall(t, r.k.MemoryTool(), map[string]any{"ask": "KEEP", "fact": "my sister's birthday is on March 3rd"})
+	keepCtx := dialoguegate.WithPersonWords(context.Background(), "Remember that my sister's birthday is on March 3rd.")
+	if status, reply := r.k.MemoryTool().Call(keepCtx, map[string]any{"ask": "KEEP", "fact": "my sister's birthday is on March 3rd"}); status != "done" {
+		t.Fatalf("KEEP: %s %s", status, reply)
+	}
 	if got := memoryCall(t, r.k.Recall(), map[string]any{"query": "when is my sister's birthday?"}); !strings.Contains(got, "March 3rd") {
 		t.Fatalf("recall a kept fact: %s", got)
 	}

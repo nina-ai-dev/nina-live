@@ -1,4 +1,4 @@
-// Package log is Nina's memory: one SQLite file, append only. Every event that happens to her
+// Package log is Nina's memory: one SQLite file, with saved facts removable on request. Every event that happens to her
 // is a row: what she heard and said, what the home's sensors read, what the rules concluded,
 // what a task did. The world, the episodes, the tasks and the preferences are projections of
 // it, rebuilt by reading it again (ARCHITECTURE.md §2).
@@ -103,10 +103,25 @@ func (l *Log) Append(at float64, stream, kind, key, cause string, data any, v in
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	ev := Event{Seq: l.last + 1, At: at, Stream: stream, Kind: kind, Key: key, Cause: cause, Data: b, V: v}
-	if _, err := l.db.Exec(`INSERT INTO events (seq, at, stream, kind, key, cause, data, v) VALUES (?,?,?,?,?,?,?,?)`,
-		ev.Seq, ev.At, ev.Stream, ev.Kind, nullable(ev.Key), nullable(ev.Cause), string(ev.Data), ev.V); err != nil {
+	if err := insertEvent(l.db, ev); err != nil {
 		return Event{}, fmt.Errorf("log: %w", err)
 	}
+	l.publish(ev)
+	return ev, nil
+}
+
+type executor interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+func insertEvent(db executor, ev Event) error {
+	_, err := db.Exec(`INSERT INTO events (seq, at, stream, kind, key, cause, data, v) VALUES (?,?,?,?,?,?,?,?)`,
+		ev.Seq, ev.At, ev.Stream, ev.Kind, nullable(ev.Key), nullable(ev.Cause), string(ev.Data), ev.V)
+	return err
+}
+
+// publish requires mu and a committed event.
+func (l *Log) publish(ev Event) {
 	l.last = ev.Seq
 	for _, c := range l.subs {
 		select {
@@ -114,14 +129,17 @@ func (l *Log) Append(at float64, stream, kind, key, cause string, data any, v in
 		default: // a subscriber that cannot keep up misses live events; it reads them back with Read
 		}
 	}
-	return ev, nil
 }
 
 // Episode indexes a text for recall (what was said, heard, done), pointing at its event.
 func (l *Log) Episode(ev Event, text string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	_, err := l.db.Exec(`INSERT INTO episodes (text, kind, at, seq) VALUES (?,?,?,?)`, text, ev.Stream+"."+ev.Kind, ev.At, ev.Seq)
+	return indexEpisode(l.db, ev, text)
+}
+
+func indexEpisode(db executor, ev Event, text string) error {
+	_, err := db.Exec(`INSERT INTO episodes (text, kind, at, seq) VALUES (?,?,?,?)`, text, ev.Stream+"."+ev.Kind, ev.At, ev.Seq)
 	return err
 }
 
