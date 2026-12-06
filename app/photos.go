@@ -35,11 +35,11 @@ func pickTool(p Photos, show func(kind string, d map[string]any), note func(leve
 			}
 			s, err := p.NewPicking(ctx)
 			if err != nil {
-				return "error", err.Error()
+				return "error", "I couldn't open the photo picker."
 			}
 			png, err := qrcode.Encode(s.URI, qrcode.Medium, 320)
 			if err != nil {
-				return "error", err.Error()
+				return "error", "I couldn't make a code for the photo picker."
 			}
 			show("photos_pick", map[string]any{"state": "open", "album": album, "uri": s.URI,
 				"png": "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)})
@@ -70,8 +70,8 @@ func waitPicking(p Photos, s registry.PickerSession, album string, show func(str
 		n, err := p.CopyPicked(ctx, s.ID, album)
 		cancel()
 		if err != nil {
-			show("photos_pick", map[string]any{"state": "failed", "album": album, "copied": n, "error": err.Error()})
-			note("important", fmt.Sprintf("I copied %d of the photos into %s, then it failed: %v.", n, album, err))
+			show("photos_pick", map[string]any{"state": "failed", "album": album, "copied": n, "error": "The photo service couldn't copy all the photos."})
+			note("important", fmt.Sprintf("I copied %d of the photos into %s before the photo service stopped.", n, album))
 			return
 		}
 		show("photos_pick", map[string]any{"state": "done", "album": album, "copied": n})

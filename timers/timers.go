@@ -16,6 +16,7 @@
 package timers
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -529,7 +530,7 @@ func clockTime(s string, now time.Time) (time.Time, error) {
 	}
 	hm, day, half, ok := spokenTime(s)
 	if !ok {
-		return time.Time{}, fmt.Errorf("a time I can't read: %q", s)
+		return time.Time{}, errors.New("a time I can't read")
 	}
 	h, m := hm/60, hm%60
 	switch {
@@ -723,7 +724,7 @@ func CronOf(at, every string) (string, error) {
 		return "", err
 	}
 	if strings.Contains(at, "-") {
-		return "", fmt.Errorf("a time that comes back is a clock time, not a date: %q", at)
+		return "", errors.New("a repeating alarm needs a clock time without a date")
 	}
 	e := strings.ToLower(strings.TrimSpace(every))
 	var dow string
@@ -746,12 +747,12 @@ func CronOf(at, every string) (string, error) {
 			}
 			n, ok := dayNames[d]
 			if !ok {
-				return "", fmt.Errorf("days I can't read: %q", every)
+				return "", errors.New("days I can't read")
 			}
 			seen[n] = true
 		}
 		if len(seen) == 0 {
-			return "", fmt.Errorf("days I can't read: %q", every)
+			return "", errors.New("days I can't read")
 		}
 		var ds []int
 		for d := range seen {

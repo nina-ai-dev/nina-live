@@ -36,6 +36,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/escalate"
 	"github.com/nina-ai-dev/nina-live/explain"
 	"github.com/nina-ai-dev/nina-live/habits"
+	"github.com/nina-ai-dev/nina-live/internal/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/persona"
@@ -885,7 +886,7 @@ func (k *Core) ExplainTool() tasks.Tool {
 			}
 			text, err := narrate(ctx) // her tasks: the explanation as the result
 			if err != nil {
-				return "error", err.Error()
+				return "error", "I couldn't put my explanation together this time."
 			}
 			return "done", strings.TrimSpace(text)
 		}}
@@ -1130,6 +1131,16 @@ func (k *Core) homeBeat() {
 }
 
 func (k *Core) reasoning(r metishome.Reasoning) {
+	if r.Kind == "error" || display.Unsuccessful(r.Status) {
+		text := r.Text
+		if text == "" && r.Kind != "error" {
+			text = r.Line
+		}
+		r.Text = display.Failure(text)
+		if r.Kind == "error" || r.Text != text || display.Diagnostics(r.Line) {
+			r.Line = r.Text
+		}
+	}
 	d := map[string]any{"line": r.Line, "status": r.Status, "text": r.Text}
 	// the rule that fired, as the member's reply names it (its ref: seq, beat, event): what "why?" sends the
 	// model, the fired rules only, and what the narration links each sentence to (narration, 2026-12-01)
@@ -1139,6 +1150,12 @@ func (k *Core) reasoning(r metishome.Reasoning) {
 		Run       string // the shell's run: a row number means something only in its run (the why-cone)
 	}
 	if b, err := json.Marshal(r.Reply["ref"]); err == nil && json.Unmarshal(b, &ref) == nil && ref.Event != "" {
+		if (r.Kind == "error" || display.Unsuccessful(r.Status)) && display.Diagnostics(ref.Event) {
+			ref.Event, _, _ = strings.Cut(ref.Event, "[")
+			if display.Diagnostics(ref.Event) {
+				ref.Event = ""
+			}
+		}
 		d["rule"] = ref.Event
 		if ref.Seq != nil {
 			d["seq"] = *ref.Seq
@@ -1247,7 +1264,7 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		// what the person's own words say of it: for a REPEAT only (a once-only alarm must not become a daily one)
 		if words := k.lastSaid(ctx); words != "" && strings.EqualFold(in, "REPEAT") {
 			if at, every := timers.Suggest(words); at != "" {
-				msg += fmt.Sprintf(" The person said %q: call home_timers with intent REPEAT, at %q", words, at)
+				msg += fmt.Sprintf(" From the requested time, call home_timers with intent REPEAT, at %q", at)
 				if every != "" {
 					msg += fmt.Sprintf(", every %q", every)
 				}
@@ -1258,11 +1275,17 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	}
 	from := k.Log.Last()
 	o := k.Home.Call(ctx, tool, args)
-	if dialoguegate.VentilationQuery(tool, args) {
-		return o
-	}
 	if tool == "home_scenes" && o.Status == "error" && strings.HasPrefix(o.Text, "mapper: no room for except ") {
 		return metishome.Outcome{Status: "refused", Text: "I can't find that exception in this home. Which room or light should I leave as it is?"}
+	}
+	if o.Status == "error" {
+		// The runtime uses this status for protocol and mapper errors. The
+		// authored domain refusals and provider outcomes carry their own text.
+		return metishome.Outcome{Status: o.Status, Text: display.Failed}
+	}
+	o.Text = display.Result(o.Status, o.Text)
+	if dialoguegate.VentilationQuery(tool, args) {
+		return o
 	}
 	if o.Status == "done" && k.commanded(ctx, from) { // the house was told; a reading confirms it (B01-C02)
 		o.Text += " (" + SentNote + ")"
@@ -1284,6 +1307,7 @@ const SentNote = "Sent to the device: not confirmed until it reports back. Say i
 // ToolResult is a tool's answer as the voice model receives it and her log keeps it: the person-facing text, and
 // apart from it the model's note (SentNote), which her popups and cards never show.
 func ToolResult(status, text string) map[string]any {
+	text = display.Result(status, text)
 	r := map[string]any{"status": status, "text": text}
 	if i := strings.Index(text, " ("+SentNote+")"); i >= 0 {
 		r["text"] = text[:i] + text[i+len(SentNote)+3:]
@@ -1369,7 +1393,7 @@ func (k *Core) Recall() tasks.Tool {
 			}
 			eps, err := k.Log.Recall(ctx, fq, 12)
 			if err != nil {
-				return "error", err.Error()
+				return "error", "I couldn't search my memory this time."
 			}
 			said := k.lastSaid(ctx) // the question itself is the latest episode: not an answer to it
 			var b strings.Builder

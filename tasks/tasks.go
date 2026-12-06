@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nina-ai-dev/nina-live/internal/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/safehttp"
 	"github.com/sky-valley/pi/agent"
@@ -664,7 +665,11 @@ func (r *Runner) run(parent context.Context, t *Task) {
 		f["error"] = t.Err.Error()
 		r.log("failed", t.ID, f)
 		if r.cfg.Note != nil && t.Level != Quiet {
-			r.cfg.Note(t.Level, "I couldn't finish that: "+t.Err.Error())
+			text := "I couldn't finish that task."
+			if errors.Is(t.Err, ErrNoKey) {
+				text = ErrNoKey.Error()
+			}
+			r.cfg.Note(t.Level, text)
 		}
 		return
 	}
@@ -719,7 +724,7 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 					}
 				}
 				r.mu.Unlock()
-				res := agent.AgentToolResult{Content: ai.ContentList{ai.TextContent{Text: status + ": " + text}}}
+				res := agent.AgentToolResult{Content: ai.ContentList{ai.TextContent{Text: status + ": " + display.Result(status, text)}}}
 				res.IsError = status == "error"
 				return res, nil
 			}})

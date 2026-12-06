@@ -122,23 +122,23 @@ func (n *Narrator) askGoogle(ctx context.Context, model, system, user string) (t
 	case err != nil && c.Err() != nil:
 		return "", true, false, 0, fmt.Errorf("google: no answer in %v", googleTimeout) // it has been waited for already
 	case err != nil:
-		return "", true, true, 0, errors.New(strings.ReplaceAll(fmt.Sprintf("google: no answer: %v", err), key, "[key]"))
+		return "", true, true, 0, errors.New("google: the model did not answer")
 	case resp.StatusCode == http.StatusTooManyRequests:
-		return "", true, true, retryDelay(b), errors.New("google: " + resp.Status)
+		return "", true, true, retryDelay(b), fmt.Errorf("google: HTTP %d", resp.StatusCode)
 	case resp.StatusCode/100 == 3:
 		return "", true, false, 0, fmt.Errorf("google: a redirect (%d), not followed", resp.StatusCode)
 	case resp.StatusCode == http.StatusRequestTimeout:
-		return "", true, true, 0, errors.New("google: " + resp.Status)
+		return "", true, true, 0, fmt.Errorf("google: HTTP %d", resp.StatusCode)
 	case !slices.Contains([]int{400, 401, 403, 404}, resp.StatusCode) && resp.StatusCode/100 == 4: // this request's (413: too big)
-		return "", true, false, 0, errors.New("google: " + resp.Status)
+		return "", true, false, 0, fmt.Errorf("google: HTTP %d", resp.StatusCode)
 	case resp.StatusCode/100 == 4: // the key's, or the model's: every request would end so
 		n.mu.Lock()
-		n.refused, n.refusedWhy = key, "Google refused it ("+resp.Status+"): check the Gemini key, then save these settings again"
+		n.refused, n.refusedWhy = key, fmt.Sprintf("Google refused it (HTTP %d): check the Gemini key, then save these settings again", resp.StatusCode)
 		n.mu.Unlock()
 		go n.check(context.Background()) // her screens say so
-		return "", true, false, 0, errors.New("google: " + resp.Status)
+		return "", true, false, 0, fmt.Errorf("google: HTTP %d", resp.StatusCode)
 	case resp.StatusCode != http.StatusOK:
-		return "", true, true, 0, errors.New("google: " + resp.Status)
+		return "", true, true, 0, fmt.Errorf("google: HTTP %d", resp.StatusCode)
 	}
 	text, err = geminiText(b)
 	return text, true, false, 0, err
@@ -190,7 +190,7 @@ func geminiText(b []byte) (string, error) {
 	}
 	c := out.Candidates[0]
 	if c.FinishReason != "STOP" { // a cut or a refused answer is not told as a whole one
-		return "", fmt.Errorf("google: the answer did not finish (%.40s)", c.FinishReason)
+		return "", errors.New("google: the answer did not finish")
 	}
 	var t strings.Builder
 	for _, p := range c.Content.Parts {

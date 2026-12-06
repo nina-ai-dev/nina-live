@@ -76,7 +76,7 @@ func Tool(yt registry.Videos, albums func(context.Context) ([]string, error), st
 				case str("query") != "":
 					vs, err := yt.Search(ctx, str("query"), 10)
 					if err != nil {
-						return "error", err.Error()
+						return "error", "I couldn't search for videos."
 					}
 					if len(vs) == 0 {
 						return "done", "no video found for " + str("query")
@@ -90,7 +90,7 @@ func Tool(yt registry.Videos, albums func(context.Context) ([]string, error), st
 				case str("playlist") != "":
 					id, title, err := yt.Playlist(ctx, str("playlist"))
 					if err != nil {
-						return "error", err.Error()
+						return "error", "I couldn't open that playlist."
 					}
 					ev["playlist"], ev["title"] = id, title
 					what = "the playlist " + title

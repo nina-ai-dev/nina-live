@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -184,5 +185,28 @@ func TestOneWeatherLineForOnePlace(t *testing.T) {
 	}
 	if got.Weather.Place() != "Timișoara" || (&weather.Source{}).Place() != "here" {
 		t.Errorf("the place: %q", got.Weather.Place())
+	}
+}
+
+type failedReader struct{ baseReader }
+
+func (failedReader) Items(context.Context, string, string) ([]string, error) {
+	return nil, errors.New("fixture internal list response")
+}
+
+func (failedReader) Events(context.Context, string, time.Duration, int) ([]string, error) {
+	return nil, errors.New("fixture internal calendar response")
+}
+
+func (failedReader) Forecast(context.Context, string, string, int) (string, error) {
+	return "", errors.New("fixture internal weather response")
+}
+
+func TestReadToolsKeepProviderDiagnosticsOffTheTurn(t *testing.T) {
+	for _, tool := range readTools(failedReader{}) {
+		status, text := tool.Call(context.Background(), nil)
+		if status != "error" || text == "" || strings.Contains(text, "fixture internal") {
+			t.Errorf("%s did not give a display-safe failure", tool.Name)
+		}
 	}
 }

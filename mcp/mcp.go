@@ -297,10 +297,10 @@ func (c *Client) Tools(ctx context.Context) ([]tasks.Tool, error) {
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
 				text, isErr, err := c.Call(ctx, name, args)
 				if err != nil {
-					return "error", err.Error()
+					return "error", "I couldn't reach the connected tool."
 				}
 				if isErr {
-					return "error", text
+					return "error", "The connected tool reported a failure."
 				}
 				if len(text) > 12000 { // a model's context is not a log
 					text = text[:12000] + "\n…(cut)"

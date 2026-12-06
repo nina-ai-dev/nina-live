@@ -1006,7 +1006,7 @@ func readTools(o Reader) []tasks.Tool {
 					}
 					items, err := o.Items(ctx, l.ID, "needs_action")
 					if err != nil {
-						return "error", err.Error()
+						return "error", "I couldn't read the list service."
 					}
 					if len(items) == 0 {
 						out = append(out, n+": empty")
@@ -1030,7 +1030,7 @@ func readTools(o Reader) []tasks.Tool {
 				for _, cal := range o.Calendars() {
 					evs, err := o.Events(ctx, cal.ID, time.Duration(days*24)*time.Hour, 20)
 					if err != nil {
-						return "error", err.Error()
+						return "error", "I couldn't read the calendar service."
 					}
 					n := cal.Name
 					if len(evs) == 0 {
@@ -1055,7 +1055,7 @@ func readTools(o Reader) []tasks.Tool {
 				for _, w := range o.Weathers() {
 					f, err := o.Forecast(ctx, w.ID, kind, n)
 					if err != nil {
-						return "error", err.Error()
+						return "error", "I couldn't get the weather forecast."
 					}
 					out = append(out, f)
 				}

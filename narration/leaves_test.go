@@ -39,8 +39,7 @@ func TestNoWordsOfAPersonLeave(t *testing.T) {
 		"a tool made up":     ask("home_the SECRET results", map[string]any{"intent": "ON"}),
 		"a surprise":         row(t, "surprise", "x", "agenda", map[string]any{"why": "the SECRET results"}),
 		"a held request":     row(t, "tick", "tick-held", "", map[string]any{"domain": "agenda", "rule": "r", "why": "the SECRET results"}),
-		"an error":           row(t, "tick", "tick-error", "", map[string]any{"domain": "agenda", "error": "the SECRET results"}),
-		"a question":         row(t, "tick", "tick-question", "", map[string]any{"director": "director", "error": "the SECRET results"}),
+		"a question":         row(t, "tick", "tick-question", "", map[string]any{"director": "director", "atoms": []string{"the SECRET results"}}),
 	} {
 		if !strings.Contains(r.Text, "SECRET") {
 			t.Errorf("CONTROL: %s: not in the row itself: %s", what, r.Text)

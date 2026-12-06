@@ -240,7 +240,7 @@ func (w *World) Report(verb, words string) (string, string, error) {
 	verb = strings.ToUpper(strings.TrimSpace(verb))
 	r, ok := Verbs[verb]
 	if !ok {
-		return "", "", fmt.Errorf("no report verb %q (KEEP, LATER, AGAIN, DONE)", verb)
+		return "", "", fmt.Errorf("use KEEP, LATER, AGAIN or DONE")
 	}
 	words = strings.TrimSpace(words)
 	if words == "" {
@@ -267,7 +267,7 @@ func (w *World) Report(verb, words string) (string, string, error) {
 	w.reports = append(w.reports, verb+" "+slot)
 	w.mu.Unlock()
 	if slot == "" {
-		return "", "", fmt.Errorf("nothing kept is %q", words)
+		return "", "", fmt.Errorf("I have nothing kept under those words")
 	}
 	ev := map[string]string{"kind": "report", "id": slot}
 	for k, v := range r {

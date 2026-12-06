@@ -36,6 +36,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nina-ai-dev/nina-live/internal/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -268,7 +269,18 @@ func rowOf(e nlog.Event) (Row, bool) {
 		}
 		line := firstNonEmpty(s("text"), s("line"))
 		if r.unsuccessful() {
+			if e.Kind == "error" {
+				// With no separate result text, a protocol error's line is diagnostic.
+				line = s("text")
+			}
+			line = display.Failure(line)
 			r.Result = line
+			if display.Diagnostics(r.Rule) {
+				r.Rule, _, _ = strings.Cut(r.Rule, "[")
+				if display.Diagnostics(r.Rule) {
+					r.Rule = ""
+				}
+			}
 		}
 		move := ""
 		if r.Rule != "" {
@@ -291,13 +303,30 @@ func rowOf(e nlog.Event) (Row, bool) {
 		ms, _ := d["ms"].(float64)
 		r.At = e.At - ms/1000
 		r.Domain, r.Kind, r.Status = strings.TrimPrefix(name, "home_"), "request", st
-		if r.unsuccessful() {
-			r.Result, _ = res["text"].(string)
-		}
 		r.localTrace, r.safeTrace = nlog.ToolTraceText(d, true), nlog.ToolTraceText(d, false)
-		r.Text = fmt.Sprintf("request: Nina proposed %s %s (answered %s)%s", r.Domain, args, st, r.localTrace)
 		r.Verb, _ = a["intent"].(string)
 		r.Device, _ = a["device"].(string)
+		if r.unsuccessful() {
+			text, _ := res["text"].(string)
+			r.Result = display.Failure(text)
+			if display.Diagnostics(string(args)) {
+				args = nil
+			}
+			if display.Diagnostics(r.localTrace) {
+				r.localTrace = r.safeTrace
+			}
+			if display.Diagnostics(r.Device) {
+				r.Device = ""
+			}
+			if display.Diagnostics(r.Verb) {
+				r.Verb = ""
+			}
+		}
+		proposal := r.Domain
+		if len(args) > 0 {
+			proposal += " " + string(args)
+		}
+		r.Text = fmt.Sprintf("request: Nina proposed %s (answered %s)%s", proposal, st, r.localTrace)
 		if words := nlog.ToolSourceWords(d); words != "" {
 			r.private = append(r.private, words)
 		}
@@ -332,8 +361,12 @@ func rowOf(e nlog.Event) (Row, bool) {
 			r.Text = fmt.Sprintf("director: on %v it concluded %s%s", d["arrival"], eff, map[bool]string{true: fmt.Sprintf(" (outcome %v)", d["outcome"]), false: ""}[d["outcome"] != nil])
 			return r, true
 		case "tick-question":
-			b, _ := json.Marshal(d)
 			r.Domain, r.Kind = fmt.Sprint(d["director"]), "question"
+			if s("error") != "" {
+				r.Kind, r.Result, r.Text = "error", display.Failed, display.Failed
+				return r, true
+			}
+			b, _ := json.Marshal(d)
 			r.Text = fmt.Sprintf("question to the director: %.400s", b)
 			return r, true
 		case "tick-held":
@@ -341,10 +374,9 @@ func rowOf(e nlog.Event) (Row, bool) {
 			r.Text = fmt.Sprintf("held: %s's %s waits (%s)", s("domain"), s("rule"), s("why"))
 			return r, true
 		case "tick-error":
-			b, _ := json.Marshal(d)
 			r.Domain, r.Kind = s("domain"), "error"
-			r.Result = s("error")
-			r.Text = fmt.Sprintf("error: %.300s", b)
+			r.Result = display.Failed
+			r.Text = r.Result
 			return r, true
 		}
 	}
@@ -386,7 +418,7 @@ func hasRequest(rs []Row) bool {
 }
 
 func (r Row) unsuccessful() bool {
-	return r.Kind == "error" || r.Status == "error" || r.Status == "refused" || r.Status == "failed"
+	return r.Kind == "error" || display.Unsuccessful(r.Status)
 }
 
 func hasUnsuccessfulOutcome(rows []Row) bool {
@@ -789,7 +821,7 @@ func (n *Narrator) publish(t Told) {
 // time: Ollama keeps its cache), the chain as the user's; kept loaded.
 func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 	if !loopback(n.Cfg.URL) { // local means this machine: no other host gets the trace
-		return "", fmt.Errorf("narration: %s is not this machine: the local model must be (127.0.0.1, ::1, localhost)", n.Cfg.URL)
+		return "", fmt.Errorf("narration: the configured address is not this machine")
 	}
 	model := n.localModel()
 	// thinking: gpt-oss's "low" (measured 2026-12-01 on a night scene, 13k tokens resident: 0.7 s warm, 60
@@ -807,16 +839,16 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 		"messages": []map[string]string{{"role": "system", "content": n.system}, {"role": "user", "content": user}}})
 	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(n.Cfg.URL, "/")+"/api/chat", bytes.NewReader(body))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("ollama: the model did not answer")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := n.HTTP.Do(req)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("ollama: the model did not answer")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("ollama: %s", resp.Status)
+		return "", fmt.Errorf("ollama: HTTP %d", resp.StatusCode)
 	}
 	var out strings.Builder
 	done, reason := false, ""
@@ -835,7 +867,7 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 			continue
 		}
 		if ch.Error != "" {
-			return out.String(), fmt.Errorf("ollama: %s", ch.Error)
+			return "", fmt.Errorf("ollama: the model returned an error")
 		}
 		out.WriteString(ch.Message.Content)
 		if ch.Done {
@@ -843,7 +875,7 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return "", err
+		return "", fmt.Errorf("ollama: the answer could not be read")
 	}
 	// a cut answer is not told as if whole: the card then shows the rows themselves
 	if !done {

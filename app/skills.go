@@ -204,7 +204,7 @@ func mailTool(m *procSkill) tasks.Tool {
 			}
 			var text string
 			if err := m.call(ctx, tool, args, &text); err != nil {
-				return "error", err.Error()
+				return "error", "The mail service couldn't complete that request."
 			}
 			return "done", text
 		}}

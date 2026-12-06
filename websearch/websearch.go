@@ -166,7 +166,7 @@ func (s *Searcher) Tool() tasks.Tool {
 			}
 			text, err := s.Search(ctx, q)
 			if err != nil {
-				return "error", err.Error()
+				return "error", "I couldn't complete the web search."
 			}
 			return "done", text
 		}}
