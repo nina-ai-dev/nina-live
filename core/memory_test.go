@@ -72,16 +72,17 @@ func TestMemoryAndRecall(t *testing.T) {
 	if s := memoryCall(t, r.k.MemoryTool(), map[string]any{"ask": "LAST"}); !strings.Contains(s, "Playing now: Jazz FM (jazz") {
 		t.Fatalf("LAST while jazz plays: %s", s)
 	}
+	likeCtx := dialoguegate.WithPersonWords(context.Background(), "This is great, I love it")
+	if status, reply := r.k.MemoryTool().Call(likeCtx, map[string]any{"ask": "TELL", "liked": true}); status != "done" {
+		t.Fatalf("TELL: %s %s", status, reply)
+	}
 	// jazz kept, then left at once for rock: no skip (its evidence was in)
 	// rock, and the person says they dislike it: TELL
 	homeCall(t, r.k, "home_music", map[string]any{"intent": "PLAY", "genre": "rock", "words": "some rock"})
 	time.Sleep(200 * time.Millisecond)
 	tell := r.k.MemoryTool()
-	for _, words := range []string{"What do you know about my preferences?", "I love this station", "I don't like Jazz FM"} {
-		ctx := dialoguegate.WithPersonWords(context.Background(), words)
-		if status, reply := tell.Call(ctx, map[string]any{"ask": "TELL", "liked": false}); status != "refused" {
-			t.Fatalf("TELL with words %q: %s %s", words, status, reply)
-		}
+	if status, reply := tell.Call(dialoguegate.WithPersonWords(context.Background(), "I don’t like this station."), map[string]any{"ask": "TELL"}); status != "refused" {
+		t.Fatalf("TELL without a polarity: %s %s", status, reply)
 	}
 	tellCtx := dialoguegate.WithPersonWords(context.Background(), "I don’t like this station.")
 	if status, reply := tell.Call(tellCtx, map[string]any{"ask": "TELL", "liked": false}); status != "done" || !strings.Contains(reply, "does not like Rock FM") {

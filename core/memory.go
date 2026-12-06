@@ -158,8 +158,13 @@ func plural(n int, one, many string) string {
 }
 
 // MemoryTool reads music history and learned tastes and writes explicitly requested memories.
-func (k *Core) MemoryTool() tasks.Tool {
-	return tasks.Tool{Name: "memory", Domain: "memory",
+func (k *Core) MemoryTool() tasks.Tool { return k.memoryTool(false) }
+
+// MemoryReadTool exposes the same reads to tasks without granting write access.
+func (k *Core) MemoryReadTool() tasks.Tool { return k.memoryTool(true) }
+
+func (k *Core) memoryTool(readOnly bool) tasks.Tool {
+	tool := tasks.Tool{Name: "memory", Domain: "memory",
 		Description: "What Nina remembers of the person's taste and of the music (her semantic world's taste, kept across " +
 			"restarts). LAST: what is playing and what played before, the latest first (\"what was I listening to?\", " +
 			"\"what was that station?\"). LIKES: what the person likes and dislikes, learned from what they kept on, skipped " +
@@ -167,11 +172,11 @@ func (k *Core) MemoryTool() tasks.Tool {
 			"true) or dislike (liked false) the music playing now (\"I love this station\"). To play the same again, the " +
 			"music card's AGAIN. KEEP: a fact the person asks you to remember (\"remember that my sister's birthday is " +
 			"on March 3rd\", a name, a habit): kept in your memory for recall; not a reminder at a time (timers) nor " +
-			"one for the next conversation (keep_in_mind). FORGET: remove an exact saved fact when the person asks. " +
+			"one for the next conversation (keep_in_mind). FORGET: find and remove a single saved fact when the person asks. " +
 			"For what was said before, recall.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"ask":   map[string]any{"type": "string", "enum": []any{"LAST", "LIKES", "TELL", "KEEP", "FORGET"}},
-			"fact":  map[string]any{"type": "string", "description": "KEEP: the fact, in the person's words. FORGET: the exact text of the saved fact to remove."},
+			"fact":  map[string]any{"type": "string", "description": "KEEP: the fact supported by the person's words. FORGET: optional words identifying the saved fact."},
 			"kind":  map[string]any{"type": "string", "enum": []any{"music", "light"}, "description": "LIKES: what of (default music)"},
 			"liked": map[string]any{"type": "boolean", "description": "TELL: true, they love it; false, they dislike it"}},
 			"required": []any{"ask"}},
@@ -201,6 +206,9 @@ func (k *Core) MemoryTool() tasks.Tool {
 				}
 				return "done", likesText(k.Taste.Top(kind, c), noun)
 			case "TELL":
+				if readOnly || dialoguegate.MemoryWriteSource(ctx) == "" {
+					return "refused", "Tell me your preference in this conversation."
+				}
 				if k.Music == nil || k.Taste == nil || k.Taste.Home == nil {
 					return "refused", "no music here"
 				}
@@ -209,7 +217,7 @@ func (k *Core) MemoryTool() tasks.Tool {
 					return "refused", "nothing is playing now: tell me while it plays"
 				}
 				liked, stated := a["liked"].(bool)
-				if !stated || !dialoguegate.MusicOpinion(ctx, k.wakeName(), st.Name, liked) {
+				if !stated {
 					return "refused", "Tell me whether you like what is playing before I record a preference."
 				}
 				d := -2.0
@@ -223,32 +231,47 @@ func (k *Core) MemoryTool() tasks.Tool {
 				}
 				return "done", fmt.Sprintf("Noted: the person does not like %s; I'll choose it less.", stationLine(st, "", ""))
 			case "KEEP", "FORGET":
-				verb := strings.ToUpper(ask)
-				fact, _ := a["fact"].(string)
-				source, authorized := dialoguegate.MemoryFact(ctx, k.wakeName(), verb, fact)
-				if !authorized {
-					if verb == "FORGET" {
-						return "refused", "Tell me exactly which saved note you want me to forget."
-					}
-					return "refused", "Tell me explicitly what you want me to remember."
+				if readOnly {
+					return "refused", "Ask me directly to change a saved note."
 				}
-				if verb == "KEEP" {
-					if err := k.Log.RememberFact(k.Cfg.Now(), source); err != nil {
+				source := dialoguegate.MemoryWriteSource(ctx)
+				fact, _ := a["fact"].(string)
+				fact = strings.TrimSpace(fact)
+				if strings.EqualFold(ask, "KEEP") {
+					if source == "" || !nlog.FactSupported(fact, source) {
+						return "refused", "Tell me what you want me to remember."
+					}
+					if err := k.Log.RememberFact(k.Cfg.Now(), fact, source); err != nil {
 						return "error", "I couldn't save that note."
 					}
-					return "done", fmt.Sprintf("Kept in my memory: %q (recall finds it).", source)
+					return "done", fmt.Sprintf("Kept in my memory: %q (recall finds it).", fact)
 				}
-				removed, err := k.Log.ForgetFact(source)
+				if source == "" || fact != "" && !nlog.FactSupported(fact, source) {
+					return "refused", "Tell me which saved note you want me to forget."
+				}
+				matches, err := k.Log.ForgetFact(source, fact)
 				if err != nil {
 					return "error", "I couldn't remove that saved note."
 				}
-				if !removed {
-					return "refused", "I couldn't find that exact saved note."
+				switch len(matches) {
+				case 0:
+					return "refused", "I have no saved note like that."
+				case 1:
+					return "done", fmt.Sprintf("I forgot the saved note: %q.", matches[0])
+				default:
+					return "refused", "Which note should I forget?\n- " + strings.Join(matches, "\n- ")
 				}
-				return "done", "I forgot the saved note."
 			}
 			return "error", "Use LAST, LIKES, TELL, KEEP or FORGET."
 		}}
+	if readOnly {
+		tool.Description = "Read Nina's learned tastes (LIKES) or what played (LAST). Use recall to find saved notes."
+		props := tool.Parameters["properties"].(map[string]any)
+		props["ask"] = map[string]any{"type": "string", "enum": []any{"LAST", "LIKES"}}
+		delete(props, "liked")
+		delete(props, "fact")
+	}
+	return tool
 }
 
 // stop words: what an FTS query of the person's question would match everywhere.

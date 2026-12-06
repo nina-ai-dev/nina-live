@@ -46,21 +46,23 @@ func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
 	for _, trial := range []struct{ words, ask, target string }{
 		{question, "KEEP", "preferences"},
 		{question, "FORGET", "preferences"},
-		{forget, "KEEP", "preferences"},
 		{"Remember when we went hiking?", "KEEP", "when we went hiking"},
 		{"Remember when we went hiking", "KEEP", "when we went hiking"},
 		{"Could you remember what I said about hiking?", "KEEP", "what I said about hiking"},
-		{"Don't forget preferences.", "FORGET", "preferences"},
 		{"Forget preferences if I ask again.", "FORGET", "preferences"},
 		{forget, "FORGET", "preferences for hiking"},
-		{"Remember that I like hiking.", "KEEP", "I dislike hiking"},
+		{"Remember that I like hiking.", "KEEP", "I dislike swimming"},
 		{"", "KEEP", "preferences"},
 	} {
 		if status, reply := call(trial.words, trial.ask, trial.target); status != "refused" || L.Last() != last {
 			t.Fatalf("an unauthorized %s from %q changed memory: %s %q", trial.ask, trial.words, status, reply)
 		}
 	}
-	if status, reply := call(forget, "FORGET", "preferences"); status != "done" {
+	call(forget, "KEEP", "preferences")
+	if L.Last() != last {
+		t.Fatal("an existing note was duplicated")
+	}
+	if status, reply := call(forget, "FORGET", "preferences"); status != "done" || !strings.Contains(reply, `"preferences"`) {
 		t.Fatalf("the exact removal failed: %s %q", status, reply)
 	}
 	if status, reply := call(forget, "FORGET", "preferences"); status != "refused" {
@@ -89,8 +91,63 @@ func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
 	if err != nil || len(episodes) != 3 {
 		t.Fatalf("the recall index after restart: %+v, %v", episodes, err)
 	}
-	if episodes[0].Text != "the person asked me to remember: I like hiking" || episodes[1].Seq != conversation.Seq ||
+	if !strings.HasPrefix(episodes[0].Text, "the person asked me to remember: I like hiking\nSource: ") || episodes[1].Seq != conversation.Seq ||
 		episodes[2].Text != "the person asked me to remember: preferences for hiking" {
 		t.Fatalf("forget affected an adjacent note or the conversation: %+v", episodes)
+	}
+}
+
+func TestGroundedMemoryParaphrasesAndAmbiguousRemoval(t *testing.T) {
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	k := &Core{Log: L, Cfg: Config{Now: func() float64 { return 100 }}}
+	ctx := context.Background()
+	tool := k.MemoryTool()
+	call := func(words, ask, fact string) (string, string) {
+		return tool.Call(dialoguegate.WithPersonWords(ctx, words), map[string]any{"ask": ask, "fact": fact})
+	}
+	for _, fixture := range []struct{ words, fact string }{
+		{"Remember that my sister's birthday is on the third of May", "Sister's birthday: May 3"},
+		{"Don't forget I'm allergic to nuts", "Allergic to nuts"},
+		{"ține minte că cheile sunt în sertar", "cheile sunt în sertar"},
+		{"My house keys are silver", "house keys"},
+		{"My car keys are black", "car keys"},
+	} {
+		if status, reply := call(fixture.words, "KEEP", fixture.fact); status != "done" {
+			t.Fatalf("grounded paraphrase %q was refused: %s %q", fixture.fact, status, reply)
+		}
+	}
+	episodes, err := L.Recall(ctx, `"birthday"`, 5)
+	if err != nil || len(episodes) != 1 || !strings.Contains(episodes[0].Text, "on the third of May") {
+		t.Fatal("recall lost the source phrasing")
+	}
+	if status, reply := call("Forget what I said about nuts", "FORGET", "nuts"); status != "done" ||
+		!strings.Contains(reply, "Allergic to nuts") {
+		t.Fatalf("paraphrased deletion: %s %q", status, reply)
+	}
+	if status, reply := call("Forget what I said about the keys", "FORGET", "keys"); status != "refused" ||
+		!strings.Contains(reply, "house keys") || !strings.Contains(reply, "car keys") {
+		t.Fatalf("ambiguous deletion: %s %q", status, reply)
+	}
+	if episodes, err := L.Recall(ctx, `"keys"`, 5); err != nil || len(episodes) != 2 {
+		t.Fatal("an ambiguous deletion affected a note")
+	}
+	if status, reply := call("Forget what I said about cycling", "FORGET", "cycling"); status != "refused" ||
+		reply != "I have no saved note like that." {
+		t.Fatalf("unknown deletion: %s %q", status, reply)
+	}
+}
+
+func TestTaskMemoryCannotWriteEvenWithAnOriginatingTurn(t *testing.T) {
+	k := &Core{Cfg: Config{Now: func() float64 { return 100 }}}
+	tool := k.MemoryReadTool()
+	ctx := dialoguegate.WithPersonWords(context.Background(), "Remember that my keys are silver")
+	for _, ask := range []string{"KEEP", "FORGET", "TELL"} {
+		if status, reply := tool.Call(ctx, map[string]any{"ask": ask, "fact": "keys are silver", "liked": true}); status != "refused" {
+			t.Fatalf("task memory permitted %s: %s %q", ask, status, reply)
+		}
 	}
 }

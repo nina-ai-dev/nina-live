@@ -1,12 +1,18 @@
 package log
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
 
-// RememberFact saves the fact and makes it findable through recall in one transaction.
-func (l *Log) RememberFact(at float64, fact string) error {
-	data, err := json.Marshal(struct {
-		Fact string `json:"fact"`
-	}{fact})
+const savedFact = `stream = 'memory' AND kind = 'fact'`
+const factText = `trim(json_extract(data, '$.fact'))`
+
+// RememberFact saves the fact and its source and indexes both for recall in one transaction.
+func (l *Log) RememberFact(at float64, fact, source string) error {
+	data, err := json.Marshal(map[string]string{"fact": fact, "source": source})
 	if err != nil {
 		return err
 	}
@@ -17,11 +23,15 @@ func (l *Log) RememberFact(at float64, fact string) error {
 		return err
 	}
 	defer tx.Rollback()
+	var exists bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM events WHERE `+savedFact+` AND `+factText+` = ?)`, fact).Scan(&exists); err != nil || exists {
+		return err
+	}
 	ev := Event{Seq: l.last + 1, At: at, Stream: "memory", Kind: "fact", Data: data, V: 1}
 	if err := insertEvent(tx, ev); err != nil {
 		return err
 	}
-	if err := indexEpisode(tx, ev, "the person asked me to remember: "+fact); err != nil {
+	if err := indexEpisode(tx, ev, "the person asked me to remember: "+fact+"\nSource: "+source); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -31,30 +41,105 @@ func (l *Log) RememberFact(at float64, fact string) error {
 	return nil
 }
 
-// ForgetFact removes all copies of an exact saved fact from recall and clears their events.
-// Empty markers preserve event numbering, including if the last saved event was forgotten.
-func (l *Log) ForgetFact(fact string) (bool, error) {
+// ForgetFact removes a single best matching saved note and its recall entries.
+// A tie leaves all notes in place. Empty markers preserve event numbering.
+func (l *Log) ForgetFact(source, subject string) ([]string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	tx, err := l.db.Begin()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	defer tx.Rollback()
-	const saved = `stream = 'memory' AND kind = 'fact' AND trim(json_extract(data, '$.fact')) = ?`
-	if _, err := tx.Exec(`DELETE FROM episodes WHERE kind = 'memory.fact' AND seq IN (SELECT seq FROM events WHERE `+saved+`)`, fact); err != nil {
-		return false, err
-	}
-	changed, err := tx.Exec(`UPDATE events SET kind = 'forgotten', data = '{}' WHERE `+saved, fact)
+	rows, err := tx.Query(`SELECT DISTINCT ` + factText + ` FROM events WHERE ` + savedFact + ` AND ` + factText + ` <> '' ORDER BY 1`)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	count, err := changed.RowsAffected()
-	if err != nil {
-		return false, err
+	var facts []string
+	for rows.Next() {
+		var fact string
+		if err := rows.Scan(&fact); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		facts = append(facts, fact)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	matches := bestFacts(facts, source, subject)
+	if len(matches) != 1 {
+		return matches, nil
+	}
+	const selected = savedFact + ` AND ` + factText + ` = ?`
+	if _, err := tx.Exec(`DELETE FROM episodes WHERE kind = 'memory.fact' AND seq IN (SELECT seq FROM events WHERE `+selected+`)`, matches[0]); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`UPDATE events SET kind = 'forgotten', data = '{}' WHERE `+selected, matches[0]); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return false, err
+		return nil, err
 	}
-	return count > 0, nil
+	return matches, nil
+}
+
+// FactSupported requires at least half the fact's distinct content words in the source.
+func FactSupported(fact, source string) bool {
+	words := factWords(fact)
+	return len(words) > 0 && 2*factOverlap(words, factWords(source)) >= len(words)
+}
+
+func bestFacts(facts []string, source, subject string) []string {
+	sourceWords := factWords(source)
+	subjectWords := factWords(subject)
+	grounded := make(map[string]bool)
+	for word := range subjectWords {
+		if sourceWords[word] {
+			grounded[word] = true
+		}
+	}
+	var best []string
+	var bestOverlap, bestSize int
+	for _, fact := range facts {
+		words := factWords(fact)
+		overlap := factOverlap(words, sourceWords)
+		if overlap == 0 || 2*overlap < len(words) || 2*factOverlap(words, grounded) < len(subjectWords) {
+			continue
+		}
+		// With the same overlap, prefer the note with fewer unmatched words.
+		if overlap > bestOverlap || overlap == bestOverlap && len(words) < bestSize {
+			best = best[:0]
+			bestOverlap, bestSize = overlap, len(words)
+		}
+		if overlap == bestOverlap && len(words) == bestSize {
+			best = append(best, fact)
+		}
+	}
+	return best
+}
+
+func factOverlap(fact, source map[string]bool) int {
+	var count int
+	for word := range fact {
+		if source[word] {
+			count++
+		}
+	}
+	return count
+}
+
+func factWords(text string) map[string]bool {
+	words := make(map[string]bool)
+	for _, word := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}) {
+		if utf8.RuneCountInString(word) >= 3 {
+			words[word] = true
+		}
+	}
+	return words
 }

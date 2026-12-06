@@ -525,12 +525,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 	}))
 	// memory and recall (core/memory.go): the world's taste and what was said and played, the voice's and the tasks'
-	reads = append(reads, k.Recall(), k.MemoryTool(), k.SurprisedTool())
+	reads = append(reads, k.Recall(), k.SurprisedTool())
 	if k.Tasks != nil {
 		reads = append(reads, k.ExplainTool()) // the voice's and the tasks' (the loop below)
 		for _, t := range reads {
 			k.Tasks.AddTool(t)
 		}
+		k.Tasks.AddTool(k.MemoryReadTool())
 		// the deployment's tools for her tasks only (its home's: Home Assistant's, nina-ha-plugin hatools) and the raw
 		// MCP servers' own (mcp.Raw). Each call is what no card covered: logged (stream mcp, uncovered) for the Metis
 		// workspace and the SITL's coverage metric (the redesign's channel C, s-b478fe59)
@@ -543,6 +544,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			k.Report.Snapshot, k.Report.Refused, k.Report.Events, k.Report.Checked, len(k.Report.Mismatch), k.Report.Genesis, k.Report.Pruned, k.Home.Backend(), c.Home.Composed,
 			k.Tasks != nil, time.Since(t0).Seconds())
 	}
+
+	reads = append(reads, k.MemoryTool())
 
 	// her voice: the dialogue, its preferences from the log, the core's tools (and delegate)
 	// their cards: served at /plugins/<name>/, told in the settings event; as they are now (livereg.go)
