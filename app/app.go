@@ -941,6 +941,10 @@ func (a *App) Start(ctx context.Context) error {
 	if err := d.StartPlugins(ctx); err != nil {
 		return err
 	}
+	if a.personas != nil { // who can be here, again now her panel listens (its sticky event: her Settings at load)
+		a.personas.publish()
+		time.AfterFunc(3*time.Second, a.personas.publish)
+	}
 	var v *view
 	if b.Watch != nil && k.World != nil {
 		v = newView(d.Log)
