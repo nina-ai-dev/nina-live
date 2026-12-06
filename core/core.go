@@ -1460,7 +1460,13 @@ func (k *Core) ReportTool() *tasks.Tool {
 			verb, _ := a["verb"].(string)
 			words, _ := a["words"].(string)
 			if strings.EqualFold(strings.TrimSpace(verb), "KEEP") {
-				if refusal := dialoguegate.PersonalReminderRefusal(ctx); refusal != "" {
+				k.mu.Lock()
+				name := k.settings.Name
+				k.mu.Unlock()
+				if name == "" {
+					name = "Nina"
+				}
+				if refusal := dialoguegate.PersonalReminderRefusal(ctx, name); refusal != "" {
 					return "refused", refusal
 				}
 			}

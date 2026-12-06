@@ -224,6 +224,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			}
 			for _, words := range []string{
 				"Remind everyone about lunch at noon tomorrow",
+				"Nina, remind everyone about lunch",
 				"Please remind the volunteer crew about lunch",
 				"Remind me and the organizers about lunch",
 			} {
@@ -233,8 +234,16 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 					t.Fatalf("the group request %q entered the personal ledger: %v", words, out)
 				}
 			}
-			personal := dialoguegate.WithPersonWords(ctx, "Remind me next time to bring my notebook")
-			out := report(personal, map[string]any{"verb": "KEEP", "words": "bring my notebook"})
+			if handled, err := a.K.Action("name", "Clara"); !handled || err != nil {
+				t.Fatalf("setting her name: handled %t, %v", handled, err)
+			}
+			namedGroup := dialoguegate.WithPersonWords(ctx, "Hey Clara, remind everyone about lunch")
+			out := report(namedGroup, map[string]any{"verb": "KEEP", "words": "lunch"})
+			if out["status"] != "refused" || !strings.HasPrefix(out["text"].(string), "I can only keep reminders for you.") || len(a.K.Cognition.Kept()) != 0 {
+				t.Fatalf("the named group request entered the personal ledger or produced the wrong wording: %v", out)
+			}
+			personal := dialoguegate.WithPersonWords(ctx, "Clara, remind me next time to bring my notebook")
+			out = report(personal, map[string]any{"verb": "KEEP", "words": "bring my notebook"})
 			if out["status"] != "done" || len(a.K.Cognition.Kept()) != 1 {
 				t.Fatalf("the personal reminder control did not reach commitments: %v", out)
 			}
