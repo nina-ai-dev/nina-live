@@ -71,7 +71,7 @@ func (b *binding) configureHome(c *Config) error {
 		}
 		c.Home.Map, c.Home.Discover = filepath.Join(b.Dir, p), false
 	}
-	if c.Home.Ontology != "" {
+	{
 		p := filepath.Join(c.Home.Root, "domains", "ontology")
 		if st, err := os.Stat(p); err == nil && st.IsDir() {
 			c.Home.Ontology = p

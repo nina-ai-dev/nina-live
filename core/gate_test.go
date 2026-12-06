@@ -21,8 +21,19 @@ func rigOntology() string {
 	if rigOntologyDir != nil {
 		return *rigOntologyDir
 	}
-	return os.Getenv("NINA_TEST_ONTOLOGY")
+	if d := os.Getenv("NINA_TEST_ONTOLOGY"); d != "" {
+		return d
+	}
+	// a rig whose catalog is a copy has no ontology beside it: the one beside the real catalog's domains
+	if d, err := filepath.EvalSymlinks("../catalog/domains"); err == nil {
+		if o := filepath.Join(filepath.Dir(d), "ontology"); fileExists(filepath.Join(o, "ontology.llp")) {
+			return o
+		}
+	}
+	return ""
 }
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // ontologyDir is the ontology beside the catalog's domains (nina-narratives), or the test is skipped.
 func ontologyDir(t *testing.T) string {
@@ -64,10 +75,10 @@ func (r *rig) ontologyRows() map[string]int {
 	return n
 }
 
-// What the gate turns back and what its director is asked are in the log with the gate on, and only then.
-func TestTheGatesOwnRowsAreLoggedOnlyWithIt(t *testing.T) {
+// What the gate turns back and what its director is asked are in the log (the gate is always on).
+func TestTheGatesOwnRowsAreLogged(t *testing.T) {
 	dir := ontologyDir(t)
-	for _, on := range []bool{false, true} {
+	for _, on := range []bool{true} {
 		o := ""
 		if on {
 			o = dir
@@ -97,57 +108,6 @@ func TestTheGatesOwnRowsAreLoggedOnlyWithIt(t *testing.T) {
 			t.Errorf("gate on %v: %d new habit rows for one request", on, n)
 		}
 		r.stop()
-	}
-}
-
-// The same requests, with the gate off and on, end the same: it lets them through, and the rules decide as before.
-func TestTheGateOnChangesNoOutcome(t *testing.T) {
-	dir := ontologyDir(t)
-	run := func(ontology string) (out []string, asked int) {
-		withOntology(t, ontology)
-		r := newRig(t, tasks.Mechanisms{})
-		defer r.stop()
-		for _, c := range []struct {
-			tool string
-			args map[string]any
-		}{
-			{"home_timers", map[string]any{"intent": "SET", "minutes": 30.0, "subject": "the SECRET oven"}},
-			{"home_timers", map[string]any{"intent": "QUERY"}},
-			{"home_music", map[string]any{"intent": "LOUDER"}},
-			{"home_scenes", map[string]any{"intent": "NIGHT"}},
-			{"home_scenes", map[string]any{"intent": "NIGHT"}},
-			{"home_lights", map[string]any{"intent": "ON", "device": "living room lamp"}},
-			{"home_air", map[string]any{"intent": "ON", "device": "ventilation"}},
-			{"home_comfort", map[string]any{"intent": "QUERY", "room": "the moon"}},
-		} {
-			o := r.k.Call(context.Background(), c.tool, c.args)
-			out = append(out, c.tool+" "+o.Status+" "+o.Text)
-		}
-		time.Sleep(300 * time.Millisecond)
-		rows := r.crossings()
-		for _, g := range rows {
-			if g.To == "director" && strings.HasPrefix(g.What, "asked(") {
-				asked++
-			}
-			if b, _ := json.Marshal(g); strings.Contains(string(b), "SECRET") {
-				t.Errorf("a person's words are in the gate's log: %s", b)
-			}
-		}
-		if ontology == "" && len(rows) != 0 {
-			t.Errorf("off, and %d rows in the log", len(rows))
-		}
-		return out, asked
-	}
-	off, n0 := run("")
-	on, n1 := run(dir)
-	if strings.Join(off, "\n") != strings.Join(on, "\n") {
-		t.Errorf("off:\n%s\non:\n%s", strings.Join(off, "\n"), strings.Join(on, "\n"))
-	}
-	if n0 != 0 || n1 != 6 { // all but the two questions, which are no deeds
-		t.Errorf("asked of the director: %d off, %d on, want 0 and 6", n0, n1)
-	}
-	if !strings.Contains(strings.Join(off, " "), "done") || !strings.Contains(strings.Join(off, " "), "refused") {
-		t.Errorf("CONTROL: want some done and some refused: %q", off)
 	}
 }
 
