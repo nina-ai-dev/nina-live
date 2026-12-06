@@ -86,7 +86,7 @@ func newPersonaHost(reg *personas.Registry, L *nlog.Log, webDir string) *persona
 	return h
 }
 
-// faces links each persona's face into personas-web (its old links taken away first).
+// faces copies each persona's face into personas-web (what was there before taken away first).
 func (h *personaHost) faces() {
 	if h.webDir == "" {
 		return
@@ -96,9 +96,17 @@ func (h *personaHost) faces() {
 		if b.FaceDir == "" {
 			continue
 		}
-		d := filepath.Join(h.webDir, b.Name)
-		if os.MkdirAll(d, 0o755) == nil {
-			os.Symlink(b.FaceDir, filepath.Join(d, "face"))
+		// copied, not linked: her panel serves a static folder through an os.Root, which refuses a link out of it
+		d := filepath.Join(h.webDir, b.Name, "face")
+		if os.MkdirAll(d, 0o755) != nil {
+			continue
+		}
+		for _, f := range personas.Frames {
+			if src, ok := b.HasFrame(f); ok {
+				if raw, err := os.ReadFile(src); err == nil {
+					os.WriteFile(filepath.Join(d, f+".webp"), raw, 0o644)
+				}
+			}
 		}
 	}
 }

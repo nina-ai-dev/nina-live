@@ -63,7 +63,7 @@ func TestWhoIsHere(t *testing.T) {
 		return h, f
 	}
 	h, f := mk()
-	if _, err := os.Lstat(filepath.Join(root, "personas-web", "solenne", "face")); err != nil {
+	if st, err := os.Lstat(filepath.Join(root, "personas-web", "solenne", "face", "neutral.webp")); err != nil || !st.Mode().IsRegular() {
 		t.Error("her face not where her panel serves it")
 	}
 	if ok, err := h.Action("persona", "Solenne"); !ok || err != nil {
