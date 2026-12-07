@@ -251,11 +251,26 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			if o := told(gone); o.Status != "doubted" {
 				t.Fatalf("a member's removal in the office: %+v", o)
 			}
+			// a person's yes: only the administrator's counts ("I'm Groot, yes": the statement, then the yes)
+			yes := func() (string, string) {
+				c, cancel := context.WithTimeout(dialoguegate.WithForce(ctx, dialoguegate.Request), 5*time.Second)
+				defer cancel()
+				return a.K.YesTool().Call(c, map[string]any{"about": "forget that Maria is away"})
+			}
+			if status, text := yes(); status != "refused" {
+				t.Fatalf("a member's yes released it: %s %q", status, text)
+			}
 			if o := told(map[string]any{"intent": "KEEP", "about": "me", "relation": "part", "value": "administrator"}); o.Status != "done" {
 				t.Fatalf("I am the administrator: %+v", o)
 			}
+			if status, text := yes(); status != "done" {
+				t.Fatalf("the administrator's yes: %s %q", status, text)
+			}
+			if status, _ := yes(); status != "refused" {
+				t.Fatal("one yes released two things")
+			}
 			if o := told(gone); o.Status != "doubted" {
-				t.Fatalf("the administrator's removal: %+v", o)
+				t.Fatalf("the administrator's removal is asked back too: %+v", o)
 			}
 			report := voiceTools(a.K, nil, "").Funcs["keep_in_mind"]
 			if report == nil {
