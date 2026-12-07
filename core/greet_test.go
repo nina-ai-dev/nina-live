@@ -110,3 +110,53 @@ func TestDoNotDisturbHoldsTheGreeting(t *testing.T) {
 		t.Fatal("do not disturb off: quiet still")
 	}
 }
+
+// Do-not-disturb's three sources ask the same quiet: the switch, the phone, and a time span of her settings; it
+// ends when the last of them does.
+func TestDoNotDisturbByTheSwitchThePhoneAndTheTimeOfDay(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil || r.k.World == nil {
+		t.Skip("no ontology")
+	}
+	at := time.Date(2026, 12, 7, 21, 0, 0, 0, time.Local) // a Monday evening
+	r.k.Cfg.Now = func() float64 { return float64(at.Unix()) }
+	quiet := func(want bool, what string) {
+		t.Helper()
+		r.k.dndSync(false)
+		if got := r.k.quietNow(); got != want {
+			t.Fatalf("%s: quiet %v, want %v (%v)", what, got, want, r.k.dndView())
+		}
+	}
+	quiet(false, "nothing asked")
+	if done, err := r.k.Action("dnd_spans", `[{"name":"Night","from":"22:00","to":"07:00","days":[1,2,3,4,5]}]`); !done || err != nil {
+		t.Fatal(done, err)
+	}
+	quiet(false, "before the span")
+	at = at.Add(90 * time.Minute) // 22:30 Monday
+	quiet(true, "in the span")
+	if why := r.k.dndView()["why"]; why != "schedule Night" {
+		t.Fatalf("why: %v", why)
+	}
+	at = time.Date(2026, 12, 12, 6, 0, 0, 0, time.Local) // Saturday 06:00: Friday's night still
+	quiet(true, "the morning after a day of the span")
+	at = time.Date(2026, 12, 13, 6, 0, 0, 0, time.Local) // Sunday 06:00: Saturday is not one of its days
+	quiet(false, "the morning after a day that is not")
+	if err := r.k.DNDFrom(true, "phone"); err != nil {
+		t.Fatal(err)
+	}
+	quiet(true, "the phone")
+	if err := r.k.DNDFrom(true, "settings"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.k.DNDFrom(false, "phone"); err != nil {
+		t.Fatal(err)
+	}
+	quiet(true, "the switch, the phone's ended")
+	if err := r.k.DNDFrom(false, "settings"); err != nil {
+		t.Fatal(err)
+	}
+	quiet(false, "all ended")
+	if _, err := r.k.Action("dnd_spans", `[{"from":"25:00","to":"07:00"}]`); err == nil {
+		t.Fatal("a time that is none was taken")
+	}
+}

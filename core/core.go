@@ -175,7 +175,11 @@ type Core struct {
 	emptySince   float64           // when the radar last saw the place become empty (0: not yet)
 	machineHot   bool              // her machine is past its limit (machine.go)
 	seenState
-	settings   Settings  // her screens' settings (core/settings.go)
+	settings   Settings // her screens' settings (core/settings.go)
+	dndPhone   bool     // the person's phone asks do-not-disturb (core/dnd.go)
+	dndOn      bool     // what the sources asked together, as last told
+	dndWhy     string
+	dndKnown   bool
 	base       *Settings // the temperament's numbers from its file
 	lastMinute string
 	mood       *persona.Selector // Nina's temperament; nil without one
@@ -1341,6 +1345,7 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 		case <-tk.C:
 			k.homeBeat()
 			k.clock()
+			k.dndSync(false)
 			k.temperament()
 		}
 	}
