@@ -94,6 +94,8 @@ type Config struct {
 		Transform *bool         `yaml:"transform"`
 		Steer     *bool         `yaml:"steer"`
 		FollowUp  *bool         `yaml:"follow_up"`
+		// her memory before each request: what the task's words find of before (default on; memory subject, step 1)
+		Recall *bool `yaml:"recall"`
 		// a goal goes through the escalate package's rules (the redesign's step 6): whether one starts, and steering or
 		// stopping the one that runs. Default on (the maintainer, 2026-12-06: the rules decide); false: the voice's own
 		// delegate tool, as before
@@ -465,7 +467,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		cc.Tasks = &tasks.Config{Provider: c.Tasks.Provider, Model: c.Tasks.Model, KeyFile: c.Tasks.Key, System: charter, Fallbacks: fbs,
 			MaxTurns: c.Tasks.MaxTurns, Timeout: c.Tasks.Timeout,
-			Mech:   tasks.Mechanisms{Transform: on(c.Tasks.Transform), Steer: on(c.Tasks.Steer), FollowUp: on(c.Tasks.FollowUp)},
+			Mech:   tasks.Mechanisms{Transform: on(c.Tasks.Transform), Steer: on(c.Tasks.Steer), FollowUp: on(c.Tasks.FollowUp), Recall: on(c.Tasks.Recall)},
 			Strain: func(err error) { strainOf("mind", err) }}
 		if a.gate != nil {
 			cc.Tasks.Gate = a.gate.TaskCall

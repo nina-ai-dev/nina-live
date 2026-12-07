@@ -1057,3 +1057,58 @@ func TestTheExplainerReadsTheImage(t *testing.T) {
 		t.Fatalf("the image's script: %.400s", s)
 	}
 }
+
+// TestHerMemoryComesBeforeEachRequest: with Recall, a task's goal finds what was said and kept before (the log's
+// episodes), put before each request once, never piled; the turn that asked for the task (seconds old) is not its
+// memory; without Recall, nothing (the memory subject s-556bc2b6, step 1).
+func TestHerMemoryComesBeforeEachRequest(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		r := newRig(t, tasks.Mechanisms{Recall: on})
+		now := float64(time.Now().Unix())
+		for _, e := range []struct {
+			at         float64
+			kind, text string
+		}{
+			{now - 3*86400, "fact", "the person asked me to remember: the plumber comes on Fridays"},
+			{now - 86400, "heard", "can the plumber also look at the kitchen tap"},
+			{now - 2, "heard", "when is the plumber coming"}, // the turn itself
+		} {
+			ev, err := r.k.Log.Append(e.at, "dialog", e.kind, "", "", map[string]any{"text": e.text}, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if e.kind == "fact" {
+				ev.Stream, ev.Kind = "memory", "fact"
+			}
+			r.k.Log.Episode(ev, e.text)
+		}
+		var seen []int
+		var first string
+		step := func(next *ai.AssistantMessage) providers.FauxResponseStep {
+			return func(req ai.TranscriptContext, _ *ai.SimpleStreamOptions, _ *providers.FauxState, _ *ai.Model) *ai.AssistantMessage {
+				seen = append(seen, count(req, "EARLIER (from her memory"))
+				if first == "" && len(req.Messages) > 0 {
+					first = text(req.Messages[0])
+				}
+				return next
+			}
+		}
+		r.faux.SetResponses([]providers.FauxResponseStep{
+			step(providers.FauxAssistantMessage(ai.ContentList{providers.FauxToolCall("home_comfort", map[string]any{"intent": "QUERY", "room": "lab"})}, ai.StopToolUse)),
+			step(say("On Friday.")),
+		})
+		wait(t, r.k.Tasks.Delegate("When is the plumber coming?", "info"))
+		want := 0
+		if on {
+			want = 1
+		}
+		if len(seen) != 2 || seen[0] != want || seen[1] != want {
+			t.Fatalf("recall %v: EARLIER per request %v", on, seen)
+		}
+		if on && (!strings.Contains(first, "I was asked to keep · the person asked me to remember: the plumber comes on Fridays") ||
+			!strings.Contains(first, "the person said · can the plumber also look at the kitchen tap") ||
+			strings.Contains(first, "when is the plumber coming")) {
+			t.Fatalf("her memory: %q", first)
+		}
+	}
+}
