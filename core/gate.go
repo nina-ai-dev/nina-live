@@ -37,14 +37,18 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 		if standing = q.Role == FromStanding; standing {
 			return FromStanding
 		}
-		return ontolink.Everybody(q)
+		return k.asksAs(ontolink.Everybody(q))
 	}
 	g.L.World = func(f ontolink.Frame) []string {
 		deed, class, ok := strings.Cut(f["consent"], " ")
-		if !standing || !ok || f["routine"] == "" {
-			return nil
+		var world []string
+		if k.quietNow() { // a reading: somebody asked not to be disturbed (quiet.go)
+			world = append(world, "quiet")
 		}
-		return []string{fmt.Sprintf("consented(%s,%s)", deed, class)}
+		if !standing || !ok || f["routine"] == "" {
+			return world
+		}
+		return append(world, fmt.Sprintf("consented(%s,%s)", deed, class))
 	}
 	if k.Routines != nil { // who keeps what a deed done for a while owes (core/owed.go)
 		g.Owed = func(q metishome.Request, verb string) { k.owed.Store(q.Domain, verb) }

@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -75,7 +77,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			write(filepath.Join(homeProvider, "plugin.yaml"), "name: home-assistant\nkind: knowledge\n")
 			officePlugin := filepath.Join(dir, "office")
 			write(filepath.Join(officePlugin, "plugin.yaml"), string(manifest))
-			for _, name := range []string{"domains", "world"} {
+			for _, name := range []string{"domains", "world", "principals.yaml", "day.yaml"} {
 				if name == "domains" && trial.problem != "" {
 					if trial.problem == "uncertified" {
 						if trial.name == "wrong image certificate" {
@@ -219,6 +221,42 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			if len(device) != 0 {
 				t.Fatal("the office sent a command to the home provider")
 			}
+			// its own files: nobody owns the studio, the manager is taken at their word, an arrival is greeted
+			if !tools["home_told"] || a.K.Cfg.Everybody != "member" || a.K.Cfg.Trusted != "owner" || a.K.Cfg.GreetAfter <= 0 {
+				t.Fatalf("the office's principals and day were not read: told=%v everybody=%q trusted=%q greet=%v",
+					tools["home_told"], a.K.Cfg.Everybody, a.K.Cfg.Trusted, a.K.Cfg.GreetAfter)
+			}
+			// the told card answers on her beats
+			runCtx, stopRun := context.WithCancel(ctx)
+			defer stopRun()
+			go a.K.Run(runCtx, 50*time.Millisecond)
+			told := func(args map[string]any) metishome.Outcome { // as the voice asks: the turn's force with it
+				c, cancel := context.WithTimeout(dialoguegate.WithForce(ctx, dialoguegate.Request), 5*time.Second)
+				defer cancel()
+				for _, h := range a.K.HomeToolsFrom(core.FromVoice) {
+					if h.Name == "home_told" {
+						status, text := h.Call(c, args)
+						return metishome.Outcome{Status: status, Text: text}
+					}
+				}
+				t.Fatal("no told tool for the voice")
+				return metishome.Outcome{}
+			}
+			maria := map[string]any{"intent": "KEEP", "about": "Maria", "relation": "away", "value": "until Friday"}
+			gone := map[string]any{"intent": "FORGET", "about": "Maria", "relation": "away"}
+			if o := told(maria); o.Status != "done" {
+				t.Fatalf("a member's note: %+v", o)
+			}
+			// the office asks back before any lasting deed, whoever asks (its consent_office): nothing is removed unasked
+			if o := told(gone); o.Status != "doubted" {
+				t.Fatalf("a member's removal in the office: %+v", o)
+			}
+			if o := told(map[string]any{"intent": "KEEP", "about": "me", "relation": "part", "value": "administrator"}); o.Status != "done" {
+				t.Fatalf("I am the administrator: %+v", o)
+			}
+			if o := told(gone); o.Status != "doubted" {
+				t.Fatalf("the administrator's removal: %+v", o)
+			}
 			report := voiceTools(a.K, nil, "").Funcs["keep_in_mind"]
 			if report == nil {
 				t.Fatal("the office lost its commitments card")
@@ -230,7 +268,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 				"Remind me and the organizers about lunch",
 			} {
 				group := dialoguegate.WithPersonWords(ctx, words)
-				out := report(group, map[string]any{"verb": "KEEP", "words": "lunch"})
+				out := report(group, map[string]any{"verb": "KEEP", "words": "lunch", "for": "others"})
 				if out["status"] != "refused" || len(a.K.Cognition.Kept()) != 0 {
 					t.Fatalf("the group request %q entered the personal ledger: %v", words, out)
 				}
@@ -240,12 +278,12 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			}
 			name := firstOf(trial.wakeName, "Clara")
 			namedGroup := dialoguegate.WithPersonWords(ctx, "Hey "+name+", remind everyone about lunch")
-			out := report(namedGroup, map[string]any{"verb": "KEEP", "words": "lunch"})
+			out := report(namedGroup, map[string]any{"verb": "KEEP", "words": "lunch", "for": "others"})
 			if out["status"] != "refused" || !strings.HasPrefix(out["text"].(string), "I can only keep reminders for you.") || len(a.K.Cognition.Kept()) != 0 {
 				t.Fatalf("the named group request entered the personal ledger or produced the wrong wording: %v", out)
 			}
 			personal := dialoguegate.WithPersonWords(ctx, name+", remind me next time to bring my notebook")
-			out = report(personal, map[string]any{"verb": "KEEP", "words": "bring my notebook"})
+			out = report(personal, map[string]any{"verb": "KEEP", "words": "bring my notebook", "for": "me"})
 			if out["status"] != "done" || len(a.K.Cognition.Kept()) != 1 {
 				t.Fatalf("the personal reminder control did not reach commitments: %v", out)
 			}

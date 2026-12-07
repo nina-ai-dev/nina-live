@@ -32,7 +32,7 @@ func toldAsked(tool string, args map[string]any) string {
 		return ""
 	}
 	in, _ := args["intent"].(string)
-	if in = strings.ToUpper(strings.TrimSpace(in)); in == "KEEP" || in == "FORGET" {
+	if in = strings.ToUpper(strings.TrimSpace(in)); in == "KEEP" || in == "FORGET" || in == "UNLINK" {
 		return in
 	}
 	return ""
@@ -73,6 +73,9 @@ func (k *Core) toldMissing(tool string, args map[string]any) (metishome.Outcome,
 	if which == "KEEP" && argText(args, "value") == "" {
 		return metishome.Outcome{Status: "refused", Text: "What should I note about them?"}, true
 	}
+	if which == "UNLINK" || strings.EqualFold(relation, "device") {
+		return metishome.Outcome{}, false // a device is linked or unlinked by keepDevice, not a statement about them
+	}
 	if which == "FORGET" {
 		id, words := toldAbout(args)
 		k.World.Home.W.Lock()
@@ -89,6 +92,9 @@ func (k *Core) toldMissing(tool string, args map[string]any) (metishome.Outcome,
 func (k *Core) keepTold(ctx context.Context, args map[string]any) error {
 	id, _ := toldAbout(args)
 	now := k.Cfg.Now()
+	if which := toldAsked("home_told", args); which == "UNLINK" || strings.EqualFold(argText(args, "relation"), "device") { // "you may know me by my phone" (seen.go)
+		return k.keepDevice(ctx, id, toldAsked("home_told", args) == "KEEP")
+	}
 	ev := semhome.Event{At: now, Kind: "tell", Person: "the person", ID: id, Var: strings.ToLower(argText(args, "relation")), Ref: k.lastSaid(ctx)}
 	if toldAsked("home_told", args) == "KEEP" {
 		ev.Value = argText(args, "value")
@@ -174,3 +180,55 @@ type toldHost struct{}
 
 func (toldHost) Tick(map[string]int) []string             { return nil }
 func (toldHost) OnEvent(string, []string, map[string]any) {}
+
+// Administrator is the part a person may say they have here ("I am the administrator", "I am root").
+const Administrator = "administrator"
+
+// asksAs: the role a person's request is asked as. Where nothing says who is speaking, it is the premises' role for
+// everybody (Cfg.Everybody; the home's: owner). These places are on trust (the user, 2026-12-06): a person who said
+// they are the administrator asks as the owner, for as long as that statement stands (this conversation: told.go).
+// The statement is the world's, with the turn it was said in; the role each request was asked as is in the journal.
+func (k *Core) asksAs(owner string) string {
+	role := k.Cfg.Everybody
+	if role == "" {
+		role = owner
+	}
+	if k.Cfg.Trusted == "" || k.Cfg.Trusted == role || k.World == nil {
+		return role
+	}
+	k.World.Home.W.Lock()
+	s, ok := k.World.Home.W.Told(Here, "part", k.Cfg.Now())
+	k.World.Home.W.Unlock()
+	if ok && strings.EqualFold(s.Value, Administrator) {
+		return k.Cfg.Trusted
+	}
+	return role
+}
+
+// keepDevice: the person here opts in (KEEP) or out of being known by a device they carry. It is linked to them by
+// name: the person here must have said who they are; the person named, not "whoever is here", is who it means.
+func (k *Core) keepDevice(ctx context.Context, id string, keep bool) error {
+	person := id
+	if id == Here {
+		k.World.Home.W.Lock()
+		s, ok := k.World.Home.W.Told(Here, "named", k.Cfg.Now())
+		k.World.Home.W.Unlock()
+		if !ok {
+			return errNotSaid("Tell me your name first; then I can know you by your phone.")
+		}
+		person, _ = toldAbout(map[string]any{"about": s.Value})
+	}
+	if !keep {
+		k.unlinkAll(person, k.lastSaid(ctx))
+		return nil
+	}
+	if err := k.linkHere(person, k.lastSaid(ctx)); err != nil {
+		return errNotSaid("I cannot tell your phone apart from the others here just now: " + err.Error() + ".")
+	}
+	return nil
+}
+
+// errNotSaid is a refusal she says as it is (not a failure of hers).
+type errNotSaid string
+
+func (e errNotSaid) Error() string { return string(e) }

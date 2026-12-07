@@ -322,6 +322,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	listed, settings := pluginList(c)
 	disabled := disabledAtStart(c)
 	bound, bindErr := activeBinding(c.Role, listed, disabled, stdlog.Printf)
+	place, placeErr := premisesOf(bound) // who asks there and its day, from the plugin's own files
+	if placeErr != nil {
+		stdlog.Printf("premises: %v (her defaults apply: everybody the owner, nobody greeted, no quiet hours)", placeErr)
+		place = Premises{}
+	}
 	if bindErr != nil {
 		stdlog.Printf("premises: %v: premise-free until it is there", bindErr)
 	}
@@ -440,7 +445,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	cc := core.Config{Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, NoHome: premisesIssue != "", RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
-		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
+		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Everybody: place.Everybody, Trusted: place.Trusted, GreetAfter: place.GreetAfter, SmallTalkAfter: place.SmallTalkAfter, DeviceSalt: deviceSalt(), Quiet: func() bool { return place.quietAt(now()) }, Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
 	if root != baseRoot {
 		cc.Temperament = filepath.Join(baseRoot, "persona.yaml")
 	}
@@ -738,6 +743,15 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 				return true, fmt.Errorf("presence: %v (JSON: present, near, in_reach, distance, trend)", err)
 			}
 			k.Presence(core.Presence{Present: p.Present, Near: p.Near, InReach: p.InReach, Distance: p.Distance, Trend: p.Trend})
+			return true, nil
+		}
+		if action == "seen" { // a scanner's report of the devices around (core/seen.go): a JSON list of
+			// {address, rssi, via}. Addresses are hashed at once; a device nobody linked stays in memory, unlogged
+			var report []core.Sighting
+			if err := json.Unmarshal([]byte(arg), &report); err != nil {
+				return true, fmt.Errorf("seen: %v (JSON: [{address, rssi, via}])", err)
+			}
+			k.Seen(report)
 			return true, nil
 		}
 		if action == "narration" { // its switch and where it runs (narration/where.go)
@@ -1182,6 +1196,13 @@ func strainOf(source string, err error) {
 	}
 }
 
+// quietOf: the voice's narration level, to the core once open (as strainOf).
+func quietOf(level, ref string) {
+	if k := strainCore.Load(); k != nil {
+		k.Narration(level, ref)
+	}
+}
+
 // voiceStrain: the voice's and the ears' events that say something about their service.
 func voiceStrain(kind string, e map[string]any) {
 	er, _ := e["err"].(string)
@@ -1202,7 +1223,8 @@ func voiceStrain(kind string, e map[string]any) {
 func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func(), g *dialoguegate.Gate) {
 	ch, cancel := d.Subscribe()
 	defer cancel()
-	asleep := true // the voice logs wake for every line typed; a conversation opens only from her sleep
+	quietOf(d.Prefs().Narration, "her settings at start") // as it stands (the world keeps it only when it changed)
+	asleep := true                                        // the voice logs wake for every line typed; a conversation opens only from her sleep
 	for {
 		select {
 		case <-ctx.Done():
@@ -1216,6 +1238,9 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 				g.Observe(e) // the turns its tool calls belong to
 			}
 			voiceStrain(kind, e)
+			if kind == "prefs" { // what she may bring up by herself, as the person set it: the world's (core/quiet.go)
+				quietOf(d.Prefs().Narration, "settings")
+			}
 			if kind == "floor" && floor != nil {
 				to, _ := e["to"].(string)
 				floor(to)
