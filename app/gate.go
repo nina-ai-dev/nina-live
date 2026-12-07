@@ -70,7 +70,7 @@ func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core) dialogue.To
 	if g == nil {
 		return t
 	}
-	asks := map[string]bool{"attended": true, "delegate": true, "memory": true, "keep_in_mind": true}
+	asks := map[string]bool{"attended": true, "delegate": true, "memory": true, "keep_in_mind": true, "yes": true}
 	if k != nil {
 		for _, h := range k.HomeTools() {
 			asks[h.Name] = true

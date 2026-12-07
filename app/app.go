@@ -445,7 +445,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	cc := core.Config{Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, NoHome: premisesIssue != "", RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
 		Device: b.Device, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
-		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Everybody: place.Everybody, Trusted: place.Trusted, GreetAfter: place.GreetAfter, SmallTalkAfter: place.SmallTalkAfter, DeviceSalt: deviceSalt(), Quiet: func() bool { return place.quietAt(now()) }, Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
+		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Everybody: place.Everybody, Trusted: place.Trusted, GreetAfter: place.GreetAfter, SmallTalkAfter: place.SmallTalkAfter, DeviceSalt: deviceSalt(filepath.Dir(expand(c.Log))), Quiet: func() bool { return place.quietAt(now()) }, Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
 	if root != baseRoot {
 		cc.Temperament = filepath.Join(baseRoot, "persona.yaml")
 	}
@@ -1151,6 +1151,9 @@ func voiceTools(k *core.Core, reads []tasks.Tool, cards string) dialogue.Tools {
 		}
 	}
 	if cards == "two" && !k.Cfg.NoHome { // the redesign's step 5 (cards.go)
+		if yt := k.YesTool(); yt != nil { // a person's yes to what she asked back (core/yes.go)
+			reads = append(reads, *yt)
+		}
 		return twoCards(k, reads, del, delFn)
 	}
 	var decls []*genai.FunctionDeclaration
@@ -1158,6 +1161,9 @@ func voiceTools(k *core.Core, reads []tasks.Tool, cards string) dialogue.Tools {
 	home := k.HomeTools()
 	if rt := k.ReportTool(); rt != nil { // the cognition's report verbs (the redesign's W4)
 		home = append(home, *rt)
+	}
+	if yt := k.YesTool(); yt != nil { // a person's yes to what she asked back (core/yes.go)
+		home = append(home, *yt)
 	}
 	for _, t := range append(home, reads...) {
 		t := t
