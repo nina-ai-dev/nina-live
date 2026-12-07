@@ -90,3 +90,23 @@ func TestSomebodyWhoLingersMayHearOneRemark(t *testing.T) {
 		t.Fatalf("a remark to nobody: %d", n)
 	}
 }
+
+// Do-not-disturb, from her card or a phone, holds the greeting as her narration setting does.
+func TestDoNotDisturbHoldsTheGreeting(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil || r.k.World == nil {
+		t.Skip("no ontology")
+	}
+	if err := r.k.DND(true, "phone"); err != nil {
+		t.Fatal(err)
+	}
+	if !r.k.quietNow() {
+		t.Fatal("do not disturb: not quiet")
+	}
+	if err := r.k.DND(false, "phone"); err != nil {
+		t.Fatal(err)
+	}
+	if r.k.quietNow() {
+		t.Fatal("do not disturb off: quiet still")
+	}
+}

@@ -745,6 +745,17 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			k.Presence(core.Presence{Present: p.Present, Near: p.Near, InReach: p.InReach, Distance: p.Distance, Trend: p.Trend})
 			return true, nil
 		}
+		if action == "dnd" { // do-not-disturb from her settings card or the person's phone (core/quiet.go): "on" or
+			// "off", optionally "on phone" (where it was set; the card's by default)
+			v, ref, _ := strings.Cut(strings.TrimSpace(arg), " ")
+			if v != "on" && v != "off" {
+				return true, fmt.Errorf("dnd: on or off, not %q", arg)
+			}
+			if ref == "" {
+				ref = "settings"
+			}
+			return true, k.DND(v == "on", ref)
+		}
 		if action == "seen" { // a scanner's report of the devices around (core/seen.go): a JSON list of
 			// {address, rssi, via}. Addresses are hashed at once; a device nobody linked stays in memory, unlogged
 			var report []core.Sighting

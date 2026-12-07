@@ -42,3 +42,17 @@ func (k *Core) quietNow() bool {
 	}
 	return k.Cfg.Quiet != nil && k.Cfg.Quiet()
 }
+
+// DND: do-not-disturb is ON or off (REF: where: her settings card, the person's phone through Nina Pocket). Another
+// source of the same quiet (the maintainer, 2026-12-07): either it or the narration level asks it.
+func (k *Core) DND(on bool, ref string) error {
+	if k.World == nil {
+		return nil
+	}
+	v := "off"
+	if on {
+		v = "on"
+	}
+	_, err := k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "dnd", Value: v, Ref: ref})
+	return err
+}
