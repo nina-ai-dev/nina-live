@@ -59,6 +59,7 @@ func (p *Plugin) facilities(ctx context.Context) error {
 	def("http_relay", p.fRelay, []api.ValueType{i32, i32, i32, i32, i32, i32}, []api.ValueType{i64})
 	def("clock", p.fClock, []api.ValueType{i32, i32}, []api.ValueType{i32})
 	def("host", p.fHost, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
+	def("near", p.fNear, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
 	_, err := b.Instantiate(ctx)
 	return err
 }
