@@ -38,7 +38,10 @@ type Binds struct {
 	Called   string `yaml:"called"`
 	// Everybody: the role a person asks as on these premises when nothing says who they are (owner | member | guest;
 	// "": owner). An office names member: nobody owns it, and who says they are its administrator is taken at their word.
-	Everybody   string `yaml:"everybody"`
+	Everybody string `yaml:"everybody"`
+	// Greets: on these premises somebody coming in after nobody was there this long ("10m") is greeted, when her
+	// rules say so (core/greet.go). "": nobody is.
+	Greets      string `yaml:"greets"`
 	Charter     string `yaml:"charter"`
 	Map         string `yaml:"map"`
 	Composition string `yaml:"composition"`
@@ -171,6 +174,11 @@ func bindsOf(dir string) (*Binds, error) {
 			return nil, fmt.Errorf("binds: everybody %q is no person's role (owner, member, guest)", m.Binds.Everybody)
 		}
 	}
+	if m.Binds != nil && m.Binds.Greets != "" {
+		if d, err := time.ParseDuration(m.Binds.Greets); err != nil || d <= 0 {
+			return nil, fmt.Errorf("binds: greets %q is no length of time", m.Binds.Greets)
+		}
+	}
 	if m.Binds != nil && m.Binds.Charter != "" {
 		if c := filepath.Clean(filepath.FromSlash(m.Binds.Charter)); filepath.IsAbs(c) || strings.HasPrefix(c, "..") {
 			return nil, fmt.Errorf("binds: charter %q leaves the plugin", m.Binds.Charter)
@@ -224,4 +232,13 @@ func everybodyOf(b *binding) string {
 		return ""
 	}
 	return b.Everybody
+}
+
+// greetsOf: how long the bound premises must have been empty for an arrival to be greeted (0: nobody is).
+func greetsOf(b *binding) time.Duration {
+	if b == nil || b.Greets == "" {
+		return 0
+	}
+	d, _ := time.ParseDuration(b.Greets)
+	return d
 }
