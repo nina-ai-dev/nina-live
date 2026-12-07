@@ -16,6 +16,10 @@ audio:
   hang: 700ms
   pre_roll: 1500ms # the sound before the detector opened goes to the transcriber too (2026-12-05: "I told my friend that" lost asleep)
   min_level: -60
+  # a voice over hers: the platform's echo canceller leaves about -78 dBFS of her own voice (its loudest 20 ms -71),
+  # and a person's voice over it reaches -29 (the Pixel, 2026-12-07): louder than this while she speaks is the
+  # person's, and she lowers her voice at once; the words then cut her (without it nothing over her voice was heard)
+  barge_level: -50
   max_utterance: 25s
   confirm: # the noise filter: a neural detector holds each utterance until it hears a voice (taps, clicks, a keyboard
     # never take the floor); the person's choice in her settings (prefs.noise_filter), switched at once, offered where
