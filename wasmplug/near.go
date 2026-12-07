@@ -58,7 +58,11 @@ var nearScan = &nearScanner{seen: map[string]sighting{}, now: time.Now, command:
 // bluetoothctl: BlueZ's client, LE only, every advertisement reported (duplicate data on), until its input ends.
 func bluetoothctl(ctx context.Context) *exec.Cmd {
 	c := exec.CommandContext(ctx, "bluetoothctl")
-	c.Stdin = strings.NewReader("menu scan\ntransport le\nduplicate-data on\nback\nscan on\n")
+	// its input is kept open: bluetoothctl 5.64 (Ubuntu 22.04) ends when its input does, and the scan with it
+	// (Pascal, 2026-12-07: "the Bluetooth scan stopped" every 30 s, the phone never heard)
+	pr, pw := io.Pipe()
+	go pw.Write([]byte("menu scan\ntransport le\nduplicate-data on\nback\nscan on\n"))
+	c.Stdin = pr
 	return c
 }
 
@@ -124,10 +128,11 @@ func (n *nearScanner) heard(code string, rssi int) {
 }
 
 var (
-	nearANSI  = regexp.MustCompile(`\x1b\[[0-9;]*m`)
-	nearEvent = regexp.MustCompile(`^\[(?:CHG|NEW)\] Device ((?:[0-9A-F]{2}:){5}[0-9A-F]{2}) ([^\s:]+):?\s*(.*)$`)
-	nearHex   = regexp.MustCompile(`^ {2}((?:[0-9a-f]{2} )+)`)
-	nearRSSI  = regexp.MustCompile(`\((-?\d+)\)`)
+	nearANSI   = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]|[\x01\x02]`) // colours, 5.64's erase-line, readline's marks
+	nearPrompt = regexp.MustCompile(`^\[[^\]]*\][#>] `)                 // 5.64 puts its prompt before each line
+	nearEvent  = regexp.MustCompile(`^\[(?:CHG|NEW)\] Device ((?:[0-9A-F]{2}:){5}[0-9A-F]{2}) ([^\s:]+):?\s*(.*)$`)
+	nearHex    = regexp.MustCompile(`^ {2}((?:[0-9a-f]{2} )+)`)
+	nearRSSI   = regexp.MustCompile(`\((-?\d+)\)`)
 )
 
 // parseNear reads bluetoothctl's lines and calls heard for each advertisement of NearUUID: its data (hex) and the
@@ -151,6 +156,7 @@ func parseNear(r io.Reader, heard func(code string, rssi int)) {
 			line = line[i+1:]
 		}
 		line = nearANSI.ReplaceAllString(line, "")
+		line = nearPrompt.ReplaceAllString(line, "")
 		if dumping != "" {
 			if m := nearHex.FindStringSubmatch(line); m != nil {
 				b, err := hex.DecodeString(strings.ReplaceAll(m[1], " ", ""))
@@ -166,10 +172,17 @@ func parseNear(r io.Reader, heard func(code string, rssi int)) {
 			continue
 		}
 		addr, field, rest := m[1], m[2], m[3]
+		if field == "ServiceData" { // bluetoothctl 5.64 (Ubuntu 22.04): "ServiceData Key: UUID", "ServiceData Value:"
+			if k, v, ok := strings.Cut(rest, ":"); ok {
+				field, rest = "ServiceData."+strings.TrimSpace(k), strings.TrimSpace(v)
+			}
+		}
 		switch field {
 		case "RSSI":
 			if r := nearRSSI.FindStringSubmatch(rest); r != nil {
 				rssi[addr], _ = strconv.Atoi(r[1])
+			} else if v, err := strconv.Atoi(strings.TrimSpace(rest)); err == nil { // 5.64: "RSSI: -69"
+				rssi[addr] = v
 			}
 		case "ServiceData.Key":
 			ours[addr] = strings.EqualFold(strings.TrimSpace(rest), NearUUID)

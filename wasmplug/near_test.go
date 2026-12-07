@@ -60,3 +60,19 @@ func TestNearSightingsAreKeptTwoMinutesAndCarryNoAddress(t *testing.T) {
 		t.Fatalf("a phone unheard for over two minutes is still given: %+v", s)
 	}
 }
+
+// bluetoothctl 5.64 (Ubuntu 22.04, Pascal 2026-12-07) writes its prompt and an erase-line before each line, the
+// service data's key and value as two words, and the RSSI as a plain number.
+func TestTheScanIsReadFromAnOlderBluetoothctlToo(t *testing.T) {
+	const old = "\x1b[0;94m[bluetooth]\x1b[0m# \r\x1b[K[\x01\x1b[0;93m\x02CHG\x01\x1b[0m\x02] Device 11:22:33:44:55:66 RSSI: -69\n" +
+		"\x1b[0;94m[bluetooth]\x1b[0m# \r\x1b[K[\x01\x1b[0;93m\x02CHG\x01\x1b[0m\x02] Device 11:22:33:44:55:66 ServiceData Key: 2d07c32c-f665-4345-aae8-1494b8abeaf2\n" +
+		"\x1b[0;94m[bluetooth]\x1b[0m# \r\x1b[K[\x01\x1b[0;93m\x02CHG\x01\x1b[0m\x02] Device 11:22:33:44:55:66 ServiceData Value:\n" +
+		"\x1b[0;94m[bluetooth]\x1b[0m# \r\x1b[K  a2 67 cd 25 ef d2 b7 89                          .g.%....        \n" +
+		"\x1b[0;94m[bluetooth]\x1b[0m# \r\x1b[K[\x01\x1b[0;93m\x02CHG\x01\x1b[0m\x02] Device 77:22:33:44:55:66 RSSI: -80\n"
+	var code string
+	var rssi int
+	parseNear(strings.NewReader(old), func(c string, r int) { code, rssi = c, r })
+	if code != "a267cd25efd2b789" || rssi != -69 {
+		t.Fatalf("heard %q at %d", code, rssi)
+	}
+}
