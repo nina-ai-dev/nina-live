@@ -62,6 +62,7 @@ A negative n (the top bit set) is a failure; its reason is the out text.
 | `http_relay(from, to, out) → status<<32 \| n` | from's answer (a 2xx) becomes to's body, streamed through Nina: a photo from one service into another, never in the module's memory. Both as `http`'s req (to's body empty); out: to's answer. |
 | `clock(out) → n` | her local time and its zone's name: `2026-12-05T16:30:00+02:00 Europe/Bucharest` (a module's WASI clock is UTC and it has no zone data). |
 | `home(query, out) → n` | a question about her home, its answer's JSON: `rooms` (`[{slot, name, words, temperature, humidity}]`: her home's rooms, with what her world knows of each now) or `entry ID` (her world's entry: kind, name, the place it is in, its variables). |
+| `host(query, out) → n` | the machine she runs on, read only. `temperature`: `{"celsius": the warmest sensor, "zones": [{"name", "celsius"}]}` (the kernel's thermal zones and hardware monitors: a Pi's cpu-thermal, a PC's coretemp); refused where the machine shows none. |
 
 Time is WASI's clock. The data folder is no longer mounted: its settings are config_get/config_set.
 

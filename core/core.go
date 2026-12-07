@@ -173,6 +173,7 @@ type Core struct {
 	names        map[string]string // a map id (u2, l1) → the home's words for it ("living room ventilation")
 	presence     Presence          // the radar's last reading
 	emptySince   float64           // when the radar last saw the place become empty (0: not yet)
+	machineHot   bool              // her machine is past its limit (machine.go)
 	seenState
 	settings   Settings  // her screens' settings (core/settings.go)
 	base       *Settings // the temperament's numbers from its file
@@ -1350,6 +1351,7 @@ func (k *Core) homeBeat() {
 		return
 	}
 	k.Home.Beat()
+	k.checkMachine()
 	if k.Cfg.OnChoiceCards != nil {
 		k.Cfg.OnChoiceCards(k.Home.ChoiceCards())
 	}
