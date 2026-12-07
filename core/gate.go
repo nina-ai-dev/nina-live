@@ -42,7 +42,7 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 	g.L.World = func(f ontolink.Frame) []string {
 		deed, class, ok := strings.Cut(f["consent"], " ")
 		var world []string
-		if k.Cfg.Quiet != nil && k.Cfg.Quiet() { // a reading: somebody asked not to be disturbed
+		if k.quietNow() { // a reading: somebody asked not to be disturbed (quiet.go)
 			world = append(world, "quiet")
 		}
 		if !standing || !ok || f["routine"] == "" {

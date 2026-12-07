@@ -36,12 +36,10 @@ type Binds struct {
 	Premises string `yaml:"premises"`
 	Role     string `yaml:"role"`
 	Called   string `yaml:"called"`
-	// Everybody: the role a person asks as on these premises when nothing says who they are (owner | member | guest;
-	// "": owner). An office names member: nobody owns it, and who says they are its administrator is taken at their word.
-	Everybody string `yaml:"everybody"`
-	// Greets: on these premises somebody coming in after nobody was there this long ("10m") is greeted, when her
-	// rules say so (core/greet.go). "": nobody is.
-	Greets      string `yaml:"greets"`
+	// Principals: who asks on these premises and with what standing (principals.yaml); Day: its day (day.yaml).
+	// Files of the plugin, read by premisesOf.
+	Principals  string `yaml:"principals"`
+	Day         string `yaml:"day"`
 	Charter     string `yaml:"charter"`
 	Map         string `yaml:"map"`
 	Composition string `yaml:"composition"`
@@ -167,18 +165,6 @@ func bindsOf(dir string) (*Binds, error) {
 	if m.Binds != nil && m.Binds.Premises == "" {
 		return nil, fmt.Errorf("binds: without premises")
 	}
-	if m.Binds != nil {
-		switch m.Binds.Everybody {
-		case "", "owner", "member", "guest":
-		default:
-			return nil, fmt.Errorf("binds: everybody %q is no person's role (owner, member, guest)", m.Binds.Everybody)
-		}
-	}
-	if m.Binds != nil && m.Binds.Greets != "" {
-		if d, err := time.ParseDuration(m.Binds.Greets); err != nil || d <= 0 {
-			return nil, fmt.Errorf("binds: greets %q is no length of time", m.Binds.Greets)
-		}
-	}
 	if m.Binds != nil && m.Binds.Charter != "" {
 		if c := filepath.Clean(filepath.FromSlash(m.Binds.Charter)); filepath.IsAbs(c) || strings.HasPrefix(c, "..") {
 			return nil, fmt.Errorf("binds: charter %q leaves the plugin", m.Binds.Charter)
@@ -226,19 +212,136 @@ func activeBinding(role string, listed []Plugin, off map[string]bool, warn func(
 	return nil, fmt.Errorf("several plugins bind her (%s): say which with role:", strings.Join(names, ", "))
 }
 
-// everybodyOf: the role a person asks as on the bound premises ("": the core's default, owner).
-func everybodyOf(b *binding) string {
-	if b == nil {
-		return ""
-	}
-	return b.Everybody
+// Premises is what the bound plugin's own files say of who asks there and of its day, as far as she reads them.
+type Premises struct {
+	// Everybody: the standing of a person nothing identifies ("": the owner's, as at home).
+	Everybody string
+	// Trusted: the standing of a person who says they have the role taken on trust ("": no role is).
+	Trusted string
+	// GreetAfter: somebody coming in after nobody was there this long is greeted (0: nobody is).
+	GreetAfter time.Duration
+	// SmallTalkAfter: somebody greeted who is still here this long later, nobody speaking, may hear a remark (0: no).
+	SmallTalkAfter time.Duration
+	// QuietFrom, QuietTo: quiet is asked between these times of day ("HH:MM"; "": never).
+	QuietFrom, QuietTo string
 }
 
-// greetsOf: how long the bound premises must have been empty for an arrival to be greeted (0: nobody is).
-func greetsOf(b *binding) time.Duration {
-	if b == nil || b.Greets == "" {
-		return 0
+// premisesOf reads the binding's principals and day. A file it does not name, or a key a file does not have, leaves
+// her default; a file it names and cannot be read, or a value that makes no sense, is an error.
+//
+//	principals.yaml   roles: {NAME: {standing: owner|member|guest}}
+//	                  unidentified: NAME     the role of a person nothing identifies
+//	                  on_trust: NAME         the role a person has by saying so ("I am the administrator")
+//	day.yaml          arrivals: {greet_after: 10m, small_talk_after: 2m}
+//	                  quiet: {from: T, to: T}    T: "HH:MM", or a name under routines:
+func premisesOf(b *binding) (Premises, error) {
+	var out Premises
+	if b == nil {
+		return out, nil
 	}
-	d, _ := time.ParseDuration(b.Greets)
-	return d
+	read := func(rel string, into any) error {
+		if rel == "" {
+			return nil
+		}
+		c := filepath.Clean(filepath.FromSlash(rel))
+		if filepath.IsAbs(c) || strings.HasPrefix(c, "..") {
+			return fmt.Errorf("binds: %q leaves the plugin", rel)
+		}
+		raw, err := os.ReadFile(filepath.Join(b.Dir, c))
+		if err != nil {
+			return err
+		}
+		return yaml.Unmarshal(raw, into)
+	}
+	var who struct {
+		Roles map[string]struct {
+			Standing string `yaml:"standing"`
+		} `yaml:"roles"`
+		Unidentified string `yaml:"unidentified"`
+		OnTrust      string `yaml:"on_trust"`
+	}
+	if err := read(b.Principals, &who); err != nil {
+		return out, fmt.Errorf("principals: %w", err)
+	}
+	standing := func(key, role string) (string, error) {
+		if role == "" {
+			return "", nil
+		}
+		switch s := who.Roles[role].Standing; s {
+		case "owner", "member", "guest":
+			return s, nil
+		default:
+			return "", fmt.Errorf("principals: %s: %s has no standing of a person (owner, member, guest)", key, role)
+		}
+	}
+	var err error
+	if out.Everybody, err = standing("unidentified", who.Unidentified); err != nil {
+		return out, err
+	}
+	if out.Trusted, err = standing("on_trust", who.OnTrust); err != nil {
+		return out, err
+	}
+	var day struct {
+		Routines map[string]string `yaml:"routines"`
+		Arrivals yaml.Node         `yaml:"arrivals"`
+		Quiet    yaml.Node         `yaml:"quiet"`
+	}
+	if err := read(b.Day, &day); err != nil {
+		return out, fmt.Errorf("day: %w", err)
+	}
+	var arrivals struct {
+		GreetAfter     string `yaml:"greet_after"`
+		SmallTalkAfter string `yaml:"small_talk_after"`
+	}
+	if day.Arrivals.Kind == yaml.MappingNode {
+		if err := day.Arrivals.Decode(&arrivals); err != nil {
+			return out, fmt.Errorf("day: arrivals: %w", err)
+		}
+	}
+	if arrivals.GreetAfter != "" {
+		if out.GreetAfter, err = time.ParseDuration(arrivals.GreetAfter); err != nil || out.GreetAfter <= 0 {
+			return out, fmt.Errorf("day: arrivals: greet_after %q is no length of time", arrivals.GreetAfter)
+		}
+	}
+	if arrivals.SmallTalkAfter != "" {
+		if out.SmallTalkAfter, err = time.ParseDuration(arrivals.SmallTalkAfter); err != nil || out.SmallTalkAfter <= 0 {
+			return out, fmt.Errorf("day: arrivals: small_talk_after %q is no length of time", arrivals.SmallTalkAfter)
+		}
+	}
+	var quiet struct{ From, To string }
+	if day.Quiet.Kind == yaml.MappingNode {
+		if err := day.Quiet.Decode(&quiet); err != nil {
+			return out, fmt.Errorf("day: quiet: %w", err)
+		}
+	}
+	at := func(t string) (string, error) {
+		if r, ok := day.Routines[t]; ok {
+			t = r
+		}
+		if _, err := time.Parse("15:04", t); err != nil {
+			return "", fmt.Errorf("day: quiet: %q is no time of day", t)
+		}
+		return t, nil
+	}
+	if quiet.From != "" || quiet.To != "" {
+		if out.QuietFrom, err = at(quiet.From); err != nil {
+			return out, err
+		}
+		if out.QuietTo, err = at(quiet.To); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// quietAt: is NOW (the world's time) inside the day's quiet hours (which may pass midnight).
+func (p Premises) quietAt(now float64) bool {
+	if p.QuietFrom == "" {
+		return false
+	}
+	t := time.Unix(int64(now), 0).Format("15:04")
+	if p.QuietFrom <= p.QuietTo {
+		return t >= p.QuietFrom && t < p.QuietTo
+	}
+	return t >= p.QuietFrom || t < p.QuietTo
 }

@@ -9,15 +9,14 @@ import (
 )
 
 // Somebody coming in after the place was empty is an occasion for a word of hers, when her rules say so: not the
-// first reading after her start, not while quiet is asked, and again once quiet is over.
+// first reading after her start, not while the person asked for quiet (her narration: urgent things only), and again
+// once they let her speak again.
 func TestSomebodyComingInIsGreetedUnlessQuietIsAsked(t *testing.T) {
 	r := newRig(t, tasks.All)
 	if r.k.gate == nil {
 		t.Skip("no ontology")
 	}
-	quiet := false
 	r.k.Cfg.GreetAfter = time.Millisecond
-	r.k.Cfg.Quiet = func() bool { return quiet }
 	greeted := func() int {
 		time.Sleep(300 * time.Millisecond)
 		r.v.mu.Lock()
@@ -42,15 +41,52 @@ func TestSomebodyComingInIsGreetedUnlessQuietIsAsked(t *testing.T) {
 		t.Fatalf("somebody came in: %d greetings\n%v", n, r.v.notes)
 	}
 	leaves()
-	quiet = true
+	r.k.Narration("urgent", "settings")
 	comes()
 	if n := greeted(); n != 1 {
 		t.Fatalf("greeted while quiet was asked: %d", n)
 	}
 	leaves()
-	quiet = false
+	r.k.Narration("important", "settings")
 	comes()
 	if n := greeted(); n != 2 {
 		t.Fatalf("quiet is over: %d greetings", n)
+	}
+}
+
+// Somebody greeted who is still there a while later, nobody having spoken, may hear one remark; not when they left,
+// and not twice for one arrival.
+func TestSomebodyWhoLingersMayHearOneRemark(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	r.k.Cfg.GreetAfter, r.k.Cfg.SmallTalkAfter = time.Millisecond, 200*time.Millisecond
+	remarks := func() int {
+		r.v.mu.Lock()
+		defer r.v.mu.Unlock()
+		n := 0
+		for _, s := range r.v.notes {
+			if strings.Contains(s, "still here and nobody has spoken") {
+				n++
+			}
+		}
+		return n
+	}
+	r.k.Presence(Presence{Present: true, Distance: 3})
+	r.k.Presence(Presence{})
+	time.Sleep(20 * time.Millisecond)
+	r.k.Presence(Presence{Present: true, Distance: 3}) // greeted
+	time.Sleep(600 * time.Millisecond)
+	if n := remarks(); n != 1 {
+		t.Fatalf("lingered: %d remarks\n%v", n, r.v.notes)
+	}
+	r.k.Presence(Presence{})
+	time.Sleep(20 * time.Millisecond)
+	r.k.Presence(Presence{Present: true, Distance: 3})
+	r.k.Presence(Presence{}) // gone before the remark was due
+	time.Sleep(600 * time.Millisecond)
+	if n := remarks(); n != 1 {
+		t.Fatalf("a remark to nobody: %d", n)
 	}
 }

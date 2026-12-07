@@ -86,7 +86,7 @@ func TestWhatSheIsToldIsKeptByTheWorld(t *testing.T) {
 // who says they are the administrator is taken at their word, for as long as they are here.
 func TestWhoSaysTheyAreTheAdministratorAsksAsTheOwner(t *testing.T) {
 	r := newRig(t, tasks.All)
-	r.k.Cfg.Everybody = "member"
+	r.k.Cfg.Everybody, r.k.Cfg.Trusted = "member", "owner"
 	call := func(args map[string]any) (string, string) {
 		ctx, cancel := context.WithTimeout(dialoguegate.WithForce(context.Background(), dialoguegate.Request), 5*time.Second)
 		defer cancel()

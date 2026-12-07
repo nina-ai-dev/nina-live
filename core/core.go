@@ -16,6 +16,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -64,8 +65,14 @@ type Config struct {
 	// (the user, 2026-12-03: "give her 10 seconds to engage in conversation"). 0: she stays awake as her dialogue keeps her
 	Engage time.Duration
 	// GreetAfter: somebody coming in after the place was empty this long is an occasion for a word of hers
-	// (greet.go). 0: none. Quiet: is quiet asked now (a meeting, the night)? nil: never.
+	// (greet.go). 0: none. Quiet: the premises' quiet hours now? (nil: none; the person's own setting is the
+	// world's: quiet.go)
 	GreetAfter time.Duration
+	// SmallTalkAfter: somebody greeted who is still here this long later, nobody having spoken, is an occasion for one
+	// remark of hers (greet.go). 0: none.
+	SmallTalkAfter time.Duration
+	// DeviceSalt: the salt of a carried device's key (seen.go); "": no device is kept.
+	DeviceSalt string
 	Quiet      func() bool
 	Root       string // the catalog (nina-live/catalog)
 	Metisc     string
@@ -88,6 +95,8 @@ type Config struct {
 	// nobody is the owner (an office: the user, 2026-12-06) name member; a person there who says they are the
 	// administrator is taken at their word for the conversation (told.go: asksAs).
 	Everybody string
+	// Trusted: the role of a person who said they are the administrator here ("": saying so gives nothing).
+	Trusted string
 	// ExplainConeOff: "why?" reads the time window, as before. By default (false: the user, 2026-12-01, "keep it
 	// on") it reads the act's why-cone inside its domain (metishome Service.Why) where the act is a rule's row of a
 	// known run. ExplainConeStop: full ("" too), window or repeat; anything else stops her start.
@@ -164,15 +173,16 @@ type Core struct {
 	names        map[string]string // a map id (u2, l1) → the home's words for it ("living room ventilation")
 	presence     Presence          // the radar's last reading
 	emptySince   float64           // when the radar last saw the place become empty (0: not yet)
-	settings     Settings          // her screens' settings (core/settings.go)
-	base         *Settings         // the temperament's numbers from its file
-	lastMinute   string
-	mood         *persona.Selector // Nina's temperament; nil without one
-	moodAt       time.Time
-	moodAct      string
-	moodState    persona.State
-	Character    *taste.Character // the home's character (its moods, its routines)
-	Report       world.Report
+	seenState
+	settings   Settings  // her screens' settings (core/settings.go)
+	base       *Settings // the temperament's numbers from its file
+	lastMinute string
+	mood       *persona.Selector // Nina's temperament; nil without one
+	moodAt     time.Time
+	moodAct    string
+	moodState  persona.State
+	Character  *taste.Character // the home's character (its moods, its routines)
+	Report     world.Report
 
 	mu    sync.Mutex
 	voice Voice
@@ -1458,6 +1468,9 @@ func (k *Core) WorldLines() []string {
 	for _, l := range k.ToldLines() {
 		out = append(out, "told: "+l)
 	}
+	for _, l := range k.nearLines() {
+		out = append(out, "presence: "+l)
+	}
 	if k.World != nil {
 		for _, l := range k.World.Home.Lines(k.Cfg.Now()) {
 			if l.Stream == "env" {
@@ -1530,6 +1543,10 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	}
 	if o.Status == "done" && toldAsked(tool, args) != "" { // the rules took it: the world keeps it
 		if err := k.keepTold(ctx, args); err != nil {
+			var said errNotSaid
+			if errors.As(err, &said) {
+				return metishome.Outcome{Status: "refused", Text: string(said)}
+			}
 			k.Log.Diagnostic(k.Cfg.Now(), "core", tool, err.Error())
 			return metishome.Outcome{Status: "error", Text: display.Failed}
 		}
