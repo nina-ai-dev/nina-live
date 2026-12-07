@@ -32,9 +32,12 @@ var errUncertifiedImage = errors.New("the premises image is uncertified")
 //	  composition: domains/composition.yaml   # the binding's complete runtime catalogue
 //	  tasks: {plugins: [home-assistant, google-services, communication, tuya]}   # whose tools her tasks see
 type Binds struct {
-	Premises    string `yaml:"premises"`
-	Role        string `yaml:"role"`
-	Called      string `yaml:"called"`
+	Premises string `yaml:"premises"`
+	Role     string `yaml:"role"`
+	Called   string `yaml:"called"`
+	// Everybody: the role a person asks as on these premises when nothing says who they are (owner | member | guest;
+	// "": owner). An office names member: nobody owns it, and who says they are its administrator is taken at their word.
+	Everybody   string `yaml:"everybody"`
 	Charter     string `yaml:"charter"`
 	Map         string `yaml:"map"`
 	Composition string `yaml:"composition"`
@@ -160,6 +163,13 @@ func bindsOf(dir string) (*Binds, error) {
 	if m.Binds != nil && m.Binds.Premises == "" {
 		return nil, fmt.Errorf("binds: without premises")
 	}
+	if m.Binds != nil {
+		switch m.Binds.Everybody {
+		case "", "owner", "member", "guest":
+		default:
+			return nil, fmt.Errorf("binds: everybody %q is no person's role (owner, member, guest)", m.Binds.Everybody)
+		}
+	}
 	if m.Binds != nil && m.Binds.Charter != "" {
 		if c := filepath.Clean(filepath.FromSlash(m.Binds.Charter)); filepath.IsAbs(c) || strings.HasPrefix(c, "..") {
 			return nil, fmt.Errorf("binds: charter %q leaves the plugin", m.Binds.Charter)
@@ -205,4 +215,12 @@ func activeBinding(role string, listed []Plugin, off map[string]bool, warn func(
 	}
 	sort.Strings(names)
 	return nil, fmt.Errorf("several plugins bind her (%s): say which with role:", strings.Join(names, ", "))
+}
+
+// everybodyOf: the role a person asks as on the bound premises ("": the core's default, owner).
+func everybodyOf(b *binding) string {
+	if b == nil {
+		return ""
+	}
+	return b.Everybody
 }

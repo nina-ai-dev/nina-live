@@ -37,7 +37,7 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 		if standing = q.Role == FromStanding; standing {
 			return FromStanding
 		}
-		return ontolink.Everybody(q)
+		return k.asksAs(ontolink.Everybody(q))
 	}
 	g.L.World = func(f ontolink.Frame) []string {
 		deed, class, ok := strings.Cut(f["consent"], " ")

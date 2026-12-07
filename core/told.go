@@ -174,3 +174,24 @@ type toldHost struct{}
 
 func (toldHost) Tick(map[string]int) []string             { return nil }
 func (toldHost) OnEvent(string, []string, map[string]any) {}
+
+// Administrator is the part a person may say they have here ("I am the administrator", "I am root").
+const Administrator = "administrator"
+
+// asksAs: the role a person's request is asked as. Where nothing says who is speaking, it is the premises' role for
+// everybody (Cfg.Everybody; the home's: owner). These places are on trust (the user, 2026-12-06): a person who said
+// they are the administrator asks as the owner, for as long as that statement stands (this conversation: told.go).
+// The statement is the world's, with the turn it was said in; the role each request was asked as is in the journal.
+func (k *Core) asksAs(owner string) string {
+	role := k.Cfg.Everybody
+	if role == "" || role == owner || k.World == nil {
+		return owner
+	}
+	k.World.Home.W.Lock()
+	s, ok := k.World.Home.W.Told(Here, "part", k.Cfg.Now())
+	k.World.Home.W.Unlock()
+	if ok && strings.EqualFold(s.Value, Administrator) {
+		return owner
+	}
+	return role
+}
