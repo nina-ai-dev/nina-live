@@ -43,6 +43,16 @@ func (k *Core) quietNow() bool {
 	return k.Cfg.Quiet != nil && k.Cfg.Quiet()
 }
 
+// ownerNear: a reading for her rules, the owner's paired phone is near her (docs/design/near-phone.md; the
+// maintainer, 2026-12-07). Her rules decide what it approves (owner_near_approves, the office's consent).
+func (k *Core) ownerNear() bool {
+	if k.World == nil {
+		return false
+	}
+	p, known := k.World.Home.OwnerNearP()
+	return known && p >= 0.5
+}
+
 // DND: do-not-disturb is ON or off (REF: where: her settings card, the person's phone through Nina Pocket). Another
 // source of the same quiet (the maintainer, 2026-12-07): either it or the narration level asks it.
 func (k *Core) DND(on bool, ref string) error {

@@ -272,6 +272,13 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			if o := told(gone); o.Status != "doubted" {
 				t.Fatalf("the administrator's removal is asked back too: %+v", o)
 			}
+			// the owner's paired phone near her (docs/design/near-phone.md): the owner in the room approves it, unasked
+			if _, err := a.K.World.Apply(semhome.Event{At: a.K.Cfg.Now(), Kind: "near", Value: "-60", Ref: "the owner's phone"}); err != nil {
+				t.Fatal(err)
+			}
+			if o := told(gone); o.Status != "done" {
+				t.Fatalf("the removal with the owner's phone near: %+v", o)
+			}
 			report := voiceTools(a.K, nil, "").Funcs["keep_in_mind"]
 			if report == nil {
 				t.Fatal("the office lost its commitments card")

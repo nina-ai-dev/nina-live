@@ -45,6 +45,9 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 		if k.quietNow() { // a reading: somebody asked not to be disturbed (quiet.go)
 			world = append(world, "quiet")
 		}
+		if k.ownerNear() { // a reading: the owner's paired phone is near her (quiet.go)
+			world = append(world, "owner_near")
+		}
 		if !standing || !ok || f["routine"] == "" {
 			return world
 		}
