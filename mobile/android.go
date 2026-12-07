@@ -55,7 +55,7 @@ func (androidMusic) Volume(_ context.Context, v float64) error {
 }
 
 // actionsLevel is this app's action set (MainActivity intent.build and app.open); a table needing more is refused.
-const actionsLevel = 1
+const actionsLevel = 2
 
 // table is plugin/intents.json (format nina-android-intents/1).
 type table struct {
@@ -76,6 +76,9 @@ type step struct {
 	Extras  map[string]string `json:"extras"`
 	Chooser string            `json:"chooser"`
 	App     string            `json:"app"` // open an app by its name (app.open)
+	// Player: the audiobook player beside her (the app's "player": play, pause, back, forward, next, previous), done at
+	// once, nothing for the person to finish; action set 2
+	Player string `json:"player"`
 }
 
 type intent struct {
@@ -207,6 +210,9 @@ func fill(tmpl string, args map[string]any, pick map[string]string) (out string,
 
 // request is a step filled in: what MainActivity's intent.build (or app.open) is asked.
 func request(s step, args map[string]any, pick map[string]string) (string, map[string]any, error) {
+	if s.Player != "" {
+		return "player", map[string]any{"do": s.Player}, nil
+	}
 	if s.App != "" {
 		name, _, err := fill(s.App, args, pick)
 		return "app.open", map[string]any{"name": name}, err
@@ -315,6 +321,9 @@ func (t *table) tool(do func(string, map[string]any) (map[string]any, error)) ta
 			}
 			if err != nil {
 				return "error", err.Error()
+			}
+			if in.Player != "" {
+				return "done", said
 			}
 			return "done", "opened on the device: " + said + "; the person finishes it there"
 		}}
