@@ -62,12 +62,16 @@ type Config struct {
 	WakeName string // the name declared by the dialogue's wake label
 	// Engage: someone who stepped up to the screen woke her; nobody speaking to her within this long, she sleeps again
 	// (the user, 2026-12-03: "give her 10 seconds to engage in conversation"). 0: she stays awake as her dialogue keeps her
-	Engage   time.Duration
-	Root     string // the catalog (nina-live/catalog)
-	Metisc   string
-	Packages []string // default metishome.Packages
-	Composed bool
-	NoHome   bool // a binding with an unavailable image: voice and tasks without a home world or rules
+	Engage time.Duration
+	// GreetAfter: somebody coming in after the place was empty this long is an occasion for a word of hers
+	// (greet.go). 0: none. Quiet: is quiet asked now (a meeting, the night)? nil: never.
+	GreetAfter time.Duration
+	Quiet      func() bool
+	Root       string // the catalog (nina-live/catalog)
+	Metisc     string
+	Packages   []string // default metishome.Packages
+	Composed   bool
+	NoHome     bool // a binding with an unavailable image: voice and tasks without a home world or rules
 	// Escalate: a goal for the task runner goes through the escalate package's rules (the redesign's step 6:
 	// its card replaces the voice's delegate); off, its card is hidden and it starts no task
 	Escalate bool
@@ -159,6 +163,7 @@ type Core struct {
 	unseen       int               // surprises since the person last asked about them
 	names        map[string]string // a map id (u2, l1) → the home's words for it ("living room ventilation")
 	presence     Presence          // the radar's last reading
+	emptySince   float64           // when the radar last saw the place become empty (0: not yet)
 	settings     Settings          // her screens' settings (core/settings.go)
 	base         *Settings         // the temperament's numbers from its file
 	lastMinute   string
@@ -1165,6 +1170,10 @@ func (k *Core) Presence(p Presence) {
 	k.mu.Lock()
 	prev := k.presence
 	k.presence = p
+	empty := k.emptySince
+	if !p.Present && prev.Present {
+		k.emptySince = k.Cfg.Now()
+	}
 	k.mu.Unlock()
 	if p.Present == prev.Present && p.Near == prev.Near {
 		return
@@ -1184,6 +1193,9 @@ func (k *Core) Presence(p Presence) {
 	k.Log.Append(k.Cfg.Now(), "presence", kind, "", "", map[string]any{"distance": p.Distance, "trend": p.Trend, "near": p.Near}, 1)
 	if l, ok := k.Voice().(interface{ Log(string, map[string]any) }); ok { // to her screens (the activity card)
 		l.Log("presence", map[string]any{"kind": kind, "distance": p.Distance, "trend": p.Trend})
+	}
+	if p.Present && !prev.Present {
+		k.greet(empty)
 	}
 	if p.Near && !prev.Near && p.Trend != "departing" {
 		if d, ok := k.Voice().(interface{ Do(string, string) error }); ok {
