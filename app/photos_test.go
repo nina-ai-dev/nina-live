@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -38,9 +39,12 @@ func TestAddPhotosShowsTheCodeThenSaysHowMany(t *testing.T) {
 	var mu sync.Mutex
 	var states []string
 	var noted string
-	tool := pickTool(f, func(kind string, d map[string]any) {
+	tool, _ := pickTool(f, func(kind string, d map[string]any) {
 		mu.Lock()
 		defer mu.Unlock()
+		if kind != "photos_pick" {
+			return
+		}
 		states = append(states, d["state"].(string))
 		if d["state"] == "open" && !strings.HasPrefix(d["png"].(string), "data:image/png;base64,") {
 			t.Errorf("no QR code: %v", d)
@@ -63,5 +67,61 @@ func TestAddPhotosShowsTheCodeThenSaysHowMany(t *testing.T) {
 	defer mu.Unlock()
 	if strings.Join(states, ",") != "open,copying,done" || noted != "I added 3 photos to Nina's gallery." || f.copied != "s1 → Nina's gallery" {
 		t.Fatalf("states %v, noted %q, copied %q", states, noted, f.copied)
+	}
+}
+
+type stuckPhotos struct {
+	fakePhotos
+	err error
+}
+
+func (f *stuckPhotos) Picking(context.Context, string) (registry.PickerSession, error) {
+	return registry.PickerSession{ID: "s1"}, f.err
+}
+
+// TestAPickerThatCannotBeFollowedEndsOnHerScreen: polls that fail are in her log and end the picking (it stayed
+// on her screen for half an hour with nothing logged, 2026-12-07); her screen's × closes one still waiting.
+func TestAPickerThatCannotBeFollowedEndsOnHerScreen(t *testing.T) {
+	was, wasF := pickPoll, pickFails
+	pickPoll, pickFails = 10*time.Millisecond, 3
+	defer func() { pickPoll, pickFails = was, wasF }()
+	run := func(f Photos, cancelAfter time.Duration) (states []string, polls int) {
+		var mu sync.Mutex
+		tool, cancel := pickTool(f, func(kind string, d map[string]any) {
+			mu.Lock()
+			defer mu.Unlock()
+			if kind == "photos_pick_poll" {
+				polls++
+			} else {
+				states = append(states, d["state"].(string))
+			}
+		}, func(_, _ string) {})
+		if st, _ := tool.Call(context.Background(), map[string]any{}); st != "done" {
+			t.Fatal(st)
+		}
+		if cancelAfter > 0 {
+			time.Sleep(cancelAfter)
+			if !cancel() {
+				t.Error("nothing to cancel")
+			}
+		}
+		for i := 0; i < 100; i++ {
+			mu.Lock()
+			n := len(states)
+			mu.Unlock()
+			if n >= 2 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), states...), polls
+	}
+	if s, polls := run(&stuckPhotos{err: errors.New("401 Unauthorized")}, 0); strings.Join(s, ",") != "open,failed" || polls != 3 {
+		t.Errorf("failing polls: %v, %d logged", s, polls)
+	}
+	if s, _ := run(&stuckPhotos{}, 50*time.Millisecond); strings.Join(s, ",") != "open,cancelled" {
+		t.Errorf("cancelled: %v", s)
 	}
 }
