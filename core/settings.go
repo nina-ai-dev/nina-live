@@ -30,6 +30,10 @@ type Settings struct {
 	// TaskModels: her tasks' models in order (provider/id, of her config's model and fallbacks; nil:
 	// her config's chain)
 	TaskModels []string `json:"task_models,omitempty"`
+	// DND: do-not-disturb asked by the switch on her settings; DNDSpans: the times of day it is asked by itself
+	// (core/dnd.go)
+	DND      bool      `json:"dnd,omitempty"`
+	DNDSpans []DNDSpan `json:"dnd_spans,omitempty"`
 }
 
 func (k *Core) wakeName() string {
@@ -117,6 +121,12 @@ func (k *Core) Action(action, arg string) (bool, error) {
 				st.WhatsAppShow = append(st.WhatsAppShow, g)
 			}
 		}
+	case "dnd_spans": // her do-not-disturb times: a JSON list of {name, from, to, days, off} (core/dnd.go)
+		spans, err := dndSpans(arg)
+		if err != nil {
+			return true, err
+		}
+		st.DNDSpans = spans
 	case "temperament":
 		var t Settings
 		if err := json.Unmarshal([]byte(arg), &t); err != nil {
@@ -138,6 +148,9 @@ func (k *Core) Action(action, arg string) (bool, error) {
 		return true, err
 	}
 	k.Log.Append(k.Cfg.Now(), "settings", "set", action, "", st, 1)
+	if action == "dnd_spans" {
+		return true, k.dndSync(true)
+	}
 	return true, nil
 }
 
@@ -212,7 +225,7 @@ func (k *Core) settingsNow() {
 	k.mu.Lock()
 	st := k.settings
 	k.mu.Unlock()
-	f := map[string]any{"name": st.Name, "persona": st.Persona}
+	f := map[string]any{"name": st.Name, "persona": st.Persona, "dnd": k.dndView()}
 	if k.Tasks != nil {
 		all, active := k.Tasks.Models()
 		f["task_models"] = map[string]any{"all": all, "active": active}

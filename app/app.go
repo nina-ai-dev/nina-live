@@ -754,7 +754,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			if ref == "" {
 				ref = "settings"
 			}
-			return true, k.DND(v == "on", ref)
+			return true, k.DNDFrom(v == "on", ref) // with her settings' times of day: core/dnd.go
 		}
 		if action == "seen" { // a scanner's report of the devices around (core/seen.go): a JSON list of
 			// {address, rssi, via}. Addresses are hashed at once; a device nobody linked stays in memory, unlogged
