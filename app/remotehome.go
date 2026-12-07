@@ -212,7 +212,24 @@ func startRemoteHome(ctx context.Context, c Config, listed []Plugin) (*procs, re
 	off := disabledAtStart(c) // turned off by the person: not started, like any plugin (livereg.go)
 	var p *procs
 	var first *remoteHome
+	// a provider of readings only comes after those with a map, whatever the order they are listed in: the first
+	// provider owns the home's map
+	readings := func(pl Plugin) bool {
+		proc, _, ok, _ := pluginProcess(expand(pl.Path))
+		return pl.Path != "" && ok && proc.Readings
+	}
+	ordered := make([]Plugin, 0, len(listed))
 	for _, pl := range listed {
+		if !readings(pl) {
+			ordered = append(ordered, pl)
+		}
+	}
+	for _, pl := range listed {
+		if readings(pl) {
+			ordered = append(ordered, pl)
+		}
+	}
+	for _, pl := range ordered {
 		if pl.Path == "" {
 			continue
 		}

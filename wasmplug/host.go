@@ -57,6 +57,12 @@ func HostTemperature(sys string) (warmest float64, zones []HostZone, err error) 
 		}
 		add(firstOf(name, base), read(f))
 	}
+	seen := map[string]int{} // a PC repeats its monitors' names (three dell_smm): each its own
+	for i := range zones {
+		if seen[zones[i].Name]++; seen[zones[i].Name] > 1 {
+			zones[i].Name += " " + strconv.Itoa(seen[zones[i].Name])
+		}
+	}
 	if len(zones) == 0 {
 		return 0, nil, errors.New("this machine shows no temperature")
 	}

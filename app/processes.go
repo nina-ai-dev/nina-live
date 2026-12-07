@@ -69,6 +69,9 @@ type Process struct {
 	MCP     bool            `yaml:"mcp"`
 	Channel string          `yaml:"channel"`
 	Home    bool            `yaml:"home"`
+	// Readings: a home provider of readings only (her machine's temperature): no map and no devices of its own, so it is
+	// never the home's first provider while one with a map is listed (remotehome.go)
+	Readings bool `yaml:"readings"`
 	// Media: what of her screens it brings ("videos": her screen tool's YouTube; "photos": her albums' picker):
 	// procmedia.go
 	Media []string `yaml:"media"`
