@@ -52,6 +52,8 @@ func fakeMedia(t *testing.T) (*httptest.Server, func() []string) {
 				res = text(map[string]any{"ID": "s1", "URI": "https://photos.google.com/pick/s1"})
 			case "nina_photos_copy":
 				res = text(map[string]any{"copied": 3})
+			case "nina_photos_album":
+				res = text(map[string]any{"album": "Nina's gallery", "photos": []any{"https://lh3/g1=w1600-h1600"}})
 			case "nina_agenda_names": // skills_test.go: her agenda from a provider
 				res = text(map[string]any{"Lists": []any{map[string]any{"ID": "@default", "Name": "My Tasks"}},
 					"Calendars": []any{map[string]any{"ID": "primary", "Name": "Ana"}}})
@@ -112,6 +114,9 @@ func TestHerVideosAndPhotosFromAPluginsProcess(t *testing.T) {
 	}
 	if n, err := m.CopyPicked(ctx, "s1", "Nina's gallery"); err != nil || n != 3 {
 		t.Errorf("copied %d %v", n, err)
+	}
+	if title, urls, err := m.AlbumPhotos(ctx, ""); err != nil || title != "Nina's gallery" || len(urls) != 1 {
+		t.Errorf("album %q %v %v", title, urls, err)
 	}
 	if _, err := m.Picking(ctx, "s1"); err == nil {
 		t.Error("CONTROL: its refusal taken")
