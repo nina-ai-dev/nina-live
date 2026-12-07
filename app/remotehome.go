@@ -406,12 +406,28 @@ func (h *remoteHome) wire(caps homeCaps, hw *registry.HomeWiring) {
 			return r.Albums, err
 		}
 	}
-	if caps.Watch {
-		hw.Watch = func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string)) {
-			h.mu.Lock()
-			h.apply, h.line = apply, line
-			h.mu.Unlock()
+	// Watch gives the process her world's apply, also when it watches nothing itself (the host plugin as an office's
+	// only home provider, 2026-12-07): without it its posted readings (home_event: the owner's phone near) were
+	// refused for ever as "she is starting". And a process that watches nothing sends no settle: her world's clock
+	// stood still, so what fades with time (the phone no longer heard) never faded; her own second, then.
+	watches := caps.Watch
+	hw.Watch = func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string)) {
+		h.mu.Lock()
+		h.apply, h.line = apply, line
+		h.mu.Unlock()
+		if watches || h.first != nil { // it sends settle itself, or the first provider's clock is her world's
 			<-ctx.Done()
+			return
+		}
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-t.C:
+				_, _ = apply(semhome.Event{At: float64(now.UnixNano()) / 1e9, Kind: "settle"})
+			}
 		}
 	}
 	if caps.Observed {
