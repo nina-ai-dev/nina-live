@@ -522,8 +522,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 	}
 	var pick *tasks.Tool
+	var pickCancel func() bool
 	if b.Photos != nil { // add_photos: the Picker's QR code on her screens, the picked photos into her album
-		pt := pickTool(b.Photos, func(kind string, d map[string]any) {
+		var pt tasks.Tool
+		pt, pickCancel = pickTool(b.Photos, func(kind string, d map[string]any) {
 			if stageLog != nil {
 				stageLog(kind, d)
 			}
@@ -914,6 +916,38 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		if action == "stage_audio" { // a screen's stage: a video playing with its sound, or not ("SCREEN on|off")
 			return true, a.programs.Action(arg)
+		}
+		if action == "album_photos" { // her screens' slideshow: the album's photos (its arg; "" her gallery) as the event album_photos
+			// (the user, 2026-12-07: the gallery showed her 26 scenes: this action was lost when Google became a plugin)
+			lib, ok := b.Photos.(interface {
+				AlbumPhotos(context.Context, string) (string, []string, error)
+			})
+			if !ok {
+				return true, fmt.Errorf("photos: no album here (services.photos: google)")
+			}
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				t, urls, err := lib.AlbumPhotos(ctx, arg)
+				ev := map[string]any{"album": t, "asked": arg}
+				if err != nil {
+					ev["error"] = err.Error()
+				} else {
+					ev["photos"] = urls
+				}
+				if stageLog != nil {
+					stageLog("album_photos", ev)
+				}
+			}()
+			return true, nil
+		}
+		if action == "pick_photos_cancel" { // her screen's × on the picker's QR code
+			if pickCancel == nil || !pickCancel() {
+				if stageLog != nil { // none waiting here: her screens close it all the same
+					stageLog("photos_pick", map[string]any{"state": "cancelled"})
+				}
+			}
+			return true, nil
 		}
 		if action == "pick_photos" { // a button's add_photos (its arg: the album; "" Nina's gallery)
 			if pick == nil {

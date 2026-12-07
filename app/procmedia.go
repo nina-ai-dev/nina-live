@@ -16,6 +16,7 @@ import (
 //	nina_photos_new      {}              → {ID, URI, Done, Expires}   (a picking session)
 //	nina_photos_picking  {id}            → the same
 //	nina_photos_copy     {id, album}     → {copied}
+//	nina_photos_album    {album}         → {album, photos}           (her slideshow's: URLs for an hour)
 //
 // Her tools are made at her start, before the processes are; so each call finds the process then (its address as
 // her procs have it), and a process not up yet is an error of that call only.
@@ -74,4 +75,14 @@ func (m *procMedia) CopyPicked(ctx context.Context, id, album string) (int, erro
 	}
 	err := m.call(ctx, "nina_photos_copy", map[string]any{"id": id, "album": album}, &r)
 	return r.Copied, err
+}
+
+// AlbumPhotos: her album's photos for her screens' slideshow (the action album_photos) and its own title.
+func (m *procMedia) AlbumPhotos(ctx context.Context, album string) (string, []string, error) {
+	var r struct {
+		Album  string   `json:"album"`
+		Photos []string `json:"photos"`
+	}
+	err := m.call(ctx, "nina_photos_album", map[string]any{"album": album}, &r)
+	return r.Album, r.Photos, err
 }
