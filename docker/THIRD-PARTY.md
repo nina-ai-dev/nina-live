@@ -2,7 +2,7 @@
 
 | What | Licence |
 |---|---|
-| Nina (nina-live) | Anti-Capitalist Software License 1.4: `LICENSE` beside this file |
+| Nina (nina-live) | Apache License 2.0: `LICENSE` beside this file |
 | fsttm-live, nina-ha-integration's screens (`ui/`) | Apache-2.0. The Claudia art has its own terms: https://claudia.gallery |
 | nina-narratives (her rules) | Apache-2.0 |
 | metis-lang's runtime, metis-runtime, metis-worlds | see their repositories, https://github.com/metis-lang-dev |

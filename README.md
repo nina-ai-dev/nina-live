@@ -35,4 +35,4 @@ The adopted proposal-service design gives each participant one responsibility. L
 scripts/persona-build.sh   # assemble the persona
 ```
 
-See the [build script](build.sh) for native dependencies and [integration update scripts](https://github.com/nina-ai-dev/nina-ha-integration/tree/main/install) for machine deployment. The repository's [agent skills](skills/) document build and maintenance workflows. License: [Anti-Capitalist Software License v1.4](LICENSE).
+See the [build script](build.sh) for native dependencies and [integration update scripts](https://github.com/nina-ai-dev/nina-ha-integration/tree/main/install) for machine deployment. The repository's [agent skills](skills/) document build and maintenance workflows. License: [Apache License 2.0](LICENSE).
