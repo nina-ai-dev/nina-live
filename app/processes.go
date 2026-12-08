@@ -6,7 +6,8 @@ package app
 //	process:
 //	  exec: nina-google        # its binary: bin/<os>-<arch>/<exec> in its install (or bin/<exec>)
 //	  mcp: true                # it serves MCP at /mcp: its tools go to her tasks (each call logged uncovered)
-//	  channel: whatsapp        # it is her WhatsApp: her settings' card links it and shows its groups (remoteWhatsApp)
+//	  channel: whatsapp        # it is her WhatsApp: her settings' card links it and shows its groups (remoteWhatsApp);
+//	                           # any other channel (and any module's) is on her channel layer (channels.go)
 //	  home: true               # it is her home: started before her, its map, devices, players, lists and readings
 //	                           # through its nina_home_* tools and its posts (remotehome.go; the user, 2026-12-04: Home
 //	                           # Assistant, its plugin and Nina three separate parts)
@@ -52,6 +53,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/nina-ai-dev/nina-live/chat"
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/wasmplug"
@@ -68,7 +70,9 @@ type Process struct {
 	Tools   []wasmplug.Tool `yaml:"tools"`
 	MCP     bool            `yaml:"mcp"`
 	Channel string          `yaml:"channel"`
-	Home    bool            `yaml:"home"`
+	// ChannelTitle: its channel's name as she says it ("WhatsApp"; none: the channel's, capitalised): channels.go
+	ChannelTitle string `yaml:"channel_title"`
+	Home         bool   `yaml:"home"`
 	// Readings: a home provider of readings only (her machine's temperature): no map and no devices of its own, so it is
 	// never the home's first provider while one with a map is listed (remotehome.go)
 	Readings bool `yaml:"readings"`
@@ -162,6 +166,8 @@ type procs struct {
 	event    func(kind string, data map[string]any)
 	changed  func()
 	whatsapp func(w *remoteWhatsApp) // a channel: whatsapp plugin, once it answers
+	strain   func(err error)         // a channel's answer failed (her models busy…): her strain
+	chatPath string                  // her channels' store ("": chat.db beside plugins-data)
 
 	mu      sync.Mutex
 	running map[string]string // name → its address
@@ -171,6 +177,9 @@ type procs struct {
 	world   *world.World      // her world, for the plugins' questions about her home (askHome); nil before it opens
 	sups    map[string]*plugSup
 	root    context.Context // the processes' (her run's)
+	// her channel layer (channels.go): its hub, opened at the first channel plugin, and each plugin's channel
+	chat     *chat.Hub
+	channels map[string]string
 }
 
 // who is the plugin a token is of ("" none).
@@ -187,6 +196,9 @@ func (p *procs) who(token string) string {
 func (p *procs) Action(action, arg string) (bool, error) {
 	if action == "plugin_call" {
 		return true, p.call(arg)
+	}
+	if ok, err := p.chatAction(action, arg); ok { // her channels (channels.go): chat_in, chat_state, chat_set
+		return true, err
 	}
 	if strings.HasPrefix(action, "home_") && p.home != nil { // her home's providers: their readings, lines, presence
 		var a struct {

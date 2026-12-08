@@ -1,0 +1,558 @@
+package chat
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Sender is a channel's plugin as she sends through it.
+type Sender interface {
+	// Send posts text to a chat (replyTo: the message it answers, "" none): the channel's id of her message.
+	Send(ctx context.Context, chat, text, replyTo string) (string, error)
+	// Typing shows that she is writing there (where the channel can; a failure is ignored).
+	Typing(ctx context.Context, chat string)
+}
+
+// Hooks are what the hub needs of her.
+type Hooks struct {
+	Task   func(ctx context.Context, goal string) (string, error) // her quiet task: its result is the answer
+	Event  func(plugin, kind string, data map[string]any)         // her screens: an event of the channel's plugin
+	Strain func(err error)                                        // a failure to answer (her models busy…)
+	Logf   func(string, ...any)
+	Now    func() time.Time
+}
+
+// sleep waits out a chat's MinGap (a test's: none).
+var sleep = time.Sleep
+
+// AnswerIn is how long her task has to answer; past it her busy word is sent.
+var AnswerIn = 100 * time.Second
+
+// Hub is her side of every channel.
+type Hub struct {
+	h  Hooks
+	st *store
+
+	mu    sync.Mutex
+	chans map[string]*channel
+	swept time.Time
+	wg    sync.WaitGroup
+}
+
+type channel struct {
+	name, title, plugin string
+	send                Sender
+	set                 Settings
+	names               *regexp.Regexp
+	last                map[string]time.Time // per chat: her last answer
+	busy                map[string]bool      // per chat: an answer under way
+	hour                []time.Time          // her answers in the last hour
+}
+
+// Open opens her store of kept messages at path (made, mode 600, when new).
+func Open(path string, h Hooks) (*Hub, error) {
+	st, err := openStore(path)
+	if err != nil {
+		return nil, fmt.Errorf("her chats' store: %w", err)
+	}
+	if h.Now == nil {
+		h.Now = time.Now
+	}
+	if h.Logf == nil {
+		h.Logf = func(string, ...any) {}
+	}
+	return &Hub{h: h, st: st, chans: map[string]*channel{}}, nil
+}
+
+// Close closes her store once the answers under way are done.
+func (h *Hub) Close() error {
+	h.wg.Wait()
+	return h.st.close()
+}
+
+// Channel names: lower-case letters, digits and "-", at most 32.
+func nameOK(s string) bool {
+	if s == "" || len(s) > 32 {
+		return false
+	}
+	return strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789-") == ""
+}
+
+// Title is a channel's name as she says it ("telegram": Telegram) when its plugin gives none.
+func Title(name string) string {
+	if name == "" {
+		return ""
+	}
+	return strings.ToUpper(name[:1]) + name[1:]
+}
+
+// Attach is a channel's plugin (its process or module started): what it tells comes in under name, her answers go
+// out through send.
+func (h *Hub) Attach(name, title, plugin string, send Sender) error {
+	if !nameOK(name) {
+		return fmt.Errorf("channel %q: lower-case letters, digits and -", name)
+	}
+	if title == "" {
+		title = Title(name)
+	}
+	set := h.st.settings(name)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	c := h.chans[name]
+	if c == nil {
+		c = &channel{last: map[string]time.Time{}, busy: map[string]bool{}}
+		h.chans[name] = c
+	}
+	c.name, c.title, c.plugin, c.send, c.set, c.names = name, title, plugin, send, set, namesRe(set.Names)
+	return nil
+}
+
+// Detach: the channel's plugin gone (its messages stay kept, and readable).
+func (h *Hub) Detach(name string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.chans, name)
+}
+
+// Channels: the attached channels' names, sorted.
+func (h *Hub) Channels() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []string
+	for n := range h.chans {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (h *Hub) channel(name string) *channel {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.chans[name]
+}
+
+// What In did with a message.
+const (
+	Kept      = "kept"
+	Answering = "answering"
+)
+
+// In is a message a channel tells (its JSON, Msg's fields): kept, shown, and answered when it is hers to answer. Its
+// result says which: "answering", "kept", or "kept: " and why she does not answer it.
+func (h *Hub) In(name string, b []byte) (string, error) {
+	c := h.channel(name)
+	if c == nil {
+		return "", fmt.Errorf("chat_in: %q is not a channel of hers", name)
+	}
+	m, err := Parse(b)
+	if err != nil {
+		return "", fmt.Errorf("chat_in: %v", err)
+	}
+	now := h.h.Now()
+	if m.At <= 0 {
+		m.At = now.Unix()
+	}
+	m.Channel = name
+	h.mu.Lock()
+	set, names := c.set, c.names
+	h.mu.Unlock()
+	why := addressed(&m, set, names)
+	if err := h.st.keep(name, m, now); err != nil {
+		h.h.Logf("chat %s: a message not kept: %v", name, err)
+	}
+	h.sweep(now)
+	if has(set.Show, m.Chat) {
+		h.event(c, "chat_message", map[string]any{"channel": name, "msg": m})
+		h.screen(c)
+	}
+	if !m.Addressed {
+		if why == "" {
+			return Kept, nil
+		}
+		if why == "not approved" {
+			h.event(c, "chat_state", h.State(name)) // its card shows the new chat waiting for the person's approval
+		}
+		return Kept + ": " + why, nil
+	}
+	if why := h.ask(c, m); why != "" {
+		return Kept + ": " + why, nil
+	}
+	return Answering, nil
+}
+
+// addressed: whether a message is hers to answer (m.Addressed), and when it names her but she will not, why.
+func addressed(m *Msg, set Settings, names *regexp.Regexp) string {
+	if m.FromHer || m.Bot {
+		return ""
+	}
+	to := false
+	switch {
+	case set.Answer == None:
+		return ""
+	case m.Kind == Direct:
+		to = true
+	case set.Answer == DirectOnly:
+	default:
+		to = m.MentionsHer || m.ReplyToHer || (names != nil && names.MatchString(strings.ToLower(m.Text)))
+	}
+	if !to {
+		return ""
+	}
+	if !set.Open && !has(set.Approved, m.Chat) {
+		return "not approved"
+	}
+	m.Addressed = true
+	return ""
+}
+
+// sweep trims every chat once an hour.
+func (h *Hub) sweep(now time.Time) {
+	h.mu.Lock()
+	due := now.Sub(h.swept) >= time.Hour
+	if due {
+		h.swept = now
+	}
+	h.mu.Unlock()
+	if due {
+		h.st.sweep(now)
+	}
+}
+
+func (h *Hub) event(c *channel, kind string, data map[string]any) {
+	if h.h.Event != nil {
+		h.h.Event(c.plugin, kind, data)
+	}
+}
+
+// screen: the chats on her screens, each with its last 30 messages.
+func (h *Hub) screen(c *channel) {
+	h.mu.Lock()
+	show := append([]string(nil), c.set.Show...)
+	h.mu.Unlock()
+	chats := []map[string]any{}
+	for _, id := range show {
+		ch, _ := h.st.chat(c.name, id)
+		chats = append(chats, map[string]any{"chat": id, "name": ch.Name, "kind": ch.Kind, "messages": h.st.recent(c.name, id, 30)})
+	}
+	h.event(c, "chat", map[string]any{"channel": c.name, "chats": chats})
+}
+
+// ask: the message to her task runner, throttled, and her answer to the chat ("" under way; else why not).
+func (h *Hub) ask(c *channel, m Msg) string {
+	now := h.h.Now()
+	h.mu.Lock()
+	keep := c.hour[:0]
+	for _, t := range c.hour {
+		if now.Sub(t) < time.Hour {
+			keep = append(keep, t)
+		}
+	}
+	c.hour = keep
+	if len(c.hour) >= c.set.PerHour || c.busy[m.Chat] {
+		why := "busy in this chat"
+		if !c.busy[m.Chat] {
+			why = fmt.Sprintf("%d answers in the last hour", len(c.hour))
+		}
+		h.mu.Unlock()
+		h.event(c, "chat_throttled", map[string]any{"channel": c.name, "chat": m.ChatName, "from": m.SenderName, "text": m.Text, "why": why})
+		return "throttled (" + why + ")"
+	}
+	c.busy[m.Chat] = true
+	c.hour = append(c.hour, now)
+	wait := time.Duration(c.set.MinGap)*time.Second - now.Sub(c.last[m.Chat])
+	send, title := c.send, c.title
+	h.mu.Unlock()
+	h.wg.Add(1)
+	go func() {
+		defer h.wg.Done()
+		defer func() { h.mu.Lock(); c.busy[m.Chat], c.last[m.Chat] = false, h.h.Now(); h.mu.Unlock() }()
+		if wait > 0 {
+			sleep(wait)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), AnswerIn)
+		defer cancel()
+		send.Typing(ctx, m.Chat)
+		recent := h.st.recent(c.name, m.Chat, 12)
+		h.event(c, "chat_asked", map[string]any{"channel": c.name, "chat": m.ChatName, "from": m.SenderName, "text": m.Text})
+		text, err := "", errors.New("no task runner (her config's tasks:)")
+		if h.h.Task != nil {
+			text, err = h.h.Task(ctx, Goal(title, m, recent))
+		}
+		reply := ""
+		if m.Kind == Group { // in a group her answer replies to the message; in a direct chat it needs no quote
+			reply = m.ID
+		}
+		if err != nil {
+			if h.h.Strain != nil {
+				h.h.Strain(err)
+			}
+			h.event(c, "chat_error", map[string]any{"channel": c.name, "chat": m.ChatName, "err": err.Error()})
+			sctx, scancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer scancel()
+			h.sent(sctx, c, m, Busy, reply)
+			return
+		}
+		if strings.TrimSpace(text) == "" {
+			return
+		}
+		h.sent(ctx, c, m, strings.TrimSpace(text), reply)
+	}()
+	return ""
+}
+
+// sent: her text sent to m's chat and kept as hers.
+func (h *Hub) sent(ctx context.Context, c *channel, m Msg, text, reply string) {
+	id, err := c.send.Send(ctx, m.Chat, text, reply)
+	if err != nil {
+		h.event(c, "chat_error", map[string]any{"channel": c.name, "chat": m.ChatName, "err": err.Error()})
+		h.h.Logf("chat %s: her answer in %s not sent: %v", c.name, m.Chat, err)
+		return
+	}
+	if id == "" {
+		id = fmt.Sprintf("nina-%d", h.h.Now().UnixNano())
+	}
+	mine := Msg{Channel: c.name, Chat: m.Chat, Kind: m.Kind, ID: id, SenderName: "Nina", Text: text, Type: "text",
+		At: h.h.Now().Unix(), ReplyTo: reply, FromHer: true}
+	if err := h.st.keep(c.name, mine, h.h.Now()); err != nil {
+		h.h.Logf("chat %s: her answer not kept: %v", c.name, err)
+	}
+	h.mu.Lock()
+	shown := has(c.set.Show, m.Chat)
+	h.mu.Unlock()
+	if shown {
+		h.event(c, "chat_message", map[string]any{"channel": c.name, "msg": mine})
+		h.screen(c)
+	}
+}
+
+// State is a channel as its card shows it: its settings and the chats she has seen there (the latest first, 50 at
+// most), each approved or not, shown or not.
+func (h *Hub) State(name string) map[string]any {
+	c := h.channel(name)
+	set := h.st.settings(name)
+	title := Title(name)
+	if c != nil {
+		h.mu.Lock()
+		set, title = c.set, c.title
+		h.mu.Unlock()
+	}
+	chats := []map[string]any{}
+	for i, ch := range h.st.chats(name) {
+		if i == 50 {
+			break
+		}
+		chats = append(chats, map[string]any{"chat": ch.Chat.Chat, "name": ch.Name, "kind": ch.Kind, "last": ch.Last,
+			"last_from": ch.LastFrom, "last_text": ch.LastText, "approved": set.Open || has(set.Approved, ch.Chat.Chat),
+			"shown": has(set.Show, ch.Chat.Chat)})
+	}
+	return map[string]any{"channel": name, "title": title, "attached": c != nil, "settings": set, "chats": chats}
+}
+
+// ShowState tells the channel's card its state (chat_state).
+func (h *Hub) ShowState(name string) error {
+	c := h.channel(name)
+	if c == nil {
+		return fmt.Errorf("chat: %q is not a channel of hers", name)
+	}
+	h.event(c, "chat_state", h.State(name))
+	return nil
+}
+
+// Change is a change of a channel's settings from its card (chat_set): only the fields given change. Approve and
+// Show set chats on or off by id.
+type Change struct {
+	Answer  *string         `json:"answer"`
+	Open    *bool           `json:"open"`
+	Names   *string         `json:"names"` // comma separated
+	MinGap  *int            `json:"min_gap"`
+	PerHour *int            `json:"per_hour"`
+	Approve map[string]bool `json:"approve"`
+	Show    map[string]bool `json:"show"`
+}
+
+// Set changes a channel's settings, keeps them, and tells its card.
+func (h *Hub) Set(name string, ch Change) error {
+	c := h.channel(name)
+	if c == nil {
+		return fmt.Errorf("chat: %q is not a channel of hers", name)
+	}
+	h.mu.Lock()
+	set := c.set
+	set.Approved, set.Show, set.Names = append([]string(nil), set.Approved...), append([]string(nil), set.Show...), append([]string(nil), set.Names...)
+	h.mu.Unlock()
+	if ch.Answer != nil {
+		switch *ch.Answer {
+		case Named, DirectOnly, None:
+			set.Answer = *ch.Answer
+		default:
+			return fmt.Errorf("answer %q: named, direct or none", *ch.Answer)
+		}
+	}
+	if ch.Open != nil {
+		set.Open = *ch.Open
+	}
+	if ch.Names != nil {
+		set.Names = nil
+		for _, n := range strings.Split(*ch.Names, ",") {
+			if n = strings.TrimSpace(n); n != "" {
+				set.Names = append(set.Names, n)
+			}
+		}
+	}
+	if ch.MinGap != nil {
+		if *ch.MinGap < 1 || *ch.MinGap > 3600 {
+			return errors.New("min_gap: 1 to 3600 seconds")
+		}
+		set.MinGap = *ch.MinGap
+	}
+	if ch.PerHour != nil {
+		if *ch.PerHour < 1 || *ch.PerHour > 600 {
+			return errors.New("per_hour: 1 to 600")
+		}
+		set.PerHour = *ch.PerHour
+	}
+	for id, on := range ch.Approve {
+		if idOK(id) {
+			set.Approved = toggle(set.Approved, id, on)
+		}
+	}
+	for id, on := range ch.Show {
+		if idOK(id) {
+			set.Show = toggle(set.Show, id, on)
+		}
+	}
+	set.fill()
+	if err := h.st.setSettings(name, set); err != nil {
+		return fmt.Errorf("chat: its settings not kept: %v", err)
+	}
+	h.mu.Lock()
+	c.set, c.names = set, namesRe(set.Names)
+	h.mu.Unlock()
+	h.event(c, "chat_state", h.State(name))
+	if len(ch.Show) > 0 {
+		h.screen(c)
+	}
+	return nil
+}
+
+// Read is what chat_read answers: one chat's last n messages (by its name or id), or, with no chat, what is new (each
+// chat's latest message from someone else in the last day, the newest first, 10 at most). channel "": every channel.
+func (h *Hub) Read(channel, chat string, n int) string {
+	if channel != "" && !nameOK(channel) {
+		return fmt.Sprintf("no channel %q", channel)
+	}
+	all := h.st.chats(channel)
+	if strings.TrimSpace(chat) == "" {
+		since := h.h.Now().Add(-24 * time.Hour).Unix()
+		type got struct {
+			c chatOn
+			m Msg
+		}
+		var news []got
+		for _, c := range all {
+			if c.Last < since {
+				continue
+			}
+			if m, ok := h.st.latestFrom(c.channel, c.Chat.Chat, since); ok {
+				news = append(news, got{c, m})
+			}
+		}
+		sort.SliceStable(news, func(i, j int) bool { return news[i].m.At > news[j].m.At })
+		if len(news) == 0 {
+			return "no new messages in the last day"
+		}
+		out := []string{"New in the last day, the newest first:"}
+		for i, g := range news {
+			if i == 10 {
+				break
+			}
+			out = append(out, h.titleOf(g.c.channel)+", "+firstOf(g.c.Name, "a chat")+": "+strings.TrimPrefix(Line(g.m, "Nina"), "- "))
+		}
+		return strings.Join(out, "\n")
+	}
+	want := strings.TrimSpace(chat)
+	for _, c := range all { // the latest chat of that name (or that id)
+		if strings.EqualFold(c.Name, want) || c.Chat.Chat == want {
+			var out []string
+			for _, m := range h.st.recent(c.channel, c.Chat.Chat, n) {
+				out = append(out, Line(m, "Nina"))
+			}
+			if len(out) == 0 {
+				return "nothing written there yet"
+			}
+			return h.titleOf(c.channel) + ", " + firstOf(c.Name, c.Chat.Chat) + ":\n" + strings.Join(out, "\n")
+		}
+	}
+	where := "any channel"
+	if channel != "" {
+		where = h.titleOf(channel)
+	}
+	return fmt.Sprintf("no chat named %q on %s", want, where)
+}
+
+func (h *Hub) titleOf(name string) string {
+	if c := h.channel(name); c != nil {
+		return c.title
+	}
+	return Title(name)
+}
+
+// ReadTool is chat_read, her tasks' one tool for every channel (read only).
+type ReadTool struct {
+	Name, Description string
+	Parameters        map[string]any
+	Call              func(args map[string]any) string
+}
+
+// Tool is chat_read over this hub.
+func (h *Hub) Tool() ReadTool {
+	chans := strings.Join(h.Channels(), ", ")
+	return ReadTool{Name: "chat_read",
+		Description: "The last messages of one of Nina's chats on a messaging channel (" + chans + "): a group, or a person who " +
+			"wrote to her, oldest first. Without a chat (\"any new messages?\"): the chats someone wrote in during the last day, " +
+			"each with its latest message, the newest first; never guess a chat's name. Read only.",
+		Parameters: map[string]any{"type": "object", "properties": map[string]any{
+			"channel": map[string]any{"type": "string", "description": "the channel (" + chans + "); leave it out for every channel"},
+			"chat":    map[string]any{"type": "string", "description": "the group's or the person's name, as the person said it; leave it out for what is new"},
+			"count":   map[string]any{"type": "integer", "description": "how many messages (default 15, at most 50)"}}},
+		Call: func(a map[string]any) string {
+			ch, _ := a["channel"].(string)
+			name, _ := a["chat"].(string)
+			n := 15
+			if f, ok := a["count"].(float64); ok && f > 0 {
+				n = int(math.Min(f, 50))
+			}
+			return h.Read(strings.ToLower(strings.TrimSpace(ch)), name, n)
+		}}
+}
+
+// Action is a card's call about a channel (her panel's actions): chat_state {"channel"} tells its card its state;
+// chat_set {"channel", …Change} changes its settings. false: not one of these.
+func (h *Hub) Action(action, arg string) (bool, error) {
+	if action != "chat_state" && action != "chat_set" {
+		return false, nil
+	}
+	if h == nil {
+		return true, errors.New(action + ": no channel plugin is installed")
+	}
+	var a struct {
+		Channel string `json:"channel"`
+		Change
+	}
+	if err := json.Unmarshal([]byte(arg), &a); err != nil {
+		return true, fmt.Errorf("%s: JSON (%v)", action, err)
+	}
+	if action == "chat_state" {
+		return true, h.ShowState(a.Channel)
+	}
+	return true, h.Set(a.Channel, a.Change)
+}

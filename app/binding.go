@@ -174,7 +174,7 @@ func (b *binding) admitted(ts []tasks.Tool) []tasks.Tool {
 
 // taskCatalog: her plugins' tools for a task starting now, as her premises admit them (plugin, then tool).
 func (b *binding) taskCatalog(p *procs) []tasks.Tool {
-	return b.admitted(p.toolsFor(b.allowsPlugin))
+	return b.admitted(append(p.toolsFor(b.allowsPlugin), p.chatTools()...)) // chat_read: her channels' (channels.go)
 }
 
 // refusedTools says each tool its premises refuse, once at her start, with the admitted plugins whose plugin.yaml

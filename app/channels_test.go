@@ -1,0 +1,125 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/nina-ai-dev/nina-live/tasks"
+)
+
+// A channel module (module: {channel: telegram}) carries only its transport: what it tells through chat_in is hers
+// (kept in her store, shown, answered as her channel layer decides), and her answer goes out through its /chat/send.
+// The person approves a chat on its card (chat_set); her tasks read the chat (chat_read). CONTROL: before the chat is
+// approved she keeps the message but does not answer; a card's plugin_call cannot reach its /chat/send; a process's
+// chat_in without its token is refused.
+func TestAChannelModuleIsOnHerChannelLayer(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "bin"), 0o755)
+	os.WriteFile(filepath.Join(root, "plugin.yaml"), []byte(`name: chan
+module:
+  wasm: guest.wasm
+  channel: telegram
+  mcp: true
+  tools:
+    - {name: chat, description: a message in, input_schema: {type: object}}
+`), 0o644)
+	cmd := exec.Command("go", "build", "-buildmode=c-shared", "-o", filepath.Join(root, "bin", "guest.wasm"), ".")
+	cmd.Dir = "../wasmplug/testdata/guest"
+	cmd.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "GOWORK=off", "GOFLAGS=", "CGO_ENABLED=0")
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the guest: %v\n%s", err, b)
+	}
+	lg := &logs{}
+	var mu sync.Mutex
+	var goals, events []string
+	p := &procs{logf: lg.logf, data: filepath.Join(t.TempDir(), "plugins-data"), tool: func(t tasks.Tool) tasks.Tool { return t },
+		task: func(ctx context.Context, goal string) (string, error) {
+			mu.Lock()
+			goals = append(goals, goal)
+			mu.Unlock()
+			return "Hi Ana, it is sunny.", nil
+		},
+		event: func(kind string, data map[string]any) {
+			mu.Lock()
+			events = append(events, kind+" "+asString(data["plugin"])+" "+asString(data["event"]))
+			mu.Unlock()
+		}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p.start(ctx, []Plugin{{Name: "chan", Path: root}})
+	for i := 0; i < 600; i++ {
+		if st := p.Status(); len(st) == 1 && st[0].State == "ready" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if st := p.Status(); len(st) != 1 || st[0].State != "ready" {
+		t.Fatalf("not ready: %+v %q", st, lg.l)
+	}
+	in := func(msg string) string {
+		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+			"params": map[string]any{"name": "chat", "arguments": map[string]any{"msg": msg}}})
+		resp, err := pluginHTTP.Post("http://chan"+moduleHost+"/mcp", "application/json", strings.NewReader(string(b)))
+		if err != nil {
+			return "error: " + err.Error()
+		}
+		defer resp.Body.Close()
+		a, _ := io.ReadAll(resp.Body)
+		return string(a)
+	}
+	msg := `{"chat":"42","chat_name":"Ana","kind":"direct","id":"1","sender":"42","from":"Ana","text":"weather?"}`
+	if got := in(msg); !strings.Contains(got, "kept: not approved") {
+		t.Errorf("a new chat: %s", got)
+	}
+	if _, err := p.Action("chat_set", `{"channel":"telegram","approve":{"42":true},"show":{"42":true}}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := in(strings.Replace(msg, `"id":"1"`, `"id":"2"`, 1)); !strings.Contains(got, `"text":"answering"`) {
+		t.Errorf("an approved chat: %s", got)
+	}
+	tools := p.chatTools()
+	if len(tools) != 1 || tools[0].Name != "chat_read" {
+		t.Fatalf("her tasks' tools: %v", tools)
+	}
+	var read string
+	for i := 0; i < 100; i++ {
+		_, read = tools[0].Call(ctx, map[string]any{"chat": "Ana"})
+		if strings.Contains(read, "Nina (") {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !strings.HasPrefix(read, "Telegram, Ana:\n") || !strings.Contains(read, "- Ana (") || !strings.Contains(read, ": Hi Ana, it is sunny.") {
+		t.Errorf("chat_read: %q", read)
+	}
+	mu.Lock()
+	if len(goals) != 1 || !strings.Contains(goals[0], `Telegram: Ana wrote to you directly: "weather?"`) {
+		t.Errorf("her goals: %q", goals)
+	}
+	ev := strings.Join(events, ",")
+	mu.Unlock()
+	for _, want := range []string{"plugin chan chat_state", "plugin chan chat_message", "plugin chan chat"} {
+		if !strings.Contains(ev, want) {
+			t.Errorf("no %q in her screens' events %s", want, ev)
+		}
+	}
+	if _, err := p.Action("plugin_call", `{"plugin":"chan","path":"/chat/send","body":{"chat":"42","text":"forged"}}`); err == nil {
+		t.Error("CONTROL: a card reached its /chat/send")
+	}
+	if ok, err := p.Action("chat_in", `{"token":"nope","msg":{}}`); !ok || err == nil {
+		t.Errorf("CONTROL: a chat_in without its token: %v %v", ok, err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(p.data), "chat.db")); err != nil {
+		t.Errorf("her store beside plugins-data: %v", err)
+	}
+}
+
+func asString(v any) string { s, _ := v.(string); return s }

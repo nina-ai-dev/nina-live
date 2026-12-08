@@ -98,6 +98,9 @@ func fields(b []byte, f func(int, []byte)) {
 //go:wasmexport nina_recv
 func ninaRecv(id, kind, n uint32) uint64 {
 	p := in[:n]
+	if kind >= 5 || isReq(id) { // an http_start request's end (async.go)
+		return reqEvent(id, kind, p)
+	}
 	switch {
 	case kind == 1: // open: our ephemeral key; the client hello, sent at once as the answer
 		event("open", nil)

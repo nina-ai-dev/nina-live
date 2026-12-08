@@ -3,6 +3,9 @@
 Status: decided (the maintainer, 2026-12-08), built in steps. Nina's side (steps 1–6 below) is in nina-live: the
 generic layer in `wire/`, exposed to modules by `wasmplug` (its facilities in `wasmplug/ABI.md`). The WhatsApp module
 itself (steps 7–10) is the communication plugin's. A Messenger plugin on the same layer comes next (step 11).
+Since 2026-12-08 her side of every channel (whom she answers, throttling, kept messages, her answers, the read tool,
+her screens) is Nina's too, in `chat/` (docs/design/channels.md): the WhatsApp module carries only WhatsApp's
+transport, as the Telegram plugin does; §2.2 and steps 7–8 below say what changed.
 
 Markers: **[fact]** read in code or measured; **[guess]** an estimate not checked.
 
@@ -14,9 +17,9 @@ module (measured, §3.3). So the plugin splits in two. **Nina** gets one generic
 websocket with framing and a Noise channel; the binary-node (XMPP-style) codec, with an XML codec beside it and
 protobuf from schemas the module supplies, as one communication layer; Signal-protocol sessions with their keys held
 by Nina; a key-value store; the crypto primitives. **The module** keeps what is WhatsApp's: the URLs and Origin, the
-login payload and the handshake messages' schema, pairing (QR and code), the IQ conversations, the message semantics
-and her side (answers, throttling, the screens, `whatsapp_read`), rewritten as a tick- and event-driven state
-machine. Measured, the parts moved to the host grow Nina on Android by about 2.8 MB (§3.4; the built layer's own
+login payload and the handshake messages' schema, pairing (QR and code), the IQ conversations and the message
+semantics, rewritten as a tick- and event-driven state machine; her side (answers, throttling, the screens, the read
+tool, kept messages) is Nina's channel layer (`chat/`, docs/design/channels.md). Measured, the parts moved to the host grow Nina on Android by about 2.8 MB (§3.4; the built layer's own
 figure is in the PRs); the WhatsApp module is estimated at 0.4–0.8 MB with TinyGo **[guess]**.
 
 ## 1. Decisions (the maintainer, 2026-12-08)
@@ -30,7 +33,7 @@ figure is in the PRs); the WhatsApp module is estimated at 0.4–0.8 MB with Tin
 | Q3 buffers | 256 KB in, 64 KB out; a larger frame is refused and reported, never cut. |
 | Q4 node form | JSON across the boundary. |
 | Q7 history and app state | acknowledged and ignored (in the module). |
-| Q10 kept messages | 200 a chat, 30 days, enforced by the module; the host's `kv` has hard limits of its own (§2.3). |
+| Q10 kept messages | 200 a chat, 30 days: since 2026-12-08 kept by Nina's channel layer in her own `chat.db` (docs/design/channels.md), not in the module's `kv`. |
 | pairing | the settings card supports code-based linking (WhatsApp's link-with-phone-number code, whatsmeow's `PairPhone`): the person cannot scan a QR with the phone being linked. QR stays. Its crypto is the host's (§2.2). |
 | Q8 migration | an already-linked device keeps working: the module imports the old store (step 9); here, the kv and Signal stores can import its records (`signal_import`). |
 | devices | Android arm64 (Pixel) and linux amd64/arm64; everything host-side builds with CGO off (`GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build ./wire/...`). Fire 7 / arm32 out of scope. |
@@ -86,9 +89,13 @@ The plugin today: its own process (`cmd/nina-communication`), MCP `whatsapp_read
 - **Message semantics.** waE2E padding; which `enc` child goes to which Signal call (`pkmsg`, `msg`, `skmsg`); sender
   key distribution; text and kind; quoting, mentions, whether a message is addressed to her; the `Nina: ` prefix in
   the self chat; group fan-out and the participant hash.
-- **Her side.** `comm.Goal`, `comm.Read`, the screens' events, the settings routes, throttling, her pending answers
-  by id (the answer arrives as a `/nina/answer` call), the busy word fired by `nina_tick`.
-- **Its message history** on `kv`, bounded: 200 a chat, 30 days.
+- **Telling her and sending for her** (changed 2026-12-08, docs/design/channels.md §6): each message it keeps
+  is told by `chat_in` (its JID as the chat, `mentions_her` from the mentioned JIDs, `reply_to_her` from the quoted
+  participant); `/chat/send` encrypts and sends her answer (quoting in a group, the `Nina: ` prefix in the self chat),
+  `/chat/typing` is chat presence; `Keep` stays its own (the chats never told to her). Her side — `comm.Goal`,
+  `comm.Read` and `whatsapp_read` (→ `chat_read`), the answer policy, throttling, the busy word, pending answers by id,
+  the screens' events and Show, the message history (200 a chat, 30 days) — is Nina's `chat/`, no longer the
+  module's.
 - **Its protobuf schemas** as a pruned FileDescriptorSet (data, not code): waE2E, waWa6, waAdv, waCert, waCompanionReg.
 
 ### 2.3 Nina's communication layer (`wire/`, exposed by `wasmplug`)
@@ -232,8 +239,8 @@ a fraction **[guess]**.
 | 4 | nina-live | `wire/noise`, `wire/node`, `wire/sock`: `sock_*`, `noise_*`, `node_*`, the `nina_recv` export | Noise against whatsmeow's own socket and handshake as a test-only peer; codec round trips against whatsmeow's codec on captured vectors; a frame too big is reported, not cut; zero allocations per delivered frame |
 | 5 | nina-live | `wire/proto`: `proto_*` | waE2E samples round-trip against the generated types (test-only) |
 | 6 | nina-live | `wire/signal`: `signal_*`, records in Nina's space, import | sessions and group messages with plain libsignal both ways; an imported store continues a session |
-| 7 | communication plugin | the module: connect, link (QR and code), unlink, receive and keep, groups, `whatsapp_read`, the settings routes | `go list -deps` has no fmt, reflect, os; ≤ 1 MB TinyGo; a fake host; a fake server replaying captured sessions |
-| 8 | communication plugin | sending, her answers, throttling, the busy word | the existing tests ported; one manual run on a spare number |
+| 7 | communication plugin | the module: connect, link (QR and code), unlink, receive and tell her (`chat_in`, `channel: whatsapp` in plugin.yaml), groups' names, the settings routes; no history, no `whatsapp_read` (Nina's `chat_read`) | `go list -deps` has no fmt, reflect, os; ≤ 1 MB TinyGo; a fake host; a fake server replaying captured sessions |
+| 8 | communication plugin + nina-live | `/chat/send` and `/chat/typing` (her answers' sending, quoting, the self-chat prefix); her answers, throttling and the busy word are Nina's `chat/` already; `remoteWhatsApp`'s Show through her hub for a module | the module's send against the fake server; her old modes mapped (self, named, none); one manual run on a spare number |
 | 9 | communication plugin | migration: the process binary exports its whatsmeow store; the module imports it (`signal_import`, `kv_set`) | an export/import round trip |
 | 10 | plugin + marketplace | `plugin.yaml` → `module:`, release with the wasm | certification: size and cost in her process; Pocket links, receives, answers |
 | 11 | a new Messenger plugin | Messenger's E2EE chats on the same layer | proves the split |

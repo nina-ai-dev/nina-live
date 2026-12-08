@@ -40,8 +40,8 @@ buffer. An output that does not fit is a failure ("needs N bytes"), never trunca
 | `nina_tick(now_ms)` | every second | — | — |
 | `nina_tool(nlen, alen) → ptr<<32 \| n` | her task calls one of its tools | name, then the arguments' JSON | the result text |
 | `nina_ui(n) → ptr<<32 \| n` | its card calls `/ui/…` | `METHOD /path\n` + body | `STATUS\n` + body |
-|  | Nina calls one of its routes: `/nina/answer` (her quiet task's answer to its `plugin_task`: `{"id", "text", "error"}`) and, for a channel plugin (`channel: whatsapp`), `/whatsapp/…` (her settings: `info`, `link`, `unlink`, `refresh`, `show`, `shown`) | the same, the path as it is | the same |
-| `nina_recv(sock, kind, n) → ptr<<32 \| n` | optional: an event on one of its sockets (`sock_open`), under the same lock as its other calls | the event's bytes: kind 1 open (with Noise: our ephemeral public key, 32 bytes), 2 a frame (a node's JSON with a codec, else its bytes), 3 closed by the other side or the network (why), 4 a frame refused (why: "needs N bytes" when larger than its in-buffer or 256 KB; the socket stays open) | bytes sent on the socket at once as a frame (usually none) |
+|  | Nina calls one of its routes: `/nina/answer` (her quiet task's answer to its `plugin_task`: `{"id", "text", "error"}`) and, for a channel plugin (`channel: NAME`), `/NAME/…` (WhatsApp's: her settings' `info`, `link`, `unlink`, `refresh`, `show`, `shown`) and her channel layer's `/chat/send` (`{"chat", "text", "reply_to"}` → `{"id"}`: her answer sent) and `/chat/typing` (`{"chat"}`) | the same, the path as it is | the same |
+| `nina_recv(id, kind, n) → ptr<<32 \| n` | optional: an event on one of its sockets (`sock_open`), or the end of one of its requests (`http_start`), under the same lock as its other calls | the event's bytes: kind 1 open (with Noise: our ephemeral public key, 32 bytes), 2 a frame (a node's JSON with a codec, else its bytes), 3 closed by the other side or the network (why), 4 refused (why: "needs N bytes" when larger than its in-buffer or 256 KB; a socket stays open), 5 a request's answer (`STATUS\n` + its body), 6 a request failed (why: the network, its wait; never its URL) | a socket's: bytes sent on it at once as a frame (usually none); a request's: ignored |
 
 A negative n (the top bit set) is a failure; its reason is the out text. Only Nina's own calls reach its routes: a
 card's `plugin_call` reaches its `/ui/…` alone, so a card cannot forge her answer or her settings' calls.
@@ -141,6 +141,18 @@ An input's length and an output's capacity are i32s: Nina reads only their low 3
 above them).
 
 Time is WASI's clock. The data folder is no longer mounted: its settings are config_get/config_set.
+
+### Asynchronous HTTP and channels (docs/design/channels.md)
+
+| import | what |
+|---|---|
+| `http_start(req, out) → id` | `http`'s request sent in the background, returning at once: a request that waits (a long poll: Telegram's getUpdates holds it up to 50 s) never holds the module's lock. Its end comes to `nina_recv(id, kind, n)`: kind 5 `STATUS\n` + body, 6 a failure (its reason without the URL, which may carry a secret), 4 refused ("needs N bytes": larger than its in-buffer; or its body past 256 KB). The header `Nina-Timeout: S` (hers, not sent; 1 to 300 s, default 30) bounds it. At most 4 under way; its ids are counted with its sockets'. The module must export `nina_recv`. |
+| `http_cancel(id) → 0` | the request abandoned: no event follows (none such: 0 too). |
+| `chat_in(msg, out) → n` | a message its channel received, to her channel layer (`chat/`; only for a plugin whose plugin.yaml says `channel:`): its JSON `{"chat", "chat_name", "kind": "direct" \| "group", "id", "sender", "from", "text", "type", "at", "reply_to", "reply_to_her", "mentions_her", "bot"}` (ids 1–128 printable bytes, `at` Unix seconds, unknown fields refused). She keeps it, shows it and answers it as her settings for the channel say; out her word: `answering`, `kept`, or `kept: ` and why not (`not approved`, `throttled (…)`). Her answer comes back to its `/chat/send`. |
+
+A request's end delivered to `nina_recv` allocates nothing on her side once warm (its head and reason in arrays of
+its own, its body in a buffer kept across requests; tested); the request itself allocates as `http`'s does.
+`chat_in` allocates on her side (each message is parsed and kept: a channel's messages are a few a minute).
 
 ### MCP
 

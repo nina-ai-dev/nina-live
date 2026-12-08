@@ -1,0 +1,339 @@
+package chat
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// fakeSender is a channel's plugin: what she sent through it.
+type fakeSender struct {
+	mu     sync.Mutex
+	sent   []string // "chat|reply|text"
+	typing int
+	fail   error
+}
+
+func (f *fakeSender) Send(_ context.Context, chat, text, reply string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fail != nil {
+		return "", f.fail
+	}
+	f.sent = append(f.sent, chat+"|"+reply+"|"+text)
+	return fmt.Sprintf("out-%d", len(f.sent)), nil
+}
+
+func (f *fakeSender) Typing(context.Context, string) { f.mu.Lock(); f.typing++; f.mu.Unlock() }
+
+func (f *fakeSender) got() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.sent...)
+}
+
+type rig struct {
+	h      *Hub
+	s      *fakeSender
+	mu     sync.Mutex
+	goals  []string
+	events []string
+	answer func(goal string) (string, error)
+	now    time.Time
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	r := &rig{s: &fakeSender{}, now: time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)}
+	r.answer = func(string) (string, error) { return "Hello from Nina", nil }
+	h, err := Open(filepath.Join(t.TempDir(), "chat.db"), Hooks{
+		Task: func(_ context.Context, goal string) (string, error) {
+			r.mu.Lock()
+			r.goals = append(r.goals, goal)
+			a := r.answer
+			r.mu.Unlock()
+			return a(goal)
+		},
+		Event: func(plugin, kind string, _ map[string]any) {
+			r.mu.Lock()
+			r.events = append(r.events, plugin+" "+kind)
+			r.mu.Unlock()
+		},
+		Now: func() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return r.now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.Close() })
+	if err := h.Attach("telegram", "", "telegram", r.s); err != nil {
+		t.Fatal(err)
+	}
+	r.h = h
+	return r
+}
+
+func (r *rig) in(t *testing.T, js string) string {
+	t.Helper()
+	got, err := r.h.In("telegram", []byte(js))
+	if err != nil {
+		t.Fatalf("In %s: %v", js, err)
+	}
+	return got
+}
+
+func (r *rig) wait() { r.h.wg.Wait() }
+
+func (r *rig) approve(t *testing.T, chats ...string) {
+	t.Helper()
+	ch := Change{Approve: map[string]bool{}}
+	for _, c := range chats {
+		ch.Approve[c] = true
+	}
+	if err := r.h.Set("telegram", ch); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func dm(chat, id, text string) string {
+	return `{"chat":"` + chat + `","chat_name":"Ana","kind":"direct","id":"` + id + `","sender":"` + chat + `","from":"Ana","text":"` + text + `"}`
+}
+
+func grp(id, text, extra string) string {
+	return `{"chat":"-100","chat_name":"Office","kind":"group","id":"` + id + `","sender":"7","from":"Bob","text":"` + text + `"` + extra + `}`
+}
+
+// The answer policy, as WhatsApp's was and now for every channel: a direct message; in a group one that names her
+// (her name as a word, or the channel's mention) or replies to hers; never her own, never a bot's; only in a chat the
+// person approved. CONTROL: the same message answered once its chat is approved.
+func TestWhoSheAnswers(t *testing.T) {
+	MinGapOff(t)
+	r := newRig(t)
+	if got := r.in(t, dm("42", "1", "hi")); got != "kept: not approved" {
+		t.Errorf("a stranger's direct message: %q", got)
+	}
+	r.approve(t, "42", "-100")
+	for _, c := range []struct{ js, want string }{
+		{dm("42", "2", "hi"), Answering},
+		{grp("3", "lunch at noon?", ""), Kept},
+		{grp("4", "Nina, what's the weather?", ""), Answering},
+		{grp("5", "ninapolis is a city", ""), Kept},
+		{grp("6", "@nina_home_bot weather", `,"mentions_her":true`), Answering},
+		{grp("7", "thanks", `,"reply_to":"99","reply_to_her":true`), Answering},
+		{grp("8", "nina, beep", `,"bot":true`), Kept},
+		{grp("9", "nina said so", `,"me":true`), Kept},
+	} {
+		got := r.in(t, c.js)
+		r.wait()
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", c.js, got, c.want)
+		}
+	}
+	sent := r.s.got()
+	want := []string{"42||Hello from Nina", "-100|4|Hello from Nina", "-100|6|Hello from Nina", "-100|7|Hello from Nina"}
+	if strings.Join(sent, "\n") != strings.Join(want, "\n") {
+		t.Errorf("sent:\n%s\nwant:\n%s", strings.Join(sent, "\n"), strings.Join(want, "\n"))
+	}
+	if !strings.Contains(r.goals[1], `Telegram: Bob wrote to you in the Telegram group "Office": "Nina, what's the weather?"`) ||
+		!strings.Contains(r.goals[1], "- Bob (") || !strings.Contains(r.goals[2], "- you (Nina) (") {
+		t.Errorf("her goal: %s", r.goals[1])
+	}
+	// direct only, then none
+	ans := DirectOnly
+	r.h.Set("telegram", Change{Answer: &ans})
+	if got := r.in(t, grp("10", "nina?", "")); got != Kept {
+		t.Errorf("direct only, a group naming her: %q", got)
+	}
+	ans = None
+	r.h.Set("telegram", Change{Answer: &ans})
+	if got := r.in(t, dm("42", "11", "hi")); got != Kept {
+		t.Errorf("none, a direct message: %q", got)
+	}
+	open := true
+	ans = Named
+	r.h.Set("telegram", Change{Answer: &ans, Open: &open})
+	if got := r.in(t, dm("43", "12", "hi")); got != Answering {
+		t.Errorf("open, a new chat: %q", got)
+	}
+	r.wait()
+}
+
+// MinGapOff makes a test's answers immediate (no MinGap waits).
+func MinGapOff(t *testing.T) {
+	sleep = func(time.Duration) {}
+	t.Cleanup(func() { sleep = time.Sleep })
+}
+
+// Throttled: one answer at a time in a chat, and PerHour in all; past it the message is kept and said on her screens,
+// not answered. Her busy word when her task fails.
+func TestThrottlingAndHerBusyWord(t *testing.T) {
+	MinGapOff(t)
+	r := newRig(t)
+	r.approve(t, "42", "43")
+	one := 1
+	r.h.Set("telegram", Change{MinGap: &one})
+	release := make(chan struct{})
+	r.answer = func(string) (string, error) { <-release; return "ok", nil }
+	if got := r.in(t, dm("42", "1", "a")); got != Answering {
+		t.Fatalf("first: %q", got)
+	}
+	if got := r.in(t, dm("42", "2", "b")); got != "kept: throttled (busy in this chat)" {
+		t.Errorf("second in the same chat while she answers: %q", got)
+	}
+	close(release)
+	r.wait()
+	two := 2
+	r.h.Set("telegram", Change{PerHour: &two})
+	if got := r.in(t, dm("43", "3", "c")); got != Answering {
+		t.Errorf("another chat: %q", got)
+	}
+	r.wait()
+	if got := r.in(t, dm("43", "4", "d")); got != "kept: throttled (2 answers in the last hour)" {
+		t.Errorf("past per_hour: %q", got)
+	}
+	r.mu.Lock()
+	r.now = r.now.Add(61 * time.Minute)
+	r.answer = func(string) (string, error) { return "", errors.New("high demand") }
+	r.mu.Unlock()
+	if got := r.in(t, dm("43", "5", "e")); got != Answering {
+		t.Errorf("an hour later: %q", got)
+	}
+	r.wait()
+	sent := r.s.got()
+	if len(sent) != 3 || sent[2] != "43||"+Busy {
+		t.Errorf("sent: %q", sent)
+	}
+	if !strings.Contains(strings.Join(r.events, ","), "telegram chat_throttled") {
+		t.Errorf("events: %q", r.events)
+	}
+}
+
+// What she keeps: 200 messages a chat, none older than 30 days, her own answers among them; a chat silent for longer
+// is forgotten at the next sweep. chat_read reads one chat by its name, and what is new across channels.
+func TestKeptMessagesAndChatRead(t *testing.T) {
+	r := newRig(t)
+	base := r.now.Unix()
+	for i := 0; i < 230; i++ {
+		js := fmt.Sprintf(`{"chat":"-100","chat_name":"Office","kind":"group","id":"m%d","sender":"7","from":"Bob","text":"line %d","at":%d}`, i, i, base-int64(230-i)*60)
+		r.in(t, js)
+	}
+	if got := r.h.st.recent("telegram", "-100", 1000); len(got) != KeepPerChat || got[0].Text != "line 30" || got[199].Text != "line 229" {
+		t.Errorf("kept %d, first %q", len(got), got[0].Text)
+	}
+	old := fmt.Sprintf(`{"chat":"9","chat_name":"Old friend","kind":"direct","id":"o1","sender":"9","from":"Old friend","text":"long ago","at":%d}`, base-31*24*3600)
+	r.in(t, old)
+	if got := r.h.st.recent("telegram", "9", 10); len(got) != 0 {
+		t.Errorf("a message of 31 days ago kept: %v", got)
+	}
+	read := r.h.Read("", "office", 3)
+	if !strings.HasPrefix(read, "Telegram, Office:\n- Bob (") || !strings.HasSuffix(read, "line 229") || strings.Count(read, "\n") != 3 {
+		t.Errorf("chat_read office:\n%s", read)
+	}
+	if got := r.h.Read("", "", 15); !strings.Contains(got, "Telegram, Office: Bob (") || !strings.Contains(got, "line 229") || strings.Contains(got, "Old friend") {
+		t.Errorf("what is new:\n%s", got)
+	}
+	if got := r.h.Read("whatsapp", "office", 3); got != `no chat named "office" on Whatsapp` {
+		t.Errorf("another channel: %q", got)
+	}
+	tool := r.h.Tool()
+	if tool.Name != "chat_read" || !strings.Contains(tool.Description, "(telegram)") {
+		t.Errorf("tool: %+v", tool)
+	}
+	if got := tool.Call(map[string]any{"channel": "Telegram", "chat": "Office", "count": float64(1)}); !strings.HasSuffix(got, "line 229") {
+		t.Errorf("tool call: %q", got)
+	}
+	r.mu.Lock()
+	r.now = r.now.Add(31 * 24 * time.Hour)
+	r.mu.Unlock()
+	r.in(t, dm("42", "x", "new"))
+	for _, c := range r.h.st.chats("telegram") {
+		if c.Chat.Chat == "-100" {
+			t.Errorf("a chat silent for 31 days still known: %+v", c)
+		}
+	}
+	if got := r.h.st.recent("telegram", "-100", 10); len(got) != 0 {
+		t.Errorf("its messages: %d", len(got))
+	}
+}
+
+// Her screens: a shown chat's new messages (and hers) as chat_message and chat, its plugin's events; the channel's
+// state (its chats, approved and shown) for its card; settings kept across her runs.
+func TestScreensStateAndSettingsKept(t *testing.T) {
+	MinGapOff(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "chat.db")
+	s := &fakeSender{}
+	var events []string
+	var mu sync.Mutex
+	h, err := Open(path, Hooks{Task: func(context.Context, string) (string, error) { return "hi", nil },
+		Event: func(p, k string, d map[string]any) { mu.Lock(); events = append(events, p+" "+k); mu.Unlock() }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Attach("telegram", "Telegram", "tg", s)
+	h.In("telegram", []byte(grp("1", "hello", "")))
+	if err := h.Set("telegram", Change{Show: map[string]bool{"-100": true}, Approve: map[string]bool{"-100": true}}); err != nil {
+		t.Fatal(err)
+	}
+	h.In("telegram", []byte(grp("2", "nina?", "")))
+	h.wg.Wait()
+	st := h.State("telegram")
+	chats := st["chats"].([]map[string]any)
+	if len(chats) != 1 || chats[0]["name"] != "Office" || chats[0]["approved"] != true || chats[0]["shown"] != true || chats[0]["last_from"] != "Nina" {
+		t.Errorf("state: %v", st)
+	}
+	mu.Lock()
+	ev := strings.Join(events, ",")
+	mu.Unlock()
+	for _, want := range []string{"tg chat_state", "tg chat", "tg chat_message", "tg chat_asked"} {
+		if !strings.Contains(ev, want) {
+			t.Errorf("no %s in %s", want, ev)
+		}
+	}
+	h.Close()
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("its store's mode: %v %v", fi, err)
+	}
+	h, _ = Open(path, Hooks{})
+	defer h.Close()
+	h.Attach("telegram", "", "tg", s)
+	if set := h.State("telegram")["settings"].(Settings); !has(set.Approved, "-100") || !has(set.Show, "-100") || set.MinGap != 10 {
+		t.Errorf("settings at her next run: %+v", set)
+	}
+	if ok, err := h.Action("chat_set", `{"channel":"telegram","answer":"loud"}`); !ok || err == nil {
+		t.Errorf("a bad answer mode: %v %v", ok, err)
+	}
+	if ok, err := h.Action("chat_state", `{"channel":"nope"}`); !ok || err == nil {
+		t.Errorf("no such channel: %v %v", ok, err)
+	}
+	if ok, _ := h.Action("plugin_call", `{}`); ok {
+		t.Error("not its action, taken")
+	}
+}
+
+// What a channel tells is checked: CONTROL a good message passes.
+func TestParseRefusesBadMessages(t *testing.T) {
+	for _, js := range []string{
+		`{"chat":"","kind":"direct","id":"1"}`,
+		`{"chat":"1","kind":"channel","id":"1"}`,
+		`{"chat":"1","kind":"direct","id":""}`,
+		`{"chat":"1\n","kind":"direct","id":"1"}`,
+		`{"chat":"1","kind":"direct","id":"1","extra":1}`,
+		`{"chat":"1","kind":"direct","id":"1","text":"` + strings.Repeat("x", MaxText+1) + `"}`,
+	} {
+		if _, err := Parse([]byte(js)); err == nil {
+			t.Errorf("taken: %.80s", js)
+		}
+	}
+	if m, err := Parse([]byte(dm("42", "1", "hi"))); err != nil || m.Type != "text" || m.At != 0 {
+		t.Errorf("CONTROL: %+v %v", m, err)
+	}
+	if err := (&Hub{chans: map[string]*channel{}}).Attach("Tele gram", "", "x", nil); err == nil {
+		t.Error("a channel name with a space taken")
+	}
+}

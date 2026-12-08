@@ -124,6 +124,9 @@ func (p *procs) launch(ctx context.Context, pl Plugin, proc Process, bin string)
 		s.onReady = append(s.onReady, func(context.Context) { w.again() })
 		p.whatsapp(w)
 	}
+	if onLayer(proc) { // her side of its channel is hers (channels.go)
+		p.attachChannel(pl.Name, proc)
+	}
 	s.begin()
 	return addr, nil
 }

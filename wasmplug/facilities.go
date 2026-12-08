@@ -63,6 +63,7 @@ func (p *Plugin) facilities(ctx context.Context) error {
 	p.defWire(def)
 	p.defSockets(def)
 	p.defSignal(def)
+	p.defAsync(def)
 	_, err := b.Instantiate(ctx)
 	return err
 }

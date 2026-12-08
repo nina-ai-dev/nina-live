@@ -268,6 +268,8 @@ func ninaTool(nlen, alen uint32) uint64 {
 		return sockTool(string(name), args)
 	case "prims", "kats", "pair_hello", "pair_finish", "kv", "keys":
 		return wire(string(name), args)
+	case "start", "cancel", "ended", "ends", "chat":
+		return asyncTool(string(name), args)
 	case "log":
 		l, ln := str("a line from the guest")
 		hostLog(l, ln)

@@ -108,11 +108,15 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 		}
 	}
 	routes := []string{"/nina/answer"} // her quiet task's answer (plugin_task), as a process gets it
+	var chatIn func(string) (string, error)
 	if ch := s.proc.Channel; ch != "" && strings.Trim(ch, "abcdefghijklmnopqrstuvwxyz0123456789-") == "" {
 		routes = append(routes, "/"+s.proc.Channel+"/") // her settings' calls to her channel (remoteWhatsApp: /whatsapp/…)
+		routes = append(routes, "/chat/")               // her channel layer's: /chat/send, /chat/typing (channels.go)
+		name := s.name
+		chatIn = func(msg string) (string, error) { return s.P().chatIn(name, msg) }
 	}
 	m, err := wasmplug.Load(ctx, wasm, wasmplug.Config{Name: s.name, Data: s.data, Env: own, Log: w, Cache: moduleCache,
-		Tools: s.proc.Tools, Routes: routes, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) },
+		Tools: s.proc.Tools, Routes: routes, Chat: chatIn, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) },
 		Home: func(q string) ([]byte, error) { return s.P().askHome(q) }})
 	if err != nil {
 		failed(err)
