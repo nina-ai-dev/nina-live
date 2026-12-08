@@ -362,3 +362,19 @@ func TestAPluginsEventReachesHerScreens(t *testing.T) {
 		t.Errorf("her screens got %q", got)
 	}
 }
+
+// A channel's state event redraws her settings (they carry the channel's state); another kind of its, or another
+// plugin's *_state, does not (the maintainer's Pixel, 2026-12-09: her settings kept "connected: false").
+func TestAChannelsStateRedrawsHerSettings(t *testing.T) {
+	redrawn := 0
+	p := &procs{logf: t.Logf, tokens: map[string]string{"wa": "communication", "tu": "tuya"},
+		channels: map[string]string{"communication": "whatsapp"}, event: func(string, map[string]any) {}, changed: func() { redrawn++ }}
+	for _, a := range []string{`{"token":"wa","kind":"chat_state","data":{}}`, `{"token":"tu","kind":"tuya_state","data":{}}`} {
+		if _, err := p.Action("plugin_event", a); err != nil || redrawn != 0 {
+			t.Fatalf("CONTROL %s: %v, redrawn %d", a, err, redrawn)
+		}
+	}
+	if _, err := p.Action("plugin_event", `{"token":"wa","kind":"whatsapp_state","data":{"connected":true}}`); err != nil || redrawn != 1 {
+		t.Fatalf("whatsapp_state: %v, redrawn %d", err, redrawn)
+	}
+}

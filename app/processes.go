@@ -260,6 +260,15 @@ func (p *procs) Action(action, arg string) (bool, error) {
 			w["plugin"], w["event"] = name, a.Kind
 			p.event("plugin", w)
 		}
+		// a channel's own state (whatsapp_state: linked, connected, logged out): her settings redrawn, which carry the
+		// channel's state as they read it (the maintainer's Pixel, 2026-12-09: her settings said connected false, read
+		// 3 s before the plugin connected and never again, while the plugin stayed connected)
+		p.mu.Lock()
+		ch := p.channels[name]
+		p.mu.Unlock()
+		if ch != "" && a.Kind == ch+"_state" && p.changed != nil {
+			p.changed()
+		}
 	case "plugin_changed":
 		if p.changed != nil {
 			p.changed()
