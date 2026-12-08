@@ -1053,6 +1053,23 @@ func (a *App) Start(ctx context.Context) error {
 		go v.watchStations(ctx, func() []music.Listed { return k.Music.Stations(12) }) // its tiles
 		go v.watchRadio(ctx, k.Music.Radio)                                            // what plays, its warning
 	}
+	if k.World != nil { // her rooms on her screens, a row a room (her Sensors card): whichever plugin provides the devices
+		if v == nil {
+			v = newView(d.Log)
+		}
+		w := k.World.Home
+		go v.watchRooms(ctx, func() []sensorRoom {
+			path := os.Getenv("METIS_HOME_MAP")
+			if path == "" { // no home map (a deployment with no home): no rooms
+				return nil
+			}
+			rs, err := homeRooms(w, path)
+			if err != nil {
+				return nil
+			}
+			return sensorRooms(rs)
+		})
+	}
 	if c.Narration.Enabled && k.Explain != nil && k.Explain.Rules != nil {
 		nc := c.Narration
 		if nc.File == "" {

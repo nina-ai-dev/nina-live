@@ -35,8 +35,11 @@ type view struct {
 	// stations: her stations as items, for her Radio card's line (StationsKey; nil: none)
 	stations func() []music.Listed
 	radio    func() music.NowPlaying
-	every    time.Duration
-	sent     time.Time // the last view event
+	// rooms: her rooms as her Sensors card shows them, her rooms' line's items (RoomsKey; kept by watchRooms, which
+	// reads them outside this lock: her world's is not taken under it)
+	rooms []sensorRoom
+	every time.Duration
+	sent  time.Time // the last view event
 }
 
 // TimersKey is her timers' line on her screens: the Timers card lists them, each counting down (the user, 2026-12-02).
@@ -200,6 +203,82 @@ func (v *view) watchRadio(ctx context.Context, now func() music.NowPlaying) {
 	}
 }
 
+// RoomsKey is her rooms' line on her screens: her Sensors card, a row a room (the maintainer, 2026-12-08: "card should
+// be from Nina because there is sensors and ventilation and everything in devices"), whichever plugin provides the
+// devices (tuya, Home Assistant, a ventilation unit's own).
+const RoomsKey = "rooms.nina"
+
+// sensorRoom is a room on her Sensors card: what her world knows of it now (her rooms' answer), and whether her map
+// gives it a thermometer or a ventilation unit (a reading her world is not sure of now: its row says so).
+type sensorRoom struct {
+	homeRoom
+	Thermometer bool `json:"thermometer,omitempty"`
+	Unit        bool `json:"unit,omitempty"`
+}
+
+// sensorRooms are the rooms her Sensors card shows: those with a thermometer, a ventilation unit or a reading.
+func sensorRooms(rs []homeRoom) []sensorRoom {
+	var out []sensorRoom
+	for _, r := range rs {
+		if r.thermometer || r.unit || r.Temperature != nil || r.Humidity != nil || r.Ventilation != nil {
+			out = append(out, sensorRoom{homeRoom: r, Thermometer: r.thermometer, Unit: r.unit})
+		}
+	}
+	return out
+}
+
+// roomsLine is her rooms' line: each room's temperature, humidity and ventilation as her world knows them ("?" a
+// reading she is not sure of now); "" when no room has a sensor or a unit. It changes when what the card shows does.
+func roomsLine(rs []sensorRoom) string {
+	if len(rs) == 0 {
+		return ""
+	}
+	parts := make([]string, len(rs))
+	for i, r := range rs {
+		var b strings.Builder
+		b.WriteString(r.Name)
+		if r.Temperature != nil {
+			fmt.Fprintf(&b, " %.1f °C", *r.Temperature)
+		} else if r.Thermometer {
+			b.WriteString(" ?")
+		}
+		if r.Humidity != nil {
+			fmt.Fprintf(&b, " %.0f %%", *r.Humidity)
+		}
+		switch {
+		case r.Ventilation != nil && r.Ventilation.Preset != "" && r.Ventilation.Preset != "normal":
+			fmt.Fprintf(&b, ", ventilation %s (%s)", r.Ventilation.Power, r.Ventilation.Preset)
+		case r.Ventilation != nil:
+			fmt.Fprintf(&b, ", ventilation %s", r.Ventilation.Power)
+		case r.Unit:
+			b.WriteString(", ventilation ?")
+		}
+		parts[i] = b.String()
+	}
+	return "rooms: " + strings.Join(parts, "; ")
+}
+
+// watchRooms puts her rooms' line on her screens and keeps it as her world's readings change (every two seconds, until
+// ctx ends; reading them is her map's file and a lock on her world).
+func (v *view) watchRooms(ctx context.Context, items func() []sensorRoom) {
+	last := "-"
+	for {
+		rs := items()
+		if l := roomsLine(rs); l != last {
+			v.mu.Lock()
+			v.rooms = rs
+			v.mu.Unlock()
+			v.set(RoomsKey, l)
+			last = l
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
 // watchTimers puts her timers' line on her screens and keeps it as they change (twice a second, until ctx ends).
 func (v *view) watchTimers(ctx context.Context, items func() []timers.Item) {
 	v.mu.Lock()
@@ -266,6 +345,8 @@ func (v *view) send() {
 			}
 		} else if k == RadioKey && v.radio != nil {
 			ls[i]["items"] = []music.NowPlaying{v.radio()}
+		} else if k == RoomsKey && len(v.rooms) > 0 {
+			ls[i]["items"] = v.rooms
 		} else if k == StationsKey && v.stations != nil {
 			if it := v.stations(); len(it) > 0 {
 				ls[i]["items"] = it
