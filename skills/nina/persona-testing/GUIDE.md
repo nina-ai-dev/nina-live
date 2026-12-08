@@ -22,6 +22,17 @@ A small reader for the JSON lines: print `said`, `heard`, the trace items contai
 `reply`. An empty `reply` can mean she was silent or only that she took longer than its 14 s wait:
 check `reply_done` / `no_reply` in the log.
 
+## The office on localhost: scripts/harness/office.sh
+
+A second, silent Nina bound to the office premises, beside the machine's own (never 8770, never the house's mpd
+on 6600, never Docker): `prepare` builds cmd/nina from this nina-live and exports the office-worker, tuya and host
+plugins at `OFFICE_REF`/`TUYA_REF`/`HOST_REF` (WASM built with Go, the office image checked against its
+image.golden), copies only the Gemini key files and the tuya plugin's data (0600) into `DIR` (default
+`~/nina-harness/office`); `start` runs her own mpd (null output, 127.0.0.1:6611) and her (HOME=DIR, no mic, no
+sound, no narration; panel 127.0.0.1:18871); `say "TEXT"` is a typed turn (POST /api/do `type`) and prints her
+reply and tools from `DIR`'s event log; `state`; `stop` stops both by their pid files. Stop it when done: her day's
+routines still run on her own player. `METIS_LANG_DIR` must be metis-lang at nina-live's pin (ci.yml).
+
 ## What she did: the event log
 
 `~/.local/share/nina/nina.db` (SQLite, table `events`: seq, at, stream, kind, data JSON):
