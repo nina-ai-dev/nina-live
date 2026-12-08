@@ -366,15 +366,39 @@ func TestAPluginsEventReachesHerScreens(t *testing.T) {
 // A channel's state event redraws her settings (they carry the channel's state); another kind of its, or another
 // plugin's *_state, does not (the maintainer's Pixel, 2026-12-09: her settings kept "connected: false").
 func TestAChannelsStateRedrawsHerSettings(t *testing.T) {
-	redrawn := 0
+	// redrawn after the event's call, not in it: the redraw asks the module, which answers one call at a time; a
+	// redraw that waits for the event's call to end shows it (in the call, it would wait on itself)
+	inCall, redrawn := make(chan struct{}), make(chan bool, 4)
 	p := &procs{logf: t.Logf, tokens: map[string]string{"wa": "communication", "tu": "tuya"},
-		channels: map[string]string{"communication": "whatsapp"}, event: func(string, map[string]any) {}, changed: func() { redrawn++ }}
+		channels: map[string]string{"communication": "whatsapp"}, event: func(string, map[string]any) {},
+		changed: func() { <-inCall; redrawn <- true }}
 	for _, a := range []string{`{"token":"wa","kind":"chat_state","data":{}}`, `{"token":"tu","kind":"tuya_state","data":{}}`} {
-		if _, err := p.Action("plugin_event", a); err != nil || redrawn != 0 {
-			t.Fatalf("CONTROL %s: %v, redrawn %d", a, err, redrawn)
+		if _, err := p.Action("plugin_event", a); err != nil {
+			t.Fatalf("CONTROL %s: %v", a, err)
 		}
 	}
-	if _, err := p.Action("plugin_event", `{"token":"wa","kind":"whatsapp_state","data":{"connected":true}}`); err != nil || redrawn != 1 {
-		t.Fatalf("whatsapp_state: %v, redrawn %d", err, redrawn)
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.Action("plugin_event", `{"token":"wa","kind":"whatsapp_state","data":{"connected":true}}`)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the event's call waited on her settings' redraw")
+	}
+	close(inCall)
+	select {
+	case <-redrawn:
+	case <-time.After(5 * time.Second):
+		t.Fatal("whatsapp_state: her settings not redrawn")
+	}
+	select {
+	case <-redrawn:
+		t.Error("CONTROL: another kind, or another plugin's *_state, redrew them")
+	case <-time.After(100 * time.Millisecond):
 	}
 }

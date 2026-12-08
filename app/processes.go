@@ -267,7 +267,10 @@ func (p *procs) Action(action, arg string) (bool, error) {
 		ch := p.channels[name]
 		p.mu.Unlock()
 		if ch != "" && a.Kind == ch+"_state" && p.changed != nil {
-			p.changed()
+			// after this call, never in it: her settings ask the channel its state (remoteWhatsApp's /whatsapp/info),
+			// and a module answers one call at a time; the event is its call (the maintainer's Pixel, 2026-12-09:
+			// redrawn in the call, the WhatsApp module waited on itself at its first state, and never connected)
+			go p.changed()
 		}
 	case "plugin_changed":
 		if p.changed != nil {
