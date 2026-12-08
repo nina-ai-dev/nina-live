@@ -348,6 +348,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		os.Unsetenv("METIS_HOME_MAP")
 		b = Backends{Restart: b.Restart, Has: b.Has, Setup: b.Setup, Presence: b.Presence}
 	} else if bound != nil && bound.Composition != "" && bound.Map != "" && bound.Map != "discover" {
+		c.Home.Map = premisesMap(c, b) // with her home's providers' sensors (premises_sensors.go)
 		if _, err := HomeMap(ctx, c, nil); err != nil {
 			return nil, err
 		}
