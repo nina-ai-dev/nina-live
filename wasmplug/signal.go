@@ -41,6 +41,7 @@ func (p *Plugin) defSignal(def func(string, api.GoModuleFunc, []api.ValueType, [
 	def("signal_group_decrypt", p.fSigGroupDecrypt, n(8), r32)
 	def("signal_forget", p.fSigForget, n(4), r32)
 	def("signal_import", p.fSigImport, n(2), r32)
+	def("signal_reset", p.fSigReset, n(2), r32)
 }
 
 // signal is its Signal store, opened at its first use.
@@ -286,4 +287,18 @@ func (p *Plugin) fSigImport(_ context.Context, m api.Module, st []uint64) {
 		return
 	}
 	i32res(st, int32(n))
+}
+
+// signal_reset(out) → 0: its whole Signal store forgotten (identity, registration id, prekeys, sessions, identities,
+// sender keys); a new identity is made at the next call (a channel unlinked and linked anew).
+func (p *Plugin) fSigReset(_ context.Context, m api.Module, st []uint64) {
+	s, err := p.signal()
+	if err == nil {
+		err = s.Reset()
+	}
+	if err != nil {
+		sigDone(m, st, st[0], st[1], "signal_reset", nil, err)
+		return
+	}
+	i32res(st, 0)
 }

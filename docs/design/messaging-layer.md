@@ -137,7 +137,8 @@ For modules (module `nina`, the contract's style; the full tables are in `wasmpl
 - **Signal:** `signal_identity`, `signal_prekeys`, `signal_bundle`, `signal_encrypt`, `signal_decrypt`,
   `signal_group_key`, `signal_group_process`, `signal_group_encrypt`, `signal_group_decrypt`, `signal_forget`,
   `signal_import` (an older store's records, from a file in its data folder, so its private keys never pass
-  through the module).
+  through the module), `signal_reset` (the whole store forgotten when the channel is unlinked: linked anew, it is a
+  new device with a new identity).
 - **Keys and primitives:** `key_new`, `key_public`, `key_del`, `x25519`, `xeddsa_sign`, `xeddsa_verify`,
   `hkdf_sha256`, `pbkdf2_sha256`, `aes_gcm_seal_ad`, `aes_gcm_open_ad`, `aes_cbc_encrypt`, `aes_cbc_decrypt`,
   `aes_ctr`, `inflate` (beside today's `sha256`, `hmac_sha256`, `aes_gcm_*`, `random`).

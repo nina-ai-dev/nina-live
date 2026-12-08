@@ -113,6 +113,7 @@ once, and the store passes bytes to SQLite through a buffer made once.
 | `signal_group_encrypt(group, sender, plain, out) → n`, `signal_group_decrypt(group, sender, sealed, out) → n` | a group message sealed with our sender key (signed), or a sender's opened. |
 | `signal_forget(addr, out) → 0` | a device's session and identity forgotten. |
 | `signal_import(out) → n` | an older store's records taken over from `wire-import.jsonl` in its data folder (JSON lines: wire/signal/import.go; whatsmeow's tables give them as they are), how many; the file removed once all are taken (none: 0). Its private keys never pass through the module, which cannot read or write that file. |
+| `signal_reset(out) → 0` | its whole Signal store forgotten: identity (`signal.identity`), registration id, prekeys, every device's session, identity and sender key; a new identity at the next call (a channel unlinked and linked anew, whose peers' sessions were with the device that is gone). Its other held keys and its `kv` stay. |
 
 The Signal calls allocate on her side (libsignal's records are protobuf); a module's messages are few a minute.
 Records are libsignal's, byte for byte what whatsmeow keeps (tests: wire/signal against plain libsignal both ways,
