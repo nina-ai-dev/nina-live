@@ -325,6 +325,14 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 	if err != nil {
 		return hw, err
 	}
+	if premisesFixedMap(c) { // the premises' own map: the providers' sensors join a copy of it (premises_sensors.go)
+		if sp, err := h.withPremisesSensors(ctx, c, path); err != nil {
+			stdlog.Printf("premises: their providers' sensors: %v (the premises' map as it is)", err)
+		} else {
+			path = sp
+			os.Setenv("METIS_HOME_MAP", path)
+		}
+	}
 	m, err := os.ReadFile(path)
 	if err != nil {
 		return hw, err

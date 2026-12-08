@@ -66,6 +66,7 @@ type World struct {
 	cps     int // checkpoints since the last snapshot
 	gen     genesis
 	genesis string
+	more    map[string]string // a room's further thermometers' entities → its thermometer's (more.go)
 	// OnOut sees every applied event and its outputs (the members' lines, the projection, the
 	// surprises), live and never during the rebuild.
 	OnOut func(ev semhome.Event, out semhome.Out)
@@ -161,7 +162,7 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 		Mem  []memberRec
 	}{g.MapHash, g.Code, g.Params, g.Members})
 	g.GenesisH = digest(gb)
-	w := &World{Home: h, Log: l, cfg: c, genesis: g.GenesisH, gen: g}
+	w := &World{Home: h, Log: l, cfg: c, genesis: g.GenesisH, gen: g, more: moreThermometers(mb)}
 
 	last := "" // the latest genesis recorded (it may precede the snapshot)
 	if ge, ok, err := l.Latest(ctx, Stream, "genesis"); err != nil {
@@ -226,7 +227,7 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 				return fmt.Errorf("world event %d: %w", e.Seq, err)
 			}
 			rep.Events++
-			if _, err := h.Apply(ev); err != nil {
+			if _, err := h.Apply(asRoom(w.more, ev)); err != nil {
 				rep.Failed++
 			}
 		}
@@ -309,7 +310,7 @@ func (w *World) Apply(ev semhome.Event) (semhome.Out, error) {
 	if _, err := w.Log.Append(ev.At, Stream, ev.Kind, key(ev), "", ev, 1); err != nil {
 		return semhome.Out{}, err
 	}
-	out, err := w.Home.Apply(ev)
+	out, err := w.Home.Apply(asRoom(w.more, ev))
 	if err != nil {
 		return out, err
 	}
