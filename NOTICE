@@ -5,3 +5,11 @@ Licensed under the GNU General Public License, version 3 (see LICENSE). Since 20
 carries the intent of the anti-capitalist licence this project began with); before, from 2026-12-07, the Apache
 License 2.0. The GPL lets her shared messaging layer (Signal sessions, go.mau.fi/libsignal, GPL-3.0) live in Nina
 herself, reused by the WhatsApp and Messenger plugins.
+
+Its messaging layer (wire/) includes:
+- wire/node/token.go, transcode.go, jid.go: derived from whatsmeow (go.mau.fi/whatsmeow, Copyright (c) 2021 Tulir
+  Asokan), under the Mozilla Public License 2.0 (http://mozilla.org/MPL/2.0/), which those files keep; the rest of
+  nina-live is GPL-3.0 (MPL-2.0 §3.3).
+- wire/crypt/inflate.go: after Mark Adler's puff (zlib's contrib/puff, Copyright (C) 2002-2013 Mark Adler, the zlib
+  licence), rewritten in Go; an altered version, not the original.
+- It links go.mau.fi/libsignal (GPL-3.0) and filippo.io/edwards25519 (BSD-3-Clause); whatsmeow itself only in tests.

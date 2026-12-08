@@ -262,6 +262,8 @@ func ninaTool(nlen, alen uint32) uint64 {
 	case "clock":
 		n := hostClock(ptr(out[:]), uint32(len(out)))
 		return answer(out[:n])
+	case "connect", "events", "count", "close", "send", "node", "proto":
+		return sockTool(string(name), args)
 	case "prims", "kats", "pair_hello", "pair_finish", "kv", "keys":
 		return wire(string(name), args)
 	case "log":
