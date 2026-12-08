@@ -98,7 +98,7 @@ Generic throughout: no WhatsApp names, URLs, field numbers or message layouts in
 | package | what |
 |---|---|
 | `wire/crypt` | X25519 (RFC 7748), XEdDSA sign/verify as libsignal makes them, HKDF-SHA256, PBKDF2-SHA256, AES-GCM with additional data, AES-CBC (PKCS#7), AES-CTR, zlib inflate; allocation-free with a `Kit` made once |
-| `wire/kv` | one SQLite file per plugin (modernc, pure Go, already in Nina), spaces (the module's, Nina's own), ordered scans, hard limits |
+| `wire/kv` | one SQLite file per plugin (modernc, pure Go, already in Nina; spoken to through its library, not database/sql, so a call allocates nothing), spaces (the module's, Nina's own), ordered scans, hard limits |
 | `wire/keys` | named curve25519 key pairs held in Nina's space of a store (a module sees public halves only) |
 | `wire/noise` | the Noise XX handshake (25519, AES-GCM, SHA-256) and its transport ciphers, initiator and responder |
 | `wire/node` | the node form (tag, attributes, content), the binary-XMPP codec (token dictionary, JID forms, packed strings, zlib flag), an XML codec, the JSON form, and allocation-free transcoders between the binary codec and JSON |

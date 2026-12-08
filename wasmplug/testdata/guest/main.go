@@ -68,6 +68,63 @@ func hostClock(outP, outCap uint32) int32
 //go:wasmimport nina log
 func hostLog(p, n uint32)
 
+//go:wasmimport nina random
+func hostRandom(p, n uint32)
+
+//go:wasmimport nina hkdf_sha256
+func hostHKDF(saltP, saltN, ikmP, ikmN, infoP, infoN, outP, outCap uint32) int32
+
+//go:wasmimport nina pbkdf2_sha256
+func hostPBKDF2(passP, passN, saltP, saltN, iter, outP, outCap uint32) int32
+
+//go:wasmimport nina aes_gcm_seal_ad
+func hostSealAD(keyP, keyN, nonceP, nonceN, inP, inN, adP, adN, outP, outCap uint32) int32
+
+//go:wasmimport nina aes_gcm_open_ad
+func hostOpenAD(keyP, keyN, nonceP, nonceN, inP, inN, adP, adN, outP, outCap uint32) int32
+
+//go:wasmimport nina aes_cbc_encrypt
+func hostCBCEnc(keyP, keyN, ivP, ivN, inP, inN, outP, outCap uint32) int32
+
+//go:wasmimport nina aes_cbc_decrypt
+func hostCBCDec(keyP, keyN, ivP, ivN, inP, inN, outP, outCap uint32) int32
+
+//go:wasmimport nina aes_ctr
+func hostCTR(keyP, keyN, ivP, ivN, inP, inN, outP, outCap uint32) int32
+
+//go:wasmimport nina inflate
+func hostInflate(inP, inN, outP, outCap uint32) int32
+
+//go:wasmimport nina key_new
+func hostKeyNew(nameP, nameN, outP, outCap uint32) int32
+
+//go:wasmimport nina key_public
+func hostKeyPublic(nameP, nameN, outP, outCap uint32) int32
+
+//go:wasmimport nina key_del
+func hostKeyDel(nameP, nameN uint32) int32
+
+//go:wasmimport nina x25519
+func hostX25519(nameP, nameN, peerP, peerN, outP, outCap uint32) int32
+
+//go:wasmimport nina xeddsa_sign
+func hostSign(nameP, nameN, msgP, msgN, outP, outCap uint32) int32
+
+//go:wasmimport nina xeddsa_verify
+func hostVerify(pubP, pubN, msgP, msgN, sigP, sigN uint32) int32
+
+//go:wasmimport nina kv_get
+func hostKVGet(keyP, keyN, outP, outCap uint32) int32
+
+//go:wasmimport nina kv_set
+func hostKVSet(keyP, keyN, valP, valN uint32) int32
+
+//go:wasmimport nina kv_del
+func hostKVDel(keyP, keyN uint32) int32
+
+//go:wasmimport nina kv_scan
+func hostKVScan(preP, preN, fromP, fromN, flags, outP, outCap uint32) int32
+
 func str(s string) (uint32, uint32) {
 	return uint32(uintptr(unsafe.Pointer(unsafe.StringData(s)))), uint32(len(s))
 }
@@ -205,6 +262,8 @@ func ninaTool(nlen, alen uint32) uint64 {
 	case "clock":
 		n := hostClock(ptr(out[:]), uint32(len(out)))
 		return answer(out[:n])
+	case "prims", "kats", "pair_hello", "pair_finish", "kv", "keys":
+		return wire(string(name), args)
 	case "log":
 		l, ln := str("a line from the guest")
 		hostLog(l, ln)

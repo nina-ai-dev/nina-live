@@ -3,14 +3,17 @@ module github.com/nina-ai-dev/nina-live
 go 1.26.0
 
 require (
+	filippo.io/edwards25519 v1.2.0
 	github.com/metis-lang-dev/metis-runtime v0.0.0-20261206200353-6c9274ecdc2f
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261207170016-5b3025cc19da
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261207190632-376753da2775
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/sky-valley/pi v1.6.32
 	github.com/tetratelabs/wazero v1.12.0
+	go.mau.fi/libsignal v0.2.3
 	google.golang.org/genai v1.79.1
 	gopkg.in/yaml.v3 v3.0.1
+	modernc.org/libc v1.80.1
 	modernc.org/sqlite v1.63.0
 )
 
@@ -48,7 +51,6 @@ require (
 	google.golang.org/grpc v1.82.1 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c // indirect
-	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )

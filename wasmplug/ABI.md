@@ -67,6 +67,48 @@ card's `plugin_call` reaches its `/ui/…` alone, so a card cannot forge her ans
 | `host(query, out) → n` | the machine she runs on, read only. `temperature`: `{"celsius": the warmest sensor, "zones": [{"name", "celsius"}]}` (the kernel's thermal zones and hardware monitors: a Pi's cpu-thermal, a PC's coretemp); refused where the machine shows none. |
 | `near(query, out) → n` | a paired Nina Pocket near (docs/design/near-phone.md). `sightings` (or empty): `{"sightings": [{"code": hex, "rssi": dBm, "age": s}], "error": why the scan does not run}`, the advertisements of service `2d07c32c-f665-4345-aae8-1494b8abeaf2` heard in the last two minutes, nearest first. Only those: no address, name or other device. The machine scans (BlueZ) from the first call on; the plugin matches each code with its keys (`hmac_sha256`). |
 
+### The messaging layer's facilities (module `nina`; docs/design/messaging-layer.md)
+
+Generic: what a channel's pairing, Noise channel and Signal sessions are built of (Nina's `wire/`), with nothing of
+WhatsApp's in Nina: labels, iteration counts and layouts are the module's parameters. Each allocates nothing a call on
+her side once warm (tested through the boundary): her primitives' state is made once per plugin, a held key is read
+once, and the store passes bytes to SQLite through a buffer made once.
+
+| import | what |
+|---|---|
+| `hkdf_sha256(salt, ikm, info, out) → n` | HKDF-SHA256 (RFC 5869): out filled, its capacity the length asked (at most 8160). |
+| `pbkdf2_sha256(pass, salt, iterations, out) → n` | PBKDF2-HMAC-SHA256: out filled. On Nina's CPU, not the module's (linking by code: 2<<16 iterations). |
+| `aes_gcm_seal_ad(key, nonce, plain, ad, out) → n`, `aes_gcm_open_ad(key, nonce, sealed, ad, out) → n` | AES-GCM with additional data (a 12-byte nonce, a 16-byte tag after the text); open fails when it does not authenticate. |
+| `aes_cbc_encrypt(key, iv, plain, out) → n`, `aes_cbc_decrypt(key, iv, sealed, out) → n` | AES-CBC with PKCS#7 padding. |
+| `aes_ctr(key, iv, in, out) → n` | AES-CTR (the 16-byte counter block big-endian, as Go's): the same both ways. |
+| `inflate(in, out) → n` | a zlib stream (RFC 1950), decompressed; one larger than out is a failure ("needs …"), never cut. |
+| `key_new(name, out) → 32` | a new curve25519 key pair held by Nina under name (`a-z 0-9 . - _`, at most 64), replacing one there: its public key. Its private key never enters the module. |
+| `key_public(name, out) → 32` | a held key's public key. |
+| `key_del(name) → 0` | the key forgotten (-1: refused, her log says why). |
+| `x25519(name, peer, out) → 32` | X25519 (RFC 7748) of a held key and a peer's public key (a low-order peer: a failure). |
+| `xeddsa_sign(name, msg, out) → 64` | a held key's signature of msg, as libsignal makes them (Curve25519 keys signing as Ed25519). |
+| `xeddsa_verify(pub, msg, sig) → 1 \| 0` | sig is pub's signature of msg. |
+| `kv_get(key, out) → n` | its value under key; none: the failure "none". |
+| `kv_set(key, value) → 0` | kept under key (replacing), atomically; -1 failed, -2 refused: past its store's limits (her log says which). |
+| `kv_del(key) → 0` | removed (none: 0 too). |
+| `kv_scan(prefix, from, flags, out) → n` | the entries whose keys start with prefix, in key order, after the key from (exclusive; empty: from the start), as `klen(4, big-endian) key vlen(4) value`, as many as fit. flags: bit 0 descending; bits 8-23 at most that many (0: as many as fit). When not even the first fits: "needs N bytes". |
+
+Held keys: names beginning `signal.` are the Signal store's own: a module may use them (`x25519`, `xeddsa_sign`,
+`key_public`: its device signature at pairing is its Signal identity's) but not make or delete them.
+
+Its store: one SQLite file per plugin in its data folder (`wire.db`, mode 600), ordered bytes to bytes. Its limits: a
+key ≤ 512 bytes, a value ≤ 64 KB, 100,000 entries and 64 MB in all (its messages are bounded by the module: 200 a
+chat, 30 days). Nina's own records (its held keys, its Signal sessions) are in the same file in a space the module
+can neither read nor write; nor can it reach the file itself (`data_get` and `data_set` refuse `wire.*` and `wire-*`).
+
+Linking by phone-number code (WhatsApp's 8-character code) is done by a module with these: `key_new` an ephemeral
+key, `random` the code, `pbkdf2_sha256` and `aes_ctr` to wrap and unwrap the two ephemeral keys, `x25519` with the
+ephemeral key and with `signal.identity`, `hkdf_sha256` and `aes_gcm_seal_ad` for the key bundle, `hkdf_sha256` the
+ADV secret, `key_del` the ephemeral key (tested against the phone's side in Go: wasmplug/wire_test.go).
+
+An input's length and an output's capacity are i32s: Nina reads only their low 32 bits (wazero may leave garbage
+above them).
+
 Time is WASI's clock. The data folder is no longer mounted: its settings are config_get/config_set.
 
 ### MCP

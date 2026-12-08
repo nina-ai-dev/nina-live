@@ -60,6 +60,7 @@ func (p *Plugin) facilities(ctx context.Context) error {
 	def("clock", p.fClock, []api.ValueType{i32, i32}, []api.ValueType{i32})
 	def("host", p.fHost, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
 	def("near", p.fNear, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
+	p.defWire(def)
 	_, err := b.Instantiate(ctx)
 	return err
 }
@@ -70,8 +71,10 @@ func view(m api.Module, ptr, n uint64) []byte {
 	return b
 }
 
-// give writes b into its buffer (ptr, capacity): the length, or a failure when it does not fit.
+// give writes b into its buffer (ptr, capacity): the length, or a failure when it does not fit. An i32 on the call's
+// stack may carry garbage above its 32 bits (wazero leaves it): only the low 32 count.
 func give(m api.Module, ptr, capacity uint64, b []byte) int32 {
+	capacity = uint64(uint32(capacity))
 	if uint64(len(b)) > capacity {
 		return refuse(m, ptr, capacity, "needs "+strconv.Itoa(len(b))+" bytes")
 	}
@@ -83,7 +86,7 @@ func give(m api.Module, ptr, capacity uint64, b []byte) int32 {
 
 // refuse writes a reason into its buffer (cut to fit): -its length (never 0).
 func refuse(m api.Module, ptr, capacity uint64, why string) int32 {
-	n := min(uint64(len(why)), capacity)
+	n := min(uint64(len(why)), uint64(uint32(capacity)))
 	m.Memory().WriteString(uint32(ptr), why[:n])
 	return -int32(max(n, 1))
 }
@@ -209,6 +212,9 @@ func (p *Plugin) dataFile(name string) (string, error) {
 		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '.' || c == '-' || c == '_') {
 			return "", errors.New("not a file name: " + strconv.Quote(name))
 		}
+	}
+	if strings.HasPrefix(name, "wire.") || strings.HasPrefix(name, "wire-") { // its store (wire.db, -wal, -shm) and its import
+		return "", errors.New("Nina's own file: " + strconv.Quote(name))
 	}
 	return filepath.Join(p.c.Data, name), nil
 }
