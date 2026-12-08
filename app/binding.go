@@ -135,6 +135,18 @@ func (b *binding) runtimePlugins(list []Plugin) []Plugin {
 	return slices.DeleteFunc(slices.Clone(list), func(p Plugin) bool { return !b.allowsPlugin(p.Name) })
 }
 
+// refused names the installed plugins its premises do not admit (its tasks.plugins), so the log says why each is not
+// started (pero, 2026-12-08: the office's tuya plugin vanished from the log once office-worker bound her there).
+func (b *binding) refused(list []Plugin) []string {
+	var out []string
+	for _, p := range list {
+		if !b.allowsPlugin(p.Name) {
+			out = append(out, p.Name)
+		}
+	}
+	return out
+}
+
 // binding is the active premises: the plugin that binds her, where it is, what it says.
 type binding struct {
 	Plugin string
