@@ -285,12 +285,12 @@ func (p *Plugin) fProtoSchema(_ context.Context, m api.Module, st []uint64) {
 
 // proto_decode(type, bytes, out) → n: a message of its schemas' type (a full name) as JSON (protojson's).
 func (p *Plugin) fProtoDecode(_ context.Context, m api.Module, st []uint64) {
-	n, err := p.schemas().Decode(string(view(m, st[0], st[1])), view(m, st[2], st[3]), out(m, st[4], st[5]))
+	n, err := p.schemas().Decode(view(m, st[0], st[1]), view(m, st[2], st[3]), out(m, st[4], st[5]))
 	done(m, st, st[4], st[5], "proto_decode", n, err)
 }
 
 // proto_encode(type, json, out) → n: a message's JSON in its wire form.
 func (p *Plugin) fProtoEncode(_ context.Context, m api.Module, st []uint64) {
-	n, err := p.schemas().Encode(string(view(m, st[0], st[1])), view(m, st[2], st[3]), out(m, st[4], st[5]))
+	n, err := p.schemas().Encode(view(m, st[0], st[1]), view(m, st[2], st[3]), out(m, st[4], st[5]))
 	done(m, st, st[4], st[5], "proto_encode", n, err)
 }

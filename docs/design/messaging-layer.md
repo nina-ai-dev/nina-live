@@ -103,7 +103,7 @@ Generic throughout: no WhatsApp names, URLs, field numbers or message layouts in
 | `wire/noise` | the Noise XX handshake (25519, AES-GCM, SHA-256) and its transport ciphers, initiator and responder |
 | `wire/node` | the node form (tag, attributes, content), the binary-XMPP codec (token dictionary, JID forms, packed strings, zlib flag), an XML codec, the JSON form, and allocation-free transcoders between the binary codec and JSON |
 | `wire/sock` | a websocket (its own small RFC 6455 client, so a frame read allocates nothing) with `len24` framing, intro bytes, a Noise channel and a node codec, frames pushed to its owner |
-| `wire/proto` | protobuf from a FileDescriptorSet the module gives (dynamicpb ⇄ protojson) |
+| `wire/proto` | protobuf from a FileDescriptorSet the module gives: its own descriptor reader and an allocation-free transcoder between the wire form and protojson's JSON |
 | `wire/signal` | Signal sessions, prekeys and sender keys (go.mau.fi/libsignal) on a store's Nina space; import of an older store's records |
 
 For modules (module `nina`, the contract's style; the full tables are in `wasmplug/ABI.md`):
@@ -125,8 +125,8 @@ For modules (module `nina`, the contract's style; the full tables are in `wasmpl
   `{"tag", "attrs": {…}, "content": [nodes] | {"b64": …} | "text"}`. The same codec runs inside a socket with a
   `Codec:`, so a module normally sees nodes, never frames.
 - **Protobuf:** `proto_schema(fdset, out)` (out: a failure's reason), `proto_decode(type, bytes, out)`,
-  `proto_encode(type, json, out)`; through protobuf's dynamic messages, so these allocate on her side (every other
-  call of the layer does not; a zero-allocation transcoder like the node codec's is possible later).
+  `proto_encode(type, json, out)`; Nina's own transcoder from the module's descriptors (not protobuf's dynamic
+  messages, which allocated each call and cost ~1.3 MB on android/arm64), allocating nothing a call.
 - **Signal:** `signal_identity`, `signal_prekeys`, `signal_bundle`, `signal_encrypt`, `signal_decrypt`,
   `signal_group_key`, `signal_group_process`, `signal_group_encrypt`, `signal_group_decrypt`, `signal_forget`,
   `signal_import` (an older store's records, from a file in its data folder, so its private keys never pass
