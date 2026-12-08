@@ -213,6 +213,9 @@ func (p *Plugin) dataFile(name string) (string, error) {
 			return "", errors.New("not a file name: " + strconv.Quote(name))
 		}
 	}
+	if strings.HasPrefix(name, "wire.") || strings.HasPrefix(name, "wire-") { // its store (wire.db, -wal, -shm) and its import
+		return "", errors.New("Nina's own file: " + strconv.Quote(name))
+	}
 	return filepath.Join(p.c.Data, name), nil
 }
 

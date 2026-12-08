@@ -223,3 +223,21 @@ func TestItsStoresCallsAllocateNothing(t *testing.T) {
 		}
 	}
 }
+
+// Its store's file holds Nina's own records (its held keys' private halves): data_get and data_set cannot reach it.
+func TestItsStoreFileIsNotItsData(t *testing.T) {
+	data := t.TempDir()
+	p := loaded(t, data)
+	tool(t, p, "keys", `{}`) // the store exists
+	for _, name := range []string{"wire.db", "wire.db-wal", "wire-import.jsonl"} {
+		if g := tool(t, p, "data", `{"name":"`+name+`"}`); !strings.Contains(g, "Nina's own file") {
+			t.Errorf("%s: %q", name, g)
+		}
+		if g := tool(t, p, "data", `{"name":"`+name+`","text":"x"}`); !strings.HasPrefix(g, "error:") {
+			t.Errorf("%s written: %q", name, g)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(data, "wire.db")); err != nil {
+		t.Errorf("CONTROL: no store: %v", err)
+	}
+}
