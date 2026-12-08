@@ -115,7 +115,7 @@ Held keys: names beginning `signal.` are the Signal store's own: a module may us
 Its store: one SQLite file per plugin in its data folder (`wire.db`, mode 600), ordered bytes to bytes. Its limits: a
 key ≤ 512 bytes, a value ≤ 64 KB, 100,000 entries and 64 MB in all (its messages are bounded by the module: 200 a
 chat, 30 days). Nina's own records (its held keys, its Signal sessions) are in the same file in a space the module
-can neither read nor write.
+can neither read nor write; nor can it reach the file itself (`data_get` and `data_set` refuse `wire.*` and `wire-*`).
 
 Linking by phone-number code (WhatsApp's 8-character code) is done by a module with these: `key_new` an ephemeral
 key, `random` the code, `pbkdf2_sha256` and `aes_ctr` to wrap and unwrap the two ephemeral keys, `x25519` with the
