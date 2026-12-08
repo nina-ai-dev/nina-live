@@ -22,6 +22,8 @@
 #   CRED_KEYS       the Gemini key files copied (default ~/.config/fsttm/gemini*.key); TUYA_DATA the tuya plugin's data
 #                   (default ~/.local/share/nina/plugins-data/tuya). Copied 0600 into DIR, never printed.
 #   SAY_WAIT        seconds say waits for her reply (default 60)
+#   PRANA=1         also her Prana ventilation (nina-prana-plugin's module at PRANA_REF, default origin/main); its units
+#                   PRANA_UNITS ("HOST=ROOM, HOST=ROOM": a fake unit on localhost for a test, never needed real ones)
 #   COMM=1          also her WhatsApp channel (nina-communication-plugin's module at COMM_REF, default origin/main),
 #                   for linking a test number by code on her Settings card and watching the module on the host
 #   WAKE            cloud (default: her name heard by the transcriber) or local: her wake word on the machine, as a house's
@@ -90,10 +92,15 @@ prepare)
     export_ref nina-communication-plugin "${COMM_REF:-origin/main}" "$P/nina-communication-plugin"
     mods="$mods nina-communication-plugin:nina-communication"
   fi
-  for m in $mods; do
-    d=$P/${m%%:*} w=${m#*:}
+  if [ "${PRANA:-}" = 1 ]; then
+    export_ref nina-prana-plugin "${PRANA_REF:-origin/main}" "$P/nina-prana-plugin"
+    mods="$mods nina-prana-plugin:nina-prana:nina-prana-module"
+  fi
+  for m in $mods; do # repo:wasm[:cmd] (its cmd: the wasm's name when not given)
+    d=$P/${m%%:*} w=${m#*:} c=${m##*:}
+    w=${w%%:*}
     mkdir -p "$d/bin"
-    (cd "$d" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o "bin/$w.wasm" "./cmd/$w")
+    (cd "$d" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o "bin/$w.wasm" "./cmd/$c")
     echo "built $d/bin/$w.wasm"
   done
   od=$P/nina-office-worker/domains
@@ -183,6 +190,7 @@ plugins:
   - {name: host, path: $P/nina-host-plugin}
 EOF
   if [ "${COMM:-}" = 1 ]; then echo "  - {name: communication, path: $P/nina-communication-plugin}" >> "$DIR/nina/nina.yaml"; fi
+  if [ "${PRANA:-}" = 1 ]; then echo "  - {name: prana, path: $P/nina-prana-plugin, config: {units: \"${PRANA_UNITS:-}\"}}" >> "$DIR/nina/nina.yaml"; fi
   # her wake word (WAKE=local): its models into DIR (she runs with HOME=DIR)
   wake_yaml="    mode: cloud                # no wake word model here; a typed turn wakes her"
   if [ "$WAKE" = local ]; then
