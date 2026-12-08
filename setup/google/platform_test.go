@@ -266,3 +266,25 @@ func TestTheAccountChosen(t *testing.T) {
 		t.Errorf("the earlier access token not forgotten: %v", f.cleared)
 	}
 }
+
+// Google Play services refusing Nina's sign-in (a debug build's key not registered for her Android client,
+// UNREGISTERED_ON_API_CONSOLE: the maintainer's Pixel, 2026-12-09): the browser's sign-in then, and at the next Sign
+// in too, not Play services again (they looped).
+func TestPlayServicesRefusedThenTheBrowserEachTime(t *testing.T) {
+	scope := strings.Join(append(Scopes, cloudPlatform), " ")
+	s, _, _, _, _ := phone(t, scope)
+	asked := 0
+	f := &fakePlay{available: true, answer: func([]string, bool, string) (string, []string, string, int, error) {
+		asked++
+		return "", nil, "", 0, &creds.PlatformError{Code: "failed", Msg: "Google: INTERNAL_ERROR (8): UNREGISTERED_ON_API_CONSOLE"}
+	}}
+	withPlay(t, f)
+	do(t, s, "setup_add", s.KeysGuide())
+	do(t, s, "setup_next", "")
+	do(t, s, "setup_signin", "")
+	waitFor(t, "the browser's sign-in", func() bool { _, ok := active(s)["signin"].(map[string]any)["url"].(string); return ok })
+	do(t, s, "setup_signin", "")
+	if _, ok := active(s)["signin"].(map[string]any)["url"].(string); !ok || asked != 1 {
+		t.Fatalf("the second Sign in: Play services asked %d times, the browser's %v", asked, active(s)["signin"])
+	}
+}

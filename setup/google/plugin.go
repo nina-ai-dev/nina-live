@@ -43,13 +43,14 @@ type Google struct {
 	// it (nil: 1 s, 2 s)
 	QuotaWaits []time.Duration
 
-	mu         sync.Mutex
-	signin     *signin
-	hc, hcBase *http.Client // the setup's client with her Google calls logged (calllog.go), and the one it wraps
-	playing    bool         // the phone's Google Play services' sign-in waiting for the person (platform.go)
-	creds      *creds.Store // set by Wire (her config's token), else opened at the setup's Paths.Google
-	storeSet   *creds.Store // the credential store() has set up with the setup's endpoints
-	cloud      cloudJob     // her projects and keys being made (cloud.go)
+	mu          sync.Mutex
+	signin      *signin
+	hc, hcBase  *http.Client // the setup's client with her Google calls logged (calllog.go), and the one it wraps
+	playing     bool         // the phone's Google Play services' sign-in waiting for the person (platform.go)
+	playRefused bool         // Google Play services refused Nina's sign-in here (not the person): the browser's from then on
+	creds       *creds.Store // set by Wire (her config's token), else opened at the setup's Paths.Google
+	storeSet    *creds.Store // the credential store() has set up with the setup's endpoints
+	cloud       cloudJob     // her projects and keys being made (cloud.go)
 
 	cmu    sync.Mutex
 	chosen []string // the services the person lets her use (Services' ids)

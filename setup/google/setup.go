@@ -596,7 +596,10 @@ func googleAct(ctx context.Context, s *gs, verb, arg string) (bool, error) {
 			return false, nil // not on a sign-in step: the engine says so
 		}
 		if in.Steps[n].ID == "signin" { // Nina's own: the phone's Google Play services first, when there
-			if p := platformAvailable(); p != nil && s.useNina() {
+			s.g.mu.Lock()
+			refused := s.g.playRefused
+			s.g.mu.Unlock()
+			if p := platformAvailable(); p != nil && s.useNina() && !refused {
 				s.stopSignIn()
 				s.g.mu.Lock()
 				already := s.g.playing

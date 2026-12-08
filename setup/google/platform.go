@@ -156,6 +156,9 @@ func (s *gs) platformSignIn(p PlatformAuth, in *setup.Integration, n int) {
 			Hint: "The sign-in was not finished. Press Sign in to try again."})
 		return
 	default: // unavailable, failed (consent_required is not an interactive answer): the browser's sign-in
+		s.g.mu.Lock()
+		s.g.playRefused = true // and the next Sign in too, not Play services again (a debug build's key, 2026-12-09)
+		s.g.mu.Unlock()
 		s.Record("setup", map[string]any{"verb": "signin", "integration": in.ID, "step": in.Steps[n].ID,
 			"detail": "android-play: " + code + ": the browser's sign-in instead"})
 		if err := s.startSignIn(in, n); err != nil {
