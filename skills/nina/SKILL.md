@@ -1,0 +1,47 @@
+---
+name: nina
+description: Work on Nina, the home and office companion (nina-live persona, her Metis rule domains, plugins, Nina Pocket, the Home Assistant integration) and the machines she runs on. Routes to one sub-skill per task — build and test her, change her rules, wire her into a deployment, make a persona (dossier, talking head, wake word), install or update a Pi or desktop, a role's configs and dashboards, credentials (Gemini, Google, YouTube, Home Assistant, OpenRouter, WhatsApp), and tuning what she hears (noise floor, echo, barge-in, wake word). Use for any of these; read only the sub-skill the task needs.
+---
+
+# Nina
+
+One skill, many guides: read this page, pick the sub-skill for the task, and read only its `GUIDE.md` (and the
+files it names beside it). Sub-skills are not loaded until you open them.
+
+## Sub-skills
+
+| task | read |
+|---|---|
+| **Her code** | |
+| build, test and pin her (Go binary, composition image, image.golden, fsttm-live pin) | `persona-build/GUIDE.md` |
+| add or change a rule domain (.llp, intent.yaml, domain.yaml, its Go host) | `persona-domains/GUIDE.md` |
+| how she plugs into a deployment (her two configs, HA client, MCP, panel HTTP/SSE) | `persona-integration/GUIDE.md` |
+| test her silently (wake-cycle, event log, screens, clean-up) | `persona-testing/GUIDE.md` |
+| **Her personas** | |
+| a new persona from an open character: sources and terms, dossier, talking head, wake word, plugin bundle | `persona-heads/GUIDE.md` (scripts/, references/sources.md) |
+| **Her machines** | |
+| install a Pi 4 or a desktop from scratch | `machine-install/GUIDE.md` |
+| update a running machine, recover a failed update | `machine-update/GUIDE.md` |
+| a new role or place (configs in live/, role dashboards, workspace) | `role/GUIDE.md` |
+| her look in Home Assistant (themes, dashboards, cards) | `ha-dashboards/GUIDE.md` |
+| tune what she hears (floor, echo, person, barge-in, wake threshold; phone or PC) | `sound-tuning/GUIDE.md` (scripts/) |
+| **Credentials** (read `credentials/GUIDE.md` first: the rules for every secret) | |
+| Gemini API key | `cred-gemini-key/GUIDE.md` |
+| Google agenda without Home Assistant | `cred-google/GUIDE.md` |
+| Google OAuth for Home Assistant's Google integrations | `cred-ha-google/GUIDE.md` |
+| Home Assistant long-lived token | `cred-ha-token/GUIDE.md` |
+| OpenRouter backup model | `cred-openrouter/GUIDE.md` |
+| WhatsApp linked device | `cred-whatsapp-link/GUIDE.md` |
+| YouTube Data API key | `cred-youtube-key/GUIDE.md` |
+
+## Rules for every sub-skill
+
+- Secrets live in files (chmod 600), never in chat, configs, commits, URLs or logs; the person signs in, accepts and
+  pays; you never type a password, code or client secret.
+- No sound after 22:00; restore volumes and settings you change; cancel test timers; never message real people.
+- These repositories are public: no household data, account emails or device identifiers in commits.
+- A guide may be older than the code: check the file or command it names before relying on it, and fix the guide
+  in nina-live `skills/nina/` when it is wrong.
+
+Related skills, kept by their own repositories: Metis (metis-language, metis-workspace, metis-loop: perotheia
+metis-agent), Claudia's films (`claudia`).

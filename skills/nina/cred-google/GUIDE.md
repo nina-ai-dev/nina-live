@@ -1,9 +1,7 @@
----
-name: nina-cred-google
-description: Give Nina her Google Calendar and Google Tasks without Home Assistant (nina-live services/google) — create the person's own OAuth client of type Desktop app, enable the Calendar and Tasks APIs, run the one sign-in (cmd/nina-google-auth) that writes ~/.config/nina/google-token.json, and switch her agenda to it in the core config (services.agenda: google). Use when Nina runs where there is no Home Assistant (the tablet), when moving her agenda off Home Assistant's Google integrations, or when Google refuses her token (invalid_grant).
----
 
 # Nina's Google agenda, direct
+
+_When:_ Give Nina her Google Calendar and Google Tasks without Home Assistant (nina-live services/google) — create the person's own OAuth client of type Desktop app, enable the Calendar and Tasks APIs, run the one sign-in (cmd/nina-google-auth) that writes ~/.config/nina/google-token.json, and switch her agenda to it in the core config (services.agenda: google). Use when Nina runs where there is no Home Assistant (the tablet), when moving her agenda off Home Assistant's Google integrations, or when Google refuses her token (invalid_grant).
 
 The person does every step that touches their account. Claude never types a password, never sees the
 token, and never prints the token file.

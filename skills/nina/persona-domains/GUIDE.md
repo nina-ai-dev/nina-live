@@ -1,9 +1,7 @@
----
-name: nina-persona-domains
-description: Add or change one of Nina's rule domains in her Metis catalog (nina-narratives devices/<pkg>, linked as nina-live catalog/domains/<pkg>: the .llp rules, intent.yaml verbs/slots/handles, domain.yaml, the Go host that performs the effects) and test it. Use when teaching Nina a new kind of request (an alarm, removing a list item, a new calendar or list), when the voice model routes a request to the wrong tool or the wrong slot, or when a tool reports success that did not happen.
----
 
 # Changing Nina's domains (the rules)
+
+_When:_ Add or change one of Nina's rule domains in her Metis catalog (nina-narratives devices/<pkg>, linked as nina-live catalog/domains/<pkg>: the .llp rules, intent.yaml verbs/slots/handles, domain.yaml, the Go host that performs the effects) and test it. Use when teaching Nina a new kind of request (an alarm, removing a list item, a new calendar or list), when the voice model routes a request to the wrong tool or the wrong slot, or when a tool reports success that did not happen.
 
 **Where the rules live (since 2026-11-27, the redesign's step 2):** `catalog/domains` is a link to
 `../../nina-narratives/devices`: the rules are nina-narratives' and change there, on a branch, through its
@@ -36,10 +34,10 @@ sent. A host failure asserts `failed(T)` and a rule says it ("It did not reach y
    `{verb: REMOVE, atom: "cmd_remove({list:target})"}`, `{verb: REMOVE, atom: "cmd_remove(my_tasks)"}`.
 4. **host**: handle the rule name in `OnEvent`; validate the payload (an empty summary is an error,
    not a default item).
-5. **image**: `./build.sh`; a meant hash change → `image.golden` (see nina-persona-build).
+5. **image**: `./build.sh`; a meant hash change → `image.golden` (see nina/persona-build).
 6. **tests**: a core rig test through `r.k.Home.Call(ctx, "home_<pkg>", args)` with a fake host `Call`
    (assert the exact service, entity and fields), plus unit tests for parsing; run with METISC.
-7. **live**: a wake-cycle script (nina-persona-testing), then read the `tool` events' `args`.
+7. **live**: a wake-cycle script (nina/persona-testing), then read the `tool` events' `args`.
 
 ## The voice model does not fill slots the way the card says
 

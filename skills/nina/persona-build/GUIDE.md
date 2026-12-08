@@ -1,9 +1,7 @@
----
-name: nina-persona-build
-description: Build, test and pin Nina the persona (nina-live) — her Go binary, the Metis composition image (catalog/domains, image.golden), the fsttm-live voice module pin, and scripts/persona-build.sh. Use when building or testing nina-live, when a rules change alters the image hash, when bumping fsttm-live, when "./build.sh" fails its image check, or when Nina will not start after a build ("2 images in build/"). Not for deploying to a machine's Home Assistant (that is acasa's acasa-machine-update).
----
 
 # Building Nina the persona (nina-live)
+
+_When:_ Build, test and pin Nina the persona (nina-live) — her Go binary, the Metis composition image (catalog/domains, image.golden), the fsttm-live voice module pin, and scripts/persona-build.sh. Use when building or testing nina-live, when a rules change alters the image hash, when bumping fsttm-live, when "./build.sh" fails its image check, or when Nina will not start after a build ("2 images in build/"). Not for deploying to a machine's Home Assistant (that is acasa's nina/machine-update).
 
 nina-live is the **persona**: her process (`cmd/nina`), her event log, her rules (a Metis composition
 in `catalog/domains/`), her tools. It knows nothing about a particular home: acasa adapts it to a home
