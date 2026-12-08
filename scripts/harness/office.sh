@@ -22,6 +22,11 @@
 #   CRED_KEYS       the Gemini key files copied (default ~/.config/fsttm/gemini*.key); TUYA_DATA the tuya plugin's data
 #                   (default ~/.local/share/nina/plugins-data/tuya). Copied 0600 into DIR, never printed.
 #   SAY_WAIT        seconds say waits for her reply (default 60)
+#   WAKE            cloud (default: her name heard by the transcriber) or local: her wake word on the machine, as a house's
+#                   Nina (openWakeWord, OWW_DIR: its models and nina.onnx, default fsttm-live's models/oww beside this
+#                   nina-live; sherpa's spotter alongside when KWS_DIR has its model, default ~/models/sherpa-kws/…),
+#                   copied into DIR. For nina-testing's live voice tests: a recording said through a remote screen
+#                   (/api/audio) wakes her as a person would
 #
 # e.g. METIS_LANG_DIR=… OFFICE_REF=origin/office/radio-tuya HOST_REF=origin/temps/warn-stop-smooth office.sh prepare
 #      office.sh start; office.sh say "Nina, play the radio."; mpc -p 6611 status; office.sh stop
@@ -34,7 +39,7 @@ cmd=${1:?prepare|start|stop|state|say TEXT}
 here=$(cd "$(dirname "$0")" && pwd); NINA=$(cd "$here/../.." && pwd)
 REPO_ROOT=${REPO_ROOT:-$(cd "$NINA/.." && pwd)}
 DIR=${DIR:-$HOME/nina-harness/office}
-PANEL_PORT=${PANEL_PORT:-18871}; MPD_PORT=${MPD_PORT:-6611}
+PANEL_PORT=${PANEL_PORT:-18871}; MPD_PORT=${MPD_PORT:-6611}; WAKE=${WAKE:-cloud}
 [ "$PANEL_PORT" != 8770 ] && [ "$MPD_PORT" != 6600 ] || { echo "8770 and 6600 are the house's: choose other ports" >&2; exit 2; }
 mkdir -p "$DIR"; DIR=$(cd "$DIR" && pwd)
 panel=http://127.0.0.1:$PANEL_PORT
@@ -170,6 +175,30 @@ plugins:
   - {name: tuya, path: $P/nina-tuya-plugin}
   - {name: host, path: $P/nina-host-plugin}
 EOF
+  # her wake word (WAKE=local): its models into DIR (she runs with HOME=DIR)
+  wake_yaml="    mode: cloud                # no wake word model here; a typed turn wakes her"
+  if [ "$WAKE" = local ]; then
+    OWW_DIR=${OWW_DIR:-$REPO_ROOT/fsttm-live/models/oww}
+    [ -f "$OWW_DIR/nina.onnx" ] || { echo "WAKE=local: no nina.onnx in $OWW_DIR (OWW_DIR)" >&2; exit 1; }
+    rm -rf "$DIR/models/oww"; mkdir -p "$DIR/models"; cp -r "$OWW_DIR" "$DIR/models/oww"
+    wake_yaml="    mode: local                # asleep, only what her wake word took goes to the cloud (WAKE=local)
+    engine: oww
+    model: ~/models/oww
+    word: ~/models/oww/nina.onnx
+    label: NINA
+    threshold: 0.3"
+    KWS_DIR=${KWS_DIR:-$HOME/models/sherpa-kws/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01}
+    KWS_WORDS=${KWS_WORDS:-$REPO_ROOT/fsttm-live/testdata/kws-keywords.txt}
+    if [ -d "$KWS_DIR" ] && [ -f "$KWS_WORDS" ]; then
+      rm -rf "$DIR/models/kws"; cp -r "$KWS_DIR" "$DIR/models/kws"; cp "$KWS_WORDS" "$DIR/models/kws-keywords.txt"
+      wake_yaml="$wake_yaml
+    kws: ~/models/kws
+    keywords: ~/models/kws-keywords.txt
+    kws_threshold: 0.25"
+      echo "wake: and the spotter, $KWS_DIR" >> "$DIR/sources.txt"
+    fi
+    echo "wake: local, $OWW_DIR" >> "$DIR/sources.txt"
+  fi
   cat > "$DIR/nina/dialogue.yaml" <<EOF
 # office.sh: her dialogue on a desktop: no microphone, no sound; her panel on 127.0.0.1:$PANEL_PORT
 key: ~/.config/fsttm/gemini.key
@@ -194,7 +223,7 @@ dialog:
   start_asleep: true
   note_gap: 2s
   wake:
-    mode: cloud                # no wake word model here; a typed turn wakes her
+$wake_yaml
 prefs:
   mic: false
   voice: false

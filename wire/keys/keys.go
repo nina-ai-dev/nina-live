@@ -144,6 +144,17 @@ func (r *Ring) Delete(name []byte) error {
 	return r.s.Del(r.record(name))
 }
 
+// DeleteOwn is Delete for any valid name (Nina's own code: the Signal store's identity, when the store is reset).
+func (r *Ring) DeleteOwn(name []byte) error {
+	if !Valid(name) {
+		return ErrName
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.cache, string(name))
+	return r.s.Del(r.record(name))
+}
+
 // Public writes name's public key into pub.
 func (r *Ring) Public(name []byte, pub *[32]byte) error {
 	r.mu.Lock()

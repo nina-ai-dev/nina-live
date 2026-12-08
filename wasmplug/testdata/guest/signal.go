@@ -38,6 +38,9 @@ func hostSigForget(aP, aN, outP, outCap uint32) int32
 //go:wasmimport nina signal_import
 func hostSigImport(outP, outCap uint32) int32
 
+//go:wasmimport nina signal_reset
+func hostSigReset(outP, outCap uint32) int32
+
 var sigOut [64 << 10]byte
 
 func own(args []byte, path string) []byte { return append([]byte{}, arg(args, path)...) }
@@ -87,6 +90,8 @@ func sigTool(args []byte) uint64 {
 		return sigAnswer(hostSigGroupDecrypt(ptr(group), uint32(len(group)), ptr(sender), uint32(len(sender)), ptr(data), uint32(len(data)), o, oc), true)
 	case "forget":
 		return sigAnswer(hostSigForget(ptr(addr), uint32(len(addr)), o, oc), true)
+	case "reset":
+		return sigAnswer(hostSigReset(o, oc), true)
 	case "import":
 		n := hostSigImport(o, oc)
 		if n < 0 {

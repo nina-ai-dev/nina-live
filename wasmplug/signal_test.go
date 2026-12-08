@@ -195,3 +195,31 @@ func TestItImportsAnOlderStore(t *testing.T) {
 		t.Errorf("its noise key after import: %v", err)
 	}
 }
+
+// signal_reset forgets its whole Signal store: a session it had no longer encrypts, and its next identity and
+// registration id are new (a channel unlinked, then linked anew). Its other held keys stay.
+func TestItsSignalStoreResets(t *testing.T) {
+	p := loadedWith(t, Config{})
+	bob := peer(t)
+	id1 := sig(t, p, map[string]string{"op": "identity"})
+	if g := sig(t, p, map[string]string{"op": "bundle", "addr": "bob:1", "json": bundleOf(t, bob)}); g != "" {
+		t.Fatalf("bundle: %q", g)
+	}
+	if g := sig(t, p, map[string]string{"op": "encrypt", "addr": "bob:1", "hex": "6869"}); !strings.HasPrefix(g, "3 ") {
+		t.Fatalf("CONTROL: encrypt before: %q", g)
+	}
+	tool(t, p, "keys", `{}`) // its own held key "noise"
+	if g := sig(t, p, map[string]string{"op": "reset"}); g != "" {
+		t.Fatalf("reset: %q", g)
+	}
+	if g := sig(t, p, map[string]string{"op": "encrypt", "addr": "bob:1", "hex": "6869"}); !strings.HasPrefix(g, "error: ") {
+		t.Errorf("a session outlived the reset: %q", g)
+	}
+	if id2 := sig(t, p, map[string]string{"op": "identity"}); id2 == id1 || len(id2) != 72 {
+		t.Errorf("its identity after a reset: %s (before %s)", id2, id1)
+	}
+	var pub [32]byte
+	if err := p.w.ring.Public([]byte("noise"), &pub); err != nil {
+		t.Errorf("its own held key went with it: %v", err)
+	}
+}

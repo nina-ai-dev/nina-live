@@ -438,6 +438,25 @@ func (st *Store) Forget(addr string) error {
 	return st.s.Del([]byte("signal/identity/" + a.String()))
 }
 
+// Reset forgets the whole store: its identity (its held key), registration id, prekeys, and every device's session,
+// identity and sender key. The next call makes a new identity, as a new device's (a channel unlinked, then linked
+// anew: its peers' sessions were with the device that is gone).
+func (st *Store) Reset() error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	ks, err := st.keys("signal/")
+	if err != nil {
+		return err
+	}
+	for _, k := range ks {
+		if err := st.s.Del([]byte(k)); err != nil {
+			return err
+		}
+	}
+	st.pair, st.me = nil, me{}
+	return st.r.DeleteOwn([]byte(IdentityKey))
+}
+
 // value is key's record (nil, nil: none).
 func (st *Store) value(key string) ([]byte, error) {
 	b, err := st.s.Value([]byte(key))

@@ -136,6 +136,26 @@ sign-in made later takes effect at her next start (the page offers Restart).
 `.prev`, her screens told (`setup.google: {signed_in, account, scopes, granted, prev}`), Restart offered so her
 backends drop it.
 
+### Google settles what was just made (the maintainer, 2026-12-08)
+
+A project, its APIs and a key are done when Google's operation says so, but not yet everywhere: for a while the
+new project answers 403 or 404, an API just turned on answers `SERVICE_DISABLED`, a key just made answers
+`API_KEY_INVALID` (a glitch enrolling the spouse: a step ran before the project was settled). So (`setup/settle.go`,
+the Google plugin's `google.Settle` and cloud step):
+
+- each step after the project's creation (its operation, the project seen, its APIs, its keys listed, made and
+  read) and each check after a key is made is tried again **three times, 2 s, 5 s and 10 s apart** (17 s), when
+  Google's answer is one of these (`Propagating`); a real refusal (terms, sign-in or scopes, billing, a quota
+  spent, a bad request: `Refused`) is said at once. A project made is remembered even when a step after it fails,
+  so Check asks for it by id and never makes a second one;
+- then her keys (Gemini's, YouTube's) and her services (Calendar, Tasks, Photos: one cheap read each) are checked
+  the same way, and the result says each one in `parts` (`{id, title, ok, later, detail, tries}`) and in a line:
+  "Calendar is ready; Tasks is not ready yet: Google is still turning it on; Photos refused me: …". A service not
+  ready yet does not fail the step: her Google row checks it again;
+- the retries apply for 15 minutes after her projects were made or her sign-in (her checks at her restart too);
+  later, one try: an API turned off stays off, and her start is not held up. A key pasted is never retried (a
+  key pasted wrong answers as a new one does).
+
 ## Not yet
 
 - Gmail (a restricted scope: Google's verification).
