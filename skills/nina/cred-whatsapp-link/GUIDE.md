@@ -13,16 +13,16 @@ primary number she answers only its own "Message yourself" chat.
 - The number is registered in WhatsApp on a phone first. The phone stays the primary device and must
   come online at least every 14 days.
 
-## Link by QR: her WhatsApp card (preferred)
+## Link: the communication plugin's card (preferred)
 
-Home Assistant → **Home → Nina** → *Her WhatsApp* (`nina-whatsapp-card`; `whatsapp.enabled: true` in her
-config, Nina running). It shows linked / connected / the number's last digits. **Link a device** shows
-a QR from her panel (a new one every ~20 s): on the phone, Settings → Linked devices → Link a device →
-scan. She connects and lists her groups by herself. **Unlink** asks twice, then logs her out of the
-number. The groups she is in are listed with a filter: tick the ones for her screen (the first ticked
-is her WhatsApp card's; ticked groups are kept), **Save**; *Read her groups again* after she is added
-to a new group. Her answer mode is shown, never changed there (`whatsapp.answer` in her config: on a
-primary number a screen must not switch her to answering its contacts).
+Her **Settings → WhatsApp** (`nina-communication-card`, the communication plugin's own card: the same on a desktop
+Nina and on Nina Pocket; her old built-in `nina-whatsapp-card` is retired and shows only for a 0.2.x plugin). It
+shows the state and the number's last digits. **Link by code**: the number with its country code, then type the
+8-character code on the phone (Linked devices → Link a device → Link with phone number instead); or **Show QR
+instead** and scan it. **Unlink** asks first, then removes the device. Once linked, the groups she is in are listed
+with a filter: tick the ones for her WhatsApp card on her screen, **Save** (her settings keep them: `whatsapp_show`;
+none ticked is none); *Read her groups again* after she is added to a new group. Whom she answers and the chats she
+may answer are set on the same card (her channel layer's settings).
 
 ## Link by QR: the command line (fallback)
 

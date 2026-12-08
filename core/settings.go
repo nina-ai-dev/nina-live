@@ -25,8 +25,9 @@ type Settings struct {
 	MinStay   string    `json:"min_stay,omitempty"`
 	Advantage float64   `json:"advantage,omitempty"`
 	// WhatsAppShow: the WhatsApp groups on her screen's card, by name (the first the card's own; nil:
-	// her config's whatsapp.show)
-	WhatsAppShow []string `json:"whatsapp_show,omitempty"`
+	// her config's whatsapp.show; empty: none, saved with none ticked on the communication plugin's card, and kept so:
+	// no omitempty, [] is not nil when read again)
+	WhatsAppShow []string `json:"whatsapp_show"`
 	// TaskModels: her tasks' models in order (provider/id, of her config's model and fallbacks; nil:
 	// her config's chain)
 	TaskModels []string `json:"task_models,omitempty"`
@@ -140,8 +141,8 @@ func (k *Core) Action(action, arg string) (bool, error) {
 				st.TaskModels = append(st.TaskModels, m)
 			}
 		}
-	case "whatsapp_show": // "Office, Pero Theia"
-		st.WhatsAppShow = nil
+	case "whatsapp_show": // "Office, Pero Theia"; "": none (not her config's: the person unticked them all)
+		st.WhatsAppShow = []string{}
 		for _, g := range strings.Split(arg, ",") {
 			if g = strings.TrimSpace(g); g != "" {
 				st.WhatsAppShow = append(st.WhatsAppShow, g)
