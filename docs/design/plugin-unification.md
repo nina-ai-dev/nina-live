@@ -70,7 +70,14 @@ nina-live's mcp, tasks and taste):
 `mobile/google.go` gives the Google binding the app's Play services sign-in (`playauth`), the return URL after a
 browser sign-in and the "Nina is setting up" foreground service. nina-pocket's `build.sh` binds `nina-live/mobile`
 with the two plugin checkouts beside it, and packs each plugin's `plugin.yaml` and `web/` (no `.wasm`) into
-`assets/plugins/<repo>/`. So on the phone Google is the linked binding, and Home Assistant would be too.
+`assets/plugins/<repo>/`. The Pixel (Pocket 0.1.87, nina-live a630552, nina-google-plugin 1261bb2, 2026-12-08):
+"plugins: Go parts of google-services", then "plugin google-services: no nina-google.wasm in its bin/ (its release's
+module) (not started)". So on the phone today Google is the linked binding only: her setup's card and sign-in, and,
+signed in with Calendar or Tasks chosen (or `agenda: google`), her agenda, the read tools' Google lists and calendars,
+the agenda's lines, the Picker and YouTube, all from the binding's Go; the module's half (her tasks' `google_*` tools,
+Workspace search, mail, its own lines) never starts. A google-services installed from her marketplace would not have
+helped: a plugin the deployment lists (mobile/nina.yaml lists google-services from the app's copy) kept the listed copy.
+Home Assistant's binding is linked but not listed on a phone: not started.
 
 ## 5. The split: Nina's facilities, the module's own
 
@@ -153,13 +160,19 @@ What it **loses** until the modules are on it: the binding's Google backends (ag
 Google lists, albums, the Picker, YouTube) — the google-services module provides them (provides: agenda, media,
 mail) once its `.wasm` is there; and a linked Home Assistant (none is configured on a phone today).
 
-What **nina-pocket** needs (claudia's repo; described, not changed here):
-1. `build.sh` / `nina/go.mod`: drop nina-google-plugin and nina-ha-plugin from the bind module (the checks for their
-   checkouts, the two `-replace`s); `go mod tidy` removes their requires once nina-live `mobile/` has none.
-2. Ship the modules: `assets/plugins/<repo>/bin/<name>.wasm` (nina-google.wasm 0.8.0, nina-ha.wasm 0.5.0) beside the
-   plugin.yaml and web/ it packs, built from source with TinyGo 0.45.0 as the plugins' release workflows do (F-Droid
-   builds from source: no release download), or installed on the phone from the marketplace.
-3. Nothing in the Java side: mobile/'s exported API (GoogleAuthorized, the setup panel) is unchanged.
+Two ways for the module to be there, both done:
+- **The APK carries it.** nina-pocket branch `unify/modules` (claudia's repo; a branch, not merged): `build.sh` builds
+  each plugin's module from its checkout beside (`cmd/*-module`, the `wasm:` its plugin.yaml names) with the Go it
+  already uses (wasip1, `-trimpath`, no build id: the same bytes twice, so F-Droid's build from source matches) into
+  `assets/plugins/<repo>/bin/`, as her marketplace installs it; the plugin checkouts are no longer required for the
+  bind (replaced as before while a nina-live still links them). Go, not TinyGo: 2.6 MB and 3.2 MB instead of 0.3 and
+  0.5 MB, with no second toolchain in F-Droid's recipe; TinyGo can replace it there later.
+- **Her marketplace installs it.** A listed plugin whose module is missing from its bin/ is now taken from its
+  installed copy when that has the module (app/plugins.go `withInstalled`), its settings kept.
+
+Order: nina-live's `mobile/` without the binding and the APK with the module go together. A Pocket built from nina-live
+main after this merge and nina-pocket main before `unify/modules` has no Google agenda until google-services is
+installed from her marketplace (0.8.0 needs a release: the maintainer's word).
 
 ## 9. Results (2026-12-08)
 
