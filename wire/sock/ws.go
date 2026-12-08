@@ -185,6 +185,9 @@ func (w *ws) next() error {
 		w.left, w.fin, w.ended = n, b0&0x80 != 0, false
 		if n == 0 && w.fin {
 			w.ended = true
+			if op == 0 { // an empty last frame ends its message (gorilla's server writes a large one so): its reader sees
+				return nil // the end; else it read on into the next message and waited for ever (plugin-unification §9)
+			}
 		}
 		if n > 0 {
 			return nil

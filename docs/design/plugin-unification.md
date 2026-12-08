@@ -188,7 +188,8 @@ installed from her marketplace (0.8.0 needs a release: the maintainer's word).
 empty continuation with FIN (gorilla's server writes any single write over twice its buffer, about 8 KB, so) is never
 delivered: `ws.next` takes the empty final frame as the message's end and reads on for another frame, and `message`
 waits for ever. Home Assistant's server (aiohttp) sends a message as one frame, so a real home is not affected; any
-server that fragments is. The fix is in `ws.next`: an empty continuation with FIN returns, so `message` sees the end.
+server that fragments is. Fixed 2026-12-09 in `ws.next`: an empty continuation with FIN returns, so `message` sees
+the end (wire/sock/ws_empty_test.go; without it, the next message was read on into this one).
 
 ## 10. Retiring the process path (a plan: nothing removed while WhatsApp 0.2.0's process runs on Pascal)
 
