@@ -151,7 +151,9 @@ func pluginNames(ps []plugin) string {
 }
 
 // withInstalled is the deployment's plugins and, after them, the ones installed from marketplaces (nina-plugin:
-// market/), a name the deployment lists already staying the deployment's.
+// market/), a name the deployment lists already staying the deployment's, unless its listed copy is a module without
+// its .wasm (an app's own copy of its manifest and cards: Nina Pocket's google-services, 2026-12-08) and the installed
+// one has it: then the installed copy, with the listed one's settings.
 func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plugin {
 	if store == "none" {
 		return list
@@ -166,10 +168,14 @@ func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plu
 		return list
 	}
 	have := map[string]bool{}
-	for _, p := range list {
-		have[p.Name] = true
-	}
 	out := append([]Plugin(nil), list...)
+	for i, p := range out {
+		have[p.Name] = true
+		if ip, ok := in[p.Name]; ok && p.Path != "" && moduleMissing(expand(p.Path)) && !moduleMissing(ip.Path) {
+			warn("plugins: %s: %s has no module (bin/), its installed copy has: %s", p.Name, p.Path, ip.Path)
+			out[i].Path = ip.Path
+		}
+	}
 	var names []string
 	for n := range in {
 		names = append(names, n)
@@ -181,6 +187,12 @@ func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plu
 		}
 	}
 	return out
+}
+
+// moduleMissing: the plugin at root is a module (plugin.yaml's module: wasm:) whose .wasm is not in its bin/.
+func moduleMissing(root string) bool {
+	proc, _, ok, err := pluginProcess(root)
+	return ok && proc.Wasm != "" && err != nil
 }
 
 // activePlugins are the deployment's plugins (and the installed ones) whose Go part the binary registered

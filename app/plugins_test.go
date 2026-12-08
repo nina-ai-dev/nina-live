@@ -73,6 +73,35 @@ func TestInstalledPluginsLoadBesideTheDeployments(t *testing.T) {
 	}
 }
 
+// A listed plugin that is a module without its .wasm (the app's own copy of its manifest and cards) is taken from its
+// installed copy when that has its module, its settings kept. CONTROL: a listed one with its module stays listed; an
+// installed copy without its module does not replace the listed one.
+func TestAListedModuleWithoutItsWasmIsTheInstalledOne(t *testing.T) {
+	root, app, inst, nomod := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	manifest := []byte("name: google-services\nmodule: {wasm: nina-google.wasm, mcp: true}\n")
+	for _, d := range []string{app, inst, nomod} {
+		os.WriteFile(filepath.Join(d, "plugin.yaml"), manifest, 0o644)
+	}
+	os.MkdirAll(filepath.Join(inst, "bin"), 0o755)
+	os.WriteFile(filepath.Join(inst, "bin", "nina-google.wasm"), []byte("\x00asm"), 0o644)
+	idx := func(path string) {
+		os.WriteFile(filepath.Join(root, "installed_plugins.json"), []byte(`{"google-services": {"name": "google-services", "path": "`+path+`"}}`), 0o644)
+	}
+	idx(inst)
+	listed := []Plugin{{Name: "google-services", Path: app, Config: map[string]any{"agenda": "google"}}}
+	got := withInstalled(listed, root, t.Logf)
+	if len(got) != 1 || got[0].Path != inst || got[0].Config["agenda"] != "google" {
+		t.Fatalf("%+v", got)
+	}
+	if got := withInstalled([]Plugin{{Name: "google-services", Path: inst}}, root, t.Logf); got[0].Path != inst {
+		t.Fatalf("CONTROL listed with its module: %+v", got)
+	}
+	idx(nomod)
+	if got := withInstalled(listed, root, t.Logf); got[0].Path != app {
+		t.Fatalf("CONTROL installed without its module: %+v", got)
+	}
+}
+
 // The app activates a listed plugin's registered Go part (the registry) and takes its backends where its own
 // are empty.
 func TestTheAppWiresARegisteredPlugin(t *testing.T) {

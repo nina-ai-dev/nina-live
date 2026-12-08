@@ -1,6 +1,6 @@
 # Plugin unification: one plugin form on every machine (s-231fe072)
 
-Status: in progress (2026-12-08). The maintainer: "converge in parallel with WhatsApp, so plugins are debugged on the
+Status: built on branches, merged after the checks (2026-12-08). The maintainer: "converge in parallel with WhatsApp, so plugins are debugged on the
 host exactly as they run on the phone." Owner: nina-controller.
 
 **Goal.** Every marketplace plugin is a WASM module on Nina's plugin contract ([wasmplug/ABI.md](../../wasmplug/ABI.md)):
@@ -119,12 +119,19 @@ JSON), `discover/` made TinyGo-clean and shared by the process and the module (i
 overrides). The same `nina_home_*` tools and answers, her tasks' three tools (static in plugin.yaml: with no
 `config_mcp`, ha_find and ha_automation answer that ha-mcp is not set), the same posts. Results in §9.
 
-Differences from the process, each forced by the contract (no goroutines, no sleeping):
+Differences from the process, each forced by the contract (no goroutines, no sleeping, no files):
 - a Prana fan call that drops is retried at once, not after a second;
 - the glow's Alexa commands go by `http_start` (the process ran them in a goroutine): the rule host does not wait;
-- the sunset fade's stages and a boost's end come from `nina_tick` (the process's timers);
+- the sunset fade's stages and a boost's end come from `nina_tick` (the process's timers): up to a tick late;
 - the glow's taste is her world's (as the linked binding had; the process had a memory of its own, lost at restart);
-- `get_states` over REST, not the websocket (the 256 KB cap).
+  its part of the day in her clock's zone (the process: the machine's);
+- `get_states` over REST, not the websocket (the 256 KB cap); on connect it is read inside `nina_recv`, under the
+  module's lock, while REST answers;
+- `nina_home_wire` takes the map from `map` only (`map_path` ignored: a module has no files; Nina sends both);
+- `ha_find` and `ha_automation` are always declared (plugin.yaml is static): without `config_mcp` they answer that
+  ha-mcp is not set (the process did not list them);
+- an `http_start` answer past 256 KB fails that request (kind 4) instead of being dropped;
+- her posts refused while she starts are kept a minute and sent again (the process retried its HTTP posts).
 
 ## 7. Google: its sign-in Nina's (nina-google-plugin 0.8.0, branch unify/module)
 
@@ -156,7 +163,19 @@ What **nina-pocket** needs (claudia's repo; described, not changed here):
 
 ## 9. Results (2026-12-08)
 
-To be filled from the branches' checks: module sizes (TinyGo, from CI), tests, certification.
+| | google-services 0.8.0 | home-assistant 0.5.0 |
+|---|---|---|
+| module, TinyGo 0.45.0 `-opt=z -no-debug` (CI) | 293,375 bytes | 511,835 bytes |
+| module, Go 1.26 wasip1 `-s -w` (CI) | 2,612,895 bytes | 3,199,274 bytes |
+| frameworks in the module (`go list -deps`: fmt, reflect, os, encoding/json, net/http, net/url, YAML, gorilla, nina-live) | none | none (`errors` brings internal/reflectlite) |
+| its tests over a fake host and fake servers | gmod: the process's answers, a refused token renewed once, her world's lines | hamod: Prana, follow and reconnect, registries, the apartment's discovery byte for byte as the process's, the Test, player, hush, agenda, wiring, `ha_*`, observed lines, glow step for step against `glow.Host`, a registry past 256 KB |
+| loaded by nina-live's wasmplug (this branch) over fake servers | the Picker over `http` with tokens from `token`: a 401 renewed once, its sign-in file never read | discovery over a pulled socket equal to `discover.Run`, the Test, the wiring, 47 readings as `home_event`; and through `startRemoteHome`: home.overrides' YAML given as JSON (the person's word in the map), her world's events, `Device.Do` reaching `light.turn_on` |
+
+**Found on the way (wire/sock, not changed here: the messaging layer's):** a websocket message whose last frame is an
+empty continuation with FIN (gorilla's server writes any single write over twice its buffer, about 8 KB, so) is never
+delivered: `ws.next` takes the empty final frame as the message's end and reads on for another frame, and `message`
+waits for ever. Home Assistant's server (aiohttp) sends a message as one frame, so a real home is not affected; any
+server that fragments is. The fix is in `ws.next`: an empty continuation with FIN returns, so `message` sees the end.
 
 ## 10. Retiring the process path (a plan: nothing removed while WhatsApp 0.2.0's process runs on Pascal)
 
