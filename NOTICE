@@ -1,4 +1,7 @@
 nina-live: Nina the persona
 Copyright 2026 ibnHatab
 
-Licensed under the Apache License, Version 2.0 (see LICENSE).
+Licensed under the GNU General Public License, version 3 (see LICENSE). Since 2026-12-08 (the maintainer: the GPL
+carries the intent of the anti-capitalist licence this project began with); before, from 2026-12-07, the Apache
+License 2.0. The GPL lets her shared messaging layer (Signal sessions, go.mau.fi/libsignal, GPL-3.0) live in Nina
+herself, reused by the WhatsApp and Messenger plugins.
