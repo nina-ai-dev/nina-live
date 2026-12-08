@@ -52,6 +52,11 @@ func (p *procs) chatHub() (*chat.Hub, error) {
 			}
 			w["plugin"], w["event"] = plugin, kind
 			p.event("plugin", w) // her panel streams it always; the channel's card listens for its plugin's events
+			if kind == "chat" {
+				if ch, _ := data["channel"].(string); ch != "" {
+					p.event(ch, screenChats(data)) // her screens' chat card (nina-chat-card): its channel's kind, kept for a page loading
+				}
+			}
 		},
 		Strain: func(err error) {
 			if p.strain != nil {
@@ -63,6 +68,25 @@ func (p *procs) chatHub() (*chat.Hub, error) {
 	}
 	p.chat = h
 	return h, nil
+}
+
+// screenChats is the channel layer's "chat" event as her screens' chat card reads it (the process plugin's
+// "whatsapp" event before it): each shown chat's messages with at in milliseconds, kind the message's type, to_her
+// when it replies to her or names her. The maintainer's Pixel, 2026-12-09: with the WASM plugin no "whatsapp" event
+// came, and her home screen's card said "WhatsApp is not linked yet" while connected.
+func screenChats(data map[string]any) map[string]any {
+	chats := []map[string]any{}
+	in, _ := data["chats"].([]map[string]any)
+	for _, c := range in {
+		msgs := []map[string]any{}
+		ms, _ := c["messages"].([]chat.Msg)
+		for _, m := range ms {
+			msgs = append(msgs, map[string]any{"id": m.ID, "at": m.At * 1000, "from": m.SenderName, "me": m.FromHer,
+				"text": m.Text, "kind": m.Type, "to_her": m.ReplyToHer || m.MentionsHer})
+		}
+		chats = append(chats, map[string]any{"chat": c["chat"], "name": c["name"], "kind": c["kind"], "messages": msgs})
+	}
+	return map[string]any{"channel": data["channel"], "chats": chats}
 }
 
 // attachChannel puts a channel plugin on her layer: what it tells comes in under its channel, her answers go out
@@ -83,6 +107,7 @@ func (p *procs) attachChannel(name string, proc Process) {
 	p.channels[name] = proc.Channel
 	p.mu.Unlock()
 	p.logf("plugin %s: her channel %s", name, proc.Channel)
+	h.Screen(proc.Channel) // her screens' chat card, for a page loading now: the chats shown, or none
 }
 
 // chatIn is a channel plugin's message to her (chat_in): what she did with it.

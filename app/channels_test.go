@@ -123,3 +123,59 @@ module:
 }
 
 func asString(v any) string { s, _ := v.(string); return s }
+
+// Her screens' chat card reads the kind of its channel ("whatsapp": the process plugin's event before the channel
+// layer): at the channel's attach its shown chats (none: empty, so a page loading says no group chosen, not "not
+// linked"), and each message to a shown chat, with at in milliseconds (the maintainer's Pixel, 2026-12-09).
+// CONTROL: a message to a chat not shown leaves it as it was.
+func TestHerScreensChatCardHearsItsChannel(t *testing.T) {
+	var mu sync.Mutex
+	var got []map[string]any
+	p := &procs{logf: t.Logf, chatPath: filepath.Join(t.TempDir(), "chat.db"), tokens: map[string]string{"tok": "communication"},
+		event: func(kind string, d map[string]any) {
+			if kind == "whatsapp" {
+				mu.Lock()
+				got = append(got, d)
+				mu.Unlock()
+			}
+		}}
+	last := func() map[string]any {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(got) == 0 {
+			return nil
+		}
+		return got[len(got)-1]
+	}
+	p.attachChannel("communication", Process{Channel: "whatsapp"})
+	if s := last(); s == nil || len(s["chats"].([]map[string]any)) != 0 {
+		t.Fatalf("at its attach: %v", s)
+	}
+	at := time.Now().Unix() // kept: her store sweeps old messages
+	msg := func(chat, text string) string {
+		b, _ := json.Marshal(map[string]any{"chat": chat, "chat_name": "Office", "kind": "group", "id": text, "sender": "s1",
+			"from": "Ana", "text": text, "type": "text", "at": at})
+		return string(b)
+	}
+	if _, err := p.chatIn("communication", msg("g2", "elsewhere")); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(got); n != 1 {
+		t.Fatalf("CONTROL: a chat not shown redrew it (%d events)", n)
+	}
+	if _, err := p.Action("chat_set", `{"channel":"whatsapp","show":{"g1":true}}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.chatIn("communication", msg("g1", "hello")); err != nil {
+		t.Fatal(err)
+	}
+	s := last()
+	chats := s["chats"].([]map[string]any)
+	if len(chats) != 1 || chats[0]["chat"] != "g1" {
+		t.Fatalf("its chats: %v", s)
+	}
+	ms := chats[0]["messages"].([]map[string]any)
+	if len(ms) != 1 || ms[0]["at"] != at*1000 || ms[0]["from"] != "Ana" || ms[0]["text"] != "hello" || ms[0]["kind"] != "text" {
+		t.Errorf("its message: %v", ms)
+	}
+}

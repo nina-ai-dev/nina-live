@@ -115,6 +115,14 @@ func (h *Hub) Attach(name, title, plugin string, send Sender) error {
 	return nil
 }
 
+// Screen tells her screens the channel's shown chats (the event "chat"), as each message to them does: at its
+// attach, so a page loading later finds them (none shown: the chats empty).
+func (h *Hub) Screen(name string) {
+	if c := h.channel(name); c != nil {
+		h.screen(c)
+	}
+}
+
 // Detach: the channel's plugin gone (its messages stay kept, and readable).
 func (h *Hub) Detach(name string) {
 	h.mu.Lock()
