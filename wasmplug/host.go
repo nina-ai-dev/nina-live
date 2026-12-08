@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/tetratelabs/wazero/api"
 )
@@ -80,6 +81,10 @@ func firstOf(a, b string) string {
 // fHost: host(query, out) → n. query "temperature": {"celsius": the warmest, "zones": [{name, celsius}]}.
 func (p *Plugin) fHost(_ context.Context, m api.Module, st []uint64) {
 	q := strings.TrimSpace(string(view(m, st[0], st[1])))
+	if strings.HasPrefix(q, "stay running") {
+		i32res(st, give(m, st[2], st[3], []byte(p.stayRunning(strings.TrimSpace(strings.TrimPrefix(q, "stay running"))))))
+		return
+	}
 	if strings.HasPrefix(q, "keep running") {
 		i32res(st, give(m, st[2], st[3], []byte(p.keepRunning(strings.TrimSpace(strings.TrimPrefix(q, "keep running"))))))
 		return
@@ -124,4 +129,62 @@ func (p *Plugin) keepRunning(why string) string {
 		p.keep = KeepRunning(why)
 	}
 	return "held"
+}
+
+// StayRunning keeps the app she runs in running, with no time limit, for as long as a plugin's channel is linked
+// (nil: nothing to keep, a desktop). Nina Pocket's: a foreground service "Nina is online" (OnlineService, type
+// remoteMessaging) while any plugin holds it (the maintainer's Pixel, 2026-12-08: WhatsApp linked, Nina frozen within
+// seconds of leaving her screen, the connection cut, nothing received until she was opened again).
+var StayRunning func(on bool, why string)
+
+var stay = struct {
+	sync.Mutex
+	by map[*Plugin]string
+}{by: map[*Plugin]string{}}
+
+// stayRunning is host("stay running WHY") (held until "stay running off" or its plugin closed) and
+// host("stay running off"): "online", "released", or "not needed here".
+func (p *Plugin) stayRunning(why string) string {
+	if StayRunning == nil {
+		return "not needed here"
+	}
+	stay.Lock()
+	defer stay.Unlock()
+	if why == "off" {
+		if _, ok := stay.by[p]; ok {
+			delete(stay.by, p)
+			stayTell()
+		}
+		return "released"
+	}
+	if why == "" {
+		why = p.c.Name
+	}
+	if stay.by[p] != why {
+		stay.by[p] = why
+		stayTell()
+	}
+	return "online"
+}
+
+func (p *Plugin) stayOff() {
+	if StayRunning == nil {
+		return
+	}
+	stay.Lock()
+	defer stay.Unlock()
+	if _, ok := stay.by[p]; ok {
+		delete(stay.by, p)
+		stayTell()
+	}
+}
+
+// stayTell tells the app what holds it online ("WhatsApp", "WhatsApp, Telegram"), or off when nothing does.
+func stayTell() {
+	var whys []string
+	for _, w := range stay.by {
+		whys = append(whys, w)
+	}
+	sort.Strings(whys)
+	StayRunning(len(whys) > 0, strings.Join(whys, ", "))
 }

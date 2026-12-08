@@ -277,6 +277,7 @@ func (p *Plugin) Tick(ctx context.Context) error {
 // Close stops its ticks and frees the module (its memory, its compiled code unless cached).
 func (p *Plugin) Close(ctx context.Context) error {
 	defer func() {
+		p.stayOff()
 		p.mu.Lock()
 		if p.keep != nil {
 			p.keep()

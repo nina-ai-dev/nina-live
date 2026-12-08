@@ -28,6 +28,8 @@ func init() {
 	googlesetup.SetBusy(func(on bool, why string) { fmobile.Act("app.busy", map[string]any{"on": on, "why": why}) })
 	// and for a plugin waiting on the person in another app (host "keep running": WhatsApp's link typed in WhatsApp)
 	wasmplug.KeepRunning = googlesetup.Hold
+	// and online for as long as a channel is linked (host "stay running": WhatsApp): OnlineService, "Nina is online"
+	wasmplug.StayRunning = func(on bool, why string) { fmobile.Act("app.online", map[string]any{"on": on, "why": why}) }
 }
 
 // GoogleAuthorized is the app's answer to the authorization id (PlayAuth.java: Nina.googleAuthorized): the token
