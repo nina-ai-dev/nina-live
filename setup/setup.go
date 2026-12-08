@@ -33,6 +33,8 @@ type Result struct {
 	Detail string `json:"detail,omitempty"` // what was found (never a secret)
 	Hint   string `json:"hint,omitempty"`   // what to do about it (said when it fails)
 	Say    string `json:"-"`                // what she says of it, when the detail is too technical to read out
+	// Parts: what each part answers (her Google services each, her keys): ready, not ready yet, refused
+	Parts []Part `json:"parts,omitempty"`
 }
 
 // Step is one thing the person does.
@@ -110,6 +112,10 @@ type Setup struct {
 	Restart func()
 	// Log: what was done, for her log (no secrets)
 	Log func(kind string, data map[string]any)
+	// Sleep, Waits: how a step that depends on what Google just made waits before it tries again (settle.go; nil:
+	// Sleep, Settle): a test's instant clock
+	Sleep Sleeper
+	Waits []time.Duration
 
 	List []Integration
 	// Only: she started without her keys (her setup mode): her screens open her setup's page at their start
