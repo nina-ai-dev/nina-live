@@ -34,6 +34,32 @@ type Settings struct {
 	// (core/dnd.go)
 	DND      bool      `json:"dnd,omitempty"`
 	DNDSpans []DNDSpan `json:"dnd_spans,omitempty"`
+	// Still: her screens' face does not move while she is asleep (nil: her config's screen.still). A screen's own
+	// setting, not her voice's: the user, 2026-12-08 (pero's Pi 4 runs hot; the screen saver blanks the rest)
+	Still *bool `json:"still,omitempty"`
+}
+
+// stillArg reads the still action's argument: on or off, or "" for her config's.
+func stillArg(arg string) (*bool, error) {
+	switch strings.ToLower(strings.TrimSpace(arg)) {
+	case "":
+		return nil, nil
+	case "on", "true", "1", "yes":
+		on := true
+		return &on, nil
+	case "off", "false", "0", "no":
+		off := false
+		return &off, nil
+	}
+	return nil, fmt.Errorf("still: on, off, or empty for her config's (not %q)", arg)
+}
+
+// stillNow: her screens still while she sleeps? Her settings' choice, else her config's.
+func (k *Core) stillNow(st Settings) bool {
+	if st.Still != nil {
+		return *st.Still
+	}
+	return k.Cfg.Still
 }
 
 func (k *Core) wakeName() string {
@@ -121,6 +147,12 @@ func (k *Core) Action(action, arg string) (bool, error) {
 				st.WhatsAppShow = append(st.WhatsAppShow, g)
 			}
 		}
+	case "still": // her screens' face still while she sleeps: on, off, "" (her config's screen.still)
+		v, err := stillArg(arg)
+		if err != nil {
+			return true, err
+		}
+		st.Still = v
 	case "dnd_spans": // her do-not-disturb times: a JSON list of {name, from, to, days, off} (core/dnd.go)
 		spans, err := dndSpans(arg)
 		if err != nil {
@@ -225,7 +257,7 @@ func (k *Core) settingsNow() {
 	k.mu.Lock()
 	st := k.settings
 	k.mu.Unlock()
-	f := map[string]any{"name": st.Name, "persona": st.Persona, "dnd": k.dndView()}
+	f := map[string]any{"name": st.Name, "persona": st.Persona, "dnd": k.dndView(), "still": k.stillNow(st)}
 	if k.Tasks != nil {
 		all, active := k.Tasks.Models()
 		f["task_models"] = map[string]any{"all": all, "active": active}
