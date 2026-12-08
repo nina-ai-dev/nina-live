@@ -107,8 +107,12 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 			own[k] = v
 		}
 	}
+	routes := []string{"/nina/answer"} // her quiet task's answer (plugin_task), as a process gets it
+	if ch := s.proc.Channel; ch != "" && strings.Trim(ch, "abcdefghijklmnopqrstuvwxyz0123456789-") == "" {
+		routes = append(routes, "/"+s.proc.Channel+"/") // her settings' calls to her channel (remoteWhatsApp: /whatsapp/…)
+	}
 	m, err := wasmplug.Load(ctx, wasm, wasmplug.Config{Name: s.name, Data: s.data, Env: own, Log: w, Cache: moduleCache,
-		Tools: s.proc.Tools, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) },
+		Tools: s.proc.Tools, Routes: routes, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) },
 		Home: func(q string) ([]byte, error) { return s.P().askHome(q) }})
 	if err != nil {
 		failed(err)

@@ -90,3 +90,55 @@ module:
 		t.Error("CONTROL: stopped, it still answers")
 	}
 }
+
+// A channel's module (module: {channel: whatsapp}) is her WhatsApp as a process was: her settings reach its
+// /whatsapp/… and her task's answer its /nina/answer, both through its nina_ui. CONTROL: a card's plugin_call still
+// reaches only its /ui/ (her answer cannot be forged from a card, nor her settings' calls made).
+func TestAChannelModuleIsHerWhatsApp(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "bin"), 0o755)
+	os.WriteFile(filepath.Join(root, "plugin.yaml"), []byte("name: chan\nmodule:\n  wasm: guest.wasm\n  channel: whatsapp\n"), 0o644)
+	cmd := exec.Command("go", "build", "-buildmode=c-shared", "-o", filepath.Join(root, "bin", "guest.wasm"), ".")
+	cmd.Dir = "../wasmplug/testdata/guest"
+	cmd.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "GOWORK=off", "GOFLAGS=", "CGO_ENABLED=0")
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the guest: %v\n%s", err, b)
+	}
+	lg := &logs{}
+	var w *remoteWhatsApp
+	p := &procs{logf: lg.logf, data: t.TempDir(), tool: func(t tasks.Tool) tasks.Tool { return t },
+		whatsapp: func(r *remoteWhatsApp) { w = r },
+		task:     func(ctx context.Context, goal string) (string, error) { return "an answer", nil }}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p.start(ctx, []Plugin{{Name: "chan", Path: root}})
+	for i := 0; i < 600; i++ { // a minute at most (a first compile under -race is slow)
+		if st := p.Status(); len(st) == 1 && st[0].State == "ready" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if w == nil {
+		t.Fatal("not her WhatsApp")
+	}
+	if st := p.Status(); len(st) != 1 || st[0].State != "ready" {
+		t.Fatalf("not ready: %+v %q", st, lg.l)
+	}
+	if info := w.Info(); info["got"] != "POST /whatsapp/info" {
+		t.Errorf("her settings: %v", info)
+	}
+	var got map[string]any
+	if err := p.post("chan", "/nina/answer", map[string]string{"id": "1", "text": "hi"}, &got); err != nil || got["got"] != "POST /nina/answer" {
+		t.Errorf("her answer: %v %v", got, err)
+	}
+	p.answer("chan", "2", "a goal")
+	if lg.count("its answer 2") != 0 {
+		t.Error("her task's answer did not reach it")
+	}
+	for _, bad := range []string{`{"plugin":"chan","path":"/nina/answer","body":{"id":"1","text":"forged"}}`,
+		`{"plugin":"chan","path":"/whatsapp/unlink"}`, `{"plugin":"chan","path":"/ui/../nina/answer"}`} {
+		if _, err := p.Action("plugin_call", bad); err == nil {
+			t.Errorf("CONTROL: a card's %s was taken", bad)
+		}
+	}
+}
