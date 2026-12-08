@@ -6,9 +6,10 @@
 // kept what the words found); kept (on for KeepAfter) and skipped (left within SkipWithin) are
 // evidence for that very station at this time of day. The host reads the taste each beat and
 // asserts what the lifted rules need: favourite(O) or untasted, runner_up(O) or explore(O),
-// last_here(O); it binds each to its station, and when the rules engage an offer it plays that
-// station (or, for a genre asked by name, the world's select for the genre, the directory when
-// the world knows no station yet).
+// last_here(O) or (nothing played at this time of day yet) first_here(O); it binds each to its
+// station, and when the rules engage an offer it plays that station (or, for a genre asked by name,
+// the world's select for the genre, the directory when the world knows no station yet). What her
+// line names is what plays: the station is chosen when the rule fires, before its line is said.
 //
 // What is the host's alone (the stations played last at each time of day, the volume) is its log
 // (stream "music"); the taste outlives restarts in the world's snapshots.
@@ -129,43 +130,46 @@ type Host struct {
 	// restored after video closed, put pause 2 sec"); a video again or the radio off within it: no radio then.
 	ResumeAfter time.Duration
 
-	mu       sync.Mutex
-	last     map[string]Station // part → the station played last at that time of day
-	asserted map[string]bool
-	bindFav  Station // what favourite(O) stands for
-	bindAlt  Station // what runner_up(O) / explore(O) stands for
-	favID    string  // their items' ids
-	altID    string
-	talking  bool
-	vol      float64
-	off      float64 // linked: the music's dB over her voice (the mood's; 0 lively)
-	sent     float64 // linked: the volume last set
-	cur      *current
-	pend     []string // lines for the next beat (skipped)
-	left     *current // the station just left within SkipWithin
-	stations map[string]Station
-	recent   []Station            // the stations played, the latest first, each once (12 kept): her Radio card's list
-	moodBind map[string]Station   // mood → the station mood_pick(M, O) stands for
-	videoOn  bool                 // a video with its sound plays on one of her screens (Video)
-	hushed   bool                 // the radio paused for it (the rules' yield, until resume and its pause)
-	hushGen  int                  // each yield and resume: a pending resume's play is the latest's only
-	audible  bool                 // what OnAudible was last told
-	dead     map[string]time.Time // a station's id → when the player failed to open it: not chosen again for a day
-	holding  bool                 // between the dialogue's Hush and Continue (hush.go): the radio stopped for the person and her
-	held     *held                // what Hush stopped, for Continue
-	changed  int                  // each station chosen, the radio off, a video over it: what Hush stopped is not resumed
-	prev     Station              // the station played before the one now (her Radio card's ⏮)
-	favs     []Station            // the person's favourites (⭐), in the order they were kept
-	muted    bool                 // her Radio card's 🔇: the player at 0, its volume kept
-	warn     *Warning             // the last station that gave no sound, until another is chosen
-	tuning   bool                 // a station being opened now
-	grace    time.Time            // the watch leaves the player alone until then (a station opening, a pause ending)
-	misses   int                  // the watch's readings in a row with no sound
-	pref     float64              // the person's own radio volume (0..1; 0: none set, the mood's)
-	named    string               // the words the panel said are a station's name (Named), for the next tune
-	namedAt  time.Time
-	query    string    // her Radio card's search (Find), until cleared
-	found    []Station // its stations, shown in place of her list until then
+	mu        sync.Mutex
+	last      map[string]Station // part → the station played last at that time of day
+	asserted  map[string]bool
+	bindFav   Station // what favourite(O) stands for
+	bindAlt   Station // what runner_up(O) / explore(O) stands for
+	bindFirst Station // what first_here(O) stands for (none: the directory's first for O)
+	favID     string  // their items' ids
+	altID     string
+	talking   bool
+	vol       float64
+	off       float64 // linked: the music's dB over her voice (the mood's; 0 lively)
+	sent      float64 // linked: the volume last set
+	cur       *current
+	pend      []string // lines for the next beat (skipped)
+	left      *current // the station just left within SkipWithin
+	forgot    *current // the station a skip scored (unlearn), for its line's {O}, until the next beat
+	choice    *current // the station a fired rule chose, for its line's {O}, until it is tuned
+	stations  map[string]Station
+	recent    []Station            // the stations played, the latest first, each once (12 kept): her Radio card's list
+	moodBind  map[string]Station   // mood → the station mood_pick(M, O) stands for
+	videoOn   bool                 // a video with its sound plays on one of her screens (Video)
+	hushed    bool                 // the radio paused for it (the rules' yield, until resume and its pause)
+	hushGen   int                  // each yield and resume: a pending resume's play is the latest's only
+	audible   bool                 // what OnAudible was last told
+	dead      map[string]time.Time // a station's id → when the player failed to open it: not chosen again for a day
+	holding   bool                 // between the dialogue's Hush and Continue (hush.go): the radio stopped for the person and her
+	held      *held                // what Hush stopped, for Continue
+	changed   int                  // each station chosen, the radio off, a video over it: what Hush stopped is not resumed
+	prev      Station              // the station played before the one now (her Radio card's ⏮)
+	favs      []Station            // the person's favourites (⭐), in the order they were kept
+	muted     bool                 // her Radio card's 🔇: the player at 0, its volume kept
+	warn      *Warning             // the last station that gave no sound, until another is chosen
+	tuning    bool                 // a station being opened now
+	grace     time.Time            // the watch leaves the player alone until then (a station opening, a pause ending)
+	misses    int                  // the watch's readings in a row with no sound
+	pref      float64              // the person's own radio volume (0..1; 0: none set, the mood's)
+	named     string               // the words the panel said are a station's name (Named), for the next tune
+	namedAt   time.Time
+	query     string    // her Radio card's search (Find), until cleared
+	found     []Station // its stations, shown in place of her list until then
 }
 
 // Warning is a station that gave no sound: its name, why, when.
@@ -345,6 +349,7 @@ func (h *Host) Tick(map[string]int) []string {
 	go h.follow()
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.forgot = nil // its line was said in the beat it fired
 	c := h.context()
 	// no floor for the rules (their duck, talking and floor_free, is gone from the catalog): while the person and she
 	// talk the dialogue's Hush stops the radio (hush.go)
@@ -430,11 +435,29 @@ func (h *Host) Tick(map[string]int) []string {
 		}
 		want["mood_pick("+m+","+o+")"] = true
 	}
-	lastGenre := "jazz"
 	if s, ok := h.last[c.Part]; ok {
-		lastGenre = h.genreOf(s.ID())
+		want["last_here("+h.genreOf(s.ID())+")"] = true
+	} else {
+		// nothing played at this time of day yet: no last time to claim (the office harness, 2026-12-08: "play the radio"
+		// on a fresh place answered "the jazz again, as last time at this hour"); the place's pick instead: its favourite,
+		// else the mood's pick, else jazz (the default last_here had stood for)
+		g, st := "", Station{}
+		if anyPrefix(want, "favourite(") {
+			g, st = h.genreOf(h.favID), h.bindFav
+		} else if m, ok := h.moodBind[h.Mood]; ok && h.Mood != "" {
+			st = m
+			if m.URL != "" {
+				g = h.genreOf(m.ID())
+			} else if len(m.Tags) > 0 {
+				g = m.Tags[0]
+			}
+		}
+		if g == "" || g == "gx" {
+			g, st = "jazz", Station{}
+		}
+		h.bindFirst = st
+		want["first_here("+g+")"] = true
 	}
-	want["last_here("+lastGenre+")"] = true
 
 	var out []string
 	for a := range h.asserted {
@@ -500,7 +523,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 	switch rule {
 	case "mood_play", "mood_switch":
 		h.mu.Lock()
-		h.leaving()
+		h.leaving(false) // her own change (the place's mood): no move of the person's
 		m := b["M"]
 		h.Mood = m
 		st := h.moodBind[m]
@@ -512,15 +535,17 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		case "lively":
 			h.vol, h.off = 0.45, 0
 		}
+		c := h.choose(b["O"], "", st)
+		h.choice = c.me
 		h.mu.Unlock()
-		go h.tune(b["O"], "", st)
-	case "play", "switch", "something", "something_new", "something_else", "something_new_one", "again":
+		go h.tuneChosen(c)
+	case "play", "switch", "something", "something_new", "something_else", "something_new_one", "again",
+		"again_first", "something_first":
 		words, _ := payload["words"].(string)
 		if words == "" {
 			words, _ = payload["genre"].(string)
 		}
 		h.mu.Lock()
-		h.leaving()
 		var st Station
 		switch rule {
 		case "something":
@@ -529,9 +554,21 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 			st = h.bindAlt
 		case "again", "something_new":
 			st = h.last[taste.Part(h.now())]
+		case "again_first", "something_first":
+			st = h.bindFirst
 		}
+		// the station is chosen now, as the rule fires: its line names it ({O}, Name), and that one is played (the office
+		// harness, 2026-12-08: "I switch to jazz (Classic Vinyl HD)." said, Anon.FM tuned a moment later)
+		c := h.choose(b["O"], strings.TrimSpace(words), st)
+		if h.already(c, rule == "play" || rule == "switch") {
+			// what was asked for plays already: it goes on (no other station of its kind, no skip; the person left nothing)
+			h.mu.Unlock()
+			return
+		}
+		h.leaving(true)
+		h.choice = c.me
 		h.mu.Unlock()
-		go h.tune(b["O"], strings.TrimSpace(words), st)
+		go h.tuneChosen(c)
 	case "off_none": // her rules had nothing on, but the player may still play (a station from before her restart, 2026-11-29:
 		// "the ■ is there, but it doesn't stop the music"): it stops all the same
 		h.mu.Lock()
@@ -540,7 +577,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		go h.call("stop", 0, "")
 	case "off", "away":
 		h.mu.Lock()
-		h.leaving()
+		h.leaving(rule == "off") // away: the place emptied, no move of the person's
 		h.cur = nil
 		h.changed++
 		h.mu.Unlock()
@@ -592,18 +629,23 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		h.mu.Lock()
 		if h.left != nil {
 			h.taste().Prefer(h.left.station.ID(), h.context(), -1)
+			h.forgot = h.left // its line names the station scored, not the one now playing
 			h.left = nil
 		}
 		h.mu.Unlock()
 	}
 }
 
-// leaving: the station playing is left; within SkipWithin, it was skipped. Holds h.mu.
-func (h *Host) leaving() {
+// leaving: the station playing is left; by the person (person), within SkipWithin, a station she chose was skipped.
+// Holds h.mu.
+func (h *Host) leaving(person bool) {
 	// a station kept (on for KeepAfter) or that the person said they love or dislike (Told) is no skip when left:
 	// its evidence is in (2026-11-29, the SITL: lofi kept, then left for rock within 90 s of its start, came out 50 %)
-	// nor one paused for a video: what the person left then was the video's silence, not the station
-	if h.cur != nil && !h.cur.counted && !h.hushed && h.now().Sub(h.cur.at) < h.skipWithin() {
+	// nor one paused for a video: what the person left then was the video's silence, not the station.
+	// A skip is the person's quick move away from what SHE chose (the office harness, 2026-12-08: her own change of
+	// station counted against the station the person never left): not her own change (the place's mood, everyone out),
+	// not a station the person picked themselves (its name, a tile, a favourite).
+	if person && h.cur != nil && !h.cur.counted && !h.cur.picked && !h.hushed && h.now().Sub(h.cur.at) < h.skipWithin() {
 		h.left = h.cur
 		h.pend = append(h.pend, "+skipped("+h.cur.genre+")")
 	}
@@ -650,29 +692,42 @@ func (h *Host) register(sts []Station, genre string) {
 }
 
 func (h *Host) tune(g, words string, st Station) {
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second) // each station tried takes up to MPD's Settle
-	defer cancel()
-	var alts []Station // the others found with st: tried in turn when the player cannot open it
+	h.mu.Lock()
+	c := h.choose(g, words, st)
+	h.mu.Unlock()
+	h.tuneChosen(c)
+}
+
+// pick is what a request plays: the station chosen (none known yet: the directory's first for g or the words), whether
+// it is the person's own pick (picked) and was named by the panel (named); me is what her line names meanwhile.
+type pick struct {
+	g, words string
+	st       Station
+	picked   bool
+	named    bool
+	me       *current
+}
+
+// choose is the station a request plays, from what the host knows now (no search: tuneChosen searches when none is
+// known). Holds h.mu.
+func (h *Host) choose(g, words string, st Station) pick {
+	handle := g
 	// a station's own name (her Radio card's tile or its box, a favourite, or said): that station, the person's pick: it
 	// is not swapped for another of its kind when it gives no sound; she says so (the user, 2026-12-06)
 	// named: the panel said these words are a station's name (its tile, its name box: Named), looked up by that name;
 	// other words (said: "something calm for reading") are her taste's to match, as before
-	h.mu.Lock()
 	named := g == "gx" && words != "" && h.named == norm(words) && h.now().Sub(h.namedAt) < time.Minute
 	if named {
 		h.named = ""
 	}
-	h.mu.Unlock()
 	picked := named
 	if st.URL == "" && g == "gx" && words != "" {
-		h.mu.Lock()
 		for _, x := range h.stations {
 			if norm(x.Name) == norm(words) {
 				st, picked = x, true
 				break
 			}
 		}
-		h.mu.Unlock()
 	}
 	if st.URL == "" { // asked by name, or a genre the world has no station for yet
 		if len(st.Tags) > 0 {
@@ -685,7 +740,6 @@ func (h *Host) tune(g, words string, st Station) {
 		case g != "":
 			tags = []string{g}
 		}
-		h.mu.Lock()
 		var foreign []string // remembered stations not in the place's languages, or that would not play
 		for id, x := range h.stations {
 			if !h.speaks(x) || len(h.alive([]Station{x})) == 0 {
@@ -696,27 +750,53 @@ func (h *Host) tune(g, words string, st Station) {
 		// of hers (the user, 2026-12-06: "Radio Swiss Jazz" typed played BBC Radio 6 Music)
 		if !named {
 			if c, ok := h.taste().Select("station", tags, h.context(), foreign); ok {
-				st, _ = h.station(c.ID)
+				if x, ok := h.station(c.ID); ok {
+					st = x
+				}
 			}
 		}
-		h.mu.Unlock()
-		if st.URL == "" {
-			tag, q := g, ""
-			if g == "gx" || g == "" {
-				tag, q = "", words
-			}
-			search := h.Search
-			if search == nil {
-				search = RadioBrowserIn(h.Languages...)
-			}
-			sts, err := search(ctx, tag, q)
-			if err != nil || len(sts) == 0 {
-				if named {
-					h.warned(Station{Name: words}, "was not found")
-				}
-				return
-			}
-			h.mu.Lock()
+	}
+	return pick{g: g, words: words, st: st, picked: picked, named: named,
+		me: &current{genre: handle, words: words, station: st, picked: picked}}
+}
+
+// already: what c asks for plays now, and goes on: the very station, or (sameKind: the person asked for a kind, PLAY)
+// a station of that kind or of those words. Not while paused for a video, opening, or after a station gave no sound.
+// Holds h.mu.
+func (h *Host) already(c pick, sameKind bool) bool {
+	if h.cur == nil || h.hushed || h.tuning || h.warn != nil {
+		return false
+	}
+	if c.st.URL != "" && c.st.URL == h.cur.station.URL {
+		return true
+	}
+	if !sameKind || c.picked {
+		return false
+	}
+	if c.g == "gx" {
+		return c.words != "" && norm(c.words) == norm(h.cur.words)
+	}
+	return c.g != "" && c.g == h.cur.genre
+}
+
+// tuneChosen plays what choose chose (none known: the directory's stations for its genre or words).
+func (h *Host) tuneChosen(c pick) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second) // each station tried takes up to MPD's Settle
+	defer cancel()
+	g, words, st, picked, named := c.g, c.words, c.st, c.picked, c.named
+	var alts []Station // the others found with st: tried in turn when the player cannot open it
+	if st.URL == "" {
+		tag, q := g, ""
+		if g == "gx" || g == "" {
+			tag, q = "", words
+		}
+		search := h.Search
+		if search == nil {
+			search = RadioBrowserIn(h.Languages...)
+		}
+		sts, err := search(ctx, tag, q)
+		h.mu.Lock()
+		if err == nil {
 			sts = h.alive(sts)
 			if named { // a name: the stations called so, first (the search also returns near ones)
 				sts = byName(sts, words)
@@ -725,15 +805,19 @@ func (h *Host) tune(g, words string, st Station) {
 				sts = sts[:5]
 			}
 			h.register(sts, g)
-			h.mu.Unlock()
-			if len(sts) == 0 {
-				if named {
-					h.warned(Station{Name: words}, "was not found")
-				}
-				return
-			}
-			st, alts = sts[0], sts[1:]
 		}
+		if err != nil || len(sts) == 0 {
+			if h.choice == c.me {
+				h.choice = nil
+			}
+			h.mu.Unlock()
+			if named {
+				h.warned(Station{Name: words}, "was not found")
+			}
+			return
+		}
+		h.mu.Unlock()
+		st, alts = sts[0], sts[1:]
 	}
 	h.tuneTo(g, words, st, alts, picked)
 }
@@ -761,6 +845,7 @@ func (h *Host) tuneTo(g, words string, st Station, alts []Station, picked bool) 
 		}
 	}
 	h.cur = &current{genre: g, words: words, station: st, at: h.now(), picked: picked}
+	h.choice = nil // what was chosen is what plays now
 	h.warn, h.tuning, h.misses = nil, true, 0
 	h.changed++ // chosen now: what the dialogue's Hush stopped is not resumed over it
 	me := h.cur
@@ -913,7 +998,7 @@ func (h *Host) next(expect string, failed bool) error {
 	}
 	cur, g, words := h.cur.station, h.cur.genre, h.cur.words
 	alts := h.known(cur, g, words)
-	h.leaving()
+	h.leaving(true)
 	h.mu.Unlock()
 	if len(alts) == 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -958,7 +1043,7 @@ func (h *Host) Prev() error {
 		return errors.New("music: no station before this one")
 	}
 	g := h.genreOf(st.ID())
-	h.leaving()
+	h.leaving(true)
 	h.mu.Unlock()
 	go h.tuneTo(g, "", st, nil, true)
 	return nil
@@ -1360,6 +1445,24 @@ func (h *Host) call(op string, v float64, url string) {
 func (h *Host) Name(handle string) (string, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	// the station a skip just scored (unlearn's line), else the one a fired rule chose and is opening: the line names
+	// that one, not the station playing or bound before
+	for _, x := range []*current{h.forgot, h.choice} {
+		if x == nil || x.genre != handle {
+			continue
+		}
+		switch {
+		case x.station.Name == "" && handle == "gx" && x.words != "":
+			return fmt.Sprintf("%q", x.words), true
+		case x.station.Name == "": // none known yet (the directory's, found as it opens): the kind only
+			return "", false
+		case handle == "gx" && x.words != "":
+			return fmt.Sprintf("%q (%s)", x.words, x.station.Name), true
+		case handle == "gx":
+			return x.station.Name, true
+		}
+		return fmt.Sprintf("%s (%s)", handle, x.station.Name), true
+	}
 	if h.cur != nil && h.cur.genre == handle {
 		if handle == "gx" && h.cur.words != "" {
 			return fmt.Sprintf("%q (%s)", h.cur.words, h.cur.station.Name), true
@@ -1683,7 +1786,7 @@ func (h *Host) PlayID(id string) error {
 		return fmt.Errorf("music: no station %q", id)
 	}
 	g := h.genreOf(id)
-	h.leaving()
+	h.leaving(true)
 	h.mu.Unlock()
 	go h.tuneTo(g, "", st, nil, true)
 	return nil
