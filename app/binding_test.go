@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // Her premises (premises-binding): the config's role picks the plugin that binds her to it; with no role, the only one
@@ -65,5 +67,73 @@ func TestBindingRefusedNamesUnadmittedPlugins(t *testing.T) {
 	var free *binding // premise-free: everything admitted, nothing refused
 	if got := free.refused(listed); len(got) != 0 {
 		t.Fatalf("premise-free refused = %v, want none", got)
+	}
+}
+
+// A tool its premises refuse (binds: tasks: refuse) never reaches her, though its plugin is admitted (the office: tuya's
+// readings are hers, its tuya_control, a light's or a switch's deed, is not): not among the deployment's tools, not
+// among a linked plugin's or a raw MCP server's, not in a task's catalog from her plugins' processes and modules; her
+// start says so once, naming the plugin that declares it. CONTROLS: the plugin's other tools stay; premise-free, or
+// premises that refuse nothing, nothing is refused.
+func TestBindingRefusesNamedToolsOfAdmittedPlugins(t *testing.T) {
+	dir := t.TempDir()
+	office := filepath.Join(dir, "office-worker")
+	os.MkdirAll(office, 0o755)
+	os.WriteFile(filepath.Join(office, "plugin.yaml"), []byte("name: office-worker\nbinds: {premises: office, composition: domains/composition.yaml, tasks: {plugins: [google-services, tuya], refuse: [tuya_control]}}\n"), 0o644)
+	tuya := filepath.Join(dir, "tuya")
+	os.MkdirAll(tuya, 0o755)
+	os.WriteFile(filepath.Join(tuya, "plugin.yaml"), []byte(`name: tuya
+module:
+  wasm: nina-tuya.wasm
+  mcp: true
+  tools:
+    - {name: tuya_devices, description: read only, input_schema: {type: object}}
+    - {name: tuya_control, description: turns a light on or off, input_schema: {type: object}}
+`), 0o644)
+	listed := []Plugin{{Name: "office-worker", Path: office}, {Name: "tuya", Path: tuya}, {Name: "google-services"}}
+	b, err := activeBinding("office", listed, nil, t.Logf)
+	if err != nil || !slices.Equal(b.Tasks.Refuse, []string{"tuya_control"}) {
+		t.Fatalf("binds: %+v %v", b, err)
+	}
+	if got := b.refused(listed); len(got) != 0 {
+		t.Fatalf("tuya is admitted (its sensors): refused %v", got)
+	}
+	names := func(ts []tasks.Tool) (out []string) {
+		for _, t := range ts {
+			out = append(out, t.Name)
+		}
+		return out
+	}
+	deployment := []tasks.Tool{{Name: "tuya_devices", Domain: "tuya"}, {Name: "tuya_control", Domain: "tuya"}, {Name: "ha_find", Domain: "home-assistant"}, {Name: "agenda_read", Domain: "google-services"}}
+	kept := slices.DeleteFunc(slices.Clone(deployment), func(t tasks.Tool) bool { return !b.admitsTool(t) })
+	if got := names(kept); !slices.Equal(got, []string{"tuya_devices", "agenda_read"}) {
+		t.Errorf("the deployment's tools here: %v", got)
+	}
+	served := []tasks.Tool{{Name: "tuya_devices", Domain: "home"}, {Name: "tuya_control", Domain: "home"}} // a module's, through the MCP she serves for it
+	if got := names(b.admitted(served)); !slices.Equal(got, []string{"tuya_devices"}) {
+		t.Errorf("a module's tools here: %v", got)
+	}
+	p := &procs{sups: map[string]*plugSup{}}
+	for _, name := range []string{"tuya", "communication"} {
+		s := &plugSup{name: name, state: "ready", gen: 1, toolsGen: 1}
+		s.pp.Store(p)
+		p.sups[name] = s
+	}
+	p.sups["tuya"].tools = served
+	p.sups["communication"].tools = []tasks.Tool{{Name: "send_message"}}
+	if got := names(b.taskCatalog(p)); !slices.Equal(got, []string{"tuya_devices"}) {
+		t.Errorf("a task's catalog here (communication not admitted, tuya_control refused): %v", got)
+	}
+	lines := b.refusedTools(b.runtimePlugins(listed))
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], "tool tuya_control (plugin tuya): not given to her: the premises office (office-worker) refuse it") {
+		t.Errorf("her start's line: %q", lines)
+	}
+	var free *binding // CONTROL: premise-free, every tool hers
+	if got := names(free.admitted(served)); len(got) != 2 || !free.admitsTool(deployment[1]) || len(free.refusedTools(listed)) != 0 {
+		t.Errorf("premise-free: %v", got)
+	}
+	house := &binding{Plugin: "home-assistant", Binds: Binds{Premises: "house"}} // CONTROL: premises that refuse nothing
+	if got := names(house.taskCatalog(p)); len(got) != 3 || len(house.refusedTools(listed)) != 0 {
+		t.Errorf("a house that refuses nothing: %v", got)
 	}
 }

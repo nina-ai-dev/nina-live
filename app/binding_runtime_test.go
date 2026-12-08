@@ -203,7 +203,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 				}
 				return
 			}
-			if a.K.Cfg.Root != officePlugin || a.K.Cognition == nil || tools["home_lights"] || tools["home_scenes"] {
+			if a.K.Cfg.Root != officePlugin || a.K.Cognition == nil || tools["home_lights"] || tools["home_scenes"] || !tools["home_music"] {
 				t.Fatalf("the office is running the wrong catalogue: root=%s, tools=%v", a.K.Cfg.Root, tools)
 			}
 			if len(a.K.World.Home.M.Lights) != 0 || len(a.b.TaskTools) != 0 || len(a.listed) != 1 || a.listed[0].Name != "office-worker" {
@@ -230,17 +230,29 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			runCtx, stopRun := context.WithCancel(ctx)
 			defer stopRun()
 			go a.K.Run(runCtx, 50*time.Millisecond)
-			told := func(args map[string]any) metishome.Outcome { // as the voice asks: the turn's force with it
+			card := func(name string, args map[string]any) metishome.Outcome { // as the voice asks: the turn's force with it
 				c, cancel := context.WithTimeout(dialoguegate.WithForce(ctx, dialoguegate.Request), 5*time.Second)
 				defer cancel()
 				for _, h := range a.K.HomeToolsFrom(core.FromVoice) {
-					if h.Name == "home_told" {
+					if h.Name == name {
 						status, text := h.Call(c, args)
 						return metishome.Outcome{Status: status, Text: text}
 					}
 				}
-				t.Fatal("no told tool for the voice")
+				t.Fatalf("no %s tool for the voice", name)
 				return metishome.Outcome{}
+			}
+			told := func(args map[string]any) metishome.Outcome { return card("home_told", args) }
+			// the studio's radio (office-worker 0.3.0: the persona's music member in the office's composition): her
+			// music card is the voice's, and its rules answer here (nothing plays yet: stopping it is refused, as at home)
+			if o := card("home_music", map[string]any{"intent": "STOP"}); o.Status != "refused" || !strings.Contains(o.Text, "Nothing is on") {
+				t.Fatalf("the office's radio: %+v", o)
+			}
+			if o := card("home_music", map[string]any{"intent": "PLAY", "genre": "jazz", "words": "some jazz"}); o.Status != "done" {
+				t.Fatalf("the office's radio, some jazz: %+v", o)
+			}
+			if o := card("home_music", map[string]any{"intent": "STOP"}); o.Status != "done" {
+				t.Fatalf("the office's radio, stopped: %+v", o)
 			}
 			maria := map[string]any{"intent": "KEEP", "about": "Maria", "relation": "away", "value": "until Friday"}
 			gone := map[string]any{"intent": "FORGET", "about": "Maria", "relation": "away"}

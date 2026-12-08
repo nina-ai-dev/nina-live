@@ -391,12 +391,15 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	for _, name := range bound.refused(listed) {
 		stdlog.Printf("plugin %s: not started: the premises %s (%s) do not admit it (its binds: tasks: plugins)", name, bound.Premises, bound.Plugin)
 	}
+	for _, line := range bound.refusedTools(runtimePlugins) {
+		stdlog.Print(line)
+	}
 	if premisesIssue != "" {
 		runtimePlugins = nil // a disabled premises cannot start its providers or expose their tools
 	}
 	c.MCP = slices.DeleteFunc(slices.Clone(c.MCP), func(s mcp.Server) bool { return !bound.allowsPlugin(s.Name) })
-	b.Tools = slices.DeleteFunc(slices.Clone(b.Tools), func(t tasks.Tool) bool { return !bound.allowsPlugin(t.Domain) })
-	b.TaskTools = slices.DeleteFunc(slices.Clone(b.TaskTools), func(t tasks.Tool) bool { return !bound.allowsPlugin(t.Domain) })
+	b.Tools = slices.DeleteFunc(slices.Clone(b.Tools), func(t tasks.Tool) bool { return !bound.admitsTool(t) })
+	b.TaskTools = slices.DeleteFunc(slices.Clone(b.TaskTools), func(t tasks.Tool) bool { return !bound.admitsTool(t) })
 	active := activePlugins(runtimePlugins, L, stdlog.Printf)
 	for i := range active {
 		pluginEnv(&active[i].Env, c)
@@ -551,6 +554,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	reads = append(reads, k.Recall(), k.SurprisedTool())
 	if k.Tasks != nil {
 		reads = append(reads, k.ExplainTool()) // the voice's and the tasks' (the loop below)
+	}
+	// her voice's and her tasks' tools as her premises admit them (binds: tasks: refuse): a linked plugin's own
+	// (wirePlugins' w.Tools), a skill over a plugin's tools (mail), the deployment's, whoever made the tool
+	reads = bound.admitted(reads)
+	if k.Tasks != nil {
 		for _, t := range reads {
 			k.Tasks.AddTool(t)
 		}
@@ -558,7 +566,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		// the deployment's tools for her tasks only (its home's: Home Assistant's, nina-ha-plugin hatools) and the raw
 		// MCP servers' own (mcp.Raw). Each call is what no card covered: logged (stream mcp, uncovered) for the Metis
 		// workspace and the SITL's coverage metric (the redesign's channel C, s-b478fe59)
-		for _, t := range append(b.TaskTools, mcp.Raw(ctx, c.MCP, stdlog.Printf)...) {
+		for _, t := range append(b.TaskTools, bound.admitted(mcp.Raw(ctx, c.MCP, stdlog.Printf))...) {
 			k.Tasks.AddTool(uncovered(L, t))
 		}
 	}
@@ -594,7 +602,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }, world: k.World}
 	if k.Tasks != nil { // each task's tools as it starts: hers, and her plugins' ready now (plugin-lifecycle step 3)
 		k.Tasks.SetCatalog(func(_ *tasks.Task, base []tasks.Tool) []tasks.Tool {
-			return append(base, a.procs.toolsFor(bound.allowsPlugin)...)
+			return append(base, bound.taskCatalog(a.procs)...) // a refused tool (binds: tasks: refuse) never among them
 		})
 	}
 	a.procs.adopt(b.homeProcs)                            // her home's process, started before her (remotehome.go): its posts and tools hers now

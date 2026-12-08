@@ -14,6 +14,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-live/tasks"
 	"gopkg.in/yaml.v3"
 )
 
@@ -32,6 +33,7 @@ var errUncertifiedImage = errors.New("the premises image is uncertified")
 //	  map: discover                   # discover: the plugin's process finds it; a file: fixed (world/office.map.json)
 //	  composition: domains/composition.yaml   # the binding's complete runtime catalogue
 //	  tasks: {plugins: [home-assistant, google-services, communication, tuya]}   # whose tools her tasks see
+//	  tasks: {plugins: [google-services, tuya], refuse: [tuya_control]}           # an admitted plugin's tool kept from her
 type Binds struct {
 	Premises string `yaml:"premises"`
 	Role     string `yaml:"role"`
@@ -45,6 +47,12 @@ type Binds struct {
 	Composition string `yaml:"composition"`
 	Tasks       struct {
 		Plugins []string `yaml:"plugins"`
+		// Refuse: tools, by name, these premises keep from her though their plugin is admitted (the office: tuya's
+		// readings are hers, its tuya_control, a light's or a switch's deed, is not), wherever a plugin's tools reach
+		// her: her voice's and her tasks' (Backends.Tools, TaskTools), her plugins' processes and modules (the MCP Nina
+		// serves for a module), the raw MCP servers. Her home's own (nina_home_*: her rules', never her tasks') are not
+		// tools of hers and are not touched.
+		Refuse []string `yaml:"refuse"`
 	} `yaml:"tasks"`
 }
 
@@ -143,6 +151,61 @@ func (b *binding) refused(list []Plugin) []string {
 		if !b.allowsPlugin(p.Name) {
 			out = append(out, p.Name)
 		}
+	}
+	return out
+}
+
+// refusesTool: a tool, by name, its premises keep from her (binds: tasks: refuse), whichever plugin gives it.
+func (b *binding) refusesTool(name string) bool {
+	return b != nil && slices.Contains(b.Tasks.Refuse, name)
+}
+
+// admitsTool: a deployment's or a linked plugin's tool reaches her here: its plugin (its Domain) admitted and the tool
+// not refused.
+func (b *binding) admitsTool(t tasks.Tool) bool {
+	return b.allowsPlugin(t.Domain) && !b.refusesTool(t.Name)
+}
+
+// admitted: the tools of a list that are not refused here (her voice's and tasks' tools, her plugins' processes' and
+// modules' (whose Domain is not their plugin's name), the raw MCP servers').
+func (b *binding) admitted(ts []tasks.Tool) []tasks.Tool {
+	return slices.DeleteFunc(slices.Clone(ts), func(t tasks.Tool) bool { return b.refusesTool(t.Name) })
+}
+
+// taskCatalog: her plugins' tools for a task starting now, as her premises admit them (plugin, then tool).
+func (b *binding) taskCatalog(p *procs) []tasks.Tool {
+	return b.admitted(p.toolsFor(b.allowsPlugin))
+}
+
+// refusedTools says each tool its premises refuse, once at her start, with the admitted plugins whose plugin.yaml
+// declares it (a module's tools; a process lists its own only when it runs): her log's line beside a plugin's "not
+// started", so a tool missing from her tasks is never a mystery.
+func (b *binding) refusedTools(listed []Plugin) []string {
+	if b == nil {
+		return nil
+	}
+	var out []string
+	for _, name := range b.Tasks.Refuse {
+		var by []string
+		for _, p := range listed {
+			if p.Path == "" || !b.allowsPlugin(p.Name) {
+				continue
+			}
+			proc, _, ok, _ := pluginProcess(expand(p.Path))
+			if !ok {
+				continue
+			}
+			for _, t := range proc.Tools {
+				if t.Name == name {
+					by = append(by, p.Name)
+				}
+			}
+		}
+		of := "no admitted plugin declares it"
+		if len(by) > 0 {
+			of = "plugin " + strings.Join(by, ", ")
+		}
+		out = append(out, fmt.Sprintf("tool %s (%s): not given to her: the premises %s (%s) refuse it (its binds: tasks: refuse)", name, of, b.Premises, b.Plugin))
 	}
 	return out
 }
