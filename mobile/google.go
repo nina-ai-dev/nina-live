@@ -6,31 +6,32 @@ import (
 	"time"
 
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
-	"github.com/nina-ai-dev/nina-google-plugin/binding"
-	"github.com/nina-ai-dev/nina-google-plugin/creds"
+	googlesetup "github.com/nina-ai-dev/nina-live/setup/google"
+	creds "github.com/nina-ai-dev/nina-live/signin"
 
 	"github.com/nina-ai-dev/nina-live/mobile/playauth"
 )
 
 // Google's sign-in through Google Play services (PROTOTYPE; nina/playauth): the app's actions ask, and the app answers
-// here. Her Google setup (nina-google-plugin binding.SetPlatformAuth) asks playauth for the token when it is
-// Available, and keeps its browser sign-in otherwise; her Google calls renew it silently.
+// here. Her Google sign-in (Nina's own, setup/google's SetPlatformAuth; the same Store gives the google-services
+// module its access tokens) asks playauth for the token when it is Available, and keeps its browser sign-in
+// otherwise; her Google calls renew it silently.
 func init() {
 	playauth.Act = fmobile.Act
-	binding.SetPlatformAuth(playAuth{})
+	googlesetup.SetPlatformAuth(playAuth{})
 	// the browser's sign-in (no Play services, or it failed) ends on the loopback's page: it opens her app again
 	// (AndroidManifest.xml's nina-pocket://signed-in; Chrome's intent: form, which it opens without asking first)
-	binding.SetReturnURL("intent://signed-in#Intent;scheme=nina-pocket;package=live.nina.pocket;end")
+	googlesetup.SetReturnURL("intent://signed-in#Intent;scheme=nina-pocket;package=live.nina.pocket;end")
 	// the app kept running while her setup works out of its sight (the browser, Google's screens, her projects made):
 	// SetupService, a foreground service "Nina is setting up" (the maintainer, 2026-12-05: the Pixel froze the app)
-	binding.SetBusy(func(on bool, why string) { fmobile.Act("app.busy", map[string]any{"on": on, "why": why}) })
+	googlesetup.SetBusy(func(on bool, why string) { fmobile.Act("app.busy", map[string]any{"on": on, "why": why}) })
 }
 
 // GoogleAuthorized is the app's answer to the authorization id (PlayAuth.java: Nina.googleAuthorized): the token
 // and its scopes, or why not, as JSON. It returns at once.
 func GoogleAuthorized(id, result string) { playauth.Deliver(id, result) }
 
-// playAuth is playauth as the plugin's creds.Platform.
+// playAuth is playauth as her sign-in's signin.Platform.
 type playAuth struct{}
 
 func (playAuth) Available() bool { return playauth.Available() }

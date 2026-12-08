@@ -1,5 +1,6 @@
-// Nina embedded in her Android app (nina-pocket binds this package with fsttm-live's pkg/mobile): its own module, so
-// only the app links her plugins' bindings (nina-google-plugin, nina-ha-plugin); nina-live itself requires neither.
+// Nina embedded in her Android app (nina-pocket binds this package with fsttm-live's pkg/mobile): its own module (the
+// Android-only pins: fsttm-live's mobile side, whisper's stub). It links no plugin code: her plugins are WASM modules
+// loaded from the app's files or her marketplace, the same .wasm as on a desktop (plugin-unification, 2026-12-08).
 module github.com/nina-ai-dev/nina-live/mobile
 
 go 1.26.0
@@ -12,8 +13,6 @@ replace (
 require (
 	github.com/metis-lang-dev/metis-runtime v0.0.0-20261206200353-6c9274ecdc2f
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261208182345-40df2b0ce5cb
-	github.com/nina-ai-dev/nina-google-plugin v0.6.1-0.20261205213314-6bb5fe0ea9f5
-	github.com/nina-ai-dev/nina-ha-plugin v0.4.2-0.20261205213316-11a06c9ac49c
 	github.com/nina-ai-dev/nina-live v0.5.1
 	github.com/sky-valley/pi v1.6.32
 )

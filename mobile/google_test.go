@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-google-plugin/creds"
+	creds "github.com/nina-ai-dev/nina-live/signin"
 
 	"github.com/nina-ai-dev/nina-live/mobile/playauth"
 )
