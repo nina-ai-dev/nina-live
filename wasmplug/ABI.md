@@ -40,8 +40,10 @@ buffer. An output that does not fit is a failure ("needs N bytes"), never trunca
 | `nina_tick(now_ms)` | every second | — | — |
 | `nina_tool(nlen, alen) → ptr<<32 \| n` | her task calls one of its tools | name, then the arguments' JSON | the result text |
 | `nina_ui(n) → ptr<<32 \| n` | its card calls `/ui/…` | `METHOD /path\n` + body | `STATUS\n` + body |
+|  | Nina calls one of its routes: `/nina/answer` (her quiet task's answer to its `plugin_task`: `{"id", "text", "error"}`) and, for a channel plugin (`channel: whatsapp`), `/whatsapp/…` (her settings: `info`, `link`, `unlink`, `refresh`, `show`, `shown`) | the same, the path as it is | the same |
 
-A negative n (the top bit set) is a failure; its reason is the out text.
+A negative n (the top bit set) is a failure; its reason is the out text. Only Nina's own calls reach its routes: a
+card's `plugin_call` reaches its `/ui/…` alone, so a card cannot forge her answer or her settings' calls.
 
 ### Nina's facilities (module `nina`)
 

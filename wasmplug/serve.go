@@ -14,7 +14,8 @@ import (
 	"strings"
 )
 
-// RoundTrip answers her request to the plugin: POST /mcp (MCP: initialize, tools/list, tools/call), /ui/… (its card).
+// RoundTrip answers her request to the plugin: POST /mcp (MCP: initialize, tools/list, tools/call), /ui/… (its card),
+// and its Routes (her own calls: a channel's settings, her task's answer), each to nina_ui with its path as it is.
 func (p *Plugin) RoundTrip(r *http.Request) (*http.Response, error) {
 	var body []byte
 	if r.Body != nil {
@@ -28,7 +29,7 @@ func (p *Plugin) RoundTrip(r *http.Request) (*http.Response, error) {
 	switch {
 	case r.URL.Path == "/mcp":
 		return p.mcp(ctx, r, body)
-	case strings.HasPrefix(r.URL.Path, "/ui/"):
+	case strings.HasPrefix(r.URL.Path, "/ui/") || p.routed(r.URL.Path):
 		status, b, err := p.UI(ctx, []byte(r.Method), []byte(r.URL.RequestURI()), body)
 		if err != nil {
 			if _, own := err.(*Failure); !own {
@@ -38,7 +39,20 @@ func (p *Plugin) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		return reply(r, status, "application/json", bytes.Clone(b)), nil
 	}
-	return reply(r, http.StatusNotFound, "text/plain", []byte("a plugin answers /mcp and /ui/… only")), nil
+	return reply(r, http.StatusNotFound, "text/plain", []byte("a plugin answers /mcp, /ui/… and its routes only")), nil
+}
+
+// routed: path is one of its Routes (a prefix ending in "/", else exact), and climbs nowhere.
+func (p *Plugin) routed(path string) bool {
+	if strings.Contains(path, "..") {
+		return false
+	}
+	for _, r := range p.c.Routes {
+		if prefix := strings.HasSuffix(r, "/"); !prefix && path == r || prefix && len(path) > len(r) && strings.HasPrefix(path, r) {
+			return true
+		}
+	}
+	return false
 }
 
 func reply(r *http.Request, status int, ctype string, b []byte) *http.Response {

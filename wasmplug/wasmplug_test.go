@@ -251,3 +251,45 @@ func TestAModuleWithoutHerContractIsRefused(t *testing.T) {
 		t.Errorf("an empty module: %v", err)
 	}
 }
+
+// A channel's module answers Nina's own calls on its routes (her settings' /whatsapp/…, her task's /nina/answer) through
+// nina_ui, the path as it is. CONTROLS: a path outside its routes, one climbing out of them, and the same routes on a
+// module that has none, are not found; the module is not called.
+func TestAChannelModuleAnswersItsRoutes(t *testing.T) {
+	ctx := context.Background()
+	wasm := guest(t)
+	p, err := Load(ctx, wasm, Config{Name: "guest", Tick: -1, Routes: []string{"/whatsapp/", "/nina/answer"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close(ctx)
+	bare, err := Load(ctx, wasm, Config{Name: "bare", Tick: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bare.Close(ctx)
+	post := func(m *Plugin, path string) (int, string) {
+		resp, err := (&http.Client{Transport: m}).Post("http://guest.plugin.nina"+path, "application/json", strings.NewReader(`{"id":"1"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	for _, path := range []string{"/whatsapp/info", "/whatsapp/link", "/nina/answer"} {
+		if s, b := post(p, path); s != 200 || b != `{"got":"POST `+path+`"}` {
+			t.Errorf("%s: %d %q", path, s, b)
+		}
+	}
+	for _, path := range []string{"/whatsapp", "/whatsapp/", "/nina/answer/x", "/nina/other", "/whatsapp/../mcp", "/telegram/info"} {
+		if s, b := post(p, path); s != 404 {
+			t.Errorf("CONTROL: %s reached it: %d %q", path, s, b)
+		}
+	}
+	for _, path := range []string{"/whatsapp/info", "/nina/answer"} {
+		if s, b := post(bare, path); s != 404 {
+			t.Errorf("CONTROL: %s reached a module without routes: %d %q", path, s, b)
+		}
+	}
+}
