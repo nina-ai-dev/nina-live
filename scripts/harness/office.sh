@@ -1,0 +1,283 @@
+#!/usr/bin/env bash
+# office.sh: Nina in the OFFICE on a desktop, for testing her screens and turns on localhost before the real device
+# (the maintainer, 2026-12-08: "we have similar web view on localhost and Android, we better clean bugs on localhost").
+# Modelled on mobile/cmd/nina-local/run.sh (the keyless Pocket on a desktop).
+#
+#   office.sh prepare        her files under DIR: the persona (cmd/nina) built from this nina-live, her plugins (office-worker,
+#                            tuya, host) exported from their checkouts and built, her configs, her own silent player's
+#   office.sh start          start her own player (a second mpd, null output) and her (log: DIR/nina.log, pids: DIR/*.pid)
+#   office.sh stop           stop her and her player (by their pid files)
+#   office.sh state          her panel's /api/state, and her player's status
+#   office.sh say "TEXT"     a typed turn to her (the panel's POST /api/do {"action":"type"}); prints her reply and the
+#                            tools she called, from her event log in DIR
+#
+# Env:
+#   DIR             her home (default ~/nina-harness/office); she runs with HOME=DIR and nothing else of the machine's
+#   REPO_ROOT       the checkouts beside this nina-live (default its parent): acasa (her screens, ha-ui/www/nina),
+#                   nina-office-worker, nina-tuya-plugin, nina-host-plugin
+#   OFFICE_REF, TUYA_REF, HOST_REF, ACASA_REF   what is exported from them (git refs; default origin/main each);
+#                   NO_FETCH=1: their remotes are not fetched first
+#   METIS_LANG_DIR  metis-lang at nina-live's pin (ci.yml PIN_METIS_LANG): its runtime (libmetis_rt) and src/metisc
+#   PANEL_PORT      her panel (default 18871, 127.0.0.1 only); MPD_PORT her player (default 6611, 127.0.0.1 only)
+#   CRED_KEYS       the Gemini key files copied (default ~/.config/fsttm/gemini*.key); TUYA_DATA the tuya plugin's data
+#                   (default ~/.local/share/nina/plugins-data/tuya). Copied 0600 into DIR, never printed.
+#   SAY_WAIT        seconds say waits for her reply (default 60)
+#
+# e.g. METIS_LANG_DIR=… OFFICE_REF=origin/office/radio-tuya HOST_REF=origin/temps/warn-stop-smooth office.sh prepare
+#      office.sh start; office.sh say "Nina, play the radio."; mpc -p 6611 status; office.sh stop
+#
+# Isolated: no microphone (audio.device none), no sound (prefs voice off, audio.out a sink that is not there, and no
+# PulseAudio reachable: she runs under env -i), no narration; her music on her own mpd with a null output, never the
+# house's (6600) nor the machine's Nina (8770). Her day's routines run on that player only; still, stop her when done.
+set -euo pipefail
+cmd=${1:?prepare|start|stop|state|say TEXT}
+here=$(cd "$(dirname "$0")" && pwd); NINA=$(cd "$here/../.." && pwd)
+REPO_ROOT=${REPO_ROOT:-$(cd "$NINA/.." && pwd)}
+DIR=${DIR:-$HOME/nina-harness/office}
+PANEL_PORT=${PANEL_PORT:-18871}; MPD_PORT=${MPD_PORT:-6611}
+[ "$PANEL_PORT" != 8770 ] && [ "$MPD_PORT" != 6600 ] || { echo "8770 and 6600 are the house's: choose other ports" >&2; exit 2; }
+mkdir -p "$DIR"; DIR=$(cd "$DIR" && pwd)
+panel=http://127.0.0.1:$PANEL_PORT
+db=$DIR/.local/share/nina/nina.db
+
+alive() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
+
+# export REPO REF DEST: the checkout's REF as files (no worktree of anyone's is touched), its commit noted
+export_ref() {
+  local repo=$REPO_ROOT/$1 ref=$2 dest=$3
+  [ -d "$repo/.git" ] || [ -f "$repo/.git" ] || { echo "no checkout $repo" >&2; exit 1; }
+  [ "${NO_FETCH:-}" = 1 ] || git -C "$repo" fetch -q origin
+  rm -rf "$dest"; mkdir -p "$dest"
+  git -C "$repo" archive "$ref" | tar -x -C "$dest"
+  echo "$1 $ref $(git -C "$repo" rev-parse --short "$ref")" >> "$DIR/sources.txt"
+}
+
+case $cmd in
+prepare)
+  ML=${METIS_LANG_DIR:?"METIS_LANG_DIR: metis-lang at the pin of nina-live (ci.yml PIN_METIS_LANG)"}
+  METISC=$ML/src/metisc
+  [ -x "$METISC" ] && [ -f "$ML/runtime/c/metis_rt.h" ] || { echo "no metisc or runtime in $ML" >&2; exit 1; }
+  if alive "$DIR/nina.pid"; then echo "she is running: office.sh stop first" >&2; exit 1; fi
+  rm -f "$DIR/sources.txt"
+  echo "nina-live $(git -C "$NINA" rev-parse --short HEAD) (this worktree)" > "$DIR/sources.txt"
+  mkdir -p "$DIR/bin" "$DIR/nina" "$DIR/.config/fsttm" "$DIR/.local/share/nina/plugins-data" "$DIR/mpd/music" "$DIR/mpd/playlists"
+  chmod 700 "$DIR/.config" "$DIR/.config/fsttm" "$DIR/.local/share/nina/plugins-data"
+  # her persona, built from this nina-live
+  RTLIB=$DIR/metis-rt   # her rules' runtime, built here from METIS_LANG_DIR's sources (its own build/ is left alone)
+  [ -f "$RTLIB/CMakeCache.txt" ] || cmake -S "$ML/runtime" -B "$RTLIB" > /dev/null
+  cmake --build "$RTLIB" --target metis_rt -j4 > /dev/null
+  (cd "$NINA" && CGO_CFLAGS="-I$ML/runtime/c" CGO_LDFLAGS="-L$RTLIB -Wl,-rpath,$RTLIB" GOWORK=off go build -o "$DIR/bin/nina" ./cmd/nina)
+  echo "built $DIR/bin/nina"
+  # her screens (acasa's), her prompts
+  rm -rf "$DIR/nina-ui"; export_ref acasa "${ACASA_REF:-origin/main}" "$DIR/src/acasa"
+  mv "$DIR/src/acasa/ha-ui/www/nina" "$DIR/nina-ui"; rm -rf "$DIR/src/acasa"
+  cp "$NINA/prompts/nina.md" "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$DIR/nina/"
+  # her plugins: exported at their refs, each WASM module built with Go (the READMEs: TinyGo or Go), the office's image
+  # built with the pinned metisc and checked against its image.golden (she refuses an uncertified one)
+  P=$DIR/plugins
+  export_ref nina-office-worker "${OFFICE_REF:-origin/main}" "$P/nina-office-worker"
+  export_ref nina-tuya-plugin "${TUYA_REF:-origin/main}" "$P/nina-tuya-plugin"
+  export_ref nina-host-plugin "${HOST_REF:-origin/main}" "$P/nina-host-plugin"
+  for m in nina-tuya-plugin:nina-tuya nina-host-plugin:nina-host; do
+    d=$P/${m%%:*} w=${m#*:}
+    mkdir -p "$d/bin"
+    (cd "$d" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o "bin/$w.wasm" "./cmd/$w")
+    echo "built $d/bin/$w.wasm"
+  done
+  od=$P/nina-office-worker/domains
+  report=$(cd "$od" && METIS_HOME="$od" "$METISC" build .)
+  grep -Fxq "image office v-$(cat "$od/image.golden")" <<<"$report" || { echo "the office's image is not its image.golden's:" >&2; echo "$report" | tail -3 >&2; exit 1; }
+  echo "office image v-$(cat "$od/image.golden") (certified)"
+  # credentials: the Gemini key files and the tuya plugin's data, 0600, never printed; nothing else of the machine's Nina
+  shopt -s nullglob
+  # shellcheck disable=SC2206 # a glob (or the listed files), split on purpose
+  keys=(${CRED_KEYS:-$HOME/.config/fsttm/gemini*.key})
+  [ ${#keys[@]} -gt 0 ] || { echo "no Gemini key files (CRED_KEYS)" >&2; exit 1; }
+  for k in "${keys[@]}"; do install -m 600 "$k" "$DIR/.config/fsttm/$(basename "$k")"; done
+  [ -e "$DIR/.config/fsttm/gemini-tasks.key" ] || install -m 600 "$DIR/.config/fsttm/gemini.key" "$DIR/.config/fsttm/gemini-tasks.key"
+  TUYA_DATA=${TUYA_DATA:-$HOME/.local/share/nina/plugins-data/tuya}
+  if [ -d "$TUYA_DATA" ]; then
+    rm -rf "$DIR/.local/share/nina/plugins-data/tuya"; mkdir -m 700 "$DIR/.local/share/nina/plugins-data/tuya"
+    for f in "$TUYA_DATA"/*; do [ -f "$f" ] && install -m 600 "$f" "$DIR/.local/share/nina/plugins-data/tuya/"; done
+    echo "tuya: its data copied (0600)"
+  else
+    echo "tuya: no data at $TUYA_DATA: link its account from its Settings card" >&2
+  fi
+  shopt -u nullglob
+  # her own player: a second mpd, null output (no sound), its files under DIR
+  cat > "$DIR/mpd/mpd.conf" <<EOF
+# office.sh: her own silent player (never the house's mpd on 6600)
+music_directory    "$DIR/mpd/music"
+playlist_directory "$DIR/mpd/playlists"
+db_file            "$DIR/mpd/database"
+state_file         "$DIR/mpd/state"
+sticker_file       "$DIR/mpd/sticker.sql"
+pid_file           "$DIR/mpd/mpd.pid"
+log_file           "$DIR/mpd/mpd.log"
+bind_to_address    "127.0.0.1"
+port               "$MPD_PORT"
+zeroconf_enabled   "no"
+audio_output {
+    type       "null"
+    name       "null"
+    mixer_type "software"
+}
+EOF
+  # her config: the office premises bound by the office-worker plugin (role: office), her plugins listed by path, no
+  # store (nothing from a marketplace), her voice's and tasks' keys in DIR
+  cat > "$DIR/nina/nina.yaml" <<EOF
+# office.sh: Nina in the office on a desktop (HOME is $DIR)
+log: ~/.local/share/nina/nina.db
+home:
+  root: $NINA/catalog          # until the binding: the office-worker's composition replaces it
+  metisc: $METISC
+  beat: 1s
+  checkpoint_every: 60
+  call_timeout: 6s
+  composed: true
+  discover: false
+dialogue: ~/nina/dialogue.yaml
+levels: {result: context, event: info, surprise: info, error: context}
+role: office                   # the premises the office-worker plugin binds (its plugin.yaml binds:)
+persona: ~/nina/nina.md
+voice: ~/nina/voice.md
+gate: ""
+tasks:
+  enabled: true
+  provider: google
+  model: gemini-3.8-flash
+  key: ~/.config/fsttm/gemini-tasks.key
+  fallback:
+    - {provider: google, model: gemini-3.5-flash, key: ~/.config/fsttm/gemini-tasks.key}
+    - {provider: google, model: gemini-3.5-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}
+    - {provider: google, model: gemini-3.1-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}
+  max_turns: 10
+  timeout: 5m
+  transform: true
+  steer: true
+  follow_up: true
+search:
+  enabled: false
+music:
+  curve: mpd                   # her player's software mixer
+  languages: [english]
+  mpd: 127.0.0.1:$MPD_PORT      # her own silent player (office.sh), never the house's
+radar: false
+narration: {enabled: false}
+plugin_store: none             # her plugins are the ones listed here, nothing installed from a marketplace
+plugins:
+  - {name: office-worker, path: $P/nina-office-worker}
+  - {name: tuya, path: $P/nina-tuya-plugin}
+  - {name: host, path: $P/nina-host-plugin}
+EOF
+  cat > "$DIR/nina/dialogue.yaml" <<EOF
+# office.sh: her dialogue on a desktop: no microphone, no sound; her panel on 127.0.0.1:$PANEL_PORT
+key: ~/.config/fsttm/gemini.key
+charter: ~/nina/charter.md
+models:
+  ears: gemini-3.5-transcribe-live
+  mind: gemini-3.1-flash-live-preview
+  vocab: [Nina]
+audio:
+  device: none                 # no microphone
+  out: "pulse:nina-harness-no-sink"   # no sound: a sink that is not there (and no PulseAudio under env -i)
+  channels: 1
+  speech: 0
+  ref: -1
+  vad_mode: 3
+  hang: 700ms
+  min_level: -60
+  max_utterance: 25s
+dialog:
+  follow_up: 30s
+  awake_for: 90s
+  start_asleep: true
+  note_gap: 2s
+  wake:
+    mode: cloud                # no wake word model here; a typed turn wakes her
+prefs:
+  mic: false
+  voice: false
+  voice_name: Zephyr
+  local: ""
+  narration: "off"
+  wake_word: false
+  noise_filter: false
+plugins:
+  web:
+    enabled: true
+    addr: "127.0.0.1:$PANEL_PORT"
+    static: {"/nina/": ~/nina-ui}
+    home: /nina/shell.html
+EOF
+  echo "prepared $DIR"; cat "$DIR/sources.txt"
+  ;;
+start)
+  [ -x "$DIR/bin/nina" ] && [ -f "$DIR/nina/nina.yaml" ] || { echo "office.sh prepare first" >&2; exit 1; }
+  if ss -ltn "sport = :$MPD_PORT" | grep -q LISTEN && ! alive "$DIR/mpd/mpd.pid"; then echo "port $MPD_PORT is taken by another" >&2; exit 1; fi
+  if ss -ltn "sport = :$PANEL_PORT" | grep -q LISTEN && ! alive "$DIR/nina.pid"; then echo "port $PANEL_PORT is taken by another" >&2; exit 1; fi
+  if alive "$DIR/mpd/mpd.pid"; then echo "her player running: $(cat "$DIR/mpd/mpd.pid")"; else
+    mpd "$DIR/mpd/mpd.conf"   # it daemonizes and writes its pid_file
+    for _ in $(seq 25); do alive "$DIR/mpd/mpd.pid" && break; sleep 0.2; done
+    alive "$DIR/mpd/mpd.pid" || { echo "her player did not start: $DIR/mpd/mpd.log" >&2; exit 1; }
+    echo "her player: mpd pid $(cat "$DIR/mpd/mpd.pid") on 127.0.0.1:$MPD_PORT (null output)"
+  fi
+  if alive "$DIR/nina.pid"; then echo "running: $(cat "$DIR/nina.pid")"; exit 0; fi
+  cd "$DIR"
+  nohup env -i HOME="$DIR" PATH="$PATH" LANG=C.UTF-8 TZ="${TZ:-$(cat /etc/timezone 2>/dev/null || echo UTC)}" \
+    "$DIR/bin/nina" -config "$DIR/nina/nina.yaml" >> "$DIR/nina.log" 2>&1 < /dev/null &
+  echo $! > "$DIR/nina.pid"
+  for _ in $(seq 120); do curl -fsS -o /dev/null "$panel/api/state" 2>/dev/null && break; alive "$DIR/nina.pid" || break; sleep 0.5; done
+  alive "$DIR/nina.pid" || { echo "she stopped at once: tail $DIR/nina.log" >&2; tail -20 "$DIR/nina.log" >&2; exit 1; }
+  echo "started: pid $(cat "$DIR/nina.pid"), log $DIR/nina.log, her screen $panel/nina/shell.html"
+  ;;
+stop)
+  for pf in "$DIR/nina.pid" "$DIR/mpd/mpd.pid"; do
+    [ -f "$pf" ] || continue
+    pid=$(cat "$pf")
+    if kill "$pid" 2>/dev/null; then
+      for _ in $(seq 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+      kill -0 "$pid" 2>/dev/null && kill -9 "$pid"
+      echo "stopped $pid ($(basename "$pf" .pid))"
+    fi
+    rm -f "$pf"
+  done
+  ;;
+state)
+  curl -fsS "$panel/api/state" | jq -c '{status, prefs: (.prefs|{mic,voice,narration}), facts: (.facts|keys)}' || echo "her panel does not answer"
+  if alive "$DIR/mpd/mpd.pid"; then mpc -h 127.0.0.1 -p "$MPD_PORT" status; else echo "her player is not running"; fi
+  ;;
+say)
+  text=${2:?say "TEXT"}
+  alive "$DIR/nina.pid" || { echo "she is not running: office.sh start" >&2; exit 1; }
+  since=$(python3 -I -c 'import sqlite3,sys; c=sqlite3.connect("file:"+sys.argv[1]+"?mode=ro",uri=True); print(c.execute("select coalesce(max(seq),0) from events").fetchone()[0])' "$db")
+  curl -fsS -H 'Content-Type: application/json' -d "$(jq -cn --arg t "$text" '{action:"type",arg:$t}')" "$panel/api/do" > /dev/null
+  # her events after the turn: what she was told, the tools (hers and her tasks'), her reply; until a reply ends and
+  # nothing more comes for a few seconds, or SAY_WAIT
+  python3 -I - "$db" "$since" "${SAY_WAIT:-60}" <<'EOF'
+import json, sqlite3, sys, time
+db, since, wait = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
+c = sqlite3.connect("file:%s?mode=ro" % db, uri=True)
+end = time.time() + wait; quiet_after = None; seen = since
+kinds = ('typed', 'turn', 'tool', 'reply_done', 'no_reply', 'silent_after_tool', 'note', 'task_done', 'task', 'refused', 'gate')
+def short(v, n=400):
+    s = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+    return s if len(s) <= n else s[:n] + '…'
+while time.time() < end:
+    for seq, stream, kind, data in c.execute("select seq, stream, kind, data from events where seq > ? order by seq", (seen,)):
+        seen = seq
+        try: d = json.loads(data or '{}')
+        except ValueError: d = {'raw': data}
+        if kind == 'typed': print('said   :', d.get('text'))
+        elif kind == 'tool': print('tool   : [%s] %s %s → %s' % (stream, d.get('name') or d.get('tool'), short(d.get('args'), 200), short(d.get('result'), 300)))
+        elif kind == 'reply_done': print('reply  :', d.get('said')); quiet_after = time.time() + 6
+        elif kind in ('no_reply', 'silent_after_tool'): print('%-7s: %s' % (kind, short(d, 200))); quiet_after = time.time() + 6
+        elif stream == 'task' or kind in kinds: print('%-7s: [%s] %s' % (kind, stream, short(d, 300)))
+    if quiet_after and time.time() > quiet_after: break
+    time.sleep(0.5)
+else:
+    print('(no reply within %ds)' % wait)
+EOF
+  ;;
+*) echo "prepare|start|stop|state|say TEXT" >&2; exit 2 ;;
+esac
