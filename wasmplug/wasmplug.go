@@ -15,9 +15,11 @@ package wasmplug
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"runtime/debug"
 	"sync"
@@ -52,6 +54,9 @@ type Config struct {
 	Log    io.Writer                             // its log lines (and stdout, stderr)
 	Tick   time.Duration                         // how often nina_tick (0: a second; <0: never, the caller ticks)
 	Cache  wazero.CompilationCache
+	// its sockets' connections (nil: the network's; tests give a pipe) and TLS (nil: the system's roots)
+	SockDial func(ctx context.Context, network, addr string) (net.Conn, error)
+	SockTLS  *tls.Config
 }
 
 // Plugin is a loaded module.
@@ -63,8 +68,9 @@ type Plugin struct {
 	in, start, tick, tool, ui api.Function
 	stack                     []uint64 // the calls' stack, made once
 	hc                        *http.Client
-	mcpc                      mcpClient // its calls to other MCP servers (mcpclient.go)
-	w                         wireState // the messaging layer's: its primitives, held keys, store (wire.go)
+	mcpc                      mcpClient   // its calls to other MCP servers (mcpclient.go)
+	w                         wireState   // the messaging layer's: its primitives, held keys, store (wire.go)
+	s                         socketState // its sockets, codec, schemas (socket.go)
 	mu                        sync.Mutex
 	stop, done                chan struct{}
 }
@@ -108,6 +114,7 @@ func Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
 	p.mem = p.mod.Memory()
 	ex := p.mod.ExportedFunction
 	p.in, p.start, p.tick, p.tool, p.ui = ex("nina_in"), ex("nina_start"), ex("nina_tick"), ex("nina_tool"), ex("nina_ui")
+	p.s.recv, p.s.dial, p.s.tls = ex("nina_recv"), c.SockDial, c.SockTLS // nina_recv: optional (its sockets' events)
 	if p.in == nil || p.start == nil || p.tick == nil || p.tool == nil || p.ui == nil || p.mem == nil {
 		return fail(errors.New("not a Nina plugin module (nina_in, nina_start, nina_tick, nina_tool, nina_ui: wasmplug/ABI.md)"))
 	}
@@ -259,11 +266,17 @@ func (p *Plugin) Close(ctx context.Context) error {
 		p.stop = nil
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.mod == nil {
+		p.mu.Unlock()
 		return nil
 	}
 	p.mod = nil
+	socks := p.closeSockets()
 	p.closeWire()
-	return p.rt.Close(ctx)
+	err := p.rt.Close(ctx)
+	p.mu.Unlock()
+	for _, s := range socks { // their goroutines, once its lock is let go (an event may be waiting for it)
+		s.Wait()
+	}
+	return err
 }

@@ -11,7 +11,6 @@ package crypt
 
 import (
 	"bytes"
-	"compress/flate"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/sha256"
@@ -19,8 +18,6 @@ import (
 	"crypto/subtle"
 	"errors"
 	"hash"
-	"hash/adler32"
-	"io"
 	"strconv"
 
 	"filippo.io/edwards25519"
@@ -51,8 +48,7 @@ type Kit struct {
 	block cipher.Block
 	gcm   cipher.AEAD
 
-	zr  io.ReadCloser // the inflater, reset per call
-	src bytes.Reader
+	inf Inflater
 }
 
 // NewKit makes a kit.
@@ -312,35 +308,8 @@ func (k *Kit) CTR(key, iv, in, out []byte) (int, error) {
 // --- zlib ---
 
 // Inflate writes the zlib stream in (RFC 1950), decompressed, into out: its length (ErrShort when it does not fit:
-// never cut). Its header and Adler-32 are checked here and the deflate stream read by a kept flate reader (zlib's own
-// reader allocates its checksum at each reset).
-func (k *Kit) Inflate(in, out []byte) (int, error) {
-	if len(in) < 6 || in[0]&0x0f != 8 || (uint16(in[0])<<8|uint16(in[1]))%31 != 0 || in[1]&0x20 != 0 {
-		return 0, errors.New("inflate: not a zlib stream (or one with a preset dictionary)")
-	}
-	k.src.Reset(in[2:])
-	if k.zr == nil {
-		k.zr = flate.NewReader(&k.src)
-	} else if err := k.zr.(flate.Resetter).Reset(&k.src, nil); err != nil {
-		return 0, err
-	}
-	n, err := io.ReadFull(k.zr, out)
-	switch err {
-	case io.ErrUnexpectedEOF, io.EOF:
-	case nil:
-		if m, _ := k.zr.Read(k.one[:]); m > 0 {
-			return 0, ErrShort
-		}
-	default:
-		return 0, errors.New("inflate: " + err.Error())
-	}
-	sum := k.ctr[:]
-	if _, err := io.ReadFull(&k.src, sum); err != nil ||
-		uint32(sum[0])<<24|uint32(sum[1])<<16|uint32(sum[2])<<8|uint32(sum[3]) != adler32.Checksum(out[:n]) {
-		return 0, errors.New("inflate: its checksum is wrong")
-	}
-	return n, nil
-}
+// never cut). Its own inflater (inflate.go): compress/flate allocates its tables for each block.
+func (k *Kit) Inflate(in, out []byte) (int, error) { return k.inf.ZlibInto(in, out) }
 
 // --- Curve25519 ---
 

@@ -41,6 +41,7 @@ buffer. An output that does not fit is a failure ("needs N bytes"), never trunca
 | `nina_tool(nlen, alen) → ptr<<32 \| n` | her task calls one of its tools | name, then the arguments' JSON | the result text |
 | `nina_ui(n) → ptr<<32 \| n` | its card calls `/ui/…` | `METHOD /path\n` + body | `STATUS\n` + body |
 |  | Nina calls one of its routes: `/nina/answer` (her quiet task's answer to its `plugin_task`: `{"id", "text", "error"}`) and, for a channel plugin (`channel: whatsapp`), `/whatsapp/…` (her settings: `info`, `link`, `unlink`, `refresh`, `show`, `shown`) | the same, the path as it is | the same |
+| `nina_recv(sock, kind, n) → ptr<<32 \| n` | optional: an event on one of its sockets (`sock_open`), under the same lock as its other calls | the event's bytes: kind 1 open (with Noise: our ephemeral public key, 32 bytes), 2 a frame (a node's JSON with a codec, else its bytes), 3 closed by the other side or the network (why), 4 a frame refused (why: "needs N bytes" when larger than its in-buffer or 256 KB; the socket stays open) | bytes sent on the socket at once as a frame (usually none) |
 
 A negative n (the top bit set) is a failure; its reason is the out text. Only Nina's own calls reach its routes: a
 card's `plugin_call` reaches its `/ui/…` alone, so a card cannot forge her answer or her settings' calls.
@@ -92,6 +93,21 @@ once, and the store passes bytes to SQLite through a buffer made once.
 | `kv_set(key, value) → 0` | kept under key (replacing), atomically; -1 failed, -2 refused: past its store's limits (her log says which). |
 | `kv_del(key) → 0` | removed (none: 0 too). |
 | `kv_scan(prefix, from, flags, out) → n` | the entries whose keys start with prefix, in key order, after the key from (exclusive; empty: from the start), as `klen(4, big-endian) key vlen(4) value`, as many as fit. flags: bit 0 descending; bits 8-23 at most that many (0: as many as fit). When not even the first fits: "needs N bytes". |
+
+| `sock_open(spec, out) → id` | a socket, connecting in the background: its events come to `nina_recv` (the module must export it), the first open or closed. spec: `URL\n` (ws:// or wss://) + `Header: value\n`… + `\n` + options a line each: `Frame: len24` (a 3-byte length before each frame; else a websocket message each), `Intro: <hex>` (said once before the first frame), `Noise: XX_25519_AESGCM_SHA256` with `Noise-Key: <held key>` (its static key) and `Prologue: <hex>`, `Codec: wa-binary \| xml \| raw` (its frames as nodes' JSON, once its channel is open). At most 4 open. |
+| `sock_send(id, payload) → n` | a frame queued (never blocking; at most 64 KB): a node's JSON with a codec (its channel open), else bytes; -1 closed (or no such socket), -2 refused (too large, not a node, its queue full: her log says why). |
+| `sock_close(id) → 0` | closed (its queued frames first); no event follows. |
+| `noise_hello(id, hello, out) → n` | the handshake's second message, read: hello is the responder's ephemeral key (32), its static key sealed (48) and its payload sealed; out: its static key (32) and its payload (a certificate the module checks: `xeddsa_verify`). |
+| `noise_finish(id, payload, out) → n` | our static key sealed (48) and payload sealed, for the handshake's last message. The next frame the module sends is that message, as it is; every frame after it is encrypted, both ways. |
+| `node_decode(codec, in, out) → n`, `node_encode(codec, json, out) → n` | a node between its JSON form (`{"tag", "attrs": {…}, "content": [nodes] \| {"b64": …} \| "text"}`, a JID as text, `@server` for one without a user) and `wa-binary` (a frame, its flags byte first; a compressed one is inflated) or `xml`. A socket with a `Codec:` does this itself. |
+| `proto_schema(fdset, out) → n` | a FileDescriptorSet's files (`protoc --descriptor_set_out --include_imports`) added to its schemas: how many (a file there already is kept). Its schemas are its own. |
+| `proto_decode(type, bytes, out) → n`, `proto_encode(type, json, out) → n` | a message of a type of its schemas (its full name) between its wire form and protojson's JSON (lowerCamelCase names, 64-bit integers as strings, bytes as base64, enums by name; unknown fields refused). These allocate on her side (protobuf's dynamic messages); every other call of the layer does not. |
+
+A socket's frames, read, opened and decoded into JSON and pushed through `nina_recv`, allocate nothing on her side
+once warm (tested through the boundary); so do `sock_send` and the codec's calls. Linking by phone-number code over
+a socket: open it, complete the handshake, then WAIT for the server's first node (a login's pair-device) before
+asking for the code (the maintainer's lesson, 2026-12-08: asked earlier, the link fails); the login's socket closes
+after ~160 s, so the code must be asked for and shown within it (wasmplug/socket_test.go drives exactly this).
 
 Held keys: names beginning `signal.` are the Signal store's own: a module may use them (`x25519`, `xeddsa_sign`,
 `key_public`: its device signature at pairing is its Signal identity's) but not make or delete them.
