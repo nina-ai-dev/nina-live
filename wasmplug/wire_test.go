@@ -162,7 +162,7 @@ func TestItsStoreThroughHerFacilities(t *testing.T) {
 		{`{"op":"scan","prefix":"chat/a/","flags":"1"}`, "chat/a/3=v3 chat/a/2=v2 chat/a/1=v1 "},
 		{`{"op":"scan","prefix":"chat/a/","from":"chat/a/1","flags":"256"}`, "chat/a/2=v2 "},
 		{`{"op":"scan","prefix":"chat/a/","cap":"40"}`, "chat/a/1=v1 chat/a/2=v2 "}, // 18 bytes an entry
-		{`{"op":"scan","prefix":"chat/a/","cap":"17"}`, "error: kv_scan: needs 18"},      // its reason cut to 17
+		{`{"op":"scan","prefix":"chat/a/","cap":"17"}`, "error: kv_scan: needs 18"}, // its reason cut to 17
 		{`{"op":"scan"}`, "chat/a/1=v1 chat/a/2=v2 chat/a/3=v3 chat/b/1=v1 name/x=vx "},
 		{`{"op":"del","key":"chat/a/2"}`, "0"},
 		{`{"op":"scan","prefix":"chat/a/"}`, "chat/a/1=v1 chat/a/3=v3 "},
