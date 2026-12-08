@@ -93,8 +93,8 @@ github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261208182345-40df2b0ce5cb h1:KCEdUcnvOObFDvPWa5v21rzXDf+aisVBTMQGV0njIwU=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261208182345-40df2b0ce5cb/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
-github.com/nina-ai-dev/nina-google-plugin v0.6.1-0.20261205213314-6bb5fe0ea9f5 h1:+zsb7npejb3uu5GW4pACSGQ6MMB8cpCbjXQ2x+kcfPU=
-github.com/nina-ai-dev/nina-google-plugin v0.6.1-0.20261205213314-6bb5fe0ea9f5/go.mod h1:hfU3vM5sthHvWhNrUvwAiMpslCfi/OearYpZCyyGPuQ=
+github.com/nina-ai-dev/nina-google-plugin v0.7.1-0.20261208202500-cbd6c59a0113 h1:QIF6Nq7Xn9IY3PwoeqODz0f/lj2MCpFFmz2I3nt1Uj8=
+github.com/nina-ai-dev/nina-google-plugin v0.7.1-0.20261208202500-cbd6c59a0113/go.mod h1:oSPyFf95i2rpx7Hh6LqywAgjOv2ZI/rz76+isj9SX5o=
 github.com/nina-ai-dev/nina-ha-plugin v0.4.2-0.20261205213316-11a06c9ac49c h1:d8oCOoprf91dsgvysn72gvP15Ldh8AA3VfeM7d9uDuw=
 github.com/nina-ai-dev/nina-ha-plugin v0.4.2-0.20261205213316-11a06c9ac49c/go.mod h1:zA67gX5aFYHxAvn+FBozbMIS6VHR1ebzRMZfxfEJV0Q=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
