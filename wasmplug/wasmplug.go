@@ -37,21 +37,21 @@ type Tool struct {
 
 // Config is how a module is loaded.
 type Config struct {
-	Name  string                                // the plugin's name (its log lines)
-	Data  string                                // its data folder: its settings are its file "config" there
-	Env   map[string]string                     // its environment
-	Tools []Tool                                // its MCP tools
+	Name  string            // the plugin's name (its log lines)
+	Data  string            // its data folder: its settings are its file "config" there
+	Env   map[string]string // its environment
+	Tools []Tool            // its MCP tools
 	// Routes: Nina's own calls that reach its nina_ui besides its card's /ui/…: a path ending in "/" is a prefix
 	// ("/whatsapp/": a channel's settings), any other is exact ("/nina/answer": her task's answer). Only her calls
 	// (pluginHTTP) reach them; a card's plugin_call stays under /ui/ (app/processes.go).
 	Routes []string
-	Tell  func(action string, arg []byte) error // its posts to her actions (the caller adds who it is)
-	Home  func(query string) ([]byte, error)    // its questions about her home (the home facility; nil: none answered)
-	Now   func() time.Time                      // her clock (the clock facility; nil: time.Now)
-	Out   http.RoundTripper                     // its HTTP (nil: http.DefaultTransport)
-	Log   io.Writer                             // its log lines (and stdout, stderr)
-	Tick  time.Duration                         // how often nina_tick (0: a second; <0: never, the caller ticks)
-	Cache wazero.CompilationCache
+	Tell   func(action string, arg []byte) error // its posts to her actions (the caller adds who it is)
+	Home   func(query string) ([]byte, error)    // its questions about her home (the home facility; nil: none answered)
+	Now    func() time.Time                      // her clock (the clock facility; nil: time.Now)
+	Out    http.RoundTripper                     // its HTTP (nil: http.DefaultTransport)
+	Log    io.Writer                             // its log lines (and stdout, stderr)
+	Tick   time.Duration                         // how often nina_tick (0: a second; <0: never, the caller ticks)
+	Cache  wazero.CompilationCache
 }
 
 // Plugin is a loaded module.
