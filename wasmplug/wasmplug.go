@@ -79,6 +79,7 @@ type Plugin struct {
 	mod                       api.Module
 	mem                       api.Memory
 	in, start, tick, tool, ui api.Function
+	keep                      func()   // its hold of the app (host "keep running"), released at its close
 	stack                     []uint64 // the calls' stack, made once
 	hc                        *http.Client
 	mcpc                      mcpClient   // its calls to other MCP servers (mcpclient.go)
@@ -275,6 +276,14 @@ func (p *Plugin) Tick(ctx context.Context) error {
 
 // Close stops its ticks and frees the module (its memory, its compiled code unless cached).
 func (p *Plugin) Close(ctx context.Context) error {
+	defer func() {
+		p.mu.Lock()
+		if p.keep != nil {
+			p.keep()
+			p.keep = nil
+		}
+		p.mu.Unlock()
+	}()
 	if p.stop != nil {
 		close(p.stop)
 		<-p.done

@@ -8,6 +8,7 @@ import (
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
 	googlesetup "github.com/nina-ai-dev/nina-live/setup/google"
 	creds "github.com/nina-ai-dev/nina-live/signin"
+	"github.com/nina-ai-dev/nina-live/wasmplug"
 
 	"github.com/nina-ai-dev/nina-live/mobile/playauth"
 )
@@ -25,6 +26,8 @@ func init() {
 	// the app kept running while her setup works out of its sight (the browser, Google's screens, her projects made):
 	// SetupService, a foreground service "Nina is setting up" (the maintainer, 2026-12-05: the Pixel froze the app)
 	googlesetup.SetBusy(func(on bool, why string) { fmobile.Act("app.busy", map[string]any{"on": on, "why": why}) })
+	// and for a plugin waiting on the person in another app (host "keep running": WhatsApp's link typed in WhatsApp)
+	wasmplug.KeepRunning = googlesetup.Hold
 }
 
 // GoogleAuthorized is the app's answer to the authorization id (PlayAuth.java: Nina.googleAuthorized): the token

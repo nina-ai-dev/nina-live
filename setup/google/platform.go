@@ -121,6 +121,11 @@ func hold(why string) (release func()) {
 	return release
 }
 
+// Hold keeps the app running for why until the returned release is called, or HoldAtMost has passed: the same holds
+// as her setup's (nested: one notification "Nina is setting up" for all), for anything of hers that waits on the person
+// in another app (a plugin's link on the WhatsApp of the same phone: wasmplug.KeepRunning). A desktop: nothing.
+func Hold(why string) (release func()) { return hold(why) }
+
 // PlatformWait: how long her setup waits for the person on Google Play services' screens.
 var PlatformWait = 15 * time.Minute
 

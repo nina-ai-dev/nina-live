@@ -80,8 +80,12 @@ func firstOf(a, b string) string {
 // fHost: host(query, out) → n. query "temperature": {"celsius": the warmest, "zones": [{name, celsius}]}.
 func (p *Plugin) fHost(_ context.Context, m api.Module, st []uint64) {
 	q := strings.TrimSpace(string(view(m, st[0], st[1])))
+	if strings.HasPrefix(q, "keep running") {
+		i32res(st, give(m, st[2], st[3], []byte(p.keepRunning(strings.TrimSpace(strings.TrimPrefix(q, "keep running"))))))
+		return
+	}
 	if q != "temperature" {
-		i32res(st, refuse(m, st[2], st[3], "host: it answers temperature"))
+		i32res(st, refuse(m, st[2], st[3], "host: it answers temperature, keep running"))
 		return
 	}
 	warmest, zones, err := HostTemperature(hostSys)
@@ -91,4 +95,33 @@ func (p *Plugin) fHost(_ context.Context, m api.Module, st []uint64) {
 	}
 	b, _ := json.Marshal(map[string]any{"celsius": warmest, "zones": zones})
 	i32res(st, give(m, st[2], st[3], b))
+}
+
+// KeepRunning keeps the app she runs in running for why until release (nil: nothing to keep, a desktop's process
+// runs on). Nina Pocket's is her setup's hold (setup/google.Hold: a foreground service "Nina is setting up", a wake
+// lock, at most 15 minutes): Android freezes an app out of sight, and a plugin waiting on the person in another app
+// would miss its answer (the maintainer's Pixel, 2026-12-08: WhatsApp's link by code typed in WhatsApp on the same
+// phone, Nina frozen meanwhile, the phone's answer never read).
+var KeepRunning func(why string) (release func())
+
+// keepRunning is host("keep running WHY") (held until "keep running off", or its plugin closed; one hold per plugin)
+// and host("keep running off"): "held", "released", or "not needed here".
+func (p *Plugin) keepRunning(why string) string {
+	if why == "off" {
+		if p.keep != nil {
+			p.keep()
+			p.keep = nil
+		}
+		return "released"
+	}
+	if KeepRunning == nil {
+		return "not needed here"
+	}
+	if p.keep == nil {
+		if why == "" {
+			why = p.c.Name
+		}
+		p.keep = KeepRunning(why)
+	}
+	return "held"
 }
