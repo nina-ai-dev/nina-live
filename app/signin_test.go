@@ -1,12 +1,17 @@
 package app
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/setup"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
+	"github.com/nina-ai-dev/nina-live/setup"
 )
 
 // linkedGoogle is an old binary's linked google-services binding: its own Google card.
@@ -60,5 +65,43 @@ func TestHerGoogleSignInsFile(t *testing.T) {
 	}
 	if tok := st.Token(); tok == nil || tok.RefreshToken != "r" {
 		t.Fatalf("its sign-in read: %+v", tok)
+	}
+}
+
+// A module's token facility gets its access tokens from her Google sign-in (the Store her setup's card keeps): the
+// plugin's data folder's file, refreshed by Nina; renewed on asking. CONTROL: a name she holds no sign-in of.
+func TestAModulesGoogleTokenIsHerSignIns(t *testing.T) {
+	var grants int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		if r.URL.Path != "/token" || r.Form.Get("refresh_token") != "rt-1" {
+			http.Error(w, `{"error":"invalid_grant"}`, 400)
+			return
+		}
+		grants++
+		fmt.Fprintf(w, `{"access_token":"at-%d","expires_in":3600}`, grants)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	var c Config
+	c.Log = filepath.Join(dir, "nina.db")
+	c.Services.Google.Endpoint = srv.URL
+	own := filepath.Join(dir, "plugins-data", "google-services")
+	os.MkdirAll(own, 0o700)
+	os.WriteFile(filepath.Join(own, "google-token.json"), []byte(`{"client_id":"cid","client_secret":"cs","refresh_token":"rt-1"}`), 0o600)
+	UseSignIn("google", GoogleSignIn(c))
+	defer UseSignIn("google", nil)
+	ctx := context.Background()
+	if tok, err := signInToken(ctx, "google", false); err != nil || tok != "at-1" {
+		t.Fatalf("token: %q %v", tok, err)
+	}
+	if tok, _ := signInToken(ctx, "google", false); tok != "at-1" || grants != 1 {
+		t.Fatalf("kept for its hour: %q after %d grants", tok, grants)
+	}
+	if tok, _ := signInToken(ctx, "google", true); tok != "at-2" {
+		t.Fatalf("renewed: %q", tok)
+	}
+	if _, err := signInToken(ctx, "github", false); err == nil || !strings.Contains(err.Error(), "no github sign-in") {
+		t.Fatalf("CONTROL: %v", err)
 	}
 }

@@ -325,6 +325,7 @@ func Run(ctx context.Context, c Config, b Backends) error {
 func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	baseRoot := expand(c.Home.Root)
 	listed, settings := pluginList(c)
+	UseSignIn("google", GoogleSignIn(c)) // her Google sign-in, for a module that names it (signins.go: the token facility)
 	disabled := disabledAtStart(c)
 	bound, bindErr := activeBinding(c.Role, listed, disabled, stdlog.Printf)
 	place, placeErr := premisesOf(bound) // who asks there and its day, from the plugin's own files
