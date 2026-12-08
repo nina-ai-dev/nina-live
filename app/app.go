@@ -1035,6 +1035,8 @@ func (a *App) Start(ctx context.Context) error {
 		a.personas.publish()
 		time.AfterFunc(3*time.Second, a.personas.publish)
 	}
+	a.procs.screens() // her channels' shown chats, again now her panel listens (told at their attach, before it did)
+	time.AfterFunc(3*time.Second, a.procs.screens)
 	var v *view
 	if b.Watch != nil && k.World != nil {
 		v = newView(d.Log)

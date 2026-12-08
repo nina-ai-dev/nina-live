@@ -151,6 +151,10 @@ func TestHerScreensChatCardHearsItsChannel(t *testing.T) {
 	if s := last(); s == nil || len(s["chats"].([]map[string]any)) != 0 {
 		t.Fatalf("at its attach: %v", s)
 	}
+	p.screens() // again once her panel listens
+	if n := len(got); n != 2 {
+		t.Fatalf("screens: %d events", n)
+	}
 	at := time.Now().Unix() // kept: her store sweeps old messages
 	msg := func(chat, text string) string {
 		b, _ := json.Marshal(map[string]any{"chat": chat, "chat_name": "Office", "kind": "group", "id": text, "sender": "s1",
@@ -160,7 +164,7 @@ func TestHerScreensChatCardHearsItsChannel(t *testing.T) {
 	if _, err := p.chatIn("communication", msg("g2", "elsewhere")); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(got); n != 1 {
+	if n := len(got); n != 2 {
 		t.Fatalf("CONTROL: a chat not shown redrew it (%d events)", n)
 	}
 	if _, err := p.Action("chat_set", `{"channel":"whatsapp","show":{"g1":true}}`); err != nil {

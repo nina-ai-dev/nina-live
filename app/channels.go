@@ -110,6 +110,19 @@ func (p *procs) attachChannel(name string, proc Process) {
 	h.Screen(proc.Channel) // her screens' chat card, for a page loading now: the chats shown, or none
 }
 
+// screens tells her screens each attached channel's shown chats (her chat card's sticky event).
+func (p *procs) screens() {
+	p.mu.Lock()
+	h := p.chat
+	p.mu.Unlock()
+	if h == nil {
+		return
+	}
+	for _, ch := range h.Channels() {
+		h.Screen(ch)
+	}
+}
+
 // chatIn is a channel plugin's message to her (chat_in): what she did with it.
 func (p *procs) chatIn(name, msg string) (string, error) {
 	p.mu.Lock()
