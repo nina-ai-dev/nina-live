@@ -11,7 +11,7 @@ replace (
 
 require (
 	github.com/metis-lang-dev/metis-runtime v0.0.0-20261206200353-6c9274ecdc2f
-	github.com/nina-ai-dev/fsttm-live v0.0.0-20261207190632-376753da2775
+	github.com/nina-ai-dev/fsttm-live v0.0.0-20261208182345-40df2b0ce5cb
 	github.com/nina-ai-dev/nina-google-plugin v0.6.1-0.20261205213314-6bb5fe0ea9f5
 	github.com/nina-ai-dev/nina-ha-plugin v0.4.2-0.20261205213316-11a06c9ac49c
 	github.com/nina-ai-dev/nina-live v0.5.1
