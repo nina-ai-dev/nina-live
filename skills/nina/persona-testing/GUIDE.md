@@ -1,9 +1,7 @@
----
-name: nina-persona-testing
-description: Test Nina end to end without making a sound — wake-cycle scripts that speak into her remote microphone and print what she heard, which tools she called and what she said; screenshots of her screens (Chrome, or a Pi kiosk with grim); her event log in SQLite; and cleaning up the test data afterwards. Use when verifying a change to Nina's voice, tools, rules or screens on a desktop or a Pi, or when diagnosing what she misheard or why she stayed silent.
----
 
 # Testing Nina silently
+
+_When:_ Test Nina end to end without making a sound — wake-cycle scripts that speak into her remote microphone and print what she heard, which tools she called and what she said; screenshots of her screens (Chrome, or a Pi kiosk with grim); her event log in SQLite; and cleaning up the test data afterwards. Use when verifying a change to Nina's voice, tools, rules or screens on a desktop or a Pi, or when diagnosing what she misheard or why she stayed silent.
 
 ## Speak to her: wake-cycle
 

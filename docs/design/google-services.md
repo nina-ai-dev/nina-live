@@ -81,7 +81,7 @@ subprocesses), and calls the rules and the world never see.
   OAuth in embedded browsers) and the limited-input device flow does not allow these scopes, so:
   one loopback sign-in on Pascal, the refresh token stored as a credential file
   (`~/.config/nina/google-token.json`, chmod 600), put on a device as the keys are. A new skill
-  `nina-cred-google` (nina-live `skills/`) describes it.
+  the `nina` skill's `cred-google` guide (nina-live `skills/nina/`) describes it.
 - **agenda's backend**: the entity names in `agenda.Default` (`calendar.nina`, `todo.my_tasks`, …)
   become backend-neutral handles (nina's calendar, the person's calendar, my tasks, shopping); the
   Home Assistant backend maps them to entities, the Google one to calendar and task-list ids.

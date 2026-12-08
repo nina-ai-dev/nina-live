@@ -1,9 +1,7 @@
----
-name: nina-persona-integration
-description: How Nina the persona (nina-live) plugs into a deployment — her two config files (the core's nina.yaml and the dialogue's yaml), the Home Assistant client and MCP servers, her tools and keys, the panel's HTTP/SSE contract that screens and cards use, and which repo owns what. Use when wiring Nina into a new home or role, adding a config section, writing a screen or card that listens to her, or deciding whether a change belongs in nina-live, fsttm-live or acasa.
----
 
 # Integrating Nina the persona
+
+_When:_ How Nina the persona (nina-live) plugs into a deployment — her two config files (the core's nina.yaml and the dialogue's yaml), the Home Assistant client and MCP servers, her tools and keys, the panel's HTTP/SSE contract that screens and cards use, and which repo owns what. Use when wiring Nina into a new home or role, adding a config section, writing a screen or card that listens to her, or deciding whether a change belongs in nina-live, fsttm-live or acasa.
 
 ## Who owns what
 
@@ -56,4 +54,4 @@ Home Assistant tools; the rules' hosts use direct service calls.
 2. Config: a new section in the core yaml with a safe default when absent; a secret by file path.
 3. Events: if screens should react, emit an event the panel forwards (fsttm-live web `shown` map) and
    document its fields here.
-4. Test silently (nina-persona-testing), deploy with acasa's update.
+4. Test silently (nina/persona-testing), deploy with acasa's update.
