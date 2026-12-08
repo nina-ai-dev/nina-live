@@ -198,11 +198,11 @@ func (d *DB) column(st uintptr, i int32) []byte {
 
 // Space is one ordered map in the file.
 type Space struct {
-	d                                *DB
-	lim                              Limits
+	d                               *DB
+	lim                             Limits
 	get, length, set, del, up, down uintptr // its statements
-	entries                          int
-	bytes                            int64
+	entries                         int
+	bytes                           int64
 }
 
 // Space opens (or makes) the space name (letters, digits, _) with its limits; the same space again is the same.
