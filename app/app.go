@@ -713,9 +713,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	go a.programs.Every(ctx.Done())
 	a.Setup = newSetup(c, voiceKey, tasksKey, b, d, a, L)
-	// her plugins' steps, then the deployment's own
+	// her plugins' steps (her own Google card where google-services is hers: signin.go), then the deployment's own
 	a.Setup.Only = a.SetupOnly // her screens open her setup's page at their start
-	a.Setup.List = withIntegrations(a.Setup.List, append(registry.SetupIntegrations(a.active), b.Setup...))
+	own := append(googleCard(c, a.listed, a.active), registry.SetupIntegrations(a.active)...)
+	a.Setup.List = withIntegrations(a.Setup.List, append(own, b.Setup...))
 	if premisesIssue != "" {
 		a.Setup.List = append(a.Setup.List, setup.Integration{
 			ID: "premises", Title: "Premises", Why: premisesIssue,

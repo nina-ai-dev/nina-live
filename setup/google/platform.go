@@ -42,6 +42,10 @@ func platformAuth() PlatformAuth {
 	return platform
 }
 
+// RegisteredPlatform is the device's own Google sign-in as registered (SetPlatformAuth; nil: none): Nina's token
+// facility renews a phone's sign-in through it before her setup ever opens.
+func RegisteredPlatform() PlatformAuth { return platformAuth() }
+
 // platformAvailable is the device's sign-in when it can be used here now (nil: the browser's).
 func platformAvailable() PlatformAuth {
 	if p := platformAuth(); p != nil && p.Available() {
