@@ -383,6 +383,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// agenda over Home Assistant's, as her services were), for the plugins the config lists or the person installed;
 	// their config, where none is given, the deployment's old sections (services:, youtube:)
 	runtimePlugins := bound.runtimePlugins(listed)
+	for _, name := range bound.refused(listed) {
+		stdlog.Printf("plugin %s: not started: the premises %s (%s) do not admit it (its binds: tasks: plugins)", name, bound.Premises, bound.Plugin)
+	}
 	if premisesIssue != "" {
 		runtimePlugins = nil // a disabled premises cannot start its providers or expose their tools
 	}

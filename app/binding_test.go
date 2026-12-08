@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -46,5 +47,23 @@ func TestHerPremisesFromTheMachinesRole(t *testing.T) {
 	}
 	if b, _ := activeBinding("lair", []Plugin{bad}, nil, warn); b != nil || len(warned) == 0 {
 		t.Errorf("CONTROL: a charter leaving its plugin: %+v %v", b, warned)
+	}
+}
+
+// An installed plugin its premises do not admit is named, so her log says why it is not started (pero, 2026-12-08:
+// the office's tuya plugin vanished without a line once office-worker bound her there).
+func TestBindingRefusedNamesUnadmittedPlugins(t *testing.T) {
+	b := &binding{Plugin: "office-worker", Binds: Binds{Premises: "office", Composition: "domains/composition.yaml"}}
+	b.Tasks.Plugins = []string{"google-services", "communication", "host"}
+	listed := []Plugin{{Name: "office-worker"}, {Name: "google-services"}, {Name: "tuya"}, {Name: "host"}, {Name: "communication"}}
+	if got := b.refused(listed); !slices.Equal(got, []string{"tuya"}) {
+		t.Fatalf("refused = %v, want [tuya]", got)
+	}
+	if got := len(b.runtimePlugins(listed)); got != 4 {
+		t.Fatalf("runtimePlugins kept %d, want 4", got)
+	}
+	var free *binding // premise-free: everything admitted, nothing refused
+	if got := free.refused(listed); len(got) != 0 {
+		t.Fatalf("premise-free refused = %v, want none", got)
 	}
 }
