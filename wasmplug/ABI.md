@@ -101,10 +101,10 @@ once, and the store passes bytes to SQLite through a buffer made once.
 | `noise_finish(id, payload, out) → n` | our static key sealed (48) and payload sealed, for the handshake's last message. The next frame the module sends is that message, as it is; every frame after it is encrypted, both ways. |
 | `node_decode(codec, in, out) → n`, `node_encode(codec, json, out) → n` | a node between its JSON form (`{"tag", "attrs": {…}, "content": [nodes] \| {"b64": …} \| "text"}`, a JID as text, `@server` for one without a user) and `wa-binary` (a frame, its flags byte first; a compressed one is inflated) or `xml`. A socket with a `Codec:` does this itself. |
 | `proto_schema(fdset, out) → n` | a FileDescriptorSet's files (`protoc --descriptor_set_out --include_imports`) added to its schemas: how many (a file there already is kept). Its schemas are its own. |
-| `proto_decode(type, bytes, out) → n`, `proto_encode(type, json, out) → n` | a message of a type of its schemas (its full name) between its wire form and protojson's JSON (lowerCamelCase names, 64-bit integers as strings, bytes as base64, enums by name; unknown fields refused). These allocate on her side (protobuf's dynamic messages); every other call of the layer does not. |
+| `proto_decode(type, bytes, out) → n`, `proto_encode(type, json, out) → n` | a message of a type of its schemas (its full name) between its wire form and protojson's JSON (lowerCamelCase names, 64-bit integers as strings, bytes as base64, enums by name; unknown fields refused; the well-known types as plain messages; files of syntax `editions` refused). Nina's own transcoder from the schema's descriptors: allocates nothing a call. |
 
 A socket's frames, read, opened and decoded into JSON and pushed through `nina_recv`, allocate nothing on her side
-once warm (tested through the boundary); so do `sock_send` and the codec's calls. Linking by phone-number code over
+once warm (tested through the boundary); so do `sock_send`, the codec's calls and protobuf's. Linking by phone-number code over
 a socket: open it, complete the handshake, then WAIT for the server's first node (a login's pair-device) before
 asking for the code (the maintainer's lesson, 2026-12-08: asked earlier, the link fails); the login's socket closes
 after ~160 s, so the code must be asked for and shown within it (wasmplug/socket_test.go drives exactly this).
