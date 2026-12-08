@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	registry "github.com/nina-ai-dev/nina-live/plugin"
@@ -31,7 +32,7 @@ func TestTheHomeMapIsDiscoveredAtTheStart(t *testing.T) {
 	if err != nil || path != filepath.Join(dir, "home.map.json") || os.Getenv("METIS_HOME_MAP") != path {
 		t.Fatalf("%s %v (%s)", path, err, os.Getenv("METIS_HOME_MAP"))
 	}
-	if gotPrev != `{"rooms": {"r4": {"name": "kitchen"}}}` || gotOv != "words: {kitchen: [galley]}\n" {
+	if gotPrev != `{"rooms": {"r4": {"name": "kitchen"}}}` || gotOv != `{"words":{"kitchen":["galley"]}}` { // as JSON: a module reads no YAML
 		t.Fatalf("the plugin was given %q and %q", gotPrev, gotOv)
 	}
 	b, _ := os.ReadFile(path)
@@ -43,6 +44,11 @@ func TestTheHomeMapIsDiscoveredAtTheStart(t *testing.T) {
 	if cs, _ := v["candidates"].([]map[string]any); len(cs) != 1 || cs[0]["status"] != "bound" {
 		t.Fatalf("her settings' candidates: %v", v)
 	}
+	os.WriteFile(filepath.Join(dir, "over.yaml"), []byte("words: [\n"), 0o644) // CONTROL: corrections that do not read
+	if _, err := HomeMap(context.Background(), c, fetch); err == nil || !strings.Contains(err.Error(), "home.overrides") {
+		t.Errorf("overrides that do not read: %v", err)
+	}
+	os.Remove(filepath.Join(dir, "over.yaml"))
 	fetch2 := func(_ context.Context, prev, _ []byte) (*registry.Discovery, error) {
 		gotPrev = string(prev)
 		return nil, errors.New("down")

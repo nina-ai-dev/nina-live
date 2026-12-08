@@ -1,0 +1,48 @@
+package app
+
+// Sign-ins Nina holds for her plugins (docs/design/plugin-unification.md; wasmplug's token facility): an OAuth
+// service's refresh token, its client's secret and a phone's own sign-in stay here; a module whose plugin.yaml names
+// the sign-in (module: signin: [google]) gets access tokens only. Each sign-in is a source registered by name.
+
+import (
+	"context"
+	"fmt"
+	"sync"
+)
+
+// AccessSource is a sign-in's access tokens: refreshed by the source as they near their end; Forget drops the one it
+// holds (the service refused it: the next is new).
+type AccessSource interface {
+	AccessToken(ctx context.Context) (string, error)
+	ForgetAccess()
+}
+
+var (
+	signInMu sync.Mutex
+	signIns  = map[string]AccessSource{}
+)
+
+// UseSignIn registers a sign-in under name ("google"); nil removes it.
+func UseSignIn(name string, s AccessSource) {
+	signInMu.Lock()
+	defer signInMu.Unlock()
+	if s == nil {
+		delete(signIns, name)
+		return
+	}
+	signIns[name] = s
+}
+
+// signInToken is a module's token facility: an access token of the sign-in name (renew: a new one, the last refused).
+func signInToken(ctx context.Context, name string, renew bool) (string, error) {
+	signInMu.Lock()
+	s := signIns[name]
+	signInMu.Unlock()
+	if s == nil {
+		return "", fmt.Errorf("Nina holds no %s sign-in here (her setup signs in)", name)
+	}
+	if renew {
+		s.ForgetAccess()
+	}
+	return s.AccessToken(ctx)
+}

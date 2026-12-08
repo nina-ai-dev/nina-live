@@ -60,6 +60,8 @@ func (p *Plugin) facilities(ctx context.Context) error {
 	def("clock", p.fClock, []api.ValueType{i32, i32}, []api.ValueType{i32})
 	def("host", p.fHost, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
 	def("near", p.fNear, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
+	def("taste", p.fTaste, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
+	def("token", p.fToken, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
 	p.defWire(def)
 	p.defSockets(def)
 	p.defSignal(def)
@@ -202,7 +204,9 @@ func (p *Plugin) fMCP(ctx context.Context, m api.Module, st []uint64) {
 	i32res(st, refuse(m, st[2], st[3], err.Error()))
 }
 
-// dataFile is a module's own file in its data folder: a plain name ("google-token.json"), nothing outside it.
+// dataFile is a module's own file in its data folder: a plain name ("youtube.key"), nothing outside it; never a
+// sign-in Nina holds for it there (google-token.json, when its manifest names the sign-in google: the token
+// facility's) nor her store's files.
 func (p *Plugin) dataFile(name string) (string, error) {
 	if p.c.Data == "" {
 		return "", errors.New("no data folder")
@@ -218,6 +222,11 @@ func (p *Plugin) dataFile(name string) (string, error) {
 	}
 	if strings.HasPrefix(name, "wire.") || strings.HasPrefix(name, "wire-") { // its store (wire.db, -wal, -shm) and its import
 		return "", errors.New("Nina's own file: " + strconv.Quote(name))
+	}
+	for _, si := range p.c.SignIns { // a sign-in she holds for it (token.go): its access tokens only, never its file
+		if name == si+"-token.json" || name == si+"-token.json.prev" {
+			return "", errors.New("a sign-in Nina holds (its access tokens: the token facility): " + strconv.Quote(name))
+		}
 	}
 	return filepath.Join(p.c.Data, name), nil
 }

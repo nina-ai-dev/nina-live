@@ -27,6 +27,7 @@ type socketState struct {
 	recv    api.Function // its nina_recv (none: no sockets)
 	byID    map[uint32]*sock.Sock
 	ids     map[*sock.Sock]uint32
+	pull    map[uint32]*pulled // its pulled sockets' queues (pull.go)
 	next    uint32
 	tr      *node.Transcoder // node_decode, node_encode
 	schemas *wproto.Schemas
@@ -63,6 +64,7 @@ func (p *Plugin) defSockets(def func(string, api.GoModuleFunc, []api.ValueType, 
 	def("proto_schema", p.fProtoSchema, n(4), r32)
 	def("proto_decode", p.fProtoDecode, n(6), r32)
 	def("proto_encode", p.fProtoEncode, n(6), r32)
+	p.defPull(def)
 }
 
 // closeSockets closes its sockets (no events follow): to wait for, after its lock is let go.
@@ -71,6 +73,9 @@ func (p *Plugin) closeSockets() []*sock.Sock {
 	for s := range p.s.ids {
 		s.Close()
 		all = append(all, s)
+	}
+	for id := range p.s.pull {
+		p.closePulled(id)
 	}
 	p.s.byID, p.s.ids = nil, nil
 	return all
@@ -116,7 +121,12 @@ func (p *Plugin) sockOf(st []uint64) *sock.Sock { return p.s.byID[uint32(st[0])]
 // sock_open(spec, out) → id: a socket (its events: nina_recv). spec: `URL\n` + headers + `\n` + options.
 func (p *Plugin) fSockOpen(_ context.Context, m api.Module, st []uint64) {
 	what := "sock_open"
-	if p.s.recv == nil {
+	raw, pull, err := pullOption(view(m, st[0], st[1])) // pull.go: its events taken by sock_recv, not pushed
+	if err != nil {
+		i32res(st, refuse(m, st[2], st[3], what+": "+err.Error()))
+		return
+	}
+	if p.s.recv == nil && !pull {
 		i32res(st, refuse(m, st[2], st[3], what+": the module has no nina_recv export"))
 		return
 	}
@@ -124,12 +134,17 @@ func (p *Plugin) fSockOpen(_ context.Context, m api.Module, st []uint64) {
 		i32res(st, refuse(m, st[2], st[3], what+": "+strconv.Itoa(MaxSockets)+" sockets open already"))
 		return
 	}
-	spec, err := sock.ParseSpec(view(m, st[0], st[1]))
+	spec, err := sock.ParseSpec(raw)
 	if err != nil {
 		i32res(st, refuse(m, st[2], st[3], what+": "+err.Error()))
 		return
 	}
 	cfg := sock.Config{Dial: p.s.dial, TLS: p.s.tls, Deliver: p.deliver}
+	var pl *pulled
+	if pull {
+		pl = &pulled{ch: make(chan pullEvent, pullQueue), done: make(chan struct{})}
+		cfg.Deliver = pulledDeliver(pl)
+	}
 	if spec.Noise {
 		w, err := p.store()
 		if err != nil {
@@ -151,11 +166,20 @@ func (p *Plugin) fSockOpen(_ context.Context, m api.Module, st []uint64) {
 	id := p.s.next
 	s, err := sock.Dial(spec, cfg)
 	if err != nil {
+		if pl != nil {
+			close(pl.done)
+		}
 		i32res(st, refuse(m, st[2], st[3], what+": "+err.Error()))
 		return
 	}
 	// its first event waits for this call's lock, so it finds it registered
 	p.s.byID[id], p.s.ids[s] = s, id
+	if pl != nil {
+		if p.s.pull == nil {
+			p.s.pull = map[uint32]*pulled{}
+		}
+		p.s.pull[id] = pl
+	}
 	i32res(st, int32(id))
 }
 
@@ -187,6 +211,7 @@ func (p *Plugin) fSockClose(_ context.Context, m api.Module, st []uint64) {
 		delete(p.s.ids, s)
 		delete(p.s.byID, uint32(st[0]))
 	}
+	p.closePulled(uint32(st[0]))
 	i32res(st, 0)
 }
 

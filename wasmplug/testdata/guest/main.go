@@ -266,6 +266,8 @@ func ninaTool(nlen, alen uint32) uint64 {
 		return sigTool(args)
 	case "connect", "events", "count", "close", "send", "node", "proto":
 		return sockTool(string(name), args)
+	case "pull", "taste", "token": // unify.go
+		return unifyTool(string(name), args)
 	case "prims", "kats", "pair_hello", "pair_finish", "kv", "keys":
 		return wire(string(name), args)
 	case "start", "cancel", "ended", "ends", "chat":

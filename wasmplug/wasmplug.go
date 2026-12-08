@@ -28,6 +28,8 @@ import (
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
+
+	"github.com/nina-ai-dev/nina-live/taste"
 )
 
 // Tool is one of a plugin's MCP tools (plugin.yaml): Nina serves MCP for it and calls nina_tool.
@@ -51,12 +53,20 @@ type Config struct {
 	Home   func(query string) ([]byte, error)    // its questions about her home (the home facility; nil: none answered)
 	// Chat: a channel plugin's messages to her (chat_in: a message's JSON; her answer says what she did). nil: not a
 	// channel plugin (its chat_in refused). docs/design/channels.md
-	Chat  func(msg string) (string, error)
-	Now   func() time.Time  // her clock (the clock facility; nil: time.Now)
-	Out   http.RoundTripper // its HTTP (nil: http.DefaultTransport)
-	Log   io.Writer         // its log lines (and stdout, stderr)
-	Tick  time.Duration     // how often nina_tick (0: a second; <0: never, the caller ticks)
-	Cache wazero.CompilationCache
+	Chat func(msg string) (string, error)
+	// Taste: her taste (the taste facility), asked at each call: nil, or a nil answer (her world not open yet), a taste
+	// of the plugin's own in memory. Token: an access token of a sign-in she holds, by name (the token facility; nil:
+	// none). taste.go, token.go
+	Taste func() taste.Client
+	Token func(ctx context.Context, name string, renew bool) (string, error)
+	// SignIns: the sign-ins it may ask Token for (plugin.yaml module: signin:); their files in its data folder
+	// (NAME-token.json) are refused to its data_get
+	SignIns []string
+	Now     func() time.Time  // her clock (the clock facility; nil: time.Now)
+	Out     http.RoundTripper // its HTTP (nil: http.DefaultTransport)
+	Log     io.Writer         // its log lines (and stdout, stderr)
+	Tick    time.Duration     // how often nina_tick (0: a second; <0: never, the caller ticks)
+	Cache   wazero.CompilationCache
 	// its sockets' connections (nil: the network's; tests give a pipe) and TLS (nil: the system's roots)
 	SockDial func(ctx context.Context, network, addr string) (net.Conn, error)
 	SockTLS  *tls.Config
@@ -75,6 +85,7 @@ type Plugin struct {
 	w                         wireState   // the messaging layer's: its primitives, held keys, store (wire.go)
 	s                         socketState // its sockets, codec, schemas (socket.go)
 	a                         asyncState  // its requests under way (async.go)
+	t                         tasteState  // its own taste, when Nina gives none (taste.go)
 	mu                        sync.Mutex
 	stop, done                chan struct{}
 }

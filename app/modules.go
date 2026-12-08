@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/nina-ai-dev/nina-live/mcp"
+	"github.com/nina-ai-dev/nina-live/taste"
 	"github.com/nina-ai-dev/nina-live/wasmplug"
 	"github.com/tetratelabs/wazero"
 )
@@ -117,7 +118,8 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 	}
 	m, err := wasmplug.Load(ctx, wasm, wasmplug.Config{Name: s.name, Data: s.data, Env: own, Log: w, Cache: moduleCache,
 		Tools: s.proc.Tools, Routes: routes, Chat: chatIn, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) },
-		Home: func(q string) ([]byte, error) { return s.P().askHome(q) }})
+		Home:  func(q string) ([]byte, error) { return s.P().askHome(q) },
+		Taste: func() taste.Client { return s.P().tasteNow() }, SignIns: s.proc.SignIn, Token: signInToken})
 	if err != nil {
 		failed(err)
 		return
@@ -145,4 +147,19 @@ func (s *plugSup) tell(token, action string, arg []byte) error {
 		return fmt.Errorf("%s: not a plugin's action", action)
 	}
 	return err
+}
+
+// tasteNow is her taste for a module's taste facility once her world is open (nil before: the module's own, in memory,
+// as a plugin's process had).
+func (p *procs) tasteNow() taste.Client {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	t := p.taste
+	p.mu.Unlock()
+	if t == nil || t.Home == nil {
+		return nil
+	}
+	return t
 }

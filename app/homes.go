@@ -6,7 +6,7 @@ package app
 // home: true provides some of it. The first is the map's own (Home Assistant's discovery: its areas, lights, units);
 // each further one brings its devices, which join the map:
 //
-//	nina_home_discover {prev, overrides} → {devices: [{kind, entity, name, room, temperature, humidity}], summary}
+//	nina_home_discover {prev, overrides (JSON)} → {devices: [{kind, entity, name, room, temperature, humidity}], summary}
 //	nina_home_do       {kind, role, op, value, entity} → {ok}
 //
 // A device's room is a word (the room the person gave it): the map's room of that name or word, else a free room

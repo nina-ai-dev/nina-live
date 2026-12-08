@@ -15,7 +15,8 @@ package app
 //
 // Her calls (MCP tools/call; each answers one JSON text):
 //
-//	nina_home_discover {prev, overrides}            → {map, report, summary, notes}   the home's map (JSON strings)
+//	nina_home_discover {prev, overrides}            → {map, report, summary, notes}   the home's map (JSON strings;
+//	                                                   overrides: home.overrides as JSON, discover.go)
 //	nina_home_wire     {map, map_path}              → what it brings: {has, device, music, agenda, handles, reader,
 //	                                                   hosts: [{package, outcomes, mood_kind}], publish, presence,
 //	                                                   albums, watch, observed}

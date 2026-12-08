@@ -56,6 +56,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/chat"
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/taste"
 	"github.com/nina-ai-dev/nina-live/wasmplug"
 	"github.com/nina-ai-dev/nina-live/world"
 )
@@ -83,6 +84,9 @@ type Process struct {
 	// built yet: every upgrade stops the old version first (supervisor.go), the safe way for a plugin holding something
 	// exclusive (WhatsApp's linked session, her home's posts). Declared now so a plugin can say it.
 	Overlap bool `yaml:"overlap"`
+	// SignIn: the sign-ins Nina holds that a module may get access tokens of (its token facility: signins.go), e.g.
+	// [google]; their files in its data folder are not its to read
+	SignIn []string `yaml:"signin"`
 	// Provides: what of her skills it provides (plugin.yaml's top-level provides:, skills.go)
 	Provides Provides `yaml:"-"`
 }
@@ -175,6 +179,7 @@ type procs struct {
 	home    *remoteHome       // her home's process (remotehome.go), started before her
 	homes   []*remoteHome     // the further providers of her home (homes.go)
 	world   *world.World      // her world, for the plugins' questions about her home (askHome); nil before it opens
+	taste   *taste.World      // her taste, for a module's taste facility (its world filled in once her world opens)
 	sups    map[string]*plugSup
 	root    context.Context // the processes' (her run's)
 	// her channel layer (channels.go): its hub, opened at the first channel plugin, and each plugin's channel
@@ -397,6 +402,9 @@ func (p *procs) adopt(o *procs) {
 	}
 	if p.root == nil {
 		p.root = o.root
+	}
+	if p.taste == nil {
+		p.taste = o.taste
 	}
 	for k, s := range o.sups { // their supervisors hers now: their tokens and changes in her procs
 		p.sups[k] = s

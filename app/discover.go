@@ -1,12 +1,15 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	stdlog "log"
 	"os"
 	"path/filepath"
+
+	"gopkg.in/yaml.v3"
 
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
@@ -60,6 +63,9 @@ func HomeMap(ctx context.Context, c Config, fetch func(ctx context.Context, prev
 		if ov, err = os.ReadFile(Expand(c.Home.Overrides)); err != nil && !os.IsNotExist(err) {
 			return path, fmt.Errorf("home.overrides: %w", err)
 		}
+		if ov, err = overridesJSON(ov); err != nil {
+			return path, fmt.Errorf("home.overrides: %w", err)
+		}
 	}
 	d, err := fetch(ctx, prev, ov)
 	if err != nil {
@@ -109,4 +115,25 @@ func homeView(path string) map[string]any {
 		return nil
 	}
 	return map[string]any{"candidates": rep.Candidates}
+}
+
+// overridesJSON is the person's corrections (home.overrides, YAML) as JSON for the home's provider: a module reads JSON
+// with Nina's facilities and carries no YAML (docs/design/plugin-unification.md); a process or a linked plugin that
+// reads YAML reads the JSON as well (JSON is YAML). Empty: none.
+func overridesJSON(b []byte) ([]byte, error) {
+	if len(bytes.TrimSpace(b)) == 0 {
+		return nil, nil
+	}
+	var v any
+	if err := yaml.Unmarshal(b, &v); err != nil {
+		return nil, err
+	}
+	if v == nil {
+		return nil, nil
+	}
+	j, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("not a map of words and exclusions: %w", err)
+	}
+	return j, nil
 }
