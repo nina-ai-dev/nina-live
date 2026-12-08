@@ -22,6 +22,8 @@
 #   CRED_KEYS       the Gemini key files copied (default ~/.config/fsttm/gemini*.key); TUYA_DATA the tuya plugin's data
 #                   (default ~/.local/share/nina/plugins-data/tuya). Copied 0600 into DIR, never printed.
 #   SAY_WAIT        seconds say waits for her reply (default 60)
+#   COMM=1          also her WhatsApp channel (nina-communication-plugin's module at COMM_REF, default origin/main),
+#                   for linking a test number by code on her Settings card and watching the module on the host
 #   WAKE            cloud (default: her name heard by the transcriber) or local: her wake word on the machine, as a house's
 #                   Nina (openWakeWord, OWW_DIR: its models and nina.onnx, default fsttm-live's models/oww beside this
 #                   nina-live; sherpa's spotter alongside when KWS_DIR has its model, default ~/models/sherpa-kws/…),
@@ -83,7 +85,12 @@ prepare)
   export_ref nina-office-worker "${OFFICE_REF:-origin/main}" "$P/nina-office-worker"
   export_ref nina-tuya-plugin "${TUYA_REF:-origin/main}" "$P/nina-tuya-plugin"
   export_ref nina-host-plugin "${HOST_REF:-origin/main}" "$P/nina-host-plugin"
-  for m in nina-tuya-plugin:nina-tuya nina-host-plugin:nina-host; do
+  mods="nina-tuya-plugin:nina-tuya nina-host-plugin:nina-host"
+  if [ "${COMM:-}" = 1 ]; then
+    export_ref nina-communication-plugin "${COMM_REF:-origin/main}" "$P/nina-communication-plugin"
+    mods="$mods nina-communication-plugin:nina-communication"
+  fi
+  for m in $mods; do
     d=$P/${m%%:*} w=${m#*:}
     mkdir -p "$d/bin"
     (cd "$d" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o "bin/$w.wasm" "./cmd/$w")
@@ -175,6 +182,7 @@ plugins:
   - {name: tuya, path: $P/nina-tuya-plugin}
   - {name: host, path: $P/nina-host-plugin}
 EOF
+  if [ "${COMM:-}" = 1 ]; then echo "  - {name: communication, path: $P/nina-communication-plugin}" >> "$DIR/nina/nina.yaml"; fi
   # her wake word (WAKE=local): its models into DIR (she runs with HOME=DIR)
   wake_yaml="    mode: cloud                # no wake word model here; a typed turn wakes her"
   if [ "$WAKE" = local ]; then
