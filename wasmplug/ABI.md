@@ -103,6 +103,21 @@ once, and the store passes bytes to SQLite through a buffer made once.
 | `proto_schema(fdset, out) → n` | a FileDescriptorSet's files (`protoc --descriptor_set_out --include_imports`) added to its schemas: how many (a file there already is kept). Its schemas are its own. |
 | `proto_decode(type, bytes, out) → n`, `proto_encode(type, json, out) → n` | a message of a type of its schemas (its full name) between its wire form and protojson's JSON (lowerCamelCase names, 64-bit integers as strings, bytes as base64, enums by name; unknown fields refused; the well-known types as plain messages; files of syntax `editions` refused). Nina's own transcoder from the schema's descriptors: allocates nothing a call. |
 
+| `signal_identity(out) → 36` | its Signal identity's public key (32) and registration id (4, big-endian), made at the first call (its private key: the held key `signal.identity`, which `xeddsa_sign` may use). |
+| `signal_prekeys(count, out) → n` | count new one-time prekeys (at most 1000; ids counting on, past 2^24-1 from 1) and its signed prekey, as JSON: `{"signed": {"id", "pub", "sig"}, "prekeys": [{"id", "pub"}…]}`, base64. |
+| `signal_bundle(addr, bundle, out) → 0` | a session begun with a device (`name:device`) from its keys as its server gives them: `{"reg", "identity", "signed": {"id", "pub", "sig"}, "prekey": {"id", "pub"}}` (base64; keys of 32 bytes, or 33 with their type byte 5; prekey optional). |
+| `signal_encrypt(addr, plain, out) → type<<32 \| n` | plain sealed for a device: type 2 in its session, 3 its first (with our keys). Negative: a failure, -n bytes of its reason in out. |
+| `signal_decrypt(addr, type, sealed, out) → n` | a device's message opened. Its identity changed: a failure beginning `untrusted:` (then `signal_forget` and again: the new identity is taken, as whatsmeow does). |
+| `signal_group_key(group, sender, out) → n` | our sender key distribution message for a group (sender: our own address; made at the first call). |
+| `signal_group_process(group, sender, skdm, out) → 0` | a sender's distribution message kept. |
+| `signal_group_encrypt(group, sender, plain, out) → n`, `signal_group_decrypt(group, sender, sealed, out) → n` | a group message sealed with our sender key (signed), or a sender's opened. |
+| `signal_forget(addr, out) → 0` | a device's session and identity forgotten. |
+| `signal_import(out) → n` | an older store's records taken over from `wire-import.jsonl` in its data folder (JSON lines: wire/signal/import.go; whatsmeow's tables give them as they are), how many; the file removed once all are taken (none: 0). Its private keys never pass through the module, which cannot read or write that file. |
+
+The Signal calls allocate on her side (libsignal's records are protobuf); a module's messages are few a minute.
+Records are libsignal's, byte for byte what whatsmeow keeps (tests: wire/signal against plain libsignal both ways,
+an imported store carrying on).
+
 A socket's frames, read, opened and decoded into JSON and pushed through `nina_recv`, allocate nothing on her side
 once warm (tested through the boundary); so do `sock_send`, the codec's calls and protobuf's. Linking by phone-number code over
 a socket: open it, complete the handshake, then WAIT for the server's first node (a login's pair-device) before

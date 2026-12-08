@@ -62,6 +62,7 @@ func (p *Plugin) facilities(ctx context.Context) error {
 	def("near", p.fNear, []api.ValueType{i32, i32, i32, i32}, []api.ValueType{i32})
 	p.defWire(def)
 	p.defSockets(def)
+	p.defSignal(def)
 	_, err := b.Instantiate(ctx)
 	return err
 }

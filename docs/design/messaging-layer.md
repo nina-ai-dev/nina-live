@@ -49,7 +49,7 @@ side (buffers made once; tested per call); modules stay small; framework code li
 | Noise XX (`Noise_XX_25519_AESGCM_SHA256`, intro `WA 6 3`, 3-byte frames) | `socket/noisehandshake.go`, `noisesocket.go`; `handshake.go` 191 | | host: `wire/noise`; the server certificate check and the handshake messages' protobuf stay in the module |
 | binary node codec (token dictionaries, JID forms, packed nibbles/hex, zlib flag) | `binary/` + `binary/token` | 1,242 | host: `wire/node` |
 | Signal (X3DH, double ratchet, sender keys) | go.mau.fi/libsignal (GPL-3.0) | 8,718 | host: `wire/signal` |
-| protobuf messages | `proto/` (60 generated packages) | 113,302 | host: the runtime (`wire/proto`, dynamic); the module ships pruned schemas as data |
+| protobuf messages | `proto/` (60 generated packages) | 113,302 | host: the runtime (`wire/proto`, its own transcoder); the module ships pruned schemas as data |
 | store | `store/`, `store/sqlstore` | 2,834 | host: `wire/kv` (one SQLite file per plugin) |
 | pairing | `pair.go` 324, `qrchan.go` 240, `pair-code.go` 248 | | module (QR and code); the crypto is the host's |
 | client core, receive, send, groups | `client.go`, `request.go`, `message.go`, `send.go`, `user.go`, `group.go`, … | ~8,000 | module, rewritten as a state machine (the parts used) |

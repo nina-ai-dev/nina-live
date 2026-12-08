@@ -17,6 +17,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/wire/crypt"
 	"github.com/nina-ai-dev/nina-live/wire/keys"
 	"github.com/nina-ai-dev/nina-live/wire/kv"
+	"github.com/nina-ai-dev/nina-live/wire/signal"
 )
 
 // wireState is a plugin's part of the layer, opened at its first use. Its calls take turns (the plugin's mu).
@@ -25,6 +26,7 @@ type wireState struct {
 	db          *kv.DB
 	mine, ninas *kv.Space // its own space (bounded), Nina's (its held keys, its Signal records)
 	ring        *keys.Ring
+	sig         *signal.Store // its Signal store (signal.go)
 	k32         [32]byte
 	s64         [64]byte
 	scanOut     []byte                 // kv_scan's output while it runs
@@ -109,7 +111,7 @@ func (p *Plugin) store() (*wireState, error) {
 func (p *Plugin) closeWire() {
 	if p.w.db != nil {
 		p.w.db.Close()
-		p.w.db = nil
+		p.w.db, p.w.sig = nil, nil
 	}
 }
 
