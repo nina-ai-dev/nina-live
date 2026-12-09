@@ -17,7 +17,7 @@ An x86_64 emulator runs the arm64 app through its ARM translation (Berberis). On
 
 ```sh
 cd nina-pocket
-EMULATOR=1 DEBUGGABLE=1 REPO_ROOT=<a folder with nina-live, acasa and the plugins checked out> ./build.sh arm64
+EMULATOR=1 DEBUGGABLE=1 REPO_ROOT=<a folder with nina-live, nina-kiosk and the plugins checked out> ./build.sh arm64
 adb -s emulator-5554 install -r out/nina-pocket-arm64-emulator.apk
 adb -s emulator-5554 shell monkey -p live.nina.pocket -c android.intent.category.LAUNCHER 1   # then ~35 s to start
 ```
@@ -25,7 +25,7 @@ adb -s emulator-5554 shell monkey -p live.nina.pocket -c android.intent.category
 `EMULATOR=1`: Go built not to read processor features from the host (the translation hands it x86 HWCAP bits that
 read as ARM instructions it does not have), onnxruntime left out (no wake word: its start crashes the translation's
 signal handling). An x86_64 build is not an option: modernc's libc makes syscalls Android's seccomp kills (SIGSYS).
-`DEBUGGABLE=1`: its WebView open to DevTools and `run-as` (its files). `REPO_ROOT` decides which nina-live and acasa
+`DEBUGGABLE=1`: its WebView open to DevTools and `run-as` (its files). `REPO_ROOT` decides which nina-live and nina-kiosk
 go in: check out the versions under test there first (`git -C $REPO_ROOT/nina-live log -1`). A build for a real
 phone is another thing (VERSION_CODE, signing: the nina-pocket test builds' rules).
 

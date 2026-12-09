@@ -7,7 +7,7 @@ presenter. Then we can reuse the presenter in Android."
 
 ## What happens today (read)
 
-Her screens are acasa's `ha-ui/www/nina`: `shell.html` (her panel and the side page, the layout), `nina-card.js`
+Her screens are nina-kiosk's `ha-ui/www/nina`: `shell.html` (her panel and the side page, the layout), `nina-card.js`
 (1,277 lines: her face, the conversation, the cards over her face, the stage, this device's audio), `side.html`
 (her pages, the breadcrumb), the domain and weather cards. The Android app copies the same files and loads
 `shell.html?remote` in a WebView, with a bridge (`NinaApp`: say, hush, open, get and set mic and voice).

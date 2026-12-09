@@ -89,7 +89,7 @@ page), never styled in a plugin.
 `tests/ui.spec.mjs` lists the cards not yet on her sheet, a list that only shrinks):
 
 1. `nina-ui.js`: her sheet (the scheme from `nina-cards.js`, unchanged) adopted by every card on `Nina.Base` and her
-   inline cards; `window.Nina.ui` (the sheet, the catalog); `catalog.html`. No change of look. (acasa)
+   inline cards; `window.Nina.ui` (the sheet, the catalog); `catalog.html`. No change of look. (nina-kiosk)
 2. Her own cards with their own style onto it: domain, weather, narration (and its settings). Their styles become
    catalog elements where they repeat.
 3. cards.json's four slots read by `side.html` and her card (the top bar's `button`); the case-by-case code for

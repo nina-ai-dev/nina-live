@@ -27,7 +27,7 @@ read the same file. Never put the token itself in a config.
 curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $(cat ~/.config/fsttm/hass.token)" http://127.0.0.1:8123/api/
 ```
 
-200 is good (401: wrong or revoked token). Then `~/repo/acasa/install/update.sh` applies the look and
+200 is good (401: wrong or revoked token). Then restart Nina (nina/machine-update) so her home plugin reads it; the look and
 feel (it skips that step while the file is missing) and restarts Nina; her log says Home Assistant
 connected.
 

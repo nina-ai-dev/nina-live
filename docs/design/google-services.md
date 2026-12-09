@@ -1,5 +1,8 @@
 # Design: Google services inside Nina's loop, without Home Assistant
 
+> 2026-12-10: acasa here is the repository now named nina-kiosk (her screens and a Pi's kiosk only); its `hass`
+> is nina-ha-plugin's, and `cmd/nina` is nina-live's again. This record keeps the names of its time.
+
 Status: **proposal for review** (claudia → nina-lead, 2026-11-27). Depends on
 [channel-streamlining.md](channel-streamlining.md) (the three channels) and lands under its
 measurement plan: **measured against today's behaviour, no regression merged.**

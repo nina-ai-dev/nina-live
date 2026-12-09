@@ -10,7 +10,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
-// Tool: her screen's stage (acasa ha-ui: the Videos and Photos cards fly out large): the videos
+// Tool: her screen's stage (nina-kiosk ha-ui: the Videos and Photos cards fly out large): the videos
 // (her playlist; a search's videos, from any channel; one of her playlists by name; a public one),
 // the photos (an album by name), or close. What it found goes to her screens as a "stage" event
 // (videos: the ids, in order, ⏮ ⏭ between them; playlist: an id; album: a name).

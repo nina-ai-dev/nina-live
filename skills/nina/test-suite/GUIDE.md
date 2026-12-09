@@ -54,14 +54,14 @@ tests; the queue: nina-testing `QUEUE.md` (open cases, done cases and where each
 
 ```sh
 cd nina-testing
-git -C ../acasa pull --ff-only            # the fake serves ../acasa/ha-ui/www/nina (NINA_WWW): at the version under test
+git -C ../nina-kiosk pull --ff-only       # the fake serves ../nina-kiosk/ha-ui/www/nina (NINA_WWW): at the version under test
 npm test                                  # fake + phone + voice, ~20 s
 NINA_POCKET=…/nina-pocket npm test        # the app's own card from a nina-pocket checkout
 npm run test:live                         # the host's running Nina (NINA_PANEL=http://host:8770 for another's)
 ```
 
 A failure is reported with its output; a flaky one is repeated alone (`--repeat-each=5`) and said to be flaky,
-never retried until green. An unexpected picture difference: an acasa checkout behind main is the usual cause.
+never retried until green. An unexpected picture difference: a nina-kiosk checkout behind main is the usual cause.
 
 ## Rules
 

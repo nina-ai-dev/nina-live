@@ -73,7 +73,7 @@ needs the rules' gate: no calls, no messages sent, no payments.
 | Kitchen | Chef | experimental |
 
 **Nina with Home Assistant is a deployment variant, not a change to Home Assistant.** Home
-Assistant runs as it is. acasa, renamed nina-ha-integration (2026-11-28), becomes that variant's pages, which compose Nina (the presenter: her
+Assistant runs as it is. acasa, renamed nina-ha-integration (2026-11-28; nina-kiosk since 2026-12-09), becomes that variant's pages, which compose Nina (the presenter: her
 face, voice, cards) with Home Assistant's dashboards, plus its install scripts. What it holds of
 the Home Assistant plugin today (the MCP client, the device, the home map's reading) moves into the
 plugin, nina-ha-plugin.
@@ -102,9 +102,9 @@ certificates, and an upgrade is a gate. A plugin without that evidence stays exp
 | Interface | nina-narratives `interfaces/` (`iface/home.llp`) |
 | World: core and extension | metis-worlds `semworld` (generic) and `home` (the adapter) |
 | Certificate | the image goldens, the SITL's scenarios and gates |
-| Deployments | nina-narratives `workspaces/` (`home`, `office`, `live`), acasa's roles |
+| Deployments | nina-narratives `workspaces/` (`home`, `office`, `live`) |
 | Bindings | nina-ha-integration's Home Assistant over MCP, nina-google-plugin `binding/` (Google's, 2026-11-28), nina-live `whatsapp/` |
-| Setup and cards | nina-live `setup/`, acasa's `nina-cards.js` |
+| Setup and cards | nina-live `setup/`, nina-kiosk's `nina-cards.js` |
 | Credentials | nina-live `creds` (claudia, 2026-11-28) |
 
 Missing: the runtime that installs a plugin's domains and bindings (the registry). Its manifest is `plugin.yaml`; installing from marketplaces: [marketplace.md](marketplace.md).
@@ -147,7 +147,7 @@ The GitHub organization `nina-ai-dev` (its site: https://nina-ai-dev.github.io/)
 | fsttm-live | the voice |
 | nina-narratives | the persona's book and domains, the SITL, the deployments' compositions and certificates |
 | nina-pocket | the tablet app, Android built in as its plugin |
-| nina-ha-integration (was acasa) | the "Nina with Home Assistant" deployment: its pages, its install |
+| nina-ha-integration (was acasa; now nina-kiosk: her screens and the Pi's kiosk) | the "Nina with Home Assistant" deployment: its pages, its install |
 | nina-ha-plugin | the Home Assistant plugin |
 | one repo per other plugin | Google Services, Communicator, Office Worker, Chef |
 

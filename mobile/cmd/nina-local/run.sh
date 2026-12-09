@@ -6,7 +6,7 @@
 #   run.sh stop DIR      stop her
 #   run.sh state DIR     her setup's state from her panel (/api/setup)
 #
-# Env: REPO_ROOT (the checkouts beside this nina-live: acasa, nina-pocket, the plugins; default: ../../..; this nina-live
+# Env: REPO_ROOT (the checkouts beside this nina-live: nina-kiosk (her screens), nina-pocket, the plugins; default: ../../..; this nina-live
 # with its built catalog image),
 # METIS_LANG_DIR (the runtime library), NINA_SIGNIN_JSON (Nina's Desktop sign-in client: copied 0600 into DIR),
 # PANEL_PORT (default 18870). Her sign-in's loopback is the plugin's: port 8765.
@@ -33,7 +33,7 @@ prepare)
   cp "$mod/home.map.json" "$dir/catalog/world/home.map.json"
   cp "$mod/nina.yaml" "$dir/nina/nina.yaml"
   cp "$NINA/prompts/nina.md" "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$dir/nina/"
-  cp -rL "$REPO_ROOT/acasa/ha-ui/www/nina" "$dir/nina-ui"
+  cp -rL "$REPO_ROOT/nina-kiosk/ha-ui/www/nina" "$dir/nina-ui"
   for p in nina-google-plugin nina-ha-plugin; do
     [ -f "$REPO_ROOT/$p/plugin.yaml" ] || continue
     mkdir -p "$dir/plugins/$p" && cp "$REPO_ROOT/$p/plugin.yaml" "$dir/plugins/$p/"

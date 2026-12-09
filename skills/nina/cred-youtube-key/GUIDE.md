@@ -29,7 +29,7 @@ youtube:
     Claudia: PLSh0S6uPqqgA
 ```
 
-Restart Nina (`nina/machine-update` or `systemctl --user restart nina|acasa-nina`).
+Restart Nina (`nina/machine-update` or `systemctl --user restart nina`).
 
 ## Check
 

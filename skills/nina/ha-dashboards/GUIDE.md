@@ -1,5 +1,12 @@
 
-# Nina's look and feel in Home Assistant (acasa ha-ui)
+# Nina's look and feel in Home Assistant (retired)
+
+**Retired 2026-12-09.** Home Assistant's dashboards, theme and `cmd/ha-ui` below were acasa's (later
+nina-ha-integration); that repository is now **nina-kiosk**, and they are kept only at its tag
+`ha-integration-last`. Her screens today are her panel's own pages, `ha-ui/www/nina` in nina-kiosk: served by her
+panel (`/nina/`; nina-core: `/opt/nina/ui`), shown by the Pi's kiosk (cog) and copied into Nina Pocket. Home
+Assistant itself is a plugin (nina-ha-plugin). Change her screens in nina-kiosk (`node --test test/*.test.mjs` in
+`ha-ui`), then nina/machine-update. What follows is the old guide, for that tag.
 
 _When:_ Change Nina's look and feel inside Home Assistant (acasa ha-ui) — themes, dashboards YAML, her custom cards (nina-card, nina-cards stage/photos/media, nina-domain-card, nina-expand), vendored frontend modules, the kiosk's browser — and apply them with cmd/ha-ui. Use when editing a dashboard or card, when a card shows the wrong thing, when a change does not appear on a screen, or when the Pi kiosk renders differently from a desktop browser.
 

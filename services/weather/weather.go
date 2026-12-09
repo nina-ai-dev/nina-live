@@ -431,7 +431,7 @@ func (s *Source) Line(ctx context.Context) (string, error) {
 }
 
 // Forecast is the next days (kind daily) or hours (hourly), in the words of Home Assistant's forecast
-// lines (acasa's hass Observer.Forecast): "today cloudy 2/7 °C, Sat rainy 3/8 °C 4.2 mm".
+// lines (nina-ha-plugin's hass Observer.Forecast): "today cloudy 2/7 °C, Sat rainy 3/8 °C 4.2 mm".
 func (s *Source) Forecast(ctx context.Context, kind string, n int) (string, error) {
 	f, err := s.get(ctx)
 	if err != nil {

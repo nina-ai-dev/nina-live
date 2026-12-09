@@ -29,7 +29,7 @@ model isn't needed for every turn.
 | Package | What it does | Real devices on Pascal |
 |---|---|---|
 | `lights` | on, off; a scene's sweep; off when a room is vacant | none in Home Assistant yet (the rules say so) |
-| `air` | the two Prana units: on, off, night, boost, normal, heater, winter; a scene's sweep; advice when it is cold outside | both units, through acasa's hass (one fan per call; boost capped at 10 min) |
+| `air` | the two Prana units: on, off, night, boost, normal, heater, winter; a scene's sweep; advice when it is cold outside | both units, through nina-ha-plugin's hass (one fan per call; boost capped at 10 min) |
 | `media` | the TV: on, off, volume, IR keys; a scene's sweep | the TV is not in Home Assistant yet |
 | `scenes` | home, night, away; away suggested when the home empties, the night's end at dawn | no devices: it puts out the scene's wishes, routed by the director |
 | `comfort` | a room's temperature and humidity, advice | no thermometers yet: "the lab has no thermometer yet" |
@@ -302,7 +302,7 @@ catalog/domains/<name>/
 └── SKILL.md           (new) for pi: how the domain's open-ended work is done
 ```
 
-The host, the Go code that reaches the outside world, lives with its tool: acasa's `hass` for the
+The host, the Go code that reaches the outside world, lives with its tool: nina-ha-plugin's `hass` for the
 home, nina-live's `tools/` for the agent's own, pi's for pi's.
 
 `steering.yaml` would replace today's one `levels` table in `nina.yaml` with a contract per domain:
@@ -329,10 +329,10 @@ Assistant already integrates. Each layer has one job:
   domains, and it steers the LLMs.
 - **pi and Flash** interpret, do the open-ended work and answer.
 
-One adapter per standard entity class, never per service (acasa `hass/classes.go`): the `todo`
+One adapter per standard entity class, never per service (nina-ha-plugin `hass/classes.go`): the `todo`
 class covers the shopping list, Local To-do, Google Tasks and Todoist; the `calendar` class covers
 Google Calendar, Local Calendar and CalDAV. The adapter reads the feed (the websocket's
-`state_changed`, which acasa already followed) and the services that answer (`weather.get_forecasts`,
+`state_changed`, which the HA tool already followed) and the services that answer (`weather.get_forecasts`,
 `todo.get_items`, `calendar.get_events`, with `return_response`). Each entity becomes a line for
 the voice's context and the tasks' world. The voice and the tasks also get the read tools `lists`,
 `calendar` and `weather`.

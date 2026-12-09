@@ -1,11 +1,11 @@
 
 # Building Nina the persona (nina-live)
 
-_When:_ Build, test and pin Nina the persona (nina-live) — her Go binary, the Metis composition image (catalog/domains, image.golden), the fsttm-live voice module pin, and scripts/persona-build.sh. Use when building or testing nina-live, when a rules change alters the image hash, when bumping fsttm-live, when "./build.sh" fails its image check, or when Nina will not start after a build ("2 images in build/"). Not for deploying to a machine's Home Assistant (that is acasa's nina/machine-update).
+_When:_ Build, test and pin Nina the persona (nina-live) — her Go binary, the Metis composition image (catalog/domains, image.golden), the fsttm-live voice module pin, and scripts/persona-build.sh. Use when building or testing nina-live, when a rules change alters the image hash, when bumping fsttm-live, when "./build.sh" fails its image check, or when Nina will not start after a build ("2 images in build/"). Not for deploying to a machine (that is nina/machine-update).
 
 nina-live is the **persona**: her process (`cmd/nina`), her event log, her rules (a Metis composition
-in `catalog/domains/`), her tools. It knows nothing about a particular home: acasa adapts it to a home
-(Home Assistant, dashboards, kiosk, services). Keep that line: nothing here may call Home Assistant's
+in `catalog/domains/`), her tools. It knows nothing about a particular home: plugins bring a home
+(nina-ha-plugin: Home Assistant), nina-kiosk her screens and a Pi's kiosk. Keep that line: nothing here may call Home Assistant's
 deployment or restart a service.
 
 ## The pieces
@@ -66,7 +66,7 @@ the scripts.
 ## Workflow rules
 
 - A branch per fix (`fix/…`, `feat/…`, `deps/…`), tests green, `git merge --ff-only` to main, push.
-- Then deploy through acasa (`acasa/install/update.sh`), never by copying binaries.
+- Then deploy as nina/machine-update says (a nina-core package from GitHub; Pascal: its own build).
 - After a restart, check the service is `active` a few seconds later: a crash loop shows as
   `activating (auto-restart)`; run the binary by hand for its first error line
   (`timeout 8 bin/nina -config CONFIG`), since a Pi may have no user journal.

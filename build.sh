@@ -42,7 +42,7 @@ if [ -f "$ont/plan/domain.yaml" ]; then
   (cd "$ont/plan" && "$METISC" --link . -o build --serve sandbox.llp) | grep -E '^(image|result)'
 fi
 mkdir -p bin
-go build ./...                                    # the persona compiles (app/: a deployment's cmd/nina runs it, acasa's at home)
-rm -f bin/nina                                    # no binary of a home here since the redesign's step 1 (acasa builds bin/nina)
+go build ./...                                    # the persona compiles (app/: cmd/nina runs it)
+rm -f bin/nina                                    # her binary: packaging/tree.sh (nina-core), or a machine's own go build (nina/machine-update)
 rm -f bin/nina-whatsapp                           # her WhatsApp is the communication plugin's, linked from its card (2026-12-04)
-echo "built → the image (bin/nina: acasa's live/build.sh)"
+echo "built → the image (bin/nina: packaging/tree.sh, or nina/machine-update)"

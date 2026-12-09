@@ -45,7 +45,7 @@ or a phone it needs Pascal's tailnet https (later).
 ## Keys
 
 - Each key is a file. Its path comes from her config: the dialogue's `key:`, `youtube.key`, the
-  openrouter fallback's `key`, `services.google.token`, acasa's `hass.token`. Where the config names none,
+  openrouter fallback's `key`, `services.google.token`, the home plugin's `hass.token`. Where the config names none,
   it is `~/.config/nina/…`.
 - What a machine has is found first, by checking every integration at the start and when the page asks.
   On the sunny day a key that works needs only Next.

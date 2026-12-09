@@ -32,7 +32,7 @@ may answer are set on the same card (her channel layer's settings).
 
 It writes a page that follows the codes: `http://HOST:8770/nina/wa-link.html`. Open it; on the phone:
 Settings → Linked devices → Link a device → scan. A session lasts ~160 s (run again for a new one).
-Then restart Nina (`systemctl --user restart nina` or `acasa-nina`). `link-qr` removes its PNG when it
+Then restart Nina (`systemctl --user restart nina`). `link-qr` removes its PNG when it
 exits; the HTML page stays: delete it by hand.
 
 Pairing by phone code (`nina-whatsapp link PHONE`) failed twice ("Couldn't link device"): use the QR.

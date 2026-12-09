@@ -1,6 +1,6 @@
 # Diagrams: how Nina reasons and improves (2026-11-27)
 
-Graphviz sources and their SVG renders, read from the code (nina-live, acasa, nina-narratives):
+Graphviz sources and their SVG renders, read from the code (nina-live, nina-kiosk, nina-narratives):
 
 | file | shows |
 |---|---|

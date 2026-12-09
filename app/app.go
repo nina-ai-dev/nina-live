@@ -1,6 +1,6 @@
 // Package app is Nina in one process, as a library: her voice (fsttm-live's pkg/dialogue) and the core
 // (core/: her log, the world rebuilt from it, the home's rules composed under the director, her System 2
-// on pi), assembled from her config and the backends a deployment gives her (Backends: acasa's Home
+// on pi), assembled from her config and the backends a deployment gives her (Backends: nina-ha-plugin's Home
 // Assistant at home, Google's APIs and the tablet's own player elsewhere). The persona depends on no
 // deployment; a deployment's cmd/nina builds the backends and calls Run (the redesign, s-b478fe59).
 //
@@ -44,7 +44,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Config is nina.yaml (the persona's part: a deployment's own sections beside it, as acasa's hass).
+// Config is nina.yaml (the persona's part: a deployment's own sections beside it, as the home plugin's hass).
 type Config struct {
 	Log string `yaml:"log"`
 	// Backups: her log copied each day to backups/ beside it, the newest Keep kept (0: 7; negative: none)

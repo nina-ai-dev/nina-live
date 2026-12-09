@@ -110,7 +110,7 @@ room (floor), while she speaks a long answer (her echo), while the person talks 
 
 | machine | file | restart |
 |---|---|---|
-| desktop, Pi | the dialogue config named by `dialogue:` in her `nina.yaml` (acasa `live/nina-HOST…`, section `audio:` and `wake:`) | `systemctl --user restart nina` / `acasa-nina` |
+| desktop, Pi | the dialogue config named by `dialogue:` in her `nina.yaml` (`~/.config/nina/dialogue.yaml` with nina-core, section `audio:` and `wake:`) | `systemctl --user restart nina` |
 | phone, tablet | nina-live `mobile/android.yaml` (`audio:`), the app's microphone code nina-pocket `MainActivity.runMic` | rebuild and install the app (`nina-pocket/build.sh arm64`) |
 
 The 32-bit tablet build has no wake word and no canceller by decision: do not tune those there.

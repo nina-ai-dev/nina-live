@@ -13,9 +13,9 @@
 #
 # Env:
 #   DIR             her home (default ~/nina-harness/office); she runs with HOME=DIR and nothing else of the machine's
-#   REPO_ROOT       the checkouts beside this nina-live (default its parent): acasa (her screens, ha-ui/www/nina),
+#   REPO_ROOT       the checkouts beside this nina-live (default its parent): nina-kiosk (her screens, ha-ui/www/nina),
 #                   nina-office-worker, nina-tuya-plugin, nina-host-plugin
-#   OFFICE_REF, TUYA_REF, HOST_REF, ACASA_REF   what is exported from them (git refs; default origin/main each);
+#   OFFICE_REF, TUYA_REF, HOST_REF, KIOSK_REF   what is exported from them (git refs; default origin/main each);
 #                   NO_FETCH=1: their remotes are not fetched first
 #   METIS_LANG_DIR  metis-lang at nina-live's pin (ci.yml PIN_METIS_LANG): its runtime (libmetis_rt) and src/metisc
 #   PANEL_PORT      her panel (default 18871, 127.0.0.1 only); MPD_PORT her player (default 6611, 127.0.0.1 only)
@@ -81,9 +81,9 @@ prepare)
   cmake --build "$RTLIB" --target metis_rt -j4 > /dev/null
   (cd "$NINA" && CGO_CFLAGS="-I$ML/runtime/c" CGO_LDFLAGS="-L$RTLIB -Wl,-rpath,$RTLIB" GOWORK=off go build -o "$DIR/bin/nina" ./cmd/nina)
   echo "built $DIR/bin/nina"
-  # her screens (acasa's), her prompts
-  rm -rf "$DIR/nina-ui"; export_ref acasa "${ACASA_REF:-origin/main}" "$DIR/src/acasa"
-  mv "$DIR/src/acasa/ha-ui/www/nina" "$DIR/nina-ui"; rm -rf "$DIR/src/acasa"
+  # her screens (nina-kiosk's), her prompts
+  rm -rf "$DIR/nina-ui"; export_ref nina-kiosk "${KIOSK_REF:-origin/main}" "$DIR/src/nina-kiosk"
+  mv "$DIR/src/nina-kiosk/ha-ui/www/nina" "$DIR/nina-ui"; rm -rf "$DIR/src/nina-kiosk"
   cp "$NINA/prompts/nina.md" "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$DIR/nina/"
   # her plugins: exported at their refs, each WASM module built with Go (the READMEs: TinyGo or Go), the office's image
   # built with the pinned metisc and checked against its image.golden (she refuses an uncertified one)

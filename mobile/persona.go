@@ -26,7 +26,7 @@ func init() {
 	// and her guided setup (Google's sign-in, her Gemini keys made in the person's own projects, her place for the
 	// weather: placeSetup) is what the app shows; no plain start page before it
 	fmobile.SetSetupPanel("http://127.0.0.1:8770/nina/setup.html")
-	// her own screen: her face and the conversation (acasa's ha-ui www/nina, put in the app's files as
+	// her own screen: her face and the conversation (nina-kiosk's ha-ui/www/nina, put in the app's files as
 	// nina-ui and served by her panel at /nina/), remote: her card alone, no Home Assistant beside it
 	fmobile.SetPanel("http://127.0.0.1:8770/nina/shell.html?remote&fps=20,8&lite&scale=0.7")
 }

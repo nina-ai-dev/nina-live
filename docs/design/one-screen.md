@@ -4,7 +4,7 @@ The user, 2026-12-09: *"Check the Android implementation. We should share as muc
 and pages, and the plugins of course. Survey what can be reused and what can be common, and how to organize the code
 base for that reuse. Assets in the host and Android implementations."* The first example was the status line under
 her name. On the host it read "asleep"; on the phone it read "asleep · listening for her name through Google". That is
-fixed in acasa 3106413 (nina-testing d8b4842): one word, and a small cloud whose title says the rest.
+fixed in nina-kiosk 3106413 (nina-testing d8b4842): one word, and a small cloud whose title says the rest.
 
 This note covers what the phone already shares, where it still splits, and the organization proposed to close the
 splits. It goes with [plugin-cards.md](plugin-cards.md), the card contract, and
@@ -16,7 +16,7 @@ Nina Pocket (nina-pocket main 636d1d5) has very little UI of its own:
 
 | part | host (a Pi, a desktop) | phone (Nina Pocket) |
 |---|---|---|
-| her screens | acasa `ha-ui/www/nina`, served by her panel (:8770) | **the same folder**, copied whole into the APK (`build.sh`: `assets/nina-ui`) and served by the same panel in the app |
+| her screens | nina-kiosk `ha-ui/www/nina`, served by her panel (:8770) | **the same folder**, copied whole into the APK (`build.sh`: `assets/nina-ui`) and served by the same panel in the app |
 | the page opened | `shell.html` (the kiosk) | `shell.html?remote&fps=20,8&lite&scale=0.7` (nina-live `mobile/persona.go`); `setup.html` in setup mode |
 | her pages | `side.html`: Home, Music, Agenda, Weather, Communication, Surprises, Settings | the same `side.html`; the gear opens Settings |
 | plugin cards | from her marketplace (`plugins-web/`) | the same files, shipped in the APK (`plugins/<repo>/web`) |
@@ -29,9 +29,9 @@ stands apart, a second copy of some assets, and no tests of the phone's side.
 ## Where it still splits
 
 **1. Branches on `window.NinaApp` in her shared code** (the app's Java bridge: `MainActivity.NinaApp`). There are 28
-places in acasa today:
+places in nina-kiosk today:
 
-| what | where (acasa `ha-ui/www/nina`) | the three ways it is done now |
+| what | where (nina-kiosk `ha-ui/www/nina`) | the three ways it is done now |
 |---|---|---|
 | her mic, her voice | `nina-card.js` 288, 1158–1174; `nina-presenter.js` 199 | phone: `NinaApp.get/set`; remote screen: the browser's own mic (`remote`); room: her panel's prefs |
 | the radio | `nina-card.js` 375, 412 (`musicFollow`), 678, 891 | phone: the app's media player (`NinaApp.set("radio")`); host: MPD through her panel |
@@ -47,7 +47,7 @@ Each branch is small. Together they mean the same card behaves three ways, and n
 
 **2. The Android plugin's card** (`nina-pocket/plugin/web/android-card.js`) has its own `<style>` and its own card
 layout. It does not use her frame (`Nina.ui.Base`), and its two settings are native checkboxes: "Running in the
-background" and "Listening in the background". Her switch (acasa 8b0cdc2) reaches it only because her sheet is
+background" and "Listening in the background". Her switch (nina-kiosk 8b0cdc2) reaches it only because her sheet is
 adopted; its own layout still differs from the host card beside it. It is in no test fixture.
 
 **3. The app's own Java views** are few and mostly belong there: the notifications ("Nina is online", "Her setup",
@@ -58,9 +58,9 @@ inline in `MainActivity.startGo`, with her colors copied there.
 - The APK copies all 9.7 MB of `www/nina`. That includes the development pages (`catalog.html`, `preview.html`,
   `scenes.html`; only `parallax-test.html` and `_test-*` are removed). The scenes and personas are 9.2 MB of it.
 - nina-pocket `build.sh` re-encoded the faces and scenes at WebP quality 72 for the phone (IzzyOnDroid's 30 MB
-  limit). The user, 2026-12-09: smaller phone images are not a target any more. The phone ships acasa's own files
+  limit). The user, 2026-12-09: smaller phone images are not a target any more. The phone ships nina-kiosk's own files
   (nina-pocket 35ce49c).
-- Her logo exists twice: acasa `ha-ui/kiosk/logo.png` (the kiosk) and nina-pocket `res/mipmap-*/ic_launcher.png`
+- Her logo exists twice: nina-kiosk `ha-ui/kiosk/logo.png` (the kiosk) and nina-pocket `res/mipmap-*/ic_launcher.png`
   (made by hand 2026-11-27). Nothing keeps them in step.
 
 **5. Tests**
@@ -72,7 +72,7 @@ inline in `MainActivity.startGo`, with her colors copied there.
 
 ## The organization proposed
 
-**A. One device layer in acasa: `nina-device.js`, exported as `window.Nina.device`.** Cards ask the device; they
+**A. One device layer in nina-kiosk: `nina-device.js`, exported as `window.Nina.device`.** Cards ask the device; they
 never test `window.NinaApp`.
 
 ```js
@@ -89,7 +89,7 @@ d.turn("landscape")               // the screen's shape
   in the one file, beside the others. A phone-only behavior is then a capability declared there, not an `if`
   inside a card.
 - **The Java bridge stays as it is.** `NinaApp`'s methods are the `app` backend's whole surface, and that list is
-  the contract between acasa and nina-pocket.
+  the contract between nina-kiosk and nina-pocket.
 - **The steps.** The 28 branches move one area at a time: the toggles, the radio, opening pages, speech, turning,
   then the rest. Each step leaves the screens as they were, as the screens refactor did.
 
@@ -106,11 +106,11 @@ card does on the host. (Step 3 of the screens refactor, plugins one at a time: t
 Every device branch is then tested both ways at each change. This comes first, before A moves anything, as with
 the screens refactor.
 
-**D. One asset recipe, in acasa.** The images and how they ship belong together:
+**D. One asset recipe, in nina-kiosk.** The images and how they ship belong together:
 - **A list of what a device gets.** It is `ha-ui/www/nina/ship.txt` (or a `dev/` folder for the development pages).
   nina-pocket `build.sh` copies only what it lists.
-- **One set of images.** The phone ships acasa's own (nina-pocket 35ce49c); no second variant.
-- **Her logo from one source in acasa** (an SVG, or the kiosk PNG). The app's mipmaps are generated from it.
+- **One set of images.** The phone ships nina-kiosk's own (nina-pocket 35ce49c); no second variant.
+- **Her logo from one source in nina-kiosk** (an SVG, or the kiosk PNG). The app's mipmaps are generated from it.
 - **The "Nina did not start" page.** Optionally, it becomes a static page in the same folder, loaded from the APK's
   assets, so it keeps her look without copying her colors into Java.
 
@@ -121,13 +121,13 @@ the screens refactor.
 
 ## Order
 
-1. nina-testing's phone project (C). It records today's phone behavior and must pass on acasa main as it is. Done:
+1. nina-testing's phone project (C). It records today's phone behavior and must pass on nina-kiosk main as it is. Done:
    nina-testing a11eb07 (`tests/phone/`, `npm test`). The same tests against the real app on a Pixel 7 emulator
    come next.
 2. `nina-device.js` (A), area by area, each with its tests first.
 3. The Android plugin's card onto her frame (B), in nina-pocket. It reaches phones with the next app release, which
    the controller makes.
-4. The asset recipe (D), in acasa first, then nina-pocket `build.sh` uses it.
+4. The asset recipe (D), in nina-kiosk first, then nina-pocket `build.sh` uses it.
 
-acasa changes reach the phone only through a new APK build, so each step lands on the host first (Pascal's screens)
+nina-kiosk changes reach the phone only through a new APK build, so each step lands on the host first (Pascal's screens)
 and on the phone with the controller's next Nina Pocket release.

@@ -26,7 +26,7 @@ temperament:
   introspection: {physical: -.15, emotional: -.15, intellectual: .30, persona: -.15, moon: -.15, h1: .00, h2: .10}
   sociability:   {physical: .25, emotional: .30, intellectual: .05, persona: .25, moon: .05, h1: .05, h2: .05}
 
-# the moods: their ideal temperament, their persona (acasa ha-ui www/nina/personas/<artwork>), the prompt
+# the moods: their ideal temperament, their persona (nina-kiosk ha-ui/www/nina/personas/<artwork>), the prompt
 moods:
   calm:
     artwork: graphite

@@ -8,7 +8,7 @@ claudia-reference-sheet.png.
 
 ## Where she goes
 
-The left half of every dashboard page (the Nina card, acasa/ha-ui/www/nina/nina-card.js): her still
+The left half of every dashboard page (the Nina card, nina-kiosk/ha-ui/www/nina/nina-card.js): her still
 fills it, the chat goes over it in frosted, semi-transparent bubbles; her state (asleep, listening,
 speaking, thinking) picks the frame; a corner label: "Claudia by anabology · AI-generated". The
 theme's accent moves to her streak's clay, #D97757.

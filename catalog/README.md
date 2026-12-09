@@ -138,7 +138,7 @@ Code session with the Metis plugin here): kernel surprises written to `.metis/su
 and a package changed on disk (the user merged a rule change) reloaded, a failed load keeping the old rules.
 
 (The NUC's own install script is gone: today the rules run inside Nina's one process, `cmd/nina`, built
-by `scripts/persona-build.sh`; a home deploys her with acasa's `install/update.sh`.)
+by `scripts/persona-build.sh`; a machine runs her as the nina-core package: `packaging/deb`.)
 
 ## Run and test
 

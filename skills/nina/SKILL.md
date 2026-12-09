@@ -27,7 +27,7 @@ files it names beside it). Sub-skills are not loaded until you open them.
 | install a Pi 4 or a desktop from scratch | `machine-install/GUIDE.md` |
 | update a running machine, recover a failed update | `machine-update/GUIDE.md` |
 | a new role or place (configs in live/, role dashboards, workspace) | `role/GUIDE.md` |
-| her look in Home Assistant (themes, dashboards, cards) | `ha-dashboards/GUIDE.md` |
+| her screens (her panel's pages: nina-kiosk `ha-ui/www/nina`); Home Assistant's dashboards, retired | `ha-dashboards/GUIDE.md` |
 | tune what she hears (floor, echo, person, barge-in, wake threshold; phone or PC) | `sound-tuning/GUIDE.md` (scripts/) |
 | **Credentials** (read `credentials/GUIDE.md` first: the rules for every secret) | |
 | Gemini API key | `cred-gemini-key/GUIDE.md` |

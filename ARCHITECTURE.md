@@ -20,10 +20,10 @@ between them.
 | **fsttm-live** | the dialogue library: how Nina talks | the floor machine, attention, audio, endpointing, the local wake word, Gemini Live (the ears, and the voice session as System 1), the local voices; `pkg/dialogue` (the facade); `cmd/fsttm-live` (a test harness with a demo tool) | the plugin host, the web panel, the buttons, the config and preferences file, the SOURCES (Metis) adapter: all to nina-live |
 | **sky-valley/pi** | the agent loop (System 2) | `agent` + `ai` (+ `ai/providers`); pinned, unmodified | — |
 | **metis-lang** | the language | `metisc`, `libmetis_rt`, the specs (15: compositions and interface packages; 16: beliefs and levels; 17: images) | — |
-| **metis-runtime** (split from metis-agent 2026-12-04) | the embedding | a **public** Go package over `internal/rt` (Load, BindWeight, Do, Tick, Host, Counts), and the **Go director tick**: specialists first, then the director, as a Moore latch (`py/metis_agent/service.py` today) | the `metis-home` binary: its parts go to acasa and nina-live |
+| **metis-runtime** (split from metis-agent 2026-12-04) | the embedding | a **public** Go package over `internal/rt` (Load, BindWeight, Do, Tick, Host, Counts), and the **Go director tick**: specialists first, then the director, as a Moore latch (`py/metis_agent/service.py` today) | the `metis-home` binary: its parts go to nina-ha-plugin and nina-live |
 | **semantic-world** (metis-worlds `libs/semantic-world/go`) | the world model | `semworld` (generic) + `home` (adapter); **new:** `Apply(Event)`, deterministic replay, a checkpoint hash | its JSON-file `Store` (the log replaces it) |
 | **metis-worlds / metis-catalog** | the shared domains and bases | the director base (catalog); the semantic world's library (metis-worlds `libs/`) | the home world: moved to nina-live `catalog/` with its history (2026-11-24) |
-| **acasa** | the home | the **Home Assistant tool**: the websocket feed, the REST commands (the Prana's one-fan-per-call), the home map, the home host (metis-home's families and views); the home's composition config; the deployment (systemd, HA's compose, `nina.yaml`) | `live/run.sh`'s two services become one |
+| **nina-ha-plugin** (was acasa's `hass/`) | the home | the **Home Assistant tool**: the websocket feed, the REST commands (the Prana's one-fan-per-call), the home map, the home host (metis-home's families and views); the home's composition config; the deployment (systemd, HA's compose, `nina.yaml`) | `live/run.sh`'s two services become one |
 
 Dependencies point one way:
 
@@ -31,7 +31,7 @@ Dependencies point one way:
                          nina-live (cmd/nina)
      ┌───────────┬───────────┼─────────────┬──────────────┐
      ▼           ▼           ▼             ▼              ▼
- fsttm-live   sky-valley/pi  metis-runtime semantic-world  acasa/hass (the HA tool)
+ fsttm-live   sky-valley/pi  metis-runtime semantic-world  nina-ha-plugin/hass (the HA tool)
  (pkg/dialogue)              (public pkg)                   │
                                  │                          ▼
                              libmetis_rt              Home Assistant (container)
@@ -249,7 +249,7 @@ world, the replay and the mining are concerned.
 
 | # | Flow | Path |
 |---|---|---|
-| F1 | **A spoken command** (fast) | the ReSpeaker → fsttm-live (VAD, the wake word, the ears) → `heard` → Gemini Live → a card's verb → `intent` → the tick → a rule fires → `command` (the world's prediction) → acasa's effector (HA REST) → `ha_state` comes back → the world → the tool's result → `said` |
+| F1 | **A spoken command** (fast) | the ReSpeaker → fsttm-live (VAD, the wake word, the ears) → `heard` → Gemini Live → a card's verb → `intent` → the tick → a rule fires → `command` (the world's prediction) → nina-ha-plugin's effector (HA REST) → `ha_state` comes back → the world → the tool's result → `said` |
 | F2 | **An observation** | HA's websocket → `ha_state` → the apply loop → the world → `settle` → the members whose ports changed wake → `conclude` / surprises → the world → the projections: Live's silent context, a NOTE by its level, `Steer` into a running task |
 | F3 | **A delegated goal** | Gemini Live → `delegate(goal)` → `task created` → a pi run (the world projection by `TransformContext`, episodes recalled by the memory specialist) → card verbs (as F1 from `intent` on) → `task done` → a NOTE → the floor machine says it when the floor is free |
 | F4 | **Autonomy** | a member's conclusion → its output `task(goal, level)` → `task created` → as F3, with no one having asked; or `Steer` into the running task on the same specialists |
@@ -321,7 +321,7 @@ nina-live/
                               interface packages and the other tool families' specialists join it
 ```
 
-acasa supplies `hass/` (the HA tool: the feed becomes `ha_state` events, the REST calls become
+nina-ha-plugin supplies `hass/` (the HA tool: the feed becomes `ha_state` events, the REST calls become
 the home specialists' effectors), `home/` (metis-home's host: families, views) and the
 deployment.
 
@@ -330,7 +330,7 @@ deployment.
 1. **The same Nina, in the new layout, without pi** (done on Pascal 2026-11-24, except the Pi 4 build):
    - `cmd/nina`: fsttm-live through `pkg/dialogue`, the home packages flat (as today) on the
      embedded runtime, and the semantic world from the event log.
-   - acasa's HA tool, the panel.
+   - nina-ha-plugin's HA tool, the panel.
    - Passes: the dialog tests, the Prana tests, replay-equals-live, and **a build on the Pi 4**
      (aarch64: libmetis_rt, sherpa-onnx's aarch64 libs, the VAD).
    - One systemd service.

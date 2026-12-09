@@ -1,7 +1,7 @@
 // Package core is Nina without her voice and without the home's devices: her log, the world
 // rebuilt from it, the home's rules (composed under the director, on the tick), her System 2
 // (tasks on pi) and the routing between them. cmd/nina adds the voice (fsttm-live's dialogue) and
-// Home Assistant (acasa's hass); the integration tests drive this with a simulated device and
+// Home Assistant (nina-ha-plugin's hass); the integration tests drive this with a simulated device and
 // pi's faux provider.
 //
 // The routing (ARCHITECTURE.md §3.2, §4):
@@ -211,7 +211,7 @@ type Core struct {
 	mu    sync.Mutex
 	voice Voice
 	port  *port.Port // the world's lines to the voice and the tasks: on a new value or confidence level
-	// Observed: the integration layer's lines now (Home Assistant's weather, lists, calendars: acasa's
+	// Observed: the integration layer's lines now (Home Assistant's weather, lists, calendars: nina-ha-plugin's
 	// hass.Observer), with the world's before each task request
 	Observed func() []string
 	// WhatsApp: her WhatsApp channel (UseWhatsApp), for her settings' groups
