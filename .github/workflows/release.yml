@@ -2,7 +2,8 @@
 # architecture with Ubuntu 22.04 (her binary links the build machine's glibc: 2.35 runs on Ubuntu 22.04 and later,
 # Debian 12 and later, a Raspberry Pi), tests each (packaging/deb/test.sh: installed in a clean Ubuntu 24.04, her first
 # start in a new account, an upgrade, removed and purged), and only then makes the GitHub release with both packages.
-# Run by hand (Actions, release, Run workflow): the same two packages as the run's artifacts, and no release.
+# Each push to main (every merge), and a run by hand (Actions, release, Run workflow): the same two packages as the
+# run's artifacts (nina-core-amd64, nina-core-arm64), and no release.
 # Nina has no Docker image since 2026-12-10 (the user): nina-core, and nina-kiosk's script for a kiosk. A Raspberry Pi
 # takes its package from here and never builds it (no active cooling: the user, 2026-12-09).
 name: release
@@ -10,11 +11,12 @@ name: release
 on:
   push:
     tags: ['v*']
+    branches: [main]   # every merge: the packages built and tested, as artifacts
   workflow_dispatch:
     inputs:
       version:
-        description: "the packages' version (a run by hand makes no release)"
-        default: "0.0.0~ci"
+        description: "the packages' version (empty: as main's; a run by hand makes no release)"
+        default: ""
 
 permissions:
   contents: write
@@ -39,7 +41,7 @@ jobs:
     timeout-minutes: 75   # installing OCaml took 24 minutes on 2026-12-01
     steps:
       - uses: actions/checkout@v4
-        with: {path: nina-live}
+        with: {path: nina-live, fetch-depth: 0}   # its tags: a main build's version
       - uses: actions/checkout@v4
         with: {repository: nina-ai-dev/nina-narratives, ref: '${{ env.PIN_NARRATIVES }}', path: nina-narratives}
       - uses: actions/checkout@v4
@@ -57,10 +59,10 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ocaml-nox
           make -s -C perotheia-packages/metis-lang/src metisc
-      - name: Its version (v0.7.0 is 0.7.0, v0.7.0-rc1 is 0.7.0~rc1, before 0.7.0)
+      - name: Its version (v0.7.0 is 0.7.0, v0.7.0-rc1 is 0.7.0~rc1, before 0.7.0; main 0.7.0+N.gSHA, after it)
         env: {ASKED: '${{ inputs.version }}'}
         run: |
-          case "$GITHUB_EVENT_NAME" in workflow_dispatch) v=$ASKED ;; *) v=${GITHUB_REF_NAME#v}; v=${v/-/\~} ;; esac
+          case "$GITHUB_REF" in refs/tags/v*) v=${GITHUB_REF_NAME#v}; v=${v/-/\~} ;; *) d=$(git -C nina-live describe --tags --match "v*" --abbrev=7); d=${d#v}; v=${ASKED:-${d%%-*}+${d#*-}}; v=${v//-/.} ;; esac   # main: 0.6.0+12.gabc1234, after v0.6.0
           echo "V=$v" >> "$GITHUB_ENV"
       - name: Her /opt/nina tree
         run: nina-live/packaging/tree.sh "$RUNNER_TEMP/opt-nina"
@@ -82,7 +84,7 @@ jobs:
 
   release:
     needs: deb
-    if: github.event_name == 'push'
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
