@@ -26,6 +26,8 @@
 #                   ahead, travel's own adapter with its watch: section; held and read again, cancelled from the 2nd read)
 #   PROVISIONING=1  also nina-provisioning-plugin's module (PROVISIONING_REF, default origin/main), with no Mealie or
 #                   Grocy address on its card: its tools offered, their calls answered "not set"
+#   NARRATION=important  her notes said at that level and above while she is awake (default off: none; no sound
+#                   either way, her audio goes to a sink that is not there)
 #   PREMISES        office (default: the office-worker plugin binds the premises) or house: no binding, her home's own
 #                   catalog (CATALOG, default this nina-live's catalog/: its domains' image built, the ontology beside
 #                   them, and its planner's sandbox when it has one), its map discovered from the home's provider
@@ -300,7 +302,7 @@ prefs:
   voice: false
   voice_name: Zephyr
   local: ""
-  narration: "off"
+  narration: "${NARRATION:-off}"
   wake_word: false
   noise_filter: false
 plugins:
