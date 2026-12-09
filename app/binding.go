@@ -76,8 +76,10 @@ func (b *binding) configureHome(c *Config) error {
 	}
 	c.Home.Root = root
 	c.Home.Composed = true
-	c.Home.Packages = nil // the composition defines the package set
-	if b.Map != "" && b.Map != "discover" {
+	c.Home.Packages = nil    // the composition defines the package set
+	if b.Map == "discover" { // on top of the home: its providers find the map, as in a house
+		c.Home.Map, c.Home.Discover = "", true
+	} else if b.Map != "" {
 		p := filepath.FromSlash(b.Map)
 		if !filepath.IsLocal(p) {
 			return fmt.Errorf("premises %s: map %q leaves the plugin", b.Premises, b.Map)
@@ -136,7 +138,8 @@ func (b *binding) selectComposition(ctx context.Context, c *Config) error {
 }
 
 func (b *binding) allowsPlugin(name string) bool {
-	return b == nil || b.Composition == "" || b.Tasks.Plugins == nil || name == b.Plugin || slices.Contains(b.Tasks.Plugins, name)
+	return b == nil || b.Composition == "" || b.Tasks.Plugins == nil || name == b.Plugin || slices.Contains(b.Tasks.Plugins, name) ||
+		b.onHome && slices.Contains(b.homes, name)
 }
 
 func (b *binding) runtimePlugins(list []Plugin) []Plugin {
@@ -215,6 +218,27 @@ type binding struct {
 	Plugin string
 	Dir    string
 	Binds
+	// onHome: its composition sits on top of the home (the maintainer, 2026-12-09: Office Worker on top of Home, the
+	// two orthogonal): it includes the home's interface (iface/home.llp), so sensing and devices are the home's skills
+	// there as in a house. homes: the installed plugins that provide her home (home: true). Such premises admit them
+	// whatever their tasks.plugins says: the home's providers are the home's, not the role's to list.
+	onHome bool
+	homes  []string
+}
+
+// compositionOnHome: a binding's composition includes the home's interface.
+func compositionOnHome(dir, composition string) bool {
+	if composition == "" {
+		return false
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(composition)))
+	if err != nil {
+		return false
+	}
+	var c struct {
+		Interfaces []string `yaml:"interfaces"`
+	}
+	return yaml.Unmarshal(raw, &c) == nil && slices.Contains(c.Interfaces, "iface/home.llp")
 }
 
 // charterPath is its charter's file ("" none).
@@ -252,9 +276,13 @@ func bindsOf(dir string) (*Binds, error) {
 // one that binds. nil: premise-free. A role no plugin binds is an error (the machine says what it is).
 func activeBinding(role string, listed []Plugin, off map[string]bool, warn func(string, ...any)) (*binding, error) {
 	var all []binding
+	var homes []string
 	for _, p := range listed {
 		if p.Path == "" || off[p.Name] {
 			continue
+		}
+		if proc, _, ok, _ := pluginProcess(expand(p.Path)); ok && proc.Home {
+			homes = append(homes, p.Name)
 		}
 		b, err := bindsOf(expand(p.Path))
 		if err != nil {
@@ -262,8 +290,11 @@ func activeBinding(role string, listed []Plugin, off map[string]bool, warn func(
 			continue
 		}
 		if b != nil {
-			all = append(all, binding{Plugin: p.Name, Dir: expand(p.Path), Binds: *b})
+			all = append(all, binding{Plugin: p.Name, Dir: expand(p.Path), Binds: *b, onHome: compositionOnHome(expand(p.Path), b.Composition)})
 		}
+	}
+	for i := range all {
+		all[i].homes = homes
 	}
 	if role != "" {
 		for i := range all {

@@ -137,3 +137,40 @@ module:
 		t.Errorf("a house that refuses nothing: %v", got)
 	}
 }
+
+// Premises whose composition sits on top of the home (it includes the home's interface) admit the home's providers
+// though their tasks.plugins does not list them, and ask for a discovered map (the maintainer, 2026-12-09: Office
+// Worker on top of Home; sensing and devices stay the home's skills). CONTROL: premises with a composition of their
+// own alone admit only what they list, and a plugin that is no home provider is not admitted by either.
+func TestPremisesOnTopOfTheHomeAdmitItsProviders(t *testing.T) {
+	tmp := t.TempDir()
+	plug := func(name, manifest string, files map[string]string) Plugin {
+		dir := filepath.Join(tmp, name)
+		os.MkdirAll(filepath.Join(dir, "domains"), 0o755)
+		os.MkdirAll(filepath.Join(dir, "bin"), 0o755)
+		os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte(manifest), 0o644)
+		for f, body := range files {
+			os.WriteFile(filepath.Join(dir, f), []byte(body), 0o644)
+		}
+		return Plugin{Name: name, Path: dir}
+	}
+	thermo := plug("thermo", "name: thermo\nmodule: {wasm: thermo.wasm, home: true}\n", map[string]string{"bin/thermo.wasm": "x"})
+	other := plug("other", "name: other\nmodule: {wasm: other.wasm}\n", map[string]string{"bin/other.wasm": "x"})
+	binds := "binds: {premises: office, composition: domains/composition.yaml, map: discover, tasks: {plugins: [mail]}}\n"
+	onHome := plug("studio", "name: studio\n"+binds, map[string]string{"domains/composition.yaml": "name: office\ninterfaces: [iface/home.llp, interfaces/members/x.llp]\n"})
+	b, err := activeBinding("", []Plugin{thermo, other, onHome}, nil, t.Logf)
+	if err != nil || b == nil {
+		t.Fatal(err)
+	}
+	if !b.onHome || !b.allowsPlugin("thermo") || !b.allowsPlugin("mail") || b.allowsPlugin("other") {
+		t.Errorf("on the home: onHome %v, thermo %v, mail %v, other %v", b.onHome, b.allowsPlugin("thermo"), b.allowsPlugin("mail"), b.allowsPlugin("other"))
+	}
+	alone := plug("studio2", "name: studio2\n"+binds, map[string]string{"domains/composition.yaml": "name: office\ninterfaces: [interfaces/members/x.llp]\n"})
+	a, err := activeBinding("", []Plugin{thermo, other, alone}, nil, t.Logf)
+	if err != nil || a == nil {
+		t.Fatal(err)
+	}
+	if a.onHome || a.allowsPlugin("thermo") || !a.allowsPlugin("mail") {
+		t.Errorf("CONTROL: a composition of its own alone: onHome %v, thermo %v, mail %v", a.onHome, a.allowsPlugin("thermo"), a.allowsPlugin("mail"))
+	}
+}
