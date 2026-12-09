@@ -289,9 +289,13 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		ctx, cancel := context.WithTimeout(context.Background(), AnswerIn)
 		defer cancel()
 		send.Typing(ctx, m.Chat)
-		writing := make(chan struct{})
-		defer close(writing)
+		// her sign ends before her answer goes: stopped and waited for as soon as the answer is written, so none
+		// follows it (a tick and the end ready together could show one more: CI, 2026-12-09)
+		writing, signed := make(chan struct{}), make(chan struct{})
+		written := sync.OnceFunc(func() { close(writing); <-signed })
+		defer written()
 		go func() {
+			defer close(signed)
 			tk := time.NewTicker(TypingEvery)
 			defer tk.Stop()
 			for {
@@ -301,6 +305,11 @@ func (h *Hub) ask(c *channel, m Msg) string {
 				case <-ctx.Done():
 					return
 				case <-tk.C:
+					select {
+					case <-writing:
+						return
+					default:
+					}
 					send.Typing(ctx, m.Chat)
 				}
 			}
@@ -311,6 +320,7 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		if h.h.Task != nil {
 			text, err = h.h.Task(ctx, Goal(title, m, recent))
 		}
+		written()
 		reply := ""
 		if m.Kind == Group { // in a group her answer replies to the message; in a direct chat it needs no quote
 			reply = m.ID
