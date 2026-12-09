@@ -311,6 +311,7 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 			}
 			json.Unmarshal(prev, &pm)
 			d.Notes = append(d.Notes, mergeHome(m, pm, h.name, d.Devices, true)...)
+			withUnnamed(m, catalogUnnamed(c))
 			d.Map, _ = json.MarshalIndent(m, "", "  ")
 		}
 		if len(h.more) > 0 {

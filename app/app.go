@@ -72,7 +72,10 @@ type Config struct {
 		// the home's map (discover/): Map, where it is (default: <root>/world/home.map.json, or with Discover
 		// <log's dir>/home.map.json); Discover, from Home Assistant's registries at each start (the user,
 		// 2026-11-29); Overrides, the person's corrections to it (words to add, ids to leave out; YAML)
-		Map       string `yaml:"map"`
+		Map string `yaml:"map"`
+		// Catalog: the deployment's own root (its catalog: world/home.map.json) when a binding's composition replaced
+		// Root; "" when none did (configureHome)
+		Catalog   string `yaml:"-"`
 		Discover  bool   `yaml:"discover"`
 		Overrides string `yaml:"overrides"`
 	} `yaml:"home"`

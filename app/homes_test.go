@@ -227,20 +227,29 @@ func TestHerRoomsCarryTheirVentilation(t *testing.T) {
 	}
 }
 
-// A map begun from a provider's devices alone (premises with no catalog map: the office) gets the unnamed words, so
-// "the light" names its one light; a map that has its own keeps them (plagiator, 2026-12-09: the office harness's
-// "turn on the light" was refused, no such light, in a studio with one). CONTROL: the first's own unnamed stays.
-func TestAMapBegunFromAProvidersDevicesNamesTheLight(t *testing.T) {
+// A map begun from a provider's devices alone (premises with no map of their own: the office) takes the unnamed words
+// of her catalog's map (the deployment's root before the binding replaced it), so "the light" names its one light
+// (plagiator, 2026-12-09: the office harness's "turn on the light" was refused in a studio with one). CONTROLS: a
+// map with its own keeps them; no catalog map, nothing added.
+func TestAMapBegunFromAProvidersDevicesTakesTheCatalogsUnnamedWords(t *testing.T) {
+	var c Config
+	c.Home.Catalog, c.Home.Root = "../catalog", t.TempDir()
+	u := catalogUnnamed(c)
 	m := map[string]any{}
 	mergeHome(m, nil, "fakehome", []homeDevice{{Kind: "light", Entity: "light.fake_l", Name: "studio light", Room: "studio hall"}}, true)
-	u, _ := m["unnamed"].(map[string]any)
-	l, _ := u["lights"].(map[string]any)
+	withUnnamed(m, u)
+	l, _ := m["unnamed"].(map[string]any)["lights"].(map[string]any)
 	if l["handle"] != "la" || !strings.Contains(fmt.Sprint(l["words"]), "the light") {
 		t.Fatalf("unnamed: %v", m["unnamed"])
 	}
 	own := map[string]any{"unnamed": map[string]any{"lights": map[string]any{"handle": "la", "words": []any{"lampa"}}}}
-	mergeHome(own, nil, "tuya", nil, true)
+	withUnnamed(own, u)
 	if fmt.Sprint(own["unnamed"]) != "map[lights:map[handle:la words:[lampa]]]" {
 		t.Errorf("CONTROL: the map's own: %v", own["unnamed"])
+	}
+	var none Config
+	none.Home.Root = t.TempDir()
+	if catalogUnnamed(none) != nil {
+		t.Error("CONTROL: no catalog map, no words")
 	}
 }

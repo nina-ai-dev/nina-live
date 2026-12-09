@@ -23,6 +23,7 @@ import (
 	stdlog "log"
 	"math"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
@@ -57,9 +58,6 @@ func mergeHome(m map[string]any, prev map[string]any, source string, devices []h
 		return o
 	}
 	rooms, lights, therms := obj(m, "rooms"), obj(m, "lights"), obj(m, "thermometers")
-	if _, ok := m["unnamed"]; !ok && m != nil && reached {
-		m["unnamed"] = unnamedWords() // a map begun from nothing (premises with no catalog map: the office)
-	}
 	if !reached { // its entries from the last map, and their rooms
 		pr := obj(prev, "rooms")
 		carry := func(slot string) {
@@ -198,16 +196,38 @@ func mergeHome(m map[string]any, prev map[string]any, source string, devices []h
 	return notes
 }
 
-// unnamedWords: the words that name a device without its room (the catalog's map's and Home Assistant's discovery's
-// unnamed): the kind's one device's own where the place has one, else the rules' unnamed handle (la, ua: which
-// room?). A map begun from a provider's devices alone had none, so "turn on the light" in an office with one light
-// named nothing (the office harness, 2026-12-09).
-func unnamedWords() map[string]any {
-	return map[string]any{
-		"lights": map[string]any{"handle": "la", "noun": "light", "words": []any{"light", "lights", "lamp", "the light", "the lights"}},
-		"units": map[string]any{"handle": "ua", "noun": "ventilation unit", "words": []any{"ventilation", "vent", "fan", "fans",
-			"recuperator", "heating", "heater", "the ventilation", "the heating"}},
+// withUnnamed: a map begun from a provider's devices alone (premises whose root has no map of its own: the office) takes
+// the unnamed words of her catalog's map (catalogUnnamed): "the light" names the place's one light, or asks which
+// room where it has more. Without them "turn on the light" in a studio with one light was refused (the office
+// harness, 2026-12-09). A map that has its own keeps them.
+func withUnnamed(m map[string]any, unnamed any) {
+	if _, ok := m["unnamed"]; !ok && m != nil && unnamed != nil {
+		m["unnamed"] = unnamed
 	}
+}
+
+// catalogUnnamed: the unnamed words of her catalog's map (the deployment's own root, before a binding replaced it);
+// nil when it has none.
+func catalogUnnamed(c Config) any {
+	root := c.Home.Catalog
+	if root == "" {
+		root = c.Home.Root
+	}
+	b, err := os.ReadFile(filepath.Join(Expand(root), "world", "home.map.json"))
+	if err != nil {
+		return nil
+	}
+	var m struct {
+		Unnamed json.RawMessage `json:"unnamed"`
+	}
+	if json.Unmarshal(b, &m) != nil || len(m.Unnamed) == 0 {
+		return nil
+	}
+	var u any
+	if json.Unmarshal(m.Unnamed, &u) != nil {
+		return nil
+	}
+	return u
 }
 
 func freeSlot(m map[string]any, prefix string, n int) string {

@@ -74,6 +74,9 @@ func (b *binding) configureHome(c *Config) error {
 	if _, err := core.Specialists(root); err != nil {
 		return fmt.Errorf("premises %s: %w", b.Premises, err)
 	}
+	if c.Home.Catalog == "" {
+		c.Home.Catalog = c.Home.Root
+	}
 	c.Home.Root = root
 	c.Home.Composed = true
 	c.Home.Packages = nil    // the composition defines the package set
