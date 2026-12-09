@@ -28,7 +28,7 @@ func TestWhatWasOnlyMentionedIsNotDone(t *testing.T) {
 	for _, tt := range []struct{ force, status, says string }{
 		{"question", "refused", "asked about it"},
 		{"supposition", "refused", "what would happen"},
-		{"withdrawal", "refused", "took it back"},
+		{"withdrawal", "refused", "still stands"}, // nothing was done before it: nothing to take back (withdrawal_test.go: after the deed)
 		{"report", "refused", "somebody else"},
 		{"farewell", "refused", "ended the conversation"},
 		{"condition", "refused", "depends on something"},

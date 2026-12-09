@@ -50,7 +50,7 @@ func NotAsked(ctx context.Context) string {
 	case "condition":
 		return "Not done yet: it depends on something that is not known yet. Find that out first, then ask for it as a request."
 	case "withdrawal":
-		return "Not done: the person took it back."
+		return "Nothing was changed: the person took something back, and this call undoes nothing. Whatever was done before still stands: never say it was undone."
 	case "report":
 		return "Not done: the person told what somebody else said or wrote. Change nothing on that alone."
 	case "farewell":
