@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
@@ -14,6 +15,11 @@ import (
 // undoes it (begin: end), the gate the card's verb for it, and the routines hold one stored call, once. A deed that
 // can only be put back to what it was is not done for a while at all (nothing here keeps the state before, yet).
 func TestADeedForAWhileOwesWhatTakesItBack(t *testing.T) {
+	// a machine with a player: without one her music card says so and nothing is done (music.NoPlayer, 2026-12-09)
+	rigMusic = &music.Host{Backend: takesAll{}, Search: func(_ context.Context, tag, _ string) ([]music.Station, error) {
+		return []music.Station{{Name: tag + " FM", URL: "http://radio/" + tag}}, nil
+	}}
+	defer func() { rigMusic = nil }()
 	r := newRig(t, tasks.All)
 	if r.k.Routines == nil {
 		t.Skip("the composition has no routines member")
