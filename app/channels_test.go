@@ -17,9 +17,9 @@ import (
 
 // A channel module (module: {channel: telegram}) carries only its transport: what it tells through chat_in is hers
 // (kept in her store, shown, answered as her channel layer decides), and her answer goes out through its /chat/send.
-// The person approves a chat on its card (chat_set); her tasks read the chat (chat_read). CONTROL: before the chat is
-// approved she keeps the message but does not answer; a card's plugin_call cannot reach its /chat/send; a process's
-// chat_in without its token is refused.
+// Her home card's switch (chat_set answering) says whether she answers; her tasks read the chat
+// (chat_read). CONTROL: with the switch off she keeps the message but does not answer; a card's plugin_call cannot
+// reach its /chat/send; a process's chat_in without its token is refused.
 func TestAChannelModuleIsOnHerChannelLayer(t *testing.T) {
 	root := t.TempDir()
 	os.MkdirAll(filepath.Join(root, "bin"), 0o755)
@@ -76,14 +76,17 @@ module:
 		return string(a)
 	}
 	msg := `{"chat":"42","chat_name":"Ana","kind":"direct","id":"1","sender":"42","from":"Ana","text":"weather?"}`
-	if got := in(msg); !strings.Contains(got, "kept: not approved") {
-		t.Errorf("a new chat: %s", got)
+	if _, err := p.Action("chat_set", `{"channel":"telegram","answering":false}`); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := p.Action("chat_set", `{"channel":"telegram","approve":{"42":true},"show":{"42":true}}`); err != nil {
+	if got := in(msg); !strings.Contains(got, "kept: her answering switch off") {
+		t.Errorf("her switch off: %s", got)
+	}
+	if _, err := p.Action("chat_set", `{"channel":"telegram","answering":true,"show":{"42":true}}`); err != nil {
 		t.Fatal(err)
 	}
 	if got := in(strings.Replace(msg, `"id":"1"`, `"id":"2"`, 1)); !strings.Contains(got, `"text":"answering"`) {
-		t.Errorf("an approved chat: %s", got)
+		t.Errorf("her switch on: %s", got)
 	}
 	tools := p.chatTools()
 	if len(tools) != 1 || tools[0].Name != "chat_read" {

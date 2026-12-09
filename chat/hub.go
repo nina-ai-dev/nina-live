@@ -186,9 +186,6 @@ func (h *Hub) In(name string, b []byte) (string, error) {
 		if why == "" {
 			return Kept, nil
 		}
-		if why == "not approved" {
-			h.event(c, "chat_state", h.State(name)) // its card shows the new chat waiting for the person's approval
-		}
 		return Kept + ": " + why, nil
 	}
 	if why := h.ask(c, m); why != "" {
@@ -202,21 +199,15 @@ func addressed(m *Msg, set Settings, names *regexp.Regexp) string {
 	if m.FromHer || m.Bot {
 		return ""
 	}
-	to := false
+	if m.Kind == Group && !(m.MentionsHer || m.ReplyToHer || (names != nil && names.MatchString(strings.ToLower(m.Text)))) {
+		return ""
+	}
 	switch {
-	case set.Answer == None:
-		return ""
-	case m.Kind == Direct:
-		to = true
-	case set.Answer == DirectOnly:
-	default:
-		to = m.MentionsHer || m.ReplyToHer || (names != nil && names.MatchString(strings.ToLower(m.Text)))
-	}
-	if !to {
-		return ""
-	}
-	if !set.Open && !has(set.Approved, m.Chat) {
-		return "not approved"
+	case m.Self: // the person's own chat with her: always
+	case set.Silent:
+		return "her answering switch off"
+	case m.Kind == Group && !has(set.Show, m.Chat):
+		return "a group not chosen"
 	}
 	m.Addressed = true
 	return ""
@@ -244,14 +235,14 @@ func (h *Hub) event(c *channel, kind string, data map[string]any) {
 // screen: the chats on her screens, each with its last 30 messages.
 func (h *Hub) screen(c *channel) {
 	h.mu.Lock()
-	show := append([]string(nil), c.set.Show...)
+	show, answering := append([]string(nil), c.set.Show...), !c.set.Silent
 	h.mu.Unlock()
 	chats := []map[string]any{}
 	for _, id := range show {
 		ch, _ := h.st.chat(c.name, id)
 		chats = append(chats, map[string]any{"chat": id, "name": ch.Name, "kind": ch.Kind, "messages": h.st.recent(c.name, id, 30)})
 	}
-	h.event(c, "chat", map[string]any{"channel": c.name, "chats": chats})
+	h.event(c, "chat", map[string]any{"channel": c.name, "chats": chats, "answering": answering})
 }
 
 // ask: the message to her task runner, throttled, and her answer to the chat ("" under way; else why not).
@@ -342,8 +333,8 @@ func (h *Hub) sent(ctx context.Context, c *channel, m Msg, text, reply string) {
 	}
 }
 
-// State is a channel as its card shows it: its settings and the chats she has seen there (the latest first, 50 at
-// most), each approved or not, shown or not.
+// State is a channel as its card shows it: its settings, her answering switch, and the chats she has
+// seen there (the latest first, 50 at most), each shown or not.
 func (h *Hub) State(name string) map[string]any {
 	c := h.channel(name)
 	set := h.st.settings(name)
@@ -359,10 +350,10 @@ func (h *Hub) State(name string) map[string]any {
 			break
 		}
 		chats = append(chats, map[string]any{"chat": ch.Chat.Chat, "name": ch.Name, "kind": ch.Kind, "last": ch.Last,
-			"last_from": ch.LastFrom, "last_text": ch.LastText, "approved": set.Open || has(set.Approved, ch.Chat.Chat),
-			"shown": has(set.Show, ch.Chat.Chat)})
+			"last_from": ch.LastFrom, "last_text": ch.LastText, "shown": has(set.Show, ch.Chat.Chat)})
 	}
-	return map[string]any{"channel": name, "title": title, "attached": c != nil, "settings": set, "chats": chats}
+	return map[string]any{"channel": name, "title": title, "attached": c != nil, "settings": set, "answering": !set.Silent,
+		"chats": chats}
 }
 
 // ShowState tells the channel's card its state (chat_state).
@@ -375,16 +366,14 @@ func (h *Hub) ShowState(name string) error {
 	return nil
 }
 
-// Change is a change of a channel's settings from its card (chat_set): only the fields given change. Approve and
-// Show set chats on or off by id.
+// Change is a change of a channel's settings from its cards (chat_set): only the fields given change. Show sets
+// groups on or off by id; Answering is her home card's switch.
 type Change struct {
-	Answer  *string         `json:"answer"`
-	Open    *bool           `json:"open"`
-	Names   *string         `json:"names"` // comma separated
-	MinGap  *int            `json:"min_gap"`
-	PerHour *int            `json:"per_hour"`
-	Approve map[string]bool `json:"approve"`
-	Show    map[string]bool `json:"show"`
+	Answering *bool           `json:"answering"`
+	Names     *string         `json:"names"` // comma separated
+	MinGap    *int            `json:"min_gap"`
+	PerHour   *int            `json:"per_hour"`
+	Show      map[string]bool `json:"show"`
 }
 
 // Set changes a channel's settings, keeps them, and tells its card.
@@ -395,18 +384,10 @@ func (h *Hub) Set(name string, ch Change) error {
 	}
 	h.mu.Lock()
 	set := c.set
-	set.Approved, set.Show, set.Names = append([]string(nil), set.Approved...), append([]string(nil), set.Show...), append([]string(nil), set.Names...)
+	set.Show, set.Names = append([]string(nil), set.Show...), append([]string(nil), set.Names...)
 	h.mu.Unlock()
-	if ch.Answer != nil {
-		switch *ch.Answer {
-		case Named, DirectOnly, None:
-			set.Answer = *ch.Answer
-		default:
-			return fmt.Errorf("answer %q: named, direct or none", *ch.Answer)
-		}
-	}
-	if ch.Open != nil {
-		set.Open = *ch.Open
+	if ch.Answering != nil {
+		set.Silent = !*ch.Answering
 	}
 	if ch.Names != nil {
 		set.Names = nil
@@ -427,11 +408,6 @@ func (h *Hub) Set(name string, ch Change) error {
 			return errors.New("per_hour: 1 to 600")
 		}
 		set.PerHour = *ch.PerHour
-	}
-	for id, on := range ch.Approve {
-		if idOK(id) {
-			set.Approved = toggle(set.Approved, id, on)
-		}
 	}
 	for id, on := range ch.Show {
 		if idOK(id) {

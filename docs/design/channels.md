@@ -28,7 +28,7 @@ long poll (`getUpdates`), which Nina now runs for any module without freezing it
 | the store | hers: `chat.db` beside her log (wire/kv, one space), not the plugin's data folder: chat_read reads every channel from one place, and a plugin replaced or removed takes no history with it |
 | the read tool | one tool, `chat_read` (`channel`, `chat`, `count`), for every channel. No `whatsapp_read` alias in Nina: the WhatsApp process plugin keeps serving its own until the module replaces it, and the module's plugin.yaml drops it (two names for one tool confuse her tasks) |
 | whom she answers | direct messages; in a group a message that names her (her name as a word, the channel's mention, a command for her bot) or replies to hers (as WhatsApp's); never her own, never another bot's (no bot loops) |
-| strangers | anyone may find a bot by its @name and write to it. A chat is answered only once the person approved it on the channel's card (or opened the channel to every chat); before, its messages are kept and the card shows it waiting. A bot carries her task runner and her tools (calendar, home): not for whoever finds it |
+| strangers | anyone may find a bot by its @name and write to it. Since 2026-12-09 (the maintainer: choosing a group and her answering switch are the choice, no approval chat by chat) she answers a direct message while her answering switch is on, whoever wrote it; throttling (per_hour) bounds what a stranger costs, and the switch off answers no one. A bot carries her task runner and her tools (calendar, home) |
 | throttling | as WhatsApp's: one answer at a time per chat, MinGap (10 s) apart, PerHour (30) in all per channel; past it the message is kept and her screens told (`chat_throttled`) |
 | async HTTP | generic `http_start` / `http_cancel`, the answer through `nina_recv` (kinds 5, 6; 4 refused), not a Telegram-named host poll |
 | channel plugins | a **module** with `channel: NAME` is on the layer; a process with any channel but `whatsapp` too (posting `chat_in`); the WhatsApp process plugin keeps its own side until its module lands |
@@ -53,25 +53,25 @@ Unknown fields are refused, so a typo is a failure, not a silent drop.
 | part | what | from |
 |---|---|---|
 | keep | every message (and hers) in `chat.db`, a chat's last 200, none older than 30 days; a chat silent 30 days forgotten (trimmed at each message, swept hourly) | whatsapp.go `keep`, the plan's Q10 |
-| policy | `answer`: named (default) / direct / none; `open` or `approved` chats; `names` (default nina) | whatsapp.go `addressed`, `Mode` |
+| policy | her answering switch (`silent` off): direct messages, and in the chosen groups (`show`) what names her or replies to hers; the person's own chat (`self`) always; `names` (default nina) | hub.go `addressed` |
 | throttle | per chat one at a time and `min_gap`; `per_hour` per channel | whatsapp.go `ask` |
 | answer | her quiet task (`chat.Goal`: the channel, who, where, what, the chat's last 12 messages), 100 s; failing: her busy word, and her strain told | comm.Goal, whatsapp.go `ask`, `Busy` |
 | send | through the plugin's `/chat/send`, replying to the message in a group; kept as hers | whatsapp.go `Send` |
 | read | `chat_read` for her tasks: one chat by name or id (latest of that name), or what is new in the last day across channels | comm.Read, binding readTool |
-| screens | a shown chat's new messages (`chat_message`) and its last 30 (`chat`); the channel's state (`chat_state`: settings and its chats, approved, shown); `chat_asked`, `chat_throttled`, `chat_error` — each as its plugin's event (`{"ev":"plugin","plugin","event",…}`), which her panel always streams | whatsapp.go `screen`, `log` |
-| settings | per channel, in `chat.db`: `answer`, `open`, `approved`, `show`, `names`, `min_gap`, `per_hour`; changed by the channel's card (`chat_set`) | comm.Config, core.WhatsAppShow |
+| screens | a shown chat's new messages (`chat_message`) and its last 30 (`chat`); the channel's state (`chat_state`: settings, `answering`, and its chats, shown or not); `chat_asked`, `chat_throttled`, `chat_error` — each as its plugin's event (`{"ev":"plugin","plugin","event",…}`), which her panel always streams | whatsapp.go `screen`, `log` |
+| settings | per channel, in `chat.db`: `show`, `silent`, `names`, `min_gap`, `per_hour`; changed by the channel's card and her home card (`chat_set`) | comm.Config, core.WhatsAppShow |
 
 ### 2.3 The facilities (wasmplug/ABI.md)
 
-- **`chat_in(msg, out) → n`**: a message to her; out her word (`answering`, `kept`, `kept: not approved`, `kept:
+- **`chat_in(msg, out) → n`**: a message to her; out her word (`answering`, `kept`, `kept: her answering switch off`, `kept:
   throttled (…)`). Refused for a module that declares no `channel:`. Allocates on her side (the message is parsed
   and kept): a channel's messages are a few a minute, as Signal's calls (the contract's zero-allocation rule is for
   the calls on a hot path; this is not one).
 - **`/chat/send`** (POST `{"chat","text","reply_to"}` → `{"id"}`) and **`/chat/typing`** (`{"chat"}`): her routes
   into a channel module's `nina_ui` (Config.Routes, as `/nina/answer`); a card's `plugin_call` still reaches only
   `/ui/`, so a card cannot send as her.
-- **Her cards' actions**: `chat_state {"channel"}` and `chat_set {"channel", "answer", "open", "names", "min_gap",
-  "per_hour", "approve": {chat: bool}, "show": {chat: bool}}`.
+- **Her cards' actions**: `chat_state {"channel"}` and `chat_set {"channel", "answering", "names", "min_gap",
+  "per_hour", "show": {chat: bool}}`.
 - **A process** posts `chat_in {"token", "msg"}` to her panel and serves the same two routes.
 
 ### 2.4 Long polling without freezing (`http_start`)
@@ -113,7 +113,7 @@ show on her screen) and her answer mode, Disconnect (the token forgotten).
 | | | |
 |---|---|---|
 | money: Telegram | **[fact]** the Bot API is free; no webhook, so no public URL, domain or certificate | 0 |
-| money: her model | **[guess]** one quiet task per answered message: her charter, tools and the chat's last 12 messages, ~6–10k tokens in, ~200 out; ~0.2–0.5 cent with a flash model. Bounded by throttling: per_hour 30 → at most 720 answers a day per channel (~2–4 $/day worst case); strangers cost nothing (not approved: not answered) | a few cents a day typically |
+| money: her model | **[guess]** one quiet task per answered message: her charter, tools and the chat's last 12 messages, ~6–10k tokens in, ~200 out; ~0.2–0.5 cent with a flash model. Bounded by throttling: per_hour 30 → at most 720 answers a day per channel (~2–4 $/day worst case); a stranger's messages answered only while her switch is on, within per_hour | a few cents a day typically |
 | network, idle | **[fact]** one getUpdates each 50 s: 1,728 requests a day; **[guess]** ~1 KB each over a kept TLS connection (HTTP/2 headers, `{"ok":true,"result":[]}`) | ~1.7 MB/day |
 | network, busy | **[fact]** per answered message: the poll that brought it, sendChatAction, sendMessage (and a poll right after) | +3–4 requests a message |
 | Nina's size, android/arm64 | **[fact]** a stand-in (wasmplug + wire/kv, CGO off, `-s -w`): 16,384,296 → 16,449,832 bytes with `chat/` and `http_start` | **+64 KB** (no new dependency: wire/kv, regexp, encoding/json are hers already) |
@@ -154,7 +154,7 @@ keeps what only WhatsApp knows:
 - `Keep` (which chats reach Nina at all, for a person's primary number: the others are never told);
 - `/chat/send`: Signal-encrypt and send, quoting the message in a group (`reply_to`), the `Nina: ` prefix in the
   self chat; `/chat/typing`: chat presence composing;
-- its old modes map onto her settings: `self` → only the self chat approved; `none` → answer none; `named` → as is.
+- its old modes map onto her settings: `self` and `none` → her answering switch off (the self chat still answered); `named` → on.
 
 Its settings card (link, unlink, groups) keeps `/whatsapp/…` (remoteWhatsApp reaches a module's routes already). Her
 settings' "groups on her screen" (core.WhatsAppShow) then become the hub's `show` for channel whatsapp: a small

@@ -89,13 +89,21 @@ func (r *rig) in(t *testing.T, js string) string {
 
 func (r *rig) wait() { r.h.wg.Wait() }
 
-func (r *rig) approve(t *testing.T, chats ...string) {
+// choose makes groups hers (on her screens, answered when meant for her).
+func (r *rig) choose(t *testing.T, chats ...string) {
 	t.Helper()
-	ch := Change{Approve: map[string]bool{}}
+	ch := Change{Show: map[string]bool{}}
 	for _, c := range chats {
-		ch.Approve[c] = true
+		ch.Show[c] = true
 	}
 	if err := r.h.Set("telegram", ch); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (r *rig) answering(t *testing.T, on bool) {
+	t.Helper()
+	if err := r.h.Set("telegram", Change{Answering: &on}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -108,16 +116,17 @@ func grp(id, text, extra string) string {
 	return `{"chat":"-100","chat_name":"Office","kind":"group","id":"` + id + `","sender":"7","from":"Bob","text":"` + text + `"` + extra + `}`
 }
 
-// The answer policy, as WhatsApp's was and now for every channel: a direct message; in a group one that names her
-// (her name as a word, or the channel's mention) or replies to hers; never her own, never a bot's; only in a chat the
-// person approved. CONTROL: the same message answered once its chat is approved.
+// Whom she answers (the maintainer, 2026-12-09), while her answering switch is on (the default): direct messages; in
+// a group the person chose, a message that names her (her name as a word, or the channel's mention) or replies to
+// hers; the person's own chat with her always; never her own, never a bot's. CONTROL: a group not chosen is kept even
+// when it names her; with the switch off direct and group messages are kept, the person's own chat still answered.
 func TestWhoSheAnswers(t *testing.T) {
 	MinGapOff(t)
 	r := newRig(t)
-	if got := r.in(t, dm("42", "1", "hi")); got != "kept: not approved" {
-		t.Errorf("a stranger's direct message: %q", got)
+	if got := r.in(t, grp("1", "Nina, are you there?", "")); got != "kept: a group not chosen" {
+		t.Errorf("a group not chosen, naming her: %q", got)
 	}
-	r.approve(t, "42", "-100")
+	r.choose(t, "-100")
 	for _, c := range []struct{ js, want string }{
 		{dm("42", "2", "hi"), Answering},
 		{grp("3", "lunch at noon?", ""), Kept},
@@ -143,22 +152,25 @@ func TestWhoSheAnswers(t *testing.T) {
 		!strings.Contains(r.goals[1], "- Bob (") || !strings.Contains(r.goals[2], "- you (Nina) (") {
 		t.Errorf("her goal: %s", r.goals[1])
 	}
-	// direct only, then none
-	ans := DirectOnly
-	r.h.Set("telegram", Change{Answer: &ans})
-	if got := r.in(t, grp("10", "nina?", "")); got != Kept {
-		t.Errorf("direct only, a group naming her: %q", got)
+	// her answering switch off: direct and group messages kept, the person's own chat answered
+	r.answering(t, false)
+	if got := r.in(t, dm("42", "10", "hi")); got != "kept: her answering switch off" {
+		t.Errorf("switch off, a direct message: %q", got)
 	}
-	ans = None
-	r.h.Set("telegram", Change{Answer: &ans})
-	if got := r.in(t, dm("42", "11", "hi")); got != Kept {
-		t.Errorf("none, a direct message: %q", got)
+	self := `{"chat":"40","chat_name":"self","kind":"direct","id":"11","sender":"40","from":"me","text":"remind me","self":true}`
+	if got := r.in(t, self); got != Answering {
+		t.Errorf("switch off, the person's own chat: %q", got)
 	}
-	open := true
-	ans = Named
-	r.h.Set("telegram", Change{Answer: &ans, Open: &open})
-	if got := r.in(t, dm("43", "12", "hi")); got != Answering {
-		t.Errorf("open, a new chat: %q", got)
+	r.wait()
+	if got := r.in(t, grp("12", "nina?", "")); got != "kept: her answering switch off" {
+		t.Errorf("switch off, a chosen group naming her: %q", got)
+	}
+	if st := r.h.State("telegram"); st["answering"] != false {
+		t.Errorf("her card's state: answering %v", st["answering"])
+	}
+	r.answering(t, true)
+	if got := r.in(t, dm("43", "13", "hi")); got != Answering {
+		t.Errorf("switch on again, a new chat: %q", got)
 	}
 	r.wait()
 }
@@ -174,7 +186,6 @@ func MinGapOff(t *testing.T) {
 func TestThrottlingAndHerBusyWord(t *testing.T) {
 	MinGapOff(t)
 	r := newRig(t)
-	r.approve(t, "42", "43")
 	one := 1
 	r.h.Set("telegram", Change{MinGap: &one})
 	release := make(chan struct{})
@@ -262,7 +273,7 @@ func TestKeptMessagesAndChatRead(t *testing.T) {
 }
 
 // Her screens: a shown chat's new messages (and hers) as chat_message and chat, its plugin's events; the channel's
-// state (its chats, approved and shown) for its card; settings kept across her runs.
+// state (its chats, shown or not, her answering switch) for its card; settings kept across her runs.
 func TestScreensStateAndSettingsKept(t *testing.T) {
 	MinGapOff(t)
 	dir := t.TempDir()
@@ -277,14 +288,14 @@ func TestScreensStateAndSettingsKept(t *testing.T) {
 	}
 	h.Attach("telegram", "Telegram", "tg", s)
 	h.In("telegram", []byte(grp("1", "hello", "")))
-	if err := h.Set("telegram", Change{Show: map[string]bool{"-100": true}, Approve: map[string]bool{"-100": true}}); err != nil {
+	if err := h.Set("telegram", Change{Show: map[string]bool{"-100": true}}); err != nil {
 		t.Fatal(err)
 	}
 	h.In("telegram", []byte(grp("2", "nina?", "")))
 	h.wg.Wait()
 	st := h.State("telegram")
 	chats := st["chats"].([]map[string]any)
-	if len(chats) != 1 || chats[0]["name"] != "Office" || chats[0]["approved"] != true || chats[0]["shown"] != true || chats[0]["last_from"] != "Nina" {
+	if len(chats) != 1 || chats[0]["name"] != "Office" || chats[0]["shown"] != true || chats[0]["last_from"] != "Nina" || st["answering"] != true {
 		t.Errorf("state: %v", st)
 	}
 	mu.Lock()
@@ -300,13 +311,18 @@ func TestScreensStateAndSettingsKept(t *testing.T) {
 		t.Errorf("its store's mode: %v %v", fi, err)
 	}
 	h, _ = Open(path, Hooks{})
+	h.Attach("telegram", "", "tg", s)
+	off := false
+	h.Set("telegram", Change{Answering: &off})
+	h.Close()
+	h, _ = Open(path, Hooks{})
 	defer h.Close()
 	h.Attach("telegram", "", "tg", s)
-	if set := h.State("telegram")["settings"].(Settings); !has(set.Approved, "-100") || !has(set.Show, "-100") || set.MinGap != 10 {
+	if set := h.State("telegram")["settings"].(Settings); !has(set.Show, "-100") || !set.Silent || set.MinGap != 10 {
 		t.Errorf("settings at her next run: %+v", set)
 	}
-	if ok, err := h.Action("chat_set", `{"channel":"telegram","answer":"loud"}`); !ok || err == nil {
-		t.Errorf("a bad answer mode: %v %v", ok, err)
+	if ok, err := h.Action("chat_set", `{"channel":"telegram","min_gap":0}`); !ok || err == nil {
+		t.Errorf("a bad min_gap: %v %v", ok, err)
 	}
 	if ok, err := h.Action("chat_state", `{"channel":"nope"}`); !ok || err == nil {
 		t.Errorf("no such channel: %v %v", ok, err)

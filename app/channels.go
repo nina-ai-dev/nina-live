@@ -86,7 +86,7 @@ func screenChats(data map[string]any) map[string]any {
 		}
 		chats = append(chats, map[string]any{"chat": c["chat"], "name": c["name"], "kind": c["kind"], "messages": msgs})
 	}
-	return map[string]any{"channel": data["channel"], "chats": chats}
+	return map[string]any{"channel": data["channel"], "chats": chats, "answering": data["answering"]}
 }
 
 // attachChannel puts a channel plugin on her layer: what it tells comes in under its channel, her answers go out

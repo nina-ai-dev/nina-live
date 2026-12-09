@@ -49,6 +49,7 @@ type Msg struct {
 	ReplyToHer  bool   `json:"reply_to_her,omitempty"` // it replies to one of hers
 	MentionsHer bool   `json:"mentions_her,omitempty"` // it names her as the channel does (@her, a mention of her account)
 	FromHer     bool   `json:"me,omitempty"`           // hers (sent by her, through this channel)
+	Self        bool   `json:"self,omitempty"`         // the person's own chat with her (their number's chat with itself)
 	Bot         bool   `json:"bot,omitempty"`          // written by a bot: kept, never answered
 	Addressed   bool   `json:"to_her,omitempty"`       // hers to answer, as the policy found
 }
@@ -101,34 +102,27 @@ func idOK(s string) bool {
 	return true
 }
 
-// Answer modes (Settings.Answer).
-const (
-	Named      = "named"  // direct messages, and in groups those that name her or reply to hers
-	DirectOnly = "direct" // direct messages only
-	None       = "none"   // kept and readable, never answered
-)
-
-// Settings are one channel's, kept in her store; the person changes them on its plugin's card (chat_set).
+// Settings are one channel's, kept in her store; the person changes them on its plugin's card and her home card
+// (chat_set). Whom she answers (the maintainer, 2026-12-09): while her answering switch is on (her home card), direct
+// messages, and in the groups the person chose (Show: on her screens) what is meant for her (it names her, or replies
+// to hers). On the person's own number she is their secretary, answering on their behalf while it is on; on a number
+// of her own the switch says whether she is active in its chats. The person's own chat with her (Msg.Self) she always
+// answers. Nothing is approved chat by chat: choosing a group, and the switch, are the choice.
 type Settings struct {
-	Answer   string   `json:"answer"`             // named (default) | direct | none
-	Open     bool     `json:"open"`               // she answers in any chat; else only in Approved
-	Approved []string `json:"approved,omitempty"` // the chats (ids) she answers in
-	Show     []string `json:"show,omitempty"`     // the chats (ids) on her screens
-	Names    []string `json:"names,omitempty"`    // words naming her in a group (default: nina)
-	MinGap   int      `json:"min_gap"`            // seconds between two answers in one chat (default 10)
-	PerHour  int      `json:"per_hour"`           // answers an hour in all on this channel (default 30)
+	Show    []string `json:"show,omitempty"`   // the groups (ids) that are hers: on her screens, answered when meant for her
+	Silent  bool     `json:"silent,omitempty"` // her answering switch off (her home card): she answers no one but the person's own chat
+	Names   []string `json:"names,omitempty"`  // words naming her in a group (default: nina)
+	MinGap  int      `json:"min_gap"`          // seconds between two answers in one chat (default 10)
+	PerHour int      `json:"per_hour"`         // answers an hour in all on this channel (default 30)
 }
 
-// Defaults: answer as named, only approved chats, 10 s apart, 30 an hour.
+// Defaults: no group chosen, answering, 10 s apart, 30 an hour.
 func Defaults() Settings {
-	return Settings{Answer: Named, Names: []string{"nina"}, MinGap: 10, PerHour: 30}
+	return Settings{Names: []string{"nina"}, MinGap: 10, PerHour: 30}
 }
 
 func (s *Settings) fill() {
 	d := Defaults()
-	if s.Answer != DirectOnly && s.Answer != None {
-		s.Answer = Named
-	}
 	if len(s.Names) == 0 {
 		s.Names = d.Names
 	}
