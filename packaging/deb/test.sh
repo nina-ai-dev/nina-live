@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# packaging/deb/test.sh IMAGE DEB DEB2: nina-core in a clean container of IMAGE (ubuntu:22.04, ubuntu:24.04, debian:12…):
+# installed, her first start in a new account with no key (her settings, her panel's token and address written; her
+# panel answers only with the token), an upgrade to DEB2 (the account's files byte for byte the same), removed and
+# purged (the account's files stay). CONTROL: no key in /opt/nina. Needs Docker and the network (apt, her marketplace).
+set -euo pipefail
+IMAGE=${1:?IMAGE}; DEB=$(realpath "${2:?DEB}"); DEB2=$(realpath "${3:?DEB2 (a later version)}")
+HERE=$(cd "$(dirname "$0")" && pwd)
+docker run --rm -i -v "$DEB:/tmp/a.deb:ro" -v "$DEB2:/tmp/b.deb:ro" "$IMAGE" bash -s <<'IN'
+set -euo pipefail
+fail() { echo "FAIL: $*"; exit 1; }
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq >/dev/null
+apt-get install -y -qq curl /tmp/a.deb >/dev/null 2>&1 || { apt-get install -y /tmp/a.deb | tail -5; fail "install"; }
+. /etc/os-release; echo "== $PRETTY_NAME: installed $(dpkg-query -W -f '${Version}' nina-core)"
+for f in /opt/nina/bin/nina /opt/nina/bin/nina-start /opt/nina/bin/nina-plugin /usr/lib/systemd/user/nina.service \
+         /opt/nina/etc/desktop/nina.yaml /opt/nina/etc/desktop/dialogue.yaml /opt/nina/lib/libmetis_rt.so.0; do [ -e "$f" ] || fail "no $f"; done
+[ "$(readlink /usr/bin/nina)" = /opt/nina/bin/nina ] || fail "/usr/bin/nina"
+[ -L /etc/systemd/user/default.target.wants/nina.service ] || fail "her user service not on for every account"
+ldd /opt/nina/bin/nina | grep -q "not found" && { ldd /opt/nina/bin/nina | grep "not found"; fail "a library missing"; }
+echo "ok files, links, unit on, libraries found"
+! grep -rIlE 'AIza[0-9A-Za-z_-]{30}|sk-or-v1-[0-9a-f]{20}|-----BEGIN [A-Z ]*PRIVATE KEY' /opt/nina || fail "a key in /opt/nina"
+echo "ok CONTROL: no key in the package"
+useradd -m -u 1001 ada
+su ada -c 'timeout 60 /opt/nina/bin/nina-start > /tmp/nina.log 2>&1 &'
+for i in $(seq 1 60); do [ -s /home/ada/.config/nina/panel.url ] && curl -s -o /dev/null "$(cat /home/ada/.config/nina/panel.url)/" && break; sleep 1; done
+C=/home/ada/.config/nina; url=$(cat $C/panel.url); tok=$(cat $C/panel.token)
+[ "$url" = http://127.0.0.1:8771 ] || fail "her panel's address for uid 1001: $url"
+[ ${#tok} = 64 ] || fail "her panel's token: ${#tok} characters"
+[ "$(stat -c %a $C)" = 700 ] && [ "$(stat -c %a $C/panel.token)" = 600 ] && [ "$(stat -c %a $C/keys)" = 700 ] || fail "modes: $(stat -c '%n %a' $C $C/panel.token $C/keys)"
+grep -q "addr: \"127.0.0.1:8771\", token_file: $C/panel.token" $C/dialogue.yaml || fail "her settings: $(grep web: $C/dialogue.yaml)"
+echo "ok first start: settings, token (64 hex, 600), address $url"
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+[ "$(code $url/api/state)" = 401 ] || fail "her panel without the token: $(code $url/api/state)"
+[ "$(code -H "Authorization: Bearer $tok" $url/api/state)" = 200 ] || { tail -20 /tmp/nina.log; fail "her panel with the token"; }
+loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$url/?token=$tok")
+echo "ok her panel: 401 without the token, 200 with it; a page with it goes on to $loc"
+[ -d /home/ada/.local/share/nina/plugins/cache/nina-plugins/search ] && echo "ok her search plugin installed at her first start" || echo "note: search plugin not installed (network?)"
+pkill -u ada -f nina || true; sleep 2
+sum() { find /home/ada/.config/nina /home/ada/.local/share/nina -type f ! -name 'nina.db*' ! -name charter.md -exec sha256sum {} + | sort; }
+echo "a-key-that-is-not-real" > $C/keys/gemini.key; chown ada $C/keys/gemini.key; chmod 600 $C/keys/gemini.key
+echo "# the person's own change" >> $C/nina.yaml
+before=$(sum)
+apt-get install -y -qq /tmp/b.deb >/dev/null 2>&1 || fail "upgrade"
+[ "$(sum)" = "$before" ] || fail "an upgrade changed the account's files"
+echo "ok upgrade to $(dpkg-query -W -f '${Version}' nina-core): the account's settings, keys and token unchanged"
+apt-get remove -y -qq nina-core >/dev/null 2>&1 || fail "remove"
+[ ! -e /opt/nina/bin/nina ] && [ ! -L /etc/systemd/user/default.target.wants/nina.service ] || fail "removed: files or the unit's link left"
+[ "$(sum)" = "$before" ] || fail "removal touched the account's files"
+apt-get purge -y -qq nina-core >/dev/null 2>&1; [ "$(sum)" = "$before" ] || fail "purge touched the account's files"
+echo "ok removed and purged: the account's files stay"
+echo "PASS $PRETTY_NAME"
+IN

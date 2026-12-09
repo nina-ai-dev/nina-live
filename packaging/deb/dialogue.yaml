@@ -1,0 +1,17 @@
+# Nina's voice and panel (nina-core): written to ~/.config/nina/dialogue.yaml at her first start, never overwritten;
+# her settings page changes it. Her microphone and voice are the session's own sound (PipeWire or PulseAudio).
+key: @CFG@/keys/gemini.key
+charter: @DATA@/charter.md
+models: {ears: gemini-3.5-transcribe-live, mind: gemini-3.1-flash-live-preview, vocab: [Nina]}
+audio: {device: "pulse:@DEFAULT_SOURCE@", out: "pulse:@DEFAULT_SINK@", channels: 1, speech: 0, ref: -1, vad_mode: 3, hang: 700ms, min_level: -60, max_utterance: 25s}
+dialog:
+  follow_up: 30s
+  awake_for: 60s
+  start_asleep: true
+  note_gap: 2s
+  wake: {mode: cloud}
+prefs: {mic: true, voice: true, voice_name: Zephyr, narration: important, bubble: 1}
+plugins:
+  # her panel: this account's only (its token, ~/.config/nina/panel.token), on this machine's loopback; "/" is her
+  # own screen. nina-ui (nina-xdg-integration) opens it; a kiosk too, with the token in its address once.
+  web: {enabled: true, addr: "127.0.0.1:@PORT@", token_file: @CFG@/panel.token, home: /nina/shell.html, static: {"/nina/": /opt/nina/ui}}

@@ -1,0 +1,38 @@
+# Nina on a Linux desktop or a Raspberry Pi (nina-core): written to ~/.config/nina/nina.yaml at her first start in an
+# account, never overwritten (yours to change). /opt/nina is the package's and is never written; the account's own
+# are ~/.config/nina (settings, keys, her panel's token) and ~/.local/share/nina (her memory, installed plugins).
+log: @DATA@/nina.db
+home:
+  root: /opt/nina/catalog
+  map: /opt/nina/catalog/world/home.map.json   # an empty home: a home plugin (Home Assistant, Tuya) brings its own
+  beat: 1s
+  checkpoint_every: 60
+  call_timeout: 6s
+  composed: true
+dialogue: @CFG@/dialogue.yaml
+levels: {result: context, event: info, surprise: info, error: context}
+persona: /opt/nina/prompts/nina.md
+voice: /opt/nina/prompts/voice.md
+plugin_store: @DATA@/plugins   # as nina-plugin keeps them
+# background tasks: Gemini with the person's own key (her setup writes it), read at each use; with none yet she
+# starts without, and says so
+tasks:
+  enabled: true
+  provider: google
+  model: gemini-4-hydrogen
+  key: @CFG@/keys/gemini.key
+  thinking: low
+  fallback:
+    - {provider: google, model: gemini-3.5-flash, key: @CFG@/keys/gemini.key}
+    - {provider: google, model: gemini-3.8-flash, key: @CFG@/keys/gemini.key}
+    - {provider: google, model: gemini-3.5-flash-lite, key: @CFG@/keys/gemini.key}
+    - {provider: google, model: gemini-3.1-flash-lite, key: @CFG@/keys/gemini.key}
+  max_turns: 10
+  timeout: 5m
+search: {enabled: true}   # her search plugin (installed at her first start): no server, no key
+narration:
+  enabled: true
+  start_on: false
+  provider: google
+  google_key: @CFG@/keys/gemini.key
+radar: false

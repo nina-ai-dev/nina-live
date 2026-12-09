@@ -1,0 +1,22 @@
+#!/bin/sh
+# nina-core postinst: her user service on for every account's session; on an upgrade, running ones started again
+# with the new version. Nothing of an account's (~/.config/nina, ~/.local/share/nina) is touched.
+set -e
+if [ "$1" = configure ]; then
+	# her user service on for every account (Debian's way, as debhelper writes it: works with no systemd running, and
+	# an admin's "off" is kept across upgrades)
+	if deb-systemd-helper --user debian-installed nina.service; then
+		if deb-systemd-helper --quiet --user was-enabled nina.service; then
+			deb-systemd-helper --user enable nina.service >/dev/null || true
+		fi
+	else
+		deb-systemd-helper --user enable nina.service >/dev/null || true
+	fi
+	if [ -n "$2" ] && command -v loginctl >/dev/null 2>&1; then   # an upgrade (the version before is $2)
+		for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
+			systemctl --user -M "$u@" daemon-reload >/dev/null 2>&1 || true
+			systemctl --user -M "$u@" try-restart nina.service >/dev/null 2>&1 || true
+		done
+	fi
+fi
+exit 0

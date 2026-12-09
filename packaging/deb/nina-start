@@ -1,0 +1,29 @@
+#!/bin/sh
+# nina-start: Nina in this account (the nina.service user unit runs it). At her first start here it writes her
+# settings from the package's (never again: they are the account's), her panel's token and its address; then she runs.
+set -eu
+umask 077
+CFG="$HOME/.config/nina"
+DATA="$HOME/.local/share/nina"
+ETC=/opt/nina/etc/desktop
+mkdir -p "$CFG/keys" "$DATA/plugins"
+# her panel's port: 8770 for the machine's first account (uid 1000), the next ones beside it, so that two accounts'
+# Ninas do not take the same port
+uid=$(id -u)
+port=8770
+if [ "$uid" -gt 1000 ] && [ "$uid" -lt 2000 ]; then port=$((8770 + uid - 1000)); fi
+fill() { sed -e "s|@CFG@|$CFG|g" -e "s|@DATA@|$DATA|g" -e "s|@PORT@|$port|g" "$1"; }
+first=
+[ -e "$CFG/nina.yaml" ] || { fill "$ETC/nina.yaml" > "$CFG/nina.yaml"; first=1; }
+[ -e "$CFG/dialogue.yaml" ] || fill "$ETC/dialogue.yaml" > "$CFG/dialogue.yaml"
+# her panel's token: this account's, made once (32 random bytes as hex)
+[ -s "$CFG/panel.token" ] || od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$CFG/panel.token"
+# her panel's address as her settings have it (the line of her web plugin), for nina-ui
+addr=$(sed -n 's/.*web:.*addr: *"\{0,1\}\([0-9.:]*\)"\{0,1\}.*/\1/p' "$CFG/dialogue.yaml" | head -1)
+printf 'http://%s\n' "${addr:-127.0.0.1:$port}" | sed 's|//0\.0\.0\.0:|//127.0.0.1:|' > "$CFG/panel.url"
+cat /opt/nina/prompts/nina.md /opt/nina/prompts/voice.md > "$DATA/charter.md"
+# her first start here: her search plugin from her marketplace (no key needed); without a network she starts without
+if [ -n "$first" ] && [ ! -e "$DATA/plugins/cache/nina-plugins/search" ]; then
+	/opt/nina/bin/nina-plugin -root "$DATA/plugins" install search >/dev/null 2>&1 || echo "nina-start: her search plugin not installed (no network?): nina-plugin install search" >&2
+fi
+exec /opt/nina/bin/nina -config "$CFG/nina.yaml" "$@"
