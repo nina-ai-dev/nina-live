@@ -163,6 +163,9 @@ type Host struct {
 	Tell func(atoms ...string) ([]string, error)
 	// Say: what she says by herself (its level, the words).
 	Say func(level, text string)
+	// Replan: what her rules know to do about a thing threatened (class, and what threatens it), added to what she
+	// is told to say ("" or nil: nothing); her planner's (core Replan). It does nothing.
+	Replan func(class, by string) string
 	// Timeout of one read (default 30 s).
 	Timeout time.Duration
 
@@ -588,9 +591,17 @@ func (h *Host) changed(c sw.Changed) {
 	h.record(ev)
 	h.mu.Unlock()
 	if ev.Said && h.Say != nil {
+		var way string
+		if h.Replan != nil {
+			if edge, err := Edge(cp.Spec.Edge); err == nil { // ahead(disruption,outside): what threatens it is its first argument
+				_, rest, _ := strings.Cut(edge, "(")
+				by, _, _ := strings.Cut(rest, ",")
+				way = h.Replan(cp.Spec.Class, by)
+			}
+		}
 		h.Say("important", fmt.Sprintf("%s says of %s: %s. Tell the person now, in a sentence or two, and say whose word it "+
 			"is (%s's). You may look up what else there is (%s); reserve, buy or let go of nothing yourself.",
-			who(&cp), subject(&cp), cp.Words, who(&cp), cp.Spec.Read))
+			who(&cp), subject(&cp), cp.Words, who(&cp), cp.Spec.Read)+way)
 	}
 }
 

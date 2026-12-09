@@ -57,6 +57,7 @@ func (k *Core) attachHeld() error {
 		return g.L.Tell(ontolink.Frame{}, atoms...)
 	}
 	k.Held.Say = func(level, text string) { k.View.Say("held", level, text) }
+	k.Held.Replan = k.Replan // what her rules know to do about a thing threatened (core/plan.go)
 	return k.Held.Attach(k.World.Schedule(held.Owner), k.World.Watches(held.Owner))
 }
 

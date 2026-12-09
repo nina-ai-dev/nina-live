@@ -10,6 +10,14 @@ withdraw it (the reading changed, its cause ended): nothing is drawn meanwhile. 
 the choice is drawn by weight. The shadow trial below is kept: `home.choice_shadow_addressees` alone records answers
 and hands none over.
 
+**Her plan's ways on the same port (2026-12-09, core/ways.go).** When her planner (`plan`) finds two or more ways
+in a person's turn, the ways are one card (`ways`), each option a way in its steps' words, addressed to who asked.
+The voice asks, and `choose` is judged by the same gate. Choosing a way does nothing and allows nothing: she is given
+its steps to take through their own tools, each asked of her rules then. One card at a time; a newer plan replaces
+it, an answer or ten minutes end it. One way is no card, and a step that needs a yes is asked back by its own tool
+when taken. This needs no setting: `choose` is live wherever she plans, unless a shadow trial is configured. A thing
+held that her rules call threatened (held/) is replanned to "safe", and the way is part of what she is told to say.
+
 # Live choice-port shadow trial
 
 The Metis member owns which options are available and when they expire. Live

@@ -93,19 +93,20 @@ func (b *choiceBook) check(t *Turn, p Proposal) Verdict {
 // ShadowChoose interprets a reply through the dialogue gate, then sends it to
 // the runtime's shadow observer. A shadow choice does not consume an offer.
 func (g *Gate) ShadowChoose(observe func(metishome.ChoiceAnswer) error) ToolFunc {
-	return g.choose(observe, true)
+	return g.choose(func(a metishome.ChoiceAnswer) (string, error) { return "", observe(a) }, true)
 }
 
 // Choose is the port live: the person's answer, judged as in shadow (the card open, its generation the one they
 // heard, the option one of its own, an addressee answering), is handed to the runtime, which gives it to the member
 // as a reading at the next beat. Her rules then own what follows: the premise checked again, and agency's judgement of
 // the way chosen as of any idea of hers. Who answers, where the voice names nobody: the gate's Here (the person here
-// and their role, as a spoken yes is taken: core Yes).
-func (g *Gate) Choose(submit func(metishome.ChoiceAnswer) error) ToolFunc {
+// and their role, as a spoken yes is taken: core Yes). What submit says is what she is told of the answer taken
+// ("": it is her rules' to weigh, the remedy choice).
+func (g *Gate) Choose(submit func(metishome.ChoiceAnswer) (string, error)) ToolFunc {
 	return g.choose(submit, false)
 }
 
-func (g *Gate) choose(hand func(metishome.ChoiceAnswer) error, shadow bool) ToolFunc {
+func (g *Gate) choose(hand func(metishome.ChoiceAnswer) (string, error), shadow bool) ToolFunc {
 	return func(_ context.Context, args map[string]any) map[string]any {
 		t := g.current()
 		p := Proposal{Kind: "answer", Tool: "choose", Card: str(args["card"]),
@@ -122,10 +123,12 @@ func (g *Gate) choose(hand func(metishome.ChoiceAnswer) error, shadow bool) Tool
 			}
 		}
 		v := g.Judge(t, p)
+		var told string
 		g.rec("claim", p.Turn, map[string]any{"by": "voice", "proposal": p, "turn": t})
 		if v.Outcome == Committed {
 			a := metishome.ChoiceAnswer{Card: p.Card, Generation: p.Generation, Option: p.Option, Speaker: t.Speaker}
-			if err := hand(a); err != nil {
+			var err error
+			if told, err = hand(a); err != nil {
 				v = Verdict{Rejected, "stale"}
 			}
 		}
@@ -135,6 +138,9 @@ func (g *Gate) choose(hand func(metishome.ChoiceAnswer) error, shadow bool) Tool
 		}
 		if shadow {
 			return map[string]any{"status": "shadow", "gate": v.Outcome, "text": "The answer was recorded for review."}
+		}
+		if told != "" {
+			return map[string]any{"status": "done", "gate": v.Outcome, "text": told}
 		}
 		return map[string]any{"status": "done", "gate": v.Outcome, "text": "Their answer is taken. Nothing is done yet: your rules weigh " +
 			"the way they chose now, and you will be told what comes of it. Say only that you are on it."}

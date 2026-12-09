@@ -480,6 +480,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		err := (&procSkill{name: provider, procs: func() *procs { return a.procs }}).call(ctx, tool, args, &raw)
 		return raw, err
 	}
+	planned := false // her planner is here: its ways can be offered as a choice (core/ways.go)
 	choiceLive := len(c.Home.ChoiceAddressees) > 0
 	if !cc.NoHome && (choiceLive || len(c.Home.ChoiceShadowAddressees) > 0) {
 		if !c.Home.Composed || a.gate == nil {
@@ -576,6 +577,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// memory and recall (core/memory.go): the world's taste and what was said and played, the voice's and the tasks'
 	reads = append(reads, k.Recall(), k.SurprisedTool())
 	if pt, err := k.PlanTool(); err == nil { // her planner: the whole way ahead, a read (core/plan.go)
+		planned = true
 		reads = append(reads, pt)
 	} else {
 		stdlog.Printf("plan: no planner here (%v)", err)
@@ -679,13 +681,19 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		dcfg.Prefs.Mic = false
 	}
 	tools := withPersonWords(gateTools(voiceTools(k, reads, c.Cards), a.gate, k))
-	if cc.ChoiceHooks != nil {
-		if choiceLive { // the person here answers, in their role, as a spoken yes is taken (core Yes)
-			a.gate.Here = func() (string, string) { r := k.AsksAs(); return r, r }
-			tools = addChoiceTool(tools, a.gate.Choose(k.Home.Choose), true)
-		} else {
-			tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice), false)
-		}
+	// choose is live for her director's remedy choices where they are configured, and for her plan's ways wherever
+	// she plans (no shadow trial running: a trial records answers and hands none over)
+	choosing := a.gate != nil && (choiceLive || planned && len(c.Home.ChoiceShadowAddressees) == 0)
+	if choosing { // the person here answers, in their role, as a spoken yes is taken (core Yes)
+		a.gate.Here = func() (string, string) { r := k.AsksAs(); return r, r }
+		tools = addChoiceTool(tools, a.gate.Choose(func(an metishome.ChoiceAnswer) (string, error) {
+			if an.Card == core.WaysCard {
+				return k.TakeWay(an)
+			}
+			return "", k.Home.Choose(an)
+		}), true)
+	} else if cc.ChoiceHooks != nil {
+		tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice), false)
 	}
 	tools = withToolDiagnostics(tools, L, k.Cfg.Now)
 	d, err := dialogue.New(ctx, dcfg, dialogue.NewEvents(io.Discard), tools)
@@ -696,8 +704,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if charterFor != nil { // who can be here: Nina (#0) and the installed personas; who was here before her start
 		a.personas = startPersonas(c, cc, k, d, L, listed, charterFor, filepath.Join(filepath.Dir(a.live.web), "personas-web"))
 	}
-	if cc.ChoiceHooks != nil {
-		k.Cfg.OnChoiceCards = publishChoices(d, a.gate, choiceLive)
+	if choosing || cc.ChoiceHooks != nil {
+		k.Cfg.OnChoiceCards = publishChoices(d, a.gate, choosing)
 	}
 	d.SavePrefs = func(p dialogue.Prefs) error {
 		_, err := L.Append(now(), "prefs", "set", "", "", p, 1)

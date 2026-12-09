@@ -120,11 +120,18 @@ func TestAJourneyHeldIsReadWatchedToldAndDropped(t *testing.T) {
 		t.Fatalf("CONTROL: told %v, said %v", r.told, r.said)
 	}
 	r.conclude = []string{"coming(journey)", "threatened(journey,disruption)"}
+	var replanned []string // her planner is asked what to do about it, and its answer is part of what she is told
+	r.h.Replan = func(class, by string) string { replanned = append(replanned, class+" "+by); return " A WAY." }
 	r.h.changed(sw.Changed{Watch: sw.Watch{Owner: Owner, Slot: id}, Was: "no", Is: "yes"})
 	if len(r.said) != 1 || !strings.HasPrefix(r.said[0], "important: Transitous says of the 8:27 to Neustadt: TX 597 from Altstadt Hbf is cancelled.") ||
-		!strings.Contains(r.said[0], "(Transitous's)") || !strings.Contains(r.said[0], "reserve, buy or let go of nothing yourself") {
+		!strings.Contains(r.said[0], "(Transitous's)") || !strings.Contains(r.said[0], "reserve, buy or let go of nothing yourself") ||
+		!strings.HasSuffix(r.said[0], " A WAY.") {
 		t.Fatalf("said: %v", r.said)
 	}
+	if len(replanned) != 1 || replanned[0] != "journey disruption" {
+		t.Fatalf("replanned (CONTROL: not on the firing her rules did not call threatened): %v", replanned)
+	}
+	r.h.Replan = nil
 	// while it goes: going(leg)
 	r.now = leaves + 60
 	r.h.changed(sw.Changed{Watch: sw.Watch{Owner: Owner, Slot: id}, Was: "no", Is: "yes"})

@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/plan"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
@@ -45,15 +46,20 @@ func (k *Core) PlanTool() (tasks.Tool, error) {
 		}
 		return k.Home.DirectorHolds()
 	}
-	return planTool(pl, world, func() string { return k.asksAs("owner") }, func(d map[string]any) {
+	k.planner = pl
+	t := planTool(pl, &k.planMu, world, func() string { return k.asksAs("owner") }, func(d map[string]any) {
 		k.Log.Append(k.Cfg.Now(), "plan", "asked", "", "", d, 1)
-	}), nil
+	}, func(ctx context.Context, r plan.Result, role string) bool {
+		// the voice's plan in a person's turn: several ways are theirs to choose (core/ways.go); her tasks' are not asked
+		return dialoguegate.Force(ctx) != "" && k.offerWays(r, role)
+	})
+	return t, nil
 }
 
 // planTool: the tool over a planner, the home's atoms now, who asks, and her log.
-func planTool(pl *plan.Planner, world func() []string, role func() string, log func(map[string]any)) tasks.Tool {
+func planTool(pl *plan.Planner, mu *sync.Mutex, world func() []string, role func() string, log func(map[string]any),
+	offer func(context.Context, plan.Result, string) bool) tasks.Tool {
 	v := pl.Vocabulary()
-	var mu sync.Mutex // one search at a time: the sandbox is one program
 	said := func(kind, slot string) string { return strings.Join(v.Facts[kind][slot], "|") }
 	var how []string
 	for _, s := range v.Says {
@@ -76,7 +82,7 @@ func planTool(pl *plan.Planner, world func() []string, role func() string, log f
 					" (qualities: " + said("quality", "quality") + "; levels: " + said("quality", "level") + "; where: " + said("quality", "where") + ")"},
 			"without": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 				"description": "deeds the person does not want used, as 'deed thing' (e.g. 'end music')"}}},
-		Call: func(_ context.Context, a map[string]any) (string, string) {
+		Call: func(ctx context.Context, a map[string]any) (string, string) {
 			strs := func(key string) (out []string) {
 				xs, _ := a[key].([]any)
 				for _, x := range xs {
@@ -101,7 +107,48 @@ func planTool(pl *plan.Planner, world func() []string, role func() string, log f
 				return "done", "Not planned: " + err.Error()
 			}
 			d["goal"], d["world"], d["plans"], d["states"] = r.Goal, r.World, len(r.Plans), r.States
+			text := r.Brief()
+			if offer != nil && offer(ctx, r, q.As) {
+				d["offered"] = true
+				text += "\nThese ways are now an open choice for the person: ask which they want, each way in the words you are given, " +
+					"and give their answer with choose. Take no step of any way before they have chosen."
+			}
 			log(d)
-			return "done", r.Brief()
+			return "done", text
 		}}
+}
+
+// Replan: a thing held is threatened (held/): the way her rules know to make it safe, for what she is told to say;
+// "" when there is no planner here or no way. Several ways are offered as a choice (core/ways.go). It does nothing.
+func (k *Core) Replan(class, by string) string {
+	if k.planner == nil {
+		return ""
+	}
+	role := k.asksAs("owner")
+	var world []string
+	if k.Home != nil {
+		world = k.Home.DirectorHolds()
+	}
+	q := plan.Question{Want: class + " safe", Now: []string{class + " threatened " + by}, As: role}
+	k.planMu.Lock()
+	r, err := k.planner.Ask(world, q)
+	k.planMu.Unlock()
+	d := map[string]any{"want": q.Want, "now": q.Now, "as": role, "from": "held"}
+	if err != nil {
+		d["refused"] = err.Error()
+		k.Log.Append(k.Cfg.Now(), "plan", "asked", "", "", d, 1)
+		return ""
+	}
+	d["goal"], d["plans"], d["states"] = r.Goal, len(r.Plans), r.States
+	if len(r.Plans) == 0 || r.Already {
+		k.Log.Append(k.Cfg.Now(), "plan", "asked", "", "", d, 1)
+		return ""
+	}
+	text := " What your rules know to do about it, for you to say as a suggestion (nothing of it is done or allowed):\n" + r.Brief()
+	if k.offerWays(r, role) {
+		d["offered"] = true
+		text += "\nThese ways are an open choice for the person: ask which, and give their answer with choose."
+	}
+	k.Log.Append(k.Cfg.Now(), "plan", "asked", "", "", d, 1)
+	return text
 }

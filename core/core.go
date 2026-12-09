@@ -30,6 +30,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+	"github.com/metis-lang-dev/metis-runtime/pkg/plan"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-live/agenda"
@@ -140,7 +141,10 @@ type Config struct {
 }
 
 type Core struct {
-	owed sync.Map // card domain → the verb its last call for a while owes (core/owed.go)
+	ways    ways          // a plan's ways offered to the person (core/ways.go)
+	planner *plan.Planner // her planner, once its tool is had (core/plan.go)
+	planMu  sync.Mutex    // one search at a time: the sandbox is one program
+	owed    sync.Map      // card domain → the verb its last call for a while owes (core/owed.go)
 	strainState
 	// SetupView: her guided setup as her screens show it (the settings event's setup; nil: none)
 	SetupView func() map[string]any
@@ -1377,9 +1381,7 @@ func (k *Core) homeBeat() {
 	}
 	k.Home.Beat()
 	k.checkMachine()
-	if k.Cfg.OnChoiceCards != nil {
-		k.Cfg.OnChoiceCards(k.Home.ChoiceCards())
-	}
+	k.publishCards() // her director's open choices and her plan's ways (core/ways.go)
 }
 
 func (k *Core) reasoning(r metishome.Reasoning) {

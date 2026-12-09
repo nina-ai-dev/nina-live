@@ -5,9 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/plan"
+	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
 // Her planner as a tool, over a small sandbox of its own (testdata/plan-mini: metis-runtime's): the home's atoms and
@@ -24,7 +27,13 @@ func TestPlanToolGivesTheWholeWay(t *testing.T) {
 	home := []string{"on(music)", "level(noise,high)", "something(else)"}
 	role := "owner"
 	var logged []map[string]any
-	tool := planTool(pl, func() []string { reads++; return home }, func() string { return role }, func(d map[string]any) { logged = append(logged, d) })
+	var offered []int // the plans it was asked to offer as a choice; this fake takes two or more
+	tool := planTool(pl, new(sync.Mutex), func() []string { reads++; return home }, func() string { return role },
+		func(d map[string]any) { logged = append(logged, d) },
+		func(_ context.Context, r plan.Result, as string) bool {
+			offered = append(offered, len(r.Plans))
+			return len(r.Plans) > 1
+		})
 	if tool.Name != "plan" || !strings.Contains(tool.Description, "changes nothing") {
 		t.Fatalf("%s: %s", tool.Name, tool.Description)
 	}
@@ -32,6 +41,9 @@ func TestPlanToolGivesTheWholeWay(t *testing.T) {
 	if status != "done" || !strings.Contains(text, "1. end music") || !strings.Contains(text, "2. end washing") ||
 		!strings.Contains(text, "Alone it leaves noise high") || !strings.Contains(text, "answer if it were asked now: go") {
 		t.Fatalf("%s: %s", status, text)
+	}
+	if len(offered) != 1 || offered[0] != 1 || strings.Contains(text, "open choice") || logged[0]["offered"] != nil {
+		t.Errorf("CONTROL: one way is no choice: offered %v, %s", offered, text)
 	}
 	if len(logged) != 1 || logged[0]["plans"] != 1 || logged[0]["as"] != "owner" || reads != 1 {
 		t.Errorf("her log: %+v (the home read %d times)", logged, reads)
@@ -74,5 +86,91 @@ func TestPlannerIsFoundBesideTheOntology(t *testing.T) {
 	os.MkdirAll(filepath.Join(ont, "plan", "build", "plan.image.v-2"), 0o755)
 	if _, err := openPlanner(Config{Ontology: ont}); err == nil || !strings.Contains(err.Error(), "2 sandbox images") {
 		t.Errorf("CONTROL: two images: %v", err)
+	}
+}
+
+// A plan's ways as a choice (core/ways.go): two ways open one card for who asked, each way an option in its steps'
+// words; the person's answer closes it and gives her the chosen way's steps, with nothing done. CONTROLS: one way, or
+// nowhere to answer (no choose tool), opens nothing; an answer for another generation, or after its time, is refused
+// and the card stays or is gone; a newer plan replaces the card.
+func TestAPlansWaysAreAChoiceAndChoosingDoesNothing(t *testing.T) {
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	now := 1000.0
+	var shown [][]metishome.ChoiceCard
+	k := &Core{Log: L, Cfg: Config{Now: func() float64 { return now }}}
+	step := func(d, c string) plan.Step { return plan.Step{Option: plan.Option{Deed: d, Class: c}} }
+	two := plan.Result{Goal: "level_is(humidity,here,fair)", Plans: []plan.Found{
+		{Steps: []plan.Step{step("begin", "dehumidifying")}},
+		{Steps: []plan.Step{step("end", "cooking"), step("begin", "airing")}}}}
+	if k.offerWays(two, "owner") {
+		t.Fatal("CONTROL: offered with nowhere to answer")
+	}
+	k.Cfg.OnChoiceCards = func(c []metishome.ChoiceCard) { shown = append(shown, c) }
+	if k.offerWays(plan.Result{Plans: two.Plans[:1]}, "owner") || len(shown) != 0 {
+		t.Fatal("CONTROL: one way offered")
+	}
+	if !k.offerWays(two, "owner") || len(shown) != 1 || len(shown[0]) != 1 {
+		t.Fatalf("two ways: %v", shown)
+	}
+	c := shown[0][0]
+	if c.ID != WaysCard || c.Generation != "ways-1" || c.Addressees[0] != "owner" || len(c.Options) != 2 ||
+		c.Options[0].Meaning != "begin dehumidifying" || c.Options[1].Meaning != "end cooking, then begin airing" {
+		t.Fatalf("the card: %+v", c)
+	}
+	if _, err := k.TakeWay(metishome.ChoiceAnswer{Card: WaysCard, Generation: "ways-0", Option: "way1"}); err == nil || len(k.wayCards()) != 1 {
+		t.Fatal("CONTROL: an answer for another generation taken, or the card gone")
+	}
+	text, err := k.TakeWay(metishome.ChoiceAnswer{Card: WaysCard, Generation: "ways-1", Option: "way2", Speaker: "owner"})
+	if err != nil || !strings.Contains(text, "1. end cooking; 2. begin airing") || !strings.Contains(text, "has done nothing") {
+		t.Fatalf("chosen: %q %v", text, err)
+	}
+	if len(k.wayCards()) != 0 || len(shown[len(shown)-1]) != 0 {
+		t.Fatalf("the card stays after its answer: %v", shown)
+	}
+	k.offerWays(two, "owner")
+	k.offerWays(two, "owner")
+	if g := k.wayCards()[0].Generation; g != "ways-3" {
+		t.Fatalf("a newer plan: generation %s", g)
+	}
+	now += waysOpen + 1
+	if _, err := k.TakeWay(metishome.ChoiceAnswer{Card: WaysCard, Generation: "ways-3", Option: "way1"}); err == nil || len(k.wayCards()) != 0 {
+		t.Fatal("CONTROL: an answer after its time taken")
+	}
+	var kinds []string
+	L.Read(context.Background(), 0, func(e nlog.Event) error { kinds = append(kinds, e.Kind); return nil }, "plan")
+	if strings.Join(kinds, " ") != "offered chosen offered offered" {
+		t.Fatalf("her log: %v", kinds)
+	}
+}
+
+// Against her real sandbox (NINA_PLAN_ONTOLOGY: an ontology folder with plan/build built; skipped without it): a
+// journey a disruption threatens is replanned to "safe", and what she is told has the steps. CONTROL: a class her
+// rules have no way for gives nothing to say.
+func TestReplanOnTheRealSandbox(t *testing.T) {
+	ont := os.Getenv("NINA_PLAN_ONTOLOGY")
+	if ont == "" {
+		t.Skip("NINA_PLAN_ONTOLOGY not set")
+	}
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	k := &Core{Log: L, Cfg: Config{Ontology: ont, Now: func() float64 { return 1 }}}
+	if _, err := k.PlanTool(); err != nil {
+		t.Fatal(err)
+	}
+	defer k.planner.Close()
+	text := k.Replan("journey", "disruption")
+	t.Log(text)
+	if !strings.Contains(text, "reserve journey") || !strings.Contains(text, "release journey") {
+		t.Fatalf("a threatened journey: %q", text)
+	}
+	if text := k.Replan("parcel", "disruption"); text != "" {
+		t.Fatalf("CONTROL: a parcel: %q", text)
 	}
 }

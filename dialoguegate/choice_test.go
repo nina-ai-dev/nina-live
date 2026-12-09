@@ -96,12 +96,12 @@ func TestChoiceLiveHandsTheAnswerOfThePersonHere(t *testing.T) {
 	var handed []metishome.ChoiceAnswer
 	refuse := false
 	g := New(false, nil)
-	choose := g.Choose(func(a metishome.ChoiceAnswer) error {
+	choose := g.Choose(func(a metishome.ChoiceAnswer) (string, error) {
 		if refuse {
-			return context.Canceled
+			return "", context.Canceled
 		}
 		handed = append(handed, a)
-		return nil
+		return "", nil
 	})
 	card := metishome.ChoiceCard{Generation: "g1", ChoiceOffer: metishome.ChoiceOffer{ID: "humidity=high", Addressees: []string{"owner"},
 		Options: []metishome.ChoiceOption{{ID: "begin,dehumidifying", Meaning: "begin dehumidifying"}, {ID: "begin,airing", Meaning: "begin airing"}}}}
