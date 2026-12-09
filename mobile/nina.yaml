@@ -20,10 +20,12 @@ voice: ~/nina/voice.md
 tasks:
   enabled: true
   provider: google
-  model: gemini-3.8-flash
+  model: gemini-4-hydrogen   # the maintainer, 2026-12-09: first (free tier: 3-7 s; 3.8 Flash timed out at 60 s most tries)
   key: ~/.config/fsttm/gemini-tasks.key
+  thinking: low               # her Settings may raise it (medium, high)
   fallback:
     - {provider: google, model: gemini-3.5-flash, key: ~/.config/fsttm/gemini-tasks.key}
+    - {provider: google, model: gemini-3.8-flash, key: ~/.config/fsttm/gemini-tasks.key}
     - {provider: google, model: gemini-3.5-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}
     - {provider: google, model: gemini-3.1-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}
   max_turns: 10

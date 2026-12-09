@@ -9,7 +9,9 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +33,8 @@ type Settings struct {
 	// TaskModels: her tasks' models in order (provider/id, of her config's model and fallbacks; nil:
 	// her config's chain)
 	TaskModels []string `json:"task_models,omitempty"`
+	// TaskThinking: how much her models think before answering (low, medium, high; "": her config's, else low)
+	TaskThinking string `json:"task_thinking,omitempty"`
 	// DND: do-not-disturb asked by the switch on her settings; DNDSpans: the times of day it is asked by itself
 	// (core/dnd.go)
 	DND      bool      `json:"dnd,omitempty"`
@@ -103,6 +107,16 @@ func (k *Core) WhatsAppChanged() { k.settingsNow() }
 
 // Action is a panel action of Nina's own (false: not hers).
 func (k *Core) Action(action, arg string) (bool, error) {
+	if action == "task_models_refresh" { // the models her keys may use, read from their providers' lists: offered on her Settings
+		if k.Tasks == nil {
+			return true, fmt.Errorf("no task runner in her config")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		_, err := k.Tasks.Refresh(ctx)
+		k.settingsNow()
+		return true, err
+	}
 	switch action { // her WhatsApp's device: done, not kept as a setting
 	case "whatsapp_link", "whatsapp_unlink", "whatsapp_refresh":
 		k.mu.Lock()
@@ -139,6 +153,13 @@ func (k *Core) Action(action, arg string) (bool, error) {
 		for _, m := range strings.Split(arg, ",") {
 			if m = strings.TrimSpace(m); m != "" {
 				st.TaskModels = append(st.TaskModels, m)
+			}
+		}
+	case "task_thinking": // low, medium, high; "": her config's
+		st.TaskThinking = strings.ToLower(strings.TrimSpace(arg))
+		if k.Tasks != nil && st.TaskThinking != "" {
+			if _, levels := k.Tasks.Thinking(); !slices.Contains(levels, st.TaskThinking) {
+				return true, fmt.Errorf("thinking %q: one of %s", st.TaskThinking, strings.Join(levels, ", "))
 			}
 		}
 	case "whatsapp_show": // "Office, Pero Theia"; "": none (not her config's: the person unticked them all)
@@ -244,6 +265,10 @@ func (k *Core) applySettings(st Settings) error {
 		if chainErr = k.Tasks.SetChain(st.TaskModels); chainErr != nil {
 			k.Tasks.SetChain(nil) // her config's chain
 		}
+		if err := k.Tasks.SetThinking(st.TaskThinking); err != nil { // a saved level no longer offered: her config's
+			k.Tasks.SetThinking("")
+			chainErr = errors.Join(chainErr, err)
+		}
 	}
 	k.settingsNow()
 	return chainErr
@@ -261,7 +286,9 @@ func (k *Core) settingsNow() {
 	f := map[string]any{"name": st.Name, "persona": st.Persona, "dnd": k.dndView(), "still": k.stillNow(st)}
 	if k.Tasks != nil {
 		all, active := k.Tasks.Models()
-		f["task_models"] = map[string]any{"all": all, "active": active}
+		now, health := k.Tasks.Health()
+		think, levels := k.Tasks.Thinking()
+		f["task_models"] = map[string]any{"all": all, "active": active, "now": now, "health": health, "thinking": think, "levels": levels}
 	}
 	if k.WhatsApp != nil {
 		f["whatsapp_show"] = k.WhatsApp.Shown()

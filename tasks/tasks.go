@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -92,6 +93,11 @@ type Config struct {
 	// handed to the next model (0: 45 s). pi gives Google requests no timeout of their own: a hung
 	// Gemini call had held a WhatsApp answer for the task's whole 3 minutes (2026-11-26).
 	Idle time.Duration
+	// Health: the file her models' health is kept in (health.go: which rests, until when); "": in memory only
+	Health string
+	// Thinking: how much her models think before answering, at her start (low, medium or high; "": low). The
+	// person's choice on her Settings replaces it (SetThinking).
+	Thinking string
 	// Gate: the dialogue gate's side plugin on pi's BeforeToolCall (dialoguegate.Gate.TaskCall): a
 	// task's step is Nina's proposal, its source the turn that asked for the task; nil: none
 	Gate func(task, tool string, args map[string]any) (block bool, reason string)
@@ -106,8 +112,9 @@ type Runner struct {
 	// an order); nil: the configured one (the model, then the fallbacks)
 	cmu     sync.Mutex
 	active  []alt
-	hot     map[string]time.Time // a model that answered "overloaded": skipped until then (5 min)
-	files   map[string]string    // the API keys' files by provider ("" the environment), read at each use
+	health  *health           // each model's failures: which rests now (health.go)
+	think   atomic.Value      // string: the thinking level in use (SetThinking)
+	files   map[string]string // the API keys' files by provider ("" the environment), read at each use
 	mu      sync.Mutex
 	n       int
 	live    map[string]*Task
@@ -181,7 +188,11 @@ func New(c Config) (*Runner, error) {
 	if c.Now == nil {
 		c.Now = func() float64 { return float64(time.Now().UnixNano()) / 1e9 }
 	}
-	r := &Runner{cfg: c, model: m, live: map[string]*Task{}, files: map[string]string{string(m.Provider): c.KeyFile}}
+	r := &Runner{cfg: c, model: m, live: map[string]*Task{}, files: map[string]string{string(m.Provider): c.KeyFile},
+		health: newHealth(c.Health, time.Now)}
+	if err := r.SetThinking(""); err != nil {
+		return nil, err
+	}
 	for _, f := range c.Fallbacks {
 		fm := f.ModelValue
 		if fm == nil {
@@ -367,10 +378,15 @@ func (r *Runner) chosen() []alt {
 
 func (r *Runner) configured() []alt { return append([]alt{{r.model, r.cfg.KeyFile}}, r.alts...) }
 
-// Models: the configured models (the choices: provider/id) and the chain in use, in order.
+// Models: the configured models and those Refresh found (the choices: provider/id), and the chain in use, in order.
 func (r *Runner) Models() (all, active []string) {
 	for _, a := range r.configured() {
 		all = append(all, modelKey(a.model))
+	}
+	for _, f := range r.health.foundNow() {
+		if !slices.Contains(all, f) {
+			all = append(all, f)
+		}
 	}
 	for _, a := range r.chosen() {
 		active = append(active, modelKey(a.model))
@@ -411,10 +427,6 @@ func (r *Runner) SetChain(names []string) error {
 	return nil
 }
 
-// hotFor: how long a model that answered "overloaded" is passed over (Google's "high demand" lasts
-// minutes: each task had spent ~2 min on it before its fallback, 2026-11-26, past a WhatsApp answer's time).
-const hotFor = 5 * time.Minute
-
 // another: a model of a provider whose key her config has, named by the person (provider/id: the
 // model their own plan offers, e.g. an OpenRouter one): pi's catalog entry, else the configured model
 // of that provider with the id changed (same API, same key).
@@ -440,31 +452,54 @@ func (r *Runner) another(name string) (alt, bool) {
 	return alt{}, false
 }
 
-// pick: the first model of the chain not overloaded lately (the first, when all are).
+// pick: the first model of the chain not resting (health.go); when all rest, the one whose rest ends first.
 func (r *Runner) pick(chain []alt) int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	best := 0
 	for i, a := range chain {
-		if time.Now().After(r.hot[modelKey(a.model)]) {
+		k := modelKey(a.model)
+		if !r.health.resting(k) {
 			return i
 		}
+		if r.health.until(k).Before(r.health.until(modelKey(chain[best].model))) {
+			best = i
+		}
 	}
-	return 0
+	return best
 }
 
-func (r *Runner) overheat(m *ai.Model) {
-	r.mu.Lock()
-	if r.hot == nil {
-		r.hot = map[string]time.Time{}
+// Thinking levels the person may choose (Gemini's LOW, MEDIUM, HIGH; its XHIGH not offered: the maintainer,
+// 2026-12-09). Until then her tasks sent none ("off"), each model thinking as its default.
+var thinkingLevels = []string{"low", "medium", "high"}
+
+// SetThinking: how much her models think before answering ("": her config's, else low).
+func (r *Runner) SetThinking(level string) error {
+	level = strings.ToLower(strings.TrimSpace(level))
+	if level == "" {
+		level = strings.ToLower(strings.TrimSpace(r.cfg.Thinking))
 	}
-	r.hot[modelKey(m)] = time.Now().Add(hotFor)
-	r.mu.Unlock()
+	if level == "" {
+		level = "low"
+	}
+	if !slices.Contains(thinkingLevels, level) {
+		return fmt.Errorf("tasks: thinking %q: one of %s", level, strings.Join(thinkingLevels, ", "))
+	}
+	r.think.Store(level)
+	return nil
 }
 
-func (r *Runner) isHot(m *ai.Model) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return time.Now().Before(r.hot[modelKey(m)])
+// Thinking: the level in use, and the levels to choose from.
+func (r *Runner) Thinking() (string, []string) {
+	return r.thinking(), append([]string(nil), thinkingLevels...)
+}
+
+func (r *Runner) thinking() string { s, _ := r.think.Load().(string); return s }
+
+// Health: the model her next task starts on, and the models resting or with strikes (health.go).
+func (r *Runner) Health() (now string, models map[string]Health) {
+	if ch := r.chain(); len(ch) > 0 {
+		now = modelKey(ch[r.pick(ch)].model)
+	}
+	return now, r.health.view()
 }
 
 func modelKey(m *ai.Model) string { return string(m.Provider) + "/" + m.ID }
@@ -495,7 +530,7 @@ func (r *Runner) now() float64 {
 // agent gives the task its agent (its model can change during the run: run's fallbacks).
 func (r *Runner) agent(t *Task, m *ai.Model) {
 	t.Agent = agent.NewAgent(agent.AgentOptions{
-		InitialState: &agent.AgentState{SystemPrompt: r.cfg.System, Model: m, Tools: r.tools(t)},
+		InitialState: &agent.AgentState{SystemPrompt: r.cfg.System, Model: m, Tools: r.tools(t), ThinkingLevel: agent.ThinkingLevel(r.thinking())},
 		GetApiKey:    r.keyOf,
 		// the free tier's 503 "high demand" is transient: pi backs off (Retry-After honoured); twice,
 		// then the next model (2026-11-25: six retries took two of the task's three minutes)
@@ -702,14 +737,16 @@ func (r *Runner) run(parent context.Context, t *Task) {
 	}
 	// the model overloaded: the task goes on with the next model (tasks.fallback, as Ask's), from its
 	// transcript (the calls made stay made, none again), the failed turn dropped; an overloaded model is
-	// passed over by the tasks after it for a while (pick)
+	// passed over by the tasks after it until its rest ends (pick, health.go)
 	cur := t.chain[t.start].model
+	var marked *ai.Model
 	for _, m := range t.chain[t.start+1:] {
 		if !overloaded(t.Err) || ctx.Err() != nil || t.stopped {
 			break
 		}
-		r.overheat(cur)
-		if r.isHot(m.model) {
+		r.health.fail(modelKey(cur), t.Err)
+		marked = cur
+		if r.health.resting(modelKey(m.model)) {
 			continue
 		}
 		cur = m.model
@@ -725,6 +762,12 @@ func (r *Runner) run(parent context.Context, t *Task) {
 		if t.Err == nil && st.ErrorMessage != "" {
 			t.Err = fmt.Errorf("%s", firstLine(st.ErrorMessage))
 		}
+	}
+	switch { // the model that ran last: answered, its strikes gone; overloaded too, it rests
+	case t.Err == nil:
+		r.health.ok(modelKey(cur))
+	case overloaded(t.Err) && ctx.Err() == nil && !t.stopped && marked != cur:
+		r.health.fail(modelKey(cur), t.Err)
 	}
 	for i := len(st.Messages) - 1; i >= 0; i-- {
 		if st.Messages[i].MessageRole() == ai.RoleAssistant {
@@ -1006,6 +1049,15 @@ func (r *Runner) Ask(ctx context.Context, system, prompt string) (string, error)
 	if chain[0].key() == "" {
 		return "", ErrNoKey
 	}
+	var awake, resting []alt // the models not resting first, in the person's order; then the resting ones
+	for _, a := range chain {
+		if r.health.resting(modelKey(a.model)) {
+			resting = append(resting, a)
+		} else {
+			awake = append(awake, a)
+		}
+	}
+	chain = append(awake, resting...)
 	var out string
 	var err error
 	for i, m := range chain {
@@ -1024,6 +1076,12 @@ func (r *Runner) Ask(ctx context.Context, system, prompt string) (string, error)
 			f["error"] = err.Error()
 		}
 		r.log("ask", "", f)
+		switch {
+		case err == nil && out != "":
+			r.health.ok(modelKey(m.model))
+		case overloaded(err) && ctx.Err() == nil:
+			r.health.fail(modelKey(m.model), err)
+		}
 		if err == nil && out != "" || ctx.Err() != nil {
 			break
 		}
@@ -1033,7 +1091,7 @@ func (r *Runner) Ask(ctx context.Context, system, prompt string) (string, error)
 
 func (r *Runner) ask1(ctx context.Context, m alt, system, prompt string, retries int) (string, error) {
 	a := agent.NewAgent(agent.AgentOptions{
-		InitialState: &agent.AgentState{SystemPrompt: system, Model: m.model},
+		InitialState: &agent.AgentState{SystemPrompt: system, Model: m.model, ThinkingLevel: agent.ThinkingLevel(r.thinking())},
 		GetApiKey:    func(string) string { return m.key() },
 		MaxRetries:   retries,
 		HTTPClient:   safehttp.Client(300 * time.Second), // no redirect (the key's header); pi's own wait for headers

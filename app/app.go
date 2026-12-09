@@ -110,6 +110,8 @@ type Config struct {
 			Model    string `yaml:"model"`
 			Key      string `yaml:"key"`
 		} `yaml:"fallback"` // the one-shot asks' (narration) next models when the first fails
+		// thinking: how much her models think before answering (low, medium, high; default low): her Settings may change it
+		Thinking string `yaml:"thinking"`
 	} `yaml:"tasks"`
 	Search struct { // web_search (websearch/): Google Search grounding through Gemini Flash
 		Enabled bool     `yaml:"enabled"`
@@ -484,7 +486,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			fbs = append(fbs, tasks.Fallback{Provider: f.Provider, Model: f.Model, KeyFile: expand(f.Key)})
 		}
 		cc.Tasks = &tasks.Config{Provider: c.Tasks.Provider, Model: c.Tasks.Model, KeyFile: c.Tasks.Key, System: charter, Fallbacks: fbs,
-			MaxTurns: c.Tasks.MaxTurns, Timeout: c.Tasks.Timeout,
+			MaxTurns: c.Tasks.MaxTurns, Timeout: c.Tasks.Timeout, Thinking: c.Tasks.Thinking,
+			Health: filepath.Join(filepath.Dir(expand(c.Log)), "task-models.json"), // her models' health and the ones found
 			Mech:   tasks.Mechanisms{Transform: on(c.Tasks.Transform), Steer: on(c.Tasks.Steer), FollowUp: on(c.Tasks.FollowUp), Recall: on(c.Tasks.Recall)},
 			Strain: func(err error) { strainOf("mind", err) }}
 		if a.gate != nil {
