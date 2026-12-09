@@ -388,3 +388,28 @@ func TestTypingWhileSheWrites(t *testing.T) {
 		t.Errorf("sent: %v", got)
 	}
 }
+
+// nina-controller's case 3 (communication 0.4.4, 2026-12-09): her one word in a group is the account's first name, as
+// the plugin gives it (chat_set names): "Hey <owner>, …" in a chosen group is answered; a message naming neither her
+// word nor the owner is kept; the owner's own message is never answered. Invented names and messages only.
+func TestAGroupMessageNamingTheOwner(t *testing.T) {
+	MinGapOff(t)
+	r := newRig(t)
+	r.choose(t, "-100")
+	if ok, err := r.h.Action("chat_set", `{"channel":"telegram","names":"Grace"}`); !ok || err != nil {
+		t.Fatalf("chat_set names: %v %v", ok, err)
+	}
+	for _, c := range []struct{ js, want string }{
+		{grp("g1", "Hey Grace, are you coming at six?", ""), Answering},
+		{grp("g2", "grace? the keys are on the desk", ""), Answering}, // her word as a word, any case
+		{grp("g3", "lunch at noon, everyone?", ""), Kept},             // naming neither: kept
+		{grp("g4", "Gracefully done", ""), Kept},                      // CONTROL: a longer word is not her name
+		{grp("g5", "Grace here: I am on my way", `,"me":true`), Kept}, // the owner's own message
+	} {
+		got := r.in(t, c.js)
+		r.wait()
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", c.js, got, c.want)
+		}
+	}
+}

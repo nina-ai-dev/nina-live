@@ -147,9 +147,11 @@ func TestRefreshKeepsTheModelsForTasks(t *testing.T) {
 // models among her choices; none is asked anything. CONTROL: a refusal of the list is an error, and the choices stay.
 func TestRefreshOffersTheModelsTheKeyLists(t *testing.T) {
 	var gotKey string
+	var asked []string // every path asked: the list only, never a model (nina-controller's case 2, 2026-12-09)
 	refuse := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		gotKey = q.Header.Get("x-goog-api-key")
+		asked = append(asked, q.URL.Path)
 		if refuse {
 			w.WriteHeader(403)
 			w.Write([]byte(`{"error":{"message":"API key not valid"}}`))
@@ -178,6 +180,11 @@ func TestRefreshOffersTheModelsTheKeyLists(t *testing.T) {
 	}
 	if all, _ := r.Models(); len(all) != 2 || all[1] != "google/gemini-4-carbon" {
 		t.Errorf("her choices: %v", all)
+	}
+	for _, p := range asked {
+		if p != "/models" {
+			t.Errorf("a model asked by Refresh: %s", p)
+		}
 	}
 	if err := r.SetChain([]string{"google/gemini-4-carbon", "google/gemini-4-hydrogen"}); err != nil {
 		t.Errorf("a found model chosen: %v", err)
