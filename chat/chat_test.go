@@ -26,7 +26,10 @@ func (f *fakeSender) Send(_ context.Context, chat, text, reply string) (string, 
 	if f.fail != nil {
 		return "", f.fail
 	}
-	f.sent = append(f.sent, chat+"|"+reply+"|"+text)
+	if !strings.HasPrefix(text, Mark) {
+		return "", fmt.Errorf("her answer without her mark: %q", text)
+	}
+	f.sent = append(f.sent, chat+"|"+reply+"|"+strings.TrimPrefix(text, Mark))
 	return fmt.Sprintf("out-%d", len(f.sent)), nil
 }
 
@@ -134,6 +137,9 @@ func TestWhoSheAnswers(t *testing.T) {
 		{grp("5", "ninapolis is a city", ""), Kept},
 		{grp("6", "@nina_home_bot weather", `,"mentions_her":true`), Answering},
 		{grp("7", "thanks", `,"reply_to":"99","reply_to_her":true`), Answering},
+		{grp("7b", "and you?", `,"reply_to":"out-2"`), Answering}, // a reply to her answer (out-2: her 4th's), found in her store
+		{grp("7c", "agreed", `,"reply_to":"3"`), Kept},            // a reply to someone else's message
+		{grp("7d", "\u2063Nina here: it is noon", ""), Kept},      // another Nina's answer (her mark): never answered
 		{grp("8", "nina, beep", `,"bot":true`), Kept},
 		{grp("9", "nina said so", `,"me":true`), Kept},
 	} {
@@ -144,7 +150,7 @@ func TestWhoSheAnswers(t *testing.T) {
 		}
 	}
 	sent := r.s.got()
-	want := []string{"42||Hello from Nina", "-100|4|Hello from Nina", "-100|6|Hello from Nina", "-100|7|Hello from Nina"}
+	want := []string{"42||Hello from Nina", "-100|4|Hello from Nina", "-100|6|Hello from Nina", "-100|7|Hello from Nina", "-100|7b|Hello from Nina"}
 	if strings.Join(sent, "\n") != strings.Join(want, "\n") {
 		t.Errorf("sent:\n%s\nwant:\n%s", strings.Join(sent, "\n"), strings.Join(want, "\n"))
 	}

@@ -196,6 +196,20 @@ func (s *store) recent(channel, chat string, n int) []Msg {
 	return out
 }
 
+// hers: whether id is one of her answers in a chat (of the messages kept there).
+func (s *store) hers(channel, chat, id string) bool {
+	found := false
+	s.sp.Scan(msgPrefix(channel, chat), nil, true, KeepPerChat, func(_, v []byte) bool {
+		var m Msg
+		if json.Unmarshal(v, &m) == nil && m.ID == id {
+			found = m.FromHer
+			return false
+		}
+		return true
+	})
+	return found
+}
+
 // latestFrom: a chat's latest message someone else wrote since since (ok false: none).
 func (s *store) latestFrom(channel, chat string, since int64) (Msg, bool) {
 	var got Msg

@@ -170,6 +170,12 @@ func (h *Hub) In(name string, b []byte) (string, error) {
 		m.At = now.Unix()
 	}
 	m.Channel = name
+	if t, ok := strings.CutPrefix(m.Text, Mark); ok { // another Nina's answer: kept, never answered (two Ninas in a chat
+		m.Text, m.Bot = t, true // answered each other for ever: the maintainer's group, 2026-12-09)
+	}
+	if m.ReplyTo != "" && h.st.hers(name, m.Chat, m.ReplyTo) { // a reply to one of her answers, whoever the channel
+		m.ReplyToHer = true // says it quotes (on the person's own number, a reply to their message is not one to her)
+	}
 	h.mu.Lock()
 	set, names := c.set, c.names
 	h.mu.Unlock()
@@ -309,7 +315,7 @@ func (h *Hub) ask(c *channel, m Msg) string {
 
 // sent: her text sent to m's chat and kept as hers.
 func (h *Hub) sent(ctx context.Context, c *channel, m Msg, text, reply string) {
-	id, err := c.send.Send(ctx, m.Chat, text, reply)
+	id, err := c.send.Send(ctx, m.Chat, Mark+text, reply)
 	if err != nil {
 		h.event(c, "chat_error", map[string]any{"channel": c.name, "chat": m.ChatName, "err": err.Error()})
 		h.h.Logf("chat %s: her answer in %s not sent: %v", c.name, m.Chat, err)

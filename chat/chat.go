@@ -27,6 +27,10 @@ import (
 	"time"
 )
 
+// Mark begins each of her answers on a channel (U+2063, invisible): a message that begins with it is another Nina's,
+// kept and never answered, so two Ninas in one chat do not answer each other for ever.
+const Mark = "\u2063"
+
 // Direct and Group are a chat's kinds.
 const (
 	Direct = "direct"
