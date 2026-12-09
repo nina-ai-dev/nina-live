@@ -893,6 +893,14 @@ func (h *Host) warned(st Station, why string) {
 	}
 }
 
+// NoPlayer is what she is told, and says, when this machine has no music player: her rules would choose a station and
+// her line name it, and nothing play (nina-home, 2026-12-09: "I switch to jazz (Anon.FM)", silence, its volume at
+// 100% under the person's presses).
+const NoPlayer = "There is no music player on this machine, so no music can play here. (A player is named in her settings: music.mpd.)"
+
+// HasPlayer: is there a player for the stations (false: her music's rules run, nothing plays)?
+func (h *Host) HasPlayer() bool { return h != nil && h.Backend != nil }
+
 // playOne plays st on the player, else the next that will (alts; then, when those are spent, a search for the genre
 // or the words): a station the player cannot open is set aside for a day (dead), so her taste does not choose it
 // again (pero, 2026-12-04: a station gone 404 chosen for "ambient" each time, and silence). It returns the station

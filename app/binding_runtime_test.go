@@ -223,6 +223,9 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 					tools["home_told"], a.K.Cfg.Everybody, a.K.Cfg.Trusted, a.K.Cfg.GreetAfter)
 			}
 			// the told card answers on her beats
+			// the studio's player: one that takes every station (no player at all is said so, music.NoPlayer: her rules'
+			// answers are what this tests)
+			a.K.Music.Backend = officePlayer{}
 			runCtx, stopRun := context.WithCancel(ctx)
 			defer stopRun()
 			go a.K.Run(runCtx, 50*time.Millisecond)
@@ -327,3 +330,10 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 		})
 	}
 }
+
+// officePlayer: the studio's player in the office harness, taking every station
+type officePlayer struct{}
+
+func (officePlayer) Play(context.Context, string) error    { return nil }
+func (officePlayer) Stop(context.Context) error            { return nil }
+func (officePlayer) Volume(context.Context, float64) error { return nil }

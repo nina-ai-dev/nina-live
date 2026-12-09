@@ -826,6 +826,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		if k.Home == nil && (action == "music" || action == "music_play") {
 			return true, errors.New(premisesIssue)
 		}
+		if (action == "music" || action == "music_play") && k.Music != nil && !k.Music.HasPlayer() {
+			return true, errors.New(music.NoPlayer)
+		}
 		if action == "music" { // her Music card's buttons (off Home Assistant): her music rules' own verbs, nothing else
 			verb := strings.ToUpper(strings.TrimSpace(arg))
 			switch verb { // her Radio card's ⏭ ⏮ 🔇: the host, directly (no voice, no reply), as a car radio's buttons

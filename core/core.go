@@ -1503,6 +1503,9 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	if k.Home == nil {
 		return metishome.Outcome{Status: "refused", Text: "Home controls are unavailable. See the premises status in Settings."}
 	}
+	if tool == "home_music" && k.Music != nil && !k.Music.HasPlayer() { // no player: said so, not a station named over silence
+		return metishome.Outcome{Status: "refused", Text: music.NoPlayer}
+	}
 	if tool == "home_scenes" && !k.Cfg.Composed && args["except"] != nil && args["except"] != "" {
 		return metishome.Outcome{Status: "refused", Text: "This home cannot apply a scene with an exception. Which individual changes do you want?"}
 	}
