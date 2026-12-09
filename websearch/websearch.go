@@ -31,7 +31,7 @@ const Stream = "search"
 var ErrNoEngine = errors.New("no search plugin")
 
 type Searcher struct {
-	// Engine: her search plugin's (nina-search-plugin, its tool nina_web_search): SearXNG's JSON answer for a query,
+	// Engine: her search plugin's (nina-searxng, its tool nina_web_search): SearXNG's JSON answer for a query,
 	// tried first; nil none, or ErrNoEngine at a call: none installed now (the user, 2026-12-09: Google gives no
 	// search API without billing, so her own engine, the same on a phone)
 	Engine  func(ctx context.Context, query string) ([]byte, error)

@@ -31,7 +31,7 @@ type Provides struct {
 	Agenda *AgendaProvides `yaml:"agenda"`
 	Media  []string        `yaml:"media"` // videos, photos
 	Mail   []string        `yaml:"mail"`  // read, draft
-	// Search: her web search's own engine (nina-search-plugin): its tool nina_web_search {query, top} answers as
+	// Search: her web search's own engine (nina-searxng): its tool nina_web_search {query, top} answers as
 	// SearXNG's JSON does
 	Search bool `yaml:"search"`
 }
