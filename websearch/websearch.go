@@ -9,6 +9,7 @@ package websearch
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,10 +27,13 @@ import (
 // Stream is the log's stream of searches (each: the query, the model, the web queries it ran).
 const Stream = "search"
 
+// ErrNoEngine: no search plugin installed or running now (Engine's answer): the next backend asked, nothing said.
+var ErrNoEngine = errors.New("no search plugin")
+
 type Searcher struct {
 	// Engine: her search plugin's (nina-search-plugin, its tool nina_web_search): SearXNG's JSON answer for a query,
-	// tried first; nil none (the user, 2026-12-09: Google gives no search API without billing, so her own engine,
-	// the same on a phone)
+	// tried first; nil none, or ErrNoEngine at a call: none installed now (the user, 2026-12-09: Google gives no
+	// search API without billing, so her own engine, the same on a phone)
 	Engine  func(ctx context.Context, query string) ([]byte, error)
 	SearXNG string        // its URL (http://127.0.0.1:8888): tried after the plugin; "" none
 	Top     int           // SearXNG's results given (0: 5)
@@ -103,7 +107,9 @@ func (s *Searcher) Search(ctx context.Context, query string) (string, error) {
 				return text, nil
 			}
 		}
-		errs = append(errs, "her search plugin: "+err.Error())
+		if !errors.Is(err, ErrNoEngine) {
+			errs = append(errs, "her search plugin: "+err.Error())
+		}
 	}
 	if s.SearXNG != "" {
 		text, err := s.searx(ctx, query)

@@ -13,6 +13,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -22,6 +23,7 @@ import (
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/websearch"
 )
 
 // Provides is what a plugin's process provides of her skills.
@@ -51,6 +53,52 @@ func provider(listed []Plugin, has func(Provides) bool) (string, Provides) {
 		}
 	}
 	return "", Provides{}
+}
+
+// provider: the name of her running plugin that provides it ("" none; the first by name), from what each declared at
+// its start, so that one installed while she runs is found at once.
+func (p *procs) provider(has func(Provides) bool) string {
+	if p == nil {
+		return ""
+	}
+	p.mu.Lock()
+	sups := make([]*plugSup, 0, len(p.sups))
+	for _, s := range p.sups {
+		sups = append(sups, s)
+	}
+	p.mu.Unlock()
+	slices.SortFunc(sups, func(a, b *plugSup) int { return strings.Compare(a.name, b.name) })
+	for _, s := range sups {
+		if has(s.proc.Provides) && s.status().State != "stopped" {
+			return s.name
+		}
+	}
+	return ""
+}
+
+// searchPlugin is her web search's own engine (websearch.Searcher.Engine): the plugin that provides search found at
+// each call, so one installed, turned off or taken away while she runs counts at once, no restart (the user,
+// 2026-12-09). Its tool nina_web_search answers in SearXNG's JSON.
+type searchPlugin struct {
+	procs func() *procs
+	mu    sync.Mutex
+	ps    *procSkill // the last one's (its MCP session kept while it is the same plugin)
+}
+
+func (s *searchPlugin) search(ctx context.Context, query string) ([]byte, error) {
+	n := s.procs().provider(func(p Provides) bool { return p.Search })
+	if n == "" {
+		return nil, websearch.ErrNoEngine
+	}
+	s.mu.Lock()
+	if s.ps == nil || s.ps.name != n {
+		s.ps = &procSkill{name: n, procs: s.procs}
+	}
+	ps := s.ps
+	s.mu.Unlock()
+	var raw json.RawMessage
+	err := ps.call(ctx, "nina_web_search", map[string]any{"query": query, "top": 10}, &raw)
+	return raw, err
 }
 
 // procSkill calls one plugin's process for one of her skills: each call finds the process then (her tools are made
