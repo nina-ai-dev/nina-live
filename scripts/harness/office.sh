@@ -22,6 +22,8 @@
 #   CRED_KEYS       the Gemini key files copied (default ~/.config/fsttm/gemini*.key); TUYA_DATA the tuya plugin's data
 #                   (default ~/.local/share/nina/plugins-data/tuya). Copied 0600 into DIR, never printed.
 #   SAY_WAIT        seconds say waits for her reply (default 60)
+#   TRAVEL=fake     also an invented travel provider (scripts/harness/faketravel: two stops, one train ~11 minutes
+#                   ahead, travel's own adapter with its watch: section; held and read again, cancelled from the 2nd read)
 #   PREMISES        office (default: the office-worker plugin binds the premises) or house: no binding, her home's own
 #                   catalog (CATALOG, default this nina-live's catalog/: its domains' image built, the ontology beside
 #                   them, and its planner's sandbox when it has one), its map discovered from the home's provider
@@ -97,7 +99,12 @@ prepare)
   [ "$PREMISES" = office ] && export_ref nina-office-worker "${OFFICE_REF:-origin/main}" "$P/nina-office-worker"
   export_ref nina-host-plugin "${HOST_REF:-origin/main}" "$P/nina-host-plugin"
   mods="nina-host-plugin:nina-host"
-  rm -rf "$P/nina-tuya-plugin" "$P/fakehome"
+  rm -rf "$P/nina-tuya-plugin" "$P/fakehome" "$P/faketravel"
+  if [ "${TRAVEL:-}" = fake ]; then
+    mkdir -p "$P/faketravel/bin"; cp "$here/faketravel/plugin.yaml" "$here/faketravel/ontology.yaml" "$P/faketravel/"
+    (cd "$here/faketravel" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o "$P/faketravel/bin/faketravel.wasm" .)
+    echo "faketravel (an invented train, this nina-live)" >> "$DIR/sources.txt"; echo "built $P/faketravel/bin/faketravel.wasm"
+  fi
   case $HOME_PROVIDER in
   tuya) export_ref nina-tuya-plugin "${TUYA_REF:-origin/main}" "$P/nina-tuya-plugin"; mods="nina-tuya-plugin:nina-tuya $mods" ;;
   fake) mkdir -p "$P/fakehome/bin"; cp "$here/fakehome/plugin.yaml" "$P/fakehome/"
@@ -226,6 +233,7 @@ EOF
   tuya) echo "  - {name: tuya, path: $P/nina-tuya-plugin}" >> "$DIR/nina/nina.yaml" ;;
   fake) echo "  - {name: fakehome, path: $P/fakehome}" >> "$DIR/nina/nina.yaml" ;;
   esac
+  if [ "${TRAVEL:-}" = fake ]; then echo "  - {name: travel, path: $P/faketravel}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${COMM:-}" = 1 ]; then echo "  - {name: communication, path: $P/nina-communication-plugin}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${PRANA:-}" = 1 ]; then echo "  - {name: prana, path: $P/nina-prana-plugin, config: {units: \"${PRANA_UNITS:-}\"}}" >> "$DIR/nina/nina.yaml"; fi
   # her wake word (WAKE=local): its models into DIR (she runs with HOME=DIR)

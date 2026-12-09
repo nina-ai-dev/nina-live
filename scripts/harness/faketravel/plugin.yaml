@@ -1,0 +1,30 @@
+# faketravel: an invented travel provider for the harness (scripts/harness/office.sh TRAVEL=fake): two stops and one
+# train, on her module contract as nina-travel-plugin serves it, with nothing behind it. Held and read again, the train
+# is cancelled from the second read on. Never a real timetable; for tests only.
+name: travel
+kind: endpoints
+version: 0.0.1
+line: "an invented train, Altstadt Hbf to Neustadt (the harness's)"
+module:
+  wasm: faketravel.wasm
+  mcp: true
+  tools:
+    - name: travel_stops
+      description: "Stops and stations of public transport by name (a station, a bus or tram stop, an airport): each with its id for the other travel tools, the town it is in, its country, time zone and the means that call there. Its answer names its source (Transitous): say it when you tell timetable facts."
+      input_schema: {type: object, properties: {text: {type: string, description: "the name, as the person said it"}, top: {type: integer, description: "how many (5; at most 10)"}}, required: [text]}
+    - name: travel_journeys
+      description: "Journeys by public transport between two stops: when each leaves and arrives, how long, how many changes, and its legs (train, bus, tram, walk…: the line, its direction, the carrier, from and to with platforms, a delay or a cancellation when the carrier reports one, and what it reports against it; each ride's trip id), its planned leaving time, and whether it is disrupted and why. Give from and to as names, or from_id and to_id from travel_stops when a name is ambiguous. Times in the answer are UTC, each stop names its time zone: tell the person local times. It finds journeys only: it reserves and buys nothing."
+      input_schema:
+        type: object
+        properties:
+          from: {type: string, description: "where from: a stop's name"}
+          to: {type: string, description: "where to: a stop's name"}
+          from_id: {type: string, description: "instead of from: a stop's id"}
+          to_id: {type: string, description: "instead of to: a stop's id"}
+          at: {type: string, description: "when, with its offset (2026-12-10T08:00:00+01:00); none: now"}
+          arrive_by: {type: boolean, description: "at is when to arrive, not when to leave"}
+          top: {type: integer, description: "how many journeys (3; at most 5)"}
+          trips: {type: array, items: {type: string}, description: "a journey held: its rides' trip ids (each leg's trip), with at its planned leaving time (planned): the answer's held says whether it still runs as it was, and if it is disrupted, why"}
+    - name: travel_departures
+      description: "The next departures from a stop: the line, its direction, the means, when it is planned and, when the carrier reports it, when it is expected, its delay in minutes, its platform, whether it is cancelled, and what is reported against the stop. Give stop as a name, or stop_id from travel_stops. Times are UTC; the answer names the stop's time zone."
+      input_schema: {type: object, properties: {stop: {type: string}, stop_id: {type: string}, top: {type: integer, description: "how many (5; at most 20)"}}}
