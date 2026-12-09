@@ -76,7 +76,9 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			homeProvider := filepath.Join(dir, "ha")
 			write(filepath.Join(homeProvider, "plugin.yaml"), "name: home-assistant\nkind: knowledge\n")
 			officePlugin := filepath.Join(dir, "office")
-			write(filepath.Join(officePlugin, "plugin.yaml"), string(manifest))
+			// office-worker 0.4.0 finds its map from the home's providers (binds.map: discover); this fixture has no provider
+			// that discovers, so its copy takes the office's own fixture map (world/office.map.json, the SITL's studio)
+			write(filepath.Join(officePlugin, "plugin.yaml"), strings.Replace(string(manifest), "map: discover", "map: world/office.map.json", 1))
 			for _, name := range []string{"domains", "world", "principals.yaml", "day.yaml"} {
 				if name == "domains" && trial.problem != "" {
 					if trial.problem == "uncertified" {
@@ -203,20 +205,14 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 				}
 				return
 			}
-			if a.K.Cfg.Root != officePlugin || a.K.Cognition == nil || tools["home_lights"] || tools["home_scenes"] || !tools["home_music"] {
+			// office-worker 0.4.0 is on top of the home (nina-live 35dbacf): its composition carries the home's cards with
+			// its own (music, told); the map is the office's own, never the house's
+			if a.K.Cfg.Root != officePlugin || a.K.Cognition == nil || !tools["home_lights"] || !tools["home_music"] || !tools["home_told"] {
 				t.Fatalf("the office is running the wrong catalogue: root=%s, tools=%v", a.K.Cfg.Root, tools)
 			}
-			if len(a.K.World.Home.M.Lights) != 0 || len(a.b.TaskTools) != 0 || len(a.listed) != 1 || a.listed[0].Name != "office-worker" {
-				t.Fatal("the office inherited the house map or provider scope")
-			}
-			for tool, args := range map[string]map[string]any{
-				"home_lights": {"intent": "ON", "device": "bedroom light"},
-				"home_scenes": {"intent": "MOOD", "mood": "cozy"},
-				"home_timers": {"intent": "REPEAT", "at": "12:00", "every": "2031-02-14"},
-			} {
-				if o := a.K.Call(ctx, tool, args); o.Status != "error" {
-					t.Errorf("the office admitted %s: %+v", tool, o)
-				}
+			lights := a.K.World.Home.M.Lights
+			if _, house := lights["l2"]; house || len(lights) != 1 || len(a.b.TaskTools) != 0 || len(a.listed) != 1 || a.listed[0].Name != "office-worker" {
+				t.Fatalf("the office inherited the house map or provider scope: lights %v, task tools %d", lights, len(a.b.TaskTools))
 			}
 			if len(device) != 0 {
 				t.Fatal("the office sent a command to the home provider")
@@ -230,6 +226,13 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			runCtx, stopRun := context.WithCancel(ctx)
 			defer stopRun()
 			go a.K.Run(runCtx, 50*time.Millisecond)
+			{ // the house's bedroom light (its map's l2) is not the office's: not reached
+				c, cancel := context.WithTimeout(ctx, 5*time.Second)
+				if o := a.K.Call(c, "home_lights", map[string]any{"intent": "ON", "device": "bedroom light"}); o.Status == "done" {
+					t.Errorf("the office reached the house's bedroom light: %+v", o)
+				}
+				cancel()
+			}
 			card := func(name string, args map[string]any) metishome.Outcome { // as the voice asks: the turn's force with it
 				c, cancel := context.WithTimeout(dialoguegate.WithForce(ctx, dialoguegate.Request), 5*time.Second)
 				defer cancel()
