@@ -71,7 +71,8 @@ func planTool(pl *plan.Planner, world func() []string, role func() string, log f
 			"want": map[string]any{"type": "string", "description": "the state to bring about, one of: " + strings.Join(v.Wants, "; ") +
 				" ('fair' is the level that is right)"},
 			"now": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
-				"description": "what you know is so now that the home may not: short phrases like " + strings.Join(how, ", ") +
+				"description": "only what your home's lines or the person have told you is so now, and that bears on this: one fact a " +
+					"phrase, a few at most, never a guess and never what you hope for (a thing done, a supply there). Short phrases like " + strings.Join(how, ", ") +
 					" (qualities: " + said("quality", "quality") + "; levels: " + said("quality", "level") + "; where: " + said("quality", "where") + ")"},
 			"without": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 				"description": "deeds the person does not want used, as 'deed thing' (e.g. 'end music')"}}},
