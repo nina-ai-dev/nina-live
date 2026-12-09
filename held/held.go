@@ -116,6 +116,7 @@ type Thing struct {
 	Name  string         `json:"name,omitempty"` // in the person's words
 	Args  map[string]any `json:"args"`
 	At    float64        `json:"at"`              // its time (s)
+	Held  float64        `json:"held,omitempty"`  // when it was held (s); 0: held before this was kept
 	Again []float64      `json:"again,omitempty"` // its answer's later times (s)
 	Until float64        `json:"until,omitempty"` // its end (s); 0: not known yet
 	Is    string         `json:"is,omitempty"`    // its last reading: yes | no
@@ -268,14 +269,27 @@ func (h *Host) Things() []Thing {
 func (h *Host) Hold(ctx context.Context, provider, class, called string, args map[string]any) (string, error) {
 	h.mu.Lock()
 	spec, ok := h.Specs[provider+"/"+class]
+	if !ok { // its read tool named for its provider (she did: travel_journeys for travel): the same thing
+		for _, sp := range h.Specs {
+			if sp.Read == provider && sp.Class == class {
+				spec, ok = sp, true
+			}
+		}
+	}
 	h.mu.Unlock()
 	if !ok {
-		return "", fmt.Errorf("%s does not let her hold a %s (held: %s)", provider, class, strings.Join(h.kinds(), ", "))
+		return "", fmt.Errorf("provider %q, thing %q: nothing to hold. The provider is the plugin's name, not its tool's; "+
+			"what can be held: %s", provider, class, h.holdable())
 	}
-	ts, _ := args[spec.Time].(string)
+	ts, given := args[spec.Time].(string)
 	at, err := time.Parse(time.RFC3339, strings.TrimSpace(ts))
+	if !given || strings.TrimSpace(ts) == "" {
+		return "", fmt.Errorf("args.%s is missing: its time, from %s's answer, with its offset (2026-12-10T08:00:00+01:00). "+
+			"args for a %s: %s", spec.Time, spec.Read, class, spec.Hold)
+	}
 	if err != nil {
-		return "", fmt.Errorf("%s: its time as 2026-12-10T08:00:00+01:00 (%s)", spec.Time, spec.Hold)
+		return "", fmt.Errorf("args.%s %q is not a time: write it with its date and offset, as 2026-12-10T08:00:00+01:00 "+
+			"(or ...Z), as %s's answer gives it", spec.Time, ts, spec.Read)
 	}
 	if float64(at.Unix()) < h.Now()-12*3600 {
 		return "", errors.New("its time is long past: nothing to hold")
@@ -288,7 +302,7 @@ func (h *Host) Hold(ctx context.Context, provider, class, called string, args ma
 		h.mu.Unlock()
 		return "already held: " + id, nil
 	}
-	t := &Thing{ID: id, Spec: spec, Name: strings.TrimSpace(called), Args: maps.Clone(args), At: float64(at.Unix())}
+	t := &Thing{ID: id, Spec: spec, Name: strings.TrimSpace(called), Args: maps.Clone(args), At: float64(at.Unix()), Held: h.Now()}
 	h.record(Event{Kind: "hold", ID: id, Thing: t})
 	h.mu.Unlock()
 	h.read(ctx, id)
@@ -311,8 +325,8 @@ func (h *Host) Hold(ctx context.Context, provider, class, called string, args ma
 	case "no":
 		now = who(t) + " reports nothing against it now"
 	}
-	return fmt.Sprintf("Held (%s): it is read again %s before its time and as it goes; you are told if it is disrupted. %s.",
-		id, minutesList(spec.Before), now), nil
+	return fmt.Sprintf("Held (%s): it is read again %s before its time, at its time and as it goes; you are told if it is "+
+		"disrupted. %s.", id, minutesList(spec.Before), now), nil
 }
 
 // Release: the person lets it go.
@@ -324,6 +338,16 @@ func (h *Host) Release(id string) error {
 		return fmt.Errorf("nothing held as %s", id)
 	}
 	return h.end(id, "release")
+}
+
+// holdable: what can be held, in her tool's words.
+func (h *Host) holdable() string {
+	var out []string
+	for _, s := range h.Specs {
+		out = append(out, fmt.Sprintf("thing %q, provider %q (its read: %s)", s.Class, s.Provider, s.Read))
+	}
+	sort.Strings(out)
+	return strings.Join(out, "; ")
 }
 
 func (h *Host) kinds() []string {
@@ -481,13 +505,25 @@ func path(doc any, p string) (any, bool) {
 	return doc, true
 }
 
-// next: when it is read again: the first of its times (its time less each before, its answer's later times) still to
-// come, or its end.
+// next: when it is read again: the first of its times still to come, or its end. Its times: its time less each
+// before, its time itself, its answer's later times; and, when it was held after the last of its befores (none falls
+// between its hold and its time), once halfway between the two. Held ten minutes before a direct train, it is read
+// five minutes later and as it leaves (nina-controller, 2026-12-10: held inside its last window, with no later change,
+// it was never read again).
 func (t *Thing) next(now float64) float64 {
 	var ts []float64
+	inside := t.Held > 0 && t.Held < t.At
 	for _, m := range t.Spec.Before {
-		ts = append(ts, t.At-m*60)
+		x := t.At - m*60
+		ts = append(ts, x)
+		if x > t.Held {
+			inside = false
+		}
 	}
+	if inside {
+		ts = append(ts, t.Held+(t.At-t.Held)/2)
+	}
+	ts = append(ts, t.At)
 	ts = append(ts, t.Again...)
 	end := t.Until
 	if end == 0 {

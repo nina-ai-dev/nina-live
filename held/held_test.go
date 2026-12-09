@@ -213,3 +213,112 @@ func TestAFirstYesFiresAndAReleaseDrops(t *testing.T) {
 		t.Errorf("travel's: %v", err)
 	}
 }
+
+// Held inside its last window (ten minutes before a direct train, no later change): read once more halfway to its
+// time, and at its time, where it was never read again (nina-controller's live gate, 2026-12-10); a disruption there
+// is told. CONTROLS: held hours ahead, its befores and then its time, no halfway read; held after its time, neither;
+// rebuilt from a log that kept no hold time, its time still read and no halfway one.
+func TestAThingHeldInsideItsLastWindowIsReadAgainBeforeAndAtItsTime(t *testing.T) {
+	r := newRig(t, nil)
+	r.now = leaves - 600 + 1 // just inside the last window
+	r.answer = `{"journeys":[],"held":{"runs":true,"disrupted":false,"arrives":"2026-12-10T09:58:00Z","changes":[]},"source":"Transitous"}`
+	args := map[string]any{"at": "2026-12-10T08:27:00Z", "trips": "t1"}
+	if _, err := r.h.Hold(context.Background(), "travel", "journey", "", args); err != nil {
+		t.Fatal(err)
+	}
+	id := r.h.Things()[0].ID
+	half := r.now + (leaves-r.now)/2
+	if e := r.s.m[id]; e.At != half {
+		t.Fatalf("read again halfway: %v, want %v", e.At, half)
+	}
+	r.now = half
+	r.h.due(id)
+	if e := r.s.m[id]; e.At != leaves {
+		t.Fatalf("then at its time: %v", e.At)
+	}
+	r.now, r.answer, r.conclude = leaves, bad, []string{"threatened(journey,disruption)"}
+	r.h.due(id)
+	if e := r.applied[len(r.applied)-1]; e.Value != "yes" || e.Ref != "TX 597 from Altstadt Hbf is cancelled" {
+		t.Fatalf("its disruption at its time not read: %+v", e)
+	}
+	r.h.changed(sw.Changed{Watch: sw.Watch{Owner: Owner, Slot: id}, Was: "no", Is: "yes"}) // the world's watch
+	if len(r.said) != 1 || !strings.Contains(r.said[0], "TX 597 from Altstadt Hbf is cancelled") {
+		t.Fatalf("its disruption at its time not told: %v", r.said)
+	}
+	if e := r.s.m[id]; e.At != 1796896680 {
+		t.Fatalf("then its end, nothing more before: %v", e.At)
+	}
+
+	// CONTROL: held hours ahead: 60, 30, 10 minutes before, at its time, at its change, its end; no halfway read
+	r = newRig(t, nil)
+	if _, err := r.h.Hold(context.Background(), "travel", "journey", "", map[string]any{"at": "2026-12-10T08:27:00Z", "trips": "t2"}); err != nil {
+		t.Fatal(err)
+	}
+	th := r.h.Things()[0]
+	var got []float64
+	for now := r.now; ; {
+		x := th.next(now)
+		got = append(got, x-leaves)
+		if x >= th.Until {
+			break
+		}
+		now = x
+	}
+	if want := []float64{-3600, -1800, -600, 0, 3780, 5460}; !equal(got, want) {
+		t.Fatalf("its reads (from its time): %v, want %v", got, want)
+	}
+
+	// CONTROL: held after its time (it left a minute ago): no read before or at it, only its change and its end
+	th.Held = leaves + 60
+	if x := th.next(th.Held); x != leaves+3780 {
+		t.Fatalf("held after its time: %v", x-leaves)
+	}
+	// CONTROL: no hold time (an older log): no halfway read; its time is still read
+	th.Held = 0
+	if x := th.next(leaves - 300); x != leaves {
+		t.Fatalf("no hold time: %v", x-leaves)
+	}
+}
+
+// What she got wrong in the live gate (2026-12-10), answered: its read tool named as its provider is the same thing,
+// held; a provider that is none says what can be held and that the provider is the plugin's name; its time missing,
+// or not a time, says which argument and in what form. CONTROL: a class nobody lets her hold is still refused.
+func TestHoldsErrorsSayWhatToGive(t *testing.T) {
+	r := newRig(t, nil)
+	if out, err := r.h.Hold(context.Background(), "travel_journeys", "journey", "", map[string]any{"at": "2026-12-10T08:27:00Z", "trips": "t1"}); err != nil || !strings.HasPrefix(out, "Held (journey_") {
+		t.Fatalf("its read tool for its provider: %q %v", out, err)
+	}
+	for _, c := range []struct {
+		provider, class string
+		args            map[string]any
+		want            []string
+	}{
+		{"trains", "journey", nil, []string{`provider "trains"`, "the plugin's name, not its tool's", `thing "journey", provider "travel" (its read: travel_journeys)`}},
+		{"travel", "parcel", nil, []string{`thing "parcel": nothing to hold`}},
+		{"travel", "journey", map[string]any{"from": "Altstadt Hbf", "to": "Neustadt"}, []string{"args.at is missing", "travel_journeys's answer", "2026-12-10T08:00:00+01:00"}},
+		{"travel", "journey", map[string]any{"at": "00:08"}, []string{`args.at "00:08" is not a time`, "with its date and offset"}},
+	} {
+		_, err := r.h.Hold(context.Background(), c.provider, c.class, "", c.args)
+		if err == nil {
+			t.Errorf("CONTROL: held %s %s %v", c.provider, c.class, c.args)
+			continue
+		}
+		for _, w := range c.want {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("%s %s: %q lacks %q", c.provider, c.class, err, w)
+			}
+		}
+	}
+}
+
+func equal(a, b []float64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}

@@ -68,7 +68,8 @@ func (k *Core) HoldTools() []tasks.Tool {
 	}
 	var kinds []string
 	for _, s := range k.Held.Specs {
-		kinds = append(kinds, fmt.Sprintf("%s's %s (thing %q; args: %s)", s.Provider, s.Class, s.Class, s.Hold))
+		kinds = append(kinds, fmt.Sprintf("%s's %s (provider %q, thing %q; args: %s; its time %s as 2026-12-10T08:00:00+01:00)",
+			s.Provider, s.Class, s.Provider, s.Class, s.Hold, s.Time))
 	}
 	sort.Strings(kinds)
 	hold := tasks.Tool{Name: "nina_hold", Domain: "held", Description: "Hold a thing the person has settled on, so that " +
@@ -76,10 +77,10 @@ func (k *Core) HoldTools() []tasks.Tool {
 		strings.Join(kinds, "; ") + ". Hold only what the person said they will take; it reserves and buys nothing. " +
 		"Its answer has the thing's id (to let it go) and what its provider says now.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
-			"provider": map[string]any{"type": "string", "description": "the plugin whose read answers about it"},
+			"provider": map[string]any{"type": "string", "description": "the plugin's name, as above (travel), not its tool's"},
 			"thing":    map[string]any{"type": "string", "description": "its class"},
 			"name":     map[string]any{"type": "string", "description": "what it is, in the person's words (\"the 8:27 to Bern\")"},
-			"args":     map[string]any{"type": "object", "description": "its read tool's arguments for it, as above"},
+			"args":     map[string]any{"type": "object", "description": "its read tool's arguments for it, as above, from that tool's answer: its time with its date and offset"},
 		}, "required": []any{"provider", "thing", "args"}},
 		Call: func(ctx context.Context, args map[string]any) (string, string) {
 			p, _ := args["provider"].(string)
