@@ -347,8 +347,10 @@ func key(ev semhome.Event) string {
 		if ev.HA != nil {
 			return ev.HA.EntityID
 		}
-	case "command", "report":
+	case "command", "report", "state":
 		return ev.ID + "." + ev.Var
+	case "forget":
+		return ev.ID
 	case "conclude":
 		return ev.Member
 	case "schedule":

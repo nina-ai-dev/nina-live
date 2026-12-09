@@ -38,6 +38,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/escalate"
 	"github.com/nina-ai-dev/nina-live/explain"
 	"github.com/nina-ai-dev/nina-live/habits"
+	"github.com/nina-ai-dev/nina-live/held"
 	"github.com/nina-ai-dev/nina-live/internal/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/music"
@@ -59,7 +60,11 @@ type Voice interface {
 }
 
 type Config struct {
-	Log      *nlog.Log
+	Log *nlog.Log
+	// Holds: what her providers let her hold (their adapters' watch: sections, by provider/class; held/), and how a
+	// provider's read tool is asked for one
+	Holds    map[string]held.Spec
+	HoldRead func(ctx context.Context, provider, tool string, args map[string]any) (json.RawMessage, error)
 	WakeName string // the name declared by the dialogue's wake label
 	// Still: her screens' face does not move while she is asleep, unless her settings say otherwise (nina.yaml
 	// screen.still; a small machine that runs hot)
@@ -151,6 +156,7 @@ type Core struct {
 	Home        *metishome.Service
 	Tasks       *tasks.Runner
 	Timers      *timers.Host
+	Held        *held.Host     // the things held for the person (held/)
 	gate        *ontolink.Gate // the home's gate, when the ontology is on
 	bridgeMu    sync.Mutex
 	bridges     map[string]map[string]bool // a package → its own reads (offered)
@@ -528,6 +534,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 }
 
 func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishome.HostSpec) error {
+	k.openHeld(ctx, c)
 	var members []world.Member
 	for _, p := range c.Packages {
 		members = append(members, world.Member{Name: p, Manifest: filepath.Join(c.Root, "domains", p, "domain.yaml")})
@@ -546,6 +553,9 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 		c.Log.Append(c.Now(), "sys", "replay_mismatch", "", "", k.Report, 1)
 	}
 	k.Taste.Home, k.Taste.Apply = k.World.Home, k.World.Apply
+	if err := k.attachHeld(); err != nil { // its times, watches and statements are the world's
+		return fmt.Errorf("the things held: %w", err)
+	}
 	if k.Timers != nil { // its times are the world's schedule (W5)
 		if err := k.Timers.Attach(k.World.Schedule(timers.Owner)); err != nil {
 			return fmt.Errorf("the timers' schedule: %w", err)
@@ -593,6 +603,9 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 			for _, c := range out.Changed {
 				if c.Watch.Owner == routines.Owner && k.Routines != nil {
 					k.Routines.Changed(c)
+				}
+				if c.Watch.Owner == held.Owner && k.Held != nil {
+					k.Held.Changed(c)
 				}
 			}
 		}
@@ -895,6 +908,10 @@ func (k *Core) due(d sw.Sched) {
 	case routines.Owner:
 		if k.Routines != nil {
 			k.Routines.Due(d.Slot)
+		}
+	case held.Owner:
+		if k.Held != nil {
+			k.Held.Due(d.Slot)
 		}
 	}
 }

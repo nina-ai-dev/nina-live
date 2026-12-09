@@ -23,6 +23,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/nina-ai-dev/nina-live/held"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
@@ -165,6 +166,42 @@ func tiedBuiltins(ts []tasks.Tool, builtins map[string]string, judge Judge, logf
 			}
 		}
 		out = append(rest, tied(plugin, dir, mine, judge, logf)...)
+	}
+	return out
+}
+
+// holdsOf: what her plugins let her hold (each adapter's watch: section, by provider/class; held/): a section that
+// does not read, or an entry not whole, is left out and said why.
+//
+//	watch:
+//	  journey: {hold: "…", read: travel_journeys, time: at, before: [60, 30, 10], again: held.changes,
+//	            until: held.arrives, yes_when: held.disrupted, words: held.disruption, who: source,
+//	            variable: disrupted, edge: "ahead(disruption, outside)", going: leg}
+func holdsOf(ps []Plugin, disabled map[string]bool, logf func(string, ...any)) map[string]held.Spec {
+	out := map[string]held.Spec{}
+	for _, p := range ps {
+		if disabled[p.Name] {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(expand(p.Path), "ontology.yaml"))
+		if err != nil {
+			continue
+		}
+		var a struct {
+			Watch map[string]held.Spec `yaml:"watch"`
+		}
+		if err := yaml.Unmarshal(b, &a); err != nil {
+			logf("plugin %s: ontology.yaml watch: %v: nothing of it held", p.Name, err)
+			continue
+		}
+		for class, s := range a.Watch {
+			s.Provider, s.Class = p.Name, class
+			if err := s.Check(); err != nil {
+				logf("plugin %s: ontology.yaml %v: not held", p.Name, err)
+				continue
+			}
+			out[p.Name+"/"+class] = s
+		}
 	}
 	return out
 }

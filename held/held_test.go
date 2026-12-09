@@ -1,0 +1,208 @@
+package held
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+)
+
+type fakeSched struct{ m map[string]sw.Sched }
+
+func (f *fakeSched) Set(e sw.Sched) error     { f.m[e.Slot] = e; return nil }
+func (f *fakeSched) Cancel(slot string) error { delete(f.m, slot); return nil }
+func (f *fakeSched) Entries() []sw.Sched {
+	var out []sw.Sched
+	for _, e := range f.m {
+		out = append(out, e)
+	}
+	return out
+}
+
+type fakeWatches struct{ m map[string]sw.Watch }
+
+func (f *fakeWatches) Set(e sw.Watch) error     { f.m[e.Slot] = e; return nil }
+func (f *fakeWatches) Cancel(slot string) error { delete(f.m, slot); return nil }
+func (f *fakeWatches) Entries() []sw.Watch {
+	var out []sw.Watch
+	for _, e := range f.m {
+		out = append(out, e)
+	}
+	return out
+}
+
+// travel's watch: as nina-travel-plugin's ontology.yaml says it.
+var travel = Spec{Provider: "travel", Class: "journey", Read: "travel_journeys", Time: "at", Before: []float64{60, 30, 10},
+	Again: "held.changes", Until: "held.arrives", Yes: "held.disrupted", Words: "held.disruption", Who: "source",
+	Variable: "disrupted", Edge: "ahead(disruption, outside)", Going: "leg"}
+
+const (
+	leaves = 1796891220.0 // 2026-12-10T08:27:00Z
+	fine   = `{"journeys":[],"held":{"runs":true,"disrupted":false,"arrives":"2026-12-10T09:58:00Z","changes":["2026-12-10T09:30:00Z"]},"source":"Transitous, https://transitous.org/sources/"}`
+	bad    = `{"journeys":[],"held":{"runs":true,"disrupted":true,"disruption":"TX 597 from Altstadt Hbf is cancelled","arrives":"2026-12-10T09:58:00Z","changes":[]},"source":"Transitous, https://transitous.org/sources/"}`
+)
+
+type rig struct {
+	h        *Host
+	now      float64
+	answer   string
+	applied  []semhome.Event
+	told     [][]string
+	conclude []string
+	said     []string
+	log      []Event
+	s        *fakeSched
+	w        *fakeWatches
+}
+
+func newRig(t *testing.T, past []Event) *rig {
+	r := &rig{now: leaves - 3*3600, answer: fine, s: &fakeSched{m: map[string]sw.Sched{}}, w: &fakeWatches{m: map[string]sw.Watch{}}}
+	r.h = New(func() float64 { return r.now }, func(e Event) { r.log = append(r.log, e) }, past)
+	r.h.Specs["travel/journey"] = travel
+	r.h.Read = func(_ context.Context, provider, tool string, args map[string]any) (json.RawMessage, error) {
+		if provider != "travel" || tool != "travel_journeys" || args["trips"] == nil {
+			t.Errorf("read %s %s %v", provider, tool, args)
+		}
+		return json.RawMessage(r.answer), nil
+	}
+	r.h.Apply = func(e semhome.Event) error { r.applied = append(r.applied, e); return nil }
+	r.h.Tell = func(atoms ...string) ([]string, error) { r.told = append(r.told, atoms); return r.conclude, nil }
+	r.h.Say = func(level, text string) { r.said = append(r.said, level+": "+text) }
+	if err := r.h.Attach(r.s, r.w); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// A journey held (nina-narratives ontology/fields/travel.yaml watch:): read at once and written as its provider's
+// statement; watched no to yes; read again 60, 30 and 10 minutes before it leaves and at its change; its firing told
+// to her rules as ahead(disruption,outside) with coming(journey) (going(leg) once it left), said once when they
+// conclude threatened, naming whose word it is; over after it arrives, and everything of it dropped. CONTROLS: her
+// rules concluding nothing, nothing said; a class the provider does not let her hold, a time that does not read.
+func TestAJourneyHeldIsReadWatchedToldAndDropped(t *testing.T) {
+	r := newRig(t, nil)
+	args := map[string]any{"from_id": "a", "to_id": "b", "at": "2026-12-10T08:27:00Z", "trips": []any{"t1", "t2"}}
+	out, err := r.h.Hold(context.Background(), "travel", "journey", "the 8:27 to Neustadt", args)
+	if err != nil || !strings.Contains(out, "Transitous reports nothing against it now") || !strings.Contains(out, "60, 30, 10 minutes") {
+		t.Fatalf("held: %q %v", out, err)
+	}
+	id := r.h.Things()[0].ID
+	if !strings.HasPrefix(id, "journey_") || strings.Contains(id, ".") {
+		t.Fatalf("its id: %s", id)
+	}
+	if e := r.applied[0]; e.Kind != "state" || e.ID != id || e.Var != "disrupted" || e.Value != "no" || !strings.HasPrefix(e.Member, "Transitous") {
+		t.Fatalf("its statement: %+v", e)
+	}
+	if w := r.w.m[id]; w.Key != id+".disrupted" || w.From != "no" || w.To != "yes" {
+		t.Fatalf("its watch: %+v", w)
+	}
+	if e := r.s.m[id]; e.At != leaves-3600 || e.Subject != "the 8:27 to Neustadt" {
+		t.Fatalf("read again an hour before: %+v", e)
+	}
+	if again, _ := r.h.Hold(context.Background(), "travel", "journey", "", args); !strings.Contains(again, "already held") {
+		t.Errorf("held twice: %s", again)
+	}
+	// an hour before: disrupted
+	r.now, r.answer = leaves-3600, bad
+	r.h.due(id)
+	if e := r.applied[len(r.applied)-1]; e.Value != "yes" || e.Ref != "TX 597 from Altstadt Hbf is cancelled" {
+		t.Fatalf("disrupted: %+v", e)
+	}
+	if e := r.s.m[id]; e.At != leaves-1800 {
+		t.Fatalf("next, half an hour before: %+v", e)
+	}
+	// the watch fired: her rules told; CONTROL first: they conclude nothing, nothing said
+	r.h.changed(sw.Changed{Watch: sw.Watch{Owner: Owner, Slot: id}, Was: "no", Is: "yes"})
+	if len(r.said) != 0 || strings.Join(r.told[0], " ") != "ahead(disruption,outside) coming(journey)" {
+		t.Fatalf("CONTROL: told %v, said %v", r.told, r.said)
+	}
+	r.conclude = []string{"coming(journey)", "threatened(journey,disruption)"}
+	r.h.changed(sw.Changed{Watch: sw.Watch{Owner: Owner, Slot: id}, Was: "no", Is: "yes"})
+	if len(r.said) != 1 || !strings.HasPrefix(r.said[0], "important: Transitous says of the 8:27 to Neustadt: TX 597 from Altstadt Hbf is cancelled.") ||
+		!strings.Contains(r.said[0], "(Transitous's)") || !strings.Contains(r.said[0], "reserve, buy or let go of nothing yourself") {
+		t.Fatalf("said: %v", r.said)
+	}
+	// while it goes: going(leg)
+	r.now = leaves + 60
+	r.h.changed(sw.Changed{Watch: sw.Watch{Owner: Owner, Slot: id}, Was: "no", Is: "yes"})
+	if got := strings.Join(r.told[2], " "); got != "ahead(disruption,outside) going(leg)" {
+		t.Fatalf("under way: %s", got)
+	}
+	// a restart: rebuilt from the log; the world's schedule and watches made to agree
+	r2 := newRig(t, r.log)
+	if th := r2.h.Things(); len(th) != 1 || th[0].Is != "yes" || th[0].Until != 1796896680 {
+		t.Fatalf("rebuilt: %+v", th)
+	}
+	if _, ok := r2.s.m[id]; !ok {
+		t.Fatal("its schedule not set again")
+	}
+	if _, ok := r2.w.m[id]; !ok {
+		t.Fatal("its watch not set again")
+	}
+	stale := &fakeSched{m: map[string]sw.Sched{"journey_gone": {Slot: "journey_gone"}}}
+	if err := r2.h.Attach(stale, &fakeWatches{m: map[string]sw.Watch{"journey_gone": {}}}); err != nil || len(stale.m) != 1 || stale.m["journey_gone"].Slot != "" {
+		t.Fatalf("CONTROL: a stale entry stays: %v %v", stale.m, err)
+	}
+	// it arrived: over, everything dropped
+	r.now = 1796896680 + 1
+	r.h.due(id)
+	if len(r.h.Things()) != 0 || len(r.s.m) != 0 || len(r.w.m) != 0 {
+		t.Fatalf("not dropped: %v %v %v", r.h.Things(), r.s.m, r.w.m)
+	}
+	if e := r.applied[len(r.applied)-1]; e.Kind != "forget" || e.ID != id {
+		t.Fatalf("its statement not forgotten: %+v", e)
+	}
+	if r.log[len(r.log)-1].Kind != "over" {
+		t.Fatalf("logged: %+v", r.log[len(r.log)-1])
+	}
+	// CONTROLS: refused
+	for _, c := range []struct {
+		class string
+		args  map[string]any
+	}{{"parcel", args}, {"journey", map[string]any{"at": "tomorrow at 8"}}, {"journey", map[string]any{"at": "2026-12-09T00:00:00Z"}}} {
+		if _, err := r.h.Hold(context.Background(), "travel", c.class, "", c.args); err == nil {
+			t.Errorf("CONTROL: held %s %v", c.class, c.args)
+		}
+	}
+}
+
+// A first reading that is already yes, after a hold whose read failed, is a firing (the watch began there). The
+// person lets a journey go: dropped. CONTROL: a spec that is not whole is refused.
+func TestAFirstYesFiresAndAReleaseDrops(t *testing.T) {
+	r := newRig(t, nil)
+	r.h.Read = func(context.Context, string, string, map[string]any) (json.RawMessage, error) {
+		return json.RawMessage(`{"error": "down"}`), nil
+	}
+	args := map[string]any{"at": "2026-12-10T08:27:00Z", "trips": "t1"}
+	out, err := r.h.Hold(context.Background(), "travel", "journey", "", args)
+	if err != nil || !strings.Contains(out, "did not answer") {
+		t.Fatalf("held: %q %v", out, err)
+	}
+	id := r.h.Things()[0].ID
+	r.h.Read = func(context.Context, string, string, map[string]any) (json.RawMessage, error) {
+		return json.RawMessage(bad), nil
+	}
+	r.conclude = []string{"threatened(journey,disruption)"}
+	r.now = leaves - 3600
+	r.h.due(id)
+	if len(r.said) != 1 || !strings.Contains(r.said[0], "says of the journey held: TX 597") {
+		t.Fatalf("said: %v", r.said)
+	}
+	if err := r.h.Release(id); err != nil || len(r.h.Things()) != 0 || len(r.s.m) != 0 || r.log[len(r.log)-1].Kind != "release" {
+		t.Fatalf("released: %v", err)
+	}
+	if err := r.h.Release(id); err == nil {
+		t.Error("CONTROL: released twice")
+	}
+	s := travel
+	s.Yes, s.Edge = "", "ahead(disruption"
+	if err := s.Check(); err == nil || !strings.Contains(err.Error(), "no yes_when") {
+		t.Errorf("CONTROL: a spec not whole: %v", err)
+	}
+	if err := travel.Check(); err != nil {
+		t.Errorf("travel's: %v", err)
+	}
+}

@@ -473,6 +473,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if root != baseRoot {
 		cc.Temperament = filepath.Join(baseRoot, "persona.yaml")
 	}
+	// what her plugins let her hold (held/): their adapters' watch: sections, read through the plugin's own tool
+	cc.Holds = holdsOf(runtimePlugins, disabled, stdlog.Printf)
+	cc.HoldRead = func(ctx context.Context, provider, tool string, args map[string]any) (json.RawMessage, error) {
+		var raw json.RawMessage
+		err := (&procSkill{name: provider, procs: func() *procs { return a.procs }}).call(ctx, tool, args, &raw)
+		return raw, err
+	}
 	choiceLive := len(c.Home.ChoiceAddressees) > 0
 	if !cc.NoHome && (choiceLive || len(c.Home.ChoiceShadowAddressees) > 0) {
 		if !c.Home.Composed || a.gate == nil {
@@ -573,6 +580,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	} else {
 		stdlog.Printf("plan: no planner here (%v)", err)
 	}
+	reads = append(reads, k.HoldTools()...) // a thing the person settled on, held (held/; none when no plugin lets her)
 	if k.Tasks != nil {
 		reads = append(reads, k.ExplainTool()) // the voice's and the tasks' (the loop below)
 	}

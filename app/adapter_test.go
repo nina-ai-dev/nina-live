@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,5 +93,40 @@ func TestABuiltinsToolTiedValueByValue(t *testing.T) {
 	if got := tiedBuiltins([]tasks.Tool{tool("android")}, map[string]string{"nina-android": t.TempDir()}, judge,
 		func(f string, a ...any) { said = append(said, f) }); len(got) != 1 || len(said) != 1 {
 		t.Fatalf("CONTROL: no adapter: %v %v", got, said)
+	}
+}
+
+// What a plugin lets her hold: its adapter's watch: section (nina-travel-plugin's, as it is written), by
+// provider/class. CONTROLS: an entry not whole is left out and said; a disabled plugin's is not read.
+func TestWhatAPluginLetsHerHold(t *testing.T) {
+	dir, off := t.TempDir(), t.TempDir()
+	travel := `tools: {travel_journeys: read}
+watch:
+  journey:
+    hold: "from_id, to_id, at, trips"
+    read: travel_journeys
+    time: at
+    before: [60, 30, 10]
+    again: held.changes
+    until: held.arrives
+    yes_when: held.disrupted
+    words: held.disruption
+    who: source
+    variable: disrupted
+    edge: "ahead(disruption, outside)"
+    going: leg
+  parcel: {read: travel_journeys, time: at}
+`
+	os.WriteFile(filepath.Join(dir, "ontology.yaml"), []byte(travel), 0o600)
+	os.WriteFile(filepath.Join(off, "ontology.yaml"), []byte(travel), 0o600)
+	var said []string
+	hs := holdsOf([]Plugin{{Name: "travel", Path: dir}, {Name: "off", Path: off}}, map[string]bool{"off": true},
+		func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
+	s, ok := hs["travel/journey"]
+	if len(hs) != 1 || !ok || s.Yes != "held.disrupted" || s.Provider != "travel" || s.Class != "journey" || len(s.Before) != 3 || s.Going != "leg" {
+		t.Fatalf("held: %+v", hs)
+	}
+	if len(said) != 1 || !strings.Contains(said[0], "watch parcel: no edge, variable, yes_when") {
+		t.Fatalf("CONTROL: said %v", said)
 	}
 }

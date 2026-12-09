@@ -22,6 +22,7 @@ import (
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-live/agenda"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-live/held"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/routines"
@@ -77,6 +78,12 @@ func (d device) Do(kind, role, op string, value any) bool {
 var rigEscalate bool
 
 var rigAgenda *agenda.Host
+
+// rigHolds, rigHoldRead: what the next rig's providers let her hold, and their reads (nil: nothing)
+var (
+	rigHolds    map[string]held.Spec
+	rigHoldRead func(ctx context.Context, provider, tool string, args map[string]any) (json.RawMessage, error)
+)
 
 // rigMusic, rigLog: the music host and the log file of the next rig (zero: the defaults)
 var (
@@ -140,6 +147,9 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	}
 	if rigAgenda != nil {
 		cfg.Agenda = rigAgenda
+	}
+	if rigHolds != nil {
+		cfg.Holds, cfg.HoldRead = rigHolds, rigHoldRead
 	}
 	if rigMusic != nil {
 		cfg.Music = rigMusic
