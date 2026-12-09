@@ -396,6 +396,65 @@ func TestADeliveredFrameAllocatesNothing(t *testing.T) {
 }
 
 // Specs: what is refused.
+// A server that takes text frames only (Home Assistant's websocket API: a binary frame, and it closes, 1000, without a
+// word): Text: yes sends each message as a text frame; without it, a binary one, and the server closes.
+func TestATextSocketAgainstAServerOfTextFrames(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		c, err := (&websocket.Upgrader{}).Upgrade(w, req, nil)
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		c.WriteMessage(websocket.TextMessage, []byte(`{"type":"auth_required"}`))
+		kind, b, err := c.ReadMessage()
+		if err != nil {
+			return
+		}
+		if kind != websocket.TextMessage { // as Home Assistant: no answer, a normal close
+			c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(1000, ""), time.Now().Add(time.Second))
+			time.Sleep(100 * time.Millisecond)
+			return
+		}
+		c.WriteMessage(websocket.TextMessage, append([]byte("ok "), b...))
+		time.Sleep(100 * time.Millisecond)
+	}))
+	defer srv.Close()
+	for _, text := range []bool{true, false} {
+		opt := ""
+		if text {
+			opt = "Text: yes\n"
+		}
+		spec, err := ParseSpec([]byte("ws" + strings.TrimPrefix(srv.URL, "http") + "/api/websocket\n\n" + opt))
+		if err != nil || spec.Text != text {
+			t.Fatalf("%v %+v", err, spec)
+		}
+		ch, deliver := events()
+		s, err := Dial(spec, Config{Deliver: deliver})
+		if err != nil {
+			t.Fatal(err)
+		}
+		next(t, ch, Open)
+		if got := string(next(t, ch, Frame)); got != `{"type":"auth_required"}` {
+			t.Fatalf("greeting %q", got)
+		}
+		if err := s.Send([]byte(`{"type":"auth","access_token":"t"}`)); err != nil {
+			t.Fatal(err)
+		}
+		if text {
+			if got := string(next(t, ch, Frame)); got != `ok {"type":"auth","access_token":"t"}` {
+				t.Errorf("text: %q", got)
+			}
+			if err := s.Send([]byte{0xff, 0xfe}); err == nil {
+				t.Errorf("text: a message not UTF-8 sent")
+			}
+		} else {
+			next(t, ch, Closed)
+		}
+		s.Close()
+		s.Wait()
+	}
+}
+
 func TestASpecsRefusals(t *testing.T) {
 	for _, bad := range []string{
 		"http://x/\n",
@@ -404,6 +463,9 @@ func TestASpecsRefusals(t *testing.T) {
 		"wss://x/\n\nCodec: json\n",
 		"wss://x/\n\nIntro: zz\n",
 		"wss://x/\n\nSpeed: 3\n",
+		"wss://x/\n\nText: maybe\n",
+		"wss://x/\n\nText: yes\nCodec: wa-binary\n",
+		"wss://x/\n\nText: yes\nFrame: len24\n",
 	} {
 		if _, err := ParseSpec([]byte(bad)); err == nil {
 			t.Errorf("%q taken", bad)

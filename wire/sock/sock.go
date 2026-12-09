@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/nina-ai-dev/nina-live/wire/node"
 	"github.com/nina-ai-dev/nina-live/wire/noise"
@@ -67,13 +68,14 @@ type Spec struct {
 	NoiseKey string // the held key Noise's static key is
 	Prologue []byte
 	Codec    string
+	Text     bool // its messages go as text frames (Home Assistant's websocket API takes no binary one); a raw socket's
 }
 
 var reserved = map[string]bool{"host": true, "upgrade": true, "connection": true, "sec-websocket-key": true,
 	"sec-websocket-version": true, "sec-websocket-extensions": true, "content-length": true}
 
 // ParseSpec reads a spec: `URL\n` + `Header: value\n`… + `\n` + options, one a line (`Frame: len24`, `Intro: <hex>`,
-// `Noise: XX_25519_AESGCM_SHA256`, `Noise-Key: <held key>`, `Prologue: <hex>`, `Codec: wa-binary | xml | raw`).
+// `Noise: XX_25519_AESGCM_SHA256`, `Noise-Key: <held key>`, `Prologue: <hex>`, `Codec: wa-binary | xml | raw`, `Text: yes`).
 func ParseSpec(b []byte) (*Spec, error) {
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	if !sc.Scan() {
@@ -131,6 +133,12 @@ func ParseSpec(b []byte) (*Spec, error) {
 			s.Noise = true
 		case "noise-key":
 			s.NoiseKey = v
+		case "text": // its messages as text frames: a server that refuses binary ones (Home Assistant closes the
+			// connection, 1000, without a word; claudia, 2026-12-09)
+			if v != "yes" && v != "no" {
+				return nil, errors.New("sock: Text is yes or no")
+			}
+			s.Text = v == "yes"
 		case "codec":
 			if v != Raw && v != WABinary && v != XML {
 				return nil, errors.New("sock: Codec is wa-binary, xml or raw")
@@ -142,6 +150,9 @@ func ParseSpec(b []byte) (*Spec, error) {
 	}
 	if s.Noise && s.NoiseKey == "" {
 		return nil, errors.New("sock: Noise needs Noise-Key (a held key)")
+	}
+	if s.Text && (s.Noise || s.Len24 || len(s.Intro) > 0 || s.Codec != Raw) {
+		return nil, errors.New("sock: Text is a raw socket's (no Noise, len24, Intro or codec: those are bytes)")
 	}
 	return s, nil
 }
@@ -445,6 +456,9 @@ func (s *Sock) Send(payload []byte) error {
 	if len(payload) > MaxOut {
 		return fmt.Errorf("sock: a frame of %d bytes (at most %d)", len(payload), MaxOut)
 	}
+	if s.spec.Text && !utf8.Valid(payload) {
+		return errors.New("sock: a text socket's message is UTF-8")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closing || s.ended {
@@ -539,9 +553,13 @@ func (s *Sock) writer(w *ws) {
 			out = w.frame(out, op, s.cq[i+2:i+2+n])
 			i += 2 + n
 		}
+		op := byte(2) // binary; Text: yes, text
+		if s.spec.Text {
+			op = 1
+		}
 		for i := 0; i < len(s.wq); {
 			n := int(s.wq[i])<<24 | int(s.wq[i+1])<<16 | int(s.wq[i+2])<<8 | int(s.wq[i+3])
-			out = w.frame(out, 2, s.wq[i+4:i+4+n])
+			out = w.frame(out, op, s.wq[i+4:i+4+n])
 			i += 4 + n
 		}
 		if closing {

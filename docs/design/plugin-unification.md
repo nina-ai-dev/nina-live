@@ -102,7 +102,9 @@ plugin: module size, and zero allocations per call across the boundary on hot pa
 | Streaming | `http_relay` (a photo from one service into another, never in the module) | – | – |
 
 **Does `sock_open`'s `Codec: raw` serve Home Assistant's websocket API?** For the stream, yes: plain `ws://`/`wss://`,
-headers, a text message per frame, the module's answer to an event sent at once (the auth frame on `auth_required`).
+headers, a text message per frame, the module's answer to an event sent at once (the auth frame on `auth_required`),
+with `Text: yes`: the module's messages go as text frames (Pascal, 2026-12-09: sent as binary ones, Home Assistant
+closed the connection, 1000, before answering the auth; the module's discovery kept its last map).
 Two things it did not serve: (1) an exchange inside a tool call (now: pulled sockets); (2) a message past 256 KB
 (wire/sock's `MaxIn`): `get_states` of a full home exceeds it, so the module reads all states over REST
 (`GET /api/states`, as large as its buffer); the registries come over the socket, each its own request, and a

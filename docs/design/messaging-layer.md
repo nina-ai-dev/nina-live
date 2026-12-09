@@ -121,7 +121,8 @@ For modules (module `nina`, the contract's style; the full tables are in `wasmpl
   the socket stays open). Its answer: bytes sent at once as a frame (usually none).
 - **Transport:** `sock_open(spec, out) → id`, `sock_send(id, payload) → n` (queued, never blocking; 64 KB at most),
   `sock_close(id)`. The spec: `URL\n` + `Header: value\n`… + `\n` + options (`Frame: len24`, `Intro: <hex>`,
-  `Noise: XX_25519_AESGCM_SHA256`, `Noise-Key: <held key>`, `Prologue: <hex>`, `Codec: wa-binary | xml | raw`).
+  `Noise: XX_25519_AESGCM_SHA256`, `Noise-Key: <held key>`, `Prologue: <hex>`, `Codec: wa-binary | xml | raw`,
+  `Text: yes`: a raw socket's messages as text frames).
 - **Noise steps** (the handshake's messages are the module's to encode): `noise_hello(id, hello, out)` takes the
   responder's ephemeral key and its sealed static key and payload, and gives back its static key and the payload
   (a certificate the module checks); `noise_finish(id, payload, out)` seals our static key and the payload; the next
