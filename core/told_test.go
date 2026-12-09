@@ -50,6 +50,10 @@ func TestWhatSheIsToldIsKeptByTheWorld(t *testing.T) {
 	if status, text := call(dialoguegate.Request, map[string]any{"intent": "KEEP", "about": "Maria", "relation": "away", "value": "until Friday"}); status != "done" {
 		t.Fatalf("Maria is away: %s %q", status, text)
 	}
+	// said as what it is, a statement, it is taken note of all the same: that is what a statement gives
+	if status, text := call("statement", map[string]any{"intent": "KEEP", "about": "Ion", "relation": "away", "value": "today"}); status != "done" {
+		t.Fatalf("Ion is away, as a statement: %s %q", status, text)
+	}
 	if status, _ := call(dialoguegate.Request, map[string]any{"intent": "KEEP", "about": "me", "relation": "favourite colour", "value": "green"}); status != "refused" {
 		t.Fatalf("what is none of the relations: %s", status)
 	}

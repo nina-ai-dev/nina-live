@@ -5,8 +5,10 @@ import "context"
 // Forces are what a person's turn can be, as its one interpreter (the voice) names it with each call that asks for
 // something (the argument "act"). The gate reads no words to find it out: the interpreter says it, the gate carries
 // it, and the agency's rules say what becomes of a deed its words name (nina-narratives ontology/agency: a request
-// asks; a question, a supposition, a withdrawal, a report and a farewell leave the deed; a condition makes it wait).
-var Forces = []string{"request", "question", "supposition", "condition", "withdrawal", "report", "farewell"}
+// asks; a question, a supposition, a withdrawal, a report and a farewell leave the deed; a condition makes it wait;
+// a statement gives itself to take note of and leaves every other deed). A statement had no word until 2026-12-10:
+// a remark about the weather was then a "request", and music began that nobody asked for.
+var Forces = []string{"request", "question", "supposition", "condition", "withdrawal", "report", "farewell", "statement"}
 
 // Request is the one force that asks for a deed.
 const Request = "request"
@@ -55,6 +57,8 @@ func NotAsked(ctx context.Context) string {
 		return "Not done: the person told what somebody else said or wrote. Change nothing on that alone."
 	case "farewell":
 		return "Not done: the person only ended the conversation."
+	case "statement":
+		return "Not done: the person told you how something is, and asked for nothing. Answer them in words; change nothing."
 	}
 	return "Not done: nobody asked for it."
 }

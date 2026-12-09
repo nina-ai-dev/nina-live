@@ -31,6 +31,7 @@ func TestWhatWasOnlyMentionedIsNotDone(t *testing.T) {
 		{"withdrawal", "refused", "still stands"}, // nothing was done before it: nothing to take back (withdrawal_test.go: after the deed)
 		{"report", "refused", "somebody else"},
 		{"farewell", "refused", "ended the conversation"},
+		{"statement", "refused", "asked for nothing"}, // "I've just started cooking pasta": no timer (the live gate, 2026-12-10)
 		{"condition", "refused", "depends on something"},
 		{"request", "done", ""},
 		{"", "done", ""}, // no interpreter named a force: a button, a test
