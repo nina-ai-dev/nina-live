@@ -358,3 +358,33 @@ func TestParseRefusesBadMessages(t *testing.T) {
 		t.Error("a channel name with a space taken")
 	}
 }
+
+// While a slow model still writes, her "typing" sign is shown again (WhatsApp's fades in about 25 s), and no more once
+// her answer is sent.
+func TestTypingWhileSheWrites(t *testing.T) {
+	MinGapOff(t)
+	old := TypingEvery
+	TypingEvery = 5 * time.Millisecond
+	t.Cleanup(func() { TypingEvery = old })
+	r := newRig(t)
+	r.answer = func(string) (string, error) { time.Sleep(60 * time.Millisecond); return "slow", nil }
+	if got := r.in(t, dm("42", "1", "hi")); got != Answering {
+		t.Fatalf("%q", got)
+	}
+	r.wait()
+	r.s.mu.Lock()
+	n := r.s.typing
+	r.s.mu.Unlock()
+	if n < 3 {
+		t.Errorf("typing shown %d times while a 60 ms answer was written every 5 ms", n)
+	}
+	time.Sleep(30 * time.Millisecond)
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	if r.s.typing != n {
+		t.Errorf("typing after her answer: %d, then %d", n, r.s.typing)
+	}
+	if got := r.s.sent; len(got) != 1 {
+		t.Errorf("sent: %v", got)
+	}
+}

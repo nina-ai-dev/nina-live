@@ -36,6 +36,10 @@ var sleep = time.Sleep
 // AnswerIn is how long her task has to answer; past it her busy word is sent.
 var AnswerIn = 100 * time.Second
 
+// TypingEvery: her "typing" sign again while she writes (WhatsApp's fades in about 25 s; the maintainer, 2026-12-09:
+// it vanished while a slow model still wrote, and looked dropped).
+var TypingEvery = 20 * time.Second
+
 // Hub is her side of every channel.
 type Hub struct {
 	h  Hooks
@@ -285,6 +289,22 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		ctx, cancel := context.WithTimeout(context.Background(), AnswerIn)
 		defer cancel()
 		send.Typing(ctx, m.Chat)
+		writing := make(chan struct{})
+		defer close(writing)
+		go func() {
+			tk := time.NewTicker(TypingEvery)
+			defer tk.Stop()
+			for {
+				select {
+				case <-writing:
+					return
+				case <-ctx.Done():
+					return
+				case <-tk.C:
+					send.Typing(ctx, m.Chat)
+				}
+			}
+		}()
 		recent := h.st.recent(c.name, m.Chat, 12)
 		h.event(c, "chat_asked", map[string]any{"channel": c.name, "chat": m.ChatName, "from": m.SenderName, "text": m.Text})
 		text, err := "", errors.New("no task runner (her config's tasks:)")

@@ -35,6 +35,11 @@ import (
 
 const Stream = "task"
 
+// StartIn is how long a model has to begin its answer (its response's headers) before the next model takes the task.
+// 45 s until 2026-12-09, when three overloaded Gemini models made a WhatsApp answer wait 90 s; a model that answers at
+// all begins within seconds (the maintainer: 20 s).
+const StartIn = 20 * time.Second
+
 // Mechanisms: which of pi's channels carry Metis into a run.
 type Mechanisms struct {
 	Transform bool // the world's lines before each request
@@ -497,10 +502,10 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 		MaxRetries: 0, // 2026-11-26: none: an overloaded model hands over at once and is passed over for a while (pick)
 		// …and a short wait for each (pi's default ceiling is a minute: two cost 146 s of a task's five)
 		MaxRetryDelayMs: &retryDelayMs,
-		TimeoutMs:       45000, // a model that does not answer in 45 s hands the task over (3.8 Flash took 175 s, 2026-11-25)
-		// no redirect: Go would send Google's x-goog-api-key on to another host; the client's own 45 s wait for headers
+		TimeoutMs:       int(StartIn / time.Millisecond), // a model that does not begin its answer in time hands the task over
+		// no redirect: Go would send Google's x-goog-api-key on to another host; the client's own wait for headers
 		// stands for TimeoutMs, which does not reach a client of the caller's
-		HTTPClient: safehttp.Client(45 * time.Second),
+		HTTPClient: safehttp.Client(StartIn),
 		// every conclusion queued is delivered at once (pi's default is one a turn: ten package lines would
 		// be ten more requests; found by the core's integration test)
 		SteeringMode:   agent.QueueAll,
