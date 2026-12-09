@@ -24,8 +24,8 @@
 #   SAY_WAIT        seconds say waits for her reply (default 60)
 #   TRAVEL=fake     also an invented travel provider (scripts/harness/faketravel: two stops, one train ~11 minutes
 #                   ahead, travel's own adapter with its watch: section; held and read again, cancelled from the 2nd read)
-#   PROVISIONING=1  also nina-provisioning-plugin's module (PROVISIONING_REF, default origin/main), with no Mealie or
-#                   Grocy address on its card: its tools offered, their calls answered "not set"
+#   KITCHEN=1       also nina-kitchen-plugin's module (KITCHEN_REF, default origin/main; was nina-provisioning-plugin),
+#                   with no Mealie or Grocy address on its card: its tools offered, their calls answered "not set"
 #   NARRATION=important  her notes said at that level and above while she is awake (default off: none; no sound
 #                   either way, her audio goes to a sink that is not there)
 #   PREMISES        office (default: the office-worker plugin binds the premises) or house: no binding, her home's own
@@ -116,9 +116,9 @@ prepare)
         echo "fakehome (an invented studio, this nina-live)" >> "$DIR/sources.txt"; echo "built $P/fakehome/bin/fakehome.wasm" ;;
   none) ;;
   esac
-  if [ "${PROVISIONING:-}" = 1 ]; then
-    export_ref nina-provisioning-plugin "${PROVISIONING_REF:-origin/main}" "$P/nina-provisioning-plugin"
-    mods="$mods nina-provisioning-plugin:nina-provisioning"
+  if [ "${KITCHEN:-}" = 1 ]; then
+    export_ref nina-kitchen-plugin "${KITCHEN_REF:-origin/main}" "$P/nina-kitchen-plugin"
+    mods="$mods nina-kitchen-plugin:nina-kitchen"
   fi
   if [ "${COMM:-}" = 1 ]; then
     export_ref nina-communication-plugin "${COMM_REF:-origin/main}" "$P/nina-communication-plugin"
@@ -244,7 +244,7 @@ EOF
   tuya) echo "  - {name: tuya, path: $P/nina-tuya-plugin}" >> "$DIR/nina/nina.yaml" ;;
   fake) echo "  - {name: fakehome, path: $P/fakehome}" >> "$DIR/nina/nina.yaml" ;;
   esac
-  if [ "${PROVISIONING:-}" = 1 ]; then echo "  - {name: provisioning, path: $P/nina-provisioning-plugin}" >> "$DIR/nina/nina.yaml"; fi
+  if [ "${KITCHEN:-}" = 1 ]; then echo "  - {name: kitchen, path: $P/nina-kitchen-plugin}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${TRAVEL:-}" = fake ]; then echo "  - {name: travel, path: $P/faketravel}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${COMM:-}" = 1 ]; then echo "  - {name: communication, path: $P/nina-communication-plugin}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${PRANA:-}" = 1 ]; then echo "  - {name: prana, path: $P/nina-prana-plugin, config: {units: \"${PRANA_UNITS:-}\"}}" >> "$DIR/nina/nina.yaml"; fi
