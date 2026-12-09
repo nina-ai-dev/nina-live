@@ -475,6 +475,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	// what her plugins let her hold (held/): their adapters' watch: sections, read through the plugin's own tool
 	cc.Holds = holdsOf(runtimePlugins, disabled, stdlog.Printf)
+	// the deeds her plugins' tools are, for her planner's steps (read at each plan: a plugin may come or go)
+	cc.StepTools = func() map[string][]string { return stepTools(runtimePlugins, disabled, b.Builtins) }
 	cc.HoldRead = func(ctx context.Context, provider, tool string, args map[string]any) (json.RawMessage, error) {
 		var raw json.RawMessage
 		err := (&procSkill{name: provider, procs: func() *procs { return a.procs }}).call(ctx, tool, args, &raw)

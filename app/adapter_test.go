@@ -130,3 +130,32 @@ watch:
 		t.Fatalf("CONTROL: said %v", said)
 	}
 }
+
+// Her planner's steps as her plugins' tools: an adapter's deed on a class names the tool, a by-value tool each of its
+// values; CONTROLS: a read is no deed, a plugin switched off or with no adapter gives none.
+func TestThePluginsToolsAPlansStepsAre(t *testing.T) {
+	mk := func(body string) string {
+		dir := t.TempDir()
+		if body != "" {
+			os.WriteFile(filepath.Join(dir, "ontology.yaml"), []byte(body), 0o600)
+		}
+		return dir
+	}
+	ps := []Plugin{
+		{Name: "provisioning", Path: mk("tools:\n  provisions_lists: read\n  provisions_add: {deed: add, class: entry}\n")},
+		{Name: "lamp", Path: mk("tools:\n  lamp_set: {class: lighting, by: action, deeds: {\"on\": begin, \"off\": end}}\n")},
+		{Name: "off", Path: mk("tools:\n  off_add: {deed: add, class: entry}\n")},
+		{Name: "bare", Path: mk("")},
+	}
+	got := stepTools(ps, map[string]bool{"off": true}, map[string]string{"android": mk("tools:\n  android: {class: play, by: intent, deeds: {clock_timer: {deed: begin, class: timer}}}\n")})
+	want := map[string]string{"add entry": "provisions_add (provisioning)", "begin lighting": "lamp_set (lamp, action on)",
+		"end lighting": "lamp_set (lamp, action off)", "begin timer": "android (android, intent clock_timer)"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v", got)
+	}
+	for k, v := range want {
+		if len(got[k]) != 1 || got[k][0] != v {
+			t.Errorf("%s: %v, want %s", k, got[k], v)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/plan"
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // Her planner as a tool, over a small sandbox of its own (testdata/plan-mini: metis-runtime's): the home's atoms and
@@ -30,6 +32,9 @@ func TestPlanToolGivesTheWholeWay(t *testing.T) {
 	var offered []int // the plans it was asked to offer as a choice; this fake takes two or more
 	tool := planTool(pl, new(sync.Mutex), func() []string { reads++; return home }, func() string { return role },
 		func(d map[string]any) { logged = append(logged, d) },
+		func(ps []plan.Found) string {
+			return stepsHow(ps, map[string][]string{"end music": {"home_music (intent STOP)"}})
+		},
 		func(_ context.Context, r plan.Result, as string) bool {
 			offered = append(offered, len(r.Plans))
 			return len(r.Plans) > 1
@@ -41,6 +46,13 @@ func TestPlanToolGivesTheWholeWay(t *testing.T) {
 	if status != "done" || !strings.Contains(text, "1. end music") || !strings.Contains(text, "2. end washing") ||
 		!strings.Contains(text, "Alone it leaves noise high") || !strings.Contains(text, "answer if it were asked now: go") {
 		t.Fatalf("%s: %s", status, text)
+	}
+	// each step with the tool that takes it here; CONTROL: a step no tool does is the person's own, said so
+	if !strings.Contains(text, "  end music: home_music (intent STOP)") || !strings.Contains(text, "  end washing: no tool of yours does this here") {
+		t.Errorf("the steps' tools: %s", text)
+	}
+	if h := stepsHow(nil, nil); h != "" {
+		t.Errorf("CONTROL: no plan, yet: %q", h)
 	}
 	if len(offered) != 1 || offered[0] != 1 || strings.Contains(text, "open choice") || logged[0]["offered"] != nil {
 		t.Errorf("CONTROL: one way is no choice: offered %v, %s", offered, text)
@@ -172,5 +184,21 @@ func TestReplanOnTheRealSandbox(t *testing.T) {
 	}
 	if text := k.Replan("parcel", "disruption"); text != "" {
 		t.Fatalf("CONTROL: a parcel: %q", text)
+	}
+}
+
+// Her home's cards are her planner's steps too: a verb of a card's bridge is a deed on a class, so "end music" is the
+// music card's STOP. CONTROL: a deed nothing here does has no tool.
+func TestAHomeCardIsAPlansStep(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("the ontology is not on in this rig")
+	}
+	st := r.k.stepTools()
+	if !slices.Contains(st["end music"], "home_music (intent STOP)") {
+		t.Fatalf("end music: %v (of %d deeds)", st["end music"], len(st))
+	}
+	if len(st["reserve journey"]) != 0 {
+		t.Fatalf("CONTROL: reserve journey: %v", st["reserve journey"])
 	}
 }

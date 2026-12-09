@@ -49,7 +49,7 @@ func (k *Core) PlanTool() (tasks.Tool, error) {
 	k.planner = pl
 	t := planTool(pl, &k.planMu, world, func() string { return k.asksAs("owner") }, func(d map[string]any) {
 		k.Log.Append(k.Cfg.Now(), "plan", "asked", "", "", d, 1)
-	}, func(ctx context.Context, r plan.Result, role string) bool {
+	}, func(ps []plan.Found) string { return stepsHow(ps, k.stepTools()) }, func(ctx context.Context, r plan.Result, role string) bool {
 		// the voice's plan in a person's turn: several ways are theirs to choose (core/ways.go); her tasks' are not asked
 		return dialoguegate.Force(ctx) != "" && k.offerWays(r, role)
 	})
@@ -58,7 +58,7 @@ func (k *Core) PlanTool() (tasks.Tool, error) {
 
 // planTool: the tool over a planner, the home's atoms now, who asks, and her log.
 func planTool(pl *plan.Planner, mu *sync.Mutex, world func() []string, role func() string, log func(map[string]any),
-	offer func(context.Context, plan.Result, string) bool) tasks.Tool {
+	stepsOf func([]plan.Found) string, offer func(context.Context, plan.Result, string) bool) tasks.Tool {
 	v := pl.Vocabulary()
 	said := func(kind, slot string) string { return strings.Join(v.Facts[kind][slot], "|") }
 	var how []string
@@ -108,6 +108,11 @@ func planTool(pl *plan.Planner, mu *sync.Mutex, world func() []string, role func
 			}
 			d["goal"], d["world"], d["plans"], d["states"] = r.Goal, r.World, len(r.Plans), r.States
 			text := r.Brief()
+			if stepsOf != nil && !r.Already {
+				if h := stepsOf(r.Plans); h != "" { // each step's tool here, or that it is nobody's (core/plan_steps.go)
+					text += "\n" + h
+				}
+			}
 			if offer != nil && offer(ctx, r, q.As) {
 				d["offered"] = true
 				text += "\nThese ways are now an open choice for the person: ask which they want, each way in the words you are given, " +
@@ -145,6 +150,9 @@ func (k *Core) Replan(class, by string) string {
 		return ""
 	}
 	text := " What your rules know to do about it, for you to say as a suggestion (nothing of it is done or allowed):\n" + r.Brief()
+	if h := stepsHow(r.Plans, k.stepTools()); h != "" {
+		text += "\n" + h
+	}
 	if k.offerWays(r, role) {
 		d["offered"] = true
 		text += "\nThese ways are an open choice for the person: ask which, and give their answer with choose."

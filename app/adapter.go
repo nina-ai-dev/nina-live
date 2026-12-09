@@ -205,3 +205,41 @@ func holdsOf(ps []Plugin, disabled map[string]bool, logf func(string, ...any)) m
 	}
 	return out
 }
+
+// stepTools: the deeds her plugins' tools are, by their adapters ("deed class" → "tool (plugin)"; a tool whose
+// argument says which deed: "tool (plugin, action on)"), for her planner's steps (core/plan_steps.go). A plugin
+// switched off, or with no adapter, gives none.
+func stepTools(ps []Plugin, disabled map[string]bool, builtins map[string]string) map[string][]string {
+	out := map[string][]string{}
+	add := func(plugin, dir string) {
+		ties, err := readAdapter(dir)
+		if err != nil {
+			return
+		}
+		for tool, t := range ties {
+			if t.Read {
+				continue
+			}
+			if t.Deed != "" {
+				out[t.Deed+" "+t.Class] = append(out[t.Deed+" "+t.Class], tool+" ("+plugin+")")
+				continue
+			}
+			for value, d := range t.Deeds {
+				c := d.Class
+				if c == "" {
+					c = t.Class
+				}
+				out[d.Deed+" "+c] = append(out[d.Deed+" "+c], fmt.Sprintf("%s (%s, %s %s)", tool, plugin, t.By, value))
+			}
+		}
+	}
+	for _, p := range ps {
+		if !disabled[p.Name] {
+			add(p.Name, expand(p.Path))
+		}
+	}
+	for plugin, dir := range builtins {
+		add(plugin, dir)
+	}
+	return out
+}

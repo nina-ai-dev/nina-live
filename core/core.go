@@ -137,7 +137,9 @@ type Config struct {
 	Publish       func(state string, attrs map[string]any)
 	ChoiceHooks   *metishome.ChoiceHooks
 	OnChoiceCards func([]metishome.ChoiceCard)
-	Now           func() float64
+	// StepTools: the deeds her plugins' tools are, "deed class" → the tools (their adapters'; core/plan_steps.go)
+	StepTools func() map[string][]string
+	Now       func() float64
 }
 
 type Core struct {

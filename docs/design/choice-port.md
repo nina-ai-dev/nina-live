@@ -18,6 +18,11 @@ it, an answer or ten minutes end it. One way is no card, and a step that needs a
 when taken. This needs no setting: `choose` is live wherever she plans, unless a shadow trial is configured. A thing
 held that her rules call threatened (held/) is replanned to "safe", and the way is part of what she is told to say.
 
+**A plan's steps as her tools (2026-12-10, core/plan_steps.go).** Each step of a plan (a deed on a class) is told
+with the tools that are that deed on that class here: a home card's verb (its bridge's offers) or a plugin's tool
+(its adapter). A step no tool does is told as the person's own to do, so she does not promise it (a journey is not
+hers to reserve: travel only reads). The match is the pair as written. Naming a tool allows nothing.
+
 # Live choice-port shadow trial
 
 The Metis member owns which options are available and when they expire. Live

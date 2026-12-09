@@ -123,7 +123,11 @@ func (k *Core) TakeWay(a metishome.ChoiceAnswer) (string, error) {
 	}
 	k.Log.Append(k.Cfg.Now(), "plan", "chosen", "", "", map[string]any{"goal": goal, "way": a.Option, "steps": steps, "by": a.Speaker}, 1)
 	k.publishCards()
-	return "They chose this way: " + strings.Join(steps, "; ") + ". Choosing it has done nothing and allows nothing: take " +
+	text := "They chose this way: " + strings.Join(steps, "; ") + ". Choosing it has done nothing and allows nothing: take " +
 		"each step now, in this order, through its own tool, and say what each one's answer is; a step that is refused " +
-		"or asked back stays so.", nil
+		"or asked back stays so."
+	if h := stepsHow([]plan.Found{*chosen}, k.stepTools()); h != "" {
+		text += "\n" + h
+	}
+	return text, nil
 }
