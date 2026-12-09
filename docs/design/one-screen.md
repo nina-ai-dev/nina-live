@@ -57,8 +57,9 @@ inline in `MainActivity.startGo`, with her colors copied there.
 **4. Assets**
 - The APK copies all 9.7 MB of `www/nina`. That includes the development pages (`catalog.html`, `preview.html`,
   `scenes.html`; only `parallax-test.html` and `_test-*` are removed). The scenes and personas are 9.2 MB of it.
-- nina-pocket `build.sh` re-encodes the faces and scenes at WebP quality 72 for the phone (IzzyOnDroid's 30 MB
-  limit). The host keeps acasa's originals (about q90). The recipe lives in the phone's repo, not with the images.
+- nina-pocket `build.sh` re-encoded the faces and scenes at WebP quality 72 for the phone (IzzyOnDroid's 30 MB
+  limit). The user, 2026-12-09: smaller phone images are not a target any more. The phone ships acasa's own files
+  (nina-pocket 35ce49c).
 - Her logo exists twice: acasa `ha-ui/kiosk/logo.png` (the kiosk) and nina-pocket `res/mipmap-*/ic_launcher.png`
   (made by hand 2026-11-27). Nothing keeps them in step.
 
@@ -108,8 +109,7 @@ the screens refactor.
 **D. One asset recipe, in acasa.** The images and how they ship belong together:
 - **A list of what a device gets.** It is `ha-ui/www/nina/ship.txt` (or a `dev/` folder for the development pages).
   nina-pocket `build.sh` copies only what it lists.
-- **The small variant.** An acasa script makes the phone's version of the scenes and faces (WebP q72). nina-pocket
-  runs it instead of its own loop, and a Pi kiosk could use it too.
+- **One set of images.** The phone ships acasa's own (nina-pocket 35ce49c); no second variant.
 - **Her logo from one source in acasa** (an SVG, or the kiosk PNG). The app's mipmaps are generated from it.
 - **The "Nina did not start" page.** Optionally, it becomes a static page in the same folder, loaded from the APK's
   assets, so it keeps her look without copying her colors into Java.
@@ -121,7 +121,9 @@ the screens refactor.
 
 ## Order
 
-1. nina-testing's phone project (C). It records today's phone behavior and must pass on acasa main as it is.
+1. nina-testing's phone project (C). It records today's phone behavior and must pass on acasa main as it is. Done:
+   nina-testing a11eb07 (`tests/phone/`, `npm test`). The same tests against the real app on a Pixel 7 emulator
+   come next.
 2. `nina-device.js` (A), area by area, each with its tests first.
 3. The Android plugin's card onto her frame (B), in nina-pocket. It reaches phones with the next app release, which
    the controller makes.
