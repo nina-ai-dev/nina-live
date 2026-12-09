@@ -203,7 +203,6 @@ func addressed(m *Msg, set Settings, names *regexp.Regexp) string {
 		return ""
 	}
 	switch {
-	case m.Self: // the person's own chat with her: always
 	case set.Silent:
 		return "her answering switch off"
 	case m.Kind == Group && !has(set.Show, m.Chat):

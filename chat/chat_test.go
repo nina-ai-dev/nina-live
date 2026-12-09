@@ -118,8 +118,8 @@ func grp(id, text, extra string) string {
 
 // Whom she answers (the maintainer, 2026-12-09), while her answering switch is on (the default): direct messages; in
 // a group the person chose, a message that names her (her name as a word, or the channel's mention) or replies to
-// hers; the person's own chat with her always; never her own, never a bot's. CONTROL: a group not chosen is kept even
-// when it names her; with the switch off direct and group messages are kept, the person's own chat still answered.
+// hers; never her own, never a bot's. CONTROL: a group not chosen is kept even
+// when it names her; with the switch off every message is kept, the number's own chat too.
 func TestWhoSheAnswers(t *testing.T) {
 	MinGapOff(t)
 	r := newRig(t)
@@ -152,16 +152,15 @@ func TestWhoSheAnswers(t *testing.T) {
 		!strings.Contains(r.goals[1], "- Bob (") || !strings.Contains(r.goals[2], "- you (Nina) (") {
 		t.Errorf("her goal: %s", r.goals[1])
 	}
-	// her answering switch off: direct and group messages kept, the person's own chat answered
+	// her answering switch off: she communicates with no one
 	r.answering(t, false)
 	if got := r.in(t, dm("42", "10", "hi")); got != "kept: her answering switch off" {
 		t.Errorf("switch off, a direct message: %q", got)
 	}
 	self := `{"chat":"40","chat_name":"self","kind":"direct","id":"11","sender":"40","from":"me","text":"remind me","self":true}`
-	if got := r.in(t, self); got != Answering {
-		t.Errorf("switch off, the person's own chat: %q", got)
+	if got := r.in(t, self); got != "kept: her answering switch off" {
+		t.Errorf("switch off, the number's own chat: %q", got)
 	}
-	r.wait()
 	if got := r.in(t, grp("12", "nina?", "")); got != "kept: her answering switch off" {
 		t.Errorf("switch off, a chosen group naming her: %q", got)
 	}

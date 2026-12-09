@@ -53,7 +53,7 @@ Unknown fields are refused, so a typo is a failure, not a silent drop.
 | part | what | from |
 |---|---|---|
 | keep | every message (and hers) in `chat.db`, a chat's last 200, none older than 30 days; a chat silent 30 days forgotten (trimmed at each message, swept hourly) | whatsapp.go `keep`, the plan's Q10 |
-| policy | her answering switch (`silent` off): direct messages, and in the chosen groups (`show`) what names her or replies to hers; the person's own chat (`self`) always; `names` (default nina) | hub.go `addressed` |
+| policy | her answering switch (`silent` off): direct messages, and in the chosen groups (`show`) what names her or replies to hers; off, no one; `names` (default nina) | hub.go `addressed` |
 | throttle | per chat one at a time and `min_gap`; `per_hour` per channel | whatsapp.go `ask` |
 | answer | her quiet task (`chat.Goal`: the channel, who, where, what, the chat's last 12 messages), 100 s; failing: her busy word, and her strain told | comm.Goal, whatsapp.go `ask`, `Busy` |
 | send | through the plugin's `/chat/send`, replying to the message in a group; kept as hers | whatsapp.go `Send` |
@@ -154,7 +154,7 @@ keeps what only WhatsApp knows:
 - `Keep` (which chats reach Nina at all, for a person's primary number: the others are never told);
 - `/chat/send`: Signal-encrypt and send, quoting the message in a group (`reply_to`), the `Nina: ` prefix in the
   self chat; `/chat/typing`: chat presence composing;
-- its old modes map onto her settings: `self` and `none` → her answering switch off (the self chat still answered); `named` → on.
+- its old modes map onto her settings: `self` and `none` → her answering switch off; `named` → on.
 
 Its settings card (link, unlink, groups) keeps `/whatsapp/…` (remoteWhatsApp reaches a module's routes already). Her
 settings' "groups on her screen" (core.WhatsAppShow) then become the hub's `show` for channel whatsapp: a small
