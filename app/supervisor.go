@@ -329,6 +329,7 @@ func (s *plugSup) listTools(ctx context.Context, gen int) {
 		}
 		out = append(out, t)
 	}
+	out = tied(s.name, expand(s.pl.Path), out, p.judge, p.logf) // by its ontology.yaml: the unnamed hidden, deeds judged
 	s.mu.Lock()
 	current := s.gen == gen
 	if current {

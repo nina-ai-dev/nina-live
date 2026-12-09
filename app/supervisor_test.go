@@ -23,6 +23,7 @@ func fakePlugin(t *testing.T, data, mode string) (dir string, setMode func(strin
 	os.MkdirAll(filepath.Join(dir, "bin"), 0o755)
 	buildGuest(t, filepath.Join(dir, "bin", "echo.wasm"))
 	os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte("name: echo\nmodule:\n  wasm: echo.wasm\n  mcp: true\n  tools:\n    - {name: hello, description: says hello, input_schema: {type: object}}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "ontology.yaml"), []byte("tools:\n  hello: read\n"), 0o600) // its tool for her tasks (adapter.go)
 	os.MkdirAll(filepath.Join(data, "echo"), 0o700)
 	setMode = func(m string) { os.WriteFile(filepath.Join(data, "echo", "mode"), []byte(m), 0o600) }
 	setMode(mode)

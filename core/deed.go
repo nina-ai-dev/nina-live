@@ -1,0 +1,58 @@
+package core
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+)
+
+// A plugin's own tool as a deed (nina-narratives methodology/ONTOLOGY-FIRST.md, step 4): its adapter says which deed
+// on which class a call is, and her rules are asked before it is called, as they are for a verb of her domains. A
+// task carries a person's request, so it asks as they do (asksAs); a mild deed goes, a lasting one is weighed, a
+// doubted or barred one is refused with the reason, and what was done is noted. Without the home's gate (off, or no
+// director) nothing can be asked: the call passes, as before.
+
+// JudgeDeed → done (what became of the call, when admitted), or the refusal for the task.
+func (k *Core) JudgeDeed(plugin, tool, deed, class string) (done func(ok bool), refusal string) {
+	g := k.gate
+	if g == nil || k.Home == nil {
+		return func(bool) {}, ""
+	}
+	name := strings.Join([]string{"tool", plugin, tool, deed, class}, ":")
+	// its offer beside her domains' (Add refuses a name she has: the same offer, added by an earlier call)
+	_ = g.L.Add(name, &ontolink.Plugin{Bridge: &ontolink.Bridge{Plugin: name, Offers: map[string]ontolink.Offer{tool: {Deed: deed, Class: class}}}})
+	var t ontolink.Ticket
+	var o ontolink.Outcome
+	var err error
+	role := k.asksAs("owner")
+	k.Home.Hold(func() { t, o, err = g.L.Ask(role, name, tool, ontolink.Frame{}) }) // the director asked as in a request of the home's own
+	log := func(status string) {
+		k.Log.Append(k.Cfg.Now(), "ontology", "tool-deed", "", "", map[string]any{"plugin": plugin, "tool": tool,
+			"deed": deed, "class": class, "status": status, "reason": o.Reason, "because": o.Because}, 1)
+	}
+	switch {
+	case err != nil:
+		log("failed")
+		return nil, fmt.Sprintf("Not done: her rules could not be asked about it now (%v). Say so; do not try another way.", err)
+	case o.Status != "admitted":
+		log(o.Status)
+		why := o.Reason
+		if len(o.Because) > 0 {
+			why += ": " + strings.Join(o.Because, ", ")
+		}
+		return nil, fmt.Sprintf("Not done: to %s a %s was %s by her rules (%s). Say so, and why; do not try another way.", deed, class, o.Status, why)
+	}
+	log("admitted")
+	return func(ok bool) {
+		status := "confirmed"
+		if !ok {
+			status = "failed"
+		}
+		var err error
+		k.Home.Hold(func() { err = g.L.Done(t, ontolink.Outcome{Status: status}) })
+		if err != nil {
+			k.Log.Diagnostic(k.Cfg.Now(), "core", "tool deed", err.Error())
+		}
+	}, ""
+}

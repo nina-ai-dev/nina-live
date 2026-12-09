@@ -612,6 +612,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.listed = runtimePlugins
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"),
 		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
+		judge:   k.JudgeDeed,
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
 		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }, world: k.World, taste: k.Taste,
 		strain: func(err error) { strainOf("chat", err) }}
