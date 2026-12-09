@@ -472,6 +472,12 @@ func (p *procs) StartPlugin(name string) error {
 	return s.startReady()
 }
 
+// ErrAtStart: a plugin's new version runs another way than its old one (a process's module in her process, or the
+// reverse): its files are in place and the old one stopped, and her next start loads it (its address, her channel and
+// her side are set up at a start; Pascal's WhatsApp, 2026-12-09: the 0.2.0 process upgraded to the 0.4.0 module was
+// exec'd as a process and rolled back).
+var ErrAtStart = errors.New("its new version runs in another way: restart her to load it")
+
 // UpgradePlugin changes a plugin's version: its process stopped, swap puts the new version's files in place, its
 // process (the binary plugin.yaml names at path, the new version's: "" the same) started; not ready in time: back puts the old version's files back and
 // the old process runs again, and the upgrade is an error. The new version keeps the address and her side of it.
@@ -493,7 +499,11 @@ func (p *procs) UpgradePlugin(name, path string, swap, back func() error) error 
 	if path == "" {
 		path = oldPath
 	}
-	_, bin, ok, err := pluginProcess(expand(path))
+	np, bin, ok, err := pluginProcess(expand(path))
+	if err == nil && ok && (np.Wasm != "") != (s.proc.Wasm != "") {
+		s.set("stopped", ErrAtStart.Error()) // end() above stopped it, its token gone; not started again by itself
+		return fmt.Errorf("plugin %s: %w", name, ErrAtStart)
+	}
 	if err == nil && ok {
 		s.mu.Lock()
 		s.bin, s.pl.Path = bin, path

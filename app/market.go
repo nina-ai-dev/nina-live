@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -223,7 +224,15 @@ func (m *marketUI) install(spec string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if err := p.UpgradePlugin(name, g.In.Path, g.Swap, g.Back); err != nil {
+		err = p.UpgradePlugin(name, g.In.Path, g.Swap, g.Back)
+		if errors.Is(err, ErrAtStart) { // installed; the old one stopped; her next start loads the new one
+			m.mu.Lock()
+			m.pending = true
+			m.mu.Unlock()
+			return fmt.Sprintf("%s %s installed from %s: it runs in another way than its old version (%s stopped): restart her to load it",
+				g.In.Name, g.In.Version, g.In.Identity(), name), nil
+		}
+		if err != nil {
 			g.Discard()
 			if m.reload != nil {
 				m.reload()

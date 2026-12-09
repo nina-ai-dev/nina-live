@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -140,7 +141,20 @@ func TestAPluginsLifecycleWithoutHer(t *testing.T) {
 	if got := p.Status(); len(got) != 1 || got[0].Name != "echo" {
 		t.Errorf("status %+v", got)
 	}
-	p.StopPlugin("echo")
+
+	// a new version that is a module (Pascal's WhatsApp, 0.2.0 process to 0.4.0 module): its files kept, the process
+	// stopped, ErrAtStart (her next start loads it); never exec'd, never rolled back
+	st7 := p.sup("echo").status()
+	err = p.UpgradePlugin("echo", "", func() error {
+		os.WriteFile(filepath.Join(dir, "bin", "echo.wasm"), []byte("\x00asm"), 0o644)
+		return os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte("name: echo\nmodule: {wasm: echo.wasm}\n"), 0o644)
+	}, func() error { t.Error("a module's version rolled back"); return nil })
+	if !errors.Is(err, ErrAtStart) {
+		t.Fatalf("a process to a module: %v", err)
+	}
+	if st8 := p.sup("echo").status(); st8.State != "stopped" || alive(st7.PID) || tokenOf(p, "echo") != "" || !strings.Contains(st8.Error, "restart her") {
+		t.Fatalf("after a process to a module: %+v", st8)
+	}
 }
 
 // Her tasks' tools follow her plugins (plugin-lifecycle step 3): a ready plugin's MCP tools are in the next task's
