@@ -3,6 +3,9 @@
 
 _When:_ Test Nina end to end without making a sound — wake-cycle scripts that speak into her remote microphone and print what she heard, which tools she called and what she said; screenshots of her screens (Chrome, or a Pi kiosk with grim); her event log in SQLite; and cleaning up the test data afterwards. Use when verifying a change to Nina's voice, tools, rules or screens on a desktop or a Pi, or when diagnosing what she misheard or why she stayed silent.
 
+The repeatable checks (her screens, her plugins' settings, the real app on the emulator) are the suite's:
+`test-suite/GUIDE.md`, `test-android/GUIDE.md`. This guide is for listening to her by hand.
+
 ## Speak to her: wake-cycle
 
 `fsttm-live/bin/wake-cycle -panel http://HOST:8770 -script FILE` synthesises each line (a local TTS

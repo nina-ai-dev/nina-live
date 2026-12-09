@@ -1,6 +1,6 @@
 ---
 name: nina
-description: Work on Nina, the home and office companion (nina-live persona, her Metis rule domains, plugins, Nina Pocket, the Home Assistant integration) and the machines she runs on. Routes to one sub-skill per task — build and test her, change her rules, wire her into a deployment, make a persona (dossier, talking head, wake word), install or update a Pi or desktop, a role's configs and dashboards, credentials (Gemini, Google, YouTube, Home Assistant, OpenRouter, WhatsApp), and tuning what she hears (noise floor, echo, barge-in, wake word). Use for any of these; read only the sub-skill the task needs.
+description: Work on Nina, the home and office companion (nina-live persona, her Metis rule domains, plugins, Nina Pocket, the Home Assistant integration) and the machines she runs on. Routes to one sub-skill per task — build and test her (her test suite and its queue of cases, the Android emulator), change her rules, wire her into a deployment, make a persona (dossier, talking head, wake word), install or update a Pi or desktop, a role's configs and dashboards, credentials (Gemini, Google, YouTube, Home Assistant, OpenRouter, WhatsApp), and tuning what she hears (noise floor, echo, barge-in, wake word). Use for any of these; read only the sub-skill the task needs.
 ---
 
 # Nina
@@ -17,6 +17,9 @@ files it names beside it). Sub-skills are not loaded until you open them.
 | add or change a rule domain (.llp, intent.yaml, domain.yaml, its Go host) | `persona-domains/GUIDE.md` |
 | how she plugs into a deployment (her two configs, HA client, MCP, panel HTTP/SSE) | `persona-integration/GUIDE.md` |
 | test her silently (wake-cycle, event log, screens, clean-up) | `persona-testing/GUIDE.md` |
+| **Testing** (claudia's: peers send cases to the queue) | |
+| a case to test, the suite (nina-testing, Go tests), its queue (QUEUE.md), running it on a host | `test-suite/GUIDE.md` |
+| Nina Pocket on the Android emulator: the emulator build, the real-app tests, debugging her there | `test-android/GUIDE.md` |
 | **Her personas** | |
 | a new persona from an open character: sources and terms, dossier, talking head, wake word, plugin bundle | `persona-heads/GUIDE.md` (scripts/, references/sources.md) |
 | **Her machines** | |
