@@ -130,8 +130,8 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			err = fmt.Errorf("%s: not while she runs here", action)
 		} else if err = f(arg); err == nil {
 			said = arg + map[string]string{"plugin_disable": " off", "plugin_enable": " on"}[action]
-			if p := m.procsNow(); action == "plugin_enable" && p != nil && p.home == nil && p.sup(arg) != nil && p.sup(arg).proc.Home {
-				said += "; her home is wired at her next start" // her home was not there when she started
+			if p := m.procsNow(); action == "plugin_enable" && p != nil && p.sup(arg) != nil {
+				said += m.wireHome(arg, p.sup(arg).proc.Home) // off at her start: not in her home
 			}
 		}
 	case "plugin_config": // a plugin's settings card saved: that plugin started again with them, she goes on
@@ -277,7 +277,27 @@ func (m *marketUI) install(spec string) (string, error) {
 	if hasRules(in.Path) {
 		said += "; its rules take effect at her next start"
 	}
-	return said, nil
+	proc, _, ok, _ := pluginProcess(expand(in.Path))
+	return said + m.wireHome(in.Name, ok && proc.Home), nil
+}
+
+// HomeRestartAfter: her screens told before she starts again to wire her home (setup.RestartAfter's reason).
+var HomeRestartAfter = 4 * time.Second
+
+// wireHome: a provider of her home (plugin.yaml's home: true) installed, upgraded or turned on while she runs, and
+// not wired into it: her home is put together at her start (startRemoteHome: its map, its devices, its readings
+// into her world), so she starts again by herself, a few seconds on. Until then its readings were refused (the user,
+// 2026-12-10: the host plugin installed on a running Pi, "home_event: not a plugin's action" until a restart). What is
+// said; "" when nothing is to wire. Without a way to restart here, the person is told.
+func (m *marketUI) wireHome(name string, home bool) string {
+	if !home || m.procsNow().homeWired(name) {
+		return ""
+	}
+	if m.restart == nil {
+		return "; her home is wired at her next start"
+	}
+	go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+	return "; she starts again in a few seconds to wire her home"
 }
 
 // rollback puts a plugin's previous version back (its process, if it runs, started at it; not ready: the newer one

@@ -178,6 +178,20 @@ func (p *procs) who(token string) string {
 	return p.tokens[token]
 }
 
+// homeWired: the plugin named is one of her home's providers as she started (its first, or one joined to it): its
+// readings and devices are hers. A nil procs: no home.
+func (p *procs) homeWired(name string) bool {
+	if p == nil {
+		return false
+	}
+	for _, h := range append([]*remoteHome{p.home}, p.homes...) {
+		if h != nil && h.name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // Action is a plugin process's call to her (her panel's actions; false: not one of these). Its token says which.
 func (p *procs) Action(action, arg string) (bool, error) {
 	if action == "plugin_call" {

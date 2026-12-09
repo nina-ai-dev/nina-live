@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nina-ai-dev/nina-live/market"
 )
@@ -124,5 +125,74 @@ func TestOnePluginIsOneCard(t *testing.T) {
 	}
 	if got := ids(); len(got) != 1 || got[0] != "google-services@here" {
 		t.Errorf("after the install: %v, want only google-services@here", got)
+	}
+}
+
+// A provider of her home installed while she runs is not in her home (it is put together at her start): she starts
+// again by herself to wire it, a few seconds on, and says so (the user, 2026-12-10: the host plugin on a running Pi,
+// its readings refused until a restart). CONTROL: a plugin that is no home, or one already wired, restarts nothing;
+// where she cannot restart herself, the person is told.
+func TestAHomeInstalledWhileSheRunsWiresIt(t *testing.T) {
+	tgz := func(files map[string]string) []byte {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		w := tar.NewWriter(z)
+		for n, c := range files {
+			w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "top/" + n, Mode: 0o644, Size: int64(len(c))})
+			w.Write([]byte(c))
+		}
+		w.Close()
+		z.Close()
+		return b.Bytes()
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-plugins/"):
+			w.Write(tgz(map[string]string{market.ManifestPath: `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
+			  {"name": "host", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-host-plugin"}},
+			  {"name": "search", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-search-plugin"}}]}`}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-host-plugin/"):
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: host\nversion: 0.3.2\nmodule: {wasm: nina-host.wasm, home: true, readings: true}\n"}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-search-plugin/"):
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: search\nversion: 0.1.0\nmodule: {wasm: nina-search.wasm}\n"}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	was := HomeRestartAfter
+	HomeRestartAfter = 10 * time.Millisecond
+	defer func() { HomeRestartAfter = was }()
+	restarted := make(chan bool, 4)
+	m := newMarket(Config{PluginStore: t.TempDir()}, func() { restarted <- true })
+	m.st.Codeload = srv.URL
+	m.reload = func() {} // her plugins read again (livereg.go): loaded, but her home is not made again
+	restartedSoon := func() bool {
+		select {
+		case <-restarted:
+			return true
+		case <-time.After(300 * time.Millisecond):
+			return false
+		}
+	}
+	if _, err := m.Action("plugin_install", "search"); err != nil {
+		t.Fatal(err)
+	}
+	if last := m.View()["last"].(string); strings.Contains(last, "home") || restartedSoon() {
+		t.Fatalf("no home: %q, or she restarted", last)
+	}
+	if _, err := m.Action("plugin_install", "host"); err != nil {
+		t.Fatal(err)
+	}
+	if last := m.View()["last"].(string); !strings.Contains(last, "she starts again in a few seconds to wire her home") || !restartedSoon() {
+		t.Fatalf("a home installed while she runs: %q, or no restart", last)
+	}
+	m.procs = func() *procs { return &procs{home: &remoteHome{name: "host"}} } // wired at her start
+	if s := m.wireHome("host", true); s != "" || restartedSoon() {
+		t.Fatalf("already wired: %q, or she restarted", s)
+	}
+	m.procs, m.restart = nil, nil
+	if s := m.wireHome("host", true); s != "; her home is wired at her next start" {
+		t.Fatalf("no restart here: %q", s)
 	}
 }
