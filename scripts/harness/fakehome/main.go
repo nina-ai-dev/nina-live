@@ -1,0 +1,145 @@
+//go:build wasip1
+
+// fakehome: an invented home provider on Nina's module contract (../../../wasmplug/ABI.md), for the office harness
+// (office.sh HOME_PROVIDER=fake): what a Tuya account gives her home, with nothing behind it. A thermometer and a light
+// in the studio hall: discovered for her map (nina_home_discover), their states told to her world as a home's are
+// (home_event, ha_state), the light turned on and off by her rules (nina_home_do). Built with Go:
+// GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o bin/fakehome.wasm .
+package main
+
+import (
+	"strconv"
+	"unsafe"
+)
+
+func main() {}
+
+var (
+	in  [16 << 10]byte
+	out [16 << 10]byte
+	buf [4 << 10]byte
+
+	lightOn bool
+	told    = map[string]string{} // entity → the state last accepted by her world
+	ticks   int
+)
+
+const (
+	room        = "studio hall"
+	lightEntity = "light.fake_studio_light"
+	tempEntity  = "sensor.fake_studio_temperature"
+	humEntity   = "sensor.fake_studio_humidity"
+)
+
+func ptr(b []byte) uint32 { return uint32(uintptr(unsafe.Pointer(unsafe.SliceData(b[:1])))) }
+
+func sptr(s string) uint32 {
+	if s == "" {
+		return 0
+	}
+	return uint32(uintptr(unsafe.Pointer(unsafe.StringData(s))))
+}
+
+func answer(s string) uint64 { return uint64(ptr(out[:]))<<32 | uint64(copy(out[:], s)) }
+
+func fail(why string) uint64 { return 1<<63 | answer(why) }
+
+//go:wasmimport nina json
+func hostJSON(docP, docN, pathP, pathN, outP, outCap uint32) int32
+
+//go:wasmimport nina tell
+func hostTell(actP, actN, argP, argN, outP, outCap uint32) int32
+
+//go:wasmimport nina log
+func hostLog(p, n uint32)
+
+func logf(s string) { hostLog(sptr(s), uint32(len(s))) }
+
+// arg: a string argument of a tool's JSON ("" when missing).
+func arg(doc []byte, key string) string {
+	if len(doc) == 0 {
+		return ""
+	}
+	n := hostJSON(ptr(doc), uint32(len(doc)), sptr(key), uint32(len(key)), ptr(buf[:]), uint32(len(buf)))
+	if n < 0 {
+		return ""
+	}
+	return string(buf[:n])
+}
+
+// tell: a state to her world; true when she took it (before she wires her home she refuses: told again next tick).
+func tell(entity, state, unit, class string) bool {
+	a := `{"event":{"kind":"ha_state","ha":{"entity_id":` + strconv.Quote(entity) + `,"state":` + strconv.Quote(state) + `,"attributes":{`
+	if unit != "" {
+		a += `"unit_of_measurement":` + strconv.Quote(unit) + `,"device_class":` + strconv.Quote(class)
+	}
+	a += `}}}}`
+	act := "home_event"
+	n := hostTell(sptr(act), uint32(len(act)), sptr(a), uint32(len(a)), ptr(buf[:]), uint32(len(buf)))
+	return n >= 0
+}
+
+func lightState() string {
+	if lightOn {
+		return "on"
+	}
+	return "off"
+}
+
+// toHome: each state she has not taken yet, or that changed; all again every half hour (her world grows unsure of a
+// reading nobody repeats).
+func toHome() {
+	if ticks%1800 == 0 {
+		clear(told)
+	}
+	for _, s := range [][4]string{{lightEntity, lightState(), "", ""}, {tempEntity, "22.5", "°C", "temperature"}, {humEntity, "41", "%", "humidity"}} {
+		if told[s[0]] == s[1] {
+			continue
+		}
+		if tell(s[0], s[1], s[2], s[3]) {
+			told[s[0]] = s[1]
+		}
+	}
+}
+
+//go:wasmexport nina_in
+func ninaIn(n uint32) uint32 {
+	if int(n) > len(in) {
+		return 0
+	}
+	return ptr(in[:])
+}
+
+//go:wasmexport nina_start
+func ninaStart() uint64 { logf("fakehome: an invented studio (a thermometer, a light)"); return answer("") }
+
+//go:wasmexport nina_tick
+func ninaTick(now int64) { ticks++; toHome() }
+
+//go:wasmexport nina_ui
+func ninaUI(n uint32) uint64 { return answer("404\nno card") }
+
+//go:wasmexport nina_tool
+func ninaTool(nlen, alen uint32) uint64 {
+	name, args := string(in[:nlen]), in[nlen:nlen+alen]
+	switch name {
+	case "nina_home_discover":
+		return answer(`{"devices":[` +
+			`{"kind":"light","name":"studio light","room":"` + room + `","entity":"` + lightEntity + `"},` +
+			`{"kind":"thermometer","name":"studio","room":"` + room + `","temperature":"` + tempEntity + `","humidity":"` + humEntity + `"}` +
+			`],"summary":"2 invented devices, 2 with a room"}`)
+	case "nina_home_wire":
+		clear(told)
+		return answer(`{}`)
+	case "nina_home_do":
+		entity, op := arg(args, "entity"), arg(args, "op")
+		if entity != lightEntity || (op != "on" && op != "off") {
+			return answer(`{"ok":false}`)
+		}
+		lightOn = op == "on"
+		logf("fakehome: her rules turned the studio light " + op)
+		toHome()
+		return answer(`{"ok":true}`)
+	}
+	return fail("no tool " + name)
+}

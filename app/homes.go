@@ -57,6 +57,9 @@ func mergeHome(m map[string]any, prev map[string]any, source string, devices []h
 		return o
 	}
 	rooms, lights, therms := obj(m, "rooms"), obj(m, "lights"), obj(m, "thermometers")
+	if _, ok := m["unnamed"]; !ok && m != nil && reached {
+		m["unnamed"] = unnamedWords() // a map begun from nothing (premises with no catalog map: the office)
+	}
 	if !reached { // its entries from the last map, and their rooms
 		pr := obj(prev, "rooms")
 		carry := func(slot string) {
@@ -193,6 +196,18 @@ func mergeHome(m map[string]any, prev map[string]any, source string, devices []h
 		}
 	}
 	return notes
+}
+
+// unnamedWords: the words that name a device without its room (the catalog's map's and Home Assistant's discovery's
+// unnamed): the kind's one device's own where the place has one, else the rules' unnamed handle (la, ua: which
+// room?). A map begun from a provider's devices alone had none, so "turn on the light" in an office with one light
+// named nothing (the office harness, 2026-12-09).
+func unnamedWords() map[string]any {
+	return map[string]any{
+		"lights": map[string]any{"handle": "la", "noun": "light", "words": []any{"light", "lights", "lamp", "the light", "the lights"}},
+		"units": map[string]any{"handle": "ua", "noun": "ventilation unit", "words": []any{"ventilation", "vent", "fan", "fans",
+			"recuperator", "heating", "heater", "the ventilation", "the heating"}},
+	}
 }
 
 func freeSlot(m map[string]any, prefix string, n int) string {

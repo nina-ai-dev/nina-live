@@ -1,0 +1,22 @@
+# fakehome: an invented home provider for the office harness (scripts/harness/office.sh HOME_PROVIDER=fake): a
+# thermometer and a light in the studio hall, on her home's contract as nina-tuya-plugin serves it (nina_home_*), with
+# no account behind it. Its readings are fixed (22.5 °C, 41 %); its light turns on and off as her rules ask. Never a
+# real device; for tests only.
+name: fakehome
+kind: endpoints
+version: 0.0.1
+line: "an invented studio: one thermometer and one light (the office harness)"
+module:
+  wasm: fakehome.wasm
+  mcp: true
+  home: true
+  tools:
+    - name: nina_home_discover
+      description: "Nina's own: its devices for her home's map (a light and a thermometer, the studio hall)"
+      input_schema: {type: object, properties: {prev: {type: string}, overrides: {type: string}}}
+    - name: nina_home_wire
+      description: "Nina's own: what it brings when it is her home's only provider"
+      input_schema: {type: object, properties: {map: {type: string}, map_path: {type: string}}}
+    - name: nina_home_do
+      description: "Nina's own: a rule's command to its light (its entity)"
+      input_schema: {type: object, properties: {kind: {type: string}, role: {type: string}, op: {type: string}, entity: {type: string}}}

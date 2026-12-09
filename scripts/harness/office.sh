@@ -4,7 +4,7 @@
 # Modelled on mobile/cmd/nina-local/run.sh (the keyless Pocket on a desktop).
 #
 #   office.sh prepare        her files under DIR: the persona (cmd/nina) built from this nina-live, her plugins (office-worker,
-#                            tuya, host) exported from their checkouts and built, her configs, her own silent player's
+#                            host, her home's provider: HOME_PROVIDER) exported from their checkouts and built, her configs, her own silent player's
 #   office.sh start          start her own player (a second mpd, null output) and her (log: DIR/nina.log, pids: DIR/*.pid)
 #   office.sh stop           stop her and her player (by their pid files)
 #   office.sh state          her panel's /api/state, and her player's status
@@ -22,6 +22,9 @@
 #   CRED_KEYS       the Gemini key files copied (default ~/.config/fsttm/gemini*.key); TUYA_DATA the tuya plugin's data
 #                   (default ~/.local/share/nina/plugins-data/tuya). Copied 0600 into DIR, never printed.
 #   SAY_WAIT        seconds say waits for her reply (default 60)
+#   HOME_PROVIDER   her home's provider: tuya (default: the tuya plugin at TUYA_REF, with TUYA_DATA's account), fake (an
+#                   invented studio hall, scripts/harness/fakehome: a thermometer at 22.5 °C and a light, no account), or
+#                   none (no home provider at all: the office alone)
 #   PRANA=1         also her Prana ventilation (nina-prana-plugin's module at PRANA_REF, default origin/main); its units
 #                   PRANA_UNITS ("HOST=ROOM, HOST=ROOM": a fake unit on localhost for a test, never needed real ones)
 #   COMM=1          also her WhatsApp channel (nina-communication-plugin's module at COMM_REF, default origin/main),
@@ -43,7 +46,8 @@ cmd=${1:?prepare|start|stop|state|say TEXT}
 here=$(cd "$(dirname "$0")" && pwd); NINA=$(cd "$here/../.." && pwd)
 REPO_ROOT=${REPO_ROOT:-$(cd "$NINA/.." && pwd)}
 DIR=${DIR:-$HOME/nina-harness/office}
-PANEL_PORT=${PANEL_PORT:-18871}; MPD_PORT=${MPD_PORT:-6611}; WAKE=${WAKE:-cloud}
+PANEL_PORT=${PANEL_PORT:-18871}; MPD_PORT=${MPD_PORT:-6611}; WAKE=${WAKE:-cloud}; HOME_PROVIDER=${HOME_PROVIDER:-tuya}
+case $HOME_PROVIDER in tuya|fake|none) ;; *) echo "HOME_PROVIDER: tuya, fake or none" >&2; exit 2 ;; esac
 [ "$PANEL_PORT" != 8770 ] && [ "$MPD_PORT" != 6600 ] || { echo "8770 and 6600 are the house's: choose other ports" >&2; exit 2; }
 mkdir -p "$DIR"; DIR=$(cd "$DIR" && pwd)
 panel=http://127.0.0.1:$PANEL_PORT
@@ -85,9 +89,16 @@ prepare)
   # built with the pinned metisc and checked against its image.golden (she refuses an uncertified one)
   P=$DIR/plugins
   export_ref nina-office-worker "${OFFICE_REF:-origin/main}" "$P/nina-office-worker"
-  export_ref nina-tuya-plugin "${TUYA_REF:-origin/main}" "$P/nina-tuya-plugin"
   export_ref nina-host-plugin "${HOST_REF:-origin/main}" "$P/nina-host-plugin"
-  mods="nina-tuya-plugin:nina-tuya nina-host-plugin:nina-host"
+  mods="nina-host-plugin:nina-host"
+  rm -rf "$P/nina-tuya-plugin" "$P/fakehome"
+  case $HOME_PROVIDER in
+  tuya) export_ref nina-tuya-plugin "${TUYA_REF:-origin/main}" "$P/nina-tuya-plugin"; mods="nina-tuya-plugin:nina-tuya $mods" ;;
+  fake) mkdir -p "$P/fakehome/bin"; cp "$here/fakehome/plugin.yaml" "$P/fakehome/"
+        (cd "$here/fakehome" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o "$P/fakehome/bin/fakehome.wasm" .)
+        echo "fakehome (an invented studio, this nina-live)" >> "$DIR/sources.txt"; echo "built $P/fakehome/bin/fakehome.wasm" ;;
+  none) ;;
+  esac
   if [ "${COMM:-}" = 1 ]; then
     export_ref nina-communication-plugin "${COMM_REF:-origin/main}" "$P/nina-communication-plugin"
     mods="$mods nina-communication-plugin:nina-communication"
@@ -115,8 +126,11 @@ prepare)
   for k in "${keys[@]}"; do install -m 600 "$k" "$DIR/.config/fsttm/$(basename "$k")"; done
   [ -e "$DIR/.config/fsttm/gemini-tasks.key" ] || install -m 600 "$DIR/.config/fsttm/gemini.key" "$DIR/.config/fsttm/gemini-tasks.key"
   TUYA_DATA=${TUYA_DATA:-$HOME/.local/share/nina/plugins-data/tuya}
-  if [ -d "$TUYA_DATA" ]; then
-    rm -rf "$DIR/.local/share/nina/plugins-data/tuya"; mkdir -m 700 "$DIR/.local/share/nina/plugins-data/tuya"
+  rm -rf "$DIR/.local/share/nina/plugins-data/tuya"
+  if [ "$HOME_PROVIDER" != tuya ]; then
+    echo "home: $HOME_PROVIDER (no tuya account copied)"
+  elif [ -d "$TUYA_DATA" ]; then
+    mkdir -m 700 "$DIR/.local/share/nina/plugins-data/tuya"
     for f in "$TUYA_DATA"/*; do [ -f "$f" ] && install -m 600 "$f" "$DIR/.local/share/nina/plugins-data/tuya/"; done
     echo "tuya: its data copied (0600)"
   else
@@ -186,9 +200,12 @@ narration: {enabled: false}
 plugin_store: none             # her plugins are the ones listed here, nothing installed from a marketplace
 plugins:
   - {name: office-worker, path: $P/nina-office-worker}
-  - {name: tuya, path: $P/nina-tuya-plugin}
   - {name: host, path: $P/nina-host-plugin}
 EOF
+  case $HOME_PROVIDER in
+  tuya) echo "  - {name: tuya, path: $P/nina-tuya-plugin}" >> "$DIR/nina/nina.yaml" ;;
+  fake) echo "  - {name: fakehome, path: $P/fakehome}" >> "$DIR/nina/nina.yaml" ;;
+  esac
   if [ "${COMM:-}" = 1 ]; then echo "  - {name: communication, path: $P/nina-communication-plugin}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${PRANA:-}" = 1 ]; then echo "  - {name: prana, path: $P/nina-prana-plugin, config: {units: \"${PRANA_UNITS:-}\"}}" >> "$DIR/nina/nina.yaml"; fi
   # her wake word (WAKE=local): its models into DIR (she runs with HOME=DIR)

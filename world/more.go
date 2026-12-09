@@ -6,8 +6,9 @@ import (
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
-// A room's further thermometers (her premises' sensors, app/premises_sensors.go: the maintainer, 2026-12-08, "we
-// have two sensors in the office, they should work"). The semantic world reads one thermometer a room (the map's
+// A room's further thermometers (the maintainer, 2026-12-08, "we have two sensors in the office, they should work";
+// a map's own, written by hand: app/premises_sensors.go, which wrote them for fixed premises, went with Office
+// Worker 0.4.0 on top of the home, 2026-12-09). The semantic world reads one thermometer a room (the map's
 // thermometers: room → {temperature, humidity}); a room with more of them lists the others in its entry, under more:
 //
 //	"thermometers": {"hall": {"temperature": "sensor.a_temperature", "humidity": "sensor.a_humidity",

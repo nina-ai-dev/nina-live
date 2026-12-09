@@ -352,7 +352,6 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		os.Unsetenv("METIS_HOME_MAP")
 		b = Backends{Restart: b.Restart, Has: b.Has, Setup: b.Setup, Presence: b.Presence}
 	} else if bound != nil && bound.Composition != "" && bound.Map != "" && bound.Map != "discover" {
-		c.Home.Map = premisesMap(c, b) // with her home's providers' sensors (premises_sensors.go)
 		if _, err := HomeMap(ctx, c, nil); err != nil {
 			return nil, err
 		}
@@ -1280,11 +1279,15 @@ func voiceTools(k *core.Core, reads []tasks.Tool, cards string) dialogue.Tools {
 }
 
 // musicWords: the voice gives the person's words alone ("calm") to PLAY: they are the kind asked for
-// (intent.yaml: genre is a known kind or what the person said); the mapper wants one.
+// (intent.yaml: genre is a known kind or what the person said); the mapper wants one. PLAY with neither names no
+// kind ("play the radio": the voice sent PLAY alone, and the mapper's "no genre given" left the studio silent, the
+// office harness 2026-12-09): it is SOMETHING, the card's "play something, no kind named".
 func musicWords(tool string, args map[string]any) {
 	if g, _ := args["genre"].(string); tool == "home_music" && args["intent"] == "PLAY" && g == "" {
-		if w, _ := args["words"].(string); w != "" {
+		if w, _ := args["words"].(string); strings.TrimSpace(w) != "" {
 			args["genre"] = w
+		} else {
+			args["intent"] = "SOMETHING"
 		}
 	}
 }

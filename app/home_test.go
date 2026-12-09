@@ -17,4 +17,9 @@ func TestTheCharterSaysTheHomesRoomsFromItsMap(t *testing.T) {
 	if got := homeLine(filepath.Join(t.TempDir(), "none.json")); got != "" {
 		t.Fatalf("no map: %q", got)
 	}
+	// a map with no room (an office with no home provider, plagiator 2026-12-09): she is told it has none
+	os.WriteFile(p, []byte(`{"rooms": {}, "lights": {}, "thermometers": {}}`), 0o644)
+	if got := homeLine(p); got != noRooms {
+		t.Fatalf("no rooms: %q", got)
+	}
 }
