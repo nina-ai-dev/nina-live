@@ -36,6 +36,17 @@ code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$url/?token=$tok")
 echo "ok her panel: 401 without the token, 200 with it; a page with it goes on to $loc"
 [ -d /home/ada/.local/share/nina/plugins/cache/nina-plugins/search ] && echo "ok her search plugin installed at her first start" || echo "note: search plugin not installed (network?)"
+# her radio (Recommends: mpd): MPD came with her; her first start wrote the account's own on a port of its own (uid
+# 1001: 6602; the machine's MPD keeps 6600), and her settings name it; it starts with those settings and answers
+dpkg -s mpd >/dev/null 2>&1 || fail "MPD did not come with her (Recommends)"
+MC=/home/ada/.config/mpd/mpd.conf
+grep -q '^port            "6602"' $MC || fail "the account's MPD: $(grep port $MC 2>&1)"
+grep -q 'mpd: "127.0.0.1:6602"' $C/nina.yaml || fail "her settings name no player: $(grep 'mpd:' $C/nina.yaml)"
+su ada -c "mpd $MC" >/dev/null 2>&1 || fail "the account's MPD does not start with its settings"
+greet=$(timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/6602; head -1 <&3') || true
+case "$greet" in "OK MPD"*) ;; *) fail "the account's MPD does not answer on 6602: $greet" ;; esac
+echo "ok her radio: MPD installed with her, the account's own on 6602, named in her settings, answering"
+pkill -u ada -x mpd || true
 pkill -u ada -f nina || true; sleep 2
 sum() { find /home/ada/.config/nina /home/ada/.local/share/nina -type f ! -name 'nina.db*' ! -name charter.md -exec sha256sum {} + | sort; }
 echo "a-key-that-is-not-real" > $C/keys/gemini.key; chown ada $C/keys/gemini.key; chmod 600 $C/keys/gemini.key

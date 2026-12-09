@@ -16,6 +16,12 @@ and later). Her window on a GNOME desktop is a separate package, `nina-ui`, from
   ports after it for later accounts. Every request carries the account's token (`panel.token`): `nina-ui` and a kiosk
   open it once with `?token=`, and an API client sends `Authorization: Bearer`.
 - **Her first start** writes her settings and token, and installs her search plugin from her marketplace.
+- **Her radio** plays on MPD, which the package recommends (`apt` installs it with her unless recommends are off). Her
+  first start in an account writes that account's own MPD settings (`~/.config/mpd/mpd.conf`: the account's sound, port
+  6601 for uid 1000 and the ports after it, as her panel's) and names it in her settings; each start starts it (the user
+  unit `mpd.service`). Debian's MPD for the whole machine (6600) plays outside any account's sound: hers does not use
+  it. An account with MPD settings already keeps them. Without MPD her settings name no player, and she says there is
+  none when asked for music.
 - **Upgrades and removal** never touch an account's files. A removal turns her service off; a purge forgets it.
 
 ```sh
@@ -23,5 +29,6 @@ packaging/deb/build.sh CONTEXT/rootfs/opt/nina amd64 VERSION OUT    # after dock
 packaging/deb/test.sh ubuntu:24.04 OUT/nina-core_A.deb OUT/nina-core_B.deb   # install, first start, upgrade, remove
 ```
 
-Tested 2026-12-09 on clean containers of Ubuntu 22.04, 24.04 and 26.04 and Debian 12, with a package built on Ubuntu
+Tested 2026-12-09 on clean containers of Ubuntu 22.04, 24.04 and 26.04 and Debian 12 (her radio's MPD on 22.04, 24.04
+and Debian 12), with a package built on Ubuntu
 22.04: her binary links the build machine's glibc, so the release builds on 22.04 (glibc 2.35) to run on all of them.

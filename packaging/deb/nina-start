@@ -12,7 +12,35 @@ mkdir -p "$CFG/keys" "$DATA/plugins"
 uid=$(id -u)
 port=8770
 if [ "$uid" -gt 1000 ] && [ "$uid" -lt 2000 ]; then port=$((8770 + uid - 1000)); fi
-fill() { sed -e "s|@CFG@|$CFG|g" -e "s|@DATA@|$DATA|g" -e "s|@PORT@|$port|g" "$1"; }
+# her radio: MPD in this account (the package recommends it), on the account's own sound. Debian's MPD also runs one
+# for the whole machine on 6600, outside any account's sound, so hers takes a port of its own (6601 for uid 1000, the
+# next ones beside it); an account that has its MPD settings already keeps them, and their port
+MPDCONF="$HOME/.config/mpd/mpd.conf"
+mpd=
+if command -v mpd >/dev/null 2>&1; then
+	mport=$((6601 + port - 8770))
+	if [ ! -e "$MPDCONF" ]; then
+		mkdir -p "$HOME/.config/mpd" "$HOME/.local/state/mpd" "$DATA/music"
+		cat > "$MPDCONF" <<M
+# MPD in this account, for Nina's radio (written at her first start here by nina-start; yours to change)
+music_directory "$DATA/music"
+db_file         "$HOME/.local/state/mpd/database"
+state_file      "$HOME/.local/state/mpd/state"
+bind_to_address "127.0.0.1"
+port            "$mport"
+restore_paused  "yes"
+audio_output {
+    type       "pulse"
+    name       "Nina"
+    mixer_type "hardware"
+}
+M
+	fi
+	p=$(sed -n 's/^[[:space:]]*port[[:space:]]*"\{0,1\}\([0-9][0-9]*\)"\{0,1\}.*/\1/p' "$MPDCONF" | head -1)
+	mpd="127.0.0.1:${p:-6600}"
+	systemctl --user --no-block start mpd.service >/dev/null 2>&1 || true
+fi
+fill() { sed -e "s|@CFG@|$CFG|g" -e "s|@DATA@|$DATA|g" -e "s|@PORT@|$port|g" -e "s|@MPD@|$mpd|g" "$1"; }
 first=
 [ -e "$CFG/nina.yaml" ] || { fill "$ETC/nina.yaml" > "$CFG/nina.yaml"; first=1; }
 [ -e "$CFG/dialogue.yaml" ] || fill "$ETC/dialogue.yaml" > "$CFG/dialogue.yaml"

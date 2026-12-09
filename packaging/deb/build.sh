@@ -26,6 +26,7 @@ Section: misc
 Priority: optional
 Installed-Size: $size
 Depends: ca-certificates, libstdc++6, tzdata, pulseaudio-utils, init-system-helpers (>= 1.50)
+Recommends: mpd
 Homepage: https://github.com/nina-ai-dev/nina-live
 Description: Nina, a home and office companion (her core)
  Her voice, her rules and her panel, run in each account as a systemd user

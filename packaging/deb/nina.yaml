@@ -36,3 +36,8 @@ narration:
   provider: google
   google_key: @CFG@/keys/gemini.key
 radar: false
+music:
+  # her radio's player: MPD in this account (the package recommends it; her first start here writes its settings, on
+  # this account's own sound). Empty: no player here, and she says so.
+  mpd: "@MPD@"
+  curve: pulse   # its mixer_type hardware: the volume at the mix, heard at once
