@@ -145,8 +145,12 @@ type Config struct {
 type Core struct {
 	ways    ways          // a plan's ways offered to the person (core/ways.go)
 	planner *plan.Planner // her planner, once its tool is had (core/plan.go)
-	planMu  sync.Mutex    // one search at a time: the sandbox is one program
-	owed    sync.Map      // card domain → the verb its last call for a while owes (core/owed.go)
+	// the home's levels for her rules (core/levels.go): the ontology's table of ways in, and what was so at the last look
+	carriers []carrier
+	levelMu  sync.Mutex
+	levelWas map[string]string
+	planMu   sync.Mutex // one search at a time: the sandbox is one program
+	owed     sync.Map   // card domain → the verb its last call for a while owes (core/owed.go)
 	strainState
 	// SetupView: her guided setup as her screens show it (the settings event's setup; nil: none)
 	SetupView func() map[string]any
@@ -1384,6 +1388,7 @@ func (k *Core) homeBeat() {
 	k.Home.Beat()
 	k.checkMachine()
 	k.publishCards() // her director's open choices and her plan's ways (core/ways.go)
+	k.tellLevels()   // a level of the home that changed: an edge for her rules (core/levels.go)
 }
 
 func (k *Core) reasoning(r metishome.Reasoning) {

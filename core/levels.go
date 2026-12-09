@@ -1,0 +1,171 @@
+package core
+
+// The home's levels for her rules (ontology-alignment step 5: readings by quality). Her ontology speaks of a quality
+// in a sphere at a level (level_is(humidity,here,high)); the home's world has them as its members' levels (comfort's
+// heat, chill and damp of a room, air's outside, the lights' presence), whoever's device they come from. The table
+// between the two is the ontology's own (nina-narratives ontology/provides.yaml, carriers, each row's reads:), so a
+// quality gets a way in by a row there, not by code here. What is read is given to her director with each question
+// (a reading: level_is), told to it when it changes (an edge: became), and is what her planner plans from. "Here" is
+// the home: she does not know which room she is in, so a level holds here when it holds in any room, high before
+// low. A level the world does not know is no atom at all.
+
+import (
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+)
+
+// carrier is one way a quality's level gets in: a member's level atoms that mean high, low or fair.
+type carrier struct {
+	Quality string `yaml:"quality"`
+	Sphere  string `yaml:"sphere"`
+	Reads   struct {
+		Member string            `yaml:"member"`
+		High   map[string]string `yaml:"high"` // the member's level pred → its name that means high (heat: warm)
+		Low    map[string]string `yaml:"low"`
+		Fair   map[string]string `yaml:"fair"` // every one of these holds: fair
+	} `yaml:"reads"`
+}
+
+// readCarriers reads the ontology's table (none: no levels read, and nothing said of it: an ontology before step 5).
+func readCarriers(ontology string) []carrier {
+	if ontology == "" {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(ontology, "provides.yaml"))
+	if err != nil {
+		return nil
+	}
+	var t struct {
+		Carriers []carrier `yaml:"carriers"`
+	}
+	if yaml.Unmarshal(b, &t) != nil {
+		return nil
+	}
+	var out []carrier
+	for _, c := range t.Carriers {
+		if c.Quality != "" && c.Sphere != "" && c.Reads.Member != "" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// levelOf reads one carrier from a member's level atoms (atom → holds; "heat(warm,r1)"): high if a high atom holds
+// at any key, else low likewise, else fair if each fair pred holds at some key and at no key anything else is known
+// against it; "" not known.
+func levelOf(c carrier, atoms map[string]bool) string {
+	holds := func(want map[string]string) (any bool) {
+		for pred, name := range want {
+			for a, ok := range atoms {
+				if ok && strings.HasPrefix(a, pred+"("+name+",") || ok && a == pred+"("+name+")" {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if holds(c.Reads.High) {
+		return "high"
+	}
+	if holds(c.Reads.Low) {
+		return "low"
+	}
+	if len(c.Reads.Fair) == 0 {
+		return ""
+	}
+	for pred, name := range c.Reads.Fair {
+		if !holds(map[string]string{pred: name}) {
+			return ""
+		}
+	}
+	return "fair"
+}
+
+// levels: the home's levels now, "quality,sphere" → level (the known ones).
+func (k *Core) levels() map[string]string {
+	out := map[string]string{}
+	if k.World == nil || len(k.carriers) == 0 {
+		return out
+	}
+	h := k.World.Home
+	h.W.Lock()
+	defer h.W.Unlock()
+	byMember := map[string]map[string]bool{}
+	for _, c := range k.carriers {
+		atoms, ok := byMember[c.Reads.Member]
+		if !ok {
+			atoms = h.B.LevelAtoms(c.Reads.Member)
+			byMember[c.Reads.Member] = atoms
+		}
+		if l := levelOf(c, atoms); l != "" {
+			key := c.Quality + "," + c.Sphere
+			if was := out[key]; was == "" || l == "high" || was == "fair" { // two rows for one quality: high, then low, wins
+				out[key] = l
+			}
+		}
+	}
+	return out
+}
+
+// levelAtoms: the levels as her ontology's readings, sorted.
+func (k *Core) levelAtoms() []string {
+	var out []string
+	for key, l := range k.levels() {
+		out = append(out, "level_is("+key+","+l+")")
+	}
+	sort.Strings(out)
+	return out
+}
+
+// tellLevels: a level that changed since the last look is an edge for her rules (became). The first look tells
+// nothing, nor does a level that was not known before: what was so before she started, or before its sensor was
+// first read, has not just become so.
+func (k *Core) tellLevels() {
+	g := k.gate
+	if g == nil || len(k.carriers) == 0 {
+		return
+	}
+	now := k.levels()
+	k.levelMu.Lock()
+	was := k.levelWas
+	k.levelWas = now
+	k.levelMu.Unlock()
+	if was == nil {
+		return
+	}
+	var edges []string
+	for key, l := range now {
+		if w := was[key]; w != "" && w != l { // known before and other now: a level that only became known has not changed
+			edges = append(edges, "became("+key+","+l+")")
+		}
+	}
+	if len(edges) == 0 {
+		return
+	}
+	sort.Strings(edges)
+	go func() { // her rules' beat is not this one's to wait for
+		for _, e := range edges {
+			out, err := g.L.Tell(ontolink.Frame{}, e)
+			d := map[string]any{"edge": e, "concluded": out}
+			if err != nil {
+				d["error"] = err.Error()
+			}
+			k.Log.Append(k.Cfg.Now(), "ontology", "level", "", "", d, 1)
+		}
+	}()
+}
+
+// planWorld: what her planner plans from: what her director holds and the home's levels now.
+func (k *Core) planWorld() []string {
+	var world []string
+	if k.Home != nil {
+		world = k.Home.DirectorHolds()
+	}
+	return append(world, k.levelAtoms()...)
+}

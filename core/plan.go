@@ -40,12 +40,7 @@ func (k *Core) PlanTool() (tasks.Tool, error) {
 	if err != nil {
 		return tasks.Tool{}, err
 	}
-	world := func() []string {
-		if k.Home == nil {
-			return nil
-		}
-		return k.Home.DirectorHolds()
-	}
+	world := k.planWorld // what her director holds and the home's levels now (core/levels.go)
 	k.planner = pl
 	t := planTool(pl, &k.planMu, world, func() string { return k.asksAs("owner") }, func(d map[string]any) {
 		k.Log.Append(k.Cfg.Now(), "plan", "asked", "", "", d, 1)
@@ -130,10 +125,7 @@ func (k *Core) Replan(class, by string) string {
 		return ""
 	}
 	role := k.asksAs("owner")
-	var world []string
-	if k.Home != nil {
-		world = k.Home.DirectorHolds()
-	}
+	world := k.planWorld()
 	q := plan.Question{Want: class + " safe", Now: []string{class + " threatened " + by}, As: role}
 	k.planMu.Lock()
 	r, err := k.planner.Ask(world, q)
