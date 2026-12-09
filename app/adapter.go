@@ -10,8 +10,10 @@ package app
 //	  tuya_devices: read
 //	  lamp_dim:     {deed: set, class: lighting}
 //	  tuya_control: {class: function, by: action, deeds: {"on": begin, "off": end, brightness: set}}
+//	  android:      {class: play, by: intent, deeds: {book_pause: pause, clock_timer: {deed: begin, class: timer}}}
 //
-// by: the argument whose value says which deed; a value with no deed is a read.
+// by: the argument whose value says which deed (on the tool's class, or on a class of its own); a value with no deed
+// is a read.
 
 import (
 	"context"
@@ -26,11 +28,32 @@ import (
 
 // toolTie is one tool's place in the ontology.
 type toolTie struct {
-	Read  bool              // read or own: changes nothing of the world
-	Deed  string            `yaml:"deed"`
-	Class string            `yaml:"class"`
-	By    string            `yaml:"by"`
-	Deeds map[string]string `yaml:"deeds"`
+	Read  bool               // read or own: changes nothing of the world
+	Deed  string             `yaml:"deed"`
+	Class string             `yaml:"class"`
+	By    string             `yaml:"by"`
+	Deeds map[string]deedTie `yaml:"deeds"`
+}
+
+// deedTie: a by-value's deed, on the tool's class or on a class of its own.
+type deedTie struct {
+	Deed  string `yaml:"deed"`
+	Class string `yaml:"class"`
+}
+
+func (d *deedTie) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		d.Deed = n.Value
+		return nil
+	}
+	type plain deedTie
+	if err := n.Decode((*plain)(d)); err != nil {
+		return err
+	}
+	if d.Deed == "" {
+		return fmt.Errorf("line %d: a deed, or {deed, class}", n.Line)
+	}
+	return nil
 }
 
 func (t *toolTie) UnmarshalYAML(n *yaml.Node) error {
@@ -51,15 +74,19 @@ func (t *toolTie) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// deed: the deed this call is ("" a read).
-func (t toolTie) deed(args map[string]any) string {
+// deed: the deed this call is, and its class ("" a read).
+func (t toolTie) deed(args map[string]any) (string, string) {
 	if t.Read {
-		return ""
+		return "", ""
 	}
 	if t.Deed != "" {
-		return t.Deed
+		return t.Deed, t.Class
 	}
-	return t.Deeds[fmt.Sprint(args[t.By])]
+	d := t.Deeds[fmt.Sprint(args[t.By])]
+	if d.Class == "" {
+		d.Class = t.Class
+	}
+	return d.Deed, d.Class
 }
 
 // readAdapter reads a plugin folder's ontology.yaml → its tools' ties (nil: no file, or one that does not read: every
@@ -99,11 +126,11 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, logf func(string, ..
 		if !tie.Read && judge != nil {
 			call, name := t.Call, t.Name
 			t.Call = func(ctx context.Context, args map[string]any) (string, string) {
-				deed := tie.deed(args)
+				deed, class := tie.deed(args)
 				if deed == "" {
 					return call(ctx, args)
 				}
-				done, refusal := judge(plugin, name, deed, tie.Class)
+				done, refusal := judge(plugin, name, deed, class)
 				if refusal != "" {
 					return "refused", refusal
 				}
@@ -113,6 +140,31 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, logf func(string, ..
 			}
 		}
 		out = append(out, t)
+	}
+	return out
+}
+
+// tiedBuiltins: a builtin plugin's tools (the app's own, in Backends.Tools) tied by the ontology.yaml in its folder
+// (Backends.Builtins), as a plugin's are: the tools its adapter names, judged; the others, not its, as they are. A
+// builtin with no adapter keeps its tools as they are, and her log says so (the app carries it: hiding them would
+// leave the device's own actions unreachable).
+func tiedBuiltins(ts []tasks.Tool, builtins map[string]string, judge Judge, logf func(string, ...any)) []tasks.Tool {
+	out := ts
+	for plugin, dir := range builtins {
+		ties, err := readAdapter(dir)
+		if err != nil {
+			logf("builtin %s: %v: its tools as they are", plugin, err)
+			continue
+		}
+		var mine, rest []tasks.Tool
+		for _, t := range out {
+			if _, ok := ties[t.Name]; ok {
+				mine = append(mine, t)
+			} else {
+				rest = append(rest, t)
+			}
+		}
+		out = append(rest, tied(plugin, dir, mine, judge, logf)...)
 	}
 	return out
 }

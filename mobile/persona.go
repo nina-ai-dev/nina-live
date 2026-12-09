@@ -46,12 +46,14 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 	if err := app.LoadConfig(raw, &c); err != nil {
 		return nil, fmt.Errorf("her config: %w", err)
 	}
+	android, androidDir := intentsTool(files) // its intents tool (opens things on the device), tied by its ontology.yaml
 	b := app.Backends{Device: app.NoDevice{}, // no home devices until the home-assistant plugin is installed: an empty house (nina/home.map.json)
-		Music:   androidMusic{},                   // the Android plugin: the app's media player is the music domain's backend
-		Tools:   []tasks.Tool{intentsTool(files)}, // and its intents tool (opens things on the device)
-		Restart: func() { fmobile.Act("app.restart", nil) },
-		Has:     []string{"android", "android-actions/1"}, // for the plugins' needs: her app on a phone or tablet (its action set 1)
-		Weather: Weather(files)}                           // her place, from the app's own files: never in a committed config
+		Music:    androidMusic{}, // the Android plugin: the app's media player is the music domain's backend
+		Tools:    []tasks.Tool{android},
+		Builtins: map[string]string{"nina-android": androidDir},
+		Restart:  func() { fmobile.Act("app.restart", nil) },
+		Has:      []string{"android", "android-actions/1"}, // for the plugins' needs: her app on a phone or tablet (its action set 1)
+		Weather:  Weather(files)}                           // her place, from the app's own files: never in a committed config
 	b.Setup = Setup(files, b.Weather) // the app's own steps in her setup: her place for the weather (set at once)
 	// the home: the home-assistant plugin's when it is installed (its Settings: the address, e.g. http://192.168.1.140:8123,
 	// and a token), discovered from its registries; else the empty house. Her own player stays hers

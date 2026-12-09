@@ -56,3 +56,41 @@ func TestAPluginsToolsByItsAdapter(t *testing.T) {
 		t.Fatalf("CONTROL: no adapter, offered %v", got)
 	}
 }
+
+// One tool's values may be deeds on different classes (nina-android's android: the audiobook's play paused, the
+// Clock's timer begun); a builtin plugin's tools (the app's own) are tied by the ontology.yaml in its folder, the
+// others left as they are. CONTROLS: a value with no deed is a read; a builtin with no adapter keeps its tools.
+func TestABuiltinsToolTiedValueByValue(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "ontology.yaml"), []byte(`tools:
+  android: {class: play, by: intent, deeds: {book_pause: pause, clock_timer: {deed: begin, class: timer}}}
+`), 0o600)
+	var asked, called []string
+	judge := func(plugin, tl, deed, class string) (func(bool), string) {
+		asked = append(asked, plugin+" "+tl+" "+deed+" "+class)
+		return func(bool) {}, ""
+	}
+	tool := func(name string) tasks.Tool {
+		return tasks.Tool{Name: name, Call: func(_ context.Context, a map[string]any) (string, string) {
+			called = append(called, name)
+			return "done", ""
+		}}
+	}
+	ts := tiedBuiltins([]tasks.Tool{tool("recall"), tool("android")}, map[string]string{"nina-android": dir}, judge, func(string, ...any) {})
+	if len(ts) != 2 || ts[0].Name != "recall" || ts[1].Name != "android" {
+		t.Fatalf("offered: %v", ts)
+	}
+	ctx := context.Background()
+	ts[1].Call(ctx, map[string]any{"intent": "open_url"})
+	ts[1].Call(ctx, map[string]any{"intent": "book_pause"})
+	ts[1].Call(ctx, map[string]any{"intent": "clock_timer"})
+	ts[0].Call(ctx, nil)
+	if strings.Join(asked, ";") != "nina-android android pause play;nina-android android begin timer" || len(called) != 4 {
+		t.Fatalf("asked %v, called %v", asked, called)
+	}
+	var said []string
+	if got := tiedBuiltins([]tasks.Tool{tool("android")}, map[string]string{"nina-android": t.TempDir()}, judge,
+		func(f string, a ...any) { said = append(said, f) }); len(got) != 1 || len(said) != 1 {
+		t.Fatalf("CONTROL: no adapter: %v %v", got, said)
+	}
+}
