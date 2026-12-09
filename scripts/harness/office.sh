@@ -142,6 +142,9 @@ prepare)
     hd=$CATALOG/domains
     report=$(cd "$hd" && "$METISC" build .)
     grep -q "v-$(cat "$hd/image.golden")" <<<"$report" || { echo "the house's image is not its image.golden's:" >&2; echo "$report" | tail -3 >&2; exit 1; }
+    for im in "$hd"/build/*.image.v-*; do # one image, as build.sh leaves it (two: she does not start)
+      case $im in *".image.v-$(cat "$hd/image.golden")") ;; *) rm -rf "$im" ;; esac
+    done
     echo "house image v-$(cat "$hd/image.golden") ($CATALOG)"
     ont=$(cd "$hd" && cd "$(pwd -P)/../ontology" 2>/dev/null && pwd || true)
     if [ -n "$ont" ] && [ -f "$ont/plan/domain.yaml" ]; then
