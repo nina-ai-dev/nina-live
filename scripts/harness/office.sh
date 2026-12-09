@@ -22,6 +22,9 @@
 #   CRED_KEYS       the Gemini key files copied (default ~/.config/fsttm/gemini*.key); TUYA_DATA the tuya plugin's data
 #                   (default ~/.local/share/nina/plugins-data/tuya). Copied 0600 into DIR, never printed.
 #   SAY_WAIT        seconds say waits for her reply (default 60)
+#   PREMISES        office (default: the office-worker plugin binds the premises) or house: no binding, her home's own
+#                   catalog (CATALOG, default this nina-live's catalog/: its domains' image built, the ontology beside
+#                   them, and its planner's sandbox when it has one), its map discovered from the home's provider
 #   HOME_PROVIDER   her home's provider: tuya (default: the tuya plugin at TUYA_REF, with TUYA_DATA's account), fake (an
 #                   invented studio hall, scripts/harness/fakehome: a thermometer at 22.5 °C and a light, no account), or
 #                   none (no home provider at all: the office alone)
@@ -47,6 +50,8 @@ here=$(cd "$(dirname "$0")" && pwd); NINA=$(cd "$here/../.." && pwd)
 REPO_ROOT=${REPO_ROOT:-$(cd "$NINA/.." && pwd)}
 DIR=${DIR:-$HOME/nina-harness/office}
 PANEL_PORT=${PANEL_PORT:-18871}; MPD_PORT=${MPD_PORT:-6611}; WAKE=${WAKE:-cloud}; HOME_PROVIDER=${HOME_PROVIDER:-tuya}
+PREMISES=${PREMISES:-office}; CATALOG=${CATALOG:-$NINA/catalog}
+case $PREMISES in office|house) ;; *) echo "PREMISES: office or house" >&2; exit 2 ;; esac
 case $HOME_PROVIDER in tuya|fake|none) ;; *) echo "HOME_PROVIDER: tuya, fake or none" >&2; exit 2 ;; esac
 [ "$PANEL_PORT" != 8770 ] && [ "$MPD_PORT" != 6600 ] || { echo "8770 and 6600 are the house's: choose other ports" >&2; exit 2; }
 mkdir -p "$DIR"; DIR=$(cd "$DIR" && pwd)
@@ -88,7 +93,8 @@ prepare)
   # her plugins: exported at their refs, each WASM module built with Go (the READMEs: TinyGo or Go), the office's image
   # built with the pinned metisc and checked against its image.golden (she refuses an uncertified one)
   P=$DIR/plugins
-  export_ref nina-office-worker "${OFFICE_REF:-origin/main}" "$P/nina-office-worker"
+  rm -rf "$P/nina-office-worker"
+  [ "$PREMISES" = office ] && export_ref nina-office-worker "${OFFICE_REF:-origin/main}" "$P/nina-office-worker"
   export_ref nina-host-plugin "${HOST_REF:-origin/main}" "$P/nina-host-plugin"
   mods="nina-host-plugin:nina-host"
   rm -rf "$P/nina-tuya-plugin" "$P/fakehome"
@@ -114,10 +120,24 @@ prepare)
     (cd "$d" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o "bin/$w.wasm" "./cmd/$c")
     echo "built $d/bin/$w.wasm"
   done
-  od=$P/nina-office-worker/domains
-  report=$(cd "$od" && METIS_HOME="$od" "$METISC" build .)
-  grep -Fxq "image office v-$(cat "$od/image.golden")" <<<"$report" || { echo "the office's image is not its image.golden's:" >&2; echo "$report" | tail -3 >&2; exit 1; }
-  echo "office image v-$(cat "$od/image.golden") (certified)"
+  if [ "$PREMISES" = office ]; then
+    od=$P/nina-office-worker/domains
+    report=$(cd "$od" && METIS_HOME="$od" "$METISC" build .)
+    grep -Fxq "image office v-$(cat "$od/image.golden")" <<<"$report" || { echo "the office's image is not its image.golden's:" >&2; echo "$report" | tail -3 >&2; exit 1; }
+    echo "office image v-$(cat "$od/image.golden") (certified)"
+  else # the house: its catalog's image as build.sh makes it (checked against its image.golden), and its planner's sandbox
+    hd=$CATALOG/domains
+    report=$(cd "$hd" && "$METISC" build .)
+    grep -q "v-$(cat "$hd/image.golden")" <<<"$report" || { echo "the house's image is not its image.golden's:" >&2; echo "$report" | tail -3 >&2; exit 1; }
+    echo "house image v-$(cat "$hd/image.golden") ($CATALOG)"
+    ont=$(cd "$hd" && cd "$(pwd -P)/../ontology" 2>/dev/null && pwd || true)
+    if [ -n "$ont" ] && [ -f "$ont/plan/domain.yaml" ]; then
+      rm -rf "$ont/plan/build"
+      (cd "$ont/plan" && "$METISC" --link . -o build --serve sandbox.llp) | grep -E '^(image|result)'
+    else
+      echo "no planner's sandbox beside $hd: no plan tool"
+    fi
+  fi
   # credentials: the Gemini key files and the tuya plugin's data, 0600, never printed; nothing else of the machine's Nina
   shopt -s nullglob
   # shellcheck disable=SC2206 # a glob (or the listed files), split on purpose
@@ -162,16 +182,16 @@ EOF
 # office.sh: Nina in the office on a desktop (HOME is $DIR)
 log: ~/.local/share/nina/nina.db
 home:
-  root: $NINA/catalog          # until the binding: the office-worker's composition replaces it
+  root: $CATALOG          # the house's; in the office, until the binding: the office-worker's composition replaces it
   metisc: $METISC
   beat: 1s
   checkpoint_every: 60
   call_timeout: 6s
   composed: true
-  discover: false
+  discover: $([ "$PREMISES" = house ] && echo true || echo false)   # the house: its map from the home provider (the office: its binding says)
 dialogue: ~/nina/dialogue.yaml
 levels: {result: context, event: info, surprise: info, error: context}
-role: office                   # the premises the office-worker plugin binds (its plugin.yaml binds:)
+$([ "$PREMISES" = office ] && echo "role: office                   # the premises the office-worker plugin binds (its plugin.yaml binds:)")
 persona: ~/nina/nina.md
 voice: ~/nina/voice.md
 gate: ""
@@ -199,7 +219,7 @@ radar: false
 narration: {enabled: false}
 plugin_store: none             # her plugins are the ones listed here, nothing installed from a marketplace
 plugins:
-  - {name: office-worker, path: $P/nina-office-worker}
+$([ "$PREMISES" = office ] && echo "  - {name: office-worker, path: $P/nina-office-worker}")
   - {name: host, path: $P/nina-host-plugin}
 EOF
   case $HOME_PROVIDER in

@@ -3,7 +3,8 @@
 // fakehome: an invented home provider on Nina's module contract (../../../wasmplug/ABI.md), for the office harness
 // (office.sh HOME_PROVIDER=fake): what a Tuya account gives her home, with nothing behind it. A thermometer and a light
 // in the studio hall: discovered for her map (nina_home_discover), their states told to her world as a home's are
-// (home_event, ha_state), the light turned on and off by her rules (nina_home_do). Built with Go:
+// (home_event, ha_state), the light turned on and off by her rules (nina_home_do). And a kitchen thermometer whose air
+// is damp (78 %): the plan harness's kitchen (office.sh PREMISES=house). Built with Go:
 // GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o bin/fakehome.wasm .
 package main
 
@@ -29,6 +30,9 @@ const (
 	lightEntity = "light.fake_studio_light"
 	tempEntity  = "sensor.fake_studio_temperature"
 	humEntity   = "sensor.fake_studio_humidity"
+	kitchen     = "kitchen"
+	kTempEntity = "sensor.fake_kitchen_temperature"
+	kHumEntity  = "sensor.fake_kitchen_humidity"
 )
 
 func ptr(b []byte) uint32 { return uint32(uintptr(unsafe.Pointer(unsafe.SliceData(b[:1])))) }
@@ -92,7 +96,8 @@ func toHome() {
 	if ticks%1800 == 0 {
 		clear(told)
 	}
-	for _, s := range [][4]string{{lightEntity, lightState(), "", ""}, {tempEntity, "22.5", "°C", "temperature"}, {humEntity, "41", "%", "humidity"}} {
+	for _, s := range [][4]string{{lightEntity, lightState(), "", ""}, {tempEntity, "22.5", "°C", "temperature"}, {humEntity, "41", "%", "humidity"},
+		{kTempEntity, "23", "°C", "temperature"}, {kHumEntity, "78", "%", "humidity"}} {
 		if told[s[0]] == s[1] {
 			continue
 		}
@@ -111,7 +116,10 @@ func ninaIn(n uint32) uint32 {
 }
 
 //go:wasmexport nina_start
-func ninaStart() uint64 { logf("fakehome: an invented studio (a thermometer, a light)"); return answer("") }
+func ninaStart() uint64 {
+	logf("fakehome: an invented studio (a thermometer, a light) and a damp kitchen (a thermometer)")
+	return answer("")
+}
 
 //go:wasmexport nina_tick
 func ninaTick(now int64) { ticks++; toHome() }
@@ -126,8 +134,9 @@ func ninaTool(nlen, alen uint32) uint64 {
 	case "nina_home_discover":
 		return answer(`{"devices":[` +
 			`{"kind":"light","name":"studio light","room":"` + room + `","entity":"` + lightEntity + `"},` +
-			`{"kind":"thermometer","name":"studio","room":"` + room + `","temperature":"` + tempEntity + `","humidity":"` + humEntity + `"}` +
-			`],"summary":"2 invented devices, 2 with a room"}`)
+			`{"kind":"thermometer","name":"studio","room":"` + room + `","temperature":"` + tempEntity + `","humidity":"` + humEntity + `"},` +
+			`{"kind":"thermometer","name":"kitchen","room":"` + kitchen + `","temperature":"` + kTempEntity + `","humidity":"` + kHumEntity + `"}` +
+			`],"summary":"3 invented devices, 3 with a room"}`)
 	case "nina_home_wire":
 		clear(told)
 		return answer(`{}`)
