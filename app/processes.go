@@ -1,39 +1,38 @@
 package app
 
-// A plugin's own process (the user, 2026-12-03: "a binary is a plugin, shipped separately and stored on the mounted
-// volume"; the persona in Docker links no plugin). A plugin whose plugin.yaml has
+// A plugin's code: a WASM module in her process (modules.go), the same file on every machine. A plugin whose
+// plugin.yaml has
 //
-//	process:
-//	  exec: nina-google        # its binary: bin/<os>-<arch>/<exec> in its install (or bin/<exec>)
-//	  mcp: true                # it serves MCP at /mcp: its tools go to her tasks (each call logged uncovered)
-//	  channel: whatsapp        # it is her WhatsApp: her settings' card links it and shows its groups (remoteWhatsApp);
-//	                           # any other channel (and any module's) is on her channel layer (channels.go)
+//	module:
+//	  wasm: nina-google.wasm   # its module: bin/<wasm> in its install (one file for every machine)
+//	  mcp: true                # its tools go to her tasks (tools: their names and schemas; each call logged uncovered)
+//	  channel: whatsapp        # its channel is on her channel layer (channels.go); a whatsapp one is also her settings'
+//	                           # WhatsApp card (remoteWhatsApp: its /whatsapp/…)
 //	  home: true               # it is her home: started before her, its map, devices, players, lists and readings
-//	                           # through its nina_home_* tools and its posts (remotehome.go; the user, 2026-12-04: Home
-//	                           # Assistant, its plugin and Nina three separate parts)
+//	                           # through its nina_home_* tools and its tells (remotehome.go)
 //	  media: [videos, photos]  # it brings her screen's videos, her albums' picker (procmedia.go)
-//	  overlap: false           # its new version may run beside the old during an upgrade (declared; not built yet:
-//	                           # every upgrade stops the old one first)
+//	  signin: [google]         # the sign-ins of hers it may get access tokens of (signins.go)
 //
-// is started by her from her plugin store, with its own data folder and an address, and started again when it
-// stops. The boundary is HTTP both ways: she calls its /mcp; it posts to her panel (the observe action: lines into
-// her world; the others her panel has). No Go code of a plugin is linked, so a plugin's licence is its own.
+// is loaded by her from her plugin store, with its own data folder, at an address of its own (NAME.plugin.nina, no
+// port), and loaded again when its load fails. She calls it over HTTP through her transport (its /mcp, its /ui/ for
+// its cards); it tells her actions through its tell facility, checked with its generation's token as a post to her
+// panel is. No Go code of a plugin is linked into her, so a plugin's licence is its own.
 //
-// Its environment: NINA_PLUGIN_NAME, NINA_PLUGIN_LISTEN (127.0.0.1:PORT, chosen here), NINA_PLUGIN_DATA (beside her
-// log: plugins-data/<name>, made 0700), NINA_URL (her panel), NINA_PLUGIN_TOKEN (its own, new at each start: what it
-// posts to her panel carries it), and the plugin's settings from nina.yaml (plugins: config:) as NINA_PLUGIN_CONFIG.
+// Until 2026-12-09 a plugin could also be a process of its own (process: exec:, a binary per machine started beside
+// her, posting to her panel's /api/do with NINA_PLUGIN_TOKEN). Android cannot run a downloaded binary, so every plugin
+// became a module (plugin-unification); a process plugin is no longer run (market.ErrProcessPlugin says so).
 //
-// What it posts to her panel (POST /api/do {"action", "arg": JSON with "token"}):
+// What it tells her (tell(action, {…}), its token added by her):
 //
 //	observe         {"key", "line"}            a line into her world
 //	plugin_event    {"kind", "data"}           an event on her screens' stream: as its kind, and as {"ev": "plugin",
 //	                                           "plugin", "event": kind, ...data} (her panel streams that kind always)
 //	plugin_changed  {}                         its state changed by itself: her settings redrawn
-//	plugin_task     {"id", "goal"}             a quiet task of hers (a channel's answer): its result is posted to the
-//	                                           plugin's POST /nina/answer {"id", "text", "error"}
+//	plugin_task     {"id", "goal"}             a quiet task of hers: its result is sent to its POST /nina/answer
+//	                                           {"id", "text", "error"}
 //
 // And its cards (its web/ part, on her screens) call it through her panel: plugin_call {"plugin", "path", "body"}, the
-// path under its /ui/ only, its body posted as it is; what it answers comes back on her screens' stream (its own
+// path under its /ui/ only, its body sent as it is; what it answers comes back on her screens' stream (its own
 // plugin_event), so a card listens for its plugin's events.
 
 import (
@@ -46,7 +45,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -54,6 +52,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/nina-ai-dev/nina-live/chat"
+	"github.com/nina-ai-dev/nina-live/market"
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/taste"
@@ -61,11 +60,11 @@ import (
 	"github.com/nina-ai-dev/nina-live/world"
 )
 
-// Process is a plugin's process as its plugin.yaml declares it.
+// Process is a plugin's code as its plugin.yaml declares it (module:; a process: only to say it is no longer run).
 type Process struct {
-	Exec string `yaml:"exec"`
-	// Wasm: its code as a WASM module in her process (plugin.yaml module: {wasm: x.wasm}, the file at its bin/), not a
-	// process of its own (the maintainer, 2026-12-05): modules.go
+	Exec string `yaml:"exec"` // a process plugin's binary: no longer run (2026-12-09)
+	// Wasm: its code as a WASM module in her process (plugin.yaml module: {wasm: x.wasm}, the file at its bin/):
+	// modules.go
 	Wasm string `yaml:"wasm"`
 	// Tools: a module's MCP tools (name, description, input_schema): Nina serves MCP for it (wasmplug/ABI.md)
 	Tools   []wasmplug.Tool `yaml:"tools"`
@@ -121,28 +120,9 @@ func pluginProcess(root string) (Process, string, bool, error) {
 	if m.Process == nil || m.Process.Exec == "" {
 		return Process{}, "", false, nil
 	}
-	p := *m.Process
+	p := *m.Process // a plugin process: no longer run (plugin-unification, 2026-12-09): said, its module version to install
 	p.Provides = m.Provides
-	p.Provides.Media = providesMedia(p)
-	if strings.ContainsAny(p.Exec, `/\`) || p.Exec == ".." {
-		return p, "", true, fmt.Errorf("process exec %q: a file name in its bin/", p.Exec)
-	}
-	for _, c := range []string{filepath.Join(root, "bin", runtime.GOOS+"-"+runtime.GOARCH, p.Exec), filepath.Join(root, "bin", p.Exec)} {
-		if st, err := os.Stat(c); err == nil && st.Mode().IsRegular() && st.Mode()&0o111 != 0 {
-			return p, c, true, nil
-		}
-	}
-	return p, "", true, fmt.Errorf("no %s for %s-%s in its bin/ (its release's binary)", p.Exec, runtime.GOOS, runtime.GOARCH)
-}
-
-// freePort: an address on loopback no one listens on now.
-func freePort() (string, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return "", err
-	}
-	defer l.Close()
-	return l.Addr().String(), nil
+	return p, "", true, market.ErrProcessPlugin
 }
 
 // panelURL is her panel's address for a plugin on this machine (the web plugin's addr, on loopback).

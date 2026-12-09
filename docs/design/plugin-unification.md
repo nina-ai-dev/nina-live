@@ -1,6 +1,7 @@
 # Plugin unification: one plugin form on every machine (s-231fe072)
 
-Status: built on branches, merged after the checks (2026-12-08). The maintainer: "converge in parallel with WhatsApp, so plugins are debugged on the
+Status: built on branches, merged after the checks (2026-12-08); every plugin a module and the process path removed
+(2026-12-09, §10). The maintainer: "converge in parallel with WhatsApp, so plugins are debugged on the
 host exactly as they run on the phone." Owner: nina-controller.
 
 **Goal.** Every marketplace plugin is a WASM module on Nina's plugin contract ([wasmplug/ABI.md](../../wasmplug/ABI.md)):
@@ -13,7 +14,7 @@ into the app cannot be installed, upgraded or certified apart from her.
 
 | Form | Plugins | Where it runs | How it reaches her |
 |---|---|---|---|
-| Process (plugin.yaml `process:`) | communication (WhatsApp 0.2.0, whatsmeow), home-assistant ≤ 0.4.x (`cmd/nina-ha`), google-services ≤ 0.5 (`cmd/nina-google`, kept as source) | desktop, Pi: a binary from its release (`bin/<os>-<arch>/<exec>`), supervised (app/processes.go, supervisor.go) | HTTP both ways: her MCP client on its `/mcp`; its posts to her panel's `/api/do` with its token |
+| Process (plugin.yaml `process:`; no longer run since 2026-12-09, §10) | communication (WhatsApp 0.2.0, whatsmeow), home-assistant ≤ 0.4.x (`cmd/nina-ha`), google-services ≤ 0.5 (`cmd/nina-google`, kept as source) | desktop, Pi: a binary from its release (`bin/<os>-<arch>/<exec>`), supervised (app/processes.go, supervisor.go) | HTTP both ways: her MCP client on its `/mcp`; its posts to her panel's `/api/do` with its token |
 | Module (plugin.yaml `module:`) | tuya, host, telegram, google-services ≥ 0.6 | every machine: `bin/<name>.wasm`, in her process (wazero) | her calls into its exports; its calls into her facilities (module `nina`) |
 | Linked (Go package compiled into her binary) | nina-google-plugin `binding/`, nina-ha-plugin `binding/` | the phone (nina-live `mobile/go.mod` requires both; `mobile/persona.go` imports them blank) and nina-ha-integration's `cmd/nina` | registry.Register at init: setup integrations, backends, registry.Home |
 
@@ -191,7 +192,20 @@ waits for ever. Home Assistant's server (aiohttp) sends a message as one frame, 
 server that fragments is. Fixed 2026-12-09 in `ws.next`: an empty continuation with FIN returns, so `message` sees
 the end (wire/sock/ws_empty_test.go; without it, the next message was read on into this one).
 
-## 10. Retiring the process path (a plan: nothing removed while WhatsApp 0.2.0's process runs on Pascal)
+## 10. Retiring the process path
+
+**Done 2026-12-09** (the maintainer: "remove code"; steps 3 and 4 below at once, once Pascal and the Pixel ran only
+modules: communication 0.4.4, google-services 0.8.0, home-assistant 0.5.0, prana 0.3.0, tuya, host): the
+supervisor's process run (`run`, the port, the TCP readiness), market's `release()` and its binaries, and the
+process→module upgrade case (`ErrAtStart`) are gone. A `process:` manifest is refused at install
+(`market.ErrProcessPlugin`) and, if one is still in a store, not started (its log says so). What served processes and
+modules alike stays: the supervisor, `remoteWhatsApp` (her settings' WhatsApp card reaches a channel module's
+`/whatsapp/…`), `procmedia.go`, `remotehome.go` (both over a module's address), the `chat_in` and `plugin_*` actions
+(token-checked). Her screens now read a module's `media:` and `channel:` as what it provides (they read only a
+process's before). The supervisor's tests run the test module (wasmplug/testdata/guest: a data file `mode` fails its
+start, `hello` says which start answers). Still to do, outside nina-live: the plugins' `cmd/<process>` and release
+jobs of binaries, the linked `binding/` packages (nina-ha-integration's `cmd/nina`), and data_get refusing every
+`*-token.json`. The plan as it was:
 
 What it is: `app/processes.go` (launch, the env, the posts' actions), `app/supervisor.go`'s process run (`run`,
 `awaitReady`, `watch`, the port), `remoteWhatsApp` (her settings' WhatsApp card over a process), `procmedia.go`,

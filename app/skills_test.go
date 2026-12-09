@@ -23,13 +23,13 @@ func plugins(t *testing.T, ys ...string) []Plugin {
 	return out
 }
 
-// A plugin's provides: names it the provider of her skills; the old process: media: list still says media.
+// A plugin's provides: names it the provider of her skills; the old module: media: list still says media.
 // CONTROL: a plugin providing nothing is no one's provider.
 func TestAPluginProvidesHerSkills(t *testing.T) {
 	listed := plugins(t,
-		"name: tuya\nprocess: {exec: nina-tuya, mcp: true}\n",
-		"name: old-google\nprocess: {exec: nina-google, mcp: true, media: [videos]}\n",
-		"name: google-services\nprocess: {exec: nina-google, mcp: true}\nprovides:\n  agenda: {handles: {my_tasks: \"@default\"}}\n  media: [photos]\n  mail: [read, draft]\n")
+		"name: tuya\nmodule: {wasm: nina-tuya.wasm, mcp: true}\n",
+		"name: old-google\nmodule: {wasm: nina-google.wasm, mcp: true, media: [videos]}\n",
+		"name: google-services\nmodule: {wasm: nina-google.wasm, mcp: true}\nprovides:\n  agenda: {handles: {my_tasks: \"@default\"}}\n  media: [photos]\n  mail: [read, draft]\n")
 	if n, p := provider(listed, func(p Provides) bool { return p.Agenda != nil }); n != "google-services" || p.Agenda.Handles["my_tasks"] != "@default" {
 		t.Errorf("agenda from %q %+v", n, p)
 	}
@@ -44,11 +44,11 @@ func TestAPluginProvidesHerSkills(t *testing.T) {
 	}
 }
 
-// Her agenda from a provider's process: its handles become the agenda domain's, its lists and calendars her read
+// Her agenda from a provider's module: its handles become the agenda domain's, its lists and calendars her read
 // tools', and each write reaches its nina_agenda_ tools. CONTROLS: the deployment's agenda: section, and a linked
 // plugin's agenda, stay hers.
 func TestHerAgendaFromAProvidersProcess(t *testing.T) {
-	listed := plugins(t, "name: google-services\nprocess: {exec: nina-google, mcp: true}\nprovides:\n  agenda: {handles: {nina_cal: primary, my_tasks: \"@default\"}}\n")
+	listed := plugins(t, "name: google-services\nmodule: {wasm: nina-google.wasm, mcp: true}\nprovides:\n  agenda: {handles: {nina_cal: primary, my_tasks: \"@default\"}}\n")
 	srv, got := fakeMedia(t)
 	p := &procs{logf: t.Logf, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://")}}
 	w := withProvidedAgenda(Config{}, listed, registry.Wiring{}, func() *procs { return p })
@@ -90,7 +90,7 @@ func TestHerAgendaFromAProvidersProcess(t *testing.T) {
 // Her mail tool: search, read and draft through the provider's nina_mail_ tools, its answer in words. CONTROLS: a draft
 // with no recipient, a read with no thread, and an unknown action ask nothing of the provider; no provider, no tool.
 func TestHerMailFromAProvider(t *testing.T) {
-	listed := plugins(t, "name: google-services\nprocess: {exec: nina-google, mcp: true}\nprovides: {mail: [read, draft]}\n")
+	listed := plugins(t, "name: google-services\nmodule: {wasm: nina-google.wasm, mcp: true}\nprovides: {mail: [read, draft]}\n")
 	srv, got := fakeMedia(t)
 	p := &procs{logf: t.Logf, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://")}}
 	tools := withMail(listed, func() *procs { return p })
@@ -126,9 +126,9 @@ func TestHerMailFromAProvider(t *testing.T) {
 // no cards of its own is told too when it provides something. CONTROL: one providing nothing and bringing no cards is not.
 func TestHerScreensAreToldWhatEachPluginProvides(t *testing.T) {
 	listed := plugins(t,
-		"name: google-services\nweb: web/cards.json\nprocess: {exec: nina-google, media: [videos]}\nprovides: {agenda: {handles: {my_tasks: x}}, media: [photos], mail: [read, draft]}\n",
-		"name: communication\nprocess: {exec: nina-communication, channel: whatsapp}\n",
-		"name: tuya\nprocess: {exec: nina-tuya}\n")
+		"name: google-services\nweb: web/cards.json\nmodule: {wasm: nina-google.wasm, media: [videos]}\nprovides: {agenda: {handles: {my_tasks: x}}, media: [photos], mail: [read, draft]}\n",
+		"name: communication\nmodule: {wasm: nina-communication.wasm, channel: whatsapp}\n",
+		"name: tuya\nmodule: {wasm: nina-tuya.wasm}\n")
 	os.MkdirAll(filepath.Join(listed[0].Path, "web"), 0o755)
 	os.WriteFile(filepath.Join(listed[0].Path, "web", "cards.json"), []byte(`{"title": "Google"}`), 0o644)
 	got := map[string]any{}

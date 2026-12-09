@@ -59,7 +59,7 @@ func loadPlugins(list []Plugin, warn func(string, ...any)) []plugin {
 			Line     string   `yaml:"line"`
 			Web      string   `yaml:"web"`
 			Provides Provides `yaml:"provides"`
-			Process  Process  `yaml:"process"`
+			Module   Process  `yaml:"module"`
 		}
 		if err := yaml.Unmarshal(b, &m); err != nil {
 			warn("plugins: %s: plugin.yaml: %v", p.Name, err)
@@ -69,7 +69,7 @@ func loadPlugins(list []Plugin, warn func(string, ...any)) []plugin {
 			warn("plugins: %s: its plugin.yaml names %q", p.Name, m.Name)
 			continue
 		}
-		prov := providesView(m.Provides, m.Process)
+		prov := providesView(m.Provides, m.Module)
 		if m.Web == "" {
 			if len(prov) > 0 { // no cards of its own, but her cards for what it provides
 				out = append(out, plugin{Name: p.Name, Web: "/plugins/" + p.Name + "/", Provides: prov})
@@ -353,8 +353,8 @@ func pluginEnv(env *registry.Env, c Config) {
 	}
 }
 
-// providesView: what a plugin provides of her skills, as her screens read it (the old process: media: and channel:
-// read as provides: media and messaging).
+// providesView: what a plugin provides of her skills, as her screens read it (its module's media: and channel: read
+// as provides: media and messaging; until 2026-12-09 only a process's were, so a module's channel showed no messaging).
 func providesView(p Provides, proc Process) map[string]any {
 	out := map[string]any{}
 	if p.Agenda != nil {

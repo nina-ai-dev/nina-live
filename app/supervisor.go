@@ -7,55 +7,52 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
-// A plugin's lifecycle without restarting her (subject plugin-lifecycle, step 1): each plugin process under its own
+// A plugin's lifecycle without restarting her (subject plugin-lifecycle, step 1): each plugin's module under its own
 // supervisor, a small state machine:
 //
-//	starting → ready → (exits) → restarting → starting …
+//	starting → ready → (its load fails) → restarting → starting …
 //	         ↘ failed (not ready in time; its last error kept)
 //	stopping → stopped (disabled, or between the versions of an upgrade)
 //
-// Every process start is a new generation with a new token: what a replaced process posts is refused (its token is
-// gone). The address stays the plugin's for her whole run, so what holds it (her tasks' MCP tools, her home, her
-// screen's media, her WhatsApp) reaches the new process. "ready" is its MCP server answering initialize (or, without
-// MCP, its address taking a connection). On ready her side is set up again where a process keeps state of hers (her
-// home's wiring, the groups her WhatsApp shows): onReady.
+// Every start is a new generation with a new token: what a replaced generation tells is refused (its token is gone).
+// The address (NAME.plugin.nina) stays the plugin's for her whole run, so what holds it (her tasks' MCP tools, her
+// home, her screen's media, her WhatsApp) reaches the new generation. "ready" is its module loaded (and, with mcp:
+// true, its MCP answering initialize). On a later ready her side is set up again where the plugin keeps state of hers
+// (her home's wiring, the groups her WhatsApp shows): onReady. (Until 2026-12-09 a plugin could be a process of its
+// own, under the same supervisor: processes.go.)
 //
 // One plugin at a time changes: Restart, Stop, Start, Upgrade (the old version stopped, the new one started; not ready
 // in time: the old one again, the upgrade said failed). Status is what her panel shows.
 
-// readyIn is how long a process has to become ready.
+// readyIn is how long a plugin has to become ready.
 var readyIn = 60 * time.Second
 
 // restartWait is the first wait before a stopped process is started again (doubling to a minute while it keeps
 // stopping early).
 var restartWait = 5 * time.Second
 
-// PluginStatus is one plugin process as her panel shows it.
+// PluginStatus is one plugin as her panel shows it.
 type PluginStatus struct {
 	Name       string `json:"name"`
 	State      string `json:"state"` // starting, ready, restarting, failed, stopping, stopped
 	Generation int    `json:"generation"`
-	PID        int    `json:"pid,omitempty"`
 	Addr       string `json:"addr"`
 	Since      string `json:"since"`
 	Error      string `json:"error,omitempty"` // the last one
 }
 
-// plugSup supervises one plugin's process.
+// plugSup supervises one plugin's module.
 type plugSup struct {
 	pp   atomic.Pointer[procs] // whose (her home's, started before her, moves to her procs: adopt)
 	name string
@@ -69,7 +66,6 @@ type plugSup struct {
 	state    string
 	since    time.Time
 	gen      int
-	pid      int
 	lastErr  string
 	stop     context.CancelFunc // the current generation's
 	done     chan struct{}      // closed when the current generation's process has ended
@@ -93,13 +89,7 @@ func newToken() string {
 // launch starts one plugin's process under its supervisor and returns its address; its MCP tools are dialled for her
 // tasks once it is ready.
 func (p *procs) launch(ctx context.Context, pl Plugin, proc Process, bin string) (string, error) {
-	addr, err := pl.Name+moduleHost, error(nil) // a module: reached by its name, in her process
-	if proc.Wasm == "" {
-		addr, err = freePort()
-	}
-	if err != nil {
-		return "", err
-	}
+	addr := pl.Name + moduleHost // a module: reached by its name, in her process
 	data := filepath.Join(p.data, pl.Name)
 	if err := os.MkdirAll(data, 0o700); err != nil {
 		return "", fmt.Errorf("its data folder: %v", err)
@@ -182,63 +172,11 @@ func (s *plugSup) begin() {
 	env := append(os.Environ(), "NINA_PLUGIN_NAME="+s.name, "NINA_PLUGIN_LISTEN="+s.addr, "NINA_PLUGIN_DATA="+s.data,
 		"NINA_URL="+s.P().panel, "NINA_PLUGIN_CONFIG="+string(cfg), "NINA_PLUGIN_TOKEN="+token)
 	exited := make(chan struct{})
-	if s.proc.Wasm != "" {
-		go s.runModule(ctx, gen, bin, env, done, exited)
-	} else {
-		go s.run(ctx, gen, bin, env, done, exited)
-	}
+	go s.runModule(ctx, gen, bin, env, done, exited)
 	go s.watch(ctx, gen, exited, ready)
 }
 
 func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
-
-// run runs one generation's process; when it ends by itself, a new generation after a wait.
-func (s *plugSup) run(ctx context.Context, gen int, bin string, env []string, done, exited chan struct{}) {
-	defer close(done)
-	cmd := exec.Command(bin)
-	cmd.Env, cmd.Dir = env, filepath.Dir(bin)
-	w := &lineLog{prefix: "plugin " + s.name + ": ", logf: s.P().logf}
-	cmd.Stdout, cmd.Stderr = w, w
-	t0 := time.Now()
-	if err := cmd.Start(); err != nil {
-		close(exited)
-		s.set("failed", err.Error())
-		s.P().logf("plugin %s: %v", s.name, err)
-		s.again(ctx, gen, t0)
-		return
-	}
-	s.mu.Lock()
-	s.pid = cmd.Process.Pid
-	s.mu.Unlock()
-	s.P().logf("plugin %s: started (%s, pid %d, generation %d)", s.name, bin, cmd.Process.Pid, gen)
-	waited := make(chan error, 1)
-	go func() { waited <- cmd.Wait() }()
-	var err error
-	select {
-	case err = <-waited:
-	case <-ctx.Done(): // stopped: asked to end, then made to
-		cmd.Process.Signal(syscall.SIGTERM)
-		select {
-		case err = <-waited:
-		case <-time.After(5 * time.Second):
-			cmd.Process.Kill()
-			err = <-waited
-		}
-	}
-	close(exited)
-	s.mu.Lock()
-	s.pid = 0
-	s.mu.Unlock()
-	if ctx.Err() != nil {
-		return
-	}
-	msg := "exited"
-	if err != nil {
-		msg = err.Error()
-	}
-	s.set("restarting", msg)
-	s.again(ctx, gen, t0)
-}
 
 // again: a new generation after the wait (5 s, doubling to a minute while it keeps stopping within a minute).
 func (s *plugSup) again(ctx context.Context, gen int, t0 time.Time) {
@@ -311,15 +249,8 @@ func (s *plugSup) awaitReady(ctx context.Context, exited chan struct{}) bool {
 		var err error
 		if s.proc.MCP {
 			_, err = mcp.Dial(cctx, mcp.Server{Name: s.name, URL: "http://" + s.addr + "/mcp", Bare: true})
-		} else if s.proc.Wasm != "" {
-			if !modules.has(s.addr) {
-				err = fmt.Errorf("not loaded yet")
-			}
-		} else {
-			var c net.Conn
-			if c, err = (&net.Dialer{}).DialContext(cctx, "tcp", s.addr); err == nil {
-				c.Close()
-			}
+		} else if !modules.has(s.addr) {
+			err = fmt.Errorf("not loaded yet")
 		}
 		cancel()
 		if err == nil {
@@ -372,7 +303,7 @@ func (s *plugSup) startReady() error {
 func (s *plugSup) status() PluginStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return PluginStatus{Name: s.name, State: s.state, Generation: s.gen, PID: s.pid, Addr: s.addr,
+	return PluginStatus{Name: s.name, State: s.state, Generation: s.gen, Addr: s.addr,
 		Since: s.since.Format(time.RFC3339), Error: s.lastErr}
 }
 
@@ -438,7 +369,7 @@ func (p *procs) toolsFor(allowed func(string) bool) []tasks.Tool {
 	return out
 }
 
-var errNoPlugin = errors.New("no such plugin process")
+var errNoPlugin = errors.New("no such plugin running")
 
 // RestartPlugin restarts one plugin's process (her and the others go on); an error when it is not ready again in time.
 func (p *procs) RestartPlugin(name string) error {
@@ -472,15 +403,9 @@ func (p *procs) StartPlugin(name string) error {
 	return s.startReady()
 }
 
-// ErrAtStart: a plugin's new version runs another way than its old one (a process's module in her process, or the
-// reverse): its files are in place and the old one stopped, and her next start loads it (its address, her channel and
-// her side are set up at a start; Pascal's WhatsApp, 2026-12-09: the 0.2.0 process upgraded to the 0.4.0 module was
-// exec'd as a process and rolled back).
-var ErrAtStart = errors.New("its new version runs in another way: restart her to load it")
-
 // UpgradePlugin changes a plugin's version: its process stopped, swap puts the new version's files in place, its
-// process (the binary plugin.yaml names at path, the new version's: "" the same) started; not ready in time: back puts the old version's files back and
-// the old process runs again, and the upgrade is an error. The new version keeps the address and her side of it.
+// module (the one plugin.yaml names at path, the new version's: "" the same) started; not ready in time: back puts the
+// old version's files back and the old one runs again, and the upgrade is an error. The new version keeps the address and her side of it.
 func (p *procs) UpgradePlugin(name, path string, swap, back func() error) error {
 	s := p.sup(name)
 	if s == nil {
@@ -499,11 +424,7 @@ func (p *procs) UpgradePlugin(name, path string, swap, back func() error) error 
 	if path == "" {
 		path = oldPath
 	}
-	np, bin, ok, err := pluginProcess(expand(path))
-	if err == nil && ok && (np.Wasm != "") != (s.proc.Wasm != "") {
-		s.set("stopped", ErrAtStart.Error()) // end() above stopped it, its token gone; not started again by itself
-		return fmt.Errorf("plugin %s: %w", name, ErrAtStart)
-	}
+	_, bin, ok, err := pluginProcess(expand(path))
 	if err == nil && ok {
 		s.mu.Lock()
 		s.bin, s.pl.Path = bin, path
@@ -513,7 +434,7 @@ func (p *procs) UpgradePlugin(name, path string, swap, back func() error) error 
 		}
 		s.end()
 	} else if err == nil {
-		err = errors.New("its new version declares no process")
+		err = errors.New("its new version declares no module")
 	}
 	why := err
 	if err := back(); err != nil {

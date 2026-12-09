@@ -206,12 +206,12 @@ func TestHerHomeIsWiredAgainWhenItsProcessStartsAnew(t *testing.T) {
 }
 
 // Her home's plugin turned off is off at her start too, like any plugin: not started, no home. CONTROL: on, it is
-// started (here a process with no home tools: started, its wiring fails).
+// started (here a module with no home tools: started, its wiring fails).
 func TestHerHomeTurnedOffStaysOffAtHerStart(t *testing.T) {
-	readyIn = 5 * time.Second
+	readyIn = 60 * time.Second
 	t.Cleanup(func() { readyIn = 60 * time.Second })
-	dir, _ := fakePlugin(t, "ok")
-	os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte("name: echo\nprocess: {exec: fake, mcp: true, home: true}\n"), 0o644)
+	dir, _ := fakePlugin(t, t.TempDir(), "ok")
+	os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte("name: echo\nmodule: {wasm: echo.wasm, mcp: true, home: true}\n"), 0o644)
 	store := t.TempDir()
 	os.WriteFile(filepath.Join(store, "disabled_plugins.json"), []byte(`{"echo": true}`), 0o644)
 	c := Config{PluginStore: store, Log: filepath.Join(t.TempDir(), "nina.db")}

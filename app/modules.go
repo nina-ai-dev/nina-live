@@ -1,9 +1,9 @@
 package app
 
-// A plugin whose code is a WASM module (plugin.yaml module: {wasm: x.wasm}) runs in her own process (wasmplug), not
-// as a process of its own (the maintainer, 2026-12-05: plugins in her process, reloadable). Its supervisor is the
-// same as a process's (supervisor.go: its generations, stop, restart, upgrade, its tools for her tasks); only a
-// generation's run differs: the module loaded, served at a host name of its own (NAME.plugin.nina, no port) through
+// A plugin's code is a WASM module (plugin.yaml module: {wasm: x.wasm}) run in her own process (wasmplug; the
+// maintainer, 2026-12-05: plugins in her process, reloadable; since 2026-12-09 the only form). Its supervisor
+// (supervisor.go: its generations, stop, restart, upgrade, its tools for her tasks) runs each generation here: the
+// module loaded, served at a host name of its own (NAME.plugin.nina, no port) through
 // the transport every plugin call takes (pluginHTTP, her MCP clients), its posts to her panel's /api/do handed to her
 // plugin actions through tell (procs.Action, its token added and checked as a process's), and closed when the generation ends.
 

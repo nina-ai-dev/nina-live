@@ -76,13 +76,13 @@ func fakeMedia(t *testing.T) (*httptest.Server, func() []string) {
 	return srv, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), got...) }
 }
 
-// Her screen's videos and her albums' picker from a plugin's own process: the plugin that says process: media: is
+// Her screen's videos and her albums' picker from a plugin's module: the plugin that says module: media: is
 // found; each call reaches its nina_ tools at the address it runs at then. CONTROLS: a plugin that says nothing of
 // media is not taken; before its process runs, a call is an error (and asks nothing); its refusal is an error.
 func TestHerVideosAndPhotosFromAPluginsProcess(t *testing.T) {
 	dir := t.TempDir()
-	for name, y := range map[string]string{"google-services": "name: google-services\nprocess: {exec: nina-google, mcp: true, media: [videos, photos]}\n",
-		"tuya": "name: tuya\nprocess: {exec: nina-tuya, mcp: true}\n"} {
+	for name, y := range map[string]string{"google-services": "name: google-services\nmodule: {wasm: nina-google.wasm, mcp: true, media: [videos, photos]}\n",
+		"tuya": "name: tuya\nmodule: {wasm: nina-tuya.wasm, mcp: true}\n"} {
 		os.MkdirAll(filepath.Join(dir, name), 0o755)
 		os.WriteFile(filepath.Join(dir, name, "plugin.yaml"), []byte(y), 0o644)
 	}

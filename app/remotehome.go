@@ -1,15 +1,15 @@
 package app
 
-// Her home through a plugin's own process (the user, 2026-12-04: "Home Assistant, its plugin and Nina are three
-// separate parts of software; only the integration brings them together"). A plugin whose plugin.yaml declares
+// Her home through a plugin (the user, 2026-12-04: "Home Assistant, its plugin and Nina are three separate parts of
+// software; only the integration brings them together"). A plugin whose plugin.yaml declares
 //
-//	process:
-//	  exec: nina-ha
+//	module:
+//	  wasm: nina-ha.wasm
 //	  mcp: true
 //	  home: true
 //
-// is started before her (her home's map comes first), and everything her home was in her own process (plugin.Home's
-// discovery and HomeWiring) crosses the process's boundary: she calls its MCP tools named nina_home_… (never shown to
+// is started before her (her home's map comes first), and everything her home was in her own code (plugin.Home's
+// discovery and HomeWiring) crosses the plugin's boundary: she calls its MCP tools named nina_home_… (never shown to
 // her tasks: its other tools are theirs), and it posts to her panel what happens at home. Nothing here knows which
 // home it is: Home Assistant is the plugin's.
 //

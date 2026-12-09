@@ -30,13 +30,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
 )
+
+// ErrProcessPlugin: a plugin whose code is a process of its own (plugin.yaml process: exec:), no longer run: every
+// plugin is a WASM module in her process, the same file on every machine (plugin-unification, the maintainer,
+// 2026-12-09). Its module version comes from her marketplace.
+var ErrProcessPlugin = errors.New("a plugin process (process: exec:), which Nina no longer runs: only its module version (module: wasm:) installs")
 
 // Official is the marketplace every Nina knows: the plugins the nina-ai-dev organization certifies.
 const Official = "nina-ai-dev/nina-plugins"
@@ -212,7 +216,7 @@ type Store struct {
 	HTTP     *http.Client // default http.DefaultClient
 	Codeload string       // GitHub's archives (default https://codeload.github.com)
 	API      string       // GitHub's API (default https://api.github.com): a branch's commit, its archive then
-	Releases string       // GitHub's release downloads (default https://github.com): a plugin process's binary
+	Releases string       // GitHub's release downloads (default https://github.com): a plugin's module
 	Now      func() time.Time
 	Has      []string // what the deployment has (nil: not checked): an install needing more is refused
 }
@@ -618,11 +622,9 @@ func (s *Store) stage(spec string) (*Staged, error) {
 		}
 		return nil, fmt.Errorf("%s@%s is not a plugin of that name: %v", e.Name, mk, err)
 	}
-	if man.Process.Exec != "" && src.Kind == "github" { // its own process: the binary for this machine, from its release
-		if err := s.release(src.Repo, firstOf(man.Version, e.Version), man.Process.Exec, dir); err != nil {
-			os.RemoveAll(dir)
-			return nil, fmt.Errorf("%s: %w", e.Name, err)
-		}
+	if man.Process.Exec != "" && man.Module.Wasm == "" { // a plugin process: no longer run (plugin-unification, 2026-12-09)
+		os.RemoveAll(dir)
+		return nil, fmt.Errorf("%s@%s: %w", e.Name, firstOf(man.Version, e.Version), ErrProcessPlugin)
 	}
 	if man.Module.Wasm != "" && src.Kind == "github" { // its code as a WASM module: one file for every machine, from its release
 		if err := s.module(src.Repo, firstOf(man.Version, e.Version), man.Module.Wasm, dir); err != nil {
@@ -758,18 +760,6 @@ func (s *Store) fetch(from, ref, sha, dst string) (string, error) {
 		}
 	}
 	return s.git(dst, "rev-parse", "HEAD")
-}
-
-// release puts a plugin's process binary for this machine in its install (bin/<os>-<arch>/<exec>, 0755): its GitHub
-// release v<version>'s asset <exec>-<os>-<arch> (a plugin is a binary, shipped separately: the user, 2026-12-03).
-// One in its source already (a plugin that carries its own) is kept.
-func (s *Store) release(repo, version, exe, dir string) error {
-	if strings.ContainsAny(exe, `/\`) || exe == ".." || exe == "." {
-		return fmt.Errorf("process exec %q: a file name", exe)
-	}
-	at := filepath.Join(dir, "bin", runtime.GOOS+"-"+runtime.GOARCH)
-	return s.asset(repo, version, exe+"-"+runtime.GOOS+"-"+runtime.GOARCH, filepath.Join(at, exe), 0o755,
-		"its process "+exe, "no binary for this machine in that release")
 }
 
 // module fetches a plugin's WASM module (module: wasm:) from its release: the same file for every machine, at bin/.

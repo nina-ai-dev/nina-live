@@ -150,8 +150,23 @@ func ninaIn(n uint32) uint32 {
 //go:wasmexport nina_start
 func ninaStart() uint64 {
 	saved = int(hostConfigGet(ptr(scratch[:]), uint32(len(scratch))))
+	// a supervisor's test: its data file "mode" "fail" fails its start; "starts" counts its starts (each generation's)
+	mp, mn := str("mode")
+	if n := hostDataGet(mp, mn, ptr(scratch[:]), uint32(len(scratch))); n > 0 && string(scratch[:n]) == "fail" {
+		return fail("asked to fail its start")
+	}
+	sp, sn := str("starts")
+	k := 0
+	if n := hostDataGet(sp, sn, ptr(scratch[:]), uint32(len(scratch))); n > 0 {
+		k, _ = strconv.Atoi(string(scratch[:n]))
+	}
+	starts = k + 1
+	b := strconv.AppendInt(scratch[:0], int64(starts), 10)
+	hostDataSet(sp, sn, ptr(b), uint32(len(b)))
 	return answer(out[:0])
 }
+
+var starts int // its start's number (a generation's)
 
 //go:wasmexport nina_tick
 func ninaTick(now int64) { ticks++ }
@@ -162,6 +177,8 @@ func ninaTool(nlen, alen uint32) uint64 {
 	switch string(name) {
 	case "echo":
 		return answer(out[:copy(out[:], arg(args, "text"))])
+	case "hello": // which start (generation) answers
+		return answer(strconv.AppendInt(append(out[:0], "hello from start "...), int64(starts), 10))
 	case "fetch":
 		u := arg(args, "url")
 		req := append(append(out[:0], "GET "...), u...)

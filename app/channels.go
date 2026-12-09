@@ -5,13 +5,13 @@ package app
 // the messages kept in her own store (chat.db beside her log), whom she answers, throttling, her answers through her
 // task runner, chat_read for her tasks, her screens' events and each channel's settings.
 //
-// Its plugin tells her a message arrived — a module through its chat_in facility, a process by posting the chat_in
-// action ({"token", "msg"}) — and she sends through its /chat/send route (POST {"chat", "text", "reply_to"} → {"id"};
+// Its plugin tells her a message arrived — through its chat_in facility (or the chat_in action, {"token", "msg"}, its
+// token saying which plugin) — and she sends through its /chat/send route (POST {"chat", "text", "reply_to"} → {"id"};
 // /chat/typing {"chat"} where the channel shows it). Her cards' actions: chat_state {"channel"} (its state on her
 // screens' stream, as its plugin's chat_state event) and chat_set {"channel", …} (its settings).
 //
-// The WhatsApp process plugin (process: channel: whatsapp) keeps its own side as before (remoteWhatsApp); a WhatsApp
-// module (module: channel: whatsapp) is on this layer, and her settings' WhatsApp card still reaches its /whatsapp/….
+// A WhatsApp module (module: channel: whatsapp) is on this layer too, and her settings' WhatsApp card reaches its
+// /whatsapp/… (remoteWhatsApp).
 
 import (
 	"context"
@@ -24,11 +24,8 @@ import (
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
-// onLayer: a plugin's channel is on her channel layer (any channel module; a process with any channel but the
-// WhatsApp process's own).
-func onLayer(proc Process) bool {
-	return proc.Channel != "" && (proc.Wasm != "" || proc.Channel != "whatsapp")
-}
+// onLayer: a plugin's channel is on her channel layer (every channel module's).
+func onLayer(proc Process) bool { return proc.Channel != "" }
 
 // chatHub is her channels' hub, opened at the first channel plugin (none: no chat.db made).
 func (p *procs) chatHub() (*chat.Hub, error) {
@@ -154,7 +151,7 @@ func (p *procs) chatTools() []tasks.Tool {
 	return []tasks.Tool{t}
 }
 
-// chatAction: her cards' chat_state and chat_set, and a process's chat_in (its token says which plugin).
+// chatAction: her cards' chat_state and chat_set, and a plugin's chat_in action (its token says which plugin).
 func (p *procs) chatAction(action, arg string) (bool, error) {
 	switch action {
 	case "chat_state", "chat_set":

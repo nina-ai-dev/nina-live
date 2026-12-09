@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -155,7 +154,7 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 				p = m.procs()
 			}
 			if p == nil || p.sup(arg) == nil {
-				err = fmt.Errorf("%s: no plugin process of that name", arg)
+				err = fmt.Errorf("%s: no plugin of that name running", arg)
 				break
 			}
 			if err = p.RestartPlugin(arg); err == nil {
@@ -225,13 +224,6 @@ func (m *marketUI) install(spec string) (string, error) {
 			return "", err
 		}
 		err = p.UpgradePlugin(name, g.In.Path, g.Swap, g.Back)
-		if errors.Is(err, ErrAtStart) { // installed; the old one stopped; her next start loads the new one
-			m.mu.Lock()
-			m.pending = true
-			m.mu.Unlock()
-			return fmt.Sprintf("%s %s installed from %s: it runs in another way than its old version (%s stopped): restart her to load it",
-				g.In.Name, g.In.Version, g.In.Identity(), name), nil
-		}
 		if err != nil {
 			g.Discard()
 			if m.reload != nil {

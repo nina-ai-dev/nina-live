@@ -4,12 +4,12 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -301,9 +301,9 @@ func TestABuiltinPluginsDataPart(t *testing.T) {
 	}
 }
 
-// A plugin that is its own process gets its binary for this machine from its release, executable. CONTROL: a
-// release without that binary fails the install, and nothing of it stays.
-func TestAPluginProcessComesWithItsReleaseBinary(t *testing.T) {
+// A plugin is a WASM module: its module comes from its release, one file for every machine. CONTROL: a plugin that is
+// a process of its own (process: exec:) is refused (Nina no longer runs one), and nothing of it stays.
+func TestAPluginModuleComesFromItsReleaseAndAProcessIsRefused(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	tgz := func(files map[string]string) []byte {
 		var b bytes.Buffer
@@ -318,23 +318,18 @@ func TestAPluginProcessComesWithItsReleaseBinary(t *testing.T) {
 		z.Close()
 		return b.Bytes()
 	}
-	asset := "nina-google-" + runtime.GOOS + "-" + runtime.GOARCH
-	for _, has := range []bool{false, true} {
+	for _, yml := range []string{"process:\n  exec: nina-google\n  mcp: true\n", "module:\n  wasm: nina-google.wasm\n  mcp: true\n"} {
 		market := tgz(map[string]string{ManifestPath: `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
 		  {"name": "google-services", "source": {"source": "github", "repo": "nina-ai-dev/nina-google-plugin", "sha": "` + sha + `"}}]}`})
-		plugin := tgz(map[string]string{"plugin.yaml": "name: google-services\nversion: 0.2.0\nprocess:\n  exec: nina-google\n  mcp: true\n"})
+		plugin := tgz(map[string]string{"plugin.yaml": "name: google-services\nversion: 0.2.0\n" + yml})
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/nina-ai-dev/nina-plugins/tar.gz/HEAD":
 				w.Write(market)
 			case "/nina-ai-dev/nina-google-plugin/tar.gz/" + sha:
 				w.Write(plugin)
-			case "/nina-ai-dev/nina-google-plugin/releases/download/v0.2.0/" + asset:
-				if has {
-					w.Write([]byte("#!/bin/sh\n"))
-					return
-				}
-				http.NotFound(w, r)
+			case "/nina-ai-dev/nina-google-plugin/releases/download/v0.2.0/nina-google.wasm":
+				w.Write([]byte("\x00asm"))
 			default:
 				http.NotFound(w, r)
 			}
@@ -345,19 +340,18 @@ func TestAPluginProcessComesWithItsReleaseBinary(t *testing.T) {
 		}
 		in, err := s.Install("google-services")
 		srv.Close()
-		if !has {
+		if strings.HasPrefix(yml, "process") {
 			all, _ := s.Installed()
-			if err == nil || !strings.Contains(err.Error(), "no binary for this machine") || len(all) != 0 {
-				t.Errorf("CONTROL: no binary in the release: %v, installed %v", err, all)
+			if !errors.Is(err, ErrProcessPlugin) || len(all) != 0 {
+				t.Errorf("CONTROL: a process plugin: %v, installed %v", err, all)
 			}
 			continue
 		}
 		if err != nil {
 			t.Fatal(err)
 		}
-		st, err := os.Stat(filepath.Join(in.Path, "bin", runtime.GOOS+"-"+runtime.GOARCH, "nina-google"))
-		if err != nil || st.Mode().Perm()&0o111 == 0 {
-			t.Errorf("its binary: %v %v", st, err)
+		if b, err := os.ReadFile(filepath.Join(in.Path, "bin", "nina-google.wasm")); err != nil || string(b) != "\x00asm" {
+			t.Errorf("its module: %q %v", b, err)
 		}
 	}
 }
