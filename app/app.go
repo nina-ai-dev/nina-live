@@ -252,6 +252,9 @@ type Backends struct {
 	// Tools: the deployment's own tools, the voice's and the tasks' (the tablet's radio, alarms and timers
 	// through its app; none at home). Until the plugin registry, where each integration brings its own.
 	Tools []tasks.Tool
+	// Builtins: the app's own plugins whose tools are in Tools (nina-android's android), each its folder: its
+	// ontology.yaml ties them (adapter.go tiedBuiltins)
+	Builtins map[string]string
 	// TaskTools: the deployment's tools for her tasks only (its home's: Home Assistant's own three, hatools)
 	TaskTools []tasks.Tool
 	// Restart: her process ended to start again with what her setup wrote (nil: exit 75, for systemd's
@@ -553,7 +556,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		pick = &pt
 		reads = append(reads, pt)
 	}
-	reads = append(reads, b.Tools...)
+	reads = append(reads, tiedBuiltins(b.Tools, b.Builtins, k.JudgeDeed, stdlog.Printf)...) // a builtin's by its adapter
 	reads = append(reads, stage.Tool(yt, b.Albums, func(d map[string]any) {
 		if stageLog != nil {
 			stageLog("stage", d)

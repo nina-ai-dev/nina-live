@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -85,9 +86,9 @@ func TestAndroidIntents(t *testing.T) {
 	}
 	// a table for a newer action set than this app's
 	d := t.TempDir()
-	os.WriteFile(filepath.Join(d, "intents.json"), []byte(`{"format":"nina-android-intents/1","actions":2,"intents":{"x":{}}}`), 0o644)
+	os.WriteFile(filepath.Join(d, "intents.json"), []byte(`{"format":"nina-android-intents/1","actions":`+strconv.Itoa(actionsLevel+1)+`,"intents":{"x":{}}}`), 0o644)
 	if _, err := readTable(filepath.Join(d, "intents.json")); err == nil {
-		t.Fatal("a table for action set 2 taken by an app of set 1")
+		t.Fatalf("a table for action set %d taken by an app of set %d", actionsLevel+1, actionsLevel)
 	}
 }
 

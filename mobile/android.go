@@ -247,15 +247,16 @@ func request(s step, args map[string]any, pick map[string]string) (string, map[s
 	return "intent.build", r, nil
 }
 
-// intentsTool is the android tool from the table (the installed copy, else the app's).
-func intentsTool(files string) tasks.Tool {
+// intentsTool is the android tool from the table (the installed copy, else the app's), and the folder it was read
+// from: its ontology.yaml beside it ties the tool's intents to her ontology (app Backends.Builtins; "" none).
+func intentsTool(files string) (tasks.Tool, string) {
 	t, err := loadTable(files)
 	if err != nil {
 		return tasks.Tool{Name: "android", Domain: "android", Description: "Opening things on this device is not available: " + err.Error(),
 			Parameters: map[string]any{"type": "object", "properties": map[string]any{}},
-			Call:       func(context.Context, map[string]any) (string, string) { return "error", err.Error() }}
+			Call:       func(context.Context, map[string]any) (string, string) { return "error", err.Error() }}, ""
 	}
-	return t.tool(func(kind string, args map[string]any) (map[string]any, error) { return fmobile.Act(kind, args) })
+	return t.tool(func(kind string, args map[string]any) (map[string]any, error) { return fmobile.Act(kind, args) }), filepath.Dir(t.from)
 }
 
 func (t *table) tool(do func(string, map[string]any) (map[string]any, error)) tasks.Tool {
