@@ -523,6 +523,14 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			return fail(fmt.Errorf("search: %w", err))
 		}
 		ws.Strain = func(err error) { strainOf("search", err) }
+		if n, _ := provider(runtimePlugins, func(p Provides) bool { return p.Search }); n != "" { // her search plugin, tried first
+			ps := &procSkill{name: n, procs: func() *procs { return a.procs }}
+			ws.Engine = func(ctx context.Context, query string) ([]byte, error) {
+				var raw json.RawMessage
+				err := ps.call(ctx, "nina_web_search", map[string]any{"query": query, "top": 10}, &raw)
+				return raw, err
+			}
+		}
 		reads = append(reads, ws.Tool())
 	}
 	reads = append(reads, withMail(runtimePlugins, func() *procs { return a.procs })...) // her mail skill (skills.go)

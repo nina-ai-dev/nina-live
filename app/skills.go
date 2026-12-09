@@ -29,6 +29,9 @@ type Provides struct {
 	Agenda *AgendaProvides `yaml:"agenda"`
 	Media  []string        `yaml:"media"` // videos, photos
 	Mail   []string        `yaml:"mail"`  // read, draft
+	// Search: her web search's own engine (nina-search-plugin): its tool nina_web_search {query, top} answers as
+	// SearXNG's JSON does
+	Search bool `yaml:"search"`
 }
 
 // AgendaProvides: the agenda domain's handles on the provider's own calendars and lists.

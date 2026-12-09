@@ -34,7 +34,7 @@ type plugin struct {
 	Web   string          `json:"web"`   // the URL its web/ is served at: /plugins/<name>/
 	Cards json.RawMessage `json:"cards"` // its cards.json as written
 	// Provides: her skills it provides, as her screens use them (skills.go): agenda, media [videos photos], mail
-	// [read draft], messaging [whatsapp]; her own cards for a skill show when some plugin provides it
+	// [read draft], messaging [whatsapp], search; her own cards for a skill show when some plugin provides it
 	Provides map[string]any `json:"provides,omitempty"`
 	dir      string         // its web/ on disk
 }
@@ -365,6 +365,9 @@ func providesView(p Provides, proc Process) map[string]any {
 	}
 	if len(p.Mail) > 0 {
 		out["mail"] = p.Mail
+	}
+	if p.Search {
+		out["search"] = true
 	}
 	if proc.Channel != "" {
 		out["messaging"] = []string{proc.Channel}

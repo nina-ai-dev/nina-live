@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -26,7 +27,11 @@ import (
 const Stream = "search"
 
 type Searcher struct {
-	SearXNG string        // its URL (http://127.0.0.1:8888): tried first; "" none
+	// Engine: her search plugin's (nina-search-plugin, its tool nina_web_search): SearXNG's JSON answer for a query,
+	// tried first; nil none (the user, 2026-12-09: Google gives no search API without billing, so her own engine,
+	// the same on a phone)
+	Engine  func(ctx context.Context, query string) ([]byte, error)
+	SearXNG string        // its URL (http://127.0.0.1:8888): tried after the plugin; "" none
 	Top     int           // SearXNG's results given (0: 5)
 	Client  *genai.Client // nil: no grounding
 	Models  []string      // tried in order (an overloaded one gives way to the next)
@@ -88,6 +93,18 @@ func (s *Searcher) Search(ctx context.Context, query string) (string, error) {
 	}
 	s.mu.Unlock()
 	var errs []string
+	if s.Engine != nil {
+		c, cancel := context.WithTimeout(ctx, 20*time.Second)
+		b, err := s.Engine(c, query)
+		cancel()
+		if err == nil {
+			var text string
+			if text, err = s.results(query, "plugin", b); err == nil {
+				return text, nil
+			}
+		}
+		errs = append(errs, "her search plugin: "+err.Error())
+	}
 	if s.SearXNG != "" {
 		text, err := s.searx(ctx, query)
 		if err == nil {
@@ -188,6 +205,16 @@ func (s *Searcher) searx(ctx context.Context, query string) (string, error) {
 	if resp.StatusCode != 200 {
 		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return "", err
+	}
+	return s.results(query, "searxng", b)
+}
+
+// results: SearXNG's JSON answer (SearXNG's own, or her search plugin's in its shape) as the lines the asking model
+// answers from; the search counted and logged with its backend.
+func (s *Searcher) results(query, backend string, answer []byte) (string, error) {
 	var d struct {
 		Results []struct {
 			Title, URL, Content string
@@ -195,7 +222,7 @@ func (s *Searcher) searx(ctx context.Context, query string) (string, error) {
 		} `json:"results"`
 		Answers []any `json:"answers"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&d); err != nil {
+	if err := json.Unmarshal(answer, &d); err != nil {
 		return "", err
 	}
 	if len(d.Results) == 0 {
@@ -228,7 +255,7 @@ func (s *Searcher) searx(ctx context.Context, query string) (string, error) {
 	n := s.count
 	s.mu.Unlock()
 	if s.Log != nil {
-		s.Log.Append(s.Now(), Stream, "searched", "", "", map[string]any{"query": query, "backend": "searxng", "sources": sites, "today": n}, 1)
+		s.Log.Append(s.Now(), Stream, "searched", "", "", map[string]any{"query": query, "backend": backend, "sources": sites, "today": n}, 1)
 	}
 	return strings.TrimSpace(b.String()), nil
 }
