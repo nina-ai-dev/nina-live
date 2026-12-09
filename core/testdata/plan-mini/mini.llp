@@ -1,0 +1,47 @@
+% A planning sandbox in a dozen rules, for pkg/plan's tests: effect rules by shape (option in, did out), a gate
+% (admit, bar, own) and a why-rule for the cause check. No ontology of anybody's: the names are this file's.
+% Its built image is beside it (image/): metisc --link . -o OUT --serve mini.llp, then copy OUT/mini.image.v-*/{tools.json,image.json,members}.
+catalog plan_mini 1.
+layers (dyn).
+stages (act).
+type deed {begin end add}.
+type thing {music washing entry food cooking}.
+type role {owner nina guest}.
+type quality {noise}.
+type lvl {high fair}.
+bwd may(role, deed, thing).
+may(owner, end, music). may(owner, end, washing). may(owner, add, entry). may(owner, begin, cooking).
+may(nina, add, entry).
+namespace mini produce (dyn).
+pred option(deed, thing) : mini.
+pred did(deed, thing) : mini.
+pred on(thing) : mini.
+pred level(quality, lvl) : mini.
+pred short(thing) : mini.
+pred have(thing) : mini.
+pred made(thing) : mini.
+pred asker(role) : mini.
+pred asked(deed, thing) : mini.
+pred go(deed, thing) : mini.
+pred turned_away(deed, thing) : mini.
+pred idea(deed, thing) : mini.
+pred suggest(deed, thing) : mini.
+pred why(quality, lvl) : mini.
+pred cause(quality, lvl, thing) : mini.
+
+stage act {
+  %% End the {K}: the noise it makes goes with it.
+  stop [dyn] : option(end, K) * on(K) * level(noise, high) -o level(noise, fair) * did(end, K).
+  %% Add an entry: the food is there again.
+  buy [dyn] : option(add, entry) * short(food) -o have(food) * did(add, entry).
+  %% Begin the cooking: it uses up the food.
+  make [dyn] : option(begin, cooking) * have(food) -o made(cooking) * did(begin, cooking).
+  %% {D} the {K}: yes.
+  admit [dyn] : asked(D, K) * $asker(R) * may(R, D, K) -o go(D, K).
+  %% {D} the {K}: not a guest's.
+  bar [dyn] : asked(D, K) * $asker(guest) -o turned_away(D, K).
+  %% {D} the {K}: her own idea, for a person to decide.
+  own [dyn] : idea(D, K) * may(nina, D, K) -o suggest(D, K).
+  %% The {K} makes it so.
+  because [dyn] : why(Q, L) * $on(K) -o cause(Q, L, K).
+}

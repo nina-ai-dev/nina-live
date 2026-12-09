@@ -564,6 +564,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}))
 	// memory and recall (core/memory.go): the world's taste and what was said and played, the voice's and the tasks'
 	reads = append(reads, k.Recall(), k.SurprisedTool())
+	if pt, err := k.PlanTool(); err == nil { // her planner: the whole way ahead, a read (core/plan.go)
+		reads = append(reads, pt)
+	} else {
+		stdlog.Printf("plan: no planner here (%v)", err)
+	}
 	if k.Tasks != nil {
 		reads = append(reads, k.ExplainTool()) // the voice's and the tasks' (the loop below)
 	}

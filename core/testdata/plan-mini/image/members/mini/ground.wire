@@ -1,0 +1,42 @@
+# metis ground-wire artifact — catalog plan_mini v1; GENERATED, do not edit.
+N 1 0
+E 0 -1 1 stop[K=music] ; c level(noise,high) 1 on(music) 1 option(end,music) 1 ; o did(end,music) 1 level(noise,fair) 1
+E 0 -1 1 stop[K=washing] ; c level(noise,high) 1 on(washing) 1 option(end,washing) 1 ; o did(end,washing) 1 level(noise,fair) 1
+E 0 -1 1 stop[K=entry] ; c level(noise,high) 1 on(entry) 1 option(end,entry) 1 ; o did(end,entry) 1 level(noise,fair) 1
+E 0 -1 1 stop[K=food] ; c level(noise,high) 1 on(food) 1 option(end,food) 1 ; o did(end,food) 1 level(noise,fair) 1
+E 0 -1 1 stop[K=cooking] ; c level(noise,high) 1 on(cooking) 1 option(end,cooking) 1 ; o did(end,cooking) 1 level(noise,fair) 1
+E 0 -1 1 buy ; c option(add,entry) 1 short(food) 1 ; o did(add,entry) 1 have(food) 1
+E 0 -1 1 make ; c have(food) 1 option(begin,cooking) 1 ; o did(begin,cooking) 1 made(cooking) 1
+E 0 -1 1 admit[D=begin,K=cooking,R=owner] ; c asked(begin,cooking) 1 ; o go(begin,cooking) 1 ; p asker(owner) 1
+E 0 -1 1 admit[D=end,K=music,R=owner] ; c asked(end,music) 1 ; o go(end,music) 1 ; p asker(owner) 1
+E 0 -1 1 admit[D=end,K=washing,R=owner] ; c asked(end,washing) 1 ; o go(end,washing) 1 ; p asker(owner) 1
+E 0 -1 1 admit[D=add,K=entry,R=owner] ; c asked(add,entry) 1 ; o go(add,entry) 1 ; p asker(owner) 1
+E 0 -1 1 admit[D=add,K=entry,R=nina] ; c asked(add,entry) 1 ; o go(add,entry) 1 ; p asker(nina) 1
+E 0 -1 1 bar[D=begin,K=music] ; c asked(begin,music) 1 ; o turned_away(begin,music) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=begin,K=washing] ; c asked(begin,washing) 1 ; o turned_away(begin,washing) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=begin,K=entry] ; c asked(begin,entry) 1 ; o turned_away(begin,entry) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=begin,K=food] ; c asked(begin,food) 1 ; o turned_away(begin,food) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=begin,K=cooking] ; c asked(begin,cooking) 1 ; o turned_away(begin,cooking) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=end,K=music] ; c asked(end,music) 1 ; o turned_away(end,music) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=end,K=washing] ; c asked(end,washing) 1 ; o turned_away(end,washing) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=end,K=entry] ; c asked(end,entry) 1 ; o turned_away(end,entry) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=end,K=food] ; c asked(end,food) 1 ; o turned_away(end,food) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=end,K=cooking] ; c asked(end,cooking) 1 ; o turned_away(end,cooking) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=add,K=music] ; c asked(add,music) 1 ; o turned_away(add,music) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=add,K=washing] ; c asked(add,washing) 1 ; o turned_away(add,washing) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=add,K=entry] ; c asked(add,entry) 1 ; o turned_away(add,entry) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=add,K=food] ; c asked(add,food) 1 ; o turned_away(add,food) 1 ; p asker(guest) 1
+E 0 -1 1 bar[D=add,K=cooking] ; c asked(add,cooking) 1 ; o turned_away(add,cooking) 1 ; p asker(guest) 1
+E 0 -1 1 own[D=add,K=entry] ; c idea(add,entry) 1 ; o suggest(add,entry) 1
+E 0 -1 1 because[Q=noise,L=high,K=music] ; c why(noise,high) 1 ; o cause(noise,high,music) 1 ; p on(music) 1
+E 0 -1 1 because[Q=noise,L=high,K=washing] ; c why(noise,high) 1 ; o cause(noise,high,washing) 1 ; p on(washing) 1
+E 0 -1 1 because[Q=noise,L=high,K=entry] ; c why(noise,high) 1 ; o cause(noise,high,entry) 1 ; p on(entry) 1
+E 0 -1 1 because[Q=noise,L=high,K=food] ; c why(noise,high) 1 ; o cause(noise,high,food) 1 ; p on(food) 1
+E 0 -1 1 because[Q=noise,L=high,K=cooking] ; c why(noise,high) 1 ; o cause(noise,high,cooking) 1 ; p on(cooking) 1
+E 0 -1 1 because[Q=noise,L=fair,K=music] ; c why(noise,fair) 1 ; o cause(noise,fair,music) 1 ; p on(music) 1
+E 0 -1 1 because[Q=noise,L=fair,K=washing] ; c why(noise,fair) 1 ; o cause(noise,fair,washing) 1 ; p on(washing) 1
+E 0 -1 1 because[Q=noise,L=fair,K=entry] ; c why(noise,fair) 1 ; o cause(noise,fair,entry) 1 ; p on(entry) 1
+E 0 -1 1 because[Q=noise,L=fair,K=food] ; c why(noise,fair) 1 ; o cause(noise,fair,food) 1 ; p on(food) 1
+E 0 -1 1 because[Q=noise,L=fair,K=cooking] ; c why(noise,fair) 1 ; o cause(noise,fair,cooking) 1 ; p on(cooking) 1
+I 
+S 0

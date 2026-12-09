@@ -35,6 +35,12 @@ built=$(grep -o '^image home v-[0-9a-f]*' <<<"$out" | grep -o 'v-[0-9a-f]*' | he
   echo "the composition's image ($built) is not image.golden's: metisc build . changed it (commit the new hash when meant)" >&2; exit 1; }
 # the images it superseded go: nina refuses to start with two in build/ (pero, 2026-11-26)
 for d in catalog/domains/build/home.image.v-*; do [ "$d" = "catalog/domains/build/home.image.$built" ] || rm -rf "$d"; done
+# her planner's sandbox (the ontology's plan/, beside the catalog's domains: core/plan.go): one image, or no plan tool
+ont="$(cd catalog/domains && cd -P . && cd .. && pwd)/ontology"
+if [ -f "$ont/plan/domain.yaml" ]; then
+  rm -rf "$ont/plan/build"
+  (cd "$ont/plan" && "$METISC" --link . -o build --serve sandbox.llp) | grep -E '^(image|result)'
+fi
 mkdir -p bin
 go build ./...                                    # the persona compiles (app/: a deployment's cmd/nina runs it, acasa's at home)
 rm -f bin/nina                                    # no binary of a home here since the redesign's step 1 (acasa builds bin/nina)

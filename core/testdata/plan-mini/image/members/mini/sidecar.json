@@ -1,0 +1,664 @@
+{
+ "format": "metis-sidecar/1",
+ "catalog": "plan_mini",
+ "key": "25034a01d539284df4da62b88c406f74ddd70c38b39cc2294daf086579c9a9f8",
+ "extensions": [],
+ "init": {},
+ "steps": 0,
+ "stages": [
+  "act"
+ ],
+ "events": [
+  {
+   "i": 0,
+   "canon": 25,
+   "name": "stop[K=music]",
+   "rule": "stop",
+   "kind": "clause",
+   "stage": "act",
+   "line": "End the {K}: the noise it makes goes with it."
+  },
+  {
+   "i": 1,
+   "canon": 26,
+   "name": "stop[K=washing]",
+   "rule": "stop",
+   "kind": "clause",
+   "stage": "act",
+   "line": "End the {K}: the noise it makes goes with it."
+  },
+  {
+   "i": 2,
+   "canon": 23,
+   "name": "stop[K=entry]",
+   "rule": "stop",
+   "kind": "clause",
+   "stage": "act",
+   "line": "End the {K}: the noise it makes goes with it."
+  },
+  {
+   "i": 3,
+   "canon": 24,
+   "name": "stop[K=food]",
+   "rule": "stop",
+   "kind": "clause",
+   "stage": "act",
+   "line": "End the {K}: the noise it makes goes with it."
+  },
+  {
+   "i": 4,
+   "canon": 22,
+   "name": "stop[K=cooking]",
+   "rule": "stop",
+   "kind": "clause",
+   "stage": "act",
+   "line": "End the {K}: the noise it makes goes with it."
+  },
+  {
+   "i": 5,
+   "canon": 27,
+   "name": "buy",
+   "rule": "buy",
+   "kind": "clause",
+   "stage": "act",
+   "line": "Add an entry: the food is there again."
+  },
+  {
+   "i": 6,
+   "canon": 20,
+   "name": "make",
+   "rule": "make",
+   "kind": "clause",
+   "stage": "act",
+   "line": "Begin the cooking: it uses up the food."
+  },
+  {
+   "i": 7,
+   "canon": 7,
+   "name": "admit[D=begin,K=cooking,R=owner]",
+   "rule": "admit",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: yes."
+  },
+  {
+   "i": 8,
+   "canon": 16,
+   "name": "admit[D=end,K=music,R=owner]",
+   "rule": "admit",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: yes."
+  },
+  {
+   "i": 9,
+   "canon": 18,
+   "name": "admit[D=end,K=washing,R=owner]",
+   "rule": "admit",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: yes."
+  },
+  {
+   "i": 10,
+   "canon": 2,
+   "name": "admit[D=add,K=entry,R=owner]",
+   "rule": "admit",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: yes."
+  },
+  {
+   "i": 11,
+   "canon": 1,
+   "name": "admit[D=add,K=entry,R=nina]",
+   "rule": "admit",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: yes."
+  },
+  {
+   "i": 12,
+   "canon": 11,
+   "name": "bar[D=begin,K=music]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 13,
+   "canon": 12,
+   "name": "bar[D=begin,K=washing]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 14,
+   "canon": 9,
+   "name": "bar[D=begin,K=entry]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 15,
+   "canon": 10,
+   "name": "bar[D=begin,K=food]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 16,
+   "canon": 8,
+   "name": "bar[D=begin,K=cooking]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 17,
+   "canon": 17,
+   "name": "bar[D=end,K=music]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 18,
+   "canon": 19,
+   "name": "bar[D=end,K=washing]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 19,
+   "canon": 14,
+   "name": "bar[D=end,K=entry]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 20,
+   "canon": 15,
+   "name": "bar[D=end,K=food]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 21,
+   "canon": 13,
+   "name": "bar[D=end,K=cooking]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 22,
+   "canon": 5,
+   "name": "bar[D=add,K=music]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 23,
+   "canon": 6,
+   "name": "bar[D=add,K=washing]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 24,
+   "canon": 3,
+   "name": "bar[D=add,K=entry]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 25,
+   "canon": 4,
+   "name": "bar[D=add,K=food]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 26,
+   "canon": 0,
+   "name": "bar[D=add,K=cooking]",
+   "rule": "bar",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: not a guest's."
+  },
+  {
+   "i": 27,
+   "canon": 21,
+   "name": "own[D=add,K=entry]",
+   "rule": "own",
+   "kind": "clause",
+   "stage": "act",
+   "line": "{D} the {K}: her own idea, for a person to decide."
+  },
+  {
+   "i": 28,
+   "canon": 36,
+   "name": "because[Q=noise,L=high,K=music]",
+   "rule": "because",
+   "kind": "clause",
+   "stage": "act",
+   "line": "The {K} makes it so."
+  },
+  {
+   "i": 29,
+   "canon": 37,
+   "name": "because[Q=noise,L=high,K=washing]",
+   "rule": "because",
+   "kind": "clause",
+   "stage": "act",
+   "line": "The {K} makes it so."
+  },
+  {
+   "i": 30,
+   "canon": 34,
+   "name": "because[Q=noise,L=high,K=entry]",
+   "rule": "because",
+   "kind": "clause",
+   "stage": "act",
+   "line": "The {K} makes it so."
+  },
+  {
+   "i": 31,
+   "canon": 35,
+   "name": "because[Q=noise,L=high,K=food]",
+   "rule": "because",
+   "kind": "clause",
+   "stage": "act",
+   "line": "The {K} makes it so."
+  },
+  {
+   "i": 32,
+   "canon": 33,
+   "name": "because[Q=noise,L=high,K=cooking]",
+   "rule": "because",
+   "kind": "clause",
+   "stage": "act",
+   "line": "The {K} makes it so."
+  },
+  {
+   "i": 33,
+   "canon": 31,
+   "name": "because[Q=noise,L=fair,K=music]",
+   "rule": "because",
+   "kind": "clause",
+   "stage": "act",
+   "line": "The {K} makes it so."
+  },
+  {
+   "i": 34,
+   "canon": 32,
+   "name": "because[Q=noise,L=fair,K=washing]",
+   "rule": "because",
+   "kind": "clause",
+   "stage": "act",
+   "line": "The {K} makes it so."
+  },
+  {
+   "i": 35,
+   "canon": 29,
+   "name": "because[Q=noise,L=fair,K=entry]",
+   "rule": "because",
+   "kind": "clause",
+   "stage": "act",
+   "line": "The {K} makes it so."
+  },
+  {
+   "i": 36,
+   "canon": 30,
+   "name": "because[Q=noise,L=fair,K=food]",
+   "rule": "because",
+   "kind": "clause",
+   "stage": "act",
+   "line": "The {K} makes it so."
+  },
+  {
+   "i": 37,
+   "canon": 28,
+   "name": "because[Q=noise,L=fair,K=cooking]",
+   "rule": "because",
+   "kind": "clause",
+   "stage": "act",
+   "line": "The {K} makes it so."
+  }
+ ],
+ "cards": [
+  {
+   "name": "plan_mini",
+   "text": null,
+   "relation": "served",
+   "moves": [],
+   "effects": [],
+   "slots": [
+    "deed",
+    "thing",
+    "role",
+    "quality",
+    "lvl"
+   ]
+  }
+ ],
+ "queries": [],
+ "script": [
+  {
+   "name": "plan_mini",
+   "relation": "served",
+   "text": null,
+   "clauses": [
+    {
+     "name": "stop",
+     "stage": "act",
+     "doc": "End the {K}: the noise it makes goes with it.",
+     "premises": [
+      {
+       "atom": "option(end,K)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "on(K)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "level(noise,high)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "level(noise,fair)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "did(end,K)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "buy",
+     "stage": "act",
+     "doc": "Add an entry: the food is there again.",
+     "premises": [
+      {
+       "atom": "option(add,entry)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "short(food)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "have(food)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "did(add,entry)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "make",
+     "stage": "act",
+     "doc": "Begin the cooking: it uses up the food.",
+     "premises": [
+      {
+       "atom": "option(begin,cooking)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "have(food)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "made(cooking)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "did(begin,cooking)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "admit",
+     "stage": "act",
+     "doc": "{D} the {K}: yes.",
+     "premises": [
+      {
+       "atom": "asked(D,K)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "asker(R)",
+       "n": 1,
+       "kept": true
+      },
+      {
+       "atom": "may(R,D,K)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "go(D,K)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "bar",
+     "stage": "act",
+     "doc": "{D} the {K}: not a guest's.",
+     "premises": [
+      {
+       "atom": "asked(D,K)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "asker(guest)",
+       "n": 1,
+       "kept": true
+      }
+     ],
+     "effects": [
+      {
+       "atom": "turned_away(D,K)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "own",
+     "stage": "act",
+     "doc": "{D} the {K}: her own idea, for a person to decide.",
+     "premises": [
+      {
+       "atom": "idea(D,K)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "may(nina,D,K)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "suggest(D,K)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "because",
+     "stage": "act",
+     "doc": "The {K} makes it so.",
+     "premises": [
+      {
+       "atom": "why(Q,L)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "on(K)",
+       "n": 1,
+       "kept": true
+      }
+     ],
+     "effects": [
+      {
+       "atom": "cause(Q,L,K)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    }
+   ],
+   "atoms": [
+    {
+     "name": "option",
+     "doc": ""
+    },
+    {
+     "name": "did",
+     "doc": ""
+    },
+    {
+     "name": "on",
+     "doc": ""
+    },
+    {
+     "name": "level",
+     "doc": ""
+    },
+    {
+     "name": "short",
+     "doc": ""
+    },
+    {
+     "name": "have",
+     "doc": ""
+    },
+    {
+     "name": "made",
+     "doc": ""
+    },
+    {
+     "name": "asker",
+     "doc": ""
+    },
+    {
+     "name": "asked",
+     "doc": ""
+    },
+    {
+     "name": "go",
+     "doc": ""
+    },
+    {
+     "name": "turned_away",
+     "doc": ""
+    },
+    {
+     "name": "idea",
+     "doc": ""
+    },
+    {
+     "name": "suggest",
+     "doc": ""
+    },
+    {
+     "name": "why",
+     "doc": ""
+    },
+    {
+     "name": "cause",
+     "doc": ""
+    }
+   ],
+   "missing": {
+    "clause_doc": [],
+    "atom_doc": [
+     "option",
+     "did",
+     "on",
+     "level",
+     "short",
+     "have",
+     "made",
+     "asker",
+     "asked",
+     "go",
+     "turned_away",
+     "idea",
+     "suggest",
+     "why",
+     "cause"
+    ]
+   }
+  }
+ ],
+ "ir": null
+}

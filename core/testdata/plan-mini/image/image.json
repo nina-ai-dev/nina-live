@@ -1,0 +1,37 @@
+{
+  "format": "metis-image/1",
+  "name": "mini",
+  "composition_key": null,
+  "toolchain": {
+    "metisc": "metisc",
+    "spec": [15, 16, 17]
+  },
+  "one_member": true,
+  "planner": null,
+  "director": null,
+  "members": [
+    {
+      "name": "mini",
+      "role": "package",
+      "bundle": "members/mini",
+      "bundle_key": "7c53d0a0fd50",
+      "wire_key": "25034a01d539284df4da62b88c406f74ddd70c38b39cc2294daf086579c9a9f8",
+      "source_key": "59bcd79ca0a7bb334cde17e926636b5a8b571e53aeecbc906727c5beb65be257",
+      "program": "mini.llp",
+      "extensions": [],
+      "host": null,
+      "clock": {
+        "beats": "1"
+      },
+      "display": "a planning sandbox for tests",
+      "line": "a planning sandbox for tests"
+    }
+  ],
+  "ports": [],
+  "world": {
+    "out": [],
+    "in": []
+  },
+  "response": null,
+  "priority": []
+}

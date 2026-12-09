@@ -1,0 +1,42 @@
+self: nina
+roles:
+  - {rule: admit, role: R, deed: D, class: K}
+  - {rule: own, role: nina, deed: D, class: K}
+asker: "asker({R})"
+gate:
+  ask: "asked({D},{K})"
+  answers:
+    - ["turned_away({D},{K})", "turned away"]
+    - ["go({D},{K})", "go"]
+  none: "no answer"
+own:
+  ask: "idea({D},{K})"
+  answers:
+    - ["suggest({D},{K})", "suggest: a person decides"]
+  none: "no answer: not hers to propose"
+causes:
+  removes: [end]
+  level: "level({Q},{L})"
+  ask: "why({Q},{L})"
+  other: ["cause({Q},{L},{C})"]
+facts:
+  level: "level({quality},{level})"
+  on: "on({thing})"
+  short: "short({thing})"
+  have: "have({thing})"
+  done: "made({thing})"
+goals: [level, done, have]
+defaults: {quality: noise}
+say:
+  level: "{quality} {level}"
+  on: "{thing} on"
+  short: "{thing} short"
+  have: "{thing} there"
+  done: "{thing} done"
+prefer: [level, on, short, have, done]
+words:
+  music: [radio]
+  high: [loud]
+right:
+  - {from: level, to: level, set: {level: fair}}
+  - {from: short, to: have}
