@@ -24,6 +24,8 @@
 #   SAY_WAIT        seconds say waits for her reply (default 60)
 #   TRAVEL=fake     also an invented travel provider (scripts/harness/faketravel: two stops, one train ~11 minutes
 #                   ahead, travel's own adapter with its watch: section; held and read again, cancelled from the 2nd read)
+#   PROVISIONING=1  also nina-provisioning-plugin's module (PROVISIONING_REF, default origin/main), with no Mealie or
+#                   Grocy address on its card: its tools offered, their calls answered "not set"
 #   PREMISES        office (default: the office-worker plugin binds the premises) or house: no binding, her home's own
 #                   catalog (CATALOG, default this nina-live's catalog/: its domains' image built, the ontology beside
 #                   them, and its planner's sandbox when it has one), its map discovered from the home's provider
@@ -112,6 +114,10 @@ prepare)
         echo "fakehome (an invented studio, this nina-live)" >> "$DIR/sources.txt"; echo "built $P/fakehome/bin/fakehome.wasm" ;;
   none) ;;
   esac
+  if [ "${PROVISIONING:-}" = 1 ]; then
+    export_ref nina-provisioning-plugin "${PROVISIONING_REF:-origin/main}" "$P/nina-provisioning-plugin"
+    mods="$mods nina-provisioning-plugin:nina-provisioning"
+  fi
   if [ "${COMM:-}" = 1 ]; then
     export_ref nina-communication-plugin "${COMM_REF:-origin/main}" "$P/nina-communication-plugin"
     mods="$mods nina-communication-plugin:nina-communication"
@@ -233,6 +239,7 @@ EOF
   tuya) echo "  - {name: tuya, path: $P/nina-tuya-plugin}" >> "$DIR/nina/nina.yaml" ;;
   fake) echo "  - {name: fakehome, path: $P/fakehome}" >> "$DIR/nina/nina.yaml" ;;
   esac
+  if [ "${PROVISIONING:-}" = 1 ]; then echo "  - {name: provisioning, path: $P/nina-provisioning-plugin}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${TRAVEL:-}" = fake ]; then echo "  - {name: travel, path: $P/faketravel}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${COMM:-}" = 1 ]; then echo "  - {name: communication, path: $P/nina-communication-plugin}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${PRANA:-}" = 1 ]; then echo "  - {name: prana, path: $P/nina-prana-plugin, config: {units: \"${PRANA_UNITS:-}\"}}" >> "$DIR/nina/nina.yaml"; fi
