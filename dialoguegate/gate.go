@@ -72,7 +72,10 @@ type Recorder func(kind, key string, data any)
 // Gate follows the dialogue's turns and judges its tool calls.
 type Gate struct {
 	Enforce bool
-	Record  Recorder
+	// Here: who answers an open choice when the voice names no speaker (the person here and their role); nil: nobody
+	// is taken for granted, and such an answer is asked back ("who is answering")
+	Here   func() (speaker, role string)
+	Record Recorder
 	// Wait: how long a tool call waits for its turn's event (the event stream and the tool call
 	// race: the turn is logged once Live has it, the call comes back from Live) (0: 300 ms)
 	Wait time.Duration

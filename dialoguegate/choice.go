@@ -93,6 +93,19 @@ func (b *choiceBook) check(t *Turn, p Proposal) Verdict {
 // ShadowChoose interprets a reply through the dialogue gate, then sends it to
 // the runtime's shadow observer. A shadow choice does not consume an offer.
 func (g *Gate) ShadowChoose(observe func(metishome.ChoiceAnswer) error) ToolFunc {
+	return g.choose(observe, true)
+}
+
+// Choose is the port live: the person's answer, judged as in shadow (the card open, its generation the one they
+// heard, the option one of its own, an addressee answering), is handed to the runtime, which gives it to the member
+// as a reading at the next beat. Her rules then own what follows: the premise checked again, and agency's judgement of
+// the way chosen as of any idea of hers. Who answers, where the voice names nobody: the gate's Here (the person here
+// and their role, as a spoken yes is taken: core Yes).
+func (g *Gate) Choose(submit func(metishome.ChoiceAnswer) error) ToolFunc {
+	return g.choose(submit, false)
+}
+
+func (g *Gate) choose(hand func(metishome.ChoiceAnswer) error, shadow bool) ToolFunc {
 	return func(_ context.Context, args map[string]any) map[string]any {
 		t := g.current()
 		p := Proposal{Kind: "answer", Tool: "choose", Card: str(args["card"]),
@@ -100,19 +113,30 @@ func (g *Gate) ShadowChoose(observe func(metishome.ChoiceAnswer) error) ToolFunc
 			Evidence: str(args["evidence"]), Also: strs(args["also"])}
 		if t != nil {
 			p.Turn = t.ID
+			if !shadow && g.Here != nil { // the voice names nobody: the person here answers
+				g.mu.Lock()
+				if t.Speaker == "" {
+					t.Speaker, t.Role = g.Here()
+				}
+				g.mu.Unlock()
+			}
 		}
 		v := g.Judge(t, p)
 		g.rec("claim", p.Turn, map[string]any{"by": "voice", "proposal": p, "turn": t})
 		if v.Outcome == Committed {
 			a := metishome.ChoiceAnswer{Card: p.Card, Generation: p.Generation, Option: p.Option, Speaker: t.Speaker}
-			if err := observe(a); err != nil {
+			if err := hand(a); err != nil {
 				v = Verdict{Rejected, "stale"}
 			}
 		}
-		g.rec("verdict", p.Turn, map[string]any{"tool": "choose", "outcome": v.Outcome, "reason": v.Reason, "enforced": false})
+		g.rec("verdict", p.Turn, map[string]any{"tool": "choose", "outcome": v.Outcome, "reason": v.Reason, "enforced": !shadow})
 		if v.Outcome != Committed {
 			return refusal(v)
 		}
-		return map[string]any{"status": "shadow", "gate": v.Outcome, "text": "The answer was recorded for review."}
+		if shadow {
+			return map[string]any{"status": "shadow", "gate": v.Outcome, "text": "The answer was recorded for review."}
+		}
+		return map[string]any{"status": "done", "gate": v.Outcome, "text": "Their answer is taken. Nothing is done yet: your rules weigh " +
+			"the way they chose now, and you will be told what comes of it. Say only that you are on it."}
 	}
 }

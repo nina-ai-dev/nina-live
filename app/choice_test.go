@@ -34,7 +34,7 @@ func TestChoiceProjectionAndLiveContext(t *testing.T) {
 	}
 	card := metishome.ChoiceCard{ChoiceOffer: offers[0], Member: "director", Generation: "generation-1"}
 	v := &choiceVoice{}
-	publish := publishChoices(v, dialoguegate.New(false, nil))
+	publish := publishChoices(v, dialoguegate.New(false, nil), false)
 	publish([]metishome.ChoiceCard{card})
 	publish([]metishome.ChoiceCard{card})
 	if !strings.Contains(v.context, `"generation":"generation-1"`) || !strings.Contains(v.context, `"addressees":["host"]`) ||

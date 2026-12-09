@@ -87,3 +87,54 @@ func TestChoiceChecksDeliveryGenerationAndSpeaker(t *testing.T) {
 		t.Fatalf("supersession or withdrawal reached the runtime observer: %v", answers)
 	}
 }
+
+// The port live: an answer judged as in shadow is handed to the runtime once, and where the voice names nobody the
+// person here answers in their role (the gate's Here). CONTROLS: a card not heard in full is asked back and nothing is
+// handed over; with nobody taken to be here it is "who is answering"; a person here who is no addressee is not taken;
+// a runtime that refuses the answer (its offer gone) is a stale answer, not a done one.
+func TestChoiceLiveHandsTheAnswerOfThePersonHere(t *testing.T) {
+	var handed []metishome.ChoiceAnswer
+	refuse := false
+	g := New(false, nil)
+	choose := g.Choose(func(a metishome.ChoiceAnswer) error {
+		if refuse {
+			return context.Canceled
+		}
+		handed = append(handed, a)
+		return nil
+	})
+	card := metishome.ChoiceCard{Generation: "g1", ChoiceOffer: metishome.ChoiceOffer{ID: "humidity=high", Addressees: []string{"owner"},
+		Options: []metishome.ChoiceOption{{ID: "begin,dehumidifying", Meaning: "begin dehumidifying"}, {ID: "begin,airing", Meaning: "begin airing"}}}}
+	g.SetChoiceCards([]metishome.ChoiceCard{card})
+	args := map[string]any{"card": card.ID, "generation": "g1", "option": "begin,airing", "evidence": "open the window"}
+	turn := 0
+	asked := func(said string) map[string]any {
+		turn++
+		g.Observe(map[string]any{"ev": "turn", "turn": "n" + string(rune('0'+turn)), "note": true, "text": "NOTE " + ChoiceMarker(card)})
+		g.Observe(map[string]any{"ev": "reply_done", "audio": true, "said": said})
+		turn++
+		g.Observe(map[string]any{"ev": "turn", "turn": "p" + string(rune('0'+turn)), "text": "open the window"}) // no speaker named
+		return choose(context.Background(), args)
+	}
+	const both = "Shall I begin dehumidifying or begin airing?"
+	if got := asked("Shall I begin airing?"); got["gate"] != Clarify || len(handed) != 0 {
+		t.Fatalf("CONTROL: a card half heard: %v, handed %v", got, handed)
+	}
+	if got := asked(both); got["gate"] != Clarify || len(handed) != 0 {
+		t.Fatalf("CONTROL: nobody taken to be here: %v", got)
+	}
+	g.Here = func() (string, string) { return "guest", "guest" }
+	if got := asked(both); got["gate"] != Clarify || len(handed) != 0 {
+		t.Fatalf("CONTROL: a guest here, the owner addressed: %v", got)
+	}
+	g.Here = func() (string, string) { return "owner", "owner" }
+	got := asked(both)
+	want := metishome.ChoiceAnswer{Card: card.ID, Generation: "g1", Option: "begin,airing", Speaker: "owner"}
+	if got["status"] != "done" || got["gate"] != Committed || !slices.Equal(handed, []metishome.ChoiceAnswer{want}) {
+		t.Fatalf("the owner here: %v, handed %v", got, handed)
+	}
+	refuse = true
+	if got := asked(both); got["gate"] != Rejected || got["status"] == "done" || len(handed) != 1 {
+		t.Fatalf("CONTROL: the runtime refuses: %v, handed %v", got, handed)
+	}
+}

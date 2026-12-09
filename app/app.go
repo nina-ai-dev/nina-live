@@ -68,7 +68,10 @@ type Config struct {
 		// the ontology's source folder, when it is not beside the catalog (core ontologyOf); its gate is always on
 		Ontology               string   `yaml:"ontology"`
 		ChoiceShadowAddressees []string `yaml:"choice_shadow_addressees"`
-		Route                  string   `yaml:"route"` // director: every card's intent through the director (the redesign's step 4); "" straight to the card
+		// the choice port live (docs/design/choice-port.md): who may answer the remedy choices her director offers
+		// instead of drawing (roles or persons: owner, member, guest); none: drawn by weight, as an unattended home
+		ChoiceAddressees []string `yaml:"choice_addressees"`
+		Route            string   `yaml:"route"` // director: every card's intent through the director (the redesign's step 4); "" straight to the card
 		// the home's map (discover/): Map, where it is (default: <root>/world/home.map.json, or with Discover
 		// <log's dir>/home.map.json); Discover, from Home Assistant's registries at each start (the user,
 		// 2026-11-29); Overrides, the person's corrections to it (words to add, ids to leave out; YAML)
@@ -470,11 +473,12 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if root != baseRoot {
 		cc.Temperament = filepath.Join(baseRoot, "persona.yaml")
 	}
-	if !cc.NoHome && len(c.Home.ChoiceShadowAddressees) > 0 {
+	choiceLive := len(c.Home.ChoiceAddressees) > 0
+	if !cc.NoHome && (choiceLive || len(c.Home.ChoiceShadowAddressees) > 0) {
 		if !c.Home.Composed || a.gate == nil {
-			return fail(fmt.Errorf("choice shadow requires a composition and the dialogue gate"))
+			return fail(fmt.Errorf("the choice port requires a composition and the dialogue gate"))
 		}
-		cc.ChoiceHooks = remedyChoices(c.Home.ChoiceShadowAddressees)
+		cc.ChoiceHooks = remedyChoices(append(slices.Clone(c.Home.ChoiceAddressees), c.Home.ChoiceShadowAddressees...))
 	}
 
 	if c.Tasks.Enabled {
@@ -668,7 +672,12 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	tools := withPersonWords(gateTools(voiceTools(k, reads, c.Cards), a.gate, k))
 	if cc.ChoiceHooks != nil {
-		tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice))
+		if choiceLive { // the person here answers, in their role, as a spoken yes is taken (core Yes)
+			a.gate.Here = func() (string, string) { r := k.AsksAs(); return r, r }
+			tools = addChoiceTool(tools, a.gate.Choose(k.Home.Choose), true)
+		} else {
+			tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice), false)
+		}
 	}
 	tools = withToolDiagnostics(tools, L, k.Cfg.Now)
 	d, err := dialogue.New(ctx, dcfg, dialogue.NewEvents(io.Discard), tools)
@@ -680,7 +689,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.personas = startPersonas(c, cc, k, d, L, listed, charterFor, filepath.Join(filepath.Dir(a.live.web), "personas-web"))
 	}
 	if cc.ChoiceHooks != nil {
-		k.Cfg.OnChoiceCards = publishChoices(d, a.gate)
+		k.Cfg.OnChoiceCards = publishChoices(d, a.gate, choiceLive)
 	}
 	d.SavePrefs = func(p dialogue.Prefs) error {
 		_, err := L.Append(now(), "prefs", "set", "", "", p, 1)

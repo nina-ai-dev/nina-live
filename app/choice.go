@@ -13,7 +13,7 @@ import (
 	"google.golang.org/genai"
 )
 
-// remedyChoices projects the experimental async remedy extension's offers.
+// remedyChoices projects the offers of the ontology's remedy choice (nina-narratives ontology/remedy/offer.llp).
 // The director owns the offer's scope and its withdrawal rules.
 func remedyChoices(addressees []string) *metishome.ChoiceHooks {
 	return &metishome.ChoiceHooks{Offers: func(v metishome.ChoiceView) []metishome.ChoiceOffer {
@@ -45,7 +45,13 @@ func remedyChoices(addressees []string) *metishome.ChoiceHooks {
 	}}
 }
 
-func addChoiceTool(t dialogue.Tools, f dialoguegate.ToolFunc) dialogue.Tools {
+func addChoiceTool(t dialogue.Tools, f dialoguegate.ToolFunc, live bool) dialogue.Tools {
+	what := "Record the person's answer to an open choice card for review. Wait for their reply before calling. A shadow result means only that the answer was recorded."
+	if live {
+		what = "Give the person's answer to an open choice card: the way they chose among the ones you offered. Wait for their own " +
+			"reply before calling, and never choose for them. Done means their answer is taken and your rules weigh it now: " +
+			"nothing has happened yet."
+	}
 	properties := map[string]any{
 		"card":       map[string]any{"type": "string", "description": "ID of the open card in context"},
 		"generation": map[string]any{"type": "string", "description": "generation of the question the person heard"},
@@ -54,14 +60,18 @@ func addChoiceTool(t dialogue.Tools, f dialoguegate.ToolFunc) dialogue.Tools {
 	schema := map[string]any{"type": "object", "properties": properties,
 		"required": []string{"card", "generation", "option", "evidence"}}
 	t.Decls = append(t.Decls, &genai.Tool{FunctionDeclarations: []*genai.FunctionDeclaration{{
-		Name: "choose", Description: "Record the person's answer to an open choice card for review. Wait for their reply before calling. A shadow result means only that the answer was recorded.",
+		Name: "choose", Description: what,
 		ParametersJsonSchema: withEvidence(schema),
 	}}})
 	t.Funcs["choose"] = dialogue.ToolFunc(f)
 	return t
 }
 
-func publishChoices(v core.Voice, g *dialoguegate.Gate) func([]metishome.ChoiceCard) {
+func publishChoices(v core.Voice, g *dialoguegate.Gate, live bool) func([]metishome.ChoiceCard) {
+	open := "Open choice cards for review: "
+	if live {
+		open = "Open choices you have offered the person (answer with choose when they reply): "
+	}
 	shown := map[string]string{}
 	return func(cards []metishome.ChoiceCard) {
 		next := make(map[string]string, len(cards))
@@ -76,7 +86,7 @@ func publishChoices(v core.Voice, g *dialoguegate.Gate) func([]metishome.ChoiceC
 			v.Context("choices", "")
 		} else {
 			data, _ := json.Marshal(cards)
-			v.Context("choices", "Open choice cards for review: "+string(data))
+			v.Context("choices", open+string(data))
 		}
 		for _, c := range cards {
 			if shown[c.ID] != c.Generation {

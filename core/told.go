@@ -232,3 +232,7 @@ func (k *Core) keepDevice(ctx context.Context, id string, keep bool) error {
 type errNotSaid string
 
 func (e errNotSaid) Error() string { return string(e) }
+
+// AsksAs: the role the person here asks in now (the place's everybody, the owner where none is set, the trusted
+// person recognised): who answers an open choice.
+func (k *Core) AsksAs() string { return k.asksAs(Owner) }
