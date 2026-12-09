@@ -146,9 +146,9 @@ func TestSheRestartsByHerself(t *testing.T) {
 	}
 }
 
-// PROTOTYPE (s-5621d2ba; the maintainer, 2026-12-05). A value typed (her place for the weather): checked, kept, read at
-// her start (she restarts with it); what is there already is said and kept with Next. No step is skipped: Skip is no
-// action, Next waits for the step's check.
+// PROTOTYPE (s-5621d2ba; the maintainer, 2026-12-05). A value typed (her place for the weather): checked, kept, used at
+// once: no restart (the user, 2026-12-09: only an API key restarts her); what is there already is said and kept with
+// Next. No step is skipped: Skip is no action, Next waits for the step's check.
 func TestATypedValue(t *testing.T) {
 	var kept string
 	in := Integration{ID: "place", Title: "Her place", Optional: true, Steps: []Step{{ID: "place", Title: "Her place",
@@ -186,8 +186,11 @@ func TestATypedValue(t *testing.T) {
 	if _, err := s.Action("setup_next", ""); err != nil {
 		t.Fatal(err)
 	}
-	if v := s.View(); v["restart"] != true {
-		t.Fatalf("not read at her start: %v", v)
+	if v := s.View(); v["restart"] != false || v["restarting"] != false {
+		t.Fatalf("a restart for a place: %v", v)
+	}
+	if last := said[len(said)-1]; !strings.Contains(last, "set and works") || strings.Contains(last, "restart") {
+		t.Fatalf("said: %q", last)
 	}
 	s.Action("setup_add", "place") // again: what is there is said, Next keeps it
 	if last := said[len(said)-1]; !strings.Contains(last, "type a new one") {

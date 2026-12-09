@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -133,11 +134,9 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 				said += "; her home is wired at her next start" // her home was not there when she started
 			}
 		}
-	case "plugin_config": // a plugin's settings card saved
+	case "plugin_config": // a plugin's settings card saved: that plugin started again with them, she goes on
 		if said, err = configAction(m.settingsNow(), arg); err == nil {
-			m.mu.Lock()
-			m.pending = true
-			m.mu.Unlock()
+			said += m.configured(arg)
 		}
 	case "plugin_test": // her Settings' Test: the plugin's own check with what was saved, changing nothing
 		if m.test == nil {
@@ -182,6 +181,35 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 		m.Changed()
 	}
 	return true, err
+}
+
+// configured: a plugin's settings just saved (plugin_config's arg) in use: her plugins read again (a changed config
+// starts it again), and the plugin started again when that did not (a secret changed: its token, its key), so what was
+// saved is what it runs with; no restart of hers (the user, 2026-12-09: only an API key restarts her). What is said.
+func (m *marketUI) configured(arg string) string {
+	var a struct {
+		Plugin string `json:"plugin"`
+	}
+	json.Unmarshal([]byte(arg), &a)
+	p := m.procsNow()
+	if m.reload == nil || p == nil || p.sup(a.Plugin) == nil {
+		m.mu.Lock()
+		m.pending = true
+		m.mu.Unlock()
+		return ": restart to use them"
+	}
+	s := p.sup(a.Plugin)
+	before := s.status()
+	m.reload()
+	switch now := s.status(); {
+	case now.State == "stopped":
+		return " (it is off: on again, it starts with them)"
+	case now.Generation == before.Generation:
+		if err := p.RestartPlugin(a.Plugin); err != nil {
+			return "; it did not start again with them: " + err.Error()
+		}
+	}
+	return "; it started again with them"
 }
 
 // official: the official marketplace is known from the first use on.

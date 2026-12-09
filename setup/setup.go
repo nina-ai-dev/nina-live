@@ -47,8 +47,12 @@ type Step struct {
 	// Input is what the person gives here: "" (nothing: the check alone, or "done" when Check is nil),
 	// "secret" (a key, pasted), "client" (an OAuth client's JSON, pasted, or a file found chosen),
 	// "signin" (a sign-in, started here), "whatsapp" (her device linked by its QR), "text" (a value typed, not
-	// secret, that her start reads: her place for the weather)
+	// secret: her place for the weather)
 	Input string
+	// Restart: what Save keeps is read only at her start (her Gemini and OpenRouter keys): she restarts once its
+	// integration is finished. Every other value is used at once, no restart (the user, 2026-12-09: "one restart
+	// when we introduce API key is must. But the rest seems redundant")
+	Restart bool
 	// Placeholder: the text input's example (Input "text")
 	Placeholder string
 	// Check proves the step (value: what the person gave; "" checks what is there now); nil: the person
@@ -397,7 +401,7 @@ func (s *Setup) value(ctx context.Context, in *Integration, n int, v string) err
 			s.mu.Unlock()
 			return err
 		}
-		if step.Input == "secret" || step.Input == "text" { // a key, a value: read at her start (an OAuth client is read by the sign-in, now)
+		if step.Restart { // read at her start only (her API keys)
 			s.mu.Lock()
 			s.restart = true
 			s.mu.Unlock()

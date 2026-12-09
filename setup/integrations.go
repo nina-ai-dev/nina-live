@@ -11,7 +11,7 @@ func Integrations() []Integration {
 	return []Integration{
 		{ID: "gemini", Title: "Gemini key", Hidden: true, Why: "her voice, her ears and her tasks: without it she cannot talk",
 			Steps: []Step{{
-				ID: "key", Title: "A Gemini API key", Input: "secret", URL: "https://aistudio.google.com/apikey",
+				ID: "key", Title: "A Gemini API key", Input: "secret", Restart: true, URL: "https://aistudio.google.com/apikey",
 				Text: "In AI Studio: Create API key, copy it, paste it here.",
 				Say: "Open Google AI Studio's page. Sign in with your Google account, press Create API key, " +
 					"choose your Nina project if you made one, or let it make one, then copy the key and paste it into my settings.",
@@ -37,7 +37,7 @@ func Integrations() []Integration {
 			}}},
 		{ID: "openrouter", Title: "OpenRouter key", Hidden: true, Why: "backup models for her tasks when Google's are busy", Optional: true,
 			Steps: []Step{{
-				ID: "key", Title: "An OpenRouter key", Input: "secret", URL: "https://openrouter.ai/settings/keys",
+				ID: "key", Title: "An OpenRouter key", Input: "secret", Restart: true, URL: "https://openrouter.ai/settings/keys",
 				Text: "Create key, name Nina, set a weekly limit, copy it at once, paste here.",
 				Say: "OpenRouter gives me other models when Google's are busy. Sign in, press Create key, name it Nina, and give it a weekly credit limit, " +
 					"so I can never spend more than you allow. Copy the key at once, it is shown only once, and paste it into my settings.",

@@ -59,7 +59,7 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 			return out
 		})
 	}
-	o := &observer{base: b.Observed, poke: make(chan struct{}, 1), ownWeather: s.Weather != nil}
+	o := &observer{base: b.Observed, poke: make(chan struct{}, 1), ownWeather: s.Weather != nil || b.Weather != nil}
 	if w.Agenda != nil { // a plugin's agenda: its writes read again at once
 		b.Agenda = poked{w.Agenda, o}
 	}
@@ -73,6 +73,9 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 		}
 		r.weather = &weather.Source{Lat: s.Weather.Lat, Lon: s.Weather.Lon, URL: s.Weather.URL, OpenMeteo: om, Name: s.Weather.Name}
 		b.Weather = r.weather // her weather card's meteogram (the weather_series action)
+		lines = append(lines, r.weatherLines)
+	} else if b.Weather != nil { // the deployment's own (the app's: its place typed in her setup, kept at once)
+		r.weather = b.Weather
 		lines = append(lines, r.weatherLines)
 	}
 	if len(lines) == 0 && w.Lists == nil {

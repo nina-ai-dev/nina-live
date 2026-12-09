@@ -9,6 +9,7 @@ package weather
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -18,9 +19,11 @@ import (
 	"time"
 )
 
-// Source is one place's forecast.
+// Source is one place's forecast. Its place may change while she runs (SetPlace: her setup's place, kept at once);
+// Unset: no place yet (no forecast until SetPlace).
 type Source struct {
-	Lat, Lon float64
+	Lat, Lon float64 // read through At once she runs (SetPlace writes them under its lock)
+	Unset    bool
 	URL      string // default Met.no's complete locationforecast 2.0
 	HTTP     *http.Client
 	Now      func() time.Time
@@ -35,6 +38,7 @@ type Source struct {
 	omUntil time.Time        // asked again after this (an hour: it updates hourly)
 
 	mu    sync.Mutex
+	gen   int // SetPlace's count: a forecast asked for the place before is not kept
 	cache *forecast
 	until time.Time // Met.no's Expires (at least 30 minutes): no request before
 	mod   string    // its Last-Modified, for If-Modified-Since
@@ -76,8 +80,36 @@ type Hour struct {
 
 type forecast struct{ points []point }
 
+// ErrNoPlace: no place for the forecast yet (an Unset source).
+var ErrNoPlace = errors.New("weather: no place for the forecast yet")
+
+// SetPlace: the forecast for this place from now (what was kept for the one before is dropped).
+func (s *Source) SetPlace(lat, lon float64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Lat, s.Lon, s.Unset = lat, lon, false
+	s.gen++
+	s.cache, s.until, s.mod, s.om, s.omUntil = nil, time.Time{}, "", nil, time.Time{}
+}
+
+// At is the place now; false when there is none yet.
+func (s *Source) At() (lat, lon float64, ok bool) {
+	lat, lon, ok, _ = s.at()
+	return
+}
+
+func (s *Source) at() (lat, lon float64, ok bool, gen int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Lat, s.Lon, !s.Unset, s.gen
+}
+
 func (s *Source) get(ctx context.Context) (*forecast, error) {
 	now := s.now()
+	lat, lon, ok, gen := s.at()
+	if !ok {
+		return nil, ErrNoPlace
+	}
 	s.mu.Lock()
 	if s.cache != nil && now.Before(s.until) {
 		c := s.cache
@@ -90,7 +122,7 @@ func (s *Source) get(ctx context.Context) (*forecast, error) {
 	if u == "" {
 		u = "https://api.met.no/weatherapi/locationforecast/2.0/complete"
 	}
-	req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s?lat=%.4f&lon=%.4f", u, s.Lat, s.Lon), nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s?lat=%.4f&lon=%.4f", u, lat, lon), nil)
 	if mod != "" && s.cache != nil {
 		req.Header.Set("If-Modified-Since", mod)
 	}
@@ -118,7 +150,9 @@ func (s *Source) get(ctx context.Context) (*forecast, error) {
 	if resp.StatusCode == http.StatusNotModified {
 		s.mu.Lock()
 		c := s.cache
-		s.until = keep()
+		if s.gen == gen {
+			s.until = keep()
+		}
 		s.mu.Unlock()
 		if c != nil {
 			return c, nil
@@ -181,7 +215,9 @@ func (s *Source) get(ctx context.Context) (*forecast, error) {
 		return nil, fmt.Errorf("weather: Met.no gave no forecast")
 	}
 	s.mu.Lock()
-	s.cache, s.until, s.mod = f, keep(), resp.Header.Get("Last-Modified")
+	if s.gen == gen { // the place unchanged meanwhile
+		s.cache, s.until, s.mod = f, keep(), resp.Header.Get("Last-Modified")
+	}
 	s.mu.Unlock()
 	return f, nil
 }
@@ -191,7 +227,8 @@ type omHour struct{ pop, snow *float64 }
 // openMeteo is Open-Meteo's hourly chance of precipitation and snowfall, kept for an hour; nil when it is not named
 // or did not answer (the forecast goes on without them).
 func (s *Source) openMeteo(ctx context.Context) map[int64]omHour {
-	if s.OpenMeteo == "" {
+	lat, lon, ok, gen := s.at()
+	if s.OpenMeteo == "" || !ok {
 		return nil
 	}
 	now := s.now()
@@ -203,7 +240,7 @@ func (s *Source) openMeteo(ctx context.Context) map[int64]omHour {
 	}
 	s.mu.Unlock()
 	u := fmt.Sprintf("%s?latitude=%.4f&longitude=%.4f&hourly=precipitation_probability,snowfall&timeformat=unixtime&timezone=GMT&forecast_days=11",
-		s.OpenMeteo, s.Lat, s.Lon)
+		s.OpenMeteo, lat, lon)
 	req, _ := http.NewRequestWithContext(ctx, "GET", u, nil)
 	hc := s.HTTP
 	if hc == nil {
@@ -227,6 +264,9 @@ func (s *Source) openMeteo(ctx context.Context) map[int64]omHour {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.gen != gen { // another place meanwhile: nothing of this one kept
+		return nil
+	}
 	if err != nil || len(r.Hourly.Time) == 0 {
 		s.omUntil = now.Add(10 * time.Minute) // not asked at every series meanwhile
 		return s.om                           // what it gave before, if anything

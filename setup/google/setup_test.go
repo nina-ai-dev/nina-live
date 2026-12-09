@@ -464,7 +464,7 @@ func TestIncrementalConsent(t *testing.T) {
 }
 
 // TestSignOut: revoked at Google, the file kept as .prev, her screens told; Google's check then says not
-// signed in, and her next start drops the backends (restart offered).
+// signed in, and her plugin's next token call finds none: no restart (the user, 2026-12-09).
 func TestSignOut(t *testing.T) {
 	s, dir, said := machine(t, strings.Join(Scopes[:5], " "))
 	tok, _ := json.Marshal(creds.Token{ClientID: "id-1.apps", ClientSecret: "sec-1", RefreshToken: "the-refresh", Account: "person@example.com"})
@@ -480,8 +480,11 @@ func TestSignOut(t *testing.T) {
 	if g := v["google"].(map[string]any); g["signed_in"] != false || g["prev"] != true {
 		t.Errorf("google after sign-out: %v", g)
 	}
-	if v["restart"] != true {
-		t.Error("no restart offered: her backends would keep the old sign-in")
+	if v["restart"] != false { // the user, 2026-12-09: only an API key restarts her
+		t.Error("a restart for a sign-out: her plugin's next token call finds no sign-in already")
+	}
+	if _, err := creds.Open(filepath.Join(dir, "google-token.json")).AccessToken(context.Background()); err == nil {
+		t.Error("an access token after the sign-out")
 	}
 	if !strings.Contains(strings.Join(*said, " "), "signed out") {
 		t.Errorf("said: %q", *said)

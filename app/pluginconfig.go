@@ -297,7 +297,7 @@ func configAction(cards []pluginSettings, arg string) (string, error) {
 			if err := savePluginConfig(c.Name, c.Fields, a.Values); err != nil {
 				return "", err
 			}
-			return a.Plugin + "'s settings kept: restart to use them", nil
+			return a.Plugin + "'s settings kept", nil
 		}
 	}
 	return "", fmt.Errorf("%s has no settings here", a.Plugin)

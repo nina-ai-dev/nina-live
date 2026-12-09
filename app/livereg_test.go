@@ -20,6 +20,7 @@ func TestHerPluginsChangeWhileSheRuns(t *testing.T) {
 	readyIn, restartWait = 60*time.Second, 100*time.Millisecond
 	t.Cleanup(func() { readyIn, restartWait = 60*time.Second, 5*time.Second })
 	tmp := t.TempDir()
+	t.Setenv("HOME", tmp) // its settings' files: ~/.config/nina/plugins/echo/
 	mk := filepath.Join(tmp, "m")
 	plug := filepath.Join(mk, "plugins", "echo")
 	os.MkdirAll(filepath.Join(plug, "bin"), 0o755)
@@ -27,7 +28,8 @@ func TestHerPluginsChangeWhileSheRuns(t *testing.T) {
 	buildGuest(t, filepath.Join(plug, "bin", "echo.wasm"))
 	write := func(version string) {
 		os.WriteFile(filepath.Join(mk, ".nina-plugin", "marketplace.json"), []byte(`{"name": "m", "owner": {"name": "o"}, "plugins": [{"name": "echo", "source": "./plugins/echo"}]}`), 0o644)
-		os.WriteFile(filepath.Join(plug, "plugin.yaml"), []byte("name: echo\nversion: "+version+"\nmodule: {wasm: echo.wasm}\nweb: web/cards.json\n"), 0o644)
+		os.WriteFile(filepath.Join(plug, "plugin.yaml"), []byte("name: echo\nversion: "+version+"\nmodule: {wasm: echo.wasm}\nweb: web/cards.json\n"+
+			"config:\n  - {key: url, label: Its address, kind: url}\n  - {key: token, label: A token, kind: secret}\n"), 0o644)
 		os.WriteFile(filepath.Join(plug, "web", "cards.json"), []byte(`{"plugin": "echo", "title": "Echo `+version+`"}`), 0o644)
 	}
 	os.MkdirAll(filepath.Join(mk, ".nina-plugin"), 0o755)
@@ -65,6 +67,20 @@ func TestHerPluginsChangeWhileSheRuns(t *testing.T) {
 	if len(v) != 1 || v[0]["name"] != "echo" {
 		t.Fatalf("her settings' plugins: %v", v)
 	}
+
+	// its settings saved (her Settings' card): it starts again with them, she does not (the user, 2026-12-09: only an
+	// API key restarts her); a secret alone too (its config unchanged: its token file)
+	for i, vals := range []string{`{"url":"http://ha.lan:8123"}`, `{"token":"s3cret"}`} {
+		gen := a.procs.sup("echo").status().Generation
+		if _, err := m.Action("plugin_config", `{"plugin":"echo","values":`+vals+`}`); err != nil {
+			t.Fatal(err)
+		}
+		if s := a.procs.sup("echo").status(); s.State != "ready" || s.Generation != gen+1 || m.View()["restart"] != false ||
+			!strings.Contains(m.last, "started again with them") {
+			t.Fatalf("settings %d saved: %+v, restart %v, said %q", i, s, m.View()["restart"], m.last)
+		}
+	}
+	st1 = a.procs.sup("echo").status()
 
 	if _, err := m.Action("plugin_disable", "nobody"); err == nil {
 		t.Error("CONTROL: a plugin not hers turned off")

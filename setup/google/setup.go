@@ -313,12 +313,11 @@ func (s *gs) retryExchange(c client, si *signin, q url.Values) {
 	}
 }
 
-// signedInWith: a sign-in's outcome, on her screens, in her log and said.
+// signedInWith: a sign-in's outcome, on her screens, in her log and said. No restart: her Google plugin asks her
+// token facility for an access token at each call, from this same sign-in (the user, 2026-12-09: only an API key
+// restarts her).
 func (s *gs) signedInWith(r setup.Result) string {
 	s.StepResult("signin", r)
-	if r.OK {
-		s.WantRestart()
-	}
 	s.Record("setup", map[string]any{"verb": "signed_in", "ok": r.OK, "detail": r.Detail})
 	if r.OK {
 		s.restatus() // her Google row: signed in now
@@ -520,7 +519,7 @@ func (s *gs) signOut(ctx context.Context) error {
 		return err
 	}
 	s.SetStatus("google", setup.Result{Detail: "signed out (the old sign-in kept as google-token.json.prev)"})
-	s.WantRestart() // her agenda and albums stop using it at her next start
+	// no restart: her Google plugin's next call finds no sign-in (its token facility), its lines say so
 	s.Narrate("I have signed out of your Google account. Your calendar, tasks and photos are no longer mine until you sign in again.")
 	return err
 }

@@ -36,8 +36,13 @@ func fakeGeocoder(t *testing.T) *atomic.Int32 {
 // typed, and no search.
 func TestHerPlaceInHerSetup(t *testing.T) {
 	calls := fakeGeocoder(t)
-	path := filepath.Join(t.TempDir(), ".config/nina/place")
-	in := placeSetup(path)
+	files := t.TempDir()
+	path := filepath.Join(files, placeFile)
+	w := Weather(files) // no place kept yet: her weather has none
+	if _, _, ok := w.At(); ok {
+		t.Fatal("a place before one was kept")
+	}
+	in := placeSetup(path, w)
 	if !in.Optional || len(in.Steps) != 1 || in.Steps[0].Input != "text" {
 		t.Fatalf("integration: %+v", in)
 	}
@@ -59,7 +64,14 @@ func TestHerPlaceInHerSetup(t *testing.T) {
 		t.Fatalf("mode: %v", fi.Mode())
 	}
 	if w, ok := place(path); !ok || w != "{lat: 48.8500, lon: 2.3500}" {
-		t.Fatalf("read at her start: %q %v", w, ok)
+		t.Fatalf("kept: %q %v", w, ok)
+	}
+	// her weather has it at once, no restart (the user, 2026-12-09); her next start reads it from the file
+	if lat, lon, ok := w.At(); !ok || lat != 48.85 || lon != 2.35 {
+		t.Fatalf("her weather's place now: %v %v %v", lat, lon, ok)
+	}
+	if lat, lon, ok := Weather(files).At(); !ok || lat != 48.85 || lon != 2.35 {
+		t.Fatalf("her weather's place at her next start: %v %v %v", lat, lon, ok)
 	}
 	if r := in.Status(ctx, nil); !r.OK {
 		t.Fatalf("kept: %+v", r)
@@ -74,7 +86,7 @@ func TestHerPlaceInHerSetup(t *testing.T) {
 func TestHerPlaceByItsName(t *testing.T) {
 	fakeGeocoder(t)
 	path := filepath.Join(t.TempDir(), ".config/nina/place")
-	st := placeSetup(path).Steps[0]
+	st := placeSetup(path, nil).Steps[0]
 	ctx := context.Background()
 	if r := st.Check(ctx, nil, "Paris"); !r.OK || !strings.Contains(r.Detail, "Paris, Île-de-France, France") {
 		t.Fatalf("by its name: %+v", r)

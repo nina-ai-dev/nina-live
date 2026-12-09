@@ -2,6 +2,7 @@ package weather
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -180,5 +181,39 @@ func TestOpenMeteoFillsTheChanceAndTheSnow(t *testing.T) {
 	(&Source{URL: met.URL, Now: func() time.Time { return t0 }}).Series(context.Background())
 	if asked != 0 {
 		t.Errorf("asked with no Open-Meteo named")
+	}
+}
+
+// Her place set while she runs (the user, 2026-12-09: her place typed in her setup, no restart): no forecast before a
+// place; a new place asked for at once, what was kept for the one before dropped.
+func TestAPlaceSetWhileSheRuns(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RawQuery)
+		w.Header().Set("Expires", now.Add(time.Hour).Format(http.TimeFormat))
+		fmt.Fprintf(w, `{"properties":{"timeseries":[{"time":%q,"data":{"instant":{"details":{"air_temperature":5}},"next_1_hours":{"summary":{"symbol_code":"cloudy"},"details":{"precipitation_amount":0}}}}]}}`,
+			now.Format(time.RFC3339))
+	}))
+	defer srv.Close()
+	s := &Source{URL: srv.URL, Unset: true, Now: func() time.Time { return now }}
+	ctx := context.Background()
+	if _, err := s.Line(ctx); !errors.Is(err, ErrNoPlace) || len(asked) != 0 {
+		t.Fatalf("no place: %v, asked %v", err, asked)
+	}
+	s.SetPlace(45.75, 21.23)
+	if _, err := s.Line(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.Line(ctx) // kept: not asked again
+	s.SetPlace(48.85, 2.35)
+	if _, err := s.Line(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"lat=45.7500&lon=21.2300", "lat=48.8500&lon=2.3500"}; strings.Join(asked, " ") != strings.Join(want, " ") {
+		t.Fatalf("asked %v, want %v", asked, want)
+	}
+	if lat, lon, ok := s.At(); !ok || lat != 48.85 || lon != 2.35 {
+		t.Fatalf("at %v %v %v", lat, lon, ok)
 	}
 }

@@ -257,7 +257,8 @@ type Backends struct {
 	// Has: what this deployment has, for the plugins' needs (market Entry.Needs): "hass" (Pascal: Home Assistant),
 	// "android" (her app); her screens hide a marketplace's plugin whose needs are not all here
 	Has []string
-	// Weather: Met.no for her place (services.weather; set by Direct): her weather card's meteogram (weather_series)
+	// Weather: Met.no for her place (services.weather; set by Direct): her weather card's meteogram (weather_series).
+	// A deployment may give its own (her app: its place typed in her setup, set while she runs; Unset until then)
 	Weather *weather.Source
 	// Setup: the deployment's own steps in her guided setup, after her plugins' (her app's place for the weather:
 	// PROTOTYPE s-5621d2ba, the maintainer, 2026-12-05: the app opens her own pages only, no start page before them)
@@ -917,7 +918,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			if err != nil {
 				return true, err
 			}
-			d.Log("weather_series", map[string]any{"hours": hs, "lat": b.Weather.Lat, "lon": b.Weather.Lon, "source": weatherSource(b.Weather)})
+			lat, lon, _ := b.Weather.At()
+			d.Log("weather_series", map[string]any{"hours": hs, "lat": lat, "lon": lon, "source": weatherSource(b.Weather)})
 			return true, nil
 		}
 		if action == "backup_now" || action == "backup_restore" { // her settings' backups card
@@ -1054,8 +1056,14 @@ func (a *App) Start(ctx context.Context) error {
 		go v.watchTimers(ctx, k.Timers.Items)
 	}
 	if k.Routines != nil && b.Weather != nil { // the sun's hours at her place (the weather's): a routine "at sunset"
-		lat, lon := b.Weather.Lat, b.Weather.Lon
-		k.Routines.Sun = func(after float64, what string) (float64, bool) { return sun.Next(lat, lon, after, what) }
+		w := b.Weather // its place now (the app's may change while she runs)
+		k.Routines.Sun = func(after float64, what string) (float64, bool) {
+			lat, lon, ok := w.At()
+			if !ok {
+				return 0, false
+			}
+			return sun.Next(lat, lon, after, what)
+		}
 	}
 	if k.Routines != nil { // her routines on her screens, a list with its switches (the Routines card)
 		if v == nil {

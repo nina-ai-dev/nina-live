@@ -15,6 +15,7 @@ import (
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
 	"github.com/nina-ai-dev/nina-live/app"
+	"github.com/nina-ai-dev/nina-live/services/weather"
 	"github.com/nina-ai-dev/nina-live/setup"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -41,9 +42,6 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 	if err != nil {
 		return nil, fmt.Errorf("her config: %w", err)
 	}
-	if w, ok := place(filepath.Join(files, placeFile)); ok { // her place, from the app's own files: never in a committed config
-		raw = append(raw, []byte("\nservices:\n  weather: "+w+"\n")...)
-	}
 	var c app.Config
 	if err := app.LoadConfig(raw, &c); err != nil {
 		return nil, fmt.Errorf("her config: %w", err)
@@ -53,7 +51,8 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 		Tools:   []tasks.Tool{intentsTool(files)}, // and its intents tool (opens things on the device)
 		Restart: func() { fmobile.Act("app.restart", nil) },
 		Has:     []string{"android", "android-actions/1"}, // for the plugins' needs: her app on a phone or tablet (its action set 1)
-		Setup:   Setup(files)}                             // the app's own steps in her setup: her place for the weather
+		Weather: Weather(files)}                           // her place, from the app's own files: never in a committed config
+	b.Setup = Setup(files, b.Weather) // the app's own steps in her setup: her place for the weather (set at once)
 	// the home: the home-assistant plugin's when it is installed (its Settings: the address, e.g. http://192.168.1.140:8123,
 	// and a token), discovered from its registries; else the empty house. Her own player stays hers
 	if b, err = app.WithHome(ctx, c, b); err != nil {
@@ -90,16 +89,25 @@ func place(path string) (string, bool) {
 
 // parsePlace: "lat, lon" (or "lat lon") as the services.weather value, or false.
 func parsePlace(v string) (string, bool) {
+	lat, lon, ok := latLon(v)
+	if !ok {
+		return "", false
+	}
+	return fmt.Sprintf("{lat: %.4f, lon: %.4f}", lat, lon), true
+}
+
+// latLon: "lat, lon" (or "lat lon") as two numbers in range, or false.
+func latLon(v string) (lat, lon float64, ok bool) {
 	f := strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' || r == ';' })
 	if len(f) != 2 {
-		return "", false
+		return 0, 0, false
 	}
 	lat, err1 := strconv.ParseFloat(f[0], 64)
 	lon, err2 := strconv.ParseFloat(f[1], 64)
 	if err1 != nil || err2 != nil || lat < -90 || lat > 90 || lon < -180 || lon > 180 {
-		return "", false
+		return 0, 0, false
 	}
-	return fmt.Sprintf("{lat: %.4f, lon: %.4f}", lat, lon), true
+	return lat, lon, true
 }
 
 // geocoder: Open-Meteo's geocoding (CC BY 4.0, no key; her forecast's Open-Meteo already), for a place typed by its
@@ -164,9 +172,10 @@ func resolvePlace(ctx context.Context, v string) (coords, label string, err erro
 
 // placeSetup is her place for the weather as a step of her own setup (it was the app's plain start page's, now gone):
 // optional, typed as a town's name or as "lat, lon" (the user, 2026-12-05: a name rather than coordinates), checked,
-// written as "lat, lon" to the same file (0600), read at her next start (she restarts with it). Its status: the place
-// kept, or not set (optional: her weather has no place then).
-func placeSetup(path string) setup.Integration {
+// written as "lat, lon" to the same file (0600) and set on her weather w at once: no restart (the user, 2026-12-09:
+// "It insists to restart, which is redundant"). Its status: the place kept, or not set (optional: her weather has no
+// place then).
+func placeSetup(path string, w *weather.Source) setup.Integration {
 	check := func(ctx context.Context, _ *setup.Setup, v string) setup.Result {
 		if v == "" { // what is there now
 			if w, ok := place(path); ok {
@@ -198,7 +207,13 @@ func placeSetup(path string) setup.Integration {
 				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 					return err
 				}
-				return os.WriteFile(path, []byte(coords+"\n"), 0o600)
+				if err := os.WriteFile(path, []byte(coords+"\n"), 0o600); err != nil {
+					return err
+				}
+				if lat, lon, ok := latLon(coords); ok && w != nil {
+					w.SetPlace(lat, lon) // her weather from now, for this place
+				}
+				return nil
 			}}},
 		Status: func(ctx context.Context, s *setup.Setup) setup.Result { return check(ctx, s, "") }}
 }
