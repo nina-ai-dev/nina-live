@@ -6,7 +6,7 @@ and later). Her window on a GNOME desktop is a separate package, `nina-ui`, from
 
 | | |
 |---|---|
-| `/opt/nina` | her binary, libraries, rules, screens: `docker/context.sh`'s tree, the same as the image's |
+| `/opt/nina` | her binary, libraries, rules, screens: `packaging/tree.sh`'s tree |
 | `/opt/nina/bin/nina-start` | her start in an account: settings written at her first start there, never again |
 | `/usr/lib/systemd/user/nina.service` | a user service, on for every account (`deb-systemd-helper --user`) |
 | `~/.config/nina/` | the account's: `nina.yaml`, `dialogue.yaml`, `keys/`, `panel.token`, `panel.url` |
@@ -25,10 +25,16 @@ and later). Her window on a GNOME desktop is a separate package, `nina-ui`, from
 - **Upgrades and removal** never touch an account's files. A removal turns her service off; a purge forgets it.
 
 ```sh
-packaging/deb/build.sh CONTEXT/rootfs/opt/nina amd64 VERSION OUT    # after docker/context.sh CONTEXT
+packaging/tree.sh OPT                                         # her /opt/nina tree, on the machine of its architecture
+packaging/deb/build.sh OPT amd64 VERSION OUT                  # nina-core_VERSION_amd64.deb
 packaging/deb/test.sh ubuntu:24.04 OUT/nina-core_A.deb OUT/nina-core_B.deb   # install, first start, upgrade, remove
 ```
 
 Tested 2026-12-09 on clean containers of Ubuntu 22.04, 24.04 and 26.04 and Debian 12 (her radio's MPD on 22.04, 24.04
 and Debian 12), with a package built on Ubuntu
 22.04: her binary links the build machine's glibc, so the release builds on 22.04 (glibc 2.35) to run on all of them.
+
+**The release** (`.github/workflows/release.yml`) builds and tests both packages, `amd64` and `arm64`, each on a
+GitHub runner of its own architecture with Ubuntu 22.04 (`ubuntu-22.04`, `ubuntu-22.04-arm`), and attaches them to the
+tag's release; run by hand (Actions, release, Run workflow), it makes the same two packages as the run's artifacts
+and no release. Nina has no Docker image (the user, 2026-12-10): nina-core, and nina-kiosk's script for a kiosk.

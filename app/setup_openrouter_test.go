@@ -77,15 +77,15 @@ func openRouterSetup(t *testing.T, conf string) (s *setup.Setup, home string, go
 	return s, home, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), seen...) }
 }
 
-// Where the config names no OpenRouter (the Android app and the Docker image), a key left on the device from before
+// Where the config names no OpenRouter (the Android app, nina-core's first settings), a key left on the device from before
 // goes nowhere: not at a start, not by any setup action, and it is left as it was (claudia's review, run: every
 // start sent it to OpenRouter).
 func TestAnOldOpenRouterKeyIsLeftAlone(t *testing.T) {
-	docker, err := os.ReadFile("../docker/nina.yaml")
+	core, err := os.ReadFile("../packaging/deb/nina.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for what, conf := range map[string]string{"Android": androidConf, "Docker": string(docker), "nothing named": "log: x\n",
+	for what, conf := range map[string]string{"Android": androidConf, "nina-core": strings.NewReplacer("@CFG@", "/cfg", "@DATA@", "/data", "@MPD@", "").Replace(string(core)), // as nina-start fills it "nothing named": "log: x\n",
 		"narration on this machine": "narration: {enabled: true, provider: local, key: ~/.config/nina/openrouter.env}\n"} {
 		s, home, got := openRouterSetup(t, conf)
 		file := filepath.Join(home, ".config/nina/openrouter.env")

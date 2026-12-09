@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# docker/context.sh OUT: the Docker context of Nina's persona, from this checkout and, beside it, nina-narratives (her
-# rules: workspaces/persona), nina-ha-integration (her screens only: ha-ui/www/nina) and metis-lang (METIS_LANG_DIR).
-# The same script makes the release's and a local one. It refuses a home map that is not empty, and keys.
+# packaging/tree.sh OPT: Nina's /opt/nina tree (nina-core's: packaging/deb/build.sh packages it), from this checkout
+# and, beside it, nina-narratives (her rules: workspaces/persona), nina-kiosk (her screens only: ha-ui/www/nina) and
+# metis-lang (METIS_LANG_DIR). Built on the machine of its architecture (amd64, arm64: the release's runners). The same
+# script makes the release's and a local one. It refuses a home map that is not empty, and keys. (It was
+# docker/context.sh: Nina has no Docker image since 2026-12-10, the user: nina-core and the kiosk script instead.)
 set -euo pipefail
-cd "$(dirname "$0")/.."; L=$PWD; UP=$(cd .. && pwd); OUT=${1:?context.sh OUT}
+cd "$(dirname "$0")/.."; L=$PWD; UP=$(cd .. && pwd); O=${1:?tree.sh OPT}
 export METIS_LANG_DIR="${METIS_LANG_DIR:-$UP/perotheia-packages/metis-lang}" GOWORK=off
-RULES=${NINA_NARRATIVES:-$UP/nina-narratives}; UI=${NINA_UI:-$UP/nina-ha-integration/ha-ui/www/nina}; METISC=$METIS_LANG_DIR/src/metisc
+RULES=${NINA_NARRATIVES:-$UP/nina-narratives}; UI=${NINA_UI:-$UP/nina-kiosk/ha-ui/www/nina}; METISC=$METIS_LANG_DIR/src/metisc
 RT=$METIS_LANG_DIR/runtime/build
 [ -f "$RT/CMakeCache.txt" ] || cmake -S "$METIS_LANG_DIR/runtime" -B "$RT" > /dev/null
 [ -f "$RT/libmetis_rt.so.0" ] || cmake --build "$RT" --target metis_rt -j4 > /dev/null
-[ ! -e "$OUT" ] || { echo "$OUT is there already" >&2; exit 1; }
-O=$OUT/rootfs/opt/nina; mkdir -p "$O"/{bin,lib,etc,prompts,catalog/world}
+[ ! -e "$O" ] || { echo "$O is there already" >&2; exit 1; }
+mkdir -p "$O"/{bin,lib,prompts,catalog/world}
 export CGO_CFLAGS="-I$METIS_LANG_DIR/runtime/c" CGO_LDFLAGS="-L$RT -lmetis_rt"
 go build -trimpath -ldflags "-s -w -r /opt/nina/lib" -o "$O/bin/nina" ./cmd/nina
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$O/bin/nina-plugin" ./cmd/nina-plugin
@@ -29,18 +31,18 @@ cp -rL "$W" "$O/catalog/domains"; find "$O/catalog/domains" -type d \( -name rec
 # the catalog's domains, where core.ontologyOf looks first
 [ -f "$RULES/ontology/ontology.llp" ] || { echo "context: no ontology at $RULES/ontology" >&2; exit 1; }
 mkdir -p "$O/catalog/domains/ontology" && cp -rL "$RULES/ontology/." "$O/catalog/domains/ontology/"
-cp catalog/character.yaml catalog/persona.yaml "$O/catalog/"; cp docker/home.map.json "$O/catalog/world/"
+cp catalog/character.yaml catalog/persona.yaml "$O/catalog/"; cp packaging/home.map.json "$O/catalog/world/"
 python3 - "$O/catalog/world/home.map.json" <<'E'
 import json, sys
 m = json.load(open(sys.argv[1]))
 bad = [k for k in ('rooms', 'lights', 'units', 'tvs', 'ir', 'unnamed', 'radar', 'thermometers') if m.get(k)]
 sys.exit('the home map is not empty: %s' % bad if bad else 0)
 E
-cp prompts/nina.md prompts/voice.md prompts/premises.md "$O/prompts/"; cp docker/nina.yaml docker/dialogue.yaml "$O/etc/"; cp docker/entrypoint.sh "$O/bin/"
-cp -rL "$UI" "$O/ui"; cp LICENSE docker/THIRD-PARTY.md "$O/"; cp docker/Dockerfile "$OUT/"
+cp prompts/nina.md prompts/voice.md prompts/premises.md "$O/prompts/"
+cp -rL "$UI" "$O/ui"; cp LICENSE packaging/THIRD-PARTY.md "$O/"
 { echo "nina-live $(git rev-parse HEAD)"; for d in "$RULES" "$(dirname "$UI")" "$METIS_LANG_DIR"; do echo "$(basename "$(git -C "$d" rev-parse --show-toplevel)") $(git -C "$d" rev-parse HEAD)"; done
   echo "persona image $v"; go list -m -f '{{.Path}} {{.Version}}' github.com/nina-ai-dev/fsttm-live github.com/metis-lang-dev/metis-runtime github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go; } > "$O/VERSIONS"
-chmod -R a+rX "$OUT/rootfs"; chmod 755 "$O"/bin/*
-if grep -rIlE 'AIza[0-9A-Za-z_-]{30}|sk-or-v1-[0-9a-f]{20}|-----BEGIN [A-Z ]*PRIVATE KEY' "$OUT"; then echo "a key is in the context" >&2; exit 1; fi
-if [ -z "${CI:-}" ]; then echo "a LOCAL context: image.lock and the program's library path name this computer's folders. Never publish it."; fi
+chmod -R a+rX "$O"; chmod 755 "$O"/bin/*
+if grep -rIlE 'AIza[0-9A-Za-z_-]{30}|sk-or-v1-[0-9a-f]{20}|-----BEGIN [A-Z ]*PRIVATE KEY' "$O"; then echo "a key is in the tree" >&2; exit 1; fi
+if [ -z "${CI:-}" ]; then echo "a LOCAL tree: image.lock names this computer's folders. Never publish it."; fi
 cat "$O/VERSIONS"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# packaging/deb/build.sh OPT ARCH VERSION OUT: nina-core_VERSION_ARCH.deb from docker/context.sh's /opt/nina tree
-# (OPT: CONTEXT/rootfs/opt/nina), with this folder's start script, user unit and desktop settings. dpkg-deb only.
+# packaging/deb/build.sh OPT ARCH VERSION OUT: nina-core_VERSION_ARCH.deb from packaging/tree.sh's /opt/nina tree (OPT),
+# with this folder's start script, user unit and desktop settings. dpkg-deb only.
 set -euo pipefail
 OPT=${1:?OPT}; ARCH=${2:?ARCH (amd64, arm64)}; VERSION=${3:?VERSION}; OUT=${4:?OUT}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -8,7 +8,6 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 R=$(mktemp -d); trap 'rm -rf "$R"' EXIT
 mkdir -p "$R/opt" "$R/usr/bin" "$R/usr/lib/systemd/user" "$R/DEBIAN"
 cp -a "$OPT" "$R/opt/nina"
-rm -f "$R/opt/nina/bin/entrypoint.sh"                     # the container's start; nina-start is this package's
 install -m 755 "$HERE/nina-start" "$R/opt/nina/bin/nina-start"
 install -d "$R/opt/nina/etc/desktop"
 install -m 644 "$HERE/nina.yaml" "$HERE/dialogue.yaml" "$R/opt/nina/etc/desktop/"
