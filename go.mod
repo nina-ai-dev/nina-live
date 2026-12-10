@@ -7,7 +7,7 @@ require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/metis-lang-dev/metis-runtime v0.0.0-20261210074452-6699df220cf3
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261209182507-be25bada7cff
-	github.com/nina-ai-dev/fsttm-live v0.0.0-20261210063927-2c1b5c77a23d
+	github.com/nina-ai-dev/fsttm-live v0.0.0-20261210085302-2c3d0b57685a
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/sky-valley/pi v1.6.32
 	github.com/tetratelabs/wazero v1.12.0

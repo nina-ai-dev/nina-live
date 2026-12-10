@@ -49,7 +49,9 @@ func (k *Core) greet(empty float64) {
 	if !said {
 		return
 	}
-	k.View.Say("presence", "important", "Somebody has just come in after the place was empty for a while. Greet them in a few words of your own, "+
+	// said while she sleeps (fsttm-live's +asleep mark: the microphone stays as it is, she sleeps again after): the
+	// person came in, not near, and nothing of them goes to the cloud for a greeting
+	k.View.Say("presence", "important+asleep", "Somebody has just come in after the place was empty for a while. Greet them in a few words of your own, "+
 		"fitting the time of day; you do not know who it is, so use no name unless they say it. Ask nothing of them.")
 }
 

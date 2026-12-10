@@ -122,6 +122,8 @@ github.com/nina-ai-dev/fsttm-live v0.0.0-20261210001358-0adba9b53b96 h1:yrNnwiQM
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261210001358-0adba9b53b96/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261210063927-2c1b5c77a23d h1:w6dh1fXDOW+NHJGUCdOqAkHmzaPA2Q47TvVRcPbLE7g=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261210063927-2c1b5c77a23d/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261210085302-2c3d0b57685a h1:rH84uSW0YtnX2fKvQMx4t7f7kPlj4TLV/agOjy42jnU=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261210085302-2c3d0b57685a/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
 github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=

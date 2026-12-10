@@ -211,6 +211,9 @@ func TestTheFirstPersonAfterHerStartIsGreetedAfterAnEmptyNight(t *testing.T) {
 			for _, s := range r.v.notes {
 				if strings.Contains(s, "has just come in") {
 					n++
+					if !strings.HasPrefix(s, "important+asleep: ") { // said while she sleeps: the person did not come near
+						t.Fatalf("a greeting not marked to be said asleep: %q", s)
+					}
 				}
 			}
 			if n != c.greets {
