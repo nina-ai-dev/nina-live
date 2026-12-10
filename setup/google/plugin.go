@@ -54,6 +54,10 @@ type Google struct {
 
 	cmu    sync.Mutex
 	chosen []string // the services the person lets her use (Services' ids)
+	// choiceFile: where the person's choice is kept (beside her sign-in: google-token-services.json), read once when
+	// the setup is first at hand; until then and with none kept, New's defaults (nina-controller, 2026-12-10: a
+	// restart brought back the defaults, not the person's choice, which was never kept)
+	choiceFile string
 }
 
 // New is the plugin with its defaults: the sign-in on port 8765; Calendar, Tasks, Photos, her voice and Drive
@@ -73,7 +77,12 @@ type gs struct {
 	g *Google
 }
 
-func (g *Google) on(s *setup.Setup) *gs { return &gs{s, g} }
+func (g *Google) on(s *setup.Setup) *gs {
+	if s != nil && s.P.Google != "" {
+		g.readChoice(choicePath(setup.Expand(s.P.Google)))
+	}
+	return &gs{s, g}
+}
 
 // store is her credential with the setup's endpoints (the SITL's or a test's fake Google).
 func (s *gs) store() *creds.Store {

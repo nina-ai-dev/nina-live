@@ -625,3 +625,68 @@ func TestASignInKeepsWhatGoogleGranted(t *testing.T) {
 		t.Errorf("kept: %+v", tk)
 	}
 }
+
+// The person's choice of services is theirs, kept apart from what Google granted (nina-controller, 2026-12-10:
+// after a restart Pascal's choice came back without 'documents': it was never kept, a restart gave New's
+// defaults). Chosen, it is kept beside her sign-in and given back by a restart; a chosen service the sign-in does
+// not cover is still ticked, and said not allowed yet. CONTROLS: nothing kept, a restart gives the defaults; a
+// sign-in that covers it says nothing; an unreadable or unknown entry does not become a choice.
+func TestTheChoiceIsKeptAcrossARestart(t *testing.T) {
+	s, dir, _ := machine(t, "")
+	tokenFile := filepath.Join(dir, "google-token.json")
+	ticked := func(s *setup.Setup) (on map[string]bool, why map[string]string, allowed map[string]any) {
+		on, why, allowed = map[string]bool{}, map[string]string{}, map[string]any{}
+		for _, e := range view(s)["google_services"].([]any) {
+			m := e.(map[string]any)
+			id := m["id"].(string)
+			on[id], why[id], allowed[id] = m["on"] == true, m["why"].(string), m["allowed"]
+		}
+		return
+	}
+	restart := func() *setup.Setup { // her process again: the same files, a new plugin
+		s2 := setup.New(s.P)
+		g := New()
+		s2.List = plugged(s2.List, g.Integrations())
+		gOf[s2] = g
+		s2.E = s.E
+		return s2
+	}
+
+	if on, _, _ := ticked(restart()); !on["documents"] || !on["calendar"] {
+		t.Fatalf("CONTROL: nothing kept: New's defaults: %v", on)
+	}
+	do(t, s, "setup_services", "calendar,documents")
+	if _, err := os.Stat(filepath.Join(dir, "google-token-services.json")); err != nil {
+		t.Fatalf("the choice not kept beside the sign-in: %v", err)
+	}
+	on, _, _ := ticked(restart())
+	if !on["calendar"] || !on["documents"] || on["tasks"] || on["photos"] {
+		t.Errorf("after a restart, not the person's choice: %v", on)
+	}
+
+	// signed in before documents was chosen: Google granted Calendar's scopes only
+	tok, _ := json.Marshal(creds.Token{ClientID: "id-1.apps", ClientSecret: "sec-1", RefreshToken: "the-refresh",
+		Scopes: []string{"https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.calendarlist.readonly"}})
+	os.WriteFile(tokenFile, tok, 0o600)
+	s2 := restart()
+	on, why, allowed := ticked(s2)
+	if !on["documents"] || allowed["documents"] != false || !strings.Contains(why["documents"], "not allowed yet: the sign-in lacks drive.readonly, documents, drive.file") {
+		t.Errorf("a chosen service the sign-in lacks: on %v, allowed %v, %q", on["documents"], allowed["documents"], why["documents"])
+	}
+	if allowed["calendar"] != nil || strings.Contains(why["calendar"], "not allowed") {
+		t.Errorf("CONTROL: a chosen service the sign-in covers: %v %q", allowed["calendar"], why["calendar"])
+	}
+	if allowed["tasks"] != nil {
+		t.Errorf("CONTROL: a service not chosen is not said to be not allowed: %v", allowed["tasks"])
+	}
+
+	// an entry not offered (or no longer) is not a choice; an unreadable file leaves the defaults
+	os.WriteFile(filepath.Join(dir, "google-token-services.json"), []byte(`{"services":["fax","tasks"]}`), 0o600)
+	if on, _, _ := ticked(restart()); !on["tasks"] || on["calendar"] {
+		t.Errorf("CONTROL: an unknown entry: %v", on)
+	}
+	os.WriteFile(filepath.Join(dir, "google-token-services.json"), []byte(`not json`), 0o600)
+	if on, _, _ := ticked(restart()); !on["documents"] || !on["calendar"] || !on["tasks"] {
+		t.Errorf("CONTROL: an unreadable file: the defaults: %v", on)
+	}
+}

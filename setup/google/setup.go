@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -92,8 +93,49 @@ func (s *gs) Choose(ids []string) error {
 	}
 	s.g.cmu.Lock()
 	s.g.chosen = out
+	file := s.g.choiceFile
 	s.g.cmu.Unlock()
+	if file != "" { // kept as the person's choice: a restart gives it back, whatever Google granted
+		b, _ := json.Marshal(map[string]any{"services": out})
+		if err := setup.WriteFile(file, append(b, '\n')); err != nil {
+			return fmt.Errorf("setup: the services chosen could not be kept: %w", err)
+		}
+	}
 	return nil
+}
+
+// choicePath: the person's choice beside her sign-in's file (google-token.json: google-token-services.json).
+func choicePath(token string) string {
+	return strings.TrimSuffix(token, filepath.Ext(token)) + "-services.json"
+}
+
+// readChoice: the person's choice kept at file, read once (a service no longer offered, or not yet, left out);
+// none kept: the choice stays as it is (New's defaults). The file is where a choice made from now on is kept.
+func (g *Google) readChoice(file string) {
+	g.cmu.Lock()
+	defer g.cmu.Unlock()
+	if g.choiceFile != "" {
+		return
+	}
+	g.choiceFile = file
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return
+	}
+	var kept struct {
+		Services []string `json:"services"`
+	}
+	if json.Unmarshal(b, &kept) != nil || kept.Services == nil {
+		log.Printf("google setup: %s unreadable: the defaults", file)
+		return
+	}
+	var out []string
+	for _, id := range kept.Services {
+		if sv, ok := service(id); ok && sv.Off == "" {
+			out = append(out, id)
+		}
+	}
+	g.chosen = out
 }
 
 // Chosen: the services she may use.
@@ -136,8 +178,16 @@ func (s *gs) needsSignIn() bool { return len(s.scopes()) > 0 || s.needsCloud() }
 
 func (s *gs) servicesView() []map[string]any {
 	var out []map[string]any
+	var granted []string // nil: not signed in (nothing to say about what Google allowed)
+	if t := s.store().Token(); t != nil && len(t.Scopes) > 0 {
+		granted = t.Scopes
+	}
 	for _, sv := range Services {
 		e := map[string]any{"id": sv.ID, "title": sv.Title, "why": sv.Why, "on": s.chose(sv.ID)}
+		if lack := notGranted(granted, sv); s.chose(sv.ID) && granted != nil && len(lack) > 0 {
+			// chosen, and Google's sign-in does not cover it (yet): still the person's choice, ticked, said so
+			e["allowed"], e["why"] = false, sv.Why+" (chosen; not allowed yet: the sign-in lacks "+joinComma(lack)+": sign in again)"
+		}
 		if sv.ID == "gemini" && s.noGeminiKey() { // no key of hers yet: wanted (wantGemini), made by her
 			e["on"], e["why"] = true, sv.Why+" (she needs it; I make its key in your own Google projects)"
 		}
@@ -392,6 +442,17 @@ func (s *gs) exchange(c client, si *signin, q url.Values) setup.Result {
 		return setup.Result{Detail: "signed in, but the token could not be kept: " + err.Error()}
 	}
 	return s.afterSignIn(ctx, si.nina, nt)
+}
+
+// notGranted: the service's scopes the grant lacks (short names).
+func notGranted(granted []string, sv Service) []string {
+	var out []string
+	for _, sc := range sv.Scopes {
+		if !contains(granted, sc) {
+			out = append(out, strings.TrimPrefix(sc, "https://www.googleapis.com/auth/"))
+		}
+	}
+	return out
 }
 
 // lacking: the chosen services' scopes, and Google Cloud's when asked, that the grant lacks (short names).
