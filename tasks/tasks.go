@@ -553,6 +553,19 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 		SteeringMode:   agent.QueueAll,
 		FollowUpMode:   agent.QueueAll,
 		BeforeToolCall: r.gate(t),
+		// at the limit after a turn whose calls were answered (the model would be asked again), or past it: the run
+		// ends here, on the loop's own goroutine, before any next request (a turn with no calls ends the run by
+		// itself, its answer whole). The calls' results are not lost when the model is not asked again: each is
+		// kept as it ends (t.did) and the note names them (stoppedNote). 2026-12-10: an Abort from the turn_end
+		// event raced the next request; a model as quick as CI's faux one had its closing turn taken as the answer
+		FinishTurn: func(_ context.Context, turn agent.AgentTurnContext) agent.AgentTurnDecision {
+			if n := t.Turns + 1; n >= r.cfg.MaxTurns && (len(turn.ToolResults) > 0 || n > r.cfg.MaxTurns) {
+				r.log("stopped", t.ID, map[string]any{"why": "max turns", "turns": n})
+				t.stopped = true // its own limit: no other model for it
+				return agent.TurnEnd
+			}
+			return ""
+		},
 		TransformContext: func(ctx context.Context, ms []agent.AgentMessage) []agent.AgentMessage {
 			var pre []agent.AgentMessage
 			if len(t.earlier) > 0 { // her memory: found once, put before each request (never piled)
@@ -579,16 +592,8 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 			t.tooling.Add(-1)
 		}
 		switch e.Type {
-		case agent.EvTurnEnd: // the turns counted from the events, no hook: past MaxTurns the run is stopped
+		case agent.EvTurnEnd: // the turns counted from the events (the limit is FinishTurn's, just before)
 			t.Turns++
-			// at the limit after a turn whose calls were answered (the model would be asked again), or past it: a
-			// turn with no calls ends the run by itself, its answer whole. The calls' results are not lost when
-			// the model is not asked again: each is kept as it ends (t.did) and the note names them (stoppedNote)
-			if t.Turns >= r.cfg.MaxTurns && (len(e.ToolResults) > 0 || t.Turns > r.cfg.MaxTurns) {
-				r.log("stopped", t.ID, map[string]any{"why": "max turns", "turns": t.Turns})
-				t.stopped = true // its own limit: no other model for it
-				go t.Agent.Abort()
-			}
 		case agent.EvMessageEnd:
 			r.log("message", t.ID, map[string]any{"role": string(e.Message.MessageRole()), "text": textOf(e.Message)})
 		case agent.EvToolExecutionEnd:
@@ -739,7 +744,7 @@ func (r *Runner) run(parent context.Context, t *Task) {
 		if t.Err == nil && st.ErrorMessage != "" { // the provider's error ends the run on its state, not as an error
 			t.Err = fmt.Errorf("%s", firstLine(st.ErrorMessage))
 		}
-		if t.stopped && ctx.Err() == nil { // its own limit's abort ("Request aborted"), not a provider's error
+		if t.stopped && ctx.Err() == nil { // its own limit (FinishTurn ended it) or the person's stop, not a provider's error
 			t.Err = ErrTurnLimit
 		}
 		return st

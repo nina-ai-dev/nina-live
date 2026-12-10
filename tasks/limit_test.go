@@ -18,6 +18,7 @@ import (
 // refusal, its notes kept
 type limitRig struct {
 	r     *Runner
+	model *providers.FauxProviderRegistration
 	mu    sync.Mutex
 	notes []string
 }
@@ -29,7 +30,7 @@ func newLimitRig(t *testing.T, provider string, max int, steps ...providers.Faux
 	p := providers.RegisterFauxProvider(providers.RegisterFauxProviderOptions{Provider: provider})
 	t.Cleanup(p.Unregister)
 	p.SetResponses(steps)
-	g := &limitRig{}
+	g := &limitRig{model: p}
 	obj := map[string]any{"type": "object"}
 	r, err := New(Config{ModelValue: p.GetModel(), KeyFile: key, System: "test", MaxTurns: max, Timeout: 20 * time.Second,
 		Note: func(_, text string) { g.mu.Lock(); g.notes = append(g.notes, text); g.mu.Unlock() },
@@ -86,6 +87,9 @@ func TestATaskStoppedAtItsLimitSaysWhatItDid(t *testing.T) {
 	}
 	if strings.Contains(note, "couldn't finish") || task.Result == "Held." {
 		t.Fatalf("note %q result %q", note, task.Result)
+	}
+	if n := g.model.PendingResponseCount(); n != 1 { // 2026-12-10, CI: an abort raced the next request, "Held." was asked
+		t.Fatalf("the closing turn was asked for (%d answers left of 1)", n)
 	}
 }
 
