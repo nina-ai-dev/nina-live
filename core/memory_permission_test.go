@@ -62,6 +62,19 @@ func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
 			t.Fatalf("an unauthorized %s from %q changed memory: %s %q", trial.ask, trial.words, status, reply)
 		}
 	}
+	// a statement tells her so, and is hers to remember ("I'm vegetarian": the live gate, 2026-12-10, where she said
+	// "I've made a note of that" and had no way to); what its words do not support is still refused
+	told := dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, "By the way, I'm vegetarian."), "statement")
+	if status, reply := tool.Call(told, map[string]any{"ask": "KEEP", "fact": "I love fishing"}); status != "refused" || L.Last() != last {
+		t.Fatalf("CONTROL: a statement kept what it did not say: %s %q", status, reply)
+	}
+	if status, reply := tool.Call(told, map[string]any{"ask": "KEEP", "fact": "I'm vegetarian"}); status != "done" {
+		t.Fatalf("a statement was not remembered: %s %q", status, reply)
+	}
+	if status, reply := tool.Call(told, map[string]any{"ask": "FORGET", "fact": "I'm vegetarian"}); status != "done" {
+		t.Fatalf("tidying the statement's note away: %s %q", status, reply)
+	}
+	last = L.Last()
 	call(forget, "KEEP", "preferences")
 	if L.Last() != last {
 		t.Fatal("an existing note was duplicated")

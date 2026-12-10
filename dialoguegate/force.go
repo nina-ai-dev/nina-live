@@ -58,7 +58,7 @@ func NotAsked(ctx context.Context) string {
 	case "farewell":
 		return "Not done: the person only ended the conversation."
 	case "statement":
-		return "Not done: the person told you how something is, and asked for nothing. Answer them in words; change nothing."
+		return "Not done, and nothing was noted: the person told you how something is, and asked for nothing. Answer them in words and never say you noted it. What they tell you about themselves is yours to remember (your memory's KEEP, or the home's told card), said as a statement."
 	}
 	return "Not done: nobody asked for it."
 }
