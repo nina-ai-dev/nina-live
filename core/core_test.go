@@ -236,7 +236,7 @@ func wait(t *testing.T, tk *tasks.Task) {
 }
 
 // TestADelegatedSceneIsSteeredWithThePackagesLines: a task asks for the night scene; the director
-// routes its wishes to the lights, the air and the media; their lines are steered into the task
+// routes its wishes to the lights and the air (no TV since 2026-12-10); their lines are steered into the task
 // (it used the planner, and the forwards reached them) and the next request carries them; the
 // result is a NOTE.
 func TestADelegatedSceneIsSteeredWithThePackagesLines(t *testing.T) {
@@ -255,7 +255,7 @@ func TestADelegatedSceneIsSteeredWithThePackagesLines(t *testing.T) {
 		call("home_scenes", map[string]any{"intent": "NIGHT"}),
 		func(req ai.TranscriptContext, _ *ai.SimpleStreamOptions, _ *providers.FauxState, _ *ai.Model) *ai.AssistantMessage {
 			// the packages' lines arrive on the next beats: wait until they have, and stopped coming
-			for i, last := 0, -1; i < 60 && (steered() < 3 || steered() != last); i++ {
+			for i, last := 0, -1; i < 60 && (steered() < 2 || steered() != last); i++ {
 				last = steered()
 				time.Sleep(150 * time.Millisecond)
 			}
@@ -263,19 +263,19 @@ func TestADelegatedSceneIsSteeredWithThePackagesLines(t *testing.T) {
 		},
 		func(req ai.TranscriptContext, _ *ai.SimpleStreamOptions, _ *providers.FauxState, _ *ai.Model) *ai.AssistantMessage {
 			sawSteer = joined(req)
-			return say("The home is in night mode: the lights and the TV were already off, the ventilation was stopped.")
+			return say("The home is in night mode: the lights were already off, the ventilation was stopped.")
 		},
 	})
 	ctx := dialoguegate.WithPersonWords(context.Background(), "Set the home to night mode.")
 	tk := r.k.Tasks.DelegateContext(ctx, "Set the home to night mode and tell me what each part did.", "important")
 	started.Store(tk)
 	wait(t, tk)
-	for _, p := range []string{"HOME (reported by the home's systems, after your call): lights", "air", "media"} {
+	for _, p := range []string{"HOME (reported by the home's systems, after your call): lights", "air"} {
 		if !strings.Contains(sawSteer, p) {
 			t.Fatalf("the request after the steer lacks %q:\n%s", p, sawSteer)
 		}
 	}
-	if n := steered(); n < 3 || tk.Calls != 2 {
+	if n := steered(); n < 2 || tk.Calls != 2 {
 		t.Fatalf("steered %d, calls %d", n, tk.Calls)
 	}
 	time.Sleep(100 * time.Millisecond)

@@ -37,7 +37,7 @@ func TestRows(t *testing.T) {
 	ev(t, L, 13, "tick", "tick-relay", "", map[string]any{"what": "goal", "domain": "air", "goal": "home_mode(night)"})
 	ev(t, L, 14, "surprise", "surprise", "air", map[string]any{"record": 3, "reading": "the bedroom recuperator runs"})
 	ev(t, L, 15, "world", "settle", "", map[string]any{}) // dropped
-	ev(t, L, 16, "tick", "tick-held", "", map[string]any{"domain": "media", "rule": "tv_on", "why": "no grant: not the holder"})
+	ev(t, L, 16, "tick", "tick-held", "", map[string]any{"domain": "lights", "rule": "light_on", "why": "no grant: not the holder"})
 	var rows []Row
 	L.Read(context.Background(), 0, func(e nlog.Event) error {
 		if r, ok := rowOf(e); ok {

@@ -23,7 +23,7 @@ func Tool(yt registry.Videos, albums func(context.Context) ([]string, error), st
 			"or a YouTube search, from any channel: query; or a playlist by its name: playlist), photos (the gallery, or an album " +
 			"by its name: album), the weather forecast as a graph (weather: whenever the person asks about the weather or the " +
 			"forecast, show it while you answer), or close what is shown; while something is shown: next, previous, pause or play " +
-			"on it (the next video or photo: next, not home_media), full to fill the whole screen with it, window to put it back " +
+			"on it (the next video or photo: next), full to fill the whole screen with it, window to put it back " +
 			"in its card. Videos and photos only when the person asks to see them.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"show": map[string]any{"type": "string", "enum": []any{"videos", "photos", "weather", "close", "next", "previous", "pause", "play", "full", "window"},

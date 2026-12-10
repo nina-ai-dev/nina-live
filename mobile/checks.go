@@ -59,7 +59,7 @@ func metisCheck(root string) string {
 	t0 := time.Now()
 	os.Setenv("METIS_HOME_HA", "")
 	s, err := metishome.Open(metishome.Options{Root: root, Composed: true, Records: "off",
-		Packages: []string{"lights", "air", "media", "comfort", "scenes", "timers", "agenda", "music", "habits", "glow", "persona"}})
+		Packages: []string{"lights", "air", "comfort", "scenes", "timers", "agenda", "music", "habits", "glow", "persona"}})
 	if err != nil {
 		return "metis: " + err.Error()
 	}
