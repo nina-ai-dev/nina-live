@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -47,6 +48,12 @@ func TestPlanToolGivesTheWholeWay(t *testing.T) {
 		!strings.Contains(text, "Alone it leaves noise high") || !strings.Contains(text, "answer if it were asked now: go") {
 		t.Fatalf("%s: %s", status, text)
 	}
+	// what she said is so and the home does not hold is on her word: the answer says so, and her log has it.
+	// CONTROL (below, the guest's call): nothing said, nothing supposed
+	if !strings.Contains(text, "Taken on your word, with nothing in the home that says it: washing on.") ||
+		fmt.Sprint(logged[0]["supposed"]) != "[washing on]" {
+		t.Errorf("on her word: %v\n%s", logged[0]["supposed"], text)
+	}
 	// each step with the tool that takes it here; CONTROL: a step no tool does is the person's own, said so
 	if !strings.Contains(text, "  end music: home_music (intent STOP)") || !strings.Contains(text, "  end washing: no tool of yours does this here") {
 		t.Errorf("the steps' tools: %s", text)
@@ -61,7 +68,7 @@ func TestPlanToolGivesTheWholeWay(t *testing.T) {
 		t.Errorf("her log: %+v (the home read %d times)", logged, reads)
 	}
 	role = "guest"
-	if _, text = tool.Call(context.Background(), map[string]any{"want": "noise fair"}); !strings.Contains(text, "not guest's to do") {
+	if _, text = tool.Call(context.Background(), map[string]any{"want": "noise fair"}); !strings.Contains(text, "not guest's to do") || strings.Contains(text, "on your word") || logged[1]["supposed"] != nil {
 		t.Errorf("a guest: %s", text)
 	}
 	status, text = tool.Call(context.Background(), map[string]any{"want": "a holiday"})
@@ -179,7 +186,7 @@ func TestReplanOnTheRealSandbox(t *testing.T) {
 	defer k.planner.Close()
 	text := k.Replan("journey", "disruption")
 	t.Log(text)
-	if !strings.Contains(text, "reserve journey") || !strings.Contains(text, "release journey") {
+	if !strings.Contains(text, "reserve journey") || !strings.Contains(text, "release journey") || strings.Contains(text, "on your word") {
 		t.Fatalf("a threatened journey: %q", text)
 	}
 	if text := k.Replan("parcel", "disruption"); text != "" {
@@ -200,5 +207,53 @@ func TestAHomeCardIsAPlansStep(t *testing.T) {
 	}
 	if len(st["reserve journey"]) != 0 {
 		t.Fatalf("CONTROL: reserve journey: %v", st["reserve journey"])
+	}
+}
+
+// Against her real sandbox: what she says is so and what the home reads (the live runs of 2026-12-10: "humidity high
+// outside" said with no reading, by nobody). The home reads the outside as fair: said high, it is left out, and said
+// so. With no reading of the outside it is on her word, said so and in her log. Her own complaint (the humidity here,
+// which she wants fair) stands against a reading. CONTROL: nothing said, nothing supposed.
+func TestAReadingStandsAgainstWhatSheSaysOnTheRealSandbox(t *testing.T) {
+	ont := os.Getenv("NINA_PLAN_ONTOLOGY")
+	if ont == "" {
+		t.Skip("NINA_PLAN_ONTOLOGY not set")
+	}
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	k := &Core{Log: L, Cfg: Config{Ontology: ont, Now: func() float64 { return 1 }}}
+	if _, err := k.PlanTool(); err != nil {
+		t.Fatal(err)
+	}
+	defer k.planner.Close()
+	var world []string
+	var logged []map[string]any
+	tool := planTool(k.planner, new(sync.Mutex), func() []string { return world }, func() string { return "owner" },
+		func(d map[string]any) { logged = append(logged, d) }, nil, nil)
+	ask := func(now ...any) string {
+		_, text := tool.Call(context.Background(), map[string]any{"want": "humidity fair here", "now": now})
+		return text
+	}
+	world = []string{"level_is(humidity,here,high)", "level_is(humidity,outside,fair)"}
+	if text := ask("humidity high outside"); !strings.Contains(text, `"humidity high outside" is not so and is left out: the home reads humidity fair outside`) ||
+		strings.Contains(text, "on your word") || logged[0]["supposed"] != nil {
+		t.Errorf("against a reading: %s", text)
+	}
+	world = []string{"level_is(humidity,here,high)"}
+	if text := ask("humidity high outside"); !strings.Contains(text, "Taken on your word, with nothing in the home that says it: humidity high outside.") ||
+		fmt.Sprint(logged[1]["supposed"]) != "[humidity high outside]" {
+		t.Errorf("no reading: %v\n%s", logged[1]["supposed"], text)
+	}
+	world = []string{"level_is(humidity,here,fair)"}
+	if text := ask("humidity high here"); strings.Contains(text, "already so") || strings.Contains(text, "on your word") ||
+		!strings.Contains(text, `the home reads humidity fair here; planned from "humidity high here"`) {
+		t.Errorf("her own complaint: %s", text)
+	}
+	world = []string{"level_is(humidity,here,high)"}
+	if text := ask(); strings.Contains(text, "on your word") || strings.Contains(text, "left out") || logged[3]["supposed"] != nil {
+		t.Errorf("CONTROL: nothing said: %s", text)
 	}
 }

@@ -40,3 +40,4 @@ words:
 right:
   - {from: level, to: level, set: {level: fair}}
   - {from: short, to: have}
+read: {level: level}

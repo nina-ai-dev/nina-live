@@ -72,8 +72,10 @@ func planTool(pl *plan.Planner, mu *sync.Mutex, world func() []string, role func
 			"want": map[string]any{"type": "string", "description": "the state to bring about, one of: " + strings.Join(v.Wants, "; ") +
 				" ('fair' is the level that is right)"},
 			"now": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
-				"description": "only what your home's lines or the person have told you is so now, and that bears on this: one fact a " +
-					"phrase, a few at most, never a guess and never what you hope for (a thing done, a supply there). Short phrases like " + strings.Join(how, ", ") +
+				"description": "only what the person has just told you is so now, and that bears on this: one fact a phrase, a few at most. " +
+					"What the home reads (its levels, what is going on) is known to the plan already: do not repeat it, and a reading " +
+					"stands against what you say. Never a guess, never how it may be elsewhere (outside, another room) unless you " +
+					"were told, never what you hope for (a thing done, a supply there). Leave it out when you were told nothing. Short phrases like " + strings.Join(how, ", ") +
 					" (qualities: " + said("quality", "quality") + "; levels: " + said("quality", "level") + "; where: " + said("quality", "where") + ")"},
 			"without": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 				"description": "deeds the person does not want used, as 'deed thing' (e.g. 'end music')"}}},
@@ -102,6 +104,12 @@ func planTool(pl *plan.Planner, mu *sync.Mutex, world func() []string, role func
 				return "done", "Not planned: " + err.Error()
 			}
 			d["goal"], d["world"], d["plans"], d["states"] = r.Goal, r.World, len(r.Plans), r.States
+			if len(r.Supposed) > 0 { // said to be so and nothing here holds it: on her word (the brief says so to her)
+				d["supposed"] = r.Supposed
+			}
+			if len(r.Notes) > 0 {
+				d["notes"] = r.Notes
+			}
 			text := r.Brief()
 			if stepsOf != nil && !r.Already {
 				if h := stepsOf(r.Plans); h != "" { // each step's tool here, or that it is nobody's (core/plan_steps.go)
@@ -130,6 +138,7 @@ func (k *Core) Replan(class, by string) string {
 	k.planMu.Lock()
 	r, err := k.planner.Ask(world, q)
 	k.planMu.Unlock()
+	r.Supposed = nil // the threat is her host's own report (held/), nobody's word
 	d := map[string]any{"want": q.Want, "now": q.Now, "as": role, "from": "held"}
 	if err != nil {
 		d["refused"] = err.Error()
