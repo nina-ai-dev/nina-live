@@ -83,6 +83,7 @@ type Plugin struct {
 	stack                     []uint64 // the calls' stack, made once
 	hc                        *http.Client
 	mcpc                      mcpClient   // its calls to other MCP servers (mcpclient.go)
+	mcpFile                   sync.Mutex  // its mcp-tools.json (mcpListed)
 	w                         wireState   // the messaging layer's: its primitives, held keys, store (wire.go)
 	s                         socketState // its sockets, codec, schemas (socket.go)
 	a                         asyncState  // its requests under way (async.go)
@@ -108,6 +109,7 @@ func Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
 	}
 	p := &Plugin{c: c, rt: wazero.NewRuntimeWithConfig(ctx, rc), stack: make([]uint64, 8),
 		hc: &http.Client{Transport: c.Out, Timeout: 30 * time.Second}}
+	p.mcpc.onList, p.mcpc.onCheck = p.mcpListed, p.mcpMisfit
 	fail := func(err error) (*Plugin, error) {
 		p.closeWire()
 		p.rt.Close(ctx)
