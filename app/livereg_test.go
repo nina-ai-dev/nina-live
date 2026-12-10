@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -135,5 +136,37 @@ func TestHerPluginsChangeWhileSheRuns(t *testing.T) {
 	}
 	if _, err := os.Stat(cards); !os.IsNotExist(err) || a.procs.sup("echo").status().State != "stopped" {
 		t.Fatalf("uninstalled: %v %+v", err, a.procs.sup("echo").status())
+	}
+}
+
+// A plugin with no web part of its own (its skill's cards are hers: the search plugin) is shown with nothing copied
+// and nothing said (claudia's NUC, 2026-12-10: "its web part: lstat : no such file or directory" at every load, an
+// empty path copied). CONTROLS: a plugin's web part is copied; a leftover folder of a plugin that has none now goes.
+func TestAPluginWithNoWebPartCopiesNothing(t *testing.T) {
+	tmp := t.TempDir()
+	put := func(name, yml string) Plugin {
+		d := filepath.Join(tmp, name)
+		os.MkdirAll(filepath.Join(d, "web"), 0o755)
+		os.WriteFile(filepath.Join(d, "plugin.yaml"), []byte(yml), 0o644)
+		os.WriteFile(filepath.Join(d, "web", "cards.json"), []byte(`{"title": "Echo"}`), 0o644)
+		return Plugin{Name: name, Path: d}
+	}
+	search := put("search", "name: search\nprovides: {search: true}\n")
+	echo := put("echo", "name: echo\nweb: web/cards.json\n")
+	l := &livePlugins{web: filepath.Join(tmp, "plugins-web")}
+	os.MkdirAll(filepath.Join(l.web, "search"), 0o755) // from a version that had a web part
+	var warned []string
+	ps := l.show([]Plugin{search, echo}, nil, func(f string, a ...any) { warned = append(warned, fmt.Sprintf(f, a...)) })
+	if len(warned) != 0 {
+		t.Errorf("said: %v", warned)
+	}
+	if len(ps) != 2 {
+		t.Errorf("shown: %v", ps)
+	}
+	if _, err := os.Stat(filepath.Join(l.web, "echo", "cards.json")); err != nil {
+		t.Errorf("CONTROL: a web part not copied: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(l.web, "search")); !os.IsNotExist(err) {
+		t.Errorf("CONTROL: a leftover folder of a plugin with no web part kept: %v", err)
 	}
 }
