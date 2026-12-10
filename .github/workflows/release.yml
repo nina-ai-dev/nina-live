@@ -43,6 +43,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {path: nina-live, fetch-depth: 0}   # its tags: a main build's version
+      # a tag's release reads its notes (packaging/notes/TAG.md) after both builds: a tag without them fails here, at
+      # once, not after the builds (v0.6.1, 2026-12-10)
+      - name: The tag's release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          test -s "nina-live/packaging/notes/$GITHUB_REF_NAME.md" || { echo "::error::no release notes for $GITHUB_REF_NAME (nina-live/packaging/notes/$GITHUB_REF_NAME.md)"; exit 1; }
       - uses: actions/checkout@v4
         with: {repository: nina-ai-dev/nina-narratives, ref: "${{ startsWith(github.ref, 'refs/tags/v') && env.PIN_NARRATIVES || 'main' }}", path: nina-narratives}
       - uses: actions/checkout@v4
