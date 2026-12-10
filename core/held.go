@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
 	"github.com/nina-ai-dev/nina-live/held"
@@ -54,7 +53,9 @@ func (k *Core) attachHeld() error {
 		if g == nil {
 			return nil, nil
 		}
-		return g.L.Tell(ontolink.Frame{}, atoms...)
+		// with the home held (stock.go: tellHeld): held calls it only from a goroutine of its own (Changed, Due), never
+		// inside a beat or a Hold, so holding waits for the beat, never for itself
+		return k.tellHeld(g, atoms...)
 	}
 	k.Held.Say = func(level, text string) { k.View.Say("held", level, text) }
 	k.Held.Replan = k.Replan // what her rules know to do about a thing threatened (core/plan.go)

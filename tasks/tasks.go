@@ -904,6 +904,14 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 	return out
 }
 
+// Steered: how many lines were steered into a task, and followed up, so far (read under the runner's lock: the
+// lines come while the task runs).
+func (r *Runner) Steered(t *Task) (steered, followed int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return t.Steered, t.Followed
+}
+
 // Reasoning is a package's line from the rules (an outcome, a thing noticed): steered into the
 // tasks that used the package (Steer), or followed up into one that awaits its outcome (FollowUp).
 func (r *Runner) Reasoning(domain, kind, line string) {
