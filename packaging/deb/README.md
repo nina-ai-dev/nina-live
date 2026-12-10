@@ -16,7 +16,12 @@ and later). Her window on a GNOME desktop is a separate package, `nina-ui`, from
 - **Her panel** is the account's own. It listens on 127.0.0.1, on port 8770 for the first account (uid 1000) and the
   ports after it for later accounts. Every request carries the account's token (`panel.token`): `nina-ui` and a kiosk
   open it once with `?token=`, and an API client sends `Authorization: Bearer`.
-- **Her first start** writes her settings and token, and installs her search plugin from her marketplace.
+- **Her first start** writes her settings and token, and installs her search plugin and Google's from her marketplace.
+- **Her keys** come from her setup mode's guide: a Google sign-in with Nina's own sign-in client, then she makes her
+  Gemini keys in the person's own Google projects (no project to open, no key to copy). The release puts that client
+  (`/opt/nina/etc/nina-signin-desktop.json`, from the CI secret `NINA_SIGNIN_DESKTOP_JSON`, never committed) in the
+  package and each start gives the account its copy (`~/.config/nina/`, 600). A package built without it asks for the
+  person's own client.
 - **Her radio** plays on MPD, which the package recommends (`apt` installs it with her unless recommends are off). Her
   first start in an account writes that account's own MPD settings (`~/.config/mpd/mpd.conf`: the account's sound, port
   6601 for uid 1000 and the ports after it, as her panel's) and names it in her settings; each start starts it (the user

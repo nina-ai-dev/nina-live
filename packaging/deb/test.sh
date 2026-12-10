@@ -39,7 +39,16 @@ code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 [ "$(code -H "Authorization: Bearer $tok" $url/api/state)" = 200 ] || { tail -20 /tmp/nina.log; fail "her panel with the token"; }
 loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$url/?token=$tok")
 echo "ok her panel: 401 without the token, 200 with it; a page with it goes on to $loc"
-[ -d /home/ada/.local/share/nina/plugins/cache/nina-plugins/search ] && echo "ok her search plugin installed at her first start" || echo "note: search plugin not installed (network?)"
+for p in search google-services; do
+  [ -d /home/ada/.local/share/nina/plugins/cache/nina-plugins/$p ] && echo "ok her $p plugin installed at her first start" || echo "note: $p plugin not installed (network?)"
+done
+# Nina's own sign-in client, where the package has it: the account's copy, 600 (her setup's guide: a Google sign-in)
+if [ -s /opt/nina/etc/nina-signin-desktop.json ]; then
+  cmp -s /opt/nina/etc/nina-signin-desktop.json $C/nina-signin-desktop.json && [ "$(stat -c %a $C/nina-signin-desktop.json)" = 600 ] || fail "the account's copy of Nina's sign-in client"
+  echo "ok Nina's sign-in client: the account's copy, 600"
+else
+  echo "note: a package without Nina's sign-in client (no CI secret)"
+fi
 # her radio (Recommends: mpd): MPD came with her; her first start wrote the account's own on a port of its own (uid
 # 1001: 6602; the machine's MPD keeps 6600), and her settings name it; it starts with those settings and answers
 dpkg -s mpd >/dev/null 2>&1 || fail "MPD did not come with her (Recommends)"

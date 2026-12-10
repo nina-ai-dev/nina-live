@@ -68,7 +68,9 @@ jobs:
       - name: Her /opt/nina tree
         run: nina-live/packaging/tree.sh "$RUNNER_TEMP/opt-nina"
       - name: nina-core
+        env: {NINA_SIGNIN_DESKTOP_JSON: '${{ secrets.NINA_SIGNIN_DESKTOP_JSON }}'}   # Nina's Desktop sign-in client (packaging/deb/build.sh)
         run: |
+          if [ -n "$NINA_SIGNIN_DESKTOP_JSON" ]; then printf '%s' "$NINA_SIGNIN_DESKTOP_JSON" > "$RUNNER_TEMP/signin.json"; export NINA_SIGNIN_JSON="$RUNNER_TEMP/signin.json"; fi
           nina-live/packaging/deb/build.sh "$RUNNER_TEMP/opt-nina" ${{ matrix.arch }} "$V" out
           nina-live/packaging/deb/build.sh "$RUNNER_TEMP/opt-nina" ${{ matrix.arch }} "$V+upgrade" "$RUNNER_TEMP/later"
       - name: Test (installed, her first start, an upgrade, removed)

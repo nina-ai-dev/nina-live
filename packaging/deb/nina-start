@@ -50,8 +50,20 @@ first=
 addr=$(sed -n 's/.*web:.*addr: *"\{0,1\}\([0-9.:]*\)"\{0,1\}.*/\1/p' "$CFG/dialogue.yaml" | head -1)
 printf 'http://%s\n' "${addr:-127.0.0.1:$port}" | sed 's|//0\.0\.0\.0:|//127.0.0.1:|' > "$CFG/panel.url"
 cat /opt/nina/prompts/nina.md /opt/nina/prompts/voice.md > "$DATA/charter.md"
-# her first start here: her search plugin from her marketplace (no key needed); without a network she starts without
-if [ -n "$first" ] && [ ! -e "$DATA/plugins/cache/nina-plugins/search" ]; then
-	/opt/nina/bin/nina-plugin -root "$DATA/plugins" install search >/dev/null 2>&1 || echo "nina-start: her search plugin not installed (no network?): nina-plugin install search" >&2
+# Nina's own Google sign-in client (her Desktop OAuth client, from the release's CI secret; an installed app's secret is
+# not truly secret, Google says): the account's copy, where her Google setup looks for it. With it her setup mode's
+# guide is a Google sign-in and she makes her Gemini keys in the person's own projects: no Google project to open, no
+# key to copy (the user, 2026-12-10). A package without it: her setup asks for the person's own client, as before
+if [ -s /opt/nina/etc/nina-signin-desktop.json ] && ! cmp -s /opt/nina/etc/nina-signin-desktop.json "$CFG/nina-signin-desktop.json"; then
+	cp /opt/nina/etc/nina-signin-desktop.json "$CFG/nina-signin-desktop.json" && chmod 600 "$CFG/nina-signin-desktop.json"
+fi
+# her first start here: her search plugin and Google's from her marketplace (no key needed for either); Google's is the
+# guide of her setup mode (setup.KeysGuide: without it she asks for a key pasted from AI Studio). Without a network
+# she starts without them
+if [ -n "$first" ]; then
+	for p in search google-services; do
+		[ -e "$DATA/plugins/cache/nina-plugins/$p" ] && continue
+		/opt/nina/bin/nina-plugin -root "$DATA/plugins" install "$p" >/dev/null 2>&1 || echo "nina-start: her $p plugin not installed (no network?): nina-plugin install $p" >&2
+	done
 fi
 exec /opt/nina/bin/nina -config "$CFG/nina.yaml" "$@"
