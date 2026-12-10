@@ -181,10 +181,14 @@ func (h *remoteHome) call(ctx context.Context, tool string, args map[string]any,
 	}
 }
 
-// ready: its MCP server answers (it was just started: tried for a minute).
+// homeTries: how many times a home just started is dialled, a second apart (a test's fewer).
+var homeTries = 60
+
+// ready: its MCP server answers (it was just started: tried for a minute). Her start stopped meanwhile (a signal: the
+// service restarted): said as a stop, ctx's error wrapped (Stopped), not as a home that did not answer.
 func (h *remoteHome) ready(ctx context.Context) error {
 	var err error
-	for i := 0; i < 60 && ctx.Err() == nil; i++ {
+	for i := 0; i < homeTries && ctx.Err() == nil; i++ {
 		cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		var c *mcp.Client
 		c, err = mcp.Dial(cctx, mcp.Server{Name: h.name, URL: h.url, Bare: true})
@@ -200,7 +204,16 @@ func (h *remoteHome) ready(ctx context.Context) error {
 		case <-time.After(time.Second):
 		}
 	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s: her start stopped before its MCP server answered: %w", h.name, ctx.Err())
+	}
 	return fmt.Errorf("%s: its MCP server did not answer: %v", h.name, err)
+}
+
+// Stopped: err is her start's or her run's own stop (ctx done: a signal, the service stopped or restarted), not a
+// failure: said as a stop, and her process exits 0.
+func Stopped(ctx context.Context, err error) bool {
+	return err != nil && ctx.Err() != nil && errors.Is(err, ctx.Err())
 }
 
 func callCtx() (context.Context, context.CancelFunc) {

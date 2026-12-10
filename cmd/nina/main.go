@@ -30,13 +30,19 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	backs, err := app.WithHome(ctx, c, app.Backends{}) // a home only if an installed plugin brings one
+	if app.Stopped(ctx, err) {                         // stopped during her start (the service restarted): a stop, exit 0
+		stdlog.Printf("stopped during her start: %v", err)
+		return
+	}
 	if err != nil {
 		stdlog.Fatal(err)
 	}
 	if backs.Device == nil {
 		backs.Device = app.NoDevice{}
 	}
-	if err := app.Run(ctx, c, backs); err != nil {
+	if err := app.Run(ctx, c, backs); app.Stopped(ctx, err) {
+		stdlog.Printf("stopped: %v", err)
+	} else if err != nil {
 		stdlog.Fatal(err)
 	}
 }
