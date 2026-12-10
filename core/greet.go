@@ -4,8 +4,6 @@ import (
 	"context"
 	"slices"
 	"time"
-
-	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 )
 
 // Somebody comes in after nobody was there (the radar; later a device seen again): an occasion for a word of hers.
@@ -22,7 +20,7 @@ func (k *Core) greet(empty float64) {
 	if g == nil || k.Cfg.GreetAfter <= 0 || empty == 0 || k.Cfg.Now()-empty < k.Cfg.GreetAfter.Seconds() {
 		return
 	}
-	out, err := g.L.Tell(ontolink.Frame{}, "arose(arrival,here)")
+	out, err := k.tellHeld(g, "arose(arrival,here)") // never inside a beat: Presence is the radar's and an action's
 	if err != nil {
 		k.Log.Diagnostic(k.Cfg.Now(), "core", "greet", err.Error())
 		return
@@ -59,7 +57,7 @@ func (k *Core) lingerAfter(came float64) {
 		if g == nil {
 			return
 		}
-		out, err := g.L.Tell(ontolink.Frame{}, "arose(lingering,here)")
+		out, err := k.tellHeld(g, "arose(lingering,here)") // its own timer's goroutine
 		if err != nil {
 			k.Log.Diagnostic(k.Cfg.Now(), "core", "small talk", err.Error())
 			return

@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ type ComingSpec struct {
 	Read     string         // its read tool
 	List     string         // the field of its answer that lists what is planned
 	Day      string         // the field of each that is its day (2026-12-10, or a time on that day)
+	Title    string         // the field of each that names it ("": unnamed), for her words only
 	Args     map[string]any // the tool's arguments: plain values, or her host's own ($today)
 }
 
@@ -102,6 +104,28 @@ func (k *Core) comingAs(pred func(planRow) string) []string {
 	return out
 }
 
+// comingTitles: the names of what is planned today of a class or below it (her words only; unnamed ones left out).
+func (k *Core) comingTitles(class string) (out []string) {
+	k.stock.mu.Lock()
+	defer k.stock.mu.Unlock()
+	cs := make([]string, 0, len(k.stock.coming))
+	for c := range k.stock.coming {
+		cs = append(cs, c)
+	}
+	sort.Strings(cs)
+	for _, c := range cs {
+		if class != "" && !k.within(c, class) {
+			continue
+		}
+		for _, t := range k.stock.coming[c] {
+			if t != "" && !slices.Contains(out, t) {
+				out = append(out, t)
+			}
+		}
+	}
+	return out
+}
+
 // comingArgs: a spec's arguments for its tool, her host's own filled in ($today); an unknown one is an error.
 func (k *Core) comingArgs(s ComingSpec) (map[string]any, error) {
 	args := map[string]any{}
@@ -152,7 +176,7 @@ func (k *Core) lookComing(why string) (became []string) {
 		}
 		var planned []string
 		if err == nil {
-			planned, err = plannedOn(raw, s.List, s.Day, today)
+			planned, err = plannedOn(raw, s.List, s.Day, s.Title, today)
 		}
 		if err != nil {
 			l.errs = append(l.errs, fmt.Sprintf("%s %s: %v", s.Provider, s.Read, err))
@@ -192,8 +216,9 @@ func (k *Core) lookComing(why string) (became []string) {
 	return became
 }
 
-// plannedOn: the items of the answer's list whose day field is day, as names (a recipe, a title, a meal).
-func plannedOn(raw json.RawMessage, list, dayField, day string) ([]string, error) {
+// plannedOn: the items of the answer's list whose day field is day, each named by its title field ("": unnamed, as
+// is one whose title is empty).
+func plannedOn(raw json.RawMessage, list, dayField, titleField, day string) ([]string, error) {
 	var o map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &o); err != nil {
 		return nil, fmt.Errorf("its answer is not an object")
@@ -212,12 +237,10 @@ func plannedOn(raw json.RawMessage, list, dayField, day string) ([]string, error
 		if !strings.HasPrefix(strings.TrimSpace(d), day) {
 			continue
 		}
-		name := "something"
-		for _, key := range []string{"recipe", "title", "name", "meal"} {
-			if v, ok := it[key].(string); ok && strings.TrimSpace(v) != "" {
-				name = strings.TrimSpace(v)
-				break
-			}
+		name := ""
+		if titleField != "" {
+			name, _ = it[titleField].(string)
+			name = strings.TrimSpace(name)
 		}
 		if rs := []rune(name); len(rs) > 80 {
 			name = string(rs[:80])

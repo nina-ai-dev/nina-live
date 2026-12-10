@@ -262,7 +262,7 @@ func stocksOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []c
 // out. An entry not whole is left out and said why (logf; nil: quietly).
 //
 //	coming:
-//	  cooking: {read: kitchen_week, list: meals, day: date, args: {from: $today, days: 1}}
+//	  cooking: {read: kitchen_week, list: meals, day: date, title: title, args: {from: $today, days: 1}}
 func comingsOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []core.ComingSpec {
 	var out []core.ComingSpec
 	for _, p := range ps {
@@ -275,10 +275,11 @@ func comingsOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []
 		}
 		var a struct {
 			Coming map[string]struct {
-				Read string         `yaml:"read"`
-				List string         `yaml:"list"`
-				Day  string         `yaml:"day"`
-				Args map[string]any `yaml:"args"`
+				Read  string         `yaml:"read"`
+				List  string         `yaml:"list"`
+				Day   string         `yaml:"day"`
+				Title string         `yaml:"title"`
+				Args  map[string]any `yaml:"args"`
 			} `yaml:"coming"`
 		}
 		if err := yaml.Unmarshal(b, &a); err != nil {
@@ -300,7 +301,7 @@ func comingsOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []
 				}
 				continue
 			}
-			out = append(out, core.ComingSpec{Provider: p.Name, Class: c, Read: s.Read, List: s.List, Day: s.Day, Args: s.Args})
+			out = append(out, core.ComingSpec{Provider: p.Name, Class: c, Read: s.Read, List: s.List, Day: s.Day, Title: s.Title, Args: s.Args})
 		}
 	}
 	return out

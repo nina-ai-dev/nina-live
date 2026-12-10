@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -98,6 +99,7 @@ type stockState struct {
 	// what is planned for today (coming.go): class → what is planned, in the providers' words; and whether a look was
 	coming       map[string][]string
 	comingLooked bool
+	kept         []string // her notes of what runs low for what is coming, kept while nobody was there
 }
 
 // within: the class, or one above it (her ontology's is_a).
@@ -335,13 +337,102 @@ func (k *Core) lookStock(why string) {
 	g := k.gate
 	for _, e := range edges {
 		if e.atom != "" && g != nil {
-			out, err := k.tellHeld(g, e.atom)
+			out, err := k.considerHeld(g, e.atom) // her proposals are her host's to say: none carried out
 			e.d["edge"], e.d["concluded"] = e.atom, out
 			if err != nil {
 				e.d["tell_error"] = err.Error()
 			}
+			if said := k.stockConcluded(out); said != "" {
+				e.d["note"] = said
+			}
 		}
 		k.stockLog(e.d)
+	}
+}
+
+// considerHeld: an edge told her director with the home held (as tellHeld), by ontolink's Consider: what it concludes
+// is returned, and no proposal of hers is carried out (her host says it: stockConcluded).
+func (k *Core) considerHeld(g *ontolink.Gate, atoms ...string) (out []string, err error) {
+	if k.Home == nil {
+		return g.L.Consider(ontolink.Frame{}, atoms...)
+	}
+	k.Home.Hold(func() { out, err = g.L.Consider(ontolink.Frame{}, atoms...) })
+	return out, err
+}
+
+// The proposal of hers a stock's edge leads to that her host says (provides.yaml plans:): an entry for the list.
+const stockProposal = "propose(add,entry)"
+
+// stockConcluded: what a stock's edge concluded (now, or told late: Link.Considered). Her director's proposal of an
+// entry for a supply short and something coming (activity restock: propose(add,entry) wanted_for(S,C)) is one note
+// to her voice: what runs low in the provider's words, what is planned, an offer; she adds nothing before a yes
+// (the yes is a request like any other: kitchen_add, judged). Nobody there (her presence known and nobody), or quiet
+// asked (quietNow: her narration lowered, do-not-disturb, the premises' quiet hours): kept, and said when somebody
+// comes in or a conversation opens and quiet is not asked. Kept for quiet because View.Say has no filter of its own:
+// the voice's holds back an info note only while she is asleep or her narration is lowered, and do-not-disturb and
+// the quiet hours never reach it (they are a reading for her rules). Anything else (restocked's idea, nothing):
+// journaled only. → how it went: "said", "kept", "kept: quiet", or "".
+func (k *Core) stockConcluded(out []string) string {
+	if !slices.Contains(out, stockProposal) {
+		return ""
+	}
+	supply, class := "", ""
+	for _, a := range out {
+		if rest, ok := strings.CutPrefix(a, "wanted_for("); ok {
+			supply, class, _ = strings.Cut(strings.TrimSuffix(rest, ")"), ",")
+			break
+		}
+	}
+	k.stock.mu.Lock()
+	names := slices.Clone(k.stock.names[supply])
+	k.stock.mu.Unlock()
+	note := stockNote(names, k.comingTitles(class))
+	k.mu.Lock()
+	nobody := k.presenceSeen && !k.presence.Present
+	k.mu.Unlock()
+	if nobody || k.quietNow() {
+		k.stock.mu.Lock()
+		k.stock.kept = append(k.stock.kept, note)
+		k.stock.mu.Unlock()
+		if !nobody {
+			return "kept: quiet"
+		}
+		return "kept"
+	}
+	k.View.Say("stock", "info", note)
+	return "said"
+}
+
+// stockNote: her note, the provider's words for what runs low and the plan's for what is planned.
+func stockNote(names, titles []string) string {
+	low := "something on the list of what runs low"
+	if len(names) > 0 {
+		low = strings.Join(names, ", ")
+	}
+	planned := "a meal is planned for today"
+	switch len(titles) {
+	case 0:
+	case 1:
+		planned = titles[0] + " is planned for today"
+	default:
+		planned = strings.Join(titles, ", ") + " are planned for today"
+	}
+	return fmt.Sprintf("The pantry runs low on %s, and %s. Tell the person in a sentence and offer to put it on the "+
+		"shopping list. Add nothing unless they say yes.", low, planned)
+}
+
+// sayKept: somebody came in or a conversation opened: what was kept while nobody was there is said now.
+func (k *Core) sayKept(why string) {
+	if k.quietNow() {
+		return // still kept
+	}
+	k.stock.mu.Lock()
+	kept := k.stock.kept
+	k.stock.kept = nil
+	k.stock.mu.Unlock()
+	for _, n := range kept {
+		k.View.Say("stock", "info", n)
+		k.stockLog(map[string]any{"note": "said", "kept": true, "why": why})
 	}
 }
 

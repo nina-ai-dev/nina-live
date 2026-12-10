@@ -67,7 +67,14 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 		log("crossing", map[string]any{"from": c.From, "to": c.To, "what": c.What, "cause": c.Cause})
 		k.packageCrossing(c.What) // an installed plugin's procedure begun or over (packages.go)
 	}
-	g.L.Carry = func(pr ontolink.Proposal) { k.carryWait(pr) } // only an installed plugin's wait is carried (packages.go)
+	g.L.Carry = func(pr ontolink.Proposal) { k.carryWait(pr) }            // only an installed plugin's wait is carried (packages.go)
+	g.L.Considered = func(_ ontolink.Frame, cause string, out []string) { // a stock's edge, told late (stock.go)
+		go func() {
+			if said := k.stockConcluded(out); said != "" || len(out) > 0 {
+				k.stockLog(map[string]any{"concluded": out, "why": cause, "note": said})
+			}
+		}()
+	}
 	g.L.Say = func(s ontolink.Said) {
 		log("not-said", map[string]any{"kind": s.Kind, "deed": s.Deed, "class": s.Class, "why": s.Why, "because": s.Because})
 	}

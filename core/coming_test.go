@@ -17,10 +17,10 @@ import (
 var comingNoon = float64(time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local).Unix())
 
 var weekSpec = ComingSpec{Provider: "kitchen", Class: "cooking", Read: "kitchen_week", List: "meals", Day: "date",
-	Args: map[string]any{"from": "$today", "days": 1}}
+	Title: "title", Args: map[string]any{"from": "$today", "days": 1}}
 
 func weekOf(day string) string {
-	return `{"meals": [{"date": "` + day + `", "meal": "dinner", "recipe": "Spaghetti al pomodoro"}], "source": "Mealie"}`
+	return `{"meals": [{"date": "` + day + `", "meal": "dinner", "title": "Spaghetti al pomodoro"}], "source": "Mealie"}`
 }
 
 const noMeals = `{"meals": [], "source": "Mealie"}`
@@ -138,9 +138,46 @@ func TestWhatIsPlannedTodayIsComing(t *testing.T) {
 	}
 }
 
-// A stock short since before is told again when something becomes coming, and her rules conclude what to restock
-// (journaled). CONTROLS: the first look makes nothing become coming; staying coming at the next look tells nothing;
-// short with nothing coming concludes no idea; coming as a standing reading leaves no note at a question.
+// pantryNotes: her notes of what runs low for what is coming, as her voice got them.
+func (r *rig) pantryNotes() (out []string) {
+	r.v.mu.Lock()
+	defer r.v.mu.Unlock()
+	for _, n := range r.v.notes {
+		if strings.Contains(n, "The pantry runs low") {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// ofHers: the crossings of her own deeds (a proposal carried out), and the ones her host says instead.
+func (r *rig) ofHers() (carried, says []string) {
+	for _, d := range r.journal("crossing") {
+		what, _ := d["what"].(string)
+		switch {
+		case strings.HasPrefix(what, "her own"):
+			carried = append(carried, fmt.Sprint(d["to"], ": ", what))
+		case strings.HasPrefix(what, "not carried out"):
+			says = append(says, what)
+		}
+	}
+	return carried, says
+}
+
+// shortThenPlanned: the pantry there at her start, short (nothing coming), then a meal planned today.
+func shortThenPlanned(r *rig, f *fakeStock) {
+	f.set(`{"short": []}`, nil)
+	r.look("start")
+	f.set(shortSauce, nil)
+	r.look("ran low")
+	f.week(weekOf("2026-12-10"), nil)
+	r.look("planned")
+}
+
+// A stock short since before is told again when something becomes coming: her director proposes an entry, which her
+// host says (one note: what runs low, what is planned, an offer) and does not carry out. CONTROLS: short with nothing
+// coming concludes no proposal and says nothing; staying coming at the next look tells and says nothing again;
+// nothing is added by her (no crossing of her own); coming as a standing reading leaves no note at a question.
 func TestAStockShortIsToldAgainWhenSomethingBecomesComing(t *testing.T) {
 	r, f := comingRig(t)
 	f.set(`{"short": []}`, nil)
@@ -151,9 +188,12 @@ func TestAStockShortIsToldAgainWhenSomethingBecomesComing(t *testing.T) {
 		t.Fatalf("edges: %v", got)
 	}
 	for _, d := range r.stockRows() {
-		if d["edge"] == "short(food)" && strings.Contains(fmt.Sprint(d["concluded"]), "idea(") {
+		if d["edge"] == "short(food)" && strings.Contains(fmt.Sprint(d["concluded"]), "propose(") {
 			t.Errorf("CONTROL: short with nothing coming concluded %v", d["concluded"])
 		}
+	}
+	if got := r.pantryNotes(); len(got) != 0 {
+		t.Errorf("CONTROL: short alone said %v", got)
 	}
 	notes := len(r.k.gate.L.Notes)
 	f.week(weekOf("2026-12-10"), nil)
@@ -163,17 +203,30 @@ func TestAStockShortIsToldAgainWhenSomethingBecomesComing(t *testing.T) {
 	}
 	rows := r.stockRows()
 	again := rows[len(rows)-1]
-	if again["again"] != "became coming: cooking" {
+	if again["again"] != "became coming: cooking" || again["note"] != "said" {
 		t.Errorf("the edge told again: %v", again)
 	}
 	got := fmt.Sprint(again["concluded"])
-	if !strings.Contains(got, "propose(add,entry)") || !strings.Contains(got, "wanted_for(food,cooking)") { // idea → propose (agency own)
+	if !strings.Contains(got, "propose(add,entry)") || !strings.Contains(got, "wanted_for(food,cooking)") {
 		t.Errorf("her rules concluded %s", got)
 	}
 	t.Logf("concluded: %s", got)
+	said := r.pantryNotes()
+	if len(said) != 1 || !strings.HasPrefix(said[0], "info: ") || !strings.Contains(said[0], "Tomato sauce") ||
+		!strings.Contains(said[0], "Spaghetti al pomodoro") || !strings.Contains(said[0], "Add nothing unless they say yes") {
+		t.Fatalf("her note: %v", said)
+	}
+	t.Logf("note: %s", said[0])
+	carried, says := r.ofHers()
+	if len(carried) != 0 || !slices.Contains(says, "not carried out: its host says it: propose(add,entry)") {
+		t.Errorf("CONTROL nothing added by her: carried %v, her host's %v", carried, says)
+	}
 	r.look("still planned") // CONTROL: stays coming
 	if got := r.told(); len(got) != 2 {
 		t.Errorf("CONTROL: told again while it stayed coming: %v", got)
+	}
+	if got := r.pantryNotes(); len(got) != 1 {
+		t.Errorf("CONTROL: a second note while it stayed coming: %v", got)
 	}
 	if _, refusal := r.k.JudgeDeed("kitchen", "kitchen_add", "add", "entry"); refusal != "" { // a question, coming held
 		t.Fatalf("her rules on an entry: %s", refusal)
@@ -181,10 +234,48 @@ func TestAStockShortIsToldAgainWhenSomethingBecomesComing(t *testing.T) {
 	if got := r.k.gate.L.Notes[notes:]; len(got) != 0 {
 		t.Errorf("a note at a question while coming (and the edge told again): %v", got)
 	}
-	for _, kind := range []string{"not-said", "crossing"} {
-		for _, d := range r.journal(kind) {
-			t.Logf("%s: %v", kind, d)
-		}
+}
+
+// Nobody there (her presence known, and nobody): the note is kept, and said when somebody comes in; quiet asked
+// (do-not-disturb): kept, and said when a conversation opens with quiet no longer asked. CONTROL: kept is not said
+// twice.
+func TestHerNoteWaitsForSomebodyAndForQuietToEnd(t *testing.T) {
+	r, f := comingRig(t)
+	r.k.Presence(Presence{Present: true, Distance: 3})
+	r.k.Presence(Presence{})
+	shortThenPlanned(r, f)
+	rows := r.stockRows()
+	if n := rows[len(rows)-1]["note"]; n != "kept" || len(r.pantryNotes()) != 0 {
+		t.Fatalf("nobody there: %v, said %v", n, r.pantryNotes())
+	}
+	r.k.Presence(Presence{Present: true, Distance: 3})
+	if got := r.pantryNotes(); len(got) != 1 {
+		t.Fatalf("somebody came in: %v", got)
+	}
+	r.k.Woke()
+	if got := r.pantryNotes(); len(got) != 1 {
+		t.Errorf("CONTROL: said again: %v", got)
+	}
+
+	r, f = comingRig(t)
+	if err := r.k.DND(true, "settings"); err != nil {
+		t.Fatal(err)
+	}
+	shortThenPlanned(r, f)
+	rows = r.stockRows()
+	if n := rows[len(rows)-1]["note"]; n != "kept: quiet" || len(r.pantryNotes()) != 0 {
+		t.Fatalf("do-not-disturb: %v, said %v", n, r.pantryNotes())
+	}
+	r.k.Woke() // CONTROL: a conversation while quiet is still asked
+	if got := r.pantryNotes(); len(got) != 0 {
+		t.Errorf("CONTROL: said while quiet: %v", got)
+	}
+	if err := r.k.DND(false, "settings"); err != nil {
+		t.Fatal(err)
+	}
+	r.k.Woke()
+	if got := r.pantryNotes(); len(got) != 1 {
+		t.Errorf("quiet over, a conversation: %v", got)
 	}
 }
 

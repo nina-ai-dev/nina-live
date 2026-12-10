@@ -201,6 +201,7 @@ type Core struct {
 	names        map[string]string // a map id (u2, l1) → the home's words for it ("living room ventilation")
 	presence     Presence          // the radar's last reading
 	emptySince   float64           // when the radar last saw the place become empty (0: not yet)
+	presenceSeen bool              // a presence was ever reported (a radar): nobody there is known, not only nobody seen
 	machineHot   bool              // her machine is past its limit (machine.go)
 	seenState
 	settings   Settings // her screens' settings (core/settings.go)
@@ -1226,7 +1227,7 @@ func (k *Core) Presence(p Presence) {
 	}
 	k.mu.Lock()
 	prev := k.presence
-	k.presence = p
+	k.presence, k.presenceSeen = p, true
 	empty := k.emptySince
 	if !p.Present && prev.Present {
 		k.emptySince = k.Cfg.Now()
@@ -1253,6 +1254,7 @@ func (k *Core) Presence(p Presence) {
 	}
 	if p.Present && !prev.Present {
 		k.greet(empty)
+		k.sayKept("somebody came in") // what was kept for somebody (stock.go)
 	}
 	if p.Near && !prev.Near && p.Trend != "departing" {
 		if d, ok := k.Voice().(interface{ Do(string, string) error }); ok {
@@ -1866,6 +1868,7 @@ func (k *Core) Woke() {
 	if k.Cognition != nil {
 		k.Cognition.Floor()
 	}
+	k.sayKept("a conversation opened") // what was kept for somebody (stock.go)
 }
 
 // ReportTool is the report verbs as the voice's tool (the redesign's W4, claudia's P7): what the person hands

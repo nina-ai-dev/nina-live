@@ -12,11 +12,13 @@ import (
 // first reading after her start, not while the person asked for quiet (her narration: urgent things only), and again
 // once they let her speak again.
 func TestSomebodyComingInIsGreetedUnlessQuietIsAsked(t *testing.T) {
+	rigConfig = func(c *Config) { c.GreetAfter = time.Millisecond } // before her loop runs
+	t.Cleanup(func() { rigConfig = nil })
 	r := newRig(t, tasks.All)
+	rigConfig = nil
 	if r.k.gate == nil {
 		t.Skip("no ontology")
 	}
-	r.k.Cfg.GreetAfter = time.Millisecond
 	greeted := func() int {
 		time.Sleep(300 * time.Millisecond)
 		r.v.mu.Lock()
@@ -57,11 +59,13 @@ func TestSomebodyComingInIsGreetedUnlessQuietIsAsked(t *testing.T) {
 // Somebody greeted who is still there a while later, nobody having spoken, may hear one remark; not when they left,
 // and not twice for one arrival.
 func TestSomebodyWhoLingersMayHearOneRemark(t *testing.T) {
+	rigConfig = func(c *Config) { c.GreetAfter, c.SmallTalkAfter = time.Millisecond, 200*time.Millisecond } // before her loop
+	t.Cleanup(func() { rigConfig = nil })
 	r := newRig(t, tasks.All)
+	rigConfig = nil
 	if r.k.gate == nil {
 		t.Skip("no ontology")
 	}
-	r.k.Cfg.GreetAfter, r.k.Cfg.SmallTalkAfter = time.Millisecond, 200*time.Millisecond
 	remarks := func() int {
 		r.v.mu.Lock()
 		defer r.v.mu.Unlock()
