@@ -162,8 +162,11 @@ type Task struct {
 	Err               error
 	Turns, Calls      int
 	Steered, Followed int
-	earlier           []string     // what her memory found for its goal when it began (Mech.Recall), before each request
-	stopped           bool         // at MaxTurns (its abort is not a provider's)
+	earlier           []string // what her memory found for its goal when it began (Mech.Recall), before each request
+	stopped           bool     // at MaxTurns (its abort is not a provider's)
+	did               []string // its calls that worked, in a few words each (deed), in order: a stopped run's note
+	didN              map[string]int
+	missed            int          // its calls that failed or were refused
 	last              atomic.Int64 // the last agent event (unix ns): the watchdog's
 	tooling           atomic.Int32 // tools running: their time is not the model's silence
 }
@@ -261,6 +264,10 @@ func startKey(provider, file string) error {
 
 // ErrNoKey: none of the models tasks may use has a key yet.
 var ErrNoKey = errors.New("I have no API key for this yet: save one on my setup page")
+
+// ErrTurnLimit: the run was stopped at its own limit of turns (MaxTurns), not by a provider's error nor a
+// timeout: what its calls did stands, and its note names it (stoppedNote).
+var ErrTurnLimit = errors.New("stopped at its turn limit")
 
 func (r *Runner) log(kind, key string, data any) {
 	if r.cfg.Log != nil {
@@ -574,7 +581,10 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 		switch e.Type {
 		case agent.EvTurnEnd: // the turns counted from the events, no hook: past MaxTurns the run is stopped
 			t.Turns++
-			if t.Turns >= r.cfg.MaxTurns {
+			// at the limit after a turn whose calls were answered (the model would be asked again), or past it: a
+			// turn with no calls ends the run by itself, its answer whole. The calls' results are not lost when
+			// the model is not asked again: each is kept as it ends (t.did) and the note names them (stoppedNote)
+			if t.Turns >= r.cfg.MaxTurns && (len(e.ToolResults) > 0 || t.Turns > r.cfg.MaxTurns) {
 				r.log("stopped", t.ID, map[string]any{"why": "max turns", "turns": t.Turns})
 				t.stopped = true // its own limit: no other model for it
 				go t.Agent.Abort()
@@ -729,10 +739,14 @@ func (r *Runner) run(parent context.Context, t *Task) {
 		if t.Err == nil && st.ErrorMessage != "" { // the provider's error ends the run on its state, not as an error
 			t.Err = fmt.Errorf("%s", firstLine(st.ErrorMessage))
 		}
+		if t.stopped && ctx.Err() == nil { // its own limit's abort ("Request aborted"), not a provider's error
+			t.Err = ErrTurnLimit
+		}
 		return st
 	}
 	st := try()
-	if r.cfg.Strain != nil && !errors.Is(t.Err, ErrNoKey) { // a missing key says nothing about her
+	// a missing key says nothing about her, nor a run stopped at its own limit
+	if r.cfg.Strain != nil && !errors.Is(t.Err, ErrNoKey) && !errors.Is(t.Err, ErrTurnLimit) {
 		r.cfg.Strain(t.Err)
 	}
 	// the model overloaded: the task goes on with the next model (tasks.fallback, as Ask's), from its
@@ -764,7 +778,7 @@ func (r *Runner) run(parent context.Context, t *Task) {
 		}
 	}
 	switch { // the model that ran last: answered, its strikes gone; overloaded too, it rests
-	case t.Err == nil:
+	case t.Err == nil, errors.Is(t.Err, ErrTurnLimit): // stopped at its limit, it had answered every turn
 		r.health.ok(modelKey(cur))
 	case overloaded(t.Err) && ctx.Err() == nil && !t.stopped && marked != cur:
 		r.health.fail(modelKey(cur), t.Err)
@@ -781,6 +795,18 @@ func (r *Runner) run(parent context.Context, t *Task) {
 	delete(r.live, t.ID)
 	r.mu.Unlock()
 	f := map[string]any{"result": t.Result, "turns": t.Turns, "calls": t.Calls, "steered": t.Steered, "followed": t.Followed}
+	if errors.Is(t.Err, ErrTurnLimit) { // not a failure with no word: what it did, and that the rest was not reached
+		r.mu.Lock()
+		text := stoppedNote(t, r.cfg.MaxTurns)
+		f["did"] = append([]string(nil), t.did...)
+		r.mu.Unlock()
+		f["note"] = text
+		r.log("limit", t.ID, f)
+		if r.cfg.Note != nil && t.Level != Quiet {
+			r.cfg.Note(t.Level, text)
+		}
+		return
+	}
 	if t.Err != nil {
 		text := "I couldn't finish that task."
 		if errors.Is(t.Err, ErrNoKey) {
@@ -850,6 +876,19 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 							t.refusedOn[s] = true
 						}
 					}
+				}
+				r.mu.Unlock()
+				r.mu.Lock()
+				if status == "done" || status == "pending" {
+					d := deed(tl.Name, status, text)
+					if t.didN == nil {
+						t.didN = map[string]int{}
+					}
+					if t.didN[d]++; t.didN[d] == 1 {
+						t.did = append(t.did, d)
+					}
+				} else {
+					t.missed++
 				}
 				r.mu.Unlock()
 				res := agent.AgentToolResult{Content: ai.ContentList{ai.TextContent{Text: status + ": " + text}}}
@@ -959,6 +998,58 @@ func textOf(m agent.AgentMessage) string {
 		if tc, ok := c.(ai.TextContent); ok {
 			b.WriteString(tc.Text)
 		}
+	}
+	return b.String()
+}
+
+// deed: a call that worked, in a few words for a note: its tool, and its answer's first sentence (a lookup's
+// JSON is named, not read out)
+func deed(name, status, text string) string {
+	s, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	s = strings.TrimSpace(s)
+	if s == "" || strings.HasPrefix(s, "{") || strings.HasPrefix(s, "[") {
+		return name
+	}
+	if i := strings.Index(s, ". "); i > 0 {
+		s = s[:i+1]
+	}
+	if rs := []rune(s); len(rs) > 120 {
+		s = string(rs[:120]) + "…"
+	}
+	if status == "pending" {
+		s += " (pending)"
+	}
+	return name + " (" + s + ")"
+}
+
+// stoppedNote: a run stopped at its own limit of turns says so and what its calls did; never that it
+// could not finish as if nothing was done (2026-12-10: a task that held a journey said "I couldn't finish
+// that task"). Called with r.mu held.
+func stoppedNote(t *Task, max int) string {
+	goal := strings.TrimSpace(t.Goal)
+	if rs := []rune(goal); len(rs) > 120 {
+		goal = string(rs[:120]) + "…"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "That task (%s) stopped at its limit of %d turns before it was finished.", goal, max)
+	if len(t.did) == 0 {
+		b.WriteString(" None of its calls did anything: nothing of it is done.")
+	} else {
+		var parts []string
+		for _, d := range t.did {
+			if n := t.didN[d]; n > 1 {
+				d += fmt.Sprintf(" ×%d", n)
+			}
+			parts = append(parts, d)
+		}
+		b.WriteString(" What it did: " + strings.Join(parts, "; ") + ".")
+		if t.missed > 0 {
+			fmt.Fprintf(&b, " %d other call(s) failed or were refused.", t.missed)
+		}
+		b.WriteString(" Not reached: the rest of it, and its own account of what came of it.")
+	}
+	if t.Result != "" {
+		b.WriteString(" Its last words: " + t.Result)
 	}
 	return b.String()
 }
