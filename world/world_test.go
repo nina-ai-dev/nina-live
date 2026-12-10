@@ -294,3 +294,120 @@ func TestWatchable(t *testing.T) {
 		t.Fatalf("capped: %v", one)
 	}
 }
+
+// TestSettlesAndReadingsAreWrittenTogether: a settle or a reading is held, and written in one transaction with the
+// next other event of the world (in their order), at a checkpoint, or when the oldest is HoldMost old; a process gone
+// before a write rebuilds the world from what was written, every checkpoint holding. CONTROL: with HoldMost negative
+// each is written as it comes.
+func TestSettlesAndReadingsAreWrittenTogether(t *testing.T) {
+	ctx := context.Background()
+	count := func(l *nlog.Log) (kinds []string) {
+		l.Read(ctx, 0, func(e nlog.Event) error {
+			if e.Kind != "genesis" && e.Kind != "snapshot" { // the start writes one
+				kinds = append(kinds, e.Kind)
+			}
+			return nil
+		}, Stream)
+		return kinds
+	}
+	path := filepath.Join(t.TempDir(), "nina.db")
+	l, err := nlog.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := cfg("test-1")
+	c.Every, c.HoldMost = 100, 30
+	w, _, err := Open(ctx, l, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ha := func(at float64, state string) semhome.Event {
+		return semhome.Event{At: at, Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.kitchen", State: state}}
+	}
+	w.Apply(ha(1, "on"))
+	w.Apply(semhome.Event{At: 2, Kind: "settle"})
+	w.Apply(semhome.Event{At: 3, Kind: "settle"})
+	if k := count(l); len(k) != 0 {
+		t.Fatalf("held: %v written", k)
+	}
+	w.Apply(semhome.Event{At: 4, Kind: "conclude", Member: "comfort", Fact: "f", Rule: "r", On: true})
+	if k := strings.Join(count(l), " "); k != "ha_state settle settle conclude" {
+		t.Fatalf("a decision writes what was held first, in order: %s", k)
+	}
+	for at := 5.0; at < 34; at++ { // the oldest held 30 s old: written
+		w.Apply(semhome.Event{At: at, Kind: "settle"})
+	}
+	if n := len(count(l)); n != 4 {
+		t.Fatalf("held under 30 s: %d written", n)
+	}
+	w.Apply(semhome.Event{At: 35, Kind: "settle"})
+	if n := len(count(l)); n != 4+30 {
+		t.Fatalf("at 30 s: %d written, want %d", n, 4+30)
+	}
+	w.Apply(ha(36, "off"))
+	w.Apply(semhome.Event{At: 37, Kind: "settle"})
+	want := w.Home.Hash()
+	l.Close() // gone, two held never written
+
+	l2, _ := nlog.Open(path)
+	defer l2.Close()
+	w2, rep, err := Open(ctx, l2, c)
+	if err != nil || len(rep.Mismatch) != 0 {
+		t.Fatalf("the rebuild: %+v %v", rep, err)
+	}
+	if w2.Home.Hash() == want {
+		t.Fatal("the two never written reached the rebuild")
+	}
+	w2.Apply(ha(36, "off"))
+	w2.Apply(semhome.Event{At: 37, Kind: "settle"})
+	if w2.Home.Hash() != want {
+		t.Fatal("the rebuilt world, given them again, is not the live one")
+	}
+	if err := w2.Checkpoint(38); err != nil {
+		t.Fatal(err)
+	}
+	if k := count(l2); k[len(k)-1] != "checkpoint" || k[len(k)-2] != "settle" {
+		t.Fatalf("a checkpoint writes the held first: %v", k[len(k)-3:])
+	}
+
+	// CONTROL: nothing held
+	l3, _ := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	defer l3.Close()
+	c.HoldMost = -1
+	w3, _, _ := Open(ctx, l3, c)
+	w3.Apply(semhome.Event{At: 1, Kind: "settle"})
+	if k := count(l3); len(k) != 1 {
+		t.Fatalf("CONTROL: %v", k)
+	}
+}
+
+// TestASnapshotNeverAppliesTheHeldTwice: a snapshot taken with settles held writes them before it, so the prune
+// leaves none after it to apply again.
+func TestASnapshotNeverAppliesTheHeldTwice(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "nina.db")
+	l, _ := nlog.Open(path)
+	c := cfg("test-1")
+	c.Every = 100
+	w, _, err := Open(ctx, l, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range day(t) {
+		w.Apply(ev)
+	}
+	if _, err := w.Snapshot(1e6); err != nil {
+		t.Fatal(err)
+	}
+	want := w.Home.Hash()
+	l.Close()
+	l2, _ := nlog.Open(path)
+	defer l2.Close()
+	w2, rep, err := Open(ctx, l2, c)
+	if err != nil || len(rep.Mismatch) != 0 {
+		t.Fatalf("%+v %v", rep, err)
+	}
+	if got := w2.Home.Hash(); got != want {
+		t.Fatalf("rebuilt from the snapshot: %s, live %s", got, want)
+	}
+}

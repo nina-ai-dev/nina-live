@@ -120,6 +120,52 @@ func (l *Log) Append(at float64, stream, kind, key, cause string, data any, v in
 	return ev, nil
 }
 
+// Entry is one event for AppendAll.
+type Entry struct {
+	At                       float64
+	Stream, Kind, Key, Cause string
+	Data                     any
+	V                        int
+}
+
+// AppendAll appends the entries in one transaction (one write to the disk), in their order: all of them, or none.
+func (l *Log) AppendAll(es []Entry) ([]Event, error) {
+	if len(es) == 0 {
+		return nil, nil
+	}
+	evs := make([]Event, len(es))
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i, e := range es {
+		b, err := json.Marshal(e.Data)
+		if err != nil {
+			return nil, fmt.Errorf("log: %s %s: %w", e.Stream, e.Kind, err)
+		}
+		v := e.V
+		if v == 0 {
+			v = 1
+		}
+		evs[i] = Event{Seq: l.last + 1 + int64(i), At: e.At, Stream: e.Stream, Kind: e.Kind, Key: e.Key, Cause: e.Cause, Data: b, V: v}
+	}
+	tx, err := l.db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("log: %w", err)
+	}
+	for _, ev := range evs {
+		if err := insertEvent(tx, ev); err != nil {
+			tx.Rollback()
+			return nil, fmt.Errorf("log: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("log: %w", err)
+	}
+	for _, ev := range evs {
+		l.publish(ev)
+	}
+	return evs, nil
+}
+
 type executor interface {
 	Exec(query string, args ...any) (sql.Result, error)
 }

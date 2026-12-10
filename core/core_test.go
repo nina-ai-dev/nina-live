@@ -382,6 +382,7 @@ func TestTheCoresLogRebuildsItsWorld(t *testing.T) {
 	}
 	r.stop() // the clean stop: a snapshot, the world events before it pruned
 	time.Sleep(200 * time.Millisecond)
+	r.k.World.Flush() // a reading after the stop's snapshot is held, not written (world.HoldMost): written now, as it was before
 	live := r.k.World.Home.Hash()
 	after := map[string]int{}
 	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error { after[e.Stream+"/"+e.Kind]++; return nil })

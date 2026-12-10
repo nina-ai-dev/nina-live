@@ -11,6 +11,13 @@
 // process that starts. It is written to the log when it changes, for the record, but a rebuild
 // always applies the whole stream with the current one: an old reading is still a reading.
 //
+// The settles and the readings (ha_state) are held in memory and written together, in one transaction, before any
+// other event of the world, at each checkpoint and snapshot, and when the oldest held is HoldMost old (the maintainer,
+// 2026-12-10: the database idle between writes, so it can be closed; a house Nina settled five times a second, each
+// a write to her SD card). A power cut loses at most those: the providers give their readings again at the start,
+// and no checkpoint was written after them, so the rebuild is consistent. Her decisions (a schedule, a conclusion, a
+// taste) are written at once, as before.
+//
 // A snapshot (kind "snapshot") is the world's state at its seq; every SnapshotEvery checkpoints,
 // at the start and at a clean stop the world writes one and prunes the world stream before it (the
 // user's choice, 2026-11-24: the snapshot, and the older state thrown away; the other streams, the
@@ -54,6 +61,8 @@ type Config struct {
 	// beats at the defaults); negative: none, the stream kept whole
 	SnapshotEvery int
 	Now           func() float64
+	// HoldMost: the longest a settle or a reading is held before it is written (0: 60 s; negative: none held)
+	HoldMost float64
 }
 
 // World is the home's world, kept by the log.
@@ -67,6 +76,7 @@ type World struct {
 	gen     genesis
 	genesis string
 	more    map[string]string // a room's further thermometers' entities → its thermometer's (more.go)
+	held    []semhome.Event   // settles and readings applied, not yet written (flush)
 	// OnOut sees every applied event and its outputs (the members' lines, the projection, the
 	// surprises), live and never during the rebuild.
 	OnOut func(ev semhome.Event, out semhome.Out)
@@ -123,6 +133,9 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 	}
 	if c.Every <= 0 {
 		c.Every = 60
+	}
+	if c.HoldMost == 0 {
+		c.HoldMost = 60
 	}
 	if c.SnapshotEvery == 0 {
 		c.SnapshotEvery = 60
@@ -272,6 +285,9 @@ func sameMembers(a, b []memberRec) bool {
 // snapshot writes the world's state and prunes the world stream before it → the events pruned.
 // The caller holds w.mu, or is Open.
 func (w *World) snapshot(at float64) (int64, error) {
+	if err := w.flush(); err != nil { // before the snapshot's seq: else the prune keeps them, and a rebuild applies them twice
+		return 0, err
+	}
 	st, err := w.Home.Snapshot()
 	if err != nil {
 		return 0, err
@@ -307,8 +323,20 @@ func (w *World) now() float64 {
 func (w *World) Apply(ev semhome.Event) (semhome.Out, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if _, err := w.Log.Append(ev.At, Stream, ev.Kind, key(ev), "", ev, 1); err != nil {
-		return semhome.Out{}, err
+	if w.holds(ev) {
+		w.held = append(w.held, ev) // held as given: a rebuild applies it as Apply did (asRoom, a refusal too)
+		if ev.At-w.held[0].At >= w.cfg.HoldMost {
+			if err := w.flush(); err != nil {
+				return semhome.Out{}, err
+			}
+		}
+	} else {
+		if err := w.flush(); err != nil {
+			return semhome.Out{}, err
+		}
+		if _, err := w.Log.Append(ev.At, Stream, ev.Kind, key(ev), "", ev, 1); err != nil {
+			return semhome.Out{}, err
+		}
 	}
 	out, err := w.Home.Apply(asRoom(w.more, ev))
 	if err != nil {
@@ -317,6 +345,9 @@ func (w *World) Apply(ev semhome.Event) (semhome.Out, error) {
 	if ev.Kind == "settle" {
 		if w.n++; w.n >= w.cfg.Every {
 			w.n = 0
+			if err := w.flush(); err != nil {
+				return out, err
+			}
 			if _, err := w.Log.Append(ev.At, Stream, "checkpoint", "", "", checkpoint{w.cfg.Code, w.genesis, w.Home.Hash()}, 1); err != nil {
 				return out, err
 			}
@@ -337,8 +368,39 @@ func (w *World) Apply(ev semhome.Event) (semhome.Out, error) {
 func (w *World) Checkpoint(at float64) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if err := w.flush(); err != nil {
+		return err
+	}
 	_, err := w.Log.Append(at, Stream, "checkpoint", "", "", checkpoint{w.cfg.Code, w.genesis, w.Home.Hash()}, 1)
 	return err
+}
+
+// Flush writes what is held (at a stop that writes no checkpoint).
+func (w *World) Flush() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.flush()
+}
+
+// holds: a settle or a reading, held to be written with the next write (unless HoldMost is negative).
+func (w *World) holds(ev semhome.Event) bool {
+	return w.cfg.HoldMost >= 0 && (ev.Kind == "settle" || ev.Kind == "ha_state")
+}
+
+// flush requires mu: the held events to the log, in one transaction.
+func (w *World) flush() error {
+	if len(w.held) == 0 {
+		return nil
+	}
+	es := make([]nlog.Entry, len(w.held))
+	for i, ev := range w.held {
+		es[i] = nlog.Entry{At: ev.At, Stream: Stream, Kind: ev.Kind, Key: key(ev), Data: ev, V: 1}
+	}
+	if _, err := w.Log.AppendAll(es); err != nil {
+		return err
+	}
+	w.held = w.held[:0]
+	return nil
 }
 
 func key(ev semhome.Event) string {
