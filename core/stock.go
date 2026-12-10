@@ -307,7 +307,7 @@ func (k *Core) lookStock(why string) {
 	g := k.gate
 	for _, e := range edges {
 		if e.atom != "" && g != nil {
-			out, err := g.L.Tell(ontolink.Frame{}, e.atom)
+			out, err := k.tellHeld(g, e.atom)
 			e.d["edge"], e.d["concluded"] = e.atom, out
 			if err != nil {
 				e.d["tell_error"] = err.Error()
@@ -315,6 +315,16 @@ func (k *Core) lookStock(why string) {
 		}
 		k.stockLog(e.d)
 	}
+}
+
+// tellHeld tells her director an edge with the home held (no beat meanwhile): her director is asked only in a beat, a
+// request, or so (metishome Hold). Told from a goroutine of its own, it ran beside the beat (go test -race).
+func (k *Core) tellHeld(g *ontolink.Gate, atoms ...string) (out []string, err error) {
+	if k.Home == nil {
+		return g.L.Tell(ontolink.Frame{}, atoms...)
+	}
+	k.Home.Hold(func() { out, err = g.L.Tell(ontolink.Frame{}, atoms...) })
+	return out, err
 }
 
 func (k *Core) stockLog(d map[string]any) {

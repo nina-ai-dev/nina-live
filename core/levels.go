@@ -16,8 +16,6 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
-
-	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 )
 
 // carrier is one way a quality's level gets in: a member's level atoms that mean high, low or fair.
@@ -149,9 +147,9 @@ func (k *Core) tellLevels() {
 		return
 	}
 	sort.Strings(edges)
-	go func() { // her rules' beat is not this one's to wait for
+	go func() { // her rules' beat is not this one's to wait for; each edge told with the home held (stock.go: tellHeld)
 		for _, e := range edges {
-			out, err := g.L.Tell(ontolink.Frame{}, e)
+			out, err := k.tellHeld(g, e)
 			d := map[string]any{"edge": e, "concluded": out}
 			if err != nil {
 				d["error"] = err.Error()

@@ -77,6 +77,9 @@ func (d device) Do(kind, role, op string, value any) bool {
 // rigAgenda: the agenda host of the next rig (nil: the default, which writes nothing)
 var rigEscalate bool
 
+// rigConfig: a test's own settings for the next rig, applied before the core opens (nil: none).
+var rigConfig func(*Config)
+
 var rigAgenda *agenda.Host
 
 // rigHolds, rigHoldRead: what the next rig's providers let her hold, and their reads (nil: nothing)
@@ -153,6 +156,9 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	}
 	if rigMusic != nil {
 		cfg.Music = rigMusic
+	}
+	if rigConfig != nil { // a test's own settings, before her loop runs (set after, they raced with it: go test -race)
+		rigConfig(&cfg)
 	}
 
 	k, err := Open(ctx, cfg)
