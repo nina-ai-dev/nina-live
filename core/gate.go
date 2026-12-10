@@ -59,6 +59,7 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 	}
 	k.gate = g
 	k.carriers = readCarriers(ontologyOf(k.Cfg))
+	k.stockRows = readStockRows(ontologyOf(k.Cfg))
 	log := func(kind string, d map[string]any) { k.Log.Append(k.Cfg.Now(), "ontology", kind, "", "", d, 1) }
 	g.L.Log = func(c ontolink.Crossing) {
 		log("crossing", map[string]any{"from": c.From, "to": c.To, "what": c.What, "cause": c.Cause})
