@@ -54,5 +54,8 @@ func (k *Core) JudgeDeed(plugin, tool, deed, class string) (done func(ok bool), 
 		if err != nil {
 			k.Log.Diagnostic(k.Cfg.Now(), "core", "tool deed", err.Error())
 		}
+		if ok { // an entry on a list: the stock looked at again (stock.go)
+			k.stockAfter(class, fmt.Sprintf("%s %s done (%s)", deed, class, tool))
+		}
 	}, ""
 }

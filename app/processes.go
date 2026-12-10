@@ -146,6 +146,7 @@ type procs struct {
 	data  string                      // where their data folders are (plugins-data)
 	tool  func(tasks.Tool) tasks.Tool // a plugin's tool as her tasks call it (her log's uncovered call); nil: as it is
 	judge Judge                       // her rules asked about a tool's deed (adapter.go); nil: not asked
+	ready func(plugin string)         // each generation of a plugin ready (her start, turned on, started again); nil: nobody
 	// observe: a line into her world (the core's Observe)
 	observe func(key, line string)
 	// her side of the plugins' calls (the app's plugin hooks): a quiet task, an event on her screens, her settings redrawn

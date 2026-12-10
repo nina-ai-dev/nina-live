@@ -477,6 +477,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	cc.Holds = holdsOf(runtimePlugins, disabled, stdlog.Printf)
 	// the deeds her plugins' tools are, for her planner's steps (read at each plan: a plugin may come or go)
 	cc.StepTools = func() map[string][]string { return stepTools(runtimePlugins, disabled, b.Builtins) }
+	// the supplies her plugins read the stock of (their adapters' stock:), read through the same call (core/stock.go)
+	stocksOf(runtimePlugins, func(n string) bool { return disabled[n] }, stdlog.Printf) // what is not whole, said once
+	cc.Stocks = func() []core.StockSpec {
+		return stocksOf(runtimePlugins, func(n string) bool { return a.live != nil && a.live.isOff(n) || a.live == nil && disabled[n] }, nil)
+	}
 	cc.HoldRead = func(ctx context.Context, provider, tool string, args map[string]any) (json.RawMessage, error) {
 		var raw json.RawMessage
 		err := (&procSkill{name: provider, procs: func() *procs { return a.procs }}).call(ctx, tool, args, &raw)
@@ -632,6 +637,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"),
 		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
 		judge:   k.JudgeDeed,
+		ready:   k.StockReady, // a provider ready: its stock looked at (core/stock.go)
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
 		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }, world: k.World, taste: k.Taste,
 		strain: func(err error) { strainOf("chat", err) }}

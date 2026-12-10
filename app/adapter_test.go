@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/core"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,5 +159,23 @@ func TestThePluginsToolsAPlansStepsAre(t *testing.T) {
 		if len(got[k]) != 1 || got[k][0] != v {
 			t.Errorf("%s: %v, want %s", k, got[k], v)
 		}
+	}
+}
+
+// The supplies her plugins read the stock of: each adapter's stock: entries, read and short named. CONTROLS: a plugin
+// switched off gives none; an entry without its list is left out and said.
+func TestThePluginsStockEntries(t *testing.T) {
+	dir, off := t.TempDir(), t.TempDir()
+	body := "stock:\n  food: {read: kitchen_stock, short: short}\n  cleaner: {read: kitchen_stock}\n"
+	os.WriteFile(filepath.Join(dir, "ontology.yaml"), []byte(body), 0o600)
+	os.WriteFile(filepath.Join(off, "ontology.yaml"), []byte(body), 0o600)
+	var said []string
+	ss := stocksOf([]Plugin{{Name: "kitchen", Path: dir}, {Name: "off", Path: off}}, func(n string) bool { return n == "off" },
+		func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
+	if len(ss) != 1 || ss[0] != (core.StockSpec{Provider: "kitchen", Class: "food", Read: "kitchen_stock", Short: "short"}) {
+		t.Fatalf("stock: %+v", ss)
+	}
+	if len(said) != 1 || !strings.Contains(said[0], "cleaner needs read and short") {
+		t.Fatalf("CONTROL: said %v", said)
 	}
 }

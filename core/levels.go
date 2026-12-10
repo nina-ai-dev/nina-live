@@ -161,11 +161,11 @@ func (k *Core) tellLevels() {
 	}()
 }
 
-// planWorld: what her planner plans from: what her director holds and the home's levels now.
+// planWorld: what her planner plans from: what her director holds, the home's levels and the supplies' stock now.
 func (k *Core) planWorld() []string {
 	var world []string
 	if k.Home != nil {
 		world = k.Home.DirectorHolds()
 	}
-	return append(world, k.levelAtoms()...)
+	return append(append(world, k.levelAtoms()...), k.stockAtoms()...)
 }

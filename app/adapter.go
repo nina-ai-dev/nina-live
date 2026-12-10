@@ -20,9 +20,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/held"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -205,6 +207,52 @@ func holdsOf(ps []Plugin, disabled map[string]bool, logf func(string, ...any)) m
 				continue
 			}
 			out[p.Name+"/"+class] = s
+		}
+	}
+	return out
+}
+
+// stocksOf: the supplies her plugins read the stock of (each adapter's stock: section; core/stock.go), those switched
+// off left out. An entry not whole is left out and said why (logf; nil: quietly).
+//
+//	stock:
+//	  food: {read: kitchen_stock, short: short}
+func stocksOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []core.StockSpec {
+	var out []core.StockSpec
+	for _, p := range ps {
+		if off(p.Name) {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(expand(p.Path), "ontology.yaml"))
+		if err != nil {
+			continue
+		}
+		var a struct {
+			Stock map[string]struct {
+				Read  string `yaml:"read"`
+				Short string `yaml:"short"`
+			} `yaml:"stock"`
+		}
+		if err := yaml.Unmarshal(b, &a); err != nil {
+			if logf != nil {
+				logf("plugin %s: ontology.yaml stock: %v: no stock read", p.Name, err)
+			}
+			continue
+		}
+		classes := make([]string, 0, len(a.Stock))
+		for c := range a.Stock {
+			classes = append(classes, c)
+		}
+		sort.Strings(classes)
+		for _, c := range classes {
+			s := a.Stock[c]
+			if s.Read == "" || s.Short == "" {
+				if logf != nil {
+					logf("plugin %s: ontology.yaml stock: %s needs read and short: not read", p.Name, c)
+				}
+				continue
+			}
+			out = append(out, core.StockSpec{Provider: p.Name, Class: c, Read: s.Read, Short: s.Short})
 		}
 	}
 	return out

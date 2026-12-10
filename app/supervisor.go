@@ -228,6 +228,9 @@ func (s *plugSup) watch(ctx context.Context, gen int, exited chan struct{}, read
 	for _, h := range hooks {
 		h(ctx)
 	}
+	if r := s.P().ready; r != nil {
+		go r(s.name)
+	}
 	if s.proc.MCP {
 		go s.listTools(ctx, gen) // its tools as this generation has them (a new version may bring others)
 	}

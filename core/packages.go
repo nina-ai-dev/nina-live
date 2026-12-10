@@ -309,6 +309,9 @@ func (k *Core) toldOf(name string, b *ontolink.Bridge, read func(context.Context
 			cancel()
 		}
 		k.packageLog("told", map[string]any{"plugin": name, "verb": verb, "act": args, "error": errText(err)})
+		if o, ok := b.Offers[verb]; ok && a.Done { // a cooking begun or ended: the stock looked at again (stock.go)
+			k.stockAfter(o.Class, fmt.Sprintf("%s %s done (%s)", o.Deed, o.Class, name))
+		}
 	}
 }
 
