@@ -29,6 +29,7 @@ env:
   PIN_METIS_LANG: adc308087cb2783823494e42c190426d844bae31
   PIN_NARRATIVES: b979a82ed3674bd6bec8cb346745bb05bfb28fe9
   PIN_UI: e0de144723ef7d55a9a048390e33091eaf1b60f9   # nina-kiosk: her screens (ha-ui/www/nina)
+# PIN_NARRATIVES and PIN_UI are a tag's; a main build takes their main, as ci.yml tests it (VERSIONS records each)
 
 jobs:
   deb:
@@ -43,9 +44,9 @@ jobs:
       - uses: actions/checkout@v4
         with: {path: nina-live, fetch-depth: 0}   # its tags: a main build's version
       - uses: actions/checkout@v4
-        with: {repository: nina-ai-dev/nina-narratives, ref: '${{ env.PIN_NARRATIVES }}', path: nina-narratives}
+        with: {repository: nina-ai-dev/nina-narratives, ref: "${{ startsWith(github.ref, 'refs/tags/v') && env.PIN_NARRATIVES || 'main' }}", path: nina-narratives}
       - uses: actions/checkout@v4
-        with: {repository: nina-ai-dev/nina-kiosk, ref: '${{ env.PIN_UI }}', path: nina-kiosk}
+        with: {repository: nina-ai-dev/nina-kiosk, ref: "${{ startsWith(github.ref, 'refs/tags/v') && env.PIN_UI || 'main' }}", path: nina-kiosk}
       - uses: actions/checkout@v4
         with: {repository: metis-lang-dev/metis-lang, ref: '${{ env.PIN_METIS_LANG }}', path: perotheia-packages/metis-lang}
       - uses: actions/setup-go@v5
