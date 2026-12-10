@@ -217,6 +217,7 @@ func googleStatus(ctx context.Context, s *gs) setup.Result {
 	ok := true
 	signedIn := false
 	if s.needsSignIn() {
+		s.learnAccount(ctx) // an old sign-in: whose account, before the row says "signed in as …"
 		h := s.store().Health(ctx)
 		switch h.State {
 		case "ok", "scope_missing":

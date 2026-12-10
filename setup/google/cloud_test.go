@@ -474,6 +474,9 @@ func TestTheSpousesNewProjectSettles(t *testing.T) {
 				return
 			}
 			fmt.Fprint(w, `{"models":[]}`)
+		case p == "/google/calendar/calendars/primary": // whose account (learnAccount): refused too while the API turns
+			// on, and quietly so: her check's own tries below are not spent on it
+			gerr(403, "PERMISSION_DENIED", "SERVICE_DISABLED", "Google Calendar API has not been used in project nina-tasks before or it is disabled.")
 		case strings.HasPrefix(p, "/google/calendar/"):
 			if calls["calendar"]++; calls["calendar"] <= 2 {
 				gerr(403, "PERMISSION_DENIED", "SERVICE_DISABLED", "Google Calendar API has not been used in project nina-tasks before or it is disabled. If you enabled this API recently, wait a few minutes")

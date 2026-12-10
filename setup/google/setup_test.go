@@ -97,6 +97,10 @@ func far(t *testing.T, scope string) *httptest.Server {
 				w.WriteHeader(401)
 				return
 			}
+			if p == "/google/calendar/calendars/primary" { // the account's own calendar: named by its address
+				fmt.Fprint(w, `{"id":"person@example.com","summary":"person@example.com"}`)
+				return
+			}
 			fmt.Fprint(w, `{}`)
 		default:
 			t.Errorf("unexpected call %s", r.URL)
@@ -556,4 +560,39 @@ func plugged(own, plugins []setup.Integration) []setup.Integration {
 		}
 	}
 	return append(own, plugins...)
+}
+
+// TestAnOldSignInLearnsWhoseAccountItIs: a sign-in kept from before she asked Google for the account's address (no
+// email scope, no id_token): her check learns the address from the account's own calendar and keeps it, so her
+// screens say whose account it is (the user, 2026-12-10); the sign-in is otherwise unchanged and its .prev untouched.
+func TestAnOldSignInLearnsWhoseAccountItIs(t *testing.T) {
+	s, dir, _ := machine(t, strings.Join(Scopes[:6], " "))
+	tok, _ := json.Marshal(creds.Token{ClientID: "id-1.apps", ClientSecret: "sec-1", RefreshToken: "the-refresh",
+		Scopes: []string{"https://www.googleapis.com/auth/calendar.readonly"}})
+	os.WriteFile(filepath.Join(dir, "google-token.json"), tok, 0o600)
+	os.WriteFile(filepath.Join(dir, "google-token.json.prev"), []byte(`{"refresh_token":"an-older-one"}`), 0o600)
+	if g := view(s)["google"].(map[string]any); g["account"] != "" {
+		t.Fatalf("an account before the check: %v", g["account"])
+	}
+	// her row at her start (googleStatus, no check run): already whose account it is
+	if r := googleStatus(context.Background(), gOf[s].on(s)); !strings.Contains(r.Detail, "person@example.com") {
+		t.Errorf("her row: %+v", r)
+	}
+	// its scopes short of what she chose (as old sign-ins are): the check says so, and learns the address all the same
+	if r := checkGoogle(context.Background(), gOf[s].on(s), ""); r.OK || !strings.Contains(r.Detail, "not allowed") {
+		t.Errorf("check: %+v", r)
+	}
+	if g := view(s)["google"].(map[string]any); g["account"] != "person@example.com" {
+		t.Errorf("her screens' account: %v", g["account"])
+	}
+	k := creds.Open(filepath.Join(dir, "google-token.json")).Token()
+	if k == nil || k.RefreshToken != "the-refresh" || k.ClientID != "id-1.apps" || len(k.Scopes) != 1 {
+		t.Errorf("the sign-in changed: %+v", k)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "google-token.json.prev")); !strings.Contains(string(b), "an-older-one") {
+		t.Errorf(".prev replaced: %s", b)
+	}
+	if st, _ := os.Stat(filepath.Join(dir, "google-token.json")); st.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v", st.Mode().Perm())
+	}
 }

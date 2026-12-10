@@ -366,6 +366,18 @@ func (c *Client) listID(ctx context.Context, id string) (string, error) {
 
 // ---- reading
 
+// PrimaryCalendar is the id of the account's own calendar, which Google names by the account's address (readable
+// with the calendar scope alone: a sign-in that never asked for the email scope).
+func (c *Client) PrimaryCalendar(ctx context.Context) (string, error) {
+	var r struct {
+		ID string `json:"id"`
+	}
+	if err := c.call(ctx, "GET", c.CalendarURL+"/calendars/primary", nil, &r); err != nil {
+		return "", err
+	}
+	return r.ID, nil
+}
+
 // Events: a calendar's events from now on, within the window, in words ("Mon 10:00 Dentist").
 func (c *Client) Events(ctx context.Context, id string, window time.Duration, n int) ([]string, error) {
 	now := c.Now()

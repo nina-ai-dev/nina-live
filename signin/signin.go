@@ -327,8 +327,8 @@ func (s *Store) Health(ctx context.Context) Health {
 			h.State, h.Detail = "scope_missing", "signed in, but not allowed: "+strings.Join(short(h.Missing), ", ")
 		}
 	}
-	if h.Account != "" && h.State == "ok" {
-		h.Detail = "signed in as " + h.Account
+	if h.Account != "" { // whose account, said either way (the user, 2026-12-10)
+		h.Detail = strings.Replace(h.Detail, "signed in", "signed in as "+h.Account, 1)
 	}
 	return h
 }
@@ -345,6 +345,24 @@ func Missing(granted, want []string) []string {
 		}
 	}
 	return out
+}
+
+// SetAccount records the account's address on the sign-in kept, when it has none (one made before her sign-in
+// asked Google for it): nothing else changes, and no .prev is made (the person's screens say whose account it is:
+// the user, 2026-12-10).
+func (s *Store) SetAccount(who string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, err := s.load()
+	if err != nil {
+		return err
+	}
+	if t.Account != "" || who == "" {
+		return nil
+	}
+	n := *t
+	n.Account = who
+	return s.writeLocked(n, false)
 }
 
 // Save keeps a new token (a sign-in's): the one it replaces goes to .prev; chmod 600.

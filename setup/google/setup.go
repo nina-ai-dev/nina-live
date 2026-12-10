@@ -441,11 +441,37 @@ func checkGoogle(ctx context.Context, s *gs, _ string) setup.Result {
 	case "invalid_grant":
 		return setup.Result{Detail: h.Detail, Hint: "Google has ended that sign-in. Sign in again."}
 	case "scope_missing":
+		s.learnAccount(ctx)
 		return setup.Result{Detail: h.Detail, Hint: "You chose a service the sign-in does not cover yet. Sign in again: I ask only for what is missing."}
 	case "error":
 		return setup.Result{Detail: h.Detail}
 	}
+	s.learnAccount(ctx)
 	return s.googleAPIs(ctx)
+}
+
+// learnAccount: a sign-in kept without the account's address (made before she asked Google for it) learns it once,
+// from the account's own calendar, so her screens say whose account it is (the user, 2026-12-10). Nothing said when
+// it cannot (no calendar scope): her screens then say only "signed in", as before.
+func (s *gs) learnAccount(ctx context.Context) {
+	if t := s.store().Token(); t == nil || t.Account != "" {
+		return
+	}
+	if who, err := s.client().PrimaryCalendar(ctx); err == nil && strings.Contains(who, "@") {
+		if err := s.store().SetAccount(who); err != nil {
+			log.Printf("google setup: the account's address not kept: %v", err)
+		}
+	}
+}
+
+// client: her Google client on her credential, at the setup's Google (a test's far end, else Google's own).
+func (s *gs) client() *Client {
+	g := FromSource(s.store())
+	g.HTTP = s.http()
+	if e := strings.TrimRight(s.E.Google, "/"); e != "" {
+		g.CalendarURL, g.TasksURL, g.PhotosURL, g.PickerURL = e+"/calendar", e+"/tasks", e+"/photos", e+"/picker"
+	}
+	return g
 }
 
 // googleAPIs: Calendar, Tasks and Photos called with her credential (what each said), each a cheap read. Minutes
@@ -453,16 +479,12 @@ func checkGoogle(ctx context.Context, s *gs, _ string) setup.Result {
 // her quota project not usable yet) is tried again three times (setup.Settle: 2 s, 5 s, 10 s), and said per service:
 // ready, not ready yet, or refused (the maintainer, 2026-12-08: "3 times check if calendar and other available").
 func (s *gs) googleAPIs(ctx context.Context) setup.Result {
-	g := FromSource(s.store())
-	g.HTTP = s.http()
+	g := s.client()
 	// her tasks project just made: its owner's permission to carry the calls' quota propagates for minutes (live,
 	// 2026-12-05): a refused call waits a little, then goes on the sign-in client's quota, rather than failing her check
 	g.QuotaWaits, g.Logf = s.g.QuotaWaits, log.Printf
 	if g.QuotaWaits == nil {
 		g.QuotaWaits = []time.Duration{time.Second, 2 * time.Second}
-	}
-	if e := strings.TrimRight(s.E.Google, "/"); e != "" {
-		g.CalendarURL, g.TasksURL, g.PhotosURL, g.PickerURL = e+"/calendar", e+"/tasks", e+"/photos", e+"/picker"
 	}
 	var ok, bad []string
 	var parts []setup.Part
