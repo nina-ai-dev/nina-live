@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/nina-ai-dev/nina-live/setup"
@@ -94,3 +95,22 @@ func setupOnlyConfig(c *Config) {
 
 // liveVoice: the dialogue's mind is a Gemini Live model (a text mind is PROVIDER:MODEL)
 func liveVoice(mind string) bool { return !strings.Contains(mind, ":") }
+
+// unreachableWords: her words when her mind cannot be reached (dialogue.Unreachable), from what she knows at that
+// moment: her voice's key file has no key (her setup mode), and where her setup asks for it (its guide open on her
+// screens: that integration and step; else her settings' setup). A key there: "" (the network's, her own sentence).
+// (nina-controller, 2026-12-10: a line typed to her in setup mode got an empty reply.)
+func unreachableWords(voiceKey string, setupOf func() *setup.Setup) func(error) string {
+	return func(error) string {
+		if hasKey(voiceKey) {
+			return ""
+		}
+		where := "My setup, in my settings on this screen, asks for it."
+		if st := setupOf(); st != nil {
+			if in, n, ok := st.Current(); ok && n >= 0 && n < len(in.Steps) {
+				where = fmt.Sprintf("My setup is open on this screen, at %s: %s.", in.Title, in.Steps[n].Title)
+			}
+		}
+		return "I can't answer yet: there is no Gemini key here, and I need one to think and to speak. " + where
+	}
+}

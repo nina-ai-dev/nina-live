@@ -3,7 +3,10 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/nina-ai-dev/nina-live/setup"
 )
 
 // PROTOTYPE (s-5621d2ba). Her two Gemini keys: the voice's and her tasks' (tasks, fallbacks, search, narration). Both
@@ -80,5 +83,28 @@ func TestHerTwoGeminiKeys(t *testing.T) {
 	}
 	if !liveVoice("gemini-3.1-flash-live-preview") || liveVoice("openrouter:x/y") {
 		t.Error("liveVoice")
+	}
+}
+
+// In her setup mode (no Gemini key) a line typed to her is answered from what she knows: no key, and where her setup
+// asks for it, its guide's integration and step when open (nina-controller, 2026-12-10: the reply was empty).
+// CONTROLS: no guide open, her settings' setup is named; a key there, nothing of hers (the network's: her sentence).
+func TestHerWordsWithNoKeyNameHerSetup(t *testing.T) {
+	dir := t.TempDir()
+	key := filepath.Join(dir, "gemini.key")
+	st := setup.New(setup.Paths{Gemini: key})
+	words := unreachableWords(key, func() *setup.Setup { return st })
+	if w := words(nil); !strings.Contains(w, "no Gemini key") || !strings.Contains(w, "in my settings on this screen") {
+		t.Errorf("CONTROL: no guide open: %q", w)
+	}
+	if ok, err := st.Action("setup_add", "gemini"); !ok || err != nil {
+		t.Fatalf("the guide: %v %v", ok, err)
+	}
+	if w := words(nil); !strings.Contains(w, "no Gemini key") || !strings.Contains(w, "open on this screen, at Gemini key: A Gemini API key") {
+		t.Errorf("the guide open: %q", w)
+	}
+	os.WriteFile(key, []byte("AIza-a-key\n"), 0o600)
+	if w := words(nil); w != "" {
+		t.Errorf("CONTROL: a key there: %q", w)
 	}
 }
