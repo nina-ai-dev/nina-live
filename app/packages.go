@@ -56,13 +56,32 @@ func packageOf(pl Plugin, proc Process) (ontolink.Package, error) {
 	return ontolink.Package{Name: d.Name, Dir: dir, Image: image, SHA256: pl.PackageSHA256}, nil
 }
 
-// loadPackages: every listed plugin that is on and brings its own rules.
+// loadPackages: every listed plugin that is on and brings its own rules; one that is off has its card only (her
+// voice's tools are made once: turned on while she runs, it is there already).
 func (a *App) loadPackages(listed []Plugin) {
 	for _, pl := range listed {
 		if a.live != nil && a.live.isOff(pl.Name) {
+			a.packageCard(pl)
 			continue
 		}
 		a.loadPackage(pl)
+	}
+}
+
+func (a *App) packageCard(pl Plugin) {
+	if a.K == nil || pl.Path == "" {
+		return
+	}
+	proc, _, ok, _ := pluginProcess(expand(pl.Path))
+	if !ok || proc.Package == nil {
+		return
+	}
+	pkg, err := packageOf(pl, proc)
+	if err == nil {
+		err = a.K.PackageCard(core.PluginPackage{Plugin: pl.Name, Pkg: pkg})
+	}
+	if err != nil {
+		stdlog.Printf("plugin %s (off): no card: %v", pl.Name, err)
 	}
 }
 

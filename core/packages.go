@@ -67,6 +67,8 @@ type packages struct {
 	order  []string
 	waits  map[string][2]string // a timer's subject → the procedure and the wait it carries (WaitOver at its ring)
 	going  map[string]string    // an open procedure of a package → its plugin's package (kept in her log: packages going)
+	about  map[string]string    // an open procedure → the person's words for it (its begin's frame: "pasta")
+	asking string               // the words of the call being asked now (calls are one at a time: Home.Hold)
 	told   bool                 // what was going before her restart: said once
 }
 
@@ -167,8 +169,13 @@ func (k *Core) packageCrossing(what string) {
 			k.pk.going = map[string]string{}
 		}
 		k.pk.going[proc] = name
+		if k.pk.about == nil {
+			k.pk.about = map[string]string{}
+		}
+		k.pk.about[proc] = k.pk.asking
 	} else if _, ours := k.pk.going[proc]; ours {
 		delete(k.pk.going, proc)
+		delete(k.pk.about, proc)
 	} else {
 		return
 	}
@@ -179,6 +186,40 @@ func (k *Core) packageCrossing(what string) {
 		}
 		k.Log.Append(k.Cfg.Now(), "packages", "going", "", what, now, 1)
 	}
+}
+
+// PackageCard makes the card of an installed plugin's package that is off, without loading it: her voice's tools are
+// fixed when her voice starts, so a plugin turned on while she runs has its card there already (a call says it is off
+// until then). Only from the certified files (its digest is its pin): nothing unchecked goes into her tools.
+func (k *Core) PackageCard(pp PluginPackage) error {
+	name := pp.Pkg.Name
+	if k.gate == nil {
+		return fmt.Errorf("%s: her home's gate is off: no card", name)
+	}
+	got, err := ontolink.Digest(pp.Pkg)
+	if err != nil {
+		return fmt.Errorf("%s: its files: %w", name, err)
+	}
+	if pp.Pkg.SHA256 == "" || !strings.EqualFold(got, pp.Pkg.SHA256) {
+		return fmt.Errorf("%s: it is not the certified package (sha256 %s, want %q)", name, got, pp.Pkg.SHA256)
+	}
+	if _, taken := k.gate.L.Plugins[name]; taken {
+		return fmt.Errorf("%s: she has a domain of that name", name)
+	}
+	card, err := metishome.ToolForDir(pp.Pkg.Dir, name)
+	if err != nil {
+		return fmt.Errorf("%s: its card: %w", name, err)
+	}
+	k.pk.mu.Lock()
+	defer k.pk.mu.Unlock()
+	if k.pk.cards == nil {
+		k.pk.loaded, k.pk.cards = map[string]*ownRules{}, map[string]metishome.Tool{}
+	}
+	if _, had := k.pk.cards[name]; !had {
+		k.pk.order = append(k.pk.order, name)
+		k.pk.cards[name] = card
+	}
+	return nil
 }
 
 // UnloadPackage takes the package a plugin brought away (the plugin turned off, updated, uninstalled; named by the
@@ -275,7 +316,15 @@ func (k *Core) callPackage(from, name string, args map[string]any) (status, text
 	role := k.asksAs("owner")
 	var o ontolink.Outcome
 	var err error
-	k.Home.Hold(func() { o, err = k.gate.L.Person(role, name, verb, f) })
+	k.Home.Hold(func() {
+		k.pk.mu.Lock()
+		k.pk.asking = frameWords(f)
+		k.pk.mu.Unlock()
+		o, err = k.gate.L.Person(role, name, verb, f)
+		k.pk.mu.Lock()
+		k.pk.asking = ""
+		k.pk.mu.Unlock()
+	})
 	k.packageLog("call", map[string]any{"plugin": name, "verb": verb, "frame": f, "from": from, "role": role,
 		"status": o.Status, "reason": o.Reason, "because": o.Because, "error": errText(err)})
 	what := strings.ToLower(verb)
@@ -314,12 +363,12 @@ func (k *Core) carryWait(pr ontolink.Proposal) bool {
 		}()
 		return false
 	}
-	subject := fmt.Sprintf("the wait %s of %s", f["wait"], f["for"])
 	k.pk.mu.Lock()
+	subject := k.waitWords(f)
 	if k.pk.waits == nil {
 		k.pk.waits = map[string][2]string{}
 	}
-	k.pk.waits[subject] = [2]string{f["for"], f["wait"]}
+	k.pk.waits[subject] = [2]string{f["for"], f["wait"]} // the ids are the host's: she says the person's words
 	k.pk.mu.Unlock()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), k.Cfg.CallTimeout)
@@ -334,6 +383,44 @@ func (k *Core) carryWait(pr ontolink.Proposal) bool {
 		k.packageLog("wait", map[string]any{"for": f["for"], "wait": f["wait"], "minutes": f["minutes"], "timer": o.Status, "error": errText(err)})
 	}()
 	return true
+}
+
+// waitWords: what she calls a procedure's wait when it is set and when it rings: the procedure's own words (what its
+// begin was asked with: "the pasta"; else its plugin: "the kitchen") and the step, when the module's values name it
+// ("the pasta: simmer"). One already taken is told apart. Called with pk.mu held.
+func (k *Core) waitWords(f ontolink.Frame) string {
+	what := k.pk.about[f["for"]]
+	if what == "" {
+		what = firstNonEmpty(k.pk.going[f["for"]], "procedure")
+	}
+	if !strings.HasPrefix(strings.ToLower(what), "the ") {
+		what = "the " + what
+	}
+	if step := strings.TrimSpace(firstNonEmpty(f["step"], f["what"])); step != "" {
+		what += ": " + step
+	}
+	s := what
+	for i := 2; ; i++ {
+		if _, taken := k.pk.waits[s]; !taken {
+			return s
+		}
+		s = fmt.Sprintf("%s (%d)", what, i)
+	}
+}
+
+// frameWords: the person's words in a call's frame ({recipe: pasta} → "pasta"), its slots in order.
+func frameWords(f ontolink.Frame) string {
+	var keys, out []string
+	for key := range f {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if v := strings.TrimSpace(f[key]); v != "" {
+			out = append(out, v)
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 // waitRang: a timer rang; if it carried a procedure's wait, her director is told the wait is over.

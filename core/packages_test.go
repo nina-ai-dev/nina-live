@@ -312,8 +312,14 @@ func TestAPluginTurnedOffIsTakenAway(t *testing.T) {
 	}
 	load()
 	card := r.packageCard(t, "griddle")
-	if st, text := card.Call(context.Background(), map[string]any{"intent": "GO"}); st != "done" {
+	if st, text := card.Call(context.Background(), map[string]any{"intent": "GO", "dish": "pancakes"}); st != "done" {
 		t.Fatalf("GO: %s %q", st, text)
+	}
+	r.k.pk.mu.Lock()
+	about := fmt.Sprint(r.k.pk.about)
+	r.k.pk.mu.Unlock()
+	if !strings.Contains(about, "pancakes") {
+		t.Errorf("the procedure's words: %s", about)
 	}
 	if err := r.k.UnloadPackage("griddle-plugin"); err != nil {
 		t.Fatal(err)
@@ -353,9 +359,12 @@ func TestWhatWasGoingEndsWithHerRestart(t *testing.T) {
 // her own proposals is dropped, as before a host carried any.
 func TestAPackagesWaitIsHerTimer(t *testing.T) {
 	r := packageRig(t)
-	subject := "the wait w1 of p9"
+	r.k.pk.mu.Lock()
+	r.k.pk.going, r.k.pk.about = map[string]string{"p9": "griddle", "p8": "griddle"}, map[string]string{"p9": "pancakes"}
+	r.k.pk.mu.Unlock()
+	subject := "the pancakes: flip"
 	if !r.k.carryWait(ontolink.Proposal{Ticket: ontolink.Ticket{Deed: "begin", Class: "timer", Plugin: "timers", Verb: "SET"},
-		Frame: ontolink.Frame{"for": "p9", "wait": "w1", "minutes": "5"}}) {
+		Frame: ontolink.Frame{"for": "p9", "wait": "w1", "minutes": "5", "step": "flip"}}) {
 		t.Fatal("a wait was not carried")
 	}
 	waitFor := func(kind string) map[string]any {
@@ -371,9 +380,17 @@ func TestAPackagesWaitIsHerTimer(t *testing.T) {
 	if w := waitFor("wait"); w["timer"] != "done" {
 		t.Errorf("its timer: %+v", w)
 	}
-	if !strings.Contains(r.k.Timers.Summary(), "w1") {
-		t.Errorf("not among her timers: %s", r.k.Timers.Summary())
+	if sum := r.k.Timers.Summary(); !strings.Contains(sum, subject) || strings.Contains(sum, "w1") || strings.Contains(sum, "p9") {
+		t.Errorf("her timers say: %s", sum) // the person's words, the ids the host's
 	}
+	r.k.pk.mu.Lock()
+	if w := r.k.waitWords(ontolink.Frame{"for": "p8", "wait": "w1"}); w != "the griddle" {
+		t.Errorf("a procedure begun without words: %q", w)
+	}
+	if w := r.k.waitWords(ontolink.Frame{"for": "p9", "wait": "w2", "step": "flip"}); w != "the pancakes: flip (2)" {
+		t.Errorf("a second wait of the same words: %q", w)
+	}
+	r.k.pk.mu.Unlock()
 	r.k.waitRang(subject)
 	if w := waitFor("wait-over"); w["for"] != "p9" || w["wait"] != "w1" {
 		t.Errorf("told: %+v", w)
@@ -382,4 +399,34 @@ func TestAPackagesWaitIsHerTimer(t *testing.T) {
 		t.Errorf("CONTROL: another proposal was carried")
 	}
 	waitFor("not-carried")
+}
+
+// A plugin off at her start has its card in her voice already (from its certified files), saying it is off until it
+// is turned on. CONTROL: files that are not the pinned ones make no card.
+func TestAnOffPluginsCardIsThereAndSaysItIsOff(t *testing.T) {
+	r := packageRig(t)
+	pkg := griddlePackage(t, "griddle")
+	bad := pkg
+	bad.SHA256 = strings.Repeat("0", 64)
+	if err := r.k.PackageCard(PluginPackage{Plugin: "griddle-plugin", Pkg: bad}); err == nil || len(r.k.PackageTools(FromVoice)) != 0 {
+		t.Fatalf("CONTROL: a card from unpinned files: %v", err)
+	}
+	if err := r.k.PackageCard(PluginPackage{Plugin: "griddle-plugin", Pkg: pkg}); err != nil {
+		t.Fatal(err)
+	}
+	card := r.packageCard(t, "griddle")
+	if st, text := card.Call(context.Background(), map[string]any{"intent": "NEXT"}); st != "refused" || !strings.Contains(text, "off") {
+		t.Errorf("off: %s %q", st, text)
+	}
+	mod := &fakeModule{}
+	mod.answer.Store(`{"atoms": ["ready"]}`)
+	if err := r.k.LoadPackage(PluginPackage{Plugin: "griddle-plugin", Pkg: pkg, Read: mod.read}); err != nil {
+		t.Fatal(err)
+	}
+	if st, text := card.Call(context.Background(), map[string]any{"intent": "GO"}); st != "done" {
+		t.Errorf("the same card, on: %s %q", st, text)
+	}
+	if n := len(r.k.PackageTools(FromVoice)); n != 1 {
+		t.Errorf("%d cards", n)
+	}
 }
