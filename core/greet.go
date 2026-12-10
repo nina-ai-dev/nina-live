@@ -14,7 +14,25 @@ import (
 // Off unless Cfg.GreetAfter is set (the premises': her role in an office is its communication; at home a person
 // passing the screen is no occasion).
 
-// greet: somebody arrived; the place was empty since EMPTY (the world's time; 0: never seen empty).
+// emptyAtStart: since when the place counts as empty when she starts, from her own log: the time of her last presence
+// event before the start (the last "left", or the last of any kind when nobody had left since: whoever was there may
+// still be). A Pi powered off overnight: the night is the gap, and the morning's first person is greeted; a restart a
+// minute after somebody was seen: no greeting. No presence event ever: empty since her first start (her log's oldest
+// event); an empty log: since now.
+func (k *Core) emptyAtStart(ctx context.Context) float64 {
+	if k.Log == nil {
+		return 0
+	}
+	if at, ok, err := k.Log.LastAt(ctx, "presence"); err == nil && ok {
+		return at
+	}
+	if at, ok, err := k.Log.FirstAt(ctx); err == nil && ok {
+		return at
+	}
+	return k.Cfg.Now()
+}
+
+// greet: somebody arrived; the place was empty since EMPTY (the world's time; 0: not known).
 func (k *Core) greet(empty float64) {
 	g := k.gate
 	if g == nil || k.Cfg.GreetAfter <= 0 || empty == 0 || k.Cfg.Now()-empty < k.Cfg.GreetAfter.Seconds() {

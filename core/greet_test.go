@@ -1,16 +1,18 @@
 package core
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
-// Somebody coming in after the place was empty is an occasion for a word of hers, when her rules say so: not the
-// first reading after her start, not while the person asked for quiet (her narration: urgent things only), and again
-// once they let her speak again.
+// Somebody coming in after the place was empty is an occasion for a word of hers, when her rules say so: the first
+// reading after her first start too (empty since then), not while the person asked for quiet (her narration: urgent
+// things only), and again once they let her speak again.
 func TestSomebodyComingInIsGreetedUnlessQuietIsAsked(t *testing.T) {
 	rigConfig = func(c *Config) { c.GreetAfter = time.Millisecond } // before her loop runs
 	t.Cleanup(func() { rigConfig = nil })
@@ -34,24 +36,24 @@ func TestSomebodyComingInIsGreetedUnlessQuietIsAsked(t *testing.T) {
 	comes := func() { r.k.Presence(Presence{Present: true, Distance: 3}) }
 	leaves := func() { r.k.Presence(Presence{}); time.Sleep(20 * time.Millisecond) }
 	comes()
-	if n := greeted(); n != 0 {
-		t.Fatalf("greeted somebody who may have been here all along: %d", n)
+	if n := greeted(); n != 1 {
+		t.Fatalf("the first person since her first start: %d greetings\n%v", n, r.v.notes)
 	}
 	leaves()
 	comes()
-	if n := greeted(); n != 1 {
+	if n := greeted(); n != 2 {
 		t.Fatalf("somebody came in: %d greetings\n%v", n, r.v.notes)
 	}
 	leaves()
 	r.k.Narration("urgent", "settings")
 	comes()
-	if n := greeted(); n != 1 {
+	if n := greeted(); n != 2 {
 		t.Fatalf("greeted while quiet was asked: %d", n)
 	}
 	leaves()
 	r.k.Narration("important", "settings")
 	comes()
-	if n := greeted(); n != 2 {
+	if n := greeted(); n != 3 {
 		t.Fatalf("quiet is over: %d greetings", n)
 	}
 }
@@ -162,5 +164,58 @@ func TestDoNotDisturbByTheSwitchThePhoneAndTheTimeOfDay(t *testing.T) {
 	quiet(false, "all ended")
 	if _, err := r.k.Action("dnd_spans", `[{"from":"25:00","to":"07:00"}]`); err == nil {
 		t.Fatal("a time that is none was taken")
+	}
+}
+
+// A start is not "never seen empty": the place has been empty since her last presence event before it. The office's
+// Pi powered off overnight greets the morning's first person; a restart a minute after somebody was at the screen
+// greets nobody (they may still be there); a log with no presence event at all counts from her first start.
+func TestTheFirstPersonAfterHerStartIsGreetedAfterAnEmptyNight(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		seed   func(L *nlog.Log, now float64)
+		greets int
+	}{
+		{"left in the evening, Pi off overnight", func(L *nlog.Log, now float64) {
+			L.Append(now-13*3600, "presence", "near", "", "", map[string]any{"distance": 0.8}, 1)
+			L.Append(now-13*3600+60, "presence", "left", "", "", map[string]any{}, 1)
+		}, 1},
+		{"restarted a minute after somebody was near (control)", func(L *nlog.Log, now float64) {
+			L.Append(now-3600, "presence", "left", "", "", map[string]any{}, 1)
+			L.Append(now-60, "presence", "near", "", "", map[string]any{"distance": 1.2}, 1)
+		}, 0},
+		{"no presence event ever, first start long ago", func(L *nlog.Log, now float64) {
+			L.Append(now-8*3600, "sys", "start", "", "", map[string]any{}, 1)
+		}, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rigLog = filepath.Join(t.TempDir(), "nina.db")
+			L, err := nlog.Open(rigLog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.seed(L, float64(time.Now().UnixNano())/1e9)
+			L.Close()
+			rigConfig = func(c *Config) { c.GreetAfter = 10 * time.Minute } // the office's (day.yaml: greet_after 10m)
+			t.Cleanup(func() { rigConfig, rigLog = nil, "" })
+			r := newRig(t, tasks.All)
+			rigConfig = nil
+			if r.k.gate == nil {
+				t.Skip("no ontology")
+			}
+			r.k.Presence(Presence{Present: true, Distance: 3})
+			time.Sleep(300 * time.Millisecond)
+			r.v.mu.Lock()
+			defer r.v.mu.Unlock()
+			n := 0
+			for _, s := range r.v.notes {
+				if strings.Contains(s, "has just come in") {
+					n++
+				}
+			}
+			if n != c.greets {
+				t.Fatalf("%d greetings, want %d\n%v", n, c.greets, r.v.notes)
+			}
+		})
 	}
 }

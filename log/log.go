@@ -264,6 +264,24 @@ func (l *Log) Latest(ctx context.Context, stream, kind string) (Event, bool, err
 	return e, true, nil
 }
 
+// LastAt is the time of the stream's last event, of any kind (ok false: none).
+func (l *Log) LastAt(ctx context.Context, stream string) (float64, bool, error) {
+	var at sql.NullFloat64
+	if err := l.db.QueryRowContext(ctx, `SELECT MAX(at) FROM events WHERE stream = ?`, stream).Scan(&at); err != nil {
+		return 0, false, err
+	}
+	return at.Float64, at.Valid, nil
+}
+
+// FirstAt is the time of the log's oldest event, of any stream (ok false: an empty log).
+func (l *Log) FirstAt(ctx context.Context) (float64, bool, error) {
+	var at sql.NullFloat64
+	if err := l.db.QueryRowContext(ctx, `SELECT MIN(at) FROM events`).Scan(&at); err != nil {
+		return 0, false, err
+	}
+	return at.Float64, at.Valid, nil
+}
+
 // Prune deletes the stream's events before seq (a snapshot has made them unneeded), but for the
 // kinds kept → how many. The other streams are kept whole: the conversations are kept for mining.
 func (l *Log) Prune(stream string, before int64, keep ...string) (int64, error) {

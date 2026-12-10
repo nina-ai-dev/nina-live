@@ -553,6 +553,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		}
 		k.Explain.UseCone, k.Explain.ConeStop = !c.ExplainConeOff, metishome.WhyStopRule{Kind: c.ExplainConeStop}
 	}
+	k.emptySince = k.emptyAtStart(ctx) // a start is not "never seen empty": the morning's first person is greeted (greet.go)
 	return k, nil
 }
 
