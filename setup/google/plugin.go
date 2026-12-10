@@ -56,9 +56,12 @@ type Google struct {
 	chosen []string // the services the person lets her use (Services' ids)
 }
 
-// New is the plugin with its defaults: the sign-in on port 8765, Calendar, Tasks and Photos chosen.
+// New is the plugin with its defaults: the sign-in on port 8765; Calendar, Tasks, Photos, her voice and Drive
+// documents chosen, so a first sign-in asks for every permission her desk uses (documents, drive.file) at once
+// (the user, 2026-12-10: "cover the permissions in the list on the initial initialization"; asked later, a sign-in
+// lost earlier grants).
 func New() *Google {
-	return &Google{SignInPort: 8765, chosen: []string{"calendar", "tasks", "photos", "voice"},
+	return &Google{SignInPort: 8765, chosen: []string{"calendar", "tasks", "photos", "voice", "documents"},
 		ClientID: NinaDesktopClientID, ClientFiles: NinaClientFiles}
 }
 

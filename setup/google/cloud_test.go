@@ -405,7 +405,7 @@ func TestHerGoogleRowFollows(t *testing.T) {
 		}
 		return nil
 	}
-	if w := row()["why"]; w != "Calendar, Tasks, Photos, Gemini and Her voice (Gemini Live)" {
+	if w := row()["why"]; w != "Calendar, Tasks, Photos, Gemini, Her voice (Gemini Live) and Drive documents" {
 		t.Errorf("the row's line: %v", w)
 	}
 	do(t, s, "setup_next", "")

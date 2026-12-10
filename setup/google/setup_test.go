@@ -30,6 +30,10 @@ const (
 	haTok   = "ha-good-token"
 )
 
+// byDefault: the scopes of the services chosen on a fresh setup (Calendar, Tasks, Photos, Drive documents: the
+// first six and the last three of Scopes), what a first sign-in asks for
+var byDefault = append(append([]string(nil), Scopes[:6]...), Scopes[len(Scopes)-3:]...)
+
 // far is every far end the checks call: Gemini, YouTube, OpenRouter, Home Assistant, SearXNG, Google's
 // token service and its Calendar, Tasks and Photos.
 func far(t *testing.T, scope string) *httptest.Server {
@@ -270,12 +274,12 @@ func TestANewKey(t *testing.T) {
 // account chosen; the redirect gives the refresh token for the chosen services' scopes, kept, and each chosen
 // service answers with it.
 func TestTheGoogleSignIn(t *testing.T) {
-	s, dir, said := machine(t, strings.Join(Scopes[:6], " "))
+	s, dir, said := machine(t, strings.Join(byDefault, " "))
 	do(t, s, "setup_add", "google")
-	if r := active(s)["result"].(map[string]any); r["ok"] != true || r["detail"] != "chosen: Calendar, Tasks, Photos, Her voice (Gemini Live)" {
+	if r := active(s)["result"].(map[string]any); r["ok"] != true || r["detail"] != "chosen: Calendar, Tasks, Photos, Her voice (Gemini Live), Drive documents" {
 		t.Errorf("the services chosen by default: %v", r)
 	}
-	if (*said)[0] != "You chose Calendar, Tasks, Photos and Her voice (Gemini Live). Press Next to keep it." {
+	if (*said)[0] != "You chose Calendar, Tasks, Photos, Her voice (Gemini Live) and Drive documents. Press Next to keep it." {
 		t.Errorf("said: %q", *said)
 	}
 	do(t, s, "setup_next", "")
@@ -286,7 +290,7 @@ func TestTheGoogleSignIn(t *testing.T) {
 	si := active(s)["signin"].(map[string]any)
 	u, _ := url.Parse(si["url"].(string))
 	if u.Query().Get("redirect_uri") != fmt.Sprintf("http://localhost:%d/", gOf[s].SignInPort) || u.Query().Get("access_type") != "offline" ||
-		u.Query().Get("scope") != strings.Join(Scopes[:6], " ")+" openid email" || u.Query().Get("include_granted_scopes") != "true" ||
+		u.Query().Get("scope") != strings.Join(byDefault, " ")+" openid email" || u.Query().Get("include_granted_scopes") != "true" ||
 		u.Query().Get("code_challenge_method") != "S256" || u.Query().Get("code_challenge") == "" ||
 		u.Query().Get("client_id") != "nina-id.apps.googleusercontent.com" || u.Query().Get("prompt") != "select_account consent" {
 		t.Fatalf("the sign-in's page: %s", u)
@@ -323,7 +327,7 @@ func TestChoosingServices(t *testing.T) {
 	if _, err := s.Action("setup_services", "calendar,fax"); err == nil || !strings.Contains(err.Error(), "no Google service") {
 		t.Errorf("fax chosen: %v", err)
 	}
-	if got := gOf[s].Chosen(); fmt.Sprint(got) != "[calendar tasks photos voice]" {
+	if got := gOf[s].Chosen(); fmt.Sprint(got) != "[calendar tasks photos voice documents]" {
 		t.Errorf("a refused choice changed it: %v", got)
 	}
 	do(t, s, "setup_services", "calendar, youtube,gemini")
@@ -506,7 +510,7 @@ func TestSignOut(t *testing.T) {
 // phone's app in the background: no network for it); the page says to go back to her, and the code is tried
 // again until the service answers: then signed in, the token kept.
 func TestSignInFinishesWhenGoogleIsReachable(t *testing.T) {
-	s, _, said := machine(t, strings.Join(Scopes[:6], " "))
+	s, _, said := machine(t, strings.Join(byDefault, " "))
 	good, _ := url.Parse(s.E.GoogleToken)
 	ln, _ := net.Listen("tcp", "127.0.0.1:0") // a port with nothing on it yet: not reachable
 	addr := ln.Addr().String()
