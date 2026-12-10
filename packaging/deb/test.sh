@@ -34,6 +34,22 @@ C=/home/ada/.config/nina; url=$(cat $C/panel.url); tok=$(cat $C/panel.token)
 [ "$(stat -c %a $C)" = 700 ] && [ "$(stat -c %a $C/panel.token)" = 600 ] && [ "$(stat -c %a $C/keys)" = 700 ] || fail "modes: $(stat -c '%n %a' $C $C/panel.token $C/keys)"
 grep -q "addr: \"127.0.0.1:8771\", token_file: $C/panel.token" $C/dialogue.yaml || fail "her settings: $(grep web: $C/dialogue.yaml)"
 echo "ok first start: settings, token (64 hex, 600), address $url"
+# a port of the person's own (panel.port): at the first start, and changed later
+useradd -m -u 1002 bob
+install -d -o bob -m 700 /home/bob/.config /home/bob/.config/nina
+echo 8790 > /home/bob/.config/nina/panel.port; chown bob /home/bob/.config/nina/panel.port
+su bob -c 'timeout 20 /opt/nina/bin/nina-start > /tmp/bob.log 2>&1 &'
+for i in $(seq 1 20); do [ -s /home/bob/.config/nina/panel.url ] && break; sleep 1; done
+[ "$(cat /home/bob/.config/nina/panel.url)" = http://127.0.0.1:8790 ] || fail "panel.port 8790 at the first start: $(cat /home/bob/.config/nina/panel.url)"
+grep -q 'addr: "127.0.0.1:8790"' /home/bob/.config/nina/dialogue.yaml || fail "panel.port in her settings: $(grep web: /home/bob/.config/nina/dialogue.yaml)"
+for i in $(seq 1 25); do curl -s -o /dev/null http://127.0.0.1:8790/ && break; sleep 1; done
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8790/api/state)" = 401 ] || fail "her panel on 8790"
+pkill -u bob -f /opt/nina/bin/nina || true; sleep 2
+echo 8791 > /home/bob/.config/nina/panel.port
+su bob -c 'timeout 5 /opt/nina/bin/nina-start > /tmp/bob2.log 2>&1' || true
+[ "$(cat /home/bob/.config/nina/panel.url)" = http://127.0.0.1:8791 ] && grep -q 'addr: "127.0.0.1:8791"' /home/bob/.config/nina/dialogue.yaml || fail "panel.port changed to 8791: $(cat /home/bob/.config/nina/panel.url)"
+pkill -u bob -f /opt/nina/bin/nina || true
+echo "ok panel.port: 8790 at the first start (her panel answers there), 8791 when changed"
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 [ "$(code $url/api/state)" = 401 ] || fail "her panel without the token: $(code $url/api/state)"
 [ "$(code -H "Authorization: Bearer $tok" $url/api/state)" = 200 ] || { tail -20 /tmp/nina.log; fail "her panel with the token"; }

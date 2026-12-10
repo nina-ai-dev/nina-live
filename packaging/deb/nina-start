@@ -12,13 +12,21 @@ mkdir -p "$CFG/keys" "$DATA/plugins"
 uid=$(id -u)
 port=8770
 if [ "$uid" -gt 1000 ] && [ "$uid" -lt 2000 ]; then port=$((8770 + uid - 1000)); fi
+# or the person's own (the user, 2026-12-10: "make it configurable"): a number in ~/.config/nina/panel.port, read at
+# each start: her settings' panel address takes it (another Nina of this account, run from a checkout, keeps 8770)
+if [ -s "$CFG/panel.port" ]; then
+	want=$(tr -dc 0-9 < "$CFG/panel.port")
+	if [ -n "$want" ] && [ "$want" -ge 1024 ] && [ "$want" -le 65535 ]; then port=$want
+	else echo "nina-start: $CFG/panel.port is not a port (1024-65535): $port" >&2; fi
+fi
 # her radio: MPD in this account (the package recommends it), on the account's own sound. Debian's MPD also runs one
 # for the whole machine on 6600, outside any account's sound, so hers takes a port of its own (6601 for uid 1000, the
 # next ones beside it); an account that has its MPD settings already keeps them, and their port
 MPDCONF="$HOME/.config/mpd/mpd.conf"
 mpd=
 if command -v mpd >/dev/null 2>&1; then
-	mport=$((6601 + port - 8770))
+	off=$((port - 8770)); { [ "$off" -ge 0 ] && [ "$off" -lt 1000 ]; } || off=0
+	mport=$((6601 + off))
 	if [ ! -e "$MPDCONF" ]; then
 		mkdir -p "$HOME/.config/mpd" "$HOME/.local/state/mpd" "$DATA/music"
 		cat > "$MPDCONF" <<M
@@ -46,6 +54,10 @@ first=
 [ -e "$CFG/dialogue.yaml" ] || fill "$ETC/dialogue.yaml" > "$CFG/dialogue.yaml"
 # her panel's token: this account's, made once (32 random bytes as hex)
 [ -s "$CFG/panel.token" ] || od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$CFG/panel.token"
+# a port the person set: her settings' panel address takes it (its host kept)
+if [ -s "$CFG/panel.port" ]; then
+	sed -i "s|\(web:.*addr: *\"[0-9.]*:\)[0-9]*\"|\1$port\"|" "$CFG/dialogue.yaml"
+fi
 # her panel's address as her settings have it (the line of her web plugin), for nina-ui
 addr=$(sed -n 's/.*web:.*addr: *"\{0,1\}\([0-9.:]*\)"\{0,1\}.*/\1/p' "$CFG/dialogue.yaml" | head -1)
 printf 'http://%s\n' "${addr:-127.0.0.1:$port}" | sed 's|//0\.0\.0\.0:|//127.0.0.1:|' > "$CFG/panel.url"

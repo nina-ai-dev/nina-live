@@ -14,7 +14,8 @@ and later). Her window on a GNOME desktop is a separate package, `nina-ui`, from
 | `~/.local/share/nina/` | the account's: her memory (`nina.db`), her plugins |
 
 - **Her panel** is the account's own. It listens on 127.0.0.1, on port 8770 for the first account (uid 1000) and the
-  ports after it for later accounts. Every request carries the account's token (`panel.token`): `nina-ui` and a kiosk
+  ports after it for later accounts; or on the account's own port: a number in `~/.config/nina/panel.port`, read at
+  each start (e.g. beside a Nina run from a checkout on 8770). Every request carries the account's token (`panel.token`): `nina-ui` and a kiosk
   open it once with `?token=`, and an API client sends `Authorization: Bearer`.
 - **Her first start** writes her settings and token, and installs her search plugin and Google's from her marketplace.
 - **Her keys** come from her setup mode's guide: a Google sign-in with Nina's own sign-in client, then she makes her
