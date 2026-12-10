@@ -39,6 +39,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -171,6 +172,9 @@ type procs struct {
 	channels map[string]string
 }
 
+// errNotYet: a plugin's call to her before she runs (her home's plugin is started before her): it may tell again.
+var errNotYet = errors.New("she is not taking it yet (she is starting): tell again")
+
 // who is the plugin a token is of ("" none).
 func (p *procs) who(token string) string {
 	if p == nil || token == "" {
@@ -241,6 +245,10 @@ func (p *procs) Action(action, arg string) (bool, error) {
 	case "observe":
 		if strings.TrimSpace(a.Key) == "" {
 			return true, fmt.Errorf("observe: a key")
+		}
+		if p.observe == nil { // her home's plugin, started before her (remotehome.go), tells before she runs: said so,
+			// not a nil call (pero, 2026-12-10: tuya's first tick panicked in her process, its readings lost)
+			return true, errNotYet
 		}
 		p.observe("plugin:"+strings.TrimSpace(a.Key), strings.TrimSpace(a.Line))
 	case "plugin_event":
@@ -419,6 +427,13 @@ func (p *procs) adopt(o *procs) {
 	for k, s := range o.sups { // their supervisors hers now: their tokens and changes in her procs
 		p.sups[k] = s
 		s.pp.Store(p)
+		// its first ready was before her: nobody heard it (procs.ready was the early procs', nil). Hers now.
+		s.mu.Lock()
+		isReady := s.state == "ready"
+		s.mu.Unlock()
+		if isReady && p.ready != nil {
+			go p.ready(k)
+		}
 	}
 }
 
