@@ -1,0 +1,15 @@
+[Unit]
+Description=Nina's presence radar (nina-core): an LD2410C on this Pi's UART, for Nina in this account
+Documentation=https://github.com/nina-ai-dev/nina-live/tree/main/packaging/deb
+After=nina.service
+# a Pi's UART, and this account's choice (~/.config/nina/radar.env: the machine's tuning); elsewhere it stays off
+ConditionPathExists=/dev/serial0
+ConditionPathExists=%h/.config/nina/radar.env
+
+[Service]
+ExecStart=/opt/nina/bin/nina-radard-start
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

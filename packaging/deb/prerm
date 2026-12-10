@@ -3,10 +3,10 @@
 # keys, memory and plugins stay (~/.config/nina, ~/.local/share/nina: theirs, never the package's).
 set -e
 if [ "$1" = remove ]; then
-	deb-systemd-helper --user disable nina.service >/dev/null 2>&1 || true
+	deb-systemd-helper --user disable nina.service nina-radard.service >/dev/null 2>&1 || true
 	if command -v loginctl >/dev/null 2>&1; then
 		for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
-			systemctl --user -M "$u@" stop nina.service >/dev/null 2>&1 || true
+			systemctl --user -M "$u@" stop nina-radard.service nina.service >/dev/null 2>&1 || true
 		done
 	fi
 fi

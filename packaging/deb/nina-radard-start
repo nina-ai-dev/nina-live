@@ -1,0 +1,20 @@
+#!/bin/sh
+# nina-radard-start: her presence radar in this account (the nina-radard.service user unit runs it): an LD2410C on a
+# Pi's UART, read by nina-radard (fsttm-live's cmd/radar). Someone stepping up is posted to her panel (her "presence":
+# she wakes, as her settings' radar and presence say) with the account's token, and lifts the kiosk's dark screen
+# (nina-kiosk's screen-nudge; without the kiosk the screen is left alone). The unit runs only where /dev/serial0 is and
+# the account has ~/.config/nina/radar.env: this machine's own tuning, e.g.
+#   RADAR_ARGS="-still-min 60 -near-cm 40 -anywhere"    # pero: a radar behind the screen sees its mount
+#   RADAR_DEV=/dev/ttyAMA0                              # another UART than /dev/serial0
+set -eu
+CFG="$HOME/.config/nina"
+RADAR_DEV=/dev/serial0
+RADAR_ARGS=
+. "$CFG/radar.env"
+url=$(head -1 "$CFG/panel.url" 2>/dev/null || true)
+nudge=/usr/local/lib/nina-kiosk/screen-nudge
+if [ -x "$nudge" ]; then screen="-wake-cmd $nudge"; else screen="-screen=false"; fi
+# -off 0: the kiosk's screensaver darkens the screen, the radar only brings it back; -hass none: no Home Assistant
+# shellcheck disable=SC2086
+exec /opt/nina/bin/nina-radard -dev "$RADAR_DEV" -hass none -off 0 -nina "${url:-http://127.0.0.1:8770}" \
+	-nina-token "$CFG/panel.token" $screen $RADAR_ARGS

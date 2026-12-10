@@ -4,16 +4,19 @@
 set -euo pipefail
 OPT=${1:?OPT}; ARCH=${2:?ARCH (amd64, arm64)}; VERSION=${3:?VERSION}; OUT=${4:?OUT}
 HERE=$(cd "$(dirname "$0")" && pwd)
-[ -x "$OPT/bin/nina" ] && [ -d "$OPT/catalog" ] || { echo "build.sh: $OPT is not her /opt/nina tree" >&2; exit 1; }
+[ -x "$OPT/bin/nina" ] && [ -x "$OPT/bin/nina-radard" ] && [ -d "$OPT/catalog" ] || { echo "build.sh: $OPT is not her /opt/nina tree" >&2; exit 1; }
 R=$(mktemp -d); trap 'rm -rf "$R"' EXIT
 mkdir -p "$R/opt" "$R/usr/bin" "$R/usr/lib/systemd/user" "$R/DEBIAN"
 cp -a "$OPT" "$R/opt/nina"
 install -m 755 "$HERE/nina-start" "$R/opt/nina/bin/nina-start"
+install -m 755 "$HERE/nina-radard-start" "$R/opt/nina/bin/nina-radard-start"
 install -d "$R/opt/nina/etc/desktop"
 install -m 644 "$HERE/nina.yaml" "$HERE/dialogue.yaml" "$R/opt/nina/etc/desktop/"
 install -m 644 "$HERE/nina.service" "$R/usr/lib/systemd/user/nina.service"
+install -m 644 "$HERE/nina-radard.service" "$R/usr/lib/systemd/user/nina-radard.service"
 ln -s /opt/nina/bin/nina "$R/usr/bin/nina"
 ln -s /opt/nina/bin/nina-plugin "$R/usr/bin/nina-plugin"
+ln -s /opt/nina/bin/nina-radard "$R/usr/bin/nina-radard"
 install -m 755 "$HERE/postinst" "$HERE/prerm" "$HERE/postrm" "$R/DEBIAN/"
 size=$(du -sk "$R" | cut -f1)
 cat > "$R/DEBIAN/control" <<C

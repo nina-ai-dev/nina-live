@@ -2,6 +2,6 @@
 # nina-core postrm: purged, the package's record of her user service forgotten. An account's own files stay.
 set -e
 if [ "$1" = purge ] && command -v deb-systemd-helper >/dev/null 2>&1; then
-	deb-systemd-helper --user purge nina.service >/dev/null 2>&1 || true
+	deb-systemd-helper --user purge nina.service nina-radard.service >/dev/null 2>&1 || true
 fi
 exit 0

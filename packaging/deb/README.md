@@ -9,6 +9,7 @@ and later). Her window on a GNOME desktop is a separate package, `nina-ui`, from
 | `/opt/nina` | her binary, libraries, rules, screens: `packaging/tree.sh`'s tree |
 | `/opt/nina/bin/nina-start` | her start in an account: settings written at her first start there, never again |
 | `/usr/lib/systemd/user/nina.service` | a user service, on for every account (`deb-systemd-helper --user`) |
+| `/usr/lib/systemd/user/nina-radard.service` | her presence radar (`nina-radard`: an LD2410C on a Pi's UART), on for every account but running only where `/dev/serial0` is and the account has `~/.config/nina/radar.env` (its tuning, `RADAR_ARGS`); it posts presence to her panel with the token and lifts nina-kiosk's dark screen (`screen-nudge`) |
 | `~/.config/nina/` | the account's: `nina.yaml`, `dialogue.yaml`, `keys/`, `panel.token`, `panel.url` |
 | `~/.local/share/nina/` | the account's: her memory (`nina.db`), her plugins |
 

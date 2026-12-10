@@ -13,10 +13,14 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null
 apt-get install -y -qq curl /tmp/a.deb >/dev/null 2>&1 || { apt-get install -y /tmp/a.deb | tail -5; fail "install"; }
 . /etc/os-release; echo "== $PRETTY_NAME: installed $(dpkg-query -W -f '${Version}' nina-core)"
-for f in /opt/nina/bin/nina /opt/nina/bin/nina-start /opt/nina/bin/nina-plugin /usr/lib/systemd/user/nina.service \
+for f in /opt/nina/bin/nina /opt/nina/bin/nina-start /opt/nina/bin/nina-plugin /opt/nina/bin/nina-radard /opt/nina/bin/nina-radard-start \
+         /usr/lib/systemd/user/nina.service /usr/lib/systemd/user/nina-radard.service \
          /opt/nina/etc/desktop/nina.yaml /opt/nina/etc/desktop/dialogue.yaml /opt/nina/lib/libmetis_rt.so.0; do [ -e "$f" ] || fail "no $f"; done
 [ "$(readlink /usr/bin/nina)" = /opt/nina/bin/nina ] || fail "/usr/bin/nina"
 [ -L /etc/systemd/user/default.target.wants/nina.service ] || fail "her user service not on for every account"
+[ -L /etc/systemd/user/default.target.wants/nina-radard.service ] || fail "her radar's user service not on for every account"
+grep -q "^ConditionPathExists=%h/.config/nina/radar.env" /usr/lib/systemd/user/nina-radard.service || fail "her radar runs without its settings"
+/opt/nina/bin/nina-radard -h 2>&1 | grep -q -- -nina-token || fail "nina-radard has no -nina-token"
 ldd /opt/nina/bin/nina | grep -q "not found" && { ldd /opt/nina/bin/nina | grep "not found"; fail "a library missing"; }
 echo "ok files, links, unit on, libraries found"
 ! grep -rIlE 'AIza[0-9A-Za-z_-]{30}|sk-or-v1-[0-9a-f]{20}|-----BEGIN [A-Z ]*PRIVATE KEY' /opt/nina || fail "a key in /opt/nina"
