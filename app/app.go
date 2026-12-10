@@ -21,6 +21,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -292,6 +293,8 @@ type App struct {
 	programs *programs          // what plays with its sound (program.go)
 	personas *personaHost       // who is here (personas.go)
 	hooks    *pluginHooks       // what her plugins call back once she runs
+	canMu    sync.Mutex         // canSaid's
+	canSaid  string             // what her tasks can read and do, as last told her voice (tasksCan; reloadPlugins)
 	chans    []registry.Channel // her plugins' messaging channels (the communication plugin's WhatsApp)
 	// Setup: her guided setup (setup/): her keys, her Google account, her channels, from her settings
 	Setup   *setup.Setup
@@ -695,7 +698,12 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if setupOnly || voiceOff { // no voice key: her microphone off for this start (not saved: her next start has her own choice)
 		dcfg.Prefs.Mic = false
 	}
-	tools := withPersonWords(gateTools(voiceTools(k, reads, c.Cards), a.gate, k))
+	can := tasksCan(runtimePlugins, disabled) // what her tasks can read and do through her plugins (delegate's words)
+	stdlog.Printf("her tasks can: %s", firstOf(strings.Join(can, "; "), "nothing of her plugins'"))
+	a.canMu.Lock()
+	a.canSaid = strings.Join(can, "; ")
+	a.canMu.Unlock()
+	tools := withPersonWords(gateTools(voiceTools(k, reads, c.Cards, can), a.gate, k))
 	// choose is live for her director's remedy choices where they are configured, and for her plan's ways wherever
 	// she plans (no shadow trial running: a trial records answers and hands none over)
 	choosing := a.gate != nil && (choiceLive || planned && len(c.Home.ChoiceShadowAddressees) == 0)
@@ -1280,14 +1288,11 @@ func readTools(o Reader) []tasks.Tool {
 }
 
 // voiceTools are Gemini Live's: the home's cards, the read tools and, with tasks, delegate.
-func voiceTools(k *core.Core, reads []tasks.Tool, cards string) dialogue.Tools {
+func voiceTools(k *core.Core, reads []tasks.Tool, cards string, can []string) dialogue.Tools {
 	var del *genai.FunctionDeclaration
 	var delFn dialogue.ToolFunc
 	if k.Tasks != nil && !k.Cfg.Escalate { // with tasks.escalate, the escalate card instead
-		del = &genai.FunctionDeclaration{Name: "delegate",
-			Description: "Hand an open-ended goal to Nina's task runner: something that takes several steps, " +
-				"checking things or doing them in order, or remembering what was said before. It answers at once; " +
-				"the result comes later as a note. Not for a single command a home tool does by itself.",
+		del = &genai.FunctionDeclaration{Name: "delegate", Description: delegateWords(can),
 			ParametersJsonSchema: map[string]any{"type": "object", "properties": map[string]any{
 				"goal": map[string]any{"type": "string", "description": "the goal, in the person's terms, complete"}},
 				"required": []any{"goal"}}}

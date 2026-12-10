@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -32,6 +33,7 @@ import (
 // toolTie is one tool's place in the ontology.
 type toolTie struct {
 	Read  bool               // read or own: changes nothing of the world
+	Reads string             // {read: CLASS}: a read of that class (what her tasks can read, told her voice: tasksCan)
 	Host  bool               // host: her host's own (an installed package's readings and told), never a task's
 	Deed  string             `yaml:"deed"`
 	Class string             `yaml:"class"`
@@ -63,9 +65,16 @@ func (d *deedTie) UnmarshalYAML(n *yaml.Node) error {
 func (t *toolTie) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {
 		if n.Value != "read" && n.Value != "own" && n.Value != "host" {
-			return fmt.Errorf("line %d: %q (read, own, host, or a deed on a class)", n.Line, n.Value)
+			return fmt.Errorf("line %d: %q (read, {read: CLASS}, own, host, or a deed on a class)", n.Line, n.Value)
 		}
 		t.Read, t.Host = n.Value != "host", n.Value == "host"
+		return nil
+	}
+	if n.Kind == yaml.MappingNode && len(n.Content) == 2 && n.Content[0].Value == "read" { // {read: CLASS}
+		if n.Content[1].Kind != yaml.ScalarNode || n.Content[1].Value == "" {
+			return fmt.Errorf("line %d: {read: CLASS}", n.Line)
+		}
+		t.Read, t.Reads = true, n.Content[1].Value
 		return nil
 	}
 	type plain toolTie
@@ -343,4 +352,109 @@ func stepTools(ps []Plugin, disabled map[string]bool, builtins map[string]string
 		add(plugin, dir)
 	}
 	return out
+}
+
+// tasksCan: what her tasks can read and do through her plugins, a line a class, in the ontology's words (nina-controller,
+// 2026-12-10: her voice did not know a plugin's reads were her tasks', and answered from the web). From each plugin's
+// adapter: "read" when a read names the class ({read: CLASS}), and its deeds by their deed names; a plugin whose reads
+// name no class: its provides: classes as read. A plugin stopped (disabled) says nothing. Sorted by class; read first.
+//
+//	document: read, add, revise
+//	feed: read, add, remove
+func tasksCan(ps []Plugin, disabled map[string]bool) []string {
+	can := map[string]map[string]bool{}
+	put := func(class, verb string) {
+		if class == "" || verb == "" {
+			return
+		}
+		if can[class] == nil {
+			can[class] = map[string]bool{}
+		}
+		can[class][verb] = true
+	}
+	for _, p := range ps {
+		if disabled[p.Name] || p.Path == "" {
+			continue
+		}
+		dir := expand(p.Path)
+		ties, err := readAdapter(dir)
+		if err != nil {
+			continue
+		}
+		bare, named := false, false
+		for _, t := range ties {
+			switch {
+			case t.Host:
+			case t.Reads != "":
+				named = true
+				put(t.Reads, "read")
+			case t.Read:
+				bare = true
+			case t.Deed != "":
+				put(t.Class, t.Deed)
+			default:
+				for _, d := range t.Deeds {
+					c := d.Class
+					if c == "" {
+						c = t.Class
+					}
+					put(c, d.Deed)
+				}
+			}
+		}
+		if bare && !named {
+			for _, classes := range providesOf(dir) {
+				for _, c := range classes {
+					put(c, "read")
+				}
+			}
+		}
+	}
+	classes := make([]string, 0, len(can))
+	for c := range can {
+		classes = append(classes, c)
+	}
+	sort.Strings(classes)
+	out := make([]string, 0, len(classes))
+	for _, c := range classes {
+		var verbs []string
+		for v := range can[c] {
+			if v != "read" {
+				verbs = append(verbs, v)
+			}
+		}
+		sort.Strings(verbs)
+		if can[c]["read"] {
+			verbs = append([]string{"read"}, verbs...)
+		}
+		out = append(out, c+": "+strings.Join(verbs, ", "))
+	}
+	return out
+}
+
+// providesOf: an adapter's provides: (its skills and the classes each is provided for).
+func providesOf(dir string) map[string][]string {
+	b, err := os.ReadFile(filepath.Join(dir, "ontology.yaml"))
+	if err != nil {
+		return nil
+	}
+	var a struct {
+		Provides map[string][]string `yaml:"provides"`
+	}
+	if yaml.Unmarshal(b, &a) != nil {
+		return nil
+	}
+	return a.Provides
+}
+
+// delegateWords: delegate's description, with what her tasks can read and do (tasksCan) when any.
+func delegateWords(can []string) string {
+	d := "Hand an open-ended goal to Nina's task runner: something that takes several steps, " +
+		"checking things or doing them in order, or remembering what was said before. It answers at once; " +
+		"the result comes later as a note. Not for a single command a home tool does by itself."
+	if len(can) > 0 {
+		d += " Her tasks can also read and do what your own tools cannot, by kind of thing (ask a task, as a question " +
+			"when it is one): " + strings.Join(can, "; ") + "."
+	}
+	return d
 }

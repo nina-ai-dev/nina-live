@@ -48,7 +48,7 @@ func TestASceneIsSweptOnlyOnARequest(t *testing.T) {
 	go func() { defer close(done); k.Run(ctx, 40*time.Millisecond) }()
 	defer func() { cancel(); <-done }()
 
-	scene := voiceTools(k, nil, "").Funcs["home_scenes"]
+	scene := voiceTools(k, nil, "", nil).Funcs["home_scenes"]
 	// what the turn was is the interpreter's word (the call's act), not read from the person's words here: a sweep
 	// proposed on a farewell, a question or a supposition is left
 	for _, force := range []string{"farewell", "question", "supposition"} {

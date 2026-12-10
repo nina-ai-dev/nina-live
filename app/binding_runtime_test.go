@@ -147,7 +147,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 				if o := a.K.Call(ctx, "home_lights", map[string]any{"intent": "ON", "device": "l2"}); o.Status != "refused" || len(device) != 0 {
 					t.Fatalf("a direct call could reach the house: %+v", o)
 				}
-				voice := voiceTools(a.K, nil, "two").Funcs
+				voice := voiceTools(a.K, nil, "two", nil).Funcs
 				if voice["delegate"] == nil || voice["director"] != nil || voice["attended"] != nil || len(a.K.WorldLines()) == 0 {
 					t.Fatal("the degraded startup should delegate without exposing home cards")
 				}
@@ -297,7 +297,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			if o := told(gone); o.Status != "done" {
 				t.Fatalf("the removal with the owner's phone near: %+v", o)
 			}
-			report := voiceTools(a.K, nil, "").Funcs["keep_in_mind"]
+			report := voiceTools(a.K, nil, "", nil).Funcs["keep_in_mind"]
 			if report == nil {
 				t.Fatal("the office lost its commitments card")
 			}

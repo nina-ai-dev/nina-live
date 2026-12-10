@@ -179,3 +179,65 @@ func TestThePluginsStockEntries(t *testing.T) {
 		t.Fatalf("CONTROL: said %v", said)
 	}
 }
+
+// What her tasks can read and do, told her voice in delegate's words (nina-controller, 2026-12-10: a plugin's reads
+// were her tasks' only, and her voice, not knowing it, answered from the web): from each plugin's adapter, by class,
+// in the ontology's words: read where a read names the class ({read: CLASS}), its deeds by their names; a plugin whose
+// reads name no class, its provides: classes as read. A {read: CLASS} tool is a read for her tasks (not judged).
+// CONTROLS: a plugin stopped, its classes leave the line; a host tool says nothing; none: delegate's words as before.
+func TestHerTasksCanByTheAdapters(t *testing.T) {
+	put := func(adapter string) string {
+		d := t.TempDir()
+		os.WriteFile(filepath.Join(d, "ontology.yaml"), []byte(adapter), 0o600)
+		return d
+	}
+	desk := put(`tools:
+  docs_find: {read: document}
+  doc_read: {read: document}
+  doc_write: {deed: add, class: record}
+  doc_change: {deed: revise, class: document}
+  doc_share: {deed: publish, class: record}
+  invite: {deed: invite, class: person}
+  readings_tool: host
+provides: {desk: [calendar, document]}
+`)
+	feeds := put(`tools:
+  feeds_list: read
+  feeds_follow: {deed: add, class: feed}
+  feeds_unfollow: {deed: remove, class: feed}
+provides: {desk: [feed, statement]}
+`)
+	ps := []Plugin{{Name: "google", Path: desk}, {Name: "feeds", Path: feeds}, {Name: "none", Path: t.TempDir()}}
+	got := strings.Join(tasksCan(ps, nil), "; ")
+	if got != "document: read, revise; feed: read, add, remove; person: invite; record: add, publish; statement: read" {
+		t.Errorf("her tasks can: %q", got)
+	}
+	if got := strings.Join(tasksCan(ps, map[string]bool{"feeds": true}), "; "); strings.Contains(got, "feed") || strings.Contains(got, "statement") ||
+		!strings.Contains(got, "document: read, revise") {
+		t.Errorf("CONTROL: feeds stopped, its classes stay: %q", got)
+	}
+	if strings.Contains(got, "calendar") {
+		t.Errorf("a plugin with class reads: its provides: read as well: %q", got)
+	}
+	if d := delegateWords(tasksCan(ps, nil)); !strings.Contains(d, "by kind of thing") || !strings.Contains(d, "document: read, revise; feed: read") {
+		t.Errorf("delegate's words: %q", d)
+	}
+	if d := delegateWords(nil); strings.Contains(d, "kind of thing") || !strings.HasSuffix(d, "a home tool does by itself.") {
+		t.Errorf("CONTROL: no plugin, delegate's words as before: %q", d)
+	}
+	var asked []string
+	judge := func(plugin, tl, deed, class string) (func(bool), string) {
+		asked = append(asked, tl)
+		return func(bool) {}, ""
+	}
+	ts := tied("google", desk, []tasks.Tool{{Name: "docs_find", Call: func(context.Context, map[string]any) (string, string) { return "ok", "" }}}, judge, func(string, ...any) {})
+	if len(ts) != 1 {
+		t.Fatalf("a {read: CLASS} tool hidden: %v", ts)
+	}
+	if ts[0].Call(context.Background(), nil); len(asked) != 0 {
+		t.Errorf("a {read: CLASS} tool judged as a deed: %v", asked)
+	}
+	if _, err := readAdapter(put("tools:\n  x: {read: \"\"}\n")); err == nil {
+		t.Error("CONTROL: {read: } with no class read")
+	}
+}

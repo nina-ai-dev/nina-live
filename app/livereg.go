@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 
 	stdlog "log"
@@ -182,6 +183,7 @@ func (a *App) reloadPlugins() {
 			}
 		}
 	}
+	a.tellTasksCan(listed)
 	ps := a.live.show(listed, settings, stdlog.Printf)
 	stdlog.Printf("plugins: shown %s", firstOf(pluginNames(ps), "none"))
 	if a.K != nil {
@@ -301,4 +303,29 @@ func (a *App) isListed(name string) bool {
 		}
 	}
 	return false
+}
+
+// tellTasksCan: her plugins changed: what her tasks can read and do now (tasksCan), logged and told her voice as a
+// keyed line when it changed (delegate's own words are her Live session's, set at her start: a declaration is not
+// changed under a session that may be connecting).
+func (a *App) tellTasksCan(listed []Plugin) {
+	if a.K == nil || a.K.Cfg.NoHome { // no plugins of hers run (reloadPlugins)
+		return
+	}
+	line := strings.Join(tasksCan(a.binding.runtimePlugins(listed), a.live.disabledSnapshot()), "; ")
+	a.canMu.Lock()
+	same := line == a.canSaid
+	a.canSaid = line
+	a.canMu.Unlock()
+	if same {
+		return
+	}
+	stdlog.Printf("her tasks can: %s", firstOf(line, "nothing of her plugins'"))
+	if v := a.K.Voice(); v != nil {
+		if line == "" {
+			v.Context("tasks_can", "your tasks can read and do nothing of your plugins' now")
+		} else {
+			v.Context("tasks_can", "what your tasks can read and do now, by kind of thing (delegate it; a question as a question): "+line)
+		}
+	}
 }
