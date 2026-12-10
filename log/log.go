@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -31,7 +32,6 @@ type Event struct {
 
 const schema = `
 PRAGMA journal_mode = WAL;
-PRAGMA synchronous = NORMAL;
 CREATE TABLE IF NOT EXISTS events (
   seq    INTEGER PRIMARY KEY,
   at     REAL    NOT NULL,
@@ -55,13 +55,23 @@ type Log struct {
 	subs []chan Event
 }
 
+// IdleClose: her database's connection is closed this long after its last use, and opened again by the next (the
+// maintainer, 2026-12-10: pero's power is cut every evening; an idle Nina holds no open database then). Its last
+// close folds the write-ahead log into the file and removes it. Not per write: opening again from a microSD is slow.
+// 0: never closed while she runs.
+var IdleClose = 30 * time.Second
+
 // Open opens (or creates) the log at path.
 func Open(path string) (*Log, error) {
-	db, err := sql.Open("sqlite", path)
+	// each connection's own settings in its name: a connection opened again after an idle close has them too
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // one writer; SQLite serialises anyway, and the seq is ours
+	if IdleClose > 0 {
+		db.SetConnMaxIdleTime(IdleClose)
+	}
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("log %s: %w", path, err)
