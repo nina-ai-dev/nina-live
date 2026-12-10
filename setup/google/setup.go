@@ -287,7 +287,7 @@ func (s *gs) startSignIn(in *setup.Integration, n int) error {
 		msg := s.signedIn(c, si, r.URL.Query())
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprint(w, signedInPage(msg, r.UserAgent()))
-		go func() { time.Sleep(500 * time.Millisecond); s.stopSignIn() }()
+		go func() { time.Sleep(500 * time.Millisecond); s.stopSignInOf(si) }() // this one: a sign-in again since is not its
 	}), ReadHeaderTimeout: 10 * time.Second}
 	si.release = hold("your Google sign-in, in the browser")
 	s.g.mu.Lock()
@@ -308,9 +308,18 @@ func (s *gs) startSignIn(in *setup.Integration, n int) error {
 	return nil
 }
 
-func (s *gs) stopSignIn() {
+func (s *gs) stopSignIn() { s.stopSignInOf(nil) }
+
+// stopSignInOf stops the sign-in under way if it is only (nil: whichever it is). A redirect's own stop, half a second
+// later, names its sign-in: one started again since (the person pressing Sign in again at once, after a refusal) is
+// left listening (nina-controller, 2026-12-10: TestNinasSignInRefused failed once so, its second redirect refused).
+func (s *gs) stopSignInOf(only *signin) {
 	s.g.mu.Lock()
 	si := s.g.signin
+	if only != nil && si != only {
+		s.g.mu.Unlock()
+		return
+	}
 	s.g.signin = nil
 	s.g.mu.Unlock()
 	if si != nil {

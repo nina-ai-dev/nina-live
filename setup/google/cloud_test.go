@@ -564,3 +564,39 @@ func TestNotFreshNoWaits(t *testing.T) {
 		t.Fatalf("CONTROL: fresh: %v, waited %v", r, cl.total())
 	}
 }
+
+// Signed in again at once after Google refused (nina-controller, 2026-12-10: TestNinasSignInRefused failed once):
+// the refused redirect's own stop, half a second later, closed whichever sign-in was under way, the new one too,
+// so its redirect was refused. A redirect's stop is its own sign-in's. The window made wide here (the test's checks
+// slow under load, the browser's redirect a little later). CONTROL: a sign-in done still closes its port.
+func TestSignInAgainAtOnceAfterARefusal(t *testing.T) {
+	scope := strings.Join(append(Scopes, cloudPlatform), " ")
+	s, _, _, _, _ := phone(t, scope)
+	do(t, s, "setup_add", "google")
+	do(t, s, "setup_next", "")
+	at := func(q string) (*http.Response, error) {
+		u, _ := url.Parse(active(s)["signin"].(map[string]any)["url"].(string))
+		return http.Get(fmt.Sprintf("http://127.0.0.1:%d/?state=%s&%s", gOf[s].SignInPort, u.Query().Get("state"), q))
+	}
+	do(t, s, "setup_signin", "")
+	resp, err := at("error=access_denied")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	time.Sleep(300 * time.Millisecond)
+	do(t, s, "setup_signin", "") // Sign in again
+	time.Sleep(400 * time.Millisecond)
+	resp, err = at("code=the-code")
+	if err != nil {
+		t.Fatalf("the second sign-in's redirect: %v", err)
+	}
+	resp.Body.Close()
+	if r := active(s)["result"].(map[string]any); r["ok"] != true {
+		t.Fatalf("signed in again: %v", r)
+	}
+	time.Sleep(700 * time.Millisecond)
+	if _, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/", gOf[s].SignInPort)); err == nil {
+		t.Error("CONTROL: a sign-in done, its port still open")
+	}
+}
