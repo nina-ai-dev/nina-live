@@ -213,7 +213,8 @@ func TestAStockShortIsToldAgainWhenSomethingBecomesComing(t *testing.T) {
 	t.Logf("concluded: %s", got)
 	said := r.pantryNotes()
 	if len(said) != 1 || !strings.HasPrefix(said[0], "info: ") || !strings.Contains(said[0], "Tomato sauce") ||
-		!strings.Contains(said[0], "Spaghetti al pomodoro") || !strings.Contains(said[0], "Add nothing unless they say yes") {
+		!strings.Contains(said[0], "Spaghetti al pomodoro") || !strings.Contains(said[0], "Add nothing unless they say yes") ||
+		!strings.Contains(said[0], "If they say yes, give it to a task to add it to the kitchen plugin's own list (its tools; Grocy), not to another list.") {
 		t.Fatalf("her note: %v", said)
 	}
 	t.Logf("note: %s", said[0])
@@ -311,5 +312,22 @@ func TestAnActOnAPlanLooksAgain(t *testing.T) {
 	f.mu.Unlock()
 	if _, err := r.k.comingArgs(ComingSpec{Args: map[string]any{"from": "$tomorrow"}}); err == nil {
 		t.Error("CONTROL: $tomorrow filled in")
+	}
+}
+
+// Her note says whose list a yes goes to: each provider that says it runs low, by its plugin's name and the service
+// its answer read. CONTROLS: an answer with no source names the plugin alone; the source's own words in brackets
+// are left out; two providers are both named, once each.
+func TestHerNoteSaysWhoseListAYesGoesTo(t *testing.T) {
+	if got := stockWhose("kitchen", json.RawMessage(`{"short": [], "source": "Grocy (the person's own)"}`)); got != "the kitchen plugin's own list (its tools; Grocy)" {
+		t.Errorf("with a source: %q", got)
+	}
+	if got := stockWhose("pantry", json.RawMessage(`{"short": []}`)); got != "the pantry plugin's own list (its tools)" {
+		t.Errorf("CONTROL no source: %q", got)
+	}
+	two := stockNote([]string{"Milk"}, nil, []string{"the b plugin's own list (its tools)", "the a plugin's own list (its tools)", "the b plugin's own list (its tools)"})
+	if !strings.Contains(two, "add it to the a plugin's own list (its tools) or the b plugin's own list (its tools), not to another list.") ||
+		!strings.Contains(two, "a meal is planned for today") {
+		t.Errorf("CONTROL two providers: %s", two)
 	}
 }

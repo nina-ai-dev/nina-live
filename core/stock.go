@@ -93,6 +93,7 @@ type stockState struct {
 	known   map[string]bool     // supply class → short, as last known (what an edge is a change from)
 	now     map[string]bool     // supply class → short, as the last look read it (the reading; absent: not known)
 	names   map[string][]string // supply class → what runs low, in the providers' words
+	whose   map[string][]string // supply class → whose list it is: each provider that says it runs low (stockWhose)
 	running bool
 	again   bool
 	part    string // the day's part at the last beat ("": none yet)
@@ -232,6 +233,7 @@ type stockLook struct {
 	answered  int
 	short     bool
 	names     []string
+	whose     []string
 	errs      []string
 }
 
@@ -274,6 +276,7 @@ func (k *Core) lookStock(why string) {
 		if len(names) > 0 {
 			l.short = true
 			l.names = append(l.names, names...)
+			l.whose = append(l.whose, stockWhose(s.Provider, raw))
 		}
 	}
 	classes := make([]string, 0, len(looks))
@@ -289,11 +292,13 @@ func (k *Core) lookStock(why string) {
 	k.stock.mu.Lock()
 	if k.stock.now == nil {
 		k.stock.known, k.stock.now, k.stock.names = map[string]bool{}, map[string]bool{}, map[string][]string{}
+		k.stock.whose = map[string][]string{}
 	}
 	for c := range k.stock.now { // a supply no provider reads any more is not known
 		if looks[c] == nil {
 			delete(k.stock.now, c)
 			delete(k.stock.names, c)
+			delete(k.stock.whose, c)
 		}
 	}
 	for _, c := range classes {
@@ -307,12 +312,14 @@ func (k *Core) lookStock(why string) {
 		if !known {
 			delete(k.stock.now, c)
 			delete(k.stock.names, c)
+			delete(k.stock.whose, c)
 			d["reading"] = ""
 			edges = append(edges, edge{"", d}) // logged, never told
 			continue
 		}
 		k.stock.now[c] = l.short
 		k.stock.names[c] = l.names
+		k.stock.whose[c] = l.whose
 		if l.short {
 			d["reading"], d["short"] = r.Plan.Low+"("+c+")", l.names
 		} else {
@@ -384,9 +391,9 @@ func (k *Core) stockConcluded(out []string) string {
 		}
 	}
 	k.stock.mu.Lock()
-	names := slices.Clone(k.stock.names[supply])
+	names, whose := slices.Clone(k.stock.names[supply]), slices.Clone(k.stock.whose[supply])
 	k.stock.mu.Unlock()
-	note := stockNote(names, k.comingTitles(class))
+	note := stockNote(names, k.comingTitles(class), whose)
 	k.mu.Lock()
 	nobody := k.presenceSeen && !k.presence.Present
 	k.mu.Unlock()
@@ -403,8 +410,27 @@ func (k *Core) stockConcluded(out []string) string {
 	return "said"
 }
 
-// stockNote: her note, the provider's words for what runs low and the plan's for what is planned.
-func stockNote(names, titles []string) string {
+// stockWhose: whose list a provider's is, for her note: the plugin by its name, its tools, and the service its answer
+// says it read (its source: "Grocy (the person's own)" → Grocy), so a yes goes to that plugin's tools and no other
+// list (a home's to-do list is a shopping entry too).
+func stockWhose(provider string, raw json.RawMessage) string {
+	var o struct {
+		Source string `json:"source"`
+	}
+	_ = json.Unmarshal(raw, &o)
+	src, _, _ := strings.Cut(strings.TrimSpace(o.Source), " (")
+	if rs := []rune(src); len(rs) > 40 {
+		src = string(rs[:40])
+	}
+	if src == "" {
+		return "the " + provider + " plugin's own list (its tools)"
+	}
+	return "the " + provider + " plugin's own list (its tools; " + src + ")"
+}
+
+// stockNote: her note, the provider's words for what runs low, the plan's for what is planned, and whose list a yes
+// goes to.
+func stockNote(names, titles, whose []string) string {
 	low := "something on the list of what runs low"
 	if len(names) > 0 {
 		low = strings.Join(names, ", ")
@@ -417,8 +443,13 @@ func stockNote(names, titles []string) string {
 	default:
 		planned = strings.Join(titles, ", ") + " are planned for today"
 	}
+	to := "the list of the provider that says it runs low"
+	if len(whose) > 0 {
+		to = strings.Join(slices.Compact(slices.Sorted(slices.Values(whose))), " or ")
+	}
 	return fmt.Sprintf("The pantry runs low on %s, and %s. Tell the person in a sentence and offer to put it on the "+
-		"shopping list. Add nothing unless they say yes.", low, planned)
+		"shopping list. If they say yes, give it to a task to add it to %s, not to another list. Add nothing unless "+
+		"they say yes.", low, planned, to)
 }
 
 // sayKept: somebody came in or a conversation opened: what was kept while nobody was there is said now.
