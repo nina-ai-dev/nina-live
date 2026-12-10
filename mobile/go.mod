@@ -11,7 +11,7 @@ replace (
 )
 
 require (
-	github.com/metis-lang-dev/metis-runtime v0.0.0-20261210202630-ef919bbb711b
+	github.com/metis-lang-dev/metis-runtime v0.0.0-20261210215846-e44b9d7210ca
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261210211348-2d1e2cdbc490
 	github.com/nina-ai-dev/nina-live v0.6.1-0.20261208202204-3ab7d007e433
 	github.com/sky-valley/pi v1.6.32
