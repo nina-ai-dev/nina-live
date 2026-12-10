@@ -2,6 +2,9 @@
 Description=Nina (nina-core): her voice, her rules, her panel for this account
 Documentation=https://github.com/nina-ai-dev/nina-live
 After=pipewire.service pipewire-pulse.service network-online.target
+# a person's account only: never a system account's session (the login screen's gdm, uid 975 on the NUC: its user
+# manager starts default.target too, and postinst's loop lists it)
+ConditionUser=!@system
 
 [Service]
 ExecStart=/opt/nina/bin/nina-start
