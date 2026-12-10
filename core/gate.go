@@ -48,7 +48,8 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 		if k.ownerNear() { // a reading: the owner's paired phone is near her (quiet.go)
 			world = append(world, "owner_near")
 		}
-		world = append(world, k.levelAtoms()...) // the home's levels (core/levels.go)
+		world = append(world, k.levelAtoms()...)  // the home's levels (core/levels.go)
+		world = append(world, k.comingAtoms()...) // what is planned for today (core/coming.go)
 		if !standing || !ok || f["routine"] == "" {
 			return world
 		}
@@ -60,6 +61,7 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 	k.gate = g
 	k.carriers = readCarriers(ontologyOf(k.Cfg))
 	k.stockRows = readStockRows(ontologyOf(k.Cfg))
+	k.planRows = readPlanRows(ontologyOf(k.Cfg))
 	log := func(kind string, d map[string]any) { k.Log.Append(k.Cfg.Now(), "ontology", kind, "", "", d, 1) }
 	g.L.Log = func(c ontolink.Crossing) {
 		log("crossing", map[string]any{"from": c.From, "to": c.To, "what": c.What, "cause": c.Cause})

@@ -21,11 +21,14 @@ type fakeStock struct {
 	answer       string
 	err          error
 	calls        []string
-	delay        time.Duration // each read takes this long
-	inside, most int           // reads going now, and the most at once
+	delay        time.Duration     // each read takes this long
+	inside, most int               // reads going now, and the most at once
+	tools        map[string]string // another tool's answer (the week's plan), "" or missing: answer
+	toolErr      map[string]error
+	args         []map[string]any // each read's arguments
 }
 
-func (f *fakeStock) read(_ context.Context, provider, tool string, _ map[string]any) (json.RawMessage, error) {
+func (f *fakeStock) read(_ context.Context, provider, tool string, args map[string]any) (json.RawMessage, error) {
 	f.mu.Lock()
 	f.inside++
 	f.most = max(f.most, f.inside)
@@ -36,6 +39,13 @@ func (f *fakeStock) read(_ context.Context, provider, tool string, _ map[string]
 	defer f.mu.Unlock()
 	f.inside--
 	f.calls = append(f.calls, provider+" "+tool)
+	f.args = append(f.args, args)
+	if err := f.toolErr[tool]; err != nil {
+		return nil, err
+	}
+	if a, ok := f.tools[tool]; ok {
+		return json.RawMessage(a), nil
+	}
 	if f.err != nil {
 		return nil, f.err
 	}

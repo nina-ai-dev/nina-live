@@ -67,7 +67,9 @@ type Config struct {
 	Holds    map[string]held.Spec
 	HoldRead func(ctx context.Context, provider, tool string, args map[string]any) (json.RawMessage, error)
 	// Stocks: her enabled plugins' stock: entries now (their adapters), each read through HoldRead (stock.go)
-	Stocks   func() []StockSpec
+	Stocks func() []StockSpec
+	// Comings: her enabled plugins' coming: entries now (their adapters), each read through HoldRead (coming.go)
+	Comings  func() []ComingSpec
 	WakeName string // the name declared by the dialogue's wake label
 	// Still: her screens' face does not move while she is asleep, unless her settings say otherwise (nina.yaml
 	// screen.still; a small machine that runs hot)
@@ -153,6 +155,7 @@ type Core struct {
 	levelWas map[string]string
 	// a supply's stock, read through its providers' tools (stock.go): the ontology's stocks: rows, and what was read
 	stockRows []stockRow
+	planRows  []planRow
 	stock     stockState
 	planMu    sync.Mutex // one search at a time: the sandbox is one program
 	owed      sync.Map   // card domain → the verb its last call for a while owes (core/owed.go)

@@ -45,8 +45,9 @@ type StockSpec struct {
 // StockWait bounds one provider's read.
 var StockWait = 5 * time.Second
 
-// The classes an act of hers on which is followed by a look at the stock (the list's entries, a cooking).
-const stockAfterEntry, stockAfterCooking = "entry", "cooking"
+// The classes an act of hers on which is followed by a look at the stock and the plans (the list's entries, a
+// cooking, the week's plan).
+const stockAfterEntry, stockAfterCooking, stockAfterPlan = "entry", "cooking", "plan"
 
 // stockRow: one of the ontology's stocks: rows.
 type stockRow struct {
@@ -94,6 +95,9 @@ type stockState struct {
 	running bool
 	again   bool
 	part    string // the day's part at the last beat ("": none yet)
+	// what is planned for today (coming.go): class → what is planned, in the providers' words; and whether a look was
+	coming       map[string][]string
+	comingLooked bool
 }
 
 // within: the class, or one above it (her ontology's is_a).
@@ -141,29 +145,43 @@ func (k *Core) stockAtoms() []string {
 	return out
 }
 
-// StockReady: a provider is ready (her start, a plugin turned on or started again): its stock is looked at.
+// StockReady: a provider is ready (her start, a plugin turned on or started again): its stock, or its plan, is
+// looked at.
 func (k *Core) StockReady(plugin string) {
-	if k.Cfg.Stocks == nil {
-		return
+	if k.Cfg.Stocks != nil {
+		for _, s := range k.Cfg.Stocks() {
+			if s.Provider == plugin {
+				k.ReadStock(plugin + " ready")
+				return
+			}
+		}
 	}
-	for _, s := range k.Cfg.Stocks() {
-		if s.Provider == plugin {
-			k.ReadStock(plugin + " ready")
-			return
+	if k.Cfg.Comings != nil {
+		for _, s := range k.Cfg.Comings() {
+			if s.Provider == plugin {
+				k.ReadStock(plugin + " ready")
+				return
+			}
 		}
 	}
 }
 
-// stockAfter: an act of hers on a class was done: on an entry or a cooking, the stock is looked at again.
+// looksAtAll: there is a stock or a plan to read.
+func (k *Core) looksAtAll() bool {
+	return (k.Cfg.Stocks != nil || k.Cfg.Comings != nil) && k.Cfg.HoldRead != nil
+}
+
+// stockAfter: an act of hers on a class was done: on an entry, a cooking or a plan, the stock and the plans are looked
+// at again.
 func (k *Core) stockAfter(class, what string) {
-	if class != "" && (k.within(class, stockAfterEntry) || k.within(class, stockAfterCooking)) {
+	if class != "" && (k.within(class, stockAfterEntry) || k.within(class, stockAfterCooking) || k.within(class, stockAfterPlan)) {
 		k.ReadStock(what)
 	}
 }
 
 // stockPart: at each beat, a change of the day's part is a moment to look (the first beat sets it, looks at nothing).
 func (k *Core) stockPart() {
-	if k.Cfg.Stocks == nil || k.Cfg.Now == nil {
+	if !k.looksAtAll() || k.Cfg.Now == nil {
 		return
 	}
 	now := k.Cfg.Now()
@@ -179,7 +197,7 @@ func (k *Core) stockPart() {
 
 // ReadStock looks at the stock in the background: one look at a time, and one more if asked meanwhile.
 func (k *Core) ReadStock(why string) {
-	if k.Cfg.Stocks == nil || k.Cfg.HoldRead == nil {
+	if !k.looksAtAll() {
 		return
 	}
 	k.stock.mu.Lock()
@@ -215,13 +233,19 @@ type stockLook struct {
 	errs      []string
 }
 
-// lookStock: one look (synchronous): each provider read, the readings set, each change told.
+// lookStock: one look (synchronous): what is planned first (coming.go), then each provider of a stock read, the
+// readings set, each change told; and a stock still short told again when something became coming.
 func (k *Core) lookStock(why string) {
-	if k.Cfg.Stocks == nil || k.Cfg.HoldRead == nil {
+	if !k.looksAtAll() {
 		return
 	}
+	became := k.lookComing(why)
+	var specs []StockSpec
+	if k.Cfg.Stocks != nil {
+		specs = k.Cfg.Stocks()
+	}
 	looks := map[string]*stockLook{}
-	for _, s := range k.Cfg.Stocks() {
+	for _, s := range specs {
 		if _, ok := k.stockRowOf(s.Class); !ok {
 			k.stockLog(map[string]any{"class": s.Class, "providers": []string{s.Provider}, "why": why,
 				"error": fmt.Sprintf("%s is no stocks: row's supply nor below one (provides.yaml): not read", s.Class)})
@@ -301,6 +325,10 @@ func (k *Core) lookStock(why string) {
 			edges = append(edges, edge{r.Edges.Back + "(" + c + ")", d})
 		default: // the first look, or no change: nothing told
 			edges = append(edges, edge{"", d})
+			if had && was && l.short && len(became) > 0 { // short since before, and something became coming: told again
+				edges = append(edges, edge{r.Edges.Low + "(" + c + ")", map[string]any{"class": c, "providers": l.providers,
+					"why": why, "reading": d["reading"], "short": l.names, "again": "became coming: " + strings.Join(became, ", ")}})
+			}
 		}
 	}
 	k.stock.mu.Unlock()

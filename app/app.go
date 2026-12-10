@@ -482,6 +482,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	cc.Stocks = func() []core.StockSpec {
 		return stocksOf(runtimePlugins, func(n string) bool { return a.live != nil && a.live.isOff(n) || a.live == nil && disabled[n] }, nil)
 	}
+	// what her plugins say is planned (their adapters' coming:), read in the same look, first (core/coming.go)
+	comingsOf(runtimePlugins, func(n string) bool { return disabled[n] }, stdlog.Printf) // what is not whole, said once
+	cc.Comings = func() []core.ComingSpec {
+		return comingsOf(runtimePlugins, func(n string) bool { return a.live != nil && a.live.isOff(n) || a.live == nil && disabled[n] }, nil)
+	}
 	cc.HoldRead = func(ctx context.Context, provider, tool string, args map[string]any) (json.RawMessage, error) {
 		var raw json.RawMessage
 		err := (&procSkill{name: provider, procs: func() *procs { return a.procs }}).call(ctx, tool, args, &raw)

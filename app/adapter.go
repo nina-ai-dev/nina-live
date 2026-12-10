@@ -258,6 +258,54 @@ func stocksOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []c
 	return out
 }
 
+// comingsOf: what her plugins say is planned (each adapter's coming: section; core/coming.go), those switched off left
+// out. An entry not whole is left out and said why (logf; nil: quietly).
+//
+//	coming:
+//	  cooking: {read: kitchen_week, list: meals, day: date, args: {from: $today, days: 1}}
+func comingsOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []core.ComingSpec {
+	var out []core.ComingSpec
+	for _, p := range ps {
+		if off(p.Name) {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(expand(p.Path), "ontology.yaml"))
+		if err != nil {
+			continue
+		}
+		var a struct {
+			Coming map[string]struct {
+				Read string         `yaml:"read"`
+				List string         `yaml:"list"`
+				Day  string         `yaml:"day"`
+				Args map[string]any `yaml:"args"`
+			} `yaml:"coming"`
+		}
+		if err := yaml.Unmarshal(b, &a); err != nil {
+			if logf != nil {
+				logf("plugin %s: ontology.yaml coming: %v: no plan read", p.Name, err)
+			}
+			continue
+		}
+		classes := make([]string, 0, len(a.Coming))
+		for c := range a.Coming {
+			classes = append(classes, c)
+		}
+		sort.Strings(classes)
+		for _, c := range classes {
+			s := a.Coming[c]
+			if s.Read == "" || s.List == "" || s.Day == "" {
+				if logf != nil {
+					logf("plugin %s: ontology.yaml coming: %s needs read, list and day: not read", p.Name, c)
+				}
+				continue
+			}
+			out = append(out, core.ComingSpec{Provider: p.Name, Class: c, Read: s.Read, List: s.List, Day: s.Day, Args: s.Args})
+		}
+	}
+	return out
+}
+
 // stepTools: the deeds her plugins' tools are, by their adapters ("deed class" → "tool (plugin)"; a tool whose
 // argument says which deed: "tool (plugin, action on)"), for her planner's steps (core/plan_steps.go). A plugin
 // switched off, or with no adapter, gives none.
