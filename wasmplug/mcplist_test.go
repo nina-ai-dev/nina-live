@@ -20,7 +20,7 @@ import (
 func TestHerMCPClientListsTheServersTools(t *testing.T) {
 	var mu sync.Mutex
 	asked := map[string]int{}
-	refuse := false
+	refuse, forbid := false, false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			ID     int            `json:"id"`
@@ -38,6 +38,18 @@ func TestHerMCPClientListsTheServersTools(t *testing.T) {
 		case q.Method == "tools/list" && refuse:
 			json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "error": map[string]any{"code": -32601, "message": "no"}})
 			return
+		case q.Method == "tools/list" && forbid: // Google's Tasks server: 403, the list in its body
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": map[string]any{"tools": []any{map[string]any{"name": "list_tasks", "inputSchema": map[string]any{"type": "object"}}}}})
+			return
+		case q.Method == "tools/list" && r.Header.Get("Mcp-Method") == "tools/list": // stateless: Gmail's checks
+			meta, _ := q.Params["_meta"].(map[string]any)
+			if meta["io.modelcontextprotocol/clientCapabilities"] == nil || meta["io.modelcontextprotocol/protocolVersion"] == nil {
+				w.WriteHeader(http.StatusBadRequest)
+				json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "error": map[string]any{"code": -32602, "message": "Missing _meta"}})
+				return
+			}
+			res = map[string]any{"tools": []any{map[string]any{"name": "search_threads", "inputSchema": map[string]any{"type": "object"}}}}
 		case q.Method == "tools/list" && q.Params["cursor"] == nil:
 			res = map[string]any{"tools": []any{map[string]any{"name": "update_file", "inputSchema": map[string]any{"type": "object",
 				"properties": map[string]any{"fileId": map[string]any{}, "addParents": map[string]any{}}, "required": []string{"fileId"},
@@ -95,5 +107,23 @@ func TestHerMCPClientListsTheServersTools(t *testing.T) {
 	}
 	if asked["tools/list"] != 1 || asked["tools/call"] != 2 || !strings.Contains(log.String(), "its tools could not be listed") {
 		t.Fatalf("CONTROL: asked %v, log %s", asked, log.String())
+	}
+
+	// a server that answers 403 with its list in the body (Google's Tasks), and the stateless form (Gmail's)
+	refuse, forbid = false, true
+	for _, q := range []mcpReq{{url: srv.URL + "/tasks", tool: "list_tasks"}, {url: srv.URL + "/gmail", tool: "search_threads", stateless: true}} {
+		if q.stateless {
+			forbid = false
+		}
+		log.Reset()
+		p3 := &Plugin{c: Config{Name: "g", Log: &log}, hc: srv.Client()}
+		p3.mcpc.onList, p3.mcpc.onCheck = p3.mcpListed, p3.mcpMisfit
+		q.args = json.RawMessage(`{}`)
+		if _, err := p3.mcpc.call(context.Background(), p3.hc, q); err != nil {
+			t.Fatalf("%s: %v", q.url, err)
+		}
+		if !strings.Contains(log.String(), "1 tools: "+q.tool) {
+			t.Errorf("%s: %s", q.url, log.String())
+		}
 	}
 }

@@ -153,11 +153,16 @@ func (c *mcpClient) list(ctx context.Context, hc *http.Client, q mcpReq, sid str
 		h := q.headers
 		if q.stateless {
 			params["_meta"] = map[string]any{"io.modelcontextprotocol/protocolVersion": statelessVersion,
-				"io.modelcontextprotocol/clientInfo": map[string]any{"name": clientName, "version": "1"}}
+				"io.modelcontextprotocol/clientInfo":         map[string]any{"name": clientName, "version": "1"},
+				"io.modelcontextprotocol/clientCapabilities": map[string]any{"elicitation": map[string]any{"form": map[string]any{}}}}
 			h = append(append([][2]string(nil), q.headers...), [2]string{"MCP-Protocol-Version", statelessVersion},
 				[2]string{"Mcp-Method", "tools/list"})
 		}
 		res, _, err := c.rpc(ctx, hc, q.url, sid, "tools/list", params, h)
+		var st *httpStatus
+		if errors.As(err, &st) && len(st.result) > 0 { // Google's Tasks server: 403, and the list in its body
+			res, err = st.result, nil
+		}
 		if err != nil {
 			if c.onCheck != nil {
 				c.onCheck(q.url, "", "its tools could not be listed: "+err.Error())
@@ -243,8 +248,9 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 type httpStatus struct {
-	code int
-	text string
+	code   int
+	text   string
+	result json.RawMessage // a JSON-RPC result the body carried all the same
 }
 
 func (e *httpStatus) Error() string { return e.text }
@@ -278,8 +284,12 @@ func (c *mcpClient) rpc(ctx context.Context, hc *http.Client, url, sid, method s
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if resp.StatusCode >= 300 {
+		var r struct {
+			Result json.RawMessage `json:"result"`
+		}
+		json.Unmarshal(body, &r)
 		return nil, "", &httpStatus{resp.StatusCode, fmt.Sprintf("mcp %s: %s %s", host(url), resp.Status,
-			strings.TrimSpace(string(body[:min(len(body), 300)])))}
+			strings.TrimSpace(string(body[:min(len(body), 300)]))), r.Result}
 	}
 	if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") { // the answer as one SSE event
 		var data []string
