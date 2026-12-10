@@ -195,16 +195,12 @@ type signin struct {
 // identity: the account's address in the sign-in's id_token (asked with openid email)
 var identity = []string{"openid", "email"}
 
-// askScopes: what a sign-in asks for. Signed in already with this client: only the chosen scopes not yet
-// granted (Google adds them to the grant: include_granted_scopes), else all the chosen ones; the account's
-// address each time.
+// askScopes: what a sign-in asks for: every chosen scope, each time, and the account's address (Google's consent
+// page then asks the person only for what is new). Not only the missing ones: an incremental sign-in's token was
+// short of scopes granted before (live on Pascal, 2026-12-10: adding Drive documents lost Tasks and Photos, adding
+// them back lost documents; Google's tokeninfo agreed), while a sign-in asking all kept all (pero, the same day).
 func (s *gs) askScopes(c client) []string {
 	want := append(s.scopes(), s.cloudScopes()...) // Google Cloud's while her keys are missing (cloud.go)
-	if t := s.store().Token(); t != nil && t.ClientID == c.ClientID && len(t.Scopes) > 0 {
-		if m := creds.Missing(t.Scopes, want); len(m) > 0 {
-			want = m
-		}
-	}
 	return append(append([]string(nil), want...), identity...)
 }
 
@@ -376,11 +372,10 @@ func (s *gs) exchange(c client, si *signin, q url.Values) setup.Result {
 	if t.Refresh == "" {
 		return setup.Result{Detail: fmt.Sprintf("no refresh token (%s %s)", t.Error, t.Desc), Hint: "Google gave no lasting sign-in. Start the sign-in again."}
 	}
+	// what Google says this token is granted, nothing more: an earlier grant added here claimed scopes the token
+	// did not have (2026-12-10, see askScopes)
 	granted := strings.Fields(t.Scope)
 	old := s.store().Token()
-	if old != nil && old.ClientID == c.ClientID { // include_granted_scopes: Google's answer has the earlier grant too; kept either way
-		granted = creds.Union(granted, old.Scopes)
-	}
 	if lacking := s.lacking(granted, si.asked); len(lacking) > 0 {
 		return setup.Result{Detail: "not allowed: " + joinComma(lacking),
 			Hint: "Some boxes on Google's consent page were not ticked. Sign in again and tick all of them."}

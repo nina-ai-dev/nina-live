@@ -429,12 +429,12 @@ func signIn(t *testing.T, s *setup.Setup) *url.URL {
 	return u
 }
 
-// TestIncrementalConsent: signed in for Calendar and Tasks; Photos ticked afterwards: the sign-in asks only
-// for Photos' scopes (and the account), with include_granted_scopes, and the grant kept is both; the account's
-// address is read from the id_token; the old token file stays as .prev.
+// TestIncrementalConsent: signed in for Calendar and Tasks; Photos ticked afterwards: the sign-in asks for every
+// chosen scope again (Google's consent page asks only for what is new; an incremental ask lost earlier grants, live
+// 2026-12-10), with include_granted_scopes, and keeps what Google says it granted; the account's address is read from
+// the id_token; the old token file stays as .prev.
 func TestIncrementalConsent(t *testing.T) {
-	photos := strings.Join(Scopes[3:6], " ")
-	s, dir, _ := machine(t, photos)
+	s, dir, _ := machine(t, strings.Join(Scopes[:6], " "))                       // Google's answer: all six granted (Calendar, Tasks, Photos)
 	cl := `{"installed":{"client_id":"id-incremental","client_secret":"sec-2"}}` // Nina's own client, this test's id
 	os.WriteFile(gOf[s].ClientFiles[0], []byte(cl), 0o600)
 	gOf[s].ClientID = "id-incremental"
@@ -443,8 +443,8 @@ func TestIncrementalConsent(t *testing.T) {
 	do(t, s, "setup_add", "google")
 	do(t, s, "setup_services", "calendar,tasks,photos")
 	u := signIn(t, s)
-	if got := u.Query().Get("scope"); got != photos+" openid email" {
-		t.Fatalf("asked for %q, want only Photos' and the account", got)
+	if got := u.Query().Get("scope"); got != strings.Join(Scopes[:6], " ")+" openid email" {
+		t.Fatalf("asked for %q, want every chosen scope and the account", got)
 	}
 	if u.Query().Get("include_granted_scopes") != "true" {
 		t.Fatal("not incremental")
@@ -594,5 +594,30 @@ func TestAnOldSignInLearnsWhoseAccountItIs(t *testing.T) {
 	}
 	if st, _ := os.Stat(filepath.Join(dir, "google-token.json")); st.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v", st.Mode().Perm())
+	}
+}
+
+// TestASignInKeepsWhatGoogleGranted: signed in with all six; a sign-in again (Google's answer short of one scope it
+// had granted before, as live on 2026-12-10): she keeps no claim to it, says which is not allowed, and her token is
+// the one before (nothing kept from a short grant).
+func TestASignInKeepsWhatGoogleGranted(t *testing.T) {
+	s, dir, _ := machine(t, strings.Join(Scopes[:5], " ")) // Google's answer: Photos' last scope missing
+	cl := `{"installed":{"client_id":"id-incremental","client_secret":"sec-2"}}`
+	os.WriteFile(gOf[s].ClientFiles[0], []byte(cl), 0o600)
+	gOf[s].ClientID = "id-incremental"
+	old, _ := json.Marshal(creds.Token{ClientID: "id-incremental", ClientSecret: "sec-2", RefreshToken: "the-refresh", Scopes: Scopes[:6]})
+	os.WriteFile(filepath.Join(dir, "google-token.json"), old, 0o600)
+	do(t, s, "setup_add", "google")
+	do(t, s, "setup_services", "calendar,tasks,photos")
+	u := signIn(t, s)
+	if got := u.Query().Get("scope"); got != strings.Join(Scopes[:6], " ")+" openid email" {
+		t.Fatalf("asked for %q, want every chosen scope", got)
+	}
+	r := active(s)["result"].(map[string]any)
+	if r["ok"] == true || !strings.Contains(r["detail"].(string), "not allowed") {
+		t.Errorf("a short grant: %v", r)
+	}
+	if tk := gOf[s].Creds().Token(); tk == nil || tk.RefreshToken != "the-refresh" {
+		t.Errorf("kept: %+v", tk)
 	}
 }
