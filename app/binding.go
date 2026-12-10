@@ -142,7 +142,7 @@ func (b *binding) selectComposition(ctx context.Context, c *Config) error {
 
 func (b *binding) allowsPlugin(name string) bool {
 	return b == nil || b.Composition == "" || b.Tasks.Plugins == nil || name == b.Plugin || slices.Contains(b.Tasks.Plugins, name) ||
-		b.onHome && slices.Contains(b.homes, name)
+		b.onHome && slices.Contains(b.homes, name) || slices.Contains(b.personas, name)
 }
 
 func (b *binding) runtimePlugins(list []Plugin) []Plugin {
@@ -227,6 +227,10 @@ type binding struct {
 	// whatever their tasks.plugins says: the home's providers are the home's, not the role's to list.
 	onHome bool
 	homes  []string
+	// personas: the installed plugins that are a persona (kind: persona): who she is to the people there, a look, a
+	// voice and a manner, no tool and no device. Any premises admit them (the maintainer, 2026-12-10: pero's office
+	// turned Juliette and Teodor away, not being among its tasks' plugins).
+	personas []string
 }
 
 // compositionOnHome: a binding's composition includes the home's interface.
@@ -279,13 +283,16 @@ func bindsOf(dir string) (*Binds, error) {
 // one that binds. nil: premise-free. A role no plugin binds is an error (the machine says what it is).
 func activeBinding(role string, listed []Plugin, off map[string]bool, warn func(string, ...any)) (*binding, error) {
 	var all []binding
-	var homes []string
+	var homes, personas []string
 	for _, p := range listed {
 		if p.Path == "" || off[p.Name] {
 			continue
 		}
 		if proc, _, ok, _ := pluginProcess(expand(p.Path)); ok && proc.Home {
 			homes = append(homes, p.Name)
+		}
+		if pluginKind(expand(p.Path)) == "persona" {
+			personas = append(personas, p.Name)
 		}
 		b, err := bindsOf(expand(p.Path))
 		if err != nil {
@@ -297,7 +304,7 @@ func activeBinding(role string, listed []Plugin, off map[string]bool, warn func(
 		}
 	}
 	for i := range all {
-		all[i].homes = homes
+		all[i].homes, all[i].personas = homes, personas
 	}
 	if role != "" {
 		for i := range all {
@@ -453,4 +460,19 @@ func (p Premises) quietAt(now float64) bool {
 		return t >= p.QuietFrom && t < p.QuietTo
 	}
 	return t >= p.QuietFrom || t < p.QuietTo
+}
+
+// pluginKind: the kind its plugin.yaml says ("" when it cannot be read).
+func pluginKind(root string) string {
+	b, err := os.ReadFile(filepath.Join(root, "plugin.yaml"))
+	if err != nil {
+		return ""
+	}
+	var m struct {
+		Kind string `yaml:"kind"`
+	}
+	if yaml.Unmarshal(b, &m) != nil {
+		return ""
+	}
+	return strings.TrimSpace(m.Kind)
 }

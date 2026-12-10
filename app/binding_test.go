@@ -174,3 +174,32 @@ func TestPremisesOnTopOfTheHomeAdmitItsProviders(t *testing.T) {
 		t.Errorf("CONTROL: a composition of its own alone: onHome %v, thermo %v, mail %v", a.onHome, a.allowsPlugin("thermo"), a.allowsPlugin("mail"))
 	}
 }
+
+// A persona plugin (kind: persona) is admitted by any premises, though not among its tasks' plugins: it is who she is
+// to the people there, and brings no tool (pero, 2026-12-10: the office turned Juliette and Teodor away). CONTROL:
+// a plugin of another kind not named there is still turned away.
+func TestPremisesAdmitPersonaPlugins(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		d := filepath.Join(dir, name)
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, "plugin.yaml"), []byte(body), 0o644)
+		return d
+	}
+	listed := []Plugin{
+		{Name: "office", Path: write("office", "name: office\nkind: knowledge\nbinds:\n  premises: office\n  role: clerk\n  composition: domains/composition.yaml\n  tasks: {plugins: [mail]}\n")},
+		{Name: "persona-juliette", Path: write("persona-juliette", "name: persona-juliette\nkind: persona\n")},
+		{Name: "mail", Path: write("mail", "name: mail\nkind: endpoints\n")},
+		{Name: "other", Path: write("other", "name: other\nkind: endpoints\n")},
+	}
+	b, err := activeBinding("", listed, nil, func(string, ...any) {}) // the only one that binds
+	if err != nil || b == nil {
+		t.Fatalf("the binding: %+v %v", b, err)
+	}
+	if !b.allowsPlugin("persona-juliette") || !b.allowsPlugin("mail") {
+		t.Errorf("a persona %v, mail %v", b.allowsPlugin("persona-juliette"), b.allowsPlugin("mail"))
+	}
+	if got := b.refused(listed); !slices.Equal(got, []string{"other"}) {
+		t.Errorf("CONTROL: refused = %v, want [other]", got)
+	}
+}
