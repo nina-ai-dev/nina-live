@@ -192,6 +192,11 @@ func (h *personaHost) apply(b *personas.Bundle) error {
 	if err := h.d.SetPersona(ch, b.Names, h.voiceOf(b)); err != nil {
 		return err
 	}
+	// the other personas she knows here: a call to one of them is not hers (fsttm-live SetOthers; the maintainer,
+	// 2026-12-10: compared here, never through the transcriber)
+	if o, ok := h.d.(interface{ SetOthers([]string) }); ok {
+		o.SetOthers(h.othersThan(b))
+	}
 	// her own wake word on the microphone (the maintainer, 2026-12-06: each persona's from the HDMI mic); Nina's (and a
 	// persona with none): the config's own; one that does not load leaves the cloud's name match, said in her log
 	model, th := "", 0.0
@@ -370,4 +375,24 @@ func startPersonas(c Config, cc core.Config, k *core.Core, d *dialogue.Dialogue,
 	}
 	h.publish()
 	return h
+}
+
+// othersThan: the names of every persona she knows here but b (their own names, not b's even if shared).
+func (h *personaHost) othersThan(b *personas.Bundle) []string {
+	mine := map[string]bool{}
+	for _, n := range b.Names {
+		mine[strings.ToLower(strings.TrimSpace(n))] = true
+	}
+	var out []string
+	for _, o := range h.registry().List() {
+		if o.Name == b.Name {
+			continue
+		}
+		for _, n := range o.Names {
+			if k := strings.ToLower(strings.TrimSpace(n)); k != "" && !mine[k] {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
 }

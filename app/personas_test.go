@@ -14,8 +14,11 @@ import (
 type fakePersonaDialogue struct {
 	system, voice, wake string
 	names               []string
+	others              []string
 	events              []string
 }
+
+func (f *fakePersonaDialogue) SetOthers(o []string) { f.others = o }
 
 func (f *fakePersonaDialogue) SetPersona(system string, names []string, voice string) error {
 	f.system, f.names = system, names
@@ -153,5 +156,35 @@ func TestWhoCanBeHereIsReadAgain(t *testing.T) {
 	h.reload([]string{solenne}) // teodor taken away while he is here
 	if b := h.Active(); b.Name != "nina" || f.voice != "Zephyr" || !strings.Contains(f.system, "You are Nina") {
 		t.Fatalf("after he was taken away: %s here, voice %q", b.Name, f.voice)
+	}
+}
+
+// Each switch tells her the other personas' names she knows here, so a call to one of them is not hers (the Pixel,
+// 2026-12-10). CONTROL: her own names are never among them.
+func TestEachPersonaKnowsTheOthersNames(t *testing.T) {
+	root := t.TempDir()
+	L, err := nlog.Open(filepath.Join(root, "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	nina := &personas.Bundle{CharacterMD: "# Nina\nYou are Nina.\n"}
+	nina.Name, nina.Said, nina.Names, nina.Voice.Default = "nina", "Nina", []string{"Nina"}, "Zephyr"
+	reg := personas.NewRegistry(nina, []string{standIn(t, root, "solenne"), standIn(t, root, "teodor")})
+	h := newPersonaHost(reg, L, filepath.Join(root, "personas-web"))
+	f := &fakePersonaDialogue{}
+	h.d, h.charter = f, func(c string) (string, error) { return "CHARTER\n" + c, nil }
+	if ok, err := h.Action("persona", "Teodor"); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	got := strings.Join(f.others, ",")
+	if !strings.Contains(got, "Nina") || !strings.Contains(got, "Solenne") || strings.Contains(got, "Teodor") {
+		t.Fatalf("Teodor's others: %q", got)
+	}
+	if ok, err := h.Action("persona", "Nina"); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if got := strings.Join(f.others, ","); strings.Contains(got, "Nina") || !strings.Contains(got, "Teodor") {
+		t.Fatalf("CONTROL: Nina's others: %q", got)
 	}
 }

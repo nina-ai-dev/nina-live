@@ -6,7 +6,6 @@ charter: ~/nina/charter.md # nina.md then voice.md, written by the persona at st
 models:
   ears: gemini-3.5-transcribe-live
   mind: gemini-3.1-flash-live-preview
-  vocab: [Nina]
 audio:
   device: none # the app's mic is the dialogue's remote microphone (fsttm-live pkg/mobile), on while she is in front
   channels: 1

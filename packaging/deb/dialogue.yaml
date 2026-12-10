@@ -2,7 +2,7 @@
 # her settings page changes it. Her microphone and voice are the session's own sound (PipeWire or PulseAudio).
 key: @CFG@/keys/gemini.key
 charter: @DATA@/charter.md
-models: {ears: gemini-3.5-transcribe-live, mind: gemini-3.1-flash-live-preview, vocab: [Nina]}
+models: {ears: gemini-3.5-transcribe-live, mind: gemini-3.1-flash-live-preview}
 audio: {device: "pulse:@DEFAULT_SOURCE@", out: "pulse:@DEFAULT_SINK@", channels: 1, speech: 0, ref: -1, vad_mode: 3, hang: 700ms, min_level: -60, max_utterance: 25s}
 dialog:
   follow_up: 30s
