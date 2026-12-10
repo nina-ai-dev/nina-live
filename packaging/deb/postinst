@@ -15,6 +15,17 @@ if [ "$1" = configure ]; then
 			deb-systemd-helper --user enable "$s" >/dev/null || true
 		fi
 	done
+	# a first install: she starts in the accounts logged in now (her first start: her settings, her plugins, her setup's
+	# guide), not only at their next login; nina-ui waited on "Nina has not started in this account yet" (the NUC, the
+	# user, 2026-12-10)
+	if [ -z "$2" ] && command -v loginctl >/dev/null 2>&1; then
+		for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
+			systemctl --user -M "$u@" daemon-reload >/dev/null 2>&1 || true
+			if systemctl --user -M "$u@" is-enabled -q nina.service 2>/dev/null; then
+				systemctl --user -M "$u@" start --no-block nina.service >/dev/null 2>&1 || true
+			fi
+		done
+	fi
 	if [ -n "$2" ] && command -v loginctl >/dev/null 2>&1; then   # an upgrade (the version before is $2)
 		for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
 			systemctl --user -M "$u@" daemon-reload >/dev/null 2>&1 || true
