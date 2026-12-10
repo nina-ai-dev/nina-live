@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -78,6 +79,8 @@ readings:
   verbs:
     GO: [[ready]]
   values: []
+told:
+  tool: fake_told
 `,
 }
 
@@ -130,11 +133,19 @@ func griddlePackage(t *testing.T, name string) ontolink.Package {
 
 // fakeModule: the plugin's module, as its readings tool answers (an answer's text, or nothing within the bound).
 type fakeModule struct {
+	mu     sync.Mutex
+	told   []string // what it was told its rules did
 	calls  atomic.Int32
 	answer atomic.Value // string; "" : it does not answer
 }
 
 func (m *fakeModule) read(ctx context.Context, tool string, args map[string]any) (string, error) {
+	if tool == "fake_told" {
+		m.mu.Lock()
+		m.told = append(m.told, fmt.Sprintf("%v %v done=%v refused=%v advanced=%v %v", args["verb"], args["cmd"], args["done"], args["refused"], args["advanced"], args["reports"]))
+		m.mu.Unlock()
+		return "{}", nil
+	}
 	m.calls.Add(1)
 	if tool != "fake_readings" {
 		return "", fmt.Errorf("no tool %s", tool)
@@ -232,6 +243,12 @@ func TestAPluginsOwnRulesAreAskedOfHerDirector(t *testing.T) {
 	time.Sleep(500 * time.Millisecond) // beats go on
 	if n := mod.calls.Load() - before; n != 0 {
 		t.Errorf("NEXT and the beats asked the module %d times", n)
+	}
+	mod.mu.Lock()
+	told := strings.Join(mod.told, " | ")
+	mod.mu.Unlock()
+	if want := "GO go done=true refused=false advanced=false [went] | NEXT next done=true"; !strings.HasPrefix(told, want) {
+		t.Errorf("the module was told %q, want it to begin %q", told, want) // the guest's GO was doubted: never run, never told
 	}
 	t.Logf("cost: GO with its readings %v; NEXT (no readings) %v each", took, nexts/5)
 }

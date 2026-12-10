@@ -19,6 +19,7 @@ func TestAPluginsToolsByItsAdapter(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "ontology.yaml"), []byte(`tools:
   lamp_list: read
   lamp_set: {class: lighting, by: action, deeds: {"on": begin, "off": end}}
+  lamp_readings: host
 `), 0o600)
 	var called, asked, done []string
 	tool := func(name string) tasks.Tool {
@@ -36,9 +37,9 @@ func TestAPluginsToolsByItsAdapter(t *testing.T) {
 		return func(ok bool) { done = append(done, deed) }, ""
 	}
 	logf := func(string, ...any) {}
-	ts := tied("lamp", dir, []tasks.Tool{tool("lamp_list"), tool("lamp_set"), tool("lamp_secret")}, judge, logf)
+	ts := tied("lamp", dir, []tasks.Tool{tool("lamp_list"), tool("lamp_set"), tool("lamp_secret"), tool("lamp_readings")}, judge, logf)
 	if len(ts) != 2 || ts[0].Name != "lamp_list" || ts[1].Name != "lamp_set" {
-		t.Fatalf("CONTROL: offered %v (lamp_secret is not named)", ts)
+		t.Fatalf("CONTROL: offered %v (lamp_secret is not named, lamp_readings is her host's)", ts)
 	}
 	ctx := context.Background()
 	ts[0].Call(ctx, nil)

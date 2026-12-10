@@ -101,6 +101,7 @@ func (k *Core) LoadPackage(pp PluginPackage) error {
 	own := &ownRules{plugin: pp.Plugin, p: p}
 	p.Readings = k.readingsOf(name, p.Bridge, pp.Read, own)
 	p.Report = own.report
+	p.Told = k.toldOf(name, p.Bridge, pp.Read)
 	k.Home.Hold(func() { err = k.gate.L.Add(name, p) })
 	if err != nil {
 		p.M.Close()
@@ -273,6 +274,26 @@ func (k *Core) readingsOf(name string, b *ontolink.Bridge, read func(context.Con
 		own.setValues(a.Values)
 		k.packageLog("readings", map[string]any{"plugin": name, "verb": verb, "atoms": a.Atoms, "values": a.Values})
 		return a.Atoms
+	}
+}
+
+// toldOf: what its rules did with each act, told to its module's told tool (the bridge's told:), so that the module
+// keeps its state (a recipe's step) by what was decided. Inside the link's lock: bounded as readings are; a failure is
+// logged (the module's state may then be behind: its next readings say what it has).
+func (k *Core) toldOf(name string, b *ontolink.Bridge, read func(context.Context, string, map[string]any) (string, error)) func(string, ontolink.Act) {
+	if b.Told == nil {
+		return nil
+	}
+	return func(verb string, a ontolink.Act) {
+		reports := append([]string{}, a.Reports...)
+		args := map[string]any{"verb": verb, "cmd": a.Cmd, "done": a.Done, "refused": a.Refused, "advanced": a.Advanced, "reports": reports}
+		err := fmt.Errorf("no module to tell")
+		if read != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), ReadingsWait)
+			_, err = read(ctx, b.Told.Tool, args)
+			cancel()
+		}
+		k.packageLog("told", map[string]any{"plugin": name, "verb": verb, "act": args, "error": errText(err)})
 	}
 }
 

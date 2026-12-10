@@ -30,6 +30,7 @@ import (
 // toolTie is one tool's place in the ontology.
 type toolTie struct {
 	Read  bool               // read or own: changes nothing of the world
+	Host  bool               // host: her host's own (an installed package's readings and told), never a task's
 	Deed  string             `yaml:"deed"`
 	Class string             `yaml:"class"`
 	By    string             `yaml:"by"`
@@ -59,10 +60,10 @@ func (d *deedTie) UnmarshalYAML(n *yaml.Node) error {
 
 func (t *toolTie) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {
-		if n.Value != "read" && n.Value != "own" {
-			return fmt.Errorf("line %d: %q (read, own, or a deed on a class)", n.Line, n.Value)
+		if n.Value != "read" && n.Value != "own" && n.Value != "host" {
+			return fmt.Errorf("line %d: %q (read, own, host, or a deed on a class)", n.Line, n.Value)
 		}
-		t.Read = true
+		t.Read, t.Host = n.Value != "host", n.Value == "host"
 		return nil
 	}
 	type plain toolTie
@@ -122,6 +123,9 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, logf func(string, ..
 		tie, ok := ties[t.Name]
 		if !ok {
 			logf("plugin %s: tool %s is not named in its ontology.yaml: hidden from her tasks", plugin, t.Name)
+			continue
+		}
+		if tie.Host { // her host calls it (its rules' readings, what they did): a task never does
 			continue
 		}
 		if !tie.Read && judge != nil {
