@@ -24,6 +24,9 @@ type Plugin struct {
 	Name   string         `yaml:"name"`
 	Path   string         `yaml:"path"`
 	Config map[string]any `yaml:"config"` // its own settings, given to its Go part (plugin.Env.Config)
+	// PackageSHA256: the pin of its own rules (packages.go): its marketplace listing's, kept at install, or this
+	// entry's (her deployment's word, never the plugin's)
+	PackageSHA256 string `yaml:"package_sha256"`
 }
 
 // plugin is a plugin as her screens use it (docs/design/plugin-cards.md): where its web part is served and
@@ -175,6 +178,9 @@ func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plu
 			warn("plugins: %s: %s has no module (bin/), its installed copy has: %s", p.Name, p.Path, ip.Path)
 			out[i].Path = ip.Path
 		}
+		if ip, ok := in[p.Name]; ok && out[i].PackageSHA256 == "" && expand(out[i].Path) == ip.Path {
+			out[i].PackageSHA256 = ip.PackageSHA256 // its install, its listing's pin
+		}
 	}
 	var names []string
 	for n := range in {
@@ -183,7 +189,7 @@ func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plu
 	sort.Strings(names)
 	for _, n := range names {
 		if !have[n] {
-			out = append(out, Plugin{Name: n, Path: in[n].Path})
+			out = append(out, Plugin{Name: n, Path: in[n].Path, PackageSHA256: in[n].PackageSHA256})
 		}
 	}
 	return out

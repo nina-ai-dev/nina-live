@@ -168,6 +168,7 @@ type Core struct {
 	Timers      *timers.Host
 	Held        *held.Host     // the things held for the person (held/)
 	gate        *ontolink.Gate // the home's gate, when the ontology is on
+	pk          packages       // installed plugins' own rules (packages.go)
 	bridgeMu    sync.Mutex
 	bridges     map[string]map[string]bool // a package → its own reads (offered)
 	Routines    *routines.Host             // what she does by herself when its moment comes (catalog/domains/routines), when the composition has it
@@ -287,7 +288,10 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		}, "timers")
 		k.Timers = timers.New(c.Now, func(e timers.Event) {
 			c.Log.Append(c.Now(), "timers", e.Kind, "", "", e, 1)
-			go k.timersContext() // the host's lock is held here
+			go k.timersContext()  // the host's lock is held here
+			if e.Kind == "rang" { // a wait of an installed plugin's procedure, over (packages.go)
+				k.waitRang(e.Subject)
+			}
 			if said := e.Said(); said != "" {
 				// a ring is said whether she is talking or asleep (urgent: the next free floor, never
 				// over the person); the rules' own line stays the context's (2026-11-28: as an info
@@ -1731,7 +1735,7 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 				return o.Status, o.Text
 			}})
 	}
-	return out
+	return append(out, k.PackageTools(from)...) // installed plugins' own rules' cards (packages.go)
 }
 
 // Recall is the episodes' search as a task's tool (what was said and done before).

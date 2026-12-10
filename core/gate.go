@@ -62,7 +62,9 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 	log := func(kind string, d map[string]any) { k.Log.Append(k.Cfg.Now(), "ontology", kind, "", "", d, 1) }
 	g.L.Log = func(c ontolink.Crossing) {
 		log("crossing", map[string]any{"from": c.From, "to": c.To, "what": c.What, "cause": c.Cause})
+		k.packageCrossing(c.What) // an installed plugin's procedure begun or over (packages.go)
 	}
+	g.L.Carry = func(pr ontolink.Proposal) { k.carryWait(pr) } // only an installed plugin's wait is carried (packages.go)
 	g.L.Say = func(s ontolink.Said) {
 		log("not-said", map[string]any{"kind": s.Kind, "deed": s.Deed, "class": s.Class, "why": s.Why, "because": s.Because})
 	}

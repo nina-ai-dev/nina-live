@@ -69,7 +69,10 @@ type Entry struct {
 	Kind        string `json:"kind,omitempty"` // knowledge | endpoints | full
 	Source      Source `json:"source"`
 	Certificate string `json:"certificate,omitempty"` // where its owner's certificate is (a release asset)
-	Homepage    string `json:"homepage,omitempty"`
+	// PackageSHA256: the digest of the rules it brings (ontolink.Digest of its package's image and dir), as certified:
+	// what a person trusts when installing it (nina-live packages.go: never the plugin's own word)
+	PackageSHA256 string `json:"package_sha256,omitempty"`
+	Homepage      string `json:"homepage,omitempty"`
 	// Needs: what the deployment must have for it to work ("hass": a Home Assistant; "android": her app on a phone or
 	// tablet); her screens hide a plugin whose needs the deployment lacks
 	Needs []string `json:"needs,omitempty"`
@@ -118,6 +121,8 @@ type Installed struct {
 	Ref         string `json:"ref,omitempty"` // the branch it came from ("": the default): part of its identity
 	Path        string `json:"path"`          // its checkout: plugin.yaml there
 	Installed   string `json:"installed"`
+	// PackageSHA256: its listing's pin of the rules it brings, as it was when installed
+	PackageSHA256 string `json:"package_sha256,omitempty"`
 	// Previous: the version this one replaced, its files kept beside (Path + "@prev") for a rollback
 	Previous *Installed `json:"previous,omitempty"`
 }
@@ -637,7 +642,7 @@ func (s *Store) stage(spec string) (*Staged, error) {
 		ref = k.Ref
 	}
 	in := Installed{Name: e.Name, Marketplace: mk, Version: firstOf(man.Version, e.Version), Commit: commit, Ref: ref, Path: final,
-		Installed: s.now()}
+		Installed: s.now(), PackageSHA256: e.PackageSHA256}
 	all, err := s.Installed()
 	if err != nil {
 		os.RemoveAll(dir)

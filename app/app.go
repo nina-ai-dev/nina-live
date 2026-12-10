@@ -637,9 +637,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		strain: func(err error) { strainOf("chat", err) }}
 	if k.Tasks != nil { // each task's tools as it starts: hers, and her plugins' ready now (plugin-lifecycle step 3)
 		k.Tasks.SetCatalog(func(_ *tasks.Task, base []tasks.Tool) []tasks.Tool {
-			return append(base, bound.taskCatalog(a.procs)...) // a refused tool (binds: tasks: refuse) never among them
+			base = append(base, k.PackageTools(core.FromTask)...) // installed plugins' own rules' cards (packages.go)
+			return append(base, bound.taskCatalog(a.procs)...)    // a refused tool (binds: tasks: refuse) never among them
 		})
 	}
+	a.loadPackages(runtimePlugins)                        // installed plugins' own rules, before her cards are made (packages.go)
 	a.procs.adopt(b.homeProcs)                            // her home's process, started before her (remotehome.go): its posts and tools hers now
 	var charterFor func(character string) (string, error) // her charter with another character block (personas.go)
 	if c.Persona != "" && c.Voice != "" {                 // the charter: Nina's character, then the voice's protocol, bound to her premises

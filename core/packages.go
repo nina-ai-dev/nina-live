@@ -1,0 +1,374 @@
+package core
+
+// An installed plugin's own rules (docs/design/module-hosts.md, accepted 2026-12-10): a marketplace plugin cannot add
+// itself to her compiled composition, so one with rules of its own (the kitchen) brings its certified package (its
+// image, bridge.yaml and intent.yaml), and it runs on a runtime of its own beside hers (ontolink.Load). Its card is
+// its intent.yaml's; each call is asked of her director, carried out on its runtime and told to her director
+// (ontolink's Person). What its rules read of the world comes from its module, as the bridge declares (readings:
+// its tool, asked with the verb and the frame; the answer checked by ReadAnswer). A wait it begins is carried by her
+// timers, and its ring is told back (WaitOver).
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+
+	"github.com/nina-ai-dev/nina-live/tasks"
+)
+
+// PluginPackage is an installed plugin's package and the way to its module.
+type PluginPackage struct {
+	Plugin string           // the installed plugin that brings it
+	Pkg    ontolink.Package // its files, and the SHA-256 its marketplace listing pins (never the plugin's own word)
+	// Read calls a tool of the plugin's module (its bridge's readings: tool) with args → its answer's text
+	Read func(ctx context.Context, tool string, args map[string]any) (string, error)
+}
+
+// ReadingsWait bounds a readings call: it is made inside the link's lock and the home's Hold.
+const ReadingsWait = 2 * time.Second
+
+type ownRules struct {
+	plugin string // the installed plugin that brought it
+	p      *ontolink.Plugin
+	mu     sync.Mutex
+	values ontolink.Frame // the last readings answer's values: its reports' frame (a wait's minutes, an item)
+}
+
+func (o *ownRules) setValues(v ontolink.Frame) {
+	o.mu.Lock()
+	o.values = v
+	o.mu.Unlock()
+}
+
+func (o *ownRules) report(string) ontolink.Frame {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	f := ontolink.Frame{}
+	for k, v := range o.values {
+		f[k] = v
+	}
+	return f
+}
+
+type packages struct {
+	mu     sync.Mutex
+	loaded map[string]*ownRules
+	cards  map[string]metishome.Tool // each card made once: kept when it is turned off (her voice's tools are fixed)
+	order  []string
+	waits  map[string][2]string // a timer's subject → the procedure and the wait it carries (WaitOver at its ring)
+	going  map[string]string    // an open procedure of a package → its plugin's package (kept in her log: packages going)
+	told   bool                 // what was going before her restart: said once
+}
+
+// LoadPackage checks an installed plugin's package and puts it beside her domains. Refused, with the reason: without
+// her home's gate (no director to ask), a package that is not the certified one or does not fit her ontology, or a
+// name she has already.
+func (k *Core) LoadPackage(pp PluginPackage) error {
+	name := pp.Pkg.Name
+	if k.gate == nil || k.Home == nil {
+		return fmt.Errorf("%s: her home's gate is off (no ontology): no director to ask about its acts, so it is not loaded", name)
+	}
+	k.pk.mu.Lock()
+	_, already := k.pk.loaded[name]
+	k.pk.mu.Unlock()
+	if already {
+		return nil
+	}
+	speaks, err := ontologySpeaks(k.Cfg.Ontology)
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	card, err := metishome.ToolForDir(pp.Pkg.Dir, name)
+	if err != nil {
+		return fmt.Errorf("%s: its card: %w", name, err)
+	}
+	p, err := ontolink.Load(k.gate.L.T, pp.Pkg, speaks)
+	if err != nil {
+		return err
+	}
+	own := &ownRules{plugin: pp.Plugin, p: p}
+	p.Readings = k.readingsOf(name, p.Bridge, pp.Read, own)
+	p.Report = own.report
+	k.Home.Hold(func() { err = k.gate.L.Add(name, p) })
+	if err != nil {
+		p.M.Close()
+		return err
+	}
+	k.pk.mu.Lock()
+	if k.pk.loaded == nil {
+		k.pk.loaded, k.pk.cards = map[string]*ownRules{}, map[string]metishome.Tool{}
+	}
+	k.pk.loaded[name] = own
+	if _, had := k.pk.cards[name]; !had {
+		k.pk.order = append(k.pk.order, name)
+	}
+	k.pk.cards[name] = card
+	k.pk.mu.Unlock()
+	k.packageLog("loaded", map[string]any{"plugin": name, "sha256": pp.Pkg.SHA256})
+	k.endedAtRestart()
+	return nil
+}
+
+// endedAtRestart: a procedure of a package going when she stopped is not taken up again (its state is its runtime's,
+// and that starts empty): it ended with her restart, and she says so, once.
+func (k *Core) endedAtRestart() {
+	k.pk.mu.Lock()
+	if k.pk.told || k.Log == nil {
+		k.pk.mu.Unlock()
+		return
+	}
+	k.pk.told = true
+	k.pk.mu.Unlock()
+	e, ok, err := k.Log.Latest(context.Background(), "packages", "going")
+	var was map[string]string
+	if err != nil || !ok || json.Unmarshal(e.Data, &was) != nil || len(was) == 0 {
+		return
+	}
+	var what []string
+	for proc, name := range was {
+		what = append(what, fmt.Sprintf("%s (%s)", name, proc))
+	}
+	sort.Strings(what)
+	k.Log.Append(k.Cfg.Now(), "packages", "going", "", "her restart", map[string]string{}, 1)
+	k.packageLog("ended-at-restart", map[string]any{"procedures": what})
+	if k.View != nil {
+		go k.View.Say("packages", "important", fmt.Sprintf("You were restarted: what was going in %s ended with it (its steps are not "+
+			"kept across a restart). Tell the person in a few words, when the moment is quiet, so they can start it again.", strings.Join(what, ", ")))
+	}
+}
+
+var procLine = regexp.MustCompile(`^procedure (\S+)(?: of (\S+))? (begins|is over|did not begin)`)
+
+// packageCrossing: the link's journal line, read for a package's procedures beginning and ending (called inside the
+// link's lock: only the map and a log row).
+func (k *Core) packageCrossing(what string) {
+	m := procLine.FindStringSubmatch(what)
+	if m == nil {
+		return
+	}
+	k.pk.mu.Lock()
+	defer k.pk.mu.Unlock()
+	proc, name, how := m[1], m[2], m[3]
+	if how == "begins" {
+		if _, ours := k.pk.loaded[name]; !ours {
+			return
+		}
+		if k.pk.going == nil {
+			k.pk.going = map[string]string{}
+		}
+		k.pk.going[proc] = name
+	} else if _, ours := k.pk.going[proc]; ours {
+		delete(k.pk.going, proc)
+	} else {
+		return
+	}
+	if k.Log != nil {
+		now := map[string]string{}
+		for p, n := range k.pk.going {
+			now[p] = n
+		}
+		k.Log.Append(k.Cfg.Now(), "packages", "going", "", what, now, 1)
+	}
+}
+
+// UnloadPackage takes the package a plugin brought away (the plugin turned off, updated, uninstalled; named by the
+// plugin or its package): what of it was going is over for her director (Link.Remove); its card stays and says it is
+// off. Nothing loaded by that name: nothing to do.
+func (k *Core) UnloadPackage(plugin string) error {
+	k.pk.mu.Lock()
+	name := ""
+	for n, o := range k.pk.loaded {
+		if n == plugin || o.plugin == plugin {
+			name = n
+		}
+	}
+	delete(k.pk.loaded, name)
+	k.pk.mu.Unlock()
+	if name == "" {
+		return nil
+	}
+	var err error
+	k.Home.Hold(func() { err = k.gate.L.Remove(name) })
+	k.packageLog("unloaded", map[string]any{"plugin": name, "error": errText(err)})
+	return err
+}
+
+// readingsOf: what its rules read for an act of a verb its bridge declares readings for, from its module.
+func (k *Core) readingsOf(name string, b *ontolink.Bridge, read func(context.Context, string, map[string]any) (string, error), own *ownRules) func(string, ontolink.Frame) []string {
+	return func(verb string, f ontolink.Frame) []string {
+		if b.Readings == nil || len(b.Readings.Verbs[verb]) == 0 {
+			return nil
+		}
+		own.setValues(nil)
+		if read == nil {
+			k.packageLog("readings", map[string]any{"plugin": name, "verb": verb, "error": "no module to ask"})
+			return nil
+		}
+		frame := map[string]any{}
+		for key, v := range f {
+			frame[key] = v
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), ReadingsWait)
+		defer cancel()
+		raw, err := read(ctx, b.Readings.Tool, map[string]any{"verb": verb, "frame": frame})
+		var a ontolink.Answer
+		if err == nil {
+			a, err = b.ReadAnswer(verb, []byte(raw))
+		}
+		if err != nil { // no answer: her rules decide without it
+			k.packageLog("readings", map[string]any{"plugin": name, "verb": verb, "error": err.Error()})
+			return nil
+		}
+		own.setValues(a.Values)
+		k.packageLog("readings", map[string]any{"plugin": name, "verb": verb, "atoms": a.Atoms, "values": a.Values})
+		return a.Atoms
+	}
+}
+
+// PackageTools: the installed packages' cards, as a task's or her voice's tools.
+func (k *Core) PackageTools(from string) []tasks.Tool {
+	k.pk.mu.Lock()
+	defer k.pk.mu.Unlock()
+	var out []tasks.Tool
+	for _, name := range k.pk.order {
+		name, t := name, k.pk.cards[name]
+		out = append(out, tasks.Tool{Name: t.Function.Name, Description: t.Function.Description, Parameters: t.Function.Parameters,
+			Domain: name, Call: func(ctx context.Context, args map[string]any) (string, string) {
+				return k.callPackage(from, name, args)
+			}})
+	}
+	return out
+}
+
+// callPackage: a call of an installed package's card, asked of her director and carried out on its runtime.
+func (k *Core) callPackage(from, name string, args map[string]any) (status, text string) {
+	verb, _ := args["intent"].(string)
+	if verb == "" {
+		return "error", "the call needs an intent"
+	}
+	f := ontolink.Frame{}
+	for key, v := range args {
+		switch key {
+		case "intent", "force", "manner", "for_minutes", "act":
+			continue
+		}
+		if v != nil {
+			f[key] = fmt.Sprint(v)
+		}
+	}
+	k.pk.mu.Lock()
+	_, on := k.pk.loaded[name]
+	k.pk.mu.Unlock()
+	if !on {
+		return "refused", fmt.Sprintf("Not done: %s is off (its rules are not loaded). Say so.", name)
+	}
+	role := k.asksAs("owner")
+	var o ontolink.Outcome
+	var err error
+	k.Home.Hold(func() { o, err = k.gate.L.Person(role, name, verb, f) })
+	k.packageLog("call", map[string]any{"plugin": name, "verb": verb, "frame": f, "from": from, "role": role,
+		"status": o.Status, "reason": o.Reason, "because": o.Because, "error": errText(err)})
+	what := strings.ToLower(verb)
+	if o.Deed != "" {
+		what = o.Deed + " " + o.Class
+	}
+	switch {
+	case err != nil:
+		return "error", fmt.Sprintf("Not done: %s could not be asked or carried out (%v). Say so; do not try another way.", name, err)
+	case o.Status == "confirmed":
+		return "done", fmt.Sprintf("Done: %s (%s).", what, name)
+	case o.Status == "doubted":
+		return "refused", fmt.Sprintf("Not done yet: to %s is not easily taken back, and needs the person's yes. Ask them whether to do exactly this.", what)
+	case o.Status == "declined" && o.Reason == "refused":
+		return "refused", fmt.Sprintf("Not done: %s's own rules did not take it now (to %s: not ready, or not in a state for it). Say so; do not try another way.", name, what)
+	case o.Status == "declined":
+		why := o.Reason
+		if len(o.Because) > 0 {
+			why += ": " + strings.Join(o.Because, ", ")
+		}
+		return "refused", fmt.Sprintf("Not done: to %s was declined by her rules (%s). Say so, and why; do not try another way.", what, why)
+	}
+	return "failed", fmt.Sprintf("It did not work: %s (%s %s).", what, o.Status, o.Reason)
+}
+
+// carryWait: one of her own proposals the link asks the host to carry out (Link.Carry). Only a wait of an installed
+// plugin's procedure is carried: a timer for its minutes, its ring told back (WaitOver). Any other is dropped, as it
+// was before a host carried any (its ticket closed, nothing done or told). Called inside the link's lock: both are
+// done apart.
+func (k *Core) carryWait(pr ontolink.Proposal) bool {
+	t, f := pr.Ticket, pr.Frame
+	if t.Deed != "begin" || t.Class != "timer" || f["for"] == "" || f["wait"] == "" || f["minutes"] == "" {
+		go func() {
+			k.Home.Hold(func() { k.gate.L.Done(t, ontolink.Outcome{Status: "dropped"}) })
+			k.packageLog("not-carried", map[string]any{"deed": t.Deed, "class": t.Class, "plugin": t.Plugin, "verb": t.Verb})
+		}()
+		return false
+	}
+	subject := fmt.Sprintf("the wait %s of %s", f["wait"], f["for"])
+	k.pk.mu.Lock()
+	if k.pk.waits == nil {
+		k.pk.waits = map[string][2]string{}
+	}
+	k.pk.waits[subject] = [2]string{f["for"], f["wait"]}
+	k.pk.mu.Unlock()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), k.Cfg.CallTimeout)
+		defer cancel()
+		o := k.Call(metishome.WithRole(ctx, FromRoutine), "home_timers", map[string]any{"intent": "SET", "minutes": f["minutes"], "subject": subject})
+		status := "confirmed"
+		if o.Status != "done" {
+			status = "failed"
+		}
+		var err error
+		k.Home.Hold(func() { err = k.gate.L.Done(t, ontolink.Outcome{Status: status}) })
+		k.packageLog("wait", map[string]any{"for": f["for"], "wait": f["wait"], "minutes": f["minutes"], "timer": o.Status, "error": errText(err)})
+	}()
+	return true
+}
+
+// waitRang: a timer rang; if it carried a procedure's wait, her director is told the wait is over.
+func (k *Core) waitRang(subject string) {
+	k.pk.mu.Lock()
+	w, ok := k.pk.waits[subject]
+	delete(k.pk.waits, subject)
+	k.pk.mu.Unlock()
+	if !ok || k.gate == nil {
+		return
+	}
+	go func() {
+		var err error
+		k.Home.Hold(func() { err = k.gate.L.WaitOver(w[0], w[1]) })
+		k.packageLog("wait-over", map[string]any{"for": w[0], "wait": w[1], "error": errText(err)})
+	}()
+}
+
+func (k *Core) packageLog(kind string, d map[string]any) {
+	if k.Log != nil {
+		k.Log.Append(k.Cfg.Now(), "ontology", "package-"+kind, "", "", d, 1)
+	}
+}
+
+var catalogLine = regexp.MustCompile(`(?m)^catalog\s+(\S+)\s+(\S+)\.`)
+
+// ontologySpeaks: the ontology she speaks, as its ontology.llp names it ("catalog nina_ontology 2." → "nina_ontology 2").
+func ontologySpeaks(dir string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "ontology.llp"))
+	if err != nil {
+		return "", fmt.Errorf("her ontology: %w", err)
+	}
+	m := catalogLine.FindSubmatch(b)
+	if m == nil {
+		return "", fmt.Errorf("her ontology.llp names no catalog")
+	}
+	return string(m[1]) + " " + string(m[2]), nil
+}

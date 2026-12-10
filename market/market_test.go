@@ -592,3 +592,30 @@ func TestARollbackAndBeingOff(t *testing.T) {
 		t.Error("CONTROL: off kept after an uninstall")
 	}
 }
+
+// A plugin bringing its own rules: its listing's pin of them (package_sha256, what a person trusts when installing)
+// is kept with its install; CONTROL: a plugin whose listing pins nothing has no pin.
+func TestTheListingsPackagePinIsKeptAtInstall(t *testing.T) {
+	tmp := t.TempDir()
+	mk := filepath.Join(tmp, "market")
+	pin := strings.Repeat("ab", 32)
+	repo(t, mk, map[string]string{
+		ManifestPath: `{"name": "m", "owner": {"name": "o"}, "plugins": [
+		  {"name": "kitchen", "source": "./plugins/kitchen", "package_sha256": "` + pin + `"},
+		  {"name": "chess", "source": "./plugins/chess"}]}`,
+		"plugins/kitchen/plugin.yaml": "name: kitchen\nversion: 0.1.0\n",
+		"plugins/chess/plugin.yaml":   "name: chess\nversion: 1.0.0\n"})
+	s := &Store{Root: filepath.Join(tmp, "state")}
+	if _, err := s.AddMarketplace(mk); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"kitchen", "chess"} {
+		if _, err := s.Install(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in, _ := s.Installed()
+	if in["kitchen"].PackageSHA256 != pin || in["chess"].PackageSHA256 != "" {
+		t.Errorf("pins kept: kitchen %q, chess %q", in["kitchen"].PackageSHA256, in["chess"].PackageSHA256)
+	}
+}

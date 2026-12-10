@@ -159,6 +159,7 @@ func (a *App) reloadPlugins() {
 		}
 		for _, st := range a.procs.Status() {
 			if !names[st.Name] && st.State != "stopped" {
+				a.unloadPackage(st.Name)
 				a.procs.StopPlugin(st.Name) // uninstalled
 			}
 		}
@@ -265,6 +266,7 @@ func (a *App) DisablePlugin(name string) error {
 	a.live.disabled[name] = true
 	a.live.mu.Unlock()
 	a.keepOff(name, true)
+	a.unloadPackage(name) // its own rules taken away, not only at her restart (packages.go)
 	if a.procs != nil && a.procs.sup(name) != nil {
 		a.procs.StopPlugin(name)
 	}
@@ -288,6 +290,7 @@ func (a *App) EnablePlugin(name string) error {
 		err = a.procs.StartPlugin(name)
 	}
 	a.reloadPlugins() // a process not started before (installed while off): started there
+	a.loadPackage(a.listedPlugin(name))
 	return err
 }
 
