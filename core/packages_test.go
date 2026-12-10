@@ -360,15 +360,29 @@ func TestAPluginTurnedOffIsTakenAway(t *testing.T) {
 // What a package had going when she stopped ended with her restart, and she says so, once.
 func TestWhatWasGoingEndsWithHerRestart(t *testing.T) {
 	r := packageRig(t)
-	r.k.Log.Append(r.k.Cfg.Now(), "packages", "going", "", "", map[string]string{"p3": "griddle"}, 1)
+	r.k.Log.Append(r.k.Cfg.Now(), "packages", "going", "", "", map[string]any{"p3": map[string]string{"plugin": "griddle", "about": "pancakes"},
+		"p4": "griddle"}, 1) // p4: a row as 0.6's (the plugin's name alone)
 	if err := r.k.LoadPackage(PluginPackage{Pkg: griddlePackage(t, "griddle")}); err != nil {
 		t.Fatal(err)
 	}
-	if rows := r.packageRows("ended-at-restart"); len(rows) != 1 || !strings.Contains(fmt.Sprint(rows[0]), "griddle (p3)") {
-		t.Errorf("not said: %+v", rows)
+	if rows := r.packageRows("ended-at-restart"); len(rows) != 1 || fmt.Sprint(rows[0]["said"]) != "[griddle the pancakes (griddle)]" ||
+		fmt.Sprint(rows[0]["procedures"]) != "[griddle p3 griddle p4]" {
+		t.Errorf("not said, or said with its ids: %+v", rows)
 	}
 	if e, ok, _ := r.k.Log.Latest(context.Background(), "packages", "going"); !ok || string(e.Data) != "{}" {
 		t.Errorf("still kept as going: %s", e.Data)
+	}
+	mod := &fakeModule{}
+	mod.answer.Store(`{"atoms": ["ready"]}`)
+	r.k.UnloadPackage("griddle")
+	if err := r.k.LoadPackage(PluginPackage{Plugin: "griddle", Pkg: griddlePackage(t, "griddle"), Read: mod.read}); err != nil {
+		t.Fatal(err)
+	}
+	if st, text := r.packageCard(t, "griddle").Call(context.Background(), map[string]any{"intent": "GO", "dish": "pancakes"}); st != "done" {
+		t.Fatalf("GO: %s %q", st, text)
+	}
+	if e, _, _ := r.k.Log.Latest(context.Background(), "packages", "going"); !strings.Contains(string(e.Data), `"about":"pancakes"`) {
+		t.Errorf("kept without its words: %s", e.Data)
 	}
 }
 

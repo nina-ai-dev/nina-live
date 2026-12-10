@@ -133,21 +133,36 @@ func (k *Core) endedAtRestart() {
 	k.pk.told = true
 	k.pk.mu.Unlock()
 	e, ok, err := k.Log.Latest(context.Background(), "packages", "going")
-	var was map[string]string
+	var was map[string]json.RawMessage
 	if err != nil || !ok || json.Unmarshal(e.Data, &was) != nil || len(was) == 0 {
 		return
 	}
-	var what []string
-	for proc, name := range was {
-		what = append(what, fmt.Sprintf("%s (%s)", name, proc))
+	var what, procs []string // the person's words; the ids for her log only
+	for proc, raw := range was {
+		var g goingRecord
+		if json.Unmarshal(raw, &g) != nil { // an older row: the plugin's name alone
+			json.Unmarshal(raw, &g.Plugin)
+		}
+		w := g.Plugin
+		if g.About != "" {
+			w = fmt.Sprintf("the %s (%s)", g.About, g.Plugin)
+		}
+		what, procs = append(what, w), append(procs, g.Plugin+" "+proc)
 	}
 	sort.Strings(what)
-	k.Log.Append(k.Cfg.Now(), "packages", "going", "", "her restart", map[string]string{}, 1)
-	k.packageLog("ended-at-restart", map[string]any{"procedures": what})
+	sort.Strings(procs)
+	k.Log.Append(k.Cfg.Now(), "packages", "going", "", "her restart", map[string]goingRecord{}, 1)
+	k.packageLog("ended-at-restart", map[string]any{"procedures": procs, "said": what})
 	if k.View != nil {
-		go k.View.Say("packages", "important", fmt.Sprintf("You were restarted: what was going in %s ended with it (its steps are not "+
-			"kept across a restart). Tell the person in a few words, when the moment is quiet, so they can start it again.", strings.Join(what, ", ")))
+		go k.View.Say("packages", "important", fmt.Sprintf("You were restarted, and what was going ended with it: %s (its steps are "+
+			"not kept across a restart). Tell the person in a few words, when the moment is quiet, so they can start it again.", strings.Join(what, ", ")))
 	}
+}
+
+// goingRecord: an open procedure of a package, as her log keeps it across a restart.
+type goingRecord struct {
+	Plugin string `json:"plugin"`
+	About  string `json:"about,omitempty"` // the words its begin was asked with ("tomato pasta")
 }
 
 var procLine = regexp.MustCompile(`^procedure (\S+)(?: of (\S+))? (begins|is over|did not begin)`)
@@ -181,9 +196,9 @@ func (k *Core) packageCrossing(what string) {
 		return
 	}
 	if k.Log != nil {
-		now := map[string]string{}
+		now := map[string]goingRecord{}
 		for p, n := range k.pk.going {
-			now[p] = n
+			now[p] = goingRecord{Plugin: n, About: k.pk.about[p]}
 		}
 		k.Log.Append(k.Cfg.Now(), "packages", "going", "", what, now, 1)
 	}

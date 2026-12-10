@@ -25,7 +25,8 @@
 #   TRAVEL=fake     also an invented travel provider (scripts/harness/faketravel: two stops, one train ~11 minutes
 #                   ahead, travel's own adapter with its watch: section; held and read again, cancelled from the 2nd read)
 #   KITCHEN=1       also nina-kitchen-plugin's module (KITCHEN_REF, default origin/main; was nina-provisioning-plugin),
-#                   with no Mealie or Grocy address on its card: its tools offered, their calls answered "not set"
+#                   with no Mealie or Grocy address on its card: its tools offered, their calls answered "not set";
+#                   from 0.3.0 its own rules too (home_kitchen), pinned by its domains/PIN's package_sha256
 #   NARRATION=important  her notes said at that level and above while she is awake (default off: none; no sound
 #                   either way, her audio goes to a sink that is not there)
 #   PREMISES        office (default: the office-worker plugin binds the premises) or house: no binding, her home's own
@@ -244,7 +245,10 @@ EOF
   tuya) echo "  - {name: tuya, path: $P/nina-tuya-plugin}" >> "$DIR/nina/nina.yaml" ;;
   fake) echo "  - {name: fakehome, path: $P/fakehome}" >> "$DIR/nina/nina.yaml" ;;
   esac
-  if [ "${KITCHEN:-}" = 1 ]; then echo "  - {name: kitchen, path: $P/nina-kitchen-plugin}" >> "$DIR/nina/nina.yaml"; fi
+  if [ "${KITCHEN:-}" = 1 ]; then # its own rules pinned as its domains/PIN says (the listing's word, here the harness's)
+    pin=$(sed -n 's/^package_sha256: *//p' "$P/nina-kitchen-plugin/domains/PIN" 2>/dev/null)
+    echo "  - {name: kitchen, path: $P/nina-kitchen-plugin${pin:+, package_sha256: $pin}}" >> "$DIR/nina/nina.yaml"
+  fi
   if [ "${TRAVEL:-}" = fake ]; then echo "  - {name: travel, path: $P/faketravel}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${COMM:-}" = 1 ]; then echo "  - {name: communication, path: $P/nina-communication-plugin}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${PRANA:-}" = 1 ]; then echo "  - {name: prana, path: $P/nina-prana-plugin, config: {units: \"${PRANA_UNITS:-}\"}}" >> "$DIR/nina/nina.yaml"; fi
