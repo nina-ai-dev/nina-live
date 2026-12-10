@@ -71,6 +71,9 @@ func (l *livePlugins) show(listed []Plugin, settings []pluginSettings, warn func
 	if l.web != "" {
 		os.MkdirAll(l.web, 0o755)
 		for _, p := range ps {
+			if p.dir == "" { // no web part (her own cards for what it provides): nothing to copy, nothing to say
+				continue
+			}
 			keep[p.Name] = true
 			dst := filepath.Join(l.web, p.Name)
 			tmp := dst + ".new"
