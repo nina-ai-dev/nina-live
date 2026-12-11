@@ -156,3 +156,27 @@ func TestADomainsAdviceIsAnIdeaOfHers(t *testing.T) {
 		t.Fatalf("the air's advice, fired twice (offered once, by her): %v", hows)
 	}
 }
+
+// Each idea of hers is offered with its own reason (localhost, 2026-12-11: "I would like it brighter" while cooking
+// had made the air stale; her rules proposed the lighting and the airing, and the airing was offered "because the
+// light is wanted high"). The wanted end is the reason of the idea that bears on it (because(lighting,light,high)),
+// the cause they found is the other's. CONTROL: the lighting keeps the wanted end.
+func TestEachIdeaIsOfferedWithItsOwnReason(t *testing.T) {
+	r := newRig(t, tasks.All)
+	asked := []string{"below(light,high)", "why(freshness,low)"}
+	out := []string{"because(cooking,freshness,low)", "because(lighting,light,high)", "cause(freshness,low,cooking,here)",
+		"propose(begin,airing)", "propose(begin,lighting)", "want(draw,freshness,low,cooking,here)"}
+	r.k.loopConcluded("a test", asked, out, false)
+	r.k.loop.mu.Lock()
+	airing, lighting := r.k.loop.ideas["begin,airing"], r.k.loop.ideas["begin,lighting"]
+	r.k.loop.mu.Unlock()
+	if airing == nil || lighting == nil {
+		t.Fatalf("ideas: %v", r.k.loop.ideas)
+	}
+	if strings.Contains(airing.words, "light is wanted") || !strings.Contains(airing.words, "freshness is low here because of the cooking") {
+		t.Errorf("the airing's reason: %s", airing.words)
+	}
+	if !strings.Contains(lighting.words, "because the light is wanted high") {
+		t.Errorf("CONTROL: the lighting's reason: %s", lighting.words)
+	}
+}

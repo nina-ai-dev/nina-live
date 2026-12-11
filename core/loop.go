@@ -822,15 +822,16 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 // notes of her own (once, and kept while nobody is there or quiet is asked). → the answer in words.
 func (k *Core) loopConcluded(why string, asked, out []string, offer bool) string {
 	var lines, reasons, ideas []string
-	wanted := ""
+	wanted, wantedQ := "", ""
 	answered := map[string]bool{} // "quality,level": a cause was found for it
 	for _, a := range asked {
 		if n, x := atomOf(a); n == "below" && len(x) == 2 {
-			wanted = fmt.Sprintf("the %s is wanted %s here", plainWord(x[0]), x[1])
+			wanted, wantedQ = fmt.Sprintf("the %s is wanted %s here", plainWord(x[0]), x[1]), x[0]
 		}
 	}
 	type idea struct{ kind, deed, class string }
 	var mine []idea
+	bears := map[string]map[string]bool{} // her rules' because(class, quality, level): what a class bears on
 	seen := map[string]bool{}
 	for _, a := range out {
 		if seen[a] || slices.Contains(asked, a) && !strings.HasPrefix(a, "why(") {
@@ -861,17 +862,39 @@ func (k *Core) loopConcluded(why string, asked, out []string, offer bool) string
 			lines = append(lines, "a person must hear of it now: "+strings.Join(w, " "))
 		case n == "because":
 			reasons = append(reasons, strings.Join(w, " "))
+			if len(x) == 3 {
+				if bears[x[0]] == nil {
+					bears[x[0]] = map[string]bool{}
+				}
+				bears[x[0]][x[1]] = true
+			}
 		case (n == "propose" || n == "suggest") && len(x) == 2 && a != stockProposal:
 			mine = append(mine, idea{n, x[0], x[1]})
 		case n == "stands" || n == "overruled" || n == "unsure" || n == "next_up" || n == "wanted_for":
 			lines = append(lines, plainWord(n)+": "+strings.Join(w, ", "))
 		}
 	}
+	// the end that was wanted is an idea's reason only when the idea bears on its quality, or nothing is said to (her
+	// rules' because): "brighter" is the lighting's reason, not the airing's the cooking calls for (2026-12-11)
+	forWanted := func(class string) bool {
+		if wanted == "" {
+			return false
+		}
+		if bears[class][wantedQ] {
+			return true
+		}
+		for _, qs := range bears {
+			if qs[wantedQ] {
+				return false
+			}
+		}
+		return true
+	}
 	for _, m := range mine {
 		key := m.deed + "," + m.class
 		words := fmt.Sprintf("to %s the %s", plainWord(m.deed), plainWord(m.class))
 		switch { // the reason: the end that was wanted, else the cause they found, else their own (what it bears on)
-		case wanted != "":
+		case forWanted(m.class):
 			words += ", because " + wanted
 		case len(lines) > 0:
 			words += ", because " + lines[0]
