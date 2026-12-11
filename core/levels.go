@@ -12,6 +12,7 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -191,5 +192,11 @@ func (k *Core) planWorld() []string {
 	if k.Home != nil {
 		world = k.Home.DirectorHolds()
 	}
-	return append(append(append(world, k.levelAtoms()...), k.stockAtoms()...), k.comingPlanAtoms()...)
+	// the levels with what was said of the place laid over them, and what was said to be coming (core/loop.go)
+	for _, a := range append(append(k.loopPlanAtoms(k.levelAtoms()), k.stockAtoms()...), k.comingPlanAtoms()...) {
+		if !slices.Contains(world, a) {
+			world = append(world, a)
+		}
+	}
+	return world
 }

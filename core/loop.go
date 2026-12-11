@@ -30,6 +30,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+	"github.com/metis-lang-dev/metis-runtime/pkg/plan"
 	"gopkg.in/yaml.v3"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
@@ -986,6 +987,13 @@ func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
 		return "done", "Noted: " + noted + ". Your home's rules are busy; what they make of it comes to you as a note."
 	}
 	text = k.loopConcluded(map[bool]string{false: "asked: ", true: "her search found: "}[mine]+strings.Join(atoms, " "), atoms, out, got, mine)
+	// an end her director's one step does not reach is her planner's: the whole way, several deeds in order
+	if what == "wanted" && !slices.ContainsFunc(out, func(a string) bool { n, _ := atomOf(a); return n == "propose" || n == "suggest" }) {
+		if way := k.loopPlan(q, l, !mine); way != "" {
+			text += " Their planner looked further than one step. " + way
+			d["planned"] = true
+		}
+	}
 	d["concluded"], d["text"] = out, text
 	k.loopLog("lift", d)
 	if noted != "" {
@@ -1324,6 +1332,59 @@ func (k *Core) loopDone(what string) {
 	if changed {
 		go k.loopShow()
 	}
+}
+
+// loopPlanAtoms: the home's levels as her planner is given them, with what was said of the place laid over them as
+// for her director (loopWorld), and what was said to be coming in the planner's own terms (as what she reads to be
+// coming is: coming.go). So her planner plans from the same world her rules reason in.
+func (k *Core) loopPlanAtoms(levels []string) []string {
+	var out []string
+	for _, a := range k.loopWorld(levels) {
+		switch n, x := atomOf(a); {
+		case n == "level_is":
+			out = append(out, a)
+		case n == "coming" && len(x) == 1:
+			if r, ok := k.planRowOf(x[0]); ok && r.Plan != "" {
+				out = append(out, r.Plan+"("+x[0]+")")
+			}
+		}
+	}
+	return out
+}
+
+// loopPlan: what a person wants here and one deed of her rules does not bring: her planner is asked for the whole
+// way from how the home is now ("" no planner here, already so, no way, or the wish goes beyond the level that is
+// right: her planner brings a quality to fair and no further). asking: in a person's turn several ways are theirs to
+// choose, on the card her plans use.
+func (k *Core) loopPlan(q, l string, asking bool) string {
+	cur := k.loopLevel(q, "here")
+	if k.planner == nil || cur == "" || cur == "fair" || l == cur {
+		return ""
+	}
+	role := k.asksAs(Owner)
+	k.planMu.Lock()
+	r, err := k.planner.Ask(k.planWorld(), plan.Question{Want: q + " fair here", As: role})
+	k.planMu.Unlock()
+	d := map[string]any{"quality": q, "wanted": l, "as": role}
+	if err != nil {
+		d["refused"] = err.Error()
+		k.loopLog("planned", d)
+		return ""
+	}
+	d["goal"], d["plans"], d["already"] = r.Goal, len(r.Plans), r.Already
+	k.loopLog("planned", d)
+	if r.Already || len(r.Plans) == 0 {
+		return ""
+	}
+	text := r.Brief()
+	if h := stepsHow(r.Plans, k.stepTools()); h != "" {
+		text += "\n" + h
+	}
+	if asking && k.offerWays(r, role) {
+		text += "\nThese ways are now an open choice for the person: ask which they want, each way in the words you are given, " +
+			"and give their answer with choose. Take no step of any way before they have chosen."
+	}
+	return text
 }
 
 // loopSearch: her rules have a question and nobody is there to answer it (why is it so: nothing they know to be
