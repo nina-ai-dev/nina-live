@@ -184,6 +184,12 @@ func TestTheForceIsTheInterpretersAndGoesWithTheCall(t *testing.T) {
 	if r := call(g, f, map[string]any{"intent": "SET", "minutes": 4}); r["status"] != "refused" {
 		t.Fatalf("no act: %v", r)
 	}
+	// an act that is no force ("wanted", localhost 2026-12-11: twice the model then dropped the wish and called with
+	// what=is) is told a wish is a request and to call again as it was
+	if r := call(g, f, map[string]any{"intent": "SET", "minutes": 4, "act": "wanted"}); r["status"] != "refused" ||
+		!strings.Contains(fmt.Sprint(r["text"]), "is a request") || !strings.Contains(fmt.Sprint(r["text"]), "as it was") {
+		t.Fatalf("an act that is no force: %v", r)
+	}
 	if r := call(g, f, map[string]any{"intent": "SET", "minutes": 4, "act": "request"}); r["status"] != "done" {
 		t.Fatalf("a request with no quote: %v %v", r, recs.verdicts)
 	}

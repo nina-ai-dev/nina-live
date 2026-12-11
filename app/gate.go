@@ -113,7 +113,7 @@ func withEvidence(schema any) any {
 		acts[i] = f
 	}
 	props["act"] = map[string]any{"type": "string", "enum": acts,
-		"description": "what the person's turn was, for this call: request (they ask for it now) · question (they ask about it) · " +
+		"description": "what the person's turn was, for this call: request (they ask for it now, or wish it: I would like, I want) · question (they ask about it) · " +
 			"supposition (would you, what if) · condition (if/when/unless something not known yet) · withdrawal (they took it " +
 			"back: no, wait, leave it, don't) · report (somebody else's words) · farewell · statement (they tell you how " +
 			"something is and ask for nothing)"}
