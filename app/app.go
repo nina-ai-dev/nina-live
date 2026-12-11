@@ -109,6 +109,9 @@ type Config struct {
 		// Typed: her panel takes a goal straight to her task runner (POST /api/do {"action":"task","arg":GOAL}), as a
 		// person's request past her voice: a harness's or a benchmark's (scripts/harness/office.sh task), never a house's
 		Typed bool `yaml:"typed"`
+		// Trace: each request of her tasks and its answer logged whole ("turn": what was put before, her thinking, calls,
+		// tokens, time): a harness's or a benchmark's, never a house's (the log would keep her every request)
+		Trace bool `yaml:"trace"`
 		// her memory before each request: what the task's words find of before (default on; memory subject, step 1)
 		Recall *bool `yaml:"recall"`
 		// a goal goes through the escalate package's rules (the redesign's step 6): whether one starts, and steering or
@@ -522,7 +525,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			fbs = append(fbs, tasks.Fallback{Provider: f.Provider, Model: f.Model, KeyFile: expand(f.Key)})
 		}
 		cc.Tasks = &tasks.Config{Provider: c.Tasks.Provider, Model: c.Tasks.Model, KeyFile: c.Tasks.Key, System: charter, Fallbacks: fbs,
-			MaxTurns: c.Tasks.MaxTurns, Timeout: c.Tasks.Timeout, Thinking: c.Tasks.Thinking,
+			MaxTurns: c.Tasks.MaxTurns, Timeout: c.Tasks.Timeout, Thinking: c.Tasks.Thinking, Trace: c.Tasks.Trace,
 			Health: filepath.Join(filepath.Dir(expand(c.Log)), "task-models.json"), // her models' health and the ones found
 			Mech:   tasks.Mechanisms{Transform: on(c.Tasks.Transform), Steer: on(c.Tasks.Steer), FollowUp: on(c.Tasks.FollowUp), Recall: on(c.Tasks.Recall)},
 			Strain: func(err error) { strainOf("mind", err) }}

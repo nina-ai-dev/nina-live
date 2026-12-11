@@ -97,11 +97,15 @@ type Config struct {
 	World  func() []string // the world's lines now (TransformContext)
 	// Recall: what was said and done before that the words find, the most relevant first (her memory: the log's
 	// episodes), none newer than before (unix seconds: the turn that asked for the task is not its memory); nil: none
-	Recall   func(ctx context.Context, words string, before float64) []string
-	Log      *nlog.Log                // nil: nothing logged
-	Note     func(level, text string) // the result to the voice
-	Now      func() float64
-	Mech     Mechanisms
+	Recall func(ctx context.Context, words string, before float64) []string
+	Log    *nlog.Log                // nil: nothing logged
+	Note   func(level, text string) // the result to the voice
+	Now    func() float64
+	Mech   Mechanisms
+	// Trace: each request and its answer as a "turn" event (what was put before the transcript, the transcript's size,
+	// her thinking, her words, her calls, the stop reason, the tokens and the time): a harness's or a benchmark's
+	// (tasks.trace), for reading her loop afterwards; off in a house, where the log keeps her words and calls only
+	Trace    bool
 	MaxTurns int // a run's turns before it is stopped (0: 12)
 	// Round: after each step of a task (a turn whose calls were answered) her host says what her rules make of it
 	// (core/pursuit.go). mine: the task is a pursuit's body: her rules' budget is its limit, not MaxTurns; words are
@@ -190,6 +194,15 @@ type Task struct {
 	missed            int          // its calls that failed or were refused
 	last              atomic.Int64 // the last agent event (unix ns): the watchdog's
 	tooling           atomic.Int32 // tools running: their time is not the model's silence
+	sent              sentContext  // Trace: the latest request as sent (TransformContext), for its turn event
+}
+
+// sentContext is a request as the model got it: what the runner put before the transcript, and the transcript.
+type sentContext struct {
+	pre         []string // each message put before it (EARLIER, the ledger, HOME now), whole
+	messages    int      // the transcript's messages
+	chars       int      // their text, in characters (the pre's included)
+	toolResults int      // of them, the calls' results
 }
 
 func New(c Config) (*Runner, error) {
@@ -619,10 +632,27 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 					pre = append(pre, user("HOME now (the home's systems' current beliefs: read, not said):\n"+strings.Join(lines, "\n")))
 				}
 			}
-			if len(pre) == 0 {
-				return ms
+			out := ms
+			if len(pre) > 0 {
+				out = append(pre, ms...)
 			}
-			return append(pre, ms...)
+			if r.cfg.Trace {
+				sc := sentContext{messages: len(ms)}
+				for _, m := range pre {
+					sc.pre = append(sc.pre, textOf(m))
+				}
+				for _, m := range out {
+					sc.chars += len(textOf(m))
+					switch m.(type) {
+					case ai.ToolResultMessage, *ai.ToolResultMessage:
+						sc.toolResults++
+					}
+				}
+				r.mu.Lock()
+				t.sent = sc
+				r.mu.Unlock()
+			}
+			return out
 		},
 	})
 	t.Agent.Subscribe(func(_ context.Context, e agent.AgentEvent) error {
@@ -638,6 +668,9 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 			t.Turns++
 		case agent.EvMessageEnd:
 			r.log("message", t.ID, map[string]any{"role": string(e.Message.MessageRole()), "text": textOf(e.Message)})
+			if r.cfg.Trace {
+				r.traceTurn(t, e.Message)
+			}
 		case agent.EvToolExecutionEnd:
 			r.log("tool", t.ID, map[string]any{"name": e.ToolName, "args": e.Args, "error": e.IsError, "result": resultText(e.Result)})
 		}
@@ -1287,3 +1320,46 @@ func WithTask(ctx context.Context, id string) context.Context {
 
 // TaskOf: the task making this call ("" none).
 func TaskOf(ctx context.Context) string { id, _ := ctx.Value(taskKey{}).(string); return id }
+
+// traceTurn logs an answer of the model with the request it answered (Config.Trace): one "turn" event a request.
+func (r *Runner) traceTurn(t *Task, m agent.AgentMessage) {
+	var a *ai.AssistantMessage
+	switch x := m.(type) {
+	case ai.AssistantMessage:
+		a = &x
+	case *ai.AssistantMessage:
+		a = x
+	default:
+		return
+	}
+	var thinking []string
+	var calls []map[string]any
+	for _, c := range a.Content {
+		switch x := c.(type) {
+		case ai.ThinkingContent:
+			thinking = append(thinking, x.Thinking)
+		case *ai.ThinkingContent:
+			thinking = append(thinking, x.Thinking)
+		case ai.ToolCall:
+			calls = append(calls, map[string]any{"name": x.Name, "args": x.Arguments})
+		case *ai.ToolCall:
+			calls = append(calls, map[string]any{"name": x.Name, "args": x.Arguments})
+		}
+	}
+	r.mu.Lock()
+	sc := t.sent
+	turn, steered, followed := t.Turns+1, t.Steered, t.Followed
+	r.mu.Unlock()
+	f := map[string]any{"turn": turn, "model": string(a.Provider) + "/" + a.Model, "stop": string(a.StopReason),
+		"thinking": strings.Join(thinking, "\n"), "text": textOf(m), "calls": calls,
+		"usage":   map[string]any{"in": a.Usage.Input, "out": a.Usage.Output, "reasoning": a.Usage.Reasoning, "cache_read": a.Usage.CacheRead},
+		"sent":    map[string]any{"pre": sc.pre, "messages": sc.messages, "chars": sc.chars, "tool_results": sc.toolResults},
+		"steered": steered, "followed": followed}
+	if a.DurationMs != nil {
+		f["ms"] = *a.DurationMs
+	}
+	if a.ErrorMessage != "" {
+		f["error"] = a.ErrorMessage
+	}
+	r.log("turn", t.ID, f)
+}

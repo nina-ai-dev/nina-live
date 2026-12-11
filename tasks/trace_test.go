@@ -1,0 +1,73 @@
+package tasks
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/sky-valley/pi/ai"
+	"github.com/sky-valley/pi/ai/providers"
+)
+
+// With Trace, each request and its answer is one "turn" event: what was put before the transcript (HOME now), the
+// transcript's size, her thinking, her calls and the stop reason (the maintainer, 2026-12-11: the loop's iterations
+// stored with a benchmark's run, not only the person's side). CONTROL: without Trace, no turn event.
+func TestEachTurnIsTracedWithWhatWasSent(t *testing.T) {
+	for _, trace := range []bool{true, false} {
+		f := providers.RegisterFauxProvider(providers.RegisterFauxProviderOptions{Provider: "faux-trace"})
+		f.SetResponses([]providers.FauxResponseStep{
+			providers.FauxStatic(providers.FauxAssistantMessage(ai.ContentList{providers.FauxThinking("the hall first"),
+				providers.FauxToolCall("probe", map[string]any{"room": "hall"})}, ai.StopToolUse)),
+			providers.FauxStatic(providers.FauxAssistantMessage(ai.ContentList{providers.FauxText("The hall is lit.")}, ai.StopStop)),
+		})
+		key := filepath.Join(t.TempDir(), "faux.key")
+		os.WriteFile(key, []byte("faux"), 0o600)
+		l, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := New(Config{ModelValue: f.GetModel(), KeyFile: key, System: "test", Timeout: 5 * time.Second,
+			Log: l, Now: func() float64 { return 1 }, Trace: trace, Mech: Mechanisms{Transform: true},
+			World: func() []string { return []string{"hall light: off"} },
+			Tools: []Tool{{Name: "probe", Description: "probe", Parameters: map[string]any{"type": "object"},
+				Call: func(context.Context, map[string]any) (string, string) { return "done", "lit" }}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		task := r.Delegate("Light the hall.", Quiet)
+		<-task.Done
+		f.Unregister()
+		var turns []map[string]any
+		l.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == "turn" && e.Key == task.ID {
+				var d map[string]any
+				json.Unmarshal(e.Data, &d)
+				turns = append(turns, d)
+			}
+			return nil
+		}, Stream)
+		l.Close()
+		if !trace {
+			if len(turns) != 0 {
+				t.Errorf("no trace: %d turn events", len(turns))
+			}
+			continue
+		}
+		if len(turns) != 2 {
+			t.Fatalf("%d turn events, want 2: %v", len(turns), turns)
+		}
+		first, second := turns[0], turns[1]
+		pre, _ := first["sent"].(map[string]any)["pre"].([]any)
+		if first["thinking"] != "the hall first" || first["stop"] != string(ai.StopToolUse) || len(pre) != 1 ||
+			first["calls"].([]any)[0].(map[string]any)["name"] != "probe" {
+			t.Errorf("first turn: %v", first)
+		}
+		if second["text"] != "The hall is lit." || second["sent"].(map[string]any)["tool_results"] != float64(1) {
+			t.Errorf("second turn: %v", second)
+		}
+	}
+}

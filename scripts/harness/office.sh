@@ -44,6 +44,8 @@
 #                   at OLLAMA_BASE_URL or Ollama's own address), no fallback: nothing of hers leaves the machine but her
 #                   voice, which a typed task does not use
 #   TYPED=1         her panel's "task" action (tasks.typed): a goal to her task runner as a person's request
+#   TRACE=0         her tasks' loop not traced (default: traced, tasks.trace: each request and its answer as a task
+#                   "turn" event: what was put before, her thinking, calls, tokens, time; a harness is never a house)
 #   PRANA=1         also her Prana ventilation (nina-prana-plugin's module at PRANA_REF, default origin/main); its units
 #                   PRANA_UNITS ("HOST=ROOM, HOST=ROOM": a fake unit on localhost for a test, never needed real ones)
 #   COMM=1          also her WhatsApp channel (nina-communication-plugin's module at COMM_REF, default origin/main),
@@ -246,6 +248,7 @@ $(if [ "$TASKS" = local ]; then echo "  provider: ollama               # TASKS=l
     - {provider: google, model: gemini-3.5-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}
     - {provider: google, model: gemini-3.1-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}"; fi)
   typed: $([ "${TYPED:-}" = 1 ] && echo true || echo false)   # her panel's "task" action (TYPED=1)
+  trace: $([ "${TRACE:-1}" = 0 ] && echo false || echo true)   # her tasks' loop, a "turn" event a request (TRACE=0: off)
   max_turns: 10
   timeout: 5m
   transform: true
