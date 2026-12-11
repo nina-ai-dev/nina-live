@@ -60,7 +60,7 @@ func planTool(pl *plan.Planner, mu *sync.Mutex, world func() []string, role func
 	for _, s := range v.Says {
 		how = append(how, "'"+s+"'")
 	}
-	return tasks.Tool{Name: "plan", Domain: "plan",
+	return tasks.Tool{Name: "plan", Domain: "plan", Bound: true,
 		Description: "Think ahead before you answer: which deeds, in which order, would bring about what the person wants " +
 			"from how the home is now, and what your rules would say to each step. Use it when one deed may not be enough or " +
 			"may be the wrong one: something is wrong and may have several causes (too loud, too damp, too warm, stale air), " +

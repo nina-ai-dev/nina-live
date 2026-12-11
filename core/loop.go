@@ -900,7 +900,7 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 		}
 		return map[string]any{"type": "string", "enum": e, "description": d}
 	}
-	return tasks.Tool{Name: "consider", Domain: "ontology",
+	return tasks.Tool{Name: "consider", Bound: true, Domain: "ontology",
 		Description: "Your home's own reasoning across everything it knows: the rooms, outside, what is going on, what " +
 			"is planned. Call it BEFORE choosing a device whenever a person says how things are or how they want them, " +
 			"or what is going on or coming, without naming a deed: \"it's stuffy\", \"it is cold in here\", \"too loud\", " +
@@ -1500,7 +1500,9 @@ func (k *Core) loopSearch(q, l string) {
 		"no person. Tell them each thing you find that is going on or coming with the tool consider (what=going or what=coming, "+
 		"with its occurrence; what=is for a level you read somewhere else): they ask themselves again with it. End with one "+
 		"line: what you found, or that nothing explains it.", plainWord(q), l)
-	ctx := context.WithValue(dialoguegate.WithForce(context.Background(), "question"), loopSearching{}, true)
+	// reading: beside the force (which leaves every deed her rules are asked about), the task is given no tool her
+	// rules are not asked about: her screen, her memory's writing, what she keeps in mind (tasks.WithReading)
+	ctx := tasks.WithReading(context.WithValue(dialoguegate.WithForce(context.Background(), "question"), loopSearching{}, true))
 	t := k.Tasks.DelegateContext(ctx, goal, tasks.Quiet)
 	k.loopLog("search", map[string]any{"quality": q, "level": l, "task": t.ID})
 	go func() {

@@ -1069,7 +1069,7 @@ func (k *Core) explanationSubject(question string) string {
 
 // ExplainTool is "explain yourself" as a tool: the voice's and the tasks'.
 func (k *Core) ExplainTool() tasks.Tool {
-	return tasks.Tool{Name: "narrate", Domain: "explain",
+	return tasks.Tool{Name: "narrate", Domain: "explain", Bound: true,
 		Description: "Narrate yourself from the home's trace and its rules' comments (Metis's narrate). intent NARRATE: \"narrate\", \"explain what you did\" (focus recent: the last minutes in order), \"why did you do that?\" (focus last: only the last thing the home did and what led to it). intent SURPRISES: \"what surprised you?\": where the rules did not expect what happened, and where the loop is with it. It answers at once: say only the few words its result gives you; the explanation follows by itself, word for word, once it is ready.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"intent":   map[string]any{"type": "string", "enum": []string{"NARRATE", "SURPRISES"}},
@@ -1719,6 +1719,7 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		}
 		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: t.Function.Parameters,
 			Domain: strings.TrimPrefix(name, "home_"),
+			Bound:  true, // her rules are asked, with the force of the turn (below)
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
 				// the force of the turn goes with the request: the agency says what becomes of a deed that was only
 				// mentioned (a task's call carries its delegating turn's already, from the gate)
@@ -1766,7 +1767,7 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 
 // Recall is the episodes' search as a task's tool (what was said and done before).
 func (k *Core) Recall() tasks.Tool {
-	return tasks.Tool{Name: "recall", Domain: "memory", Description: "Search what was said and played before (what the person said, what Nina answered, " +
+	return tasks.Tool{Name: "recall", Domain: "memory", Bound: true, Description: "Search what was said and played before (what the person said, what Nina answered, " +
 		"the stations that played; kept across restarts): the key words to find (a name, a day, a thing: \"Friday\", " +
 		"\"plumber\"), any of them; the most recent first. For the person's taste and the last music, memory.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{"query": map[string]any{"type": "string", "description": "the key words to look for"}},

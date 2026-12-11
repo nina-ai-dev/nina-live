@@ -59,7 +59,23 @@ type Tool struct {
 	Parameters        map[string]any
 	Call              func(ctx context.Context, args map[string]any) (status, text string)
 	Domain            string // the package it reaches (its conclusions are steered into the task)
+	// Bound: it changes nothing her rules were not asked about: it only reads, or what it would do is asked of her
+	// rules with the force of the turn behind the task (a home tool, a plugin's tool tied by its adapter). A task
+	// that only reads (WithReading) is given these tools and no other.
+	Bound bool
 }
+
+type readingKey struct{}
+
+// WithReading marks the context of a task that only reads: one her rules started to find something out, with nobody
+// asking (core/loop.go). Its deeds are left by the force of a question; this keeps from it every tool that is not
+// Bound (her screen, her memory's writing, what she keeps in mind: they are no deeds her rules are asked about).
+func WithReading(ctx context.Context) context.Context {
+	return context.WithValue(ctx, readingKey{}, true)
+}
+
+// Reading: is this the context of a task that only reads.
+func Reading(ctx context.Context) bool { return ctx.Value(readingKey{}) != nil }
 
 // Fallback is another model a one-shot Ask turns to when the ones before it fail (a provider's
 // overload: Google's "high demand", the user's quota).
@@ -162,6 +178,7 @@ type Task struct {
 	Err               error
 	Turns, Calls      int
 	Steered, Followed int
+	reading           bool     // it only reads (WithReading): it is given the Bound tools and no other
 	earlier           []string // what her memory found for its goal when it began (Mech.Recall), before each request
 	stopped           bool     // at MaxTurns (its abort is not a provider's)
 	did               []string // its calls that worked, in a few words each (deed), in order: a stopped run's note
@@ -296,6 +313,7 @@ func (r *Runner) DelegateContext(ctx context.Context, goal, level string) *Task 
 	r.n++
 	t := &Task{ID: fmt.Sprintf("task%d", r.n), Goal: goal, Level: level, used: map[string]bool{}, named: map[string]bool{}, refusedOn: map[string]bool{},
 		pending: map[string]bool{}, Done: make(chan struct{})}
+	t.reading = Reading(ctx)
 	r.live[t.ID] = t
 	r.mu.Unlock()
 	t.chain = r.chain()
@@ -841,6 +859,15 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 	r.mu.Unlock()
 	if catalog != nil {
 		list = catalog(t, list)
+	}
+	if t.reading { // only what reads, or what her rules are asked about
+		bound := list[:0:0]
+		for _, tl := range list {
+			if tl.Bound {
+				bound = append(bound, tl)
+			}
+		}
+		list = bound
 	}
 	names := make([]string, 0, len(list))
 	for _, tl := range list {

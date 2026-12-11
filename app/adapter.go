@@ -158,6 +158,7 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, logf func(string, ..
 				return status, text
 			}
 		}
+		t.Bound = tie.Read || judge != nil // it reads, or her rules are asked with the turn's force
 		out = append(out, t)
 	}
 	return out
