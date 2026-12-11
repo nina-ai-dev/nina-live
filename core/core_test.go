@@ -1139,3 +1139,20 @@ func TestHerMemoryComesBeforeEachRequest(t *testing.T) {
 		}
 	}
 }
+
+// A mapper's refusal is a question for the person, not a failure (localhost, 2026-12-11): no room given, a room that
+// is not here. CONTROL: any other error stays unsaid.
+func TestAMappersRefusalIsAQuestion(t *testing.T) {
+	for text, want := range map[string]string{
+		"mapper: no room given":                    "which room they mean",
+		"mapper: room 'loft' is not a room here":   "'loft' is not a room here",
+		"mapper: no light_group given":             "which light group",
+		"agenda error: dial tcp 10.0.0.1:443":      "",
+		"mapper: open /var/lib/x: permission deny": "",
+	} {
+		got := mapperQuestion(text)
+		if want == "" && got != "" || want != "" && !strings.Contains(got, want) {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+}

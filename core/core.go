@@ -1622,6 +1622,9 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		if tool == "home_scenes" && strings.HasPrefix(o.Text, "mapper: no room for except ") {
 			return metishome.Outcome{Status: "refused", Text: "I can't find that exception in this home. Which room or light should I leave as it is?"}
 		}
+		if q := mapperQuestion(o.Text); q != "" {
+			return metishome.Outcome{Status: "refused", Text: q}
+		}
 		// The runtime uses this status for protocol and mapper errors. The
 		// authored domain refusals and provider outcomes carry their own text.
 		return metishome.Outcome{Status: o.Status, Text: display.Failed}
@@ -2001,4 +2004,26 @@ func (k *Core) lastSaid(ctx context.Context) string {
 		return nil
 	}, "dialog")
 	return said
+}
+
+// mapperQuestion: what a mapper's refusal asks of the person, in words she may say (localhost, 2026-12-11: "it is humid
+// in here" called home_comfort QUERY with no room, and she heard only that the request failed). Its reasons hold only
+// the argument's name and the person's own word: "no room given", "room 'loft' is not a room here". "": not one.
+func mapperQuestion(text string) string {
+	why, ok := strings.CutPrefix(text, "mapper: ")
+	if !ok {
+		return ""
+	}
+	if arg, ok := strings.CutPrefix(why, "no "); ok {
+		if arg, ok = strings.CutSuffix(arg, " given"); ok && !strings.ContainsAny(arg, "/:") {
+			arg = strings.ReplaceAll(arg, "_", " ")
+			return "Nothing was done: it needs a " + arg + ". Ask the person which " + arg + " they mean, then call it again with it."
+		}
+	}
+	if arg, rest, ok := strings.Cut(why, " "); ok && strings.Contains(rest, " is not a ") && strings.HasSuffix(rest, " here") &&
+		!display.Diagnostics(rest) {
+		arg = strings.ReplaceAll(arg, "_", " ")
+		return "Nothing was done: " + rest + ". Ask the person which " + arg + " they mean."
+	}
+	return ""
 }
