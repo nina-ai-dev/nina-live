@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -222,5 +223,75 @@ func TestHerTasksToolsFollowHerPlugins(t *testing.T) {
 	p.StopPlugin("echo")
 	if ts := p.Tools(); len(ts) != 0 {
 		t.Errorf("a stopped plugin's tools: %v", ts)
+	}
+}
+
+// An upgrade brings the new version's tools: the module is served from the new plugin.yaml's list, not the one it was
+// started with (Pascal, 2026-12-11: google-services 0.12.0's google_doc_archive missing from her tasks until her
+// restart; the upgrade had taken the new file and kept 0.11.0's tools). CONTROL: an upgrade that never becomes ready
+// rolls back to the old version's tools.
+func TestAnUpgradeBringsTheNewVersionsTools(t *testing.T) {
+	readyIn, restartWait = 60*time.Second, 100*time.Millisecond
+	t.Cleanup(func() { readyIn, restartWait = 60*time.Second, 5*time.Second })
+	data := t.TempDir()
+	dir, setMode := fakePlugin(t, data, "ok")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p := &procs{logf: t.Logf, data: data, root: ctx}
+	proc, bin, _, _ := pluginProcess(dir)
+	if _, err := p.launch(ctx, Plugin{Name: "echo", Path: dir}, proc, bin); err != nil {
+		t.Fatal(err)
+	}
+	names := func(gen int) string {
+		deadline := time.Now().Add(90 * time.Second)
+		for time.Now().Before(deadline) {
+			s := p.sup("echo")
+			s.mu.Lock()
+			n, tg := len(s.tools), s.toolsGen
+			s.mu.Unlock()
+			if st := s.status(); n > 0 && tg >= gen && st.State == "ready" && st.Generation >= gen {
+				var out []string
+				for _, t := range p.Tools() {
+					out = append(out, t.Name[strings.LastIndex(t.Name, "_")+1:])
+				}
+				sort.Strings(out)
+				return strings.Join(out, " ")
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("no tools listed (generation %d): %+v", gen, p.sup("echo").status())
+		return ""
+	}
+	if got := names(1); got != "hello" {
+		t.Fatalf("before: %q", got)
+	}
+	manifest, adapter := filepath.Join(dir, "plugin.yaml"), filepath.Join(dir, "ontology.yaml")
+	oldManifest, _ := os.ReadFile(manifest)
+	oldAdapter, _ := os.ReadFile(adapter)
+	newVersion := func() error { // the new version's files: a second tool, tied by its ontology.yaml
+		os.WriteFile(manifest, []byte(strings.Replace(string(oldManifest), "  tools:\n", "  tools:\n    - {name: goodbye, description: says goodbye, input_schema: {type: object}}\n", 1)), 0o644)
+		return os.WriteFile(adapter, []byte("tools:\n  hello: read\n  goodbye: read\n"), 0o600)
+	}
+	oldVersion := func() error {
+		os.WriteFile(manifest, oldManifest, 0o644)
+		return os.WriteFile(adapter, oldAdapter, 0o600)
+	}
+
+	// CONTROL: a new version that never becomes ready: rolled back, the old version's one tool
+	err := p.UpgradePlugin("echo", "", func() error { setMode("fail"); return newVersion() }, func() error { setMode("ok"); return oldVersion() })
+	if err == nil || !strings.Contains(err.Error(), "rolled back") {
+		t.Fatalf("a broken upgrade: %v", err)
+	}
+	g := p.sup("echo").status().Generation
+	if got := names(g); got != "hello" {
+		t.Errorf("CONTROL: after the rollback, the old version's tools: %q", got)
+	}
+
+	if err := p.UpgradePlugin("echo", "", newVersion, func() error { t.Error("a good upgrade rolled back"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	g = p.sup("echo").status().Generation
+	if got := names(g); got != "goodbye hello" {
+		t.Errorf("after the upgrade, the new version's tools: %q", got)
 	}
 }

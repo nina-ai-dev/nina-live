@@ -416,7 +416,7 @@ func (p *procs) UpgradePlugin(name, path string, swap, back func() error) error 
 		return fmt.Errorf("%s: %w", name, errNoPlugin)
 	}
 	s.mu.Lock()
-	oldBin, oldPath := s.bin, s.pl.Path
+	oldBin, oldPath, oldProc := s.bin, s.pl.Path, s.proc
 	s.mu.Unlock()
 	s.end()
 	if err := swap(); err != nil {
@@ -428,10 +428,12 @@ func (p *procs) UpgradePlugin(name, path string, swap, back func() error) error 
 	if path == "" {
 		path = oldPath
 	}
-	_, bin, ok, err := pluginProcess(expand(path))
+	// the new version's manifest as a whole: its tools (Nina serves its MCP from them), sign-ins and channel, not only
+	// its file (Pascal, 2026-12-11: google-services 0.12.0 ran with 0.11.0's tools, its new deed missing until a restart)
+	proc, bin, ok, err := pluginProcess(expand(path))
 	if err == nil && ok {
 		s.mu.Lock()
-		s.bin, s.pl.Path = bin, path
+		s.bin, s.pl.Path, s.proc = bin, path, proc
 		s.mu.Unlock()
 		if err = s.startReady(); err == nil {
 			return nil
@@ -445,7 +447,7 @@ func (p *procs) UpgradePlugin(name, path string, swap, back func() error) error 
 		return fmt.Errorf("plugin %s: the upgrade failed (%v) and its old version's files did not come back: %v", name, why, err)
 	}
 	s.mu.Lock()
-	s.bin, s.pl.Path = oldBin, oldPath
+	s.bin, s.pl.Path, s.proc = oldBin, oldPath, oldProc
 	s.mu.Unlock()
 	if err := s.startReady(); err != nil {
 		return fmt.Errorf("plugin %s: the upgrade failed (%v), rolled back, and the old version is not ready: %v", name, why, err)
