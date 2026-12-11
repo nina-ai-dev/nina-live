@@ -1143,10 +1143,15 @@ func deed(name, status, text string) string {
 }
 
 // accountWords: the one question to an answer given when none of the task's calls did anything.
+//
+// It also asks for the parts its tools do: an answer that gave up on a whole request because most of it was out of
+// reach left undone the part it could do (HomeBench's selection, 2026-12-12: of 34 lights to switch on or off in a
+// request of several parts, 30 had no call made; "I'll turn on the living-room light", and no call).
 const accountWords = "Before your answer stands: none of your calls in this task did anything (DONE in this task: nothing). " +
-	"Nothing you were asked to do is done unless one of your calls did it. Give your answer again: if it says anything " +
-	"was done, set, turned on or off, opened, changed or started, say instead that it was not done and why; what you " +
-	"found or can say stays as it was. Answer the person only, no comment on this check."
+	"Nothing you were asked to do is done unless one of your calls did it. If any part of the request is something one " +
+	"of your tools does, call it now for that part, each part its own call, whatever the other parts are; the home's " +
+	"rules decide whether it is done. Then answer: say as done only what a call did, and for the rest that it was not " +
+	"done and why; what you found or can say stays as it was. Answer the person only, no comment on this check."
 
 // ledger: what the task's own calls have done so far, as a read line before each request. Called with r.mu held.
 func ledger(t *Task) string {
