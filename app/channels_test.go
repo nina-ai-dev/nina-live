@@ -89,7 +89,7 @@ module:
 		t.Errorf("her switch on: %s", got)
 	}
 	tools := p.chatTools()
-	if len(tools) != 1 || tools[0].Name != "chat_read" {
+	if len(tools) != 2 || tools[0].Name != "chat_read" || tools[1].Name != "chat_send" {
 		t.Fatalf("her tasks' tools: %v", tools)
 	}
 	var read string

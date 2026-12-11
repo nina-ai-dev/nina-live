@@ -58,6 +58,8 @@ Unknown fields are refused, so a typo is a failure, not a silent drop.
 | answer | her quiet task (`chat.Goal`: the channel, who, where, what, the chat's last 12 messages), 100 s; failing: her busy word, and her strain told | comm.Goal, whatsapp.go `ask`, `Busy` |
 | send | through the plugin's `/chat/send`, replying to the message in a group; kept as hers | whatsapp.go `Send` |
 | read | `chat_read` for her tasks: one chat by name or id (latest of that name), or what is new in the last day across channels | comm.Read, binding readTool |
+| her own message | `chat_send` for her tasks (2026-12-11): to one of her chosen groups by its title, or to a known person (their own chat with her number, or somebody of a group of hers); nobody else. A `tell` deed (group or person) judged by her rules and held by her registry: the person's own request ("send …") is the yes, else she asks and it goes on their yes (nina-narratives ontology/SECURITY.md) | chat/send.go `To`, `Post`; app/channels.go `chatSend` |
+| who answers her question | a known person's direct message (`direct`) is told to her registry as an answer; a group's never counts | hub.go `In`, `via` |
 | screens | a shown chat's new messages (`chat_message`) and its last 30 (`chat`); the channel's state (`chat_state`: settings, `answering`, and its chats, shown or not); `chat_asked`, `chat_throttled`, `chat_error` — each as its plugin's event (`{"ev":"plugin","plugin","event",…}`), which her panel always streams | whatsapp.go `screen`, `log` |
 | settings | per channel, in `chat.db`: `show`, `silent`, `names`, `min_gap`, `per_hour`; changed by the channel's card and her home card (`chat_set`) | comm.Config, core.WhatsAppShow |
 
