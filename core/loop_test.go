@@ -36,10 +36,23 @@ func TestWhatIsSaidOfTheWorldGoesThroughHerRules(t *testing.T) {
 		slices.Contains(w, "level_is(humidity,here,fair)") || !slices.Contains(w, "quiet") {
 		t.Fatalf("the world with what was said laid over it: %v", w)
 	}
-	// cooking is said to go on: now the same question has a cause, from another unit
-	call(map[string]any{"what": "going", "occurrence": "cooking"})
+	// cooking is said to go on: the question her rules could not answer is asked again by itself, and has a cause now,
+	// from another unit; asked once more, it is answered the same and no longer open
+	if got := call(map[string]any{"what": "going", "occurrence": "cooking"}); !strings.Contains(got, "because of the cooking") {
+		t.Fatalf("cooking said while a question was open: her rules did not ask themselves again: %s", got)
+	}
 	if got := call(map[string]any{"what": "why", "quality": "humidity"}); !strings.Contains(got, "because of the cooking") {
 		t.Fatalf("humidity high while cooking: %s", got)
+	}
+	if got := r.k.loopAsks(nil); len(got) != 0 {
+		t.Fatalf("answered, and still open: %v", got)
+	}
+	// CONTROL: a sensor's high stands against a word said before it, and against one said after it
+	if w := r.k.loopWorld([]string{"level_is(humidity,here,low)"}); slices.Contains(w, "level_is(humidity,here,high)") || !slices.Contains(w, "level_is(humidity,here,low)") {
+		t.Fatalf("a read low against a said high: %v", w)
+	}
+	if status, text := tool.Call(context.Background(), map[string]any{"what": "other", "words": "the window is open"}); status != "done" || !strings.Contains(text, "no word for this") {
+		t.Fatalf("what the vocabulary cannot say: %s: %s", status, text)
 	}
 	// CONTROL: over, and it stands no longer
 	call(map[string]any{"what": "over", "occurrence": "cooking"})

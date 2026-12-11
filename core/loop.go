@@ -70,6 +70,7 @@ type loopState struct {
 	kept    []string             // her offers kept while nobody was there, or quiet was asked
 	routes  []loopRoute          // which tool carries which deed on which class out
 	going   map[string]bool      // what her director holds as begun, as last read (nil: not read yet)
+	asks    map[string]float64   // "why(Q,L)": a question her rules could not answer → until when it is asked again
 	shown   string               // the context line as last given
 	vocab   *loopVocab
 }
@@ -268,23 +269,36 @@ func (k *Core) loopWorld(world []string) []string {
 		return world
 	}
 	sort.Strings(said)
-	var over []string
-	for _, a := range said {
-		if n, args := atomOf(a); n == "level_is" && len(args) == 3 {
-			over = append(over, "level_is("+args[0]+","+args[1]+",")
+	// a level said and a level read for one quality and sphere: the read one stands when it is high or low (what is
+	// said never takes a read trouble away, also one read after it was said); else the said one
+	read := map[string]string{}
+	for _, a := range world {
+		if n, x := atomOf(a); n == "level_is" && len(x) == 3 {
+			read[x[0]+","+x[1]] = x[2]
 		}
+	}
+	over := map[string]bool{}
+	kept := said[:0:0]
+	for _, a := range said {
+		if n, x := atomOf(a); n == "level_is" && len(x) == 3 {
+			if r := read[x[0]+","+x[1]]; r != "" && r != "fair" && r != x[2] {
+				continue
+			}
+			over["level_is("+x[0]+","+x[1]+","] = true
+		}
+		kept = append(kept, a)
 	}
 	out := world[:0:0]
 	for _, a := range world {
-		drop := slices.Contains(said, a)
-		for _, p := range over {
+		drop := slices.Contains(kept, a)
+		for p := range over {
 			drop = drop || strings.HasPrefix(a, p)
 		}
 		if !drop {
 			out = append(out, a)
 		}
 	}
-	return append(out, said...)
+	return append(out, kept...)
 }
 
 // loopGoingRead: what her director holds as begun, read between beats (her world's readings are asked for inside a
@@ -455,6 +469,30 @@ func (k *Core) loopGoing() map[string]string {
 	return out
 }
 
+// loopAsks: the atoms, and with them every question her rules could not answer while its level still stands: what is
+// newly said or read may be its answer. This closes the loop: their question, the model's search, a statement, the
+// question again.
+func (k *Core) loopAsks(atoms []string) []string {
+	now := k.Cfg.Now()
+	k.loop.mu.Lock()
+	var again []string
+	for a, until := range k.loop.asks {
+		if until <= now {
+			delete(k.loop.asks, a)
+		} else if !slices.Contains(atoms, a) {
+			again = append(again, a)
+		}
+	}
+	k.loop.mu.Unlock()
+	sort.Strings(again)
+	for _, a := range again {
+		if _, x := atomOf(a); len(x) == 2 && k.loopLevel(x[0], "here") == x[1] {
+			atoms = append(atoms, a)
+		}
+	}
+	return atoms
+}
+
 // loopConsider: her director told and asked, with nothing of hers carried out and nothing said by the link: what it
 // concludes is the caller's to render (loopConcluded).
 func (k *Core) loopConsider(g *ontolink.Gate, atoms ...string) ([]string, error) {
@@ -495,12 +533,13 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 			"is coming\". Call it too when something you read (the forecast, a message, a search) holds what the home " +
 			"should be ready for. what: is (the quality is at that level) | wanted (they want it at that level) | why " +
 			"(they ask why it is so) | going (an occurrence goes on now) | coming (one is foretold or planned) | over " +
-			"(it has ended, or is no longer wanted). It answers with the cause the rules know, what stands against " +
+			"(it has ended, or is no longer wanted) | other (something about the world or a wish that none of these can " +
+			"say: give it in words, it is recorded). It answers with the cause the rules know, what stands against " +
 			"what, and the one deed that would help with the tool that does it: offer that to the person with its " +
 			"reason, and do it on their yes. What you tell it stands for a while and is weighed in what is asked later. " +
 			"Not for a plain request that names its device or deed: ask that directly.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
-			"what":       enum([]string{"is", "wanted", "why", "going", "coming", "over"}, "what kind of statement it is"),
+			"what":       enum([]string{"is", "wanted", "why", "going", "coming", "over", "other"}, "what kind of statement it is"),
 			"quality":    enum(v.qs, "for is, wanted, why: the quality spoken of (stuffy air is freshness low)"),
 			"level":      enum(v.ls, "for is, wanted: the level it is at, or is wanted at"),
 			"where":      enum(v.ss, "where it is so: here (the place in question, the default), beside (the next room), outside"),
@@ -643,11 +682,15 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 		k.loopShow()
 		k.loopLog("lift", map[string]any{"what": what, "quality": q, "occurrence": c, "where": s})
 		return "done", "Noted: it no longer stands."
+	case "other":
+		k.loopLog("gap", map[string]any{"words": words, "quality": q, "level": l, "where": s, "occurrence": c})
+		return "done", "Your home's rules have no word for this yet: it is recorded for those who write them. Go on by what " +
+			"you see, and say what you assumed."
 	default:
-		return "error", "what: is, wanted, why, going, coming or over"
+		return "error", "what: is, wanted, why, going, coming, over or other"
 	}
 	k.loopSave()
-	atoms = k.knownOnly(atoms)
+	atoms = k.knownOnly(k.loopAsks(atoms))
 	d := map[string]any{"what": what, "quality": q, "level": l, "where": s, "occurrence": c, "words": words, "atoms": atoms}
 	if len(atoms) == 0 {
 		k.loopShow()
@@ -680,7 +723,8 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 // notes of her own (once, and kept while nobody is there or quiet is asked). → the answer in words.
 func (k *Core) loopConcluded(why string, asked, out []string, offer bool) string {
 	var lines, reasons, ideas []string
-	explained, wanted := false, ""
+	wanted := ""
+	answered := map[string]bool{} // "quality,level": a cause was found for it
 	for _, a := range asked {
 		if n, x := atomOf(a); n == "below" && len(x) == 2 {
 			wanted = fmt.Sprintf("the %s is wanted %s here", plainWord(x[0]), x[1])
@@ -701,9 +745,11 @@ func (k *Core) loopConcluded(why string, asked, out []string, offer bool) string
 		}
 		switch {
 		case n == "cause" && len(x) == 4:
-			lines, explained = append(lines, fmt.Sprintf("the %s is %s here because of the %s going on %s", w[0], w[1], w[2], whereWord(x[3]))), true
+			lines = append(lines, fmt.Sprintf("the %s is %s here because of the %s going on %s", w[0], w[1], w[2], whereWord(x[3])))
+			answered[x[0]+","+x[1]] = true
 		case n == "carried" && len(x) == 3:
-			lines, explained = append(lines, fmt.Sprintf("the %s is %s %s too, and that comes in here", w[0], w[1], whereWord(x[2]))), true
+			lines = append(lines, fmt.Sprintf("the %s is %s %s too, and that comes in here", w[0], w[1], whereWord(x[2])))
+			answered[x[0]+","+x[1]] = true
 		case n == "foreseen" && len(x) == 4:
 			lines = append(lines, fmt.Sprintf("%s is coming: it makes the %s %s, which is bad for the %s going on", w[1], w[2], w[3], w[0]))
 		case n == "threatened" && len(x) == 2:
@@ -717,7 +763,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, offer bool) string
 		case n == "because":
 			reasons = append(reasons, strings.Join(w, " "))
 		case (n == "propose" || n == "suggest") && len(x) == 2 && a != stockProposal:
-			mine, explained = append(mine, idea{n, x[0], x[1]}), true
+			mine = append(mine, idea{n, x[0], x[1]})
 		case n == "stands" || n == "overruled" || n == "unsure" || n == "next_up" || n == "wanted_for":
 			lines = append(lines, plainWord(n)+": "+strings.Join(w, ", "))
 		}
@@ -775,23 +821,31 @@ func (k *Core) loopConcluded(why string, asked, out []string, offer bool) string
 		}
 		b = append(b, "Their own idea: "+i+".")
 	}
-	if !explained {
-		for _, a := range out {
-			if n, x := atomOf(a); n == "why" && len(x) == 2 {
-				if offer { // nobody asked: the open question waits in her context for the next turn
-					k.loop.mu.Lock()
-					k.loop.holds[fmt.Sprintf("the %s became %s here and they know no cause: ask what is going on, and tell them "+
-						"(consider: going, coming)", plainWord(x[0]), x[1])] = now + holdStands
-					k.loop.mu.Unlock()
-					k.loopShow()
-				}
-				b = append(b, fmt.Sprintf("They know no cause for the %s being %s here: nothing going on or coming explains it. "+
-					"It is yours to find out (ask the person what is going on, look at your home's lines), and tell them what you "+
-					"find with what=going or what=coming.", plainWord(x[0]), x[1]))
-				break
-			}
+	// each question asked: answered, it stands no longer; not answered, it stands and is asked again with what is new
+	for _, a := range asked {
+		n, x := atomOf(a)
+		if n != "why" || len(x) != 2 {
+			continue
 		}
+		k.loop.mu.Lock()
+		if k.loop.asks == nil {
+			k.loop.asks = map[string]float64{}
+		}
+		_, was := k.loop.asks[a]
+		if answered[x[0]+","+x[1]] {
+			delete(k.loop.asks, a)
+		} else {
+			k.loop.asks[a] = now + levelStands
+		}
+		k.loop.mu.Unlock()
+		if answered[x[0]+","+x[1]] || was && !offer {
+			continue // answered; or asked again in passing: the person was told once that no cause is known
+		}
+		b = append(b, fmt.Sprintf("They know no cause for the %s being %s here: nothing going on or coming explains it. "+
+			"It is yours to find out (ask the person what is going on, look at your home's lines), and tell them what you "+
+			"find with what=going or what=coming: they ask themselves again then.", plainWord(x[0]), x[1]))
 	}
+	k.loopShow()
 	if len(b) == 0 {
 		return "Your home's rules have nothing to add: nothing they know clashes with it, and no deed of theirs would help."
 	}
@@ -953,6 +1007,13 @@ func (k *Core) loopShow() {
 			open = append(open, i.words)
 		}
 	}
+	var asks []string
+	for a, until := range k.loop.asks {
+		if _, x := atomOf(a); until > now && len(x) == 2 {
+			asks = append(asks, fmt.Sprintf("why the %s is %s here", plainWord(x[0]), x[1]))
+		}
+	}
+	sort.Strings(asks)
 	sort.Strings(said)
 	sort.Strings(held)
 	sort.Strings(open)
@@ -965,6 +1026,9 @@ func (k *Core) loopShow() {
 	}
 	if len(open) > 0 {
 		parts = append(parts, "their open ideas (offer, do on a yes): "+strings.Join(open, " | "))
+	}
+	if len(asks) > 0 {
+		parts = append(parts, "they do not know "+strings.Join(asks, ", ")+" (find out what goes on or is coming, and tell them: consider)")
 	}
 	text := "your home's rules: nothing stands"
 	if len(parts) > 0 {

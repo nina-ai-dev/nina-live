@@ -166,7 +166,7 @@ func (k *Core) tellLevels() {
 					atoms = append(atoms, "below("+q+","+m+")")
 				}
 			}
-			atoms = k.knownOnly(atoms)
+			atoms = k.knownOnly(k.loopAsks(atoms))
 			out, err := k.loopConsider(g, atoms...)
 			d := map[string]any{"edge": e, "asked": atoms, "concluded": out}
 			if err != nil {
