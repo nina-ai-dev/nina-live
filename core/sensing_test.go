@@ -336,9 +336,12 @@ func TestAReadIsAnsweredFromTheWorldAndIsNoDeed(t *testing.T) {
 	p := newPushRig(t)
 	p.k.Strain("mind", errors.New("dial tcp: connect: network is unreachable"))
 	p.reads(23.5)
+	// the gate crossings of her tasks' calls only: the rig's standing routines cross it on their own clock meanwhile
+	// (a scenes MOOD of role "standing" fell in the window, and the count was blind to whose it was)
 	gates := func() (n int) {
 		p.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
-			if e.Kind == "gate" {
+			var d struct{ Role string }
+			if e.Kind == "gate" && json.Unmarshal(e.Data, &d) == nil && d.Role == "task" {
 				n++
 			}
 			return nil
