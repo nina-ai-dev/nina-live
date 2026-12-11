@@ -220,6 +220,7 @@ func (k *Core) loopRoute(deed, class string) string {
 	rs := slices.Clone(k.loop.routes)
 	k.loop.mu.Unlock()
 	best, score := -1, 0
+	var ties []string // other verbs as good as the best: the deed alone does not say which (set, on the airing)
 	for i, r := range rs {
 		if r.deed != deed {
 			continue
@@ -236,12 +237,20 @@ func (k *Core) loopRoute(deed, class string) string {
 		if s > 0 && r.def {
 			s++
 		}
-		if s > score {
-			best, score = i, s
+		switch {
+		case s == 0:
+		case s > score:
+			best, score, ties = i, s, nil
+		case s == score && rs[best].plugin == r.plugin:
+			ties = append(ties, r.verb)
 		}
 	}
 	if best < 0 {
 		return ""
+	}
+	if len(ties) > 0 && !strings.HasPrefix(rs[best].plugin, "tool:") { // as her link has it: ambiguous, and none is picked for her
+		return fmt.Sprintf("it is one of the intents of the tool home_%s (%s): which one is the person's to say",
+			rs[best].plugin, strings.Join(append([]string{rs[best].verb}, ties...), ", "))
 	}
 	r := rs[best]
 	if p, ok := strings.CutPrefix(r.plugin, "tool:"); ok {
