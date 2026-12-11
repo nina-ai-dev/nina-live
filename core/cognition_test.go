@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -27,8 +28,19 @@ func liveCatalog(t *testing.T) string {
 	}
 	cmd := exec.Command(os.Getenv("METISC"), "build", ".")
 	cmd.Dir = live
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := cmd.CombinedOutput()
+	if err != nil {
 		t.Fatalf("metisc build (the live workspace): %v\n%s", err, out)
+	}
+	// the images it superseded go, as build.sh does: two in build/ and the composition does not open (a checkout
+	// moved to a new pin keeps the old one: "no image.json, and 2 images in build/", 2026-12-11)
+	if m := regexp.MustCompile(`(?m)^image \S+ (v-[0-9a-f]+)`).FindSubmatch(out); m != nil {
+		olds, _ := filepath.Glob(filepath.Join(live, "build", "*.image.v-*"))
+		for _, d := range olds {
+			if !strings.HasSuffix(d, "."+string(m[1])) {
+				os.RemoveAll(d)
+			}
+		}
 	}
 	cat, _ := filepath.Abs("../catalog")
 	root := t.TempDir()
