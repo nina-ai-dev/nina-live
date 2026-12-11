@@ -16,7 +16,6 @@ package core
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -1608,20 +1607,9 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	if o.Status == "done" && args["manner"] == "while" { // done for a while: what takes it back is kept, for its time
 		o.Text = strings.TrimSpace(o.Text + " " + k.owe(ctx, tool, args))
 	}
-	if o.Status == "done" && goalAsked(tool, args) != "" { // the rules took it: the world keeps it
-		if err := k.keepGoal(ctx, from, args); err != nil {
-			k.Log.Diagnostic(k.Cfg.Now(), "core", tool, err.Error())
-			return metishome.Outcome{Status: "error", Text: display.Failed}
-		}
-	}
-	if o.Status == "done" && toldAsked(tool, args) != "" { // the rules took it: the world keeps it
-		if err := k.keepTold(ctx, args); err != nil {
-			var said errNotSaid
-			if errors.As(err, &said) {
-				return metishome.Outcome{Status: "refused", Text: string(said)}
-			}
-			k.Log.Diagnostic(k.Cfg.Now(), "core", tool, err.Error())
-			return metishome.Outcome{Status: "error", Text: display.Failed}
+	if o.Status == "done" {
+		if bad, failed := k.keepDone(ctx, from, tool, args); failed {
+			return bad
 		}
 	}
 	if o.Status == "error" {

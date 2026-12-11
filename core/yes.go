@@ -43,13 +43,20 @@ func (k *Core) askRules(q metishome.Request, t ontolink.Ticket) {
 				return "", nil // left: it waits no more than its time
 			}
 			role := k.asksAs(Owner)
+			if choice == ConfirmOwnerNear { // her rules' own answer: the owner is here, no person's words to place
+				role = Owner
+			}
 			k.Log.Append(k.Cfg.Now(), "gate", "yes", q.ID, "", map[string]any{"domain": q.Domain, "verb": q.Verb, "role": role}, 1)
 			if role != Owner {
 				return "", ErrNotTheirs
 			}
+			from := k.Log.Last()
 			o := k.Home.Yes(metishome.WithRole(context.Background(), role), q.ID)
 			if o.Status != "done" {
 				return o.Text, fmt.Errorf("%s", firstNonEmpty(o.Text, o.Status))
+			}
+			if bad, failed := k.keepDone(context.Background(), from, "home_"+q.Domain, requestArgs(q)); failed {
+				return bad.Text, fmt.Errorf("%s", firstNonEmpty(bad.Text, bad.Status))
 			}
 			return o.Text, nil
 		}})
@@ -58,3 +65,15 @@ func (k *Core) askRules(q metishome.Request, t ontolink.Ticket) {
 // ErrNotTheirs: a yes from somebody whose yes does not count here (not the administrator, in an office): she still
 // waits for one that does.
 var ErrNotTheirs = errors.New("only the administrator can say yes to this: if the person is the administrator, they say so first, then yes")
+
+// requestArgs: a held request's arguments as her tool gave them (its verb is the tool's intent).
+func requestArgs(q metishome.Request) map[string]any {
+	args := make(map[string]any, len(q.Args)+1)
+	for key, v := range q.Args {
+		args[key] = v
+	}
+	if _, ok := args["intent"]; !ok {
+		args["intent"] = q.Verb
+	}
+	return args
+}

@@ -33,6 +33,9 @@ const (
 	ConfirmYes    = "yes"
 	ConfirmNo     = "no"
 	ConfirmAlways = "always"
+	// ConfirmOwnerNear: her rules' own answer when she asks, no person's: in the office, the owner's phone near her
+	// is the yes (security by_owner_near, the maintainer 2026-12-07), so she asks nobody.
+	ConfirmOwnerNear = "owner near"
 )
 
 // Where an answer came from (the ontology's via): a person at one of her devices, a known person's direct message, a
@@ -104,6 +107,15 @@ func (k *Core) HoldForConfirmation(h Held) string {
 	case has(out, "drop", h.Deed, h.Class):
 		k.confirmLog("dropped", h, map[string]any{"why": "locked"})
 		return "dropped"
+	case h.Demander == "rules" && has(out, "consented", h.Deed, h.Class): // her rules' yes as she asks: the owner's phone is near (the office)
+		res, err := h.Answer(ConfirmOwnerNear)
+		k.confirmLog("released", h, map[string]any{"why": "the owner's phone is near", "result": res, "error": errText(err)})
+		if err != nil {
+			k.View.Say("security", "important", fmt.Sprintf("The owner is here, so %s needed no question, but it did not go: %v. Tell them in a sentence.", h.What, err))
+			return "refused"
+		}
+		k.View.Say("security", "important", fmt.Sprintf("The owner is here: done, %s, with no question. Tell them in a few words.", h.What))
+		return "released"
 	}
 	k.confirm.mu.Lock()
 	k.confirm.open = append(k.confirm.open, &asking{Held: h, at: k.Cfg.Now()})

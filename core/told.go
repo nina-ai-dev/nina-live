@@ -2,12 +2,15 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+
+	"github.com/nina-ai-dev/nina-live/internal/display"
 )
 
 // What a person tells her about somebody ("I'm Ana", "I am the administrator", "Ana is away") is the told card's
@@ -109,6 +112,29 @@ func (k *Core) keepTold(ctx context.Context, args map[string]any) error {
 	}
 	k.toldContext()
 	return nil
+}
+
+// keepDone: what the world keeps of a call her rules let go (a goal, a statement): done at once (Call), or held and
+// released by a yes (yes.go). Released by a yes it was kept by nobody: the administrator's yes to a member's removal
+// said "Forgotten" and the note stood (2026-12-12). → the outcome to give instead when keeping it failed.
+func (k *Core) keepDone(ctx context.Context, from int64, tool string, args map[string]any) (metishome.Outcome, bool) {
+	if goalAsked(tool, args) != "" { // the rules took it: the world keeps it
+		if err := k.keepGoal(ctx, from, args); err != nil {
+			k.Log.Diagnostic(k.Cfg.Now(), "core", tool, err.Error())
+			return metishome.Outcome{Status: "error", Text: display.Failed}, true
+		}
+	}
+	if toldAsked(tool, args) != "" { // the rules took it: the world keeps it
+		if err := k.keepTold(ctx, args); err != nil {
+			var said errNotSaid
+			if errors.As(err, &said) {
+				return metishome.Outcome{Status: "refused", Text: string(said)}, true
+			}
+			k.Log.Diagnostic(k.Cfg.Now(), "core", tool, err.Error())
+			return metishome.Outcome{Status: "error", Text: display.Failed}, true
+		}
+	}
+	return metishome.Outcome{}, false
 }
 
 // ToldLines is what she was told that stands now, in words (for her voice and her tasks).

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -296,15 +297,44 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			if yes() {
 				t.Fatal("one yes released two things")
 			}
+			// the yes released it, and the world kept it: the note is gone (released by a yes it was kept by nobody:
+			// "Forgotten" was said and the note stood, 2026-12-12)
+			if o := told(gone); o.Status != "refused" {
+				t.Fatalf("the administrator's yes said it was forgotten, and the note stands: %+v", o)
+			}
+			if o := told(maria); o.Status != "done" {
+				t.Fatalf("a member's note again: %+v", o)
+			}
 			if o := told(gone); o.Status != "doubted" {
 				t.Fatalf("the administrator's removal is asked back too: %+v", o)
 			}
-			// the owner's paired phone near her (docs/design/near-phone.md): the owner in the room approves it, unasked
+			if asked := open(); len(asked) != 1 { // its question opened before the owner comes near
+				t.Fatalf("the administrator's removal is not asked: %v", asked)
+			}
+			// the owner's paired phone near her (docs/design/near-phone.md): the owner in the room approves it, unasked.
+			// One protocol (the user, 2026-12-12: the office has no consent of its own): the removal is held as every
+			// lasting deed in the office, her host asks it, and the owner's presence is the answer (security
+			// by_owner_near): released with no question to anybody.
+			waiting := len(a.K.Asking())
 			if _, err := a.K.World.Apply(semhome.Event{At: a.K.Cfg.Now(), Kind: "near", Value: "-60", Ref: "the owner's phone"}); err != nil {
 				t.Fatal(err)
 			}
-			if o := told(gone); o.Status != "done" {
-				t.Fatalf("the removal with the owner's phone near: %+v", o)
+			if o := told(gone); o.Status != "doubted" {
+				t.Fatalf("the removal with the owner's phone near is held as any in the office: %+v", o)
+			}
+			stands := func() bool { // what she was told that stands now: Maria's note, or not
+				return slices.ContainsFunc(a.K.ToldLines(), func(l string) bool { return strings.HasPrefix(l, "maria is away") })
+			}
+			for end := time.Now().Add(5 * time.Second); stands() && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+			}
+			if stands() {
+				t.Fatalf("the removal with the owner's phone near was not released: asking %v, told %v", a.K.Asking(), a.K.ToldLines())
+			}
+			if o := told(gone); o.Status != "refused" { // "I was told nothing of that kind": it is gone
+				t.Fatalf("the note stands after the owner's phone near released its removal: %+v", o)
+			}
+			if n := len(a.K.Asking()); n != waiting {
+				t.Fatalf("the owner's phone near asked somebody all the same: %d questions open, %d before", n, waiting)
 			}
 			report := voiceTools(a.K, nil, "", nil).Funcs["keep_in_mind"]
 			if report == nil {
