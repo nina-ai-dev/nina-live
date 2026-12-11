@@ -162,3 +162,55 @@ func TestWithTheNetworkDownSensingAndRulesGoOnAndThePursuitWaits(t *testing.T) {
 		t.Fatalf("the model back, the body did not start: %v", hows())
 	}
 }
+
+// A pursuit that waited for her model before a restart gets its body at the start: what waited is not remembered
+// across a restart (the pursuit is: a world statement), so each standing pursuit is tried. CONTROL: with no start-up
+// resume, nothing looks into it, the model back or not.
+func TestAPursuitStandingFromBeforeARestartGetsItsBody(t *testing.T) {
+	p := newPushRig(t)
+	if !p.k.knows("pursue(") {
+		t.Skip("an ontology without pursuits")
+	}
+	p.k.Strain("mind", errors.New("dial tcp: connect: network is unreachable"))
+	p.k.loopTellAs(thePerson, "level_temperature_here", "low", levelStands)
+	p.k.pursue("question", "temperature", "low", "rules")
+	if q, ok := p.k.pursuitOf("question", "temperature"); !ok || q.budget == "" {
+		t.Fatalf("the pursuit: %+v %v", q, ok)
+	}
+	waited := func() bool {
+		p.k.loop.mu.Lock()
+		defer p.k.loop.mu.Unlock()
+		_, ok := p.k.loop.suspended["question,temperature"]
+		return ok
+	}
+	for deadline := time.Now().Add(5 * time.Second); !waited() && time.Now().Before(deadline); {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !waited() {
+		t.Fatal("the pursuit's body did not wait for the model")
+	}
+	p.k.loop.mu.Lock()
+	p.k.loop.suspended = nil // a restart: what waited is not remembered
+	p.k.loop.mu.Unlock()
+	p.k.strainMu.Lock()
+	delete(p.k.strained, "mind") // a new process has heard no strain yet
+	p.k.strainMu.Unlock()
+	p.k.pursuitsAtStart()
+	started := func() (yes bool) {
+		p.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			var d struct{ Task string }
+			if e.Kind == "search" && json.Unmarshal(e.Data, &d) == nil && d.Task != "" {
+				yes = true
+			}
+			return nil
+		}, "ontology")
+		return
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !started() && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !started() {
+		t.Fatal("the standing pursuit got no body at the start")
+	}
+}

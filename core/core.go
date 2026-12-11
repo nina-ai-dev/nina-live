@@ -1379,7 +1379,14 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 	}
 	tk := time.NewTicker(beat)
 	defer tk.Stop()
-	go k.senseRun(ctx)                                  // the world's changes to her rules, as the world tells them (core/sensing.go)
+	go k.senseRun(ctx) // the world's changes to her rules, as the world tells them (core/sensing.go)
+	go func() {        // the pursuits that stood before a restart get their bodies again, once her tasks can run (pursuit.go)
+		select {
+		case <-ctx.Done():
+		case <-time.After(10 * time.Second):
+			k.pursuitsAtStart()
+		}
+	}()
 	if wb := k.Cfg.WorldBeat; k.Home != nil && wb > 0 { // the world's own clock: its settle, whatever the rules are doing
 		go func() {
 			wt := time.NewTicker(wb)

@@ -29,6 +29,10 @@
 #   KITCHEN=1       also nina-kitchen-plugin's module (KITCHEN_REF, default origin/main; was nina-provisioning-plugin),
 #                   with no Mealie or Grocy address on its card: its tools offered, their calls answered "not set";
 #                   from 0.3.0 its own rules too (home_kitchen), pinned by its domains/PIN's package_sha256
+#   OFFLINE=1       the network down for her (design/ontology/sensing-and-query.md, non-functional): every outbound
+#                   HTTP(S) call of hers goes to a proxy that is not there, so her models and any cloud are out of
+#                   reach; her panel, her plugins' modules and the fake home stay local. Rules and automation must
+#                   still fire.
 #   NARRATION=important  her notes said at that level and above while she is awake (default off: none; no sound
 #                   either way, her audio goes to a sink that is not there)
 #   PREMISES        office (default: the office-worker plugin binds the premises) or house: no binding, her home's own
@@ -357,7 +361,9 @@ start)
   fi
   if alive "$DIR/nina.pid"; then echo "running: $(cat "$DIR/nina.pid")"; exit 0; fi
   cd "$DIR"
-  nohup env -i HOME="$DIR" PATH="$PATH" LANG=C.UTF-8 TZ="${TZ:-$(cat /etc/timezone 2>/dev/null || echo UTC)}" \
+  offline=()
+  [ -n "${OFFLINE:-}" ] && offline=(HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=127.0.0.1,localhost)
+  nohup env -i HOME="$DIR" PATH="$PATH" LANG=C.UTF-8 TZ="${TZ:-$(cat /etc/timezone 2>/dev/null || echo UTC)}" "${offline[@]}" \
     "$DIR/bin/nina" -config "$DIR/nina/nina.yaml" >> "$DIR/nina.log" 2>&1 < /dev/null &
   echo $! > "$DIR/nina.pid"
   for _ in $(seq 120); do curl -fsS -o /dev/null "$panel/api/state" 2>/dev/null && break; alive "$DIR/nina.pid" || break; sleep 0.5; done

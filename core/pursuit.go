@@ -711,3 +711,21 @@ func (k *Core) pursuitResume() {
 		}
 	}
 }
+
+// pursuitsAtStart: the pursuits that stand in her world from before (a restart keeps them: they are world statements)
+// get their bodies again; what waited for her model before the restart is not remembered, so each is tried, and waits
+// again if the model is still out of reach.
+func (k *Core) pursuitsAtStart() {
+	standing := k.pursuits() // read before her loop's lock (the world's own lock is taken inside)
+	k.loop.mu.Lock()
+	if k.loop.suspended == nil {
+		k.loop.suspended = map[string]string{}
+	}
+	for _, p := range standing {
+		if p.budget != "" && p.l != "" {
+			k.loop.suspended[p.aim+","+p.q] = p.l
+		}
+	}
+	k.loop.mu.Unlock()
+	k.pursuitResume()
+}
