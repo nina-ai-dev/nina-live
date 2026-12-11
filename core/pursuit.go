@@ -20,10 +20,13 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
 	"unicode"
+
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 const (
@@ -272,8 +275,11 @@ func (k *Core) pursuitKeep(out []string) {
 		}
 		k.loopTellAs(herRules, "pursuit_"+key, x[2], pursuitStands)
 		k.loopLog("pursuit", map[string]any{"aim": x[0], "quality": x[1], "level": x[2], "how": "taken up", "budget": u.budget, "patience": u.patience})
-		if x[0] == "question" { // its body: her agent loop, reading only
+		switch x[0] {
+		case "question": // its body: her agent loop, reading only
 			go k.loopSearch(x[1], x[2])
+		case "wish": // its body: her agent loop, acting as herself (pursueAct)
+			go k.pursueAct(x[1], x[2])
 		}
 	}
 }
@@ -360,8 +366,8 @@ func (k *Core) pursueWish(q, l, cur string, helped bool) {
 	}
 	// taken up already, by her rules from what was said (a relative word's toward, wanted_): still the person's, and
 	// its question still to be raised (localhost, 2026-12-11: "I would like it warmer" took up a wish of eight with no
-	// question and no asker). OPEN (ontology): raise_question takes budget_now(wish,…), which stands only in the beat
-	// the wish was taken up; told later, the raise finds none and no question comes (nina-narratives ontology/pursuit)
+	// question and no asker). Told in a later beat, her rules raise it from the budget the world keeps
+	// (nina-narratives ontology/pursuit raise_question_later)
 	if _, asked := k.pursuitOf("question", q); !asked && !helped && cur != "" && cur != "fair" {
 		atoms = append(atoms, fmt.Sprintf("raise(%s,%s,%s,%s)", q, cur, q, l))
 	}
@@ -505,6 +511,48 @@ func (k *Core) taskRound(task string, turn int) (words string, stop, mine bool) 
 			"consider). Try another way: %d step(s) left, and they stop sooner if the next bring nothing either.", n), false, true
 	}
 	return fmt.Sprintf("Your home's rules: that brought something. %d step(s) left for this.", n), false, true
+}
+
+// herOwnTask: a task's calls are her own ideas (the home's tools ask as FromHer: her agency's nina).
+type herOwnTask struct{}
+
+// pursueAct: a wish's body, one of her tasks that acts as herself (the maintainer, 2026-12-11: a wish gets an acting
+// task; its deeds are judged as her ideas). Her agency decides each call: a mild deed is done; a lasting one is held
+// and the person is asked with the card (askRules; the round awaits them); a deed barred to her is refused. Like her
+// search it is given only the tools her rules are asked about (tasks.WithReading), and her rules' verdict steers each
+// step (taskRound). One acting task per wish.
+func (k *Core) pursueAct(q, l string) {
+	if k.Tasks == nil {
+		return
+	}
+	k.loop.mu.Lock()
+	for _, run := range k.loop.running {
+		if run.aim == "wish" && run.q == q && !run.closing {
+			k.loop.mu.Unlock()
+			return
+		}
+	}
+	k.loop.mu.Unlock()
+	cur := firstNonEmpty(k.loopLevel(q, "here"), "not known")
+	goal := fmt.Sprintf("A person wants the %s %s here; it is %s now. Bring it there with the home's tools. Each call you make "+
+		"is your own idea, and the home's rules judge it: what is easily taken back is done; what would last is put to the "+
+		"person on their screens (say so in one line, do not call it again, and go on only with what does not depend on "+
+		"it); what is not yours to do is refused (leave it). Ask the rules first what would help: plan, or consider with "+
+		"what=wanted. Tell them what you find with consider. Change nothing else, show nothing, send nothing. They count "+
+		"your steps and say after each what is left. End with one line: what you did, and how the %s is now.",
+		plainWord(q), l, cur, plainWord(q))
+	ctx := tasks.WithReading(context.WithValue(context.Background(), herOwnTask{}, true))
+	t := k.Tasks.DelegateContext(ctx, goal, tasks.Quiet)
+	k.pursuitBody(t.ID, "wish", q, l, t.Done)
+	k.loopLog("act", map[string]any{"quality": q, "level": l, "task": t.ID})
+	go func() {
+		<-t.Done
+		d := map[string]any{"quality": q, "level": l, "task": t.ID, "result": t.Result, "turns": t.Turns, "calls": t.Calls}
+		if t.Err != nil {
+			d["error"] = t.Err.Error()
+		}
+		k.loopLog("acted", d)
+	}()
 }
 
 // pursuitBody: the task that is a pursuit's body, from its start to its end.

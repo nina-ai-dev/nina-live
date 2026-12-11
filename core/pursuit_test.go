@@ -192,3 +192,50 @@ func TestANamelessOccurrenceIsKnownByPartOfItsWords(t *testing.T) {
 		}
 	}
 }
+
+// A wish's acting task asks the home as herself: each call is her own idea, judged by her agency (nina), and a deed of
+// hers done is the round's gain (the maintainer, 2026-12-11: the acting task).
+func TestAWishsActingTaskAsksAsHerself(t *testing.T) {
+	r := newRig(t, tasks.All)
+	var air tasks.Tool
+	for _, x := range r.k.HomeTools() {
+		if x.Name == "home_air" {
+			air = x
+		}
+	}
+	if air.Call == nil {
+		t.Skip("no home_air in this composition")
+	}
+	r.k.loop.mu.Lock()
+	before := r.k.loop.actedN
+	r.k.loop.mu.Unlock()
+	ctx := context.WithValue(context.Background(), herOwnTask{}, true)
+	status, text := air.Call(ctx, map[string]any{"intent": "ON", "device": "lab ventilation"})
+	t.Logf("as herself: %s: %s", status, text)
+	r.k.loop.mu.Lock()
+	after := r.k.loop.actedN
+	r.k.loop.mu.Unlock()
+	if status != "done" || after != before+1 {
+		t.Fatalf("a mild deed of hers: %s: %s; counted %d → %d (want done, one more)", status, text, before, after)
+	}
+	asked := false
+	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Kind == "gate" && strings.Contains(string(e.Data), `"role":"nina"`) {
+			asked = true
+		}
+		return nil
+	}, "ontology")
+	if !asked {
+		t.Fatal("the acting task's call was not asked as her agency's nina")
+	}
+	// the same call outside her acting task is the voice's, as before
+	if status, _ := air.Call(context.Background(), map[string]any{"intent": "OFF", "device": "lab ventilation"}); status == "" {
+		t.Fatal("no answer")
+	}
+	r.k.loop.mu.Lock()
+	again := r.k.loop.actedN
+	r.k.loop.mu.Unlock()
+	if again != after {
+		t.Fatalf("a call outside her acting task counted as hers: %d → %d", after, again)
+	}
+}
