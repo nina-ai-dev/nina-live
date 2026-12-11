@@ -178,7 +178,9 @@ func (s *Searcher) Tool() tasks.Tool {
 	return tasks.Tool{Name: "web_search", Domain: "web",
 		Description: "Search the web (Google) for what you don't know: news and current events, facts about the world, " +
 			"opening hours, prices, people, places, anything outside the home or newer than you. Use it rather than guessing " +
-			"or saying you can't know. One clear question, in the person's language or English.",
+			"or saying you can't know. One clear question, in the person's language or English. Never for the person's " +
+			"own things (their documents, mail, calendar, tasks, photos, files): the web does not have them; those are " +
+			"your tasks' (delegate), and web results are never theirs.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"query": map[string]any{"type": "string", "description": "the question, complete (who, what, where, when)"}},
 			"required": []string{"query"}},
