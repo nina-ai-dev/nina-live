@@ -310,6 +310,9 @@ func (k *Core) pursuitEnd(aim, q, l, how string) {
 			plainWord(q), why, firstNonEmpty(k.loopLevel(q, "here"), "not known")), "her rules gave the wish up: "+how)
 	case how == "satisfied":
 		words = fmt.Sprintf("why the %s is %s here is known now", plainWord(q), l)
+		k.loop.mu.Lock()
+		k.dropStuck(q)
+		k.loop.mu.Unlock()
 		if wq := k.placeSaid("serves_" + q); wq != "" {
 			k.loopTellAs(herRules, "serves_"+q, "", 0)
 			if w, ok := k.pursuitOf("wish", wq); ok {
@@ -326,6 +329,16 @@ func (k *Core) pursuitEnd(aim, q, l, how string) {
 		k.loop.holds = map[string]float64{}
 	}
 	k.loop.holds[words] = k.Cfg.Now() + holdStands
+	if aim == "question" && how != "satisfied" { // stopped: true while the level is, and until a cause is known
+		if k.loop.holdOn == nil {
+			k.loop.holdOn = map[string]string{}
+		}
+		if k.loop.stuck == nil {
+			k.loop.stuck = map[string]string{}
+		}
+		k.loop.holdOn[words] = q + "," + l
+		k.loop.stuck[q] = words
+	}
 	k.loop.mu.Unlock()
 }
 
@@ -370,6 +383,7 @@ func (k *Core) pursueWish(q, l, cur string, helped bool) {
 	// (nina-narratives ontology/pursuit raise_question_later)
 	if _, asked := k.pursuitOf("question", q); !asked && !helped && cur != "" && cur != "fair" {
 		atoms = append(atoms, fmt.Sprintf("raise(%s,%s,%s,%s)", q, cur, q, l))
+		k.loopTellAs(herRules, "asker_question_"+q, "person", pursuitStands) // the wish's asker is its question's too
 	}
 	k.loopTellAs(herRules, "asker_wish_"+q, "person", pursuitStands)
 	if atoms = k.knownOnly(atoms); len(atoms) == 0 {
@@ -387,7 +401,20 @@ func (k *Core) pursuitEdge(q string) []string {
 	if !ok || p.budget == "" {
 		return nil
 	}
+	if k.servedWish(q) && k.loopLevel(q, "here") != p.l { // its question is its round now: it paid for it (claudia's
+		return nil // pass 2: each step of the question took one from the wish too); a reading as wished still counts
+	}
 	return []string{"round(" + p.args() + ")"}
+}
+
+// servedWish: a question her rules raised for the wish for q is open (serves_<question>: the wish's quality).
+func (k *Core) servedWish(q string) bool {
+	for _, p := range k.pursuits() {
+		if p.aim == "question" && k.placeSaid("serves_"+p.q) == q {
+			return true
+		}
+	}
+	return false
 }
 
 // pursuitSaid: a thing a person says of the place is a round of every pursuit that no task of hers is the body of
@@ -401,8 +428,8 @@ func (k *Core) pursuitSaid() []string {
 	k.loop.mu.Unlock()
 	var atoms []string
 	for _, p := range k.pursuits() {
-		if busy[p.aim+","+p.q] || p.budget == "" {
-			continue
+		if busy[p.aim+","+p.q] || p.budget == "" || p.aim == "wish" && k.servedWish(p.q) {
+			continue // a wish whose question is open learns through it (pursuitEnd: its round "learned")
 		}
 		atoms = append(atoms, "round("+p.args()+")", "gained("+p.args()+",learned)")
 	}
@@ -513,7 +540,7 @@ func (k *Core) taskRound(task string, turn int) (words string, stop, mine bool) 
 	return fmt.Sprintf("Your home's rules: that brought something. %d step(s) left for this.", n), false, true
 }
 
-// herOwnTask: a task's calls are her own ideas (the home's tools ask as FromHer: her agency's nina).
+// herOwnTask: a task's calls are her own ideas (the home's tools ask as FromHerTask: her agency's nina).
 type herOwnTask struct{}
 
 // pursueAct: a wish's body, one of her tasks that acts as herself (the maintainer, 2026-12-11: a wish gets an acting

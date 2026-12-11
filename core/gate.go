@@ -12,14 +12,16 @@ import (
 // Where a request comes from, as the gate's log says it. It is not who may ask: for now everybody asks as the owner
 // (the user, 2026-12-01, until there is a security ontology).
 const (
-	FromVoice    = "voice"    // the dialogue's tools
-	FromTask     = "task"     // a background task's (a message's answer is a task's too)
-	FromReplay   = "replay"   // "again", "the usual": an earlier request, asked as itself
-	FromRoutine  = "routine"  // her day's plan turns the home's mood
-	FromStanding = "standing" // a routine's step: asked when its moment came, on the yes its routine was kept with
-	FromPanel    = "panel"    // a button on her screens
-	FromDevice   = "device"   // its own player stopped by itself (a station that failed)
-	FromHer      = "nina"     // her own proposal, which her director decided (loop.go): asked as her agency's nina
+	FromVoice    = "voice"     // the dialogue's tools
+	FromTask     = "task"      // a background task's (a message's answer is a task's too)
+	FromReplay   = "replay"    // "again", "the usual": an earlier request, asked as itself
+	FromRoutine  = "routine"   // her day's plan turns the home's mood
+	FromStanding = "standing"  // a routine's step: asked when its moment came, on the yes its routine was kept with
+	FromPanel    = "panel"     // a button on her screens
+	FromDevice   = "device"    // its own player stopped by itself (a station that failed)
+	FromHer      = "nina"      // her own proposal, which her director decided (loop.go): asked as her agency's nina
+	FromHerTask  = "nina_task" // a wish's acting task's call (pursuit.go): asked as her agency's nina; a deed of it
+	//                            done, not a read, is the round's gain (rulesAsking.Done)
 )
 
 // gateOf makes the home's gate: every request is asked of the composition's own
@@ -39,8 +41,8 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 		if standing = q.Role == FromStanding; standing {
 			return FromStanding
 		}
-		if q.Role == FromHer { // her own proposal, carried out (loop.go loopCarry): her agency's nina
-			return FromHer
+		if q.Role == FromHer || q.Role == FromHerTask { // her own proposal carried out (loop.go loopCarry), or her
+			return FromHer // acting task's call (pursuit.go): her agency's nina
 		}
 		return k.asksAs(ontolink.Everybody(q))
 	}
@@ -111,6 +113,18 @@ func (r rulesAsking) Ask(q metishome.Request) (metishome.Verdict, error) {
 		go r.k.askRules(q, t) // not under the service's lock: her rules are told the question in a Hold
 	}
 	return v, err
+}
+
+// Done: a deed her acting task asked, done, is the round's gain (pursuit.go taskRound). Only a deed: the ticket says
+// a read (a question, a plugin's own verb) and a read is no gain (claudia's pass 2: an air QUERY as herself counted).
+func (r rulesAsking) Done(q metishome.Request, v metishome.Verdict, o metishome.Outcome) error {
+	err := r.Gate.Done(q, v, o)
+	if t, ok := v.Token.(ontolink.Ticket); ok && q.Role == FromHerTask && o.Status == "done" && !t.Read {
+		r.k.loop.mu.Lock()
+		r.k.loop.actedN++
+		r.k.loop.mu.Unlock()
+	}
+	return err
 }
 
 // gated are the packages that take requests.

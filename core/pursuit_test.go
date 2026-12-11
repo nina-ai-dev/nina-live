@@ -220,13 +220,13 @@ func TestAWishsActingTaskAsksAsHerself(t *testing.T) {
 	}
 	asked := false
 	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
-		if e.Kind == "gate" && strings.Contains(string(e.Data), `"role":"nina"`) {
+		if e.Kind == "gate" && strings.Contains(string(e.Data), `"role":"nina_task"`) { // her agency decides it as nina (As)
 			asked = true
 		}
 		return nil
 	}, "ontology")
 	if !asked {
-		t.Fatal("the acting task's call was not asked as her agency's nina")
+		t.Fatal("the acting task's call was not asked as her acting task's (nina_task, decided as nina)")
 	}
 	// the same call outside her acting task is the voice's, as before
 	if status, _ := air.Call(context.Background(), map[string]any{"intent": "OFF", "device": "lab ventilation"}); status == "" {
@@ -338,7 +338,7 @@ func TestWhatStoodSaidAgainIsNoGain(t *testing.T) {
 }
 
 // A deed barred to her (agency: barred(nina, arm)) asked by her acting task is refused and is no gain (pass 2, case
-// 8). A read is no deed of hers either; that it still counts is open (logged).
+// 8). A read is no deed of hers either, and is no gain.
 func TestHerActingTasksBarredDeedIsRefused(t *testing.T) {
 	r := newRig(t, tasks.All)
 	tools := map[string]tasks.Tool{}
@@ -363,8 +363,8 @@ func TestHerActingTasksBarredDeedIsRefused(t *testing.T) {
 		n := acted()
 		st, txt := air.Call(ctx, map[string]any{"intent": "QUERY", "device": "lab ventilation"})
 		t.Logf("query, as herself: %s: %s", st, txt)
-		if acted() != n { // OPEN (nina-controller): the link knows a read (Ticket.Read), metishome's Outcome does not say
-			t.Logf("OPEN: a read counted as her deed: %s; %d → %d", st, n, acted())
+		if acted() != n {
+			t.Fatalf("a read counted as her deed: %s; %d → %d", st, n, acted())
 		}
 	}
 }
@@ -389,5 +389,82 @@ func TestHerOwnTaskSaysNoWish(t *testing.T) {
 	}
 	if w := r.k.placeSaid("wanted_humidity"); w != "fair" {
 		t.Fatalf("the person's wish became %q", w)
+	}
+}
+
+// A wish's own question carries the wish's asker; while it is open the wish pays no round of its own (it paid three
+// for it), unless a reading shows it as wished; a stopped search's line goes when the level moves (claudia's pass 2,
+// open 3-5).
+func TestAWishsOpenQuestionIsItsRound(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil || !r.k.knows("pursue(") {
+		t.Skip("no ontology to read, or one without pursuits")
+	}
+	r.k.loopTellAs(thePerson, "level_temperature_here", "low", levelStands)
+	tool.Call(context.Background(), map[string]any{"what": "wanted", "quality": "temperature", "level": "fair"})
+	var q pursuit
+	for i := 0; i < 100 && q.budget == ""; i++ {
+		time.Sleep(50 * time.Millisecond)
+		q, _ = r.k.pursuitOf("question", "temperature")
+	}
+	time.Sleep(300 * time.Millisecond)
+	q, _ = r.k.pursuitOf("question", "temperature")
+	if q.budget == "" || q.asker != "person" {
+		t.Fatalf("the wish's question: %+v (want its budget, asker person)", q)
+	}
+	if !r.k.servedWish("temperature") {
+		t.Fatal("the wish is not seen as served by its open question")
+	}
+	if a := r.k.pursuitEdge("temperature"); a != nil {
+		t.Errorf("a reading not as wished charged the wish while its question is open: %v", a)
+	}
+	for _, a := range r.k.pursuitSaid() {
+		if strings.HasPrefix(a, "round(wish,") {
+			t.Errorf("something said charged the wish while its question is open: %v", a)
+		}
+	}
+	r.k.loopTellAs(thePerson, "level_temperature_here", "fair", levelStands)
+	if a := r.k.pursuitEdge("temperature"); len(a) == 0 {
+		t.Error("a reading as wished is no round of the wish")
+	}
+	// her search for why it was low stopped: its line stands while it is low, and goes when it moves
+	r.k.loopTellAs(thePerson, "level_temperature_here", "low", levelStands)
+	r.k.pursuitEnd("question", "temperature", "low", "stuck")
+	held := func() bool {
+		r.k.loop.mu.Lock()
+		defer r.k.loop.mu.Unlock()
+		_, ok := r.k.loop.holds[r.k.loop.stuck["temperature"]]
+		return ok && r.k.loop.stuck["temperature"] != ""
+	}
+	if !held() {
+		t.Fatal("no line of the stopped search")
+	}
+	r.k.loopTellAs(thePerson, "level_temperature_here", "fair", levelStands)
+	r.k.loopShow()
+	r.k.loop.mu.Lock()
+	for l := range r.k.loop.holds {
+		if strings.Contains(l, "nothing you could read explains it") {
+			t.Errorf("the stopped search's line stands after the level moved: %q", l)
+		}
+	}
+	r.k.loop.mu.Unlock()
+}
+
+// Her own search names what it found going on; its own checking or suspicion is no occurrence (claudia's pass 2,
+// open 2).
+func TestHerSearchsOwnNotesAreNoOccurrence(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok {
+		t.Skip("no ontology to read")
+	}
+	ctx := context.WithValue(context.Background(), loopSearching{}, true)
+	st, txt := tool.Call(ctx, map[string]any{"what": "going", "occurrence": "unnamed", "words": "checking for ongoing activities that might cause noise"})
+	if st != "refused" {
+		t.Fatalf("her own checking became an occurrence: %s %s", st, txt)
+	}
+	if st, txt := tool.Call(ctx, map[string]any{"what": "going", "occurrence": "unnamed", "called": "the drilling next door"}); st != "done" {
+		t.Fatalf("what she found, named: %s %s", st, txt)
 	}
 }

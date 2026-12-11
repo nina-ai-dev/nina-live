@@ -1766,15 +1766,10 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 				c, cancel := context.WithTimeout(ctx, k.Cfg.CallTimeout)
 				defer cancel()
 				role := from
-				if ctx.Value(herOwnTask{}) != nil { // a wish's acting task (pursuit.go): each call is her own idea
-					role = FromHer
+				if ctx.Value(herOwnTask{}) != nil { // a wish's acting task (pursuit.go): each call is her own idea, and
+					role = FromHerTask // a deed of it done is the round's gain (gate.go rulesAsking.Done)
 				}
 				o := k.Call(metishome.WithRole(c, role), name, args)
-				if role == FromHer && o.Status == "done" {
-					k.loop.mu.Lock()
-					k.loop.actedN++ // a deed of hers done: the round's gain (pursuit.go taskRound)
-					k.loop.mu.Unlock()
-				}
 				return o.Status, o.Text
 			}})
 	}

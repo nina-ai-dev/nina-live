@@ -74,26 +74,28 @@ type loopGot struct {
 
 type loopState struct {
 	mu       sync.Mutex
-	lifting  int                    // she is considering: what the link would say comes back in the conclusions instead
-	got      loopGot                // what her link did and had to say meanwhile
-	searched float64                // when a task of hers last went to look for an answer
-	wishing  map[string]int         // the qualities a wish is being lifted for now: its own question is the wish's (raise)
-	ideas    map[string]*loopIdea   // "deed,class": her own idea
-	holds    map[string]float64     // what her rules concluded, in words → until when it is shown
-	holdOn   map[string]string      // a held line that is true only while a quality here is at a level → "quality,level"
-	alerts   map[string]float64     // an alert's words → when it was said
-	kept     []string               // her offers kept while nobody was there, or quiet was asked
-	routes   []loopRoute            // which tool carries which deed on which class out
-	going    map[string]string      // what goes on, and where: what her director holds as begun and what a member's own level says, as last read (nil: not read yet)
-	occurs   []occRow               // a member's level that means an occurrence goes on (provides.yaml, occurrences:)
-	asks     map[string]float64     // "why(Q,L)": a question her rules could not answer → until when it is asked again
-	running  map[string]*pursuitRun // a task of hers → the pursuit it is the body of (pursuit.go)
-	toldN    int                    // statements told of the place, her deeds done, persons asked: counted, so a round's
-	actedN   int                    // gain is what changed since the round before
-	askedN   int
-	advice   []adviceRow // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
-	shown    string      // the context line as last given
-	vocab    *loopVocab
+	lifting  int                  // she is considering: what the link would say comes back in the conclusions instead
+	got      loopGot              // what her link did and had to say meanwhile
+	searched float64              // when a task of hers last went to look for an answer
+	wishing  map[string]int       // the qualities a wish is being lifted for now: its own question is the wish's (raise)
+	ideas    map[string]*loopIdea // "deed,class": her own idea
+	holds    map[string]float64   // what her rules concluded, in words → until when it is shown
+	holdOn   map[string]string    // a held line that is true only while a quality here is at a level → "quality,level"
+	stuck    map[string]string    // a quality → the held line that her search for its cause stopped (pursuit.go
+	//                                 pursuitEnd): taken back when a cause of it is known (dropStuck)
+	alerts  map[string]float64     // an alert's words → when it was said
+	kept    []string               // her offers kept while nobody was there, or quiet was asked
+	routes  []loopRoute            // which tool carries which deed on which class out
+	going   map[string]string      // what goes on, and where: what her director holds as begun and what a member's own level says, as last read (nil: not read yet)
+	occurs  []occRow               // a member's level that means an occurrence goes on (provides.yaml, occurrences:)
+	asks    map[string]float64     // "why(Q,L)": a question her rules could not answer → until when it is asked again
+	running map[string]*pursuitRun // a task of hers → the pursuit it is the body of (pursuit.go)
+	toldN   int                    // statements told of the place, her deeds done, persons asked: counted, so a round's
+	actedN  int                    // gain is what changed since the round before
+	askedN  int
+	advice  []adviceRow // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
+	shown   string      // the context line as last given
+	vocab   *loopVocab
 }
 
 // loopVocab is what can be lifted, read from her ontology's own source: nothing here names a quality or a class.
@@ -840,6 +842,16 @@ func (k *Core) loopHand(p ontolink.Proposal) bool {
 	return true
 }
 
+// dropStuck: the line of a stopped search for why q is as it is, taken back (a cause of it is known now). Under
+// k.loop.mu.
+func (k *Core) dropStuck(q string) {
+	if l, ok := k.loop.stuck[q]; ok {
+		delete(k.loop.holds, l)
+		delete(k.loop.holdOn, l)
+		delete(k.loop.stuck, q)
+	}
+}
+
 // loopHerOwn: her link carried a proposal of hers out by a member's verb (its crossing "her own: VERB").
 func (k *Core) loopHerOwn(plugin, verb string) {
 	k.loop.mu.Lock()
@@ -950,7 +962,8 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 			"\"I'd like it brighter\", \"why is it so humid?\", \"we are about to cook\", \"I'm going to rest\", \"a storm " +
 			"is coming\". Call it too when something you read (the forecast, a message, a search) holds what the home " +
 			"should be ready for. what: is (the quality is at that level) | wanted (they want it at that level) | why " +
-			"(they ask why it is so) | going (an occurrence goes on now) | coming (one is foretold or planned) | over " +
+			"(they ask why it is so) | going (an occurrence goes on now: what was found, read or told going on, never what you " +
+			"are doing, checking or suspect) | coming (one is foretold or planned) | over " +
 			"(it has ended, or is no longer wanted) | other (something about the world or a wish that none of these can " +
 			"say: give it in words, it is recorded). It answers with the cause the rules know, what stands against " +
 			"what, and the one deed that would help with the tool that does it: offer that to the person with its " +
@@ -1028,6 +1041,12 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called string) (stat
 	noted := ""
 	// an occurrence no class of hers covers is bound to a nameless member, by the person's own word for it
 	if what == "going" || what == "coming" || what == "supposed" || what == "over" && q == "" {
+		// her own search's words are not an occurrence's name: what it found it names (called); what it does or
+		// suspects is no occurrence (claudia's pass 2: "checking for ongoing activities…" and "I suspect there might
+		// be a noisy appliance" became unnamed_a and unnamed_b, each a gain)
+		if who == herSearch && (what == "going" || what == "coming") && called == "" && (c == "unnamed" || c == "" || !v.occ[c]) {
+			return "refused", "Tell what you found going on by its name (called), or one of the occurrences: what you are doing, checking or suspect is no occurrence (a suspicion of a cause: what=supposed)."
+		}
 		switch {
 		case c == "unnamed" || c == "" || !v.occ[c]:
 			if u := k.unnamed(v, who, firstNonEmpty(called, words), what != "over"); u != "" {
@@ -1472,6 +1491,9 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 		k.loop.holds[l] = now + holdStands
 		if on := lineOn[l]; on != "" {
 			k.loop.holdOn[l] = on
+			if q, _, ok := strings.Cut(on, ","); ok && answered[on] { // a cause of it known: her stopped search's
+				k.dropStuck(q) // line says no longer that nothing explains it (claudia's pass 2)
+			}
 		}
 	}
 	k.loop.mu.Unlock()
@@ -1763,11 +1785,21 @@ func (k *Core) loopShow() {
 	for q, l := range ends {
 		said = append(said, fmt.Sprintf("the %s is wanted %s here", plainWord(q), l))
 	}
-	levels := k.levels() // read before her loop's lock: a line about a level that moved stands no longer
+	// the levels here as her rules are given them (loopLevel: a read high or low, else what was said, else what is
+	// read), before her loop's lock: a line about a level that moved stands no longer
+	levels := map[string]string{}
+	k.loop.mu.Lock()
+	for _, on := range k.loop.holdOn {
+		levels[strings.SplitN(on, ",", 2)[0]] = ""
+	}
+	k.loop.mu.Unlock()
+	for q := range levels {
+		levels[q] = k.loopLevel(q, "here")
+	}
 	k.loop.mu.Lock()
 	for l, until := range k.loop.holds {
 		on := strings.SplitN(k.loop.holdOn[l], ",", 2)
-		moved := len(on) == 2 && levels[on[0]+",here"] != "" && levels[on[0]+",here"] != on[1]
+		moved := len(on) == 2 && levels[on[0]] != "" && levels[on[0]] != on[1]
 		if until <= now || moved { // "high because of the cooking" after it read fair (claudia, 2026-12-11)
 			delete(k.loop.holds, l)
 			delete(k.loop.holdOn, l)
