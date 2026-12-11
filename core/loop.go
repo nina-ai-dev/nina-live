@@ -77,6 +77,7 @@ type loopState struct {
 	lifting  int                    // she is considering: what the link would say comes back in the conclusions instead
 	got      loopGot                // what her link did and had to say meanwhile
 	searched float64                // when a task of hers last went to look for an answer
+	wishing  map[string]int         // the qualities a wish is being lifted for now: its own question is the wish's (raise)
 	ideas    map[string]*loopIdea   // "deed,class": her own idea
 	holds    map[string]float64     // what her rules concluded, in words → until when it is shown
 	alerts   map[string]float64     // an alert's words → when it was said
@@ -1014,6 +1015,14 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called string) (stat
 	}
 	// a relative word: a direction, never a level. Her rules say what it means from what is read here
 	if what == "wanted" && bent != "" {
+		if bent == "enough" && !v.quality[q] { // "that is enough": the one wish standing (localhost, 2026-12-11: refused for no quality)
+			_, ends := k.loopStanding()
+			if len(ends) == 1 {
+				for x := range ends {
+					q = x
+				}
+			}
+		}
 		if !v.quality[q] {
 			return "error", "quality: one of " + strings.Join(v.qs, ", ")
 		}
@@ -1089,8 +1098,11 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called string) (stat
 		if e := needQ(false); e != "" {
 			return "error", e
 		}
-		if !v.level[l] {
-			l = k.loopLevel(q, "here")
+		// the level is the home's (read, or said and standing), not the asker's: "why is it so humid?" where the
+		// humidity reads fair asks nothing of her rules (localhost, 2026-12-11: why(humidity,high) asked against a read
+		// fair, and a pursuit taken up for it); their own level only where the home knows none
+		if cur := k.loopLevel(q, "here"); cur != "" || !v.level[l] {
+			l = cur
 		}
 		if l == "" || l == "fair" {
 			return "done", fmt.Sprintf("Your home reads the %s as %s here, so its rules have nothing to explain. Ask the person "+
@@ -1188,6 +1200,21 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called string) (stat
 		d["owed"] = true
 		k.loopLog("lift", d)
 		return "done", "Noted: " + noted + ". Your home's rules are busy; what they make of it comes to you as a note."
+	}
+	if what == "wanted" { // a why asked for a wish is the wish's own question (pursueWish raises it), not one of its own
+		k.loop.mu.Lock()
+		if k.loop.wishing == nil {
+			k.loop.wishing = map[string]int{}
+		}
+		k.loop.wishing[q]++
+		k.loop.mu.Unlock()
+		defer func() {
+			k.loop.mu.Lock()
+			if k.loop.wishing[q]--; k.loop.wishing[q] <= 0 {
+				delete(k.loop.wishing, q)
+			}
+			k.loop.mu.Unlock()
+		}()
 	}
 	text = k.loopConcluded(map[bool]string{false: "asked: ", true: "her search found: "}[mine]+strings.Join(atoms, " "), atoms, out, got, mine)
 	if mine { // her search asks no person (its goal, loopSearch): it reads on (localhost, 2026-12-11: told to ask the person)
@@ -1426,7 +1453,10 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 		if answered[x[0]+","+x[1]] || was && !offer {
 			continue // answered; or asked again in passing: the person was told once that no cause is known
 		}
-		if !was { // her rules cannot say: a pursuit of its own, whose body is one of her tasks, reading only (pursuit.go)
+		k.loop.mu.Lock()
+		wished := k.loop.wishing[x[0]] > 0
+		k.loop.mu.Unlock()
+		if !was && !wished { // her rules cannot say: a pursuit of its own, whose body is one of her tasks, reading only (pursuit.go)
 			go k.pursue("question", x[0], x[1], map[bool]string{true: "rules", false: "person"}[offer])
 		}
 		b = append(b, fmt.Sprintf("They know no cause for the %s being %s here: nothing going on or coming explains it. "+
@@ -1669,9 +1699,9 @@ func (k *Core) loopShow() {
 		case n == "level_is" && len(x) == 3:
 			said = append(said, fmt.Sprintf("the %s is %s %s", plainWord(x[0]), x[2], whereWord(x[1])))
 		case n == "at" && len(x) == 2:
-			said = append(said, fmt.Sprintf("%s is going on %s", plainWord(x[0]), whereWord(x[1])))
+			said = append(said, fmt.Sprintf("%s is going on %s", k.wordFor(x[0]), whereWord(x[1]))) // the person's word (localhost: "unnamed a")
 		case n == "coming" && len(x) == 1:
-			said = append(said, plainWord(x[0])+" is coming")
+			said = append(said, k.wordFor(x[0])+" is coming")
 		}
 	}
 	for q, l := range ends {

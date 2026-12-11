@@ -222,3 +222,24 @@ func TestHerSearchIsNotToldToAskThePerson(t *testing.T) {
 		t.Fatalf("a person's turn: %s", text)
 	}
 }
+
+// A why is asked at the level the home has (read, or said and standing), not at the one the asker's words carry
+// (localhost, 2026-12-11: "why is it so humid?" where it read fair asked why(humidity,high) and took up a pursuit).
+func TestAWhyIsAskedAtTheHomesLevel(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil {
+		t.Skip("no ontology to read, or the ontology is off")
+	}
+	tool.Call(context.Background(), map[string]any{"what": "is", "quality": "humidity", "level": "low"})
+	_, text := tool.Call(context.Background(), map[string]any{"what": "why", "quality": "humidity", "level": "high"})
+	if strings.Contains(text, "being high") {
+		t.Fatalf("why high, where low stands: %s", text)
+	}
+	// CONTROL: where the home knows no level, the asker's is asked
+	r2 := newRig(t, tasks.All)
+	tool2, _ := r2.k.ConsiderTool()
+	if _, text := tool2.Call(context.Background(), map[string]any{"what": "why", "quality": "humidity", "level": "high"}); !strings.Contains(text, "being high") {
+		t.Fatalf("why high, nothing known: %s", text)
+	}
+}

@@ -1,7 +1,10 @@
 package core
 
 import (
+	"encoding/json"
+
 	"context"
+	nlog "github.com/nina-ai-dev/nina-live/log"
 	"strings"
 	"testing"
 	"time"
@@ -88,8 +91,63 @@ func TestOpenWordsReachHerRules(t *testing.T) {
 	if !strings.Contains(got, "because of the dog barking") || !strings.Contains(got, "your own judgement") {
 		t.Fatalf("her model's judgement of a nameless occurrence explains, and is graded: %s", got)
 	}
-	call(map[string]any{"what": "wanted", "quality": "noise", "direction": "enough"})
+	// "that is enough", as her voice says it: no quality, the one wish standing (localhost, 2026-12-11)
+	call(map[string]any{"what": "wanted", "direction": "enough"})
 	if p, ok := r.k.pursuitOf("wish", "noise"); ok {
 		t.Fatalf("enough, and the wish still stands: %+v", p)
+	}
+}
+
+// A wish with no cause known raises its own question, paid from the wish's budget (three; the wish five): the why its
+// lift asked is not a question of its own beside it (localhost, 2026-12-11: "a bit warmer" took up a question of six
+// and a wish of eight).
+func TestAWishsQuestionIsTheWishs(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil || !r.k.knows("pursue(") {
+		t.Skip("no ontology to read, or one without pursuits")
+	}
+	r.k.loopTellAs(thePerson, "level_temperature_here", "low", levelStands) // felt low (a relative word's), no why asked yet
+	tool.Call(context.Background(), map[string]any{"what": "wanted", "quality": "temperature", "level": "fair"})
+	var q, w pursuit
+	for i := 0; i < 100; i++ {
+		q, _ = r.k.pursuitOf("question", "temperature")
+		w, _ = r.k.pursuitOf("wish", "temperature")
+		if q.budget != "" && w.budget != "" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	time.Sleep(300 * time.Millisecond) // a question of its own would come late (go)
+	q, _ = r.k.pursuitOf("question", "temperature")
+	w, _ = r.k.pursuitOf("wish", "temperature")
+	if q.budget != "three" || w.budget != "five" {
+		t.Fatalf("the wish's own question: question %+v, wish %+v; pursuits %+v", q, w, r.k.pursuits())
+	}
+}
+
+// What stands is shown in the person's own word for a nameless occurrence, never its member's name (localhost,
+// 2026-12-11: "unnamed a is going on in the next room").
+func TestWhatStandsIsShownInThePersonsWord(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil || !r.k.knows("pursue(") {
+		t.Skip("no ontology to read, or one without pursuits")
+	}
+	if st, txt := tool.Call(context.Background(), map[string]any{"what": "going", "occurrence": "unnamed", "called": "the dog barking"}); st != "done" {
+		t.Fatalf("%s %s", st, txt)
+	}
+	r.k.loopShow()
+	var line string
+	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if strings.Contains(string(e.Data), "said and standing") {
+			var d struct{ Text string }
+			json.Unmarshal(e.Data, &d)
+			line = d.Text
+		}
+		return nil
+	}, "view")
+	if !strings.Contains(line, "dog barking is going on") || strings.Contains(line, "unnamed") {
+		t.Fatalf("what stands, shown: %q", line)
 	}
 }
