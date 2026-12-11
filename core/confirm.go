@@ -113,6 +113,9 @@ func (k *Core) HoldForConfirmation(h Held) string {
 		"what: may you %s? They answer yes, no, or always, in their own words or on your screen's card. Their answer is "+
 		"theirs: you cannot give it, and nothing you call answers it; call nothing for it, and do not ask for it again "+
 		"by calling the tool again.", h.Tool, h.What))
+	k.loop.mu.Lock()
+	k.loop.askedN++ // a person was asked: a round's gain that is neither progress nor waste (pursuit.go)
+	k.loop.mu.Unlock()
 	return "asked"
 }
 

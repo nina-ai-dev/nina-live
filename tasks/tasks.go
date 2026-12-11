@@ -102,9 +102,13 @@ type Config struct {
 	Note     func(level, text string) // the result to the voice
 	Now      func() float64
 	Mech     Mechanisms
-	MaxTurns int           // a run's turns before it is stopped (0: 12)
-	AskTry   time.Duration // Ask: one model's time before the next is tried (0: 25 s; the last gets what is left)
-	Timeout  time.Duration
+	MaxTurns int // a run's turns before it is stopped (0: 12)
+	// Round: after each step of a task (a turn whose calls were answered) her host says what her rules make of it
+	// (core/pursuit.go). mine: the task is a pursuit's body: her rules' budget is its limit, not MaxTurns; words are
+	// steered into it before its next request; stop: the run ends here. nil: none.
+	Round   func(task string, turn int) (words string, stop, mine bool)
+	AskTry  time.Duration // Ask: one model's time before the next is tried (0: 25 s; the last gets what is left)
+	Timeout time.Duration
 	// Idle: a model attempt that sends nothing this long (no tool running) is given up and the task
 	// handed to the next model (0: 45 s). pi gives Google requests no timeout of their own: a hung
 	// Gemini call had held a WhatsApp answer for the task's whole 3 minutes (2026-11-26).
@@ -577,6 +581,22 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 		// kept as it ends (t.did) and the note names them (stoppedNote). 2026-12-10: an Abort from the turn_end
 		// event raced the next request; a model as quick as CI's faux one had its closing turn taken as the answer
 		FinishTurn: func(_ context.Context, turn agent.AgentTurnContext) agent.AgentTurnDecision {
+			if r.cfg.Round != nil && len(turn.ToolResults) > 0 {
+				if words, stop, mine := r.cfg.Round(t.ID, t.Turns+1); mine {
+					if stop {
+						r.log("stopped", t.ID, map[string]any{"why": "her rules", "turns": t.Turns + 1})
+						return agent.TurnEnd
+					}
+					if strings.TrimSpace(words) != "" { // queued before the loop polls for the next request
+						t.Agent.Steer(user(words))
+						r.mu.Lock()
+						t.Steered++
+						r.mu.Unlock()
+						r.log("steered", t.ID, map[string]any{"words": words, "by": "rules"})
+					}
+					return ""
+				}
+			}
 			if n := t.Turns + 1; n >= r.cfg.MaxTurns && (len(turn.ToolResults) > 0 || n > r.cfg.MaxTurns) {
 				r.log("stopped", t.ID, map[string]any{"why": "max turns", "turns": n})
 				t.stopped = true // its own limit: no other model for it

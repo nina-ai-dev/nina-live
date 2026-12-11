@@ -74,19 +74,23 @@ type loopGot struct {
 
 type loopState struct {
 	mu       sync.Mutex
-	lifting  int                  // she is considering: what the link would say comes back in the conclusions instead
-	got      loopGot              // what her link did and had to say meanwhile
-	searched float64              // when a task of hers last went to look for an answer
-	ideas    map[string]*loopIdea // "deed,class": her own idea
-	holds    map[string]float64   // what her rules concluded, in words → until when it is shown
-	alerts   map[string]float64   // an alert's words → when it was said
-	kept     []string             // her offers kept while nobody was there, or quiet was asked
-	routes   []loopRoute          // which tool carries which deed on which class out
-	going    map[string]string    // what goes on, and where: what her director holds as begun and what a member's own level says, as last read (nil: not read yet)
-	occurs   []occRow             // a member's level that means an occurrence goes on (provides.yaml, occurrences:)
-	asks     map[string]float64   // "why(Q,L)": a question her rules could not answer → until when it is asked again
-	advice   []adviceRow          // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
-	shown    string               // the context line as last given
+	lifting  int                    // she is considering: what the link would say comes back in the conclusions instead
+	got      loopGot                // what her link did and had to say meanwhile
+	searched float64                // when a task of hers last went to look for an answer
+	ideas    map[string]*loopIdea   // "deed,class": her own idea
+	holds    map[string]float64     // what her rules concluded, in words → until when it is shown
+	alerts   map[string]float64     // an alert's words → when it was said
+	kept     []string               // her offers kept while nobody was there, or quiet was asked
+	routes   []loopRoute            // which tool carries which deed on which class out
+	going    map[string]string      // what goes on, and where: what her director holds as begun and what a member's own level says, as last read (nil: not read yet)
+	occurs   []occRow               // a member's level that means an occurrence goes on (provides.yaml, occurrences:)
+	asks     map[string]float64     // "why(Q,L)": a question her rules could not answer → until when it is asked again
+	running  map[string]*pursuitRun // a task of hers → the pursuit it is the body of (pursuit.go)
+	toldN    int                    // statements told of the place, her deeds done, persons asked: counted, so a round's
+	actedN   int                    // gain is what changed since the round before
+	askedN   int
+	advice   []adviceRow // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
+	shown    string      // the context line as last given
 	vocab    *loopVocab
 }
 
@@ -434,6 +438,10 @@ func (k *Core) loopTellAs(who, relation, value string, long float64) {
 	}
 	if _, err := k.World.Apply(ev); err != nil && value != "" && k.Log != nil {
 		k.Log.Diagnostic(now, "core", "loop: a statement about the place", err.Error())
+	} else if value != "" && who != herRules { // something crossed into the world: a round's gain (pursuit.go)
+		k.loop.mu.Lock()
+		k.loop.toldN++
+		k.loop.mu.Unlock()
 	}
 }
 
@@ -464,6 +472,10 @@ func (k *Core) loopStanding() (atoms []string, ends map[string]string) {
 			atoms = append(atoms, fmt.Sprintf("coming(%s)", x))
 		case "wanted":
 			ends[x] = s.Value
+		case "supposed": // her model's judgement, kept with its source and its end: her rules read it as such
+			if a := supposedAtom(s.Relation, s.Value); a != "" && k.knows(a) {
+				atoms = append(atoms, a)
+			}
 		}
 	}
 	sort.Strings(atoms)
@@ -592,6 +604,7 @@ func (k *Core) loopOccurring() map[string]string {
 
 // loopReached: the level a person wanted here is read now: the end stands no longer, and her context says so.
 func (k *Core) loopReached(q, l string) {
+	k.pursuitEnd("wish", q, l, "satisfied") // her rules' base case, seen by her host first: the same end
 	k.loopTell("wanted_"+q, "", 0)
 	k.loop.mu.Lock()
 	if k.loop.holds == nil {
@@ -712,6 +725,11 @@ func (k *Core) loopTold(g *ontolink.Gate, carry bool, f ontolink.Frame, atoms ..
 	if f == nil {
 		f = ontolink.Frame{}
 	}
+	for _, a := range k.pursuitAtoms() { // what she pursues stands in every beat: the base case is her rules' to see
+		if !slices.Contains(atoms, a) {
+			atoms = append(atoms, a)
+		}
+	}
 	ask := func() {
 		k.loop.mu.Lock()
 		k.loop.lifting++
@@ -733,6 +751,9 @@ func (k *Core) loopTold(g *ontolink.Gate, carry bool, f ontolink.Frame, atoms ..
 		k.Home.Hold(ask)
 	}
 	k.loopCarry(&got)
+	if err == nil && len(out) > 0 {
+		k.pursuitKeep(out)
+	}
 	return out, got, err
 }
 
@@ -801,6 +822,7 @@ func (k *Core) loopHand(p ontolink.Proposal) bool {
 // loopHerOwn: her link carried a proposal of hers out by a member's verb (its crossing "her own: VERB").
 func (k *Core) loopHerOwn(plugin, verb string) {
 	k.loop.mu.Lock()
+	k.loop.actedN++
 	if k.loop.lifting > 0 {
 		k.loop.got.did = append(k.loop.got.did, loopRoute{plugin: plugin, verb: verb})
 	}
@@ -914,12 +936,21 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 			"reason, and do it on their yes. What you tell it stands for a while and is weighed in what is asked later. " +
 			"Not for a plain request that names its device or deed: ask that directly.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
-			"what":       enum([]string{"is", "wanted", "why", "going", "coming", "over", "other"}, "what kind of statement it is"),
-			"quality":    enum(v.qs, "for is, wanted, why: the quality spoken of (stuffy air is freshness low)"),
-			"level":      enum(v.ls, "required with is and wanted: the level it is at, or is wanted at (stuffy: low; too loud, humid: high)"),
-			"where":      enum(v.ss, "where it is so: here (the place in question, the default), beside (the next room), outside"),
-			"occurrence": enum(v.os, "for going, coming, over: what goes on or is coming"),
-			"words":      map[string]any{"type": "string", "description": "what was said or read, in a few words"}},
+			"what": enum([]string{"is", "wanted", "why", "going", "coming", "over", "supposed", "other"}, "what kind of statement it is. supposed: "+
+				"YOUR OWN judgement that an occurrence drives a quality to a level (the dog barking makes the noise high), when the rules "+
+				"know nothing of it: kept as your judgement with its end; the rules explain with it and may do a mild deed on it, never "+
+				"one that lasts"),
+			"direction": enum([]string{"more", "less", "enough"}, "for wanted, when they say it relatively and name no level: a bit "+
+				"warmer = temperature more; not so loud = noise less; that's enough = enough. Leave level out then: the home says "+
+				"what that means from what it reads"),
+			"called": map[string]any{"type": "string", "description": "the person's own word for the occurrence, when they named it " +
+				"(the sourdough, the dog barking): she uses it when she speaks. Required with occurrence=unnamed"},
+			"quality": enum(v.qs, "for is, wanted, why: the quality spoken of (stuffy air is freshness low)"),
+			"level":   enum(v.ls, "required with is and wanted: the level it is at, or is wanted at (stuffy: low; too loud, humid: high)"),
+			"where":   enum(v.ss, "where it is so: here (the place in question, the default), beside (the next room), outside"),
+			"occurrence": enum(append([]string{"unnamed"}, v.os...), "for going, coming, over, supposed: what goes on or is coming. unnamed: "+
+				"none of these covers it; give its name in called, and it is bound to a free member for as long as it stands"),
+			"words": map[string]any{"type": "string", "description": "what was said or read, in a few words"}},
 			"required": []any{"what"}},
 		Call: func(ctx context.Context, a map[string]any) (string, string) {
 			str := func(key string) string { s, _ := a[key].(string); return strings.TrimSpace(s) }
@@ -927,12 +958,20 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 			if ctx.Value(loopSearching{}) != nil {
 				who = herSearch
 			}
-			return k.lift(who, str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"))
+			return k.liftWith(who, str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"), str("direction"), str("called"))
 		}}, true
 }
 
 // lift: one statement from language to her rules, and their answer in words.
 func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
+	return k.liftWith(who, what, q, l, s, c, words, "", "")
+}
+
+// liftWith: … with the open words (LOOP.md, open words and closed ports): bent, a relative word for what is wanted
+// (more, less, enough: her rules say what it means from what is read, and the world says again what is fair for the
+// person); called, the person's own word for an occurrence, which rides along and is hers to speak with; an
+// occurrence no class covers, bound to a nameless member; and her model's own judgement (what=supposed).
+func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called string) (status, text string) {
 	g := k.gate
 	k.loop.mu.Lock()
 	v := k.loop.vocab
@@ -960,7 +999,76 @@ func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
 	}
 	var atoms []string
 	noted := ""
+	// an occurrence no class of hers covers is bound to a nameless member, by the person's own word for it
+	if what == "going" || what == "coming" || what == "supposed" || what == "over" && q == "" {
+		switch {
+		case c == "unnamed" || c == "" || !v.occ[c]:
+			if u := k.unnamed(v, who, firstNonEmpty(called, words), what != "over"); u != "" {
+				c = u
+			} else if c == "unnamed" {
+				return "error", "called: the person's own word for it; or no nameless member is free now: say it with what=other"
+			}
+		case called != "":
+			k.loopTellAs(who, "called_"+c, called, calledStands)
+		}
+	}
+	// a relative word: a direction, never a level. Her rules say what it means from what is read here
+	if what == "wanted" && bent != "" {
+		if !v.quality[q] {
+			return "error", "quality: one of " + strings.Join(v.qs, ", ")
+		}
+		if !k.knows("toward(") {
+			return "error", "level: one of " + strings.Join(v.ls, ", ") + " (this home's rules take no relative word yet)"
+		}
+		out, _, err := k.loopTold(g, false, nil, fmt.Sprintf("toward(%s,%s)", q, bent))
+		if err != nil || out == nil {
+			return "done", "Your home's rules could not be asked now: say so, and ask again in a moment."
+		}
+		felt, beyond := "", ""
+		for _, a := range out {
+			switch n, x := atomOf(a); {
+			case n == "felt" && len(x) == 2 && x[0] == q:
+				felt = x[1]
+			case n == "beyond" && len(x) == 2 && x[0] == q:
+				beyond = x[1]
+			}
+		}
+		k.loopLog("lift", map[string]any{"who": who, "what": what, "quality": q, "direction": bent, "felt": felt, "beyond": beyond, "words": words})
+		switch {
+		case bent == "enough": // it is right for them as it is: what was felt and wanted stands no longer
+			k.loopTellAs(who, "level_"+q+"_here", "", 0)
+			k.loopTellAs(who, "wanted_"+q, "", 0)
+			k.loopShow()
+			return "done", fmt.Sprintf("Noted: the %s is right for them as it is now. Nothing more is done for it.", plainWord(q))
+		case beyond != "":
+			return "done", fmt.Sprintf("Your home reads the %s as %s here already: %s of it is beyond where its rules bring it. "+
+				"Say plainly how it reads, and ask what they feel.", plainWord(q), beyond, bent)
+		case felt != "": // the world says again what is fair for this person: to them it is so, whatever is read
+			k.loopTellAs(who, "level_"+q+"_here", felt, levelStands)
+			k.loopTellAs(who, "shift_"+q, bent, shiftStands)
+		case k.loopLevel(q, "here") == "":
+			return "done", fmt.Sprintf("Your home has no reading of the %s here: ask what they feel (too high, too low) and call "+
+				"this with what=is.", plainWord(q))
+		}
+		l = "fair"
+	}
 	switch what {
+	case "supposed":
+		if !v.occ[c] {
+			return "error", "occurrence: what you judge to drive it (one of " + strings.Join(v.os, ", ") + "; or unnamed, with called)"
+		}
+		if e := needQ(true); e != "" {
+			return "error", e
+		}
+		if !k.knows("supposed(") {
+			return "done", "Your home's rules take no judgement of yours yet: say it to the person as what you think."
+		}
+		k.loopTellAs(herModel, "supposed_"+c+"_"+q, l, supposedStands)
+		noted = fmt.Sprintf("your judgement that %s makes the %s %s is kept as a judgement, not as a rule of theirs, for some hours; "+
+			"it explains only while that is said to be going on (what=going)", k.wordFor(c), plainWord(q), l)
+		if l != "fair" && k.loopLevel(q, "here") == l {
+			atoms = append(atoms, fmt.Sprintf("why(%s,%s)", q, l))
+		}
 	case "is":
 		if e := needQ(true); e != "" {
 			return "error", e
@@ -1021,19 +1129,25 @@ func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
 		sort.Strings(atoms)
 		k.loopTellAs(who, "going_"+c, s, goingStands)
 		k.loopTellAs(who, "coming_"+c, "", 0) // it was coming: it is here
-		noted = fmt.Sprintf("%s is going on %s", plainWord(c), whereWord(s))
+		noted = fmt.Sprintf("%s is going on %s", k.wordFor(c), whereWord(s))
 	case "coming":
 		if !v.occ[c] {
 			return "error", "occurrence: one of " + strings.Join(v.os, ", ")
 		}
 		k.loopTellAs(who, "coming_"+c, s, comingStands)
 		atoms = append(atoms, fmt.Sprintf("ahead(%s,%s)", c, s))
-		noted = fmt.Sprintf("%s is coming %s", plainWord(c), whereWord(s))
+		noted = fmt.Sprintf("%s is coming %s", k.wordFor(c), whereWord(s))
 	case "over":
 		switch {
 		case v.occ[c]:
 			k.loopTellAs(who, "going_"+c, "", 0)
 			k.loopTellAs(who, "coming_"+c, "", 0)
+			if strings.HasPrefix(c, "unnamed_") { // the nameless member is free again, and what was supposed of it gone
+				k.loopTellAs(who, "called_"+c, "", 0)
+				for _, x := range v.qs {
+					k.loopTellAs(herModel, "supposed_"+c+"_"+x, "", 0)
+				}
+			}
 		case v.quality[q]:
 			k.loopTellAs(who, "level_"+q+"_"+s, "", 0)
 			k.loopTellAs(who, "wanted_"+q, "", 0)
@@ -1048,7 +1162,10 @@ func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
 		return "done", "Your home's rules have no word for this yet: it is recorded for those who write them. Go on by what " +
 			"you see, and say what you assumed."
 	default:
-		return "error", "what: is, wanted, why, going, coming, over or other"
+		return "error", "what: is, wanted, why, going, coming, over, supposed or other"
+	}
+	if what == "is" || what == "going" || what == "coming" { // what a person says of the place is a round of what she pursues
+		atoms = append(atoms, k.pursuitSaid()...)
 	}
 	atoms = k.knownOnly(k.loopAsks(atoms))
 	d := map[string]any{"who": who, "what": what, "quality": q, "level": l, "where": s, "occurrence": c, "words": words, "atoms": atoms}
@@ -1083,6 +1200,13 @@ func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
 			d["planned"] = true
 		}
 	}
+	if what == "wanted" { // the wish is taken up: pursued until it is read here, or her rules give it up (pursuit.go)
+		helped := slices.ContainsFunc(out, func(a string) bool {
+			n, _ := atomOf(a)
+			return n == "cause" || n == "carried" || n == "propose" || n == "suggest"
+		})
+		k.pursueWish(q, l, k.loopLevel(q, "here"), helped || d["planned"] == true)
+	}
 	d["concluded"], d["text"] = out, text
 	k.loopLog("lift", d)
 	if noted != "" {
@@ -1105,6 +1229,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 	}
 	type idea struct{ kind, deed, class string }
 	var mine []idea
+	judged := judgedIn(out)               // explanations that rest on her model's judgement, no rule of hers (ontology/pursuit)
 	bears := map[string]map[string]bool{} // her rules' because(class, quality, level): what a class bears on
 	seen := map[string]bool{}
 	for _, a := range out {
@@ -1115,11 +1240,18 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 		n, x := atomOf(a)
 		w := make([]string, len(x))
 		for i := range x {
-			w[i] = plainWord(x[i])
+			w[i] = k.wordFor(x[i]) // the person's own word for it rides along
 		}
 		switch {
 		case n == "cause" && len(x) == 4:
-			lines = append(lines, fmt.Sprintf("the %s is %s here because of the %s going on %s", w[0], w[1], w[2], whereWord(x[3])))
+			line := fmt.Sprintf("the %s is %s here because of the %s going on %s", w[0], w[1], w[2], whereWord(x[3]))
+			switch { // the grade: a rule's knowledge of a read level says nothing; anything less is said
+			case judged[x[0]+","+x[1]+","+x[2]]:
+				line += " (your own judgement, no rule of theirs: say it as what you think, not as known)"
+			case k.levels()[x[0]+",here"] == "":
+				line += " (the level is a person's word, not read)"
+			}
+			lines = append(lines, line)
 			answered[x[0]+","+x[1]] = true
 		case n == "carried" && len(x) == 3:
 			lines = append(lines, fmt.Sprintf("the %s is %s %s too, and that comes in here", w[0], w[1], whereWord(x[2])))
@@ -1214,10 +1346,15 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 			}
 		default:
 			asked := ""
-			if m.kind == "suggest" { // a person's to decide: her one question, with its card
+			guess := len(judged) > 0 && m.kind == "suggest"
+			if m.kind == "suggest" && !guess { // a person's to decide: her one question, with its card
 				asked = k.loopAskPerson(nil, m.deed, m.class, words, !offer)
 			}
 			switch {
+			case guess: // the bound on her model's credit: a judgement moves no deed that lasts, and asks for none
+				words += ". It would last, and the cause rests on your own judgement only: no person is asked for it. Say what " +
+					"you think is the cause, as a guess"
+				how = "guessed"
 			case asked == "asked":
 				words += ". It is a person's to decide, and they are being asked now: the question is on your screens; ask it in one sentence, and call nothing for it"
 				how = "asked"
@@ -1231,7 +1368,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 				words += ". It is easily taken back; on the person's yes, " + route
 			}
 			switch {
-			case asked != "":
+			case asked != "" || guess:
 			case offer:
 				how = k.loopOffer(key, words, why)
 			default:
@@ -1289,8 +1426,8 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 		if answered[x[0]+","+x[1]] || was && !offer {
 			continue // answered; or asked again in passing: the person was told once that no cause is known
 		}
-		if offer && !was { // nobody asked, so nobody is there to say: one of her tasks looks
-			k.loopSearch(x[0], x[1])
+		if !was { // her rules cannot say: a pursuit of its own, whose body is one of her tasks, reading only (pursuit.go)
+			go k.pursue("question", x[0], x[1], map[bool]string{true: "rules", false: "person"}[offer])
 		}
 		b = append(b, fmt.Sprintf("They know no cause for the %s being %s here: nothing going on or coming explains it. "+
 			"It is yours to find out (ask the person what is going on, look at your home's lines), and tell them what you "+
@@ -1498,12 +1635,15 @@ func (k *Core) loopSearch(q, l string) {
 		"know to be going on or coming explains it. Find out by reading only: the home's own lines and queries, the calendar, the "+
 		"forecast, her lists, what you remember of this hour on other days. Change nothing, show nothing, send nothing, and ask "+
 		"no person. Tell them each thing you find that is going on or coming with the tool consider (what=going or what=coming, "+
-		"with its occurrence; what=is for a level you read somewhere else): they ask themselves again with it. End with one "+
-		"line: what you found, or that nothing explains it.", plainWord(q), l)
+		"with its occurrence; what=is for a level you read somewhere else; what=supposed for your own judgement that something "+
+		"going on drives it, when no class of theirs covers it): they ask themselves again with it. They count your steps: a step "+
+		"counts when it tells them something new, and they say after each what is left. End with one line: what you found, or "+
+		"that nothing explains it.", plainWord(q), l)
 	// reading: beside the force (which leaves every deed her rules are asked about), the task is given no tool her
 	// rules are not asked about: her screen, her memory's writing, what she keeps in mind (tasks.WithReading)
 	ctx := tasks.WithReading(context.WithValue(dialoguegate.WithForce(context.Background(), "question"), loopSearching{}, true))
 	t := k.Tasks.DelegateContext(ctx, goal, tasks.Quiet)
+	k.pursuitBody(t.ID, "question", q, l, t.Done)
 	k.loopLog("search", map[string]any{"quality": q, "level": l, "task": t.ID})
 	go func() {
 		<-t.Done

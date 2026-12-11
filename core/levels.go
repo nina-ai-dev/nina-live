@@ -171,6 +171,9 @@ func (k *Core) tellLevels() {
 					atoms = append(atoms, "below("+q+","+m+")")
 				}
 			}
+			if _, x := atomOf(e); len(x) == 3 && x[1] == "here" { // a level read anew here: a round of the wish for it
+				atoms = append(atoms, k.pursuitEdge(x[0])...)
+			}
 			atoms = k.knownOnly(k.loopAsks(atoms))
 			out, got, err := k.loopTold(g, k.loopMay(), nil, atoms...)
 			d := map[string]any{"edge": e, "asked": atoms, "concluded": out}

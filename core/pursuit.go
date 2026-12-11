@@ -1,0 +1,509 @@
+// The recursion of her loop, in her host (nina-narratives ontology/pursuit, LOOP.md).
+//
+// A pursuit is the first input and nothing else: a wish (a level wanted here) or a question (why is it so). Its body
+// is her agent loop: one of her tasks (pi-core, her task model) looks, tries or asks, and each of its steps is a round;
+// so is a thing a person says that bears on it, and a level read anew. Her rules alone learn nothing new: the body is
+// where new input comes from. After each round her rules say what becomes of it (go on, satisfied, given up: spent or
+// stuck, or waiting for a person), and that verdict is steered into the task before its next request. The rules'
+// budget is the task's limit, not the runner's flat count of turns.
+//
+// The state is the semantic world's (her director keeps nothing between beats): statements about the place by "her
+// rules": pursuit_<aim>_<quality>: level, budget_…: left, patience_…: left, awaits_…, asker_…, serves_<quality>.
+// Her rules never see a number: left is a word (zero … eight), as a level is.
+//
+// Consent inside the loop: the first input is a yes to the end, never to the means. A task her rules started reads
+// only (tasks.WithReading, the force of a question); what her rules propose in a beat goes the way every idea of hers
+// goes (a mild deed done, a lasting one asked with the card); a person asked is neither progress nor a wasted round.
+//
+// NOT VALIDATED on a live turn (2026-12-11): written to the accepted design, compiled, its rules traced; the tests
+// are claudia's.
+package core
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+const (
+	herRules       = "her rules"
+	herModel       = "her model"
+	pursuitStands  = endStands
+	supposedStands = 6 * 3600.0
+	calledStands   = 6 * 3600.0
+	shiftStands    = 24 * 3600.0
+	awaitStands    = 150.0
+)
+
+// pursuit: one open pursuit, as the world holds it.
+type pursuit struct {
+	aim, q, l        string
+	budget, patience string
+	asker            string // person, or rules
+	awaits           bool
+}
+
+func (p pursuit) args() string { return p.aim + "," + p.q + "," + p.l }
+
+// pursuitRun: a task of hers that is a pursuit's body, and what stood at its last round (a round's gain is what
+// changed since).
+type pursuitRun struct {
+	aim, q, l          string
+	level              string
+	told, acted, asked int
+	closing            bool
+}
+
+var leftN = map[string]int{"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
+
+// placeSaid: what stands of the place under that relation ("" nothing).
+func (k *Core) placeSaid(relation string) string {
+	if k.World == nil {
+		return ""
+	}
+	now := k.Cfg.Now()
+	h := k.World.Home
+	h.W.Lock()
+	defer h.W.Unlock()
+	for _, s := range h.W.Tolds(now) {
+		if s.About == Place && s.Relation == relation {
+			return s.Value
+		}
+	}
+	return ""
+}
+
+// wordFor: the person's own word for it when they gave one (called_<class>), else the class's.
+func (k *Core) wordFor(x string) string {
+	if w := k.placeSaid("called_" + x); w != "" {
+		return strings.TrimPrefix(w, "the ") // her sentences bring their own article
+	}
+	return plainWord(x)
+}
+
+// unnamed: the nameless member that stands for these words (a closed type holds a few free ones): the one already
+// bound to them, else, when it may be made, a free one, bound for as long as the words stand ("" none).
+func (k *Core) unnamed(v *loopVocab, who, words string, make bool) string {
+	words = strings.TrimSpace(words)
+	if words == "" {
+		return ""
+	}
+	free := ""
+	for _, c := range v.os {
+		if !strings.HasPrefix(c, "unnamed_") {
+			continue
+		}
+		switch w := k.placeSaid("called_" + c); {
+		case strings.EqualFold(w, words):
+			return c
+		case w == "" && free == "":
+			free = c
+		}
+	}
+	if free != "" && make {
+		k.loopTellAs(who, "called_"+free, words, calledStands)
+		k.loopLog("unnamed", map[string]any{"member": free, "words": words, "who": who})
+		return free
+	}
+	return ""
+}
+
+// pursuits: what she pursues now, read from the world.
+func (k *Core) pursuits() []pursuit {
+	if k.World == nil {
+		return nil
+	}
+	now := k.Cfg.Now()
+	h := k.World.Home
+	h.W.Lock()
+	told := h.W.Tolds(now)
+	h.W.Unlock()
+	by := map[string]*pursuit{}
+	var order []string
+	get := func(x string) *pursuit {
+		aim, q, ok := strings.Cut(x, "_")
+		if !ok {
+			return &pursuit{}
+		}
+		if by[x] == nil {
+			by[x] = &pursuit{aim: aim, q: q}
+			order = append(order, x)
+		}
+		return by[x]
+	}
+	for _, s := range told {
+		if s.About != Place || s.Value == "" {
+			continue
+		}
+		switch kind, x, _ := strings.Cut(s.Relation, "_"); kind {
+		case "pursuit":
+			get(x).l = s.Value
+		case "budget":
+			get(x).budget = s.Value
+		case "patience":
+			get(x).patience = s.Value
+		case "asker":
+			get(x).asker = s.Value
+		case "awaits":
+			get(x).awaits = true
+		}
+	}
+	sort.Strings(order)
+	var out []pursuit
+	for _, x := range order {
+		if p := by[x]; p.l != "" {
+			out = append(out, *p)
+		}
+	}
+	return out
+}
+
+func (k *Core) pursuitOf(aim, q string) (pursuit, bool) {
+	for _, p := range k.pursuits() {
+		if p.aim == aim && p.q == q {
+			return p, true
+		}
+	}
+	return pursuit{}, false
+}
+
+// pursuitAtoms: what stands of her pursuits, as her rules read it in every beat of the loop (inert but for the base
+// case: a wish read as wanted, a question a cause is found for).
+func (k *Core) pursuitAtoms() []string {
+	var atoms []string
+	for _, p := range k.pursuits() {
+		a := p.args()
+		atoms = append(atoms, "pursuing("+a+")")
+		if p.budget != "" {
+			atoms = append(atoms, "budget("+a+","+p.budget+")")
+		}
+		if p.patience != "" {
+			atoms = append(atoms, "patience("+a+","+p.patience+")")
+		}
+	}
+	return k.knownOnly(atoms)
+}
+
+// pursuitKeep: what a beat concluded of her pursuits, kept in the world: one taken up (its budget and patience, and
+// for a question its body: one of her tasks looks), what is left after a round, one that ended, one that waits.
+func (k *Core) pursuitKeep(out []string) {
+	type upd struct{ budget, patience string }
+	ups := map[string]*upd{}
+	up := func(x []string) *upd {
+		a := strings.Join(x[:3], ",")
+		if ups[a] == nil {
+			ups[a] = &upd{}
+		}
+		return ups[a]
+	}
+	ended := map[string]bool{}
+	for _, a := range out {
+		switch n, x := atomOf(a); {
+		case n == "budget_now" && len(x) == 4:
+			up(x).budget = x[3]
+		case n == "patience_now" && len(x) == 4:
+			up(x).patience = x[3]
+		case n == "satisfied" && len(x) == 3:
+			ended[strings.Join(x, ",")] = true
+			k.pursuitEnd(x[0], x[1], x[2], "satisfied")
+		case n == "given_up" && len(x) == 4:
+			ended[strings.Join(x[:3], ",")] = true
+			k.pursuitEnd(x[0], x[1], x[2], x[3])
+		case n == "awaits" && len(x) == 3:
+			k.loopTellAs(herRules, "awaits_"+x[0]+"_"+x[1], x[2], awaitStands)
+		case n == "serves" && len(x) == 4:
+			k.loopTellAs(herRules, "serves_"+x[0], x[2], pursuitStands)
+		}
+	}
+	var keys []string
+	for a := range ups {
+		keys = append(keys, a)
+	}
+	sort.Strings(keys)
+	for _, a := range keys {
+		u, x := ups[a], strings.Split(a, ",")
+		if ended[a] || len(x) != 3 {
+			continue
+		}
+		key := x[0] + "_" + x[1]
+		was, stood := k.pursuitOf(x[0], x[1])
+		stood = stood && was.l == x[2]
+		if u.budget != "" {
+			k.loopTellAs(herRules, "budget_"+key, u.budget, pursuitStands)
+		}
+		if u.patience != "" {
+			k.loopTellAs(herRules, "patience_"+key, u.patience, pursuitStands)
+		}
+		if stood {
+			continue
+		}
+		k.loopTellAs(herRules, "pursuit_"+key, x[2], pursuitStands)
+		k.loopLog("pursuit", map[string]any{"aim": x[0], "quality": x[1], "level": x[2], "how": "taken up", "budget": u.budget, "patience": u.patience})
+		if x[0] == "question" { // its body: her agent loop, reading only
+			go k.loopSearch(x[1], x[2])
+		}
+	}
+}
+
+// pursuitEnd: a pursuit ended (satisfied; given up: spent, stuck; moot). Its statements are taken back, her context
+// says what came of it, and a wish given up is said to the person who wished it. A question that served a wish gives
+// the wish a round: it learned something.
+func (k *Core) pursuitEnd(aim, q, l, how string) {
+	p, stood := k.pursuitOf(aim, q)
+	key := aim + "_" + q
+	for _, r := range []string{"pursuit_", "budget_", "patience_", "awaits_", "asker_"} {
+		k.loopTellAs(herRules, r+key, "", 0)
+	}
+	if !stood {
+		return
+	}
+	k.loopLog("pursuit", map[string]any{"aim": aim, "quality": q, "level": l, "how": how, "budget": p.budget, "patience": p.patience, "asker": p.asker})
+	why := map[string]string{"spent": "what it was worth is spent", "stuck": "nothing more brought it nearer"}[how]
+	words := ""
+	switch {
+	case aim == "wish" && how == "satisfied":
+		k.loopTell("wanted_"+q, "", 0)
+		words = fmt.Sprintf("the %s is %s here now, as it was wanted", plainWord(q), l)
+	case aim == "wish":
+		k.loopTell("wanted_"+q, "", 0)
+		words = fmt.Sprintf("you stopped trying to get the %s %s here (%s): say so plainly, with what you know", plainWord(q), l, why)
+		go k.loopOffer("pursuit "+key, fmt.Sprintf("I am not getting further with the %s (%s): I stop here. It is %s here now.",
+			plainWord(q), why, firstNonEmpty(k.loopLevel(q, "here"), "not known")), "her rules gave the wish up: "+how)
+	case how == "satisfied":
+		words = fmt.Sprintf("why the %s is %s here is known now", plainWord(q), l)
+		if wq := k.placeSaid("serves_" + q); wq != "" {
+			k.loopTellAs(herRules, "serves_"+q, "", 0)
+			if w, ok := k.pursuitOf("wish", wq); ok {
+				go k.pursuitRound("wish", w.q, w.l, "learned")
+			}
+		}
+	case how == "moot":
+		return
+	default:
+		words = fmt.Sprintf("you looked into why the %s is %s here and stopped (%s): nothing you could read explains it", plainWord(q), l, why)
+	}
+	k.loop.mu.Lock()
+	if k.loop.holds == nil {
+		k.loop.holds = map[string]float64{}
+	}
+	k.loop.holds[words] = k.Cfg.Now() + holdStands
+	k.loop.mu.Unlock()
+}
+
+// pursue: a question her rules could not answer is taken up as a pursuit (asker: person, or rules when nobody asked).
+// Her rules grant its budget; taken up, one of her tasks looks (pursuitKeep). An ontology without pursuits: as
+// before, one search when nobody is there to say.
+func (k *Core) pursue(aim, q, l, asker string) {
+	g := k.gate
+	if g == nil {
+		return
+	}
+	if p, ok := k.pursuitOf(aim, q); ok && p.l == l {
+		return
+	}
+	atoms := k.knownOnly([]string{"pursue(" + aim + "," + q + "," + l + ")"})
+	if len(atoms) == 0 {
+		if aim == "question" && asker == "rules" {
+			k.loopSearch(q, l)
+		}
+		return
+	}
+	k.loopTellAs(herRules, "asker_"+aim+"_"+q, asker, pursuitStands)
+	if _, _, err := k.loopTold(g, false, nil, atoms...); err != nil {
+		k.loopLog("pursuit", map[string]any{"aim": aim, "quality": q, "level": l, "error": err.Error()})
+	}
+}
+
+// pursueWish: what a person wants here is taken up. helped: her rules' own step already knew a cause or had an idea;
+// when it did not, why it is as it is must be known first: a question of its own, paid from the wish's budget.
+func (k *Core) pursueWish(q, l, cur string, helped bool) {
+	g := k.gate
+	if g == nil || cur == l {
+		return
+	}
+	if p, ok := k.pursuitOf("wish", q); ok && p.l == l {
+		return
+	}
+	atoms := []string{"pursue(wish," + q + "," + l + ")"}
+	if !helped && cur != "" && cur != "fair" {
+		atoms = append(atoms, fmt.Sprintf("raise(%s,%s,%s,%s)", q, cur, q, l))
+	}
+	if atoms = k.knownOnly(atoms); len(atoms) == 0 {
+		return
+	}
+	k.loopTellAs(herRules, "asker_wish_"+q, "person", pursuitStands)
+	if _, _, err := k.loopTold(g, false, nil, atoms...); err != nil {
+		k.loopLog("pursuit", map[string]any{"aim": "wish", "quality": q, "level": l, "error": err.Error()})
+	}
+}
+
+// pursuitEdge: a level read anew here is a round of the wish for that quality (what it brought is in the level her
+// rules read in the same beat: as wanted, the base case).
+func (k *Core) pursuitEdge(q string) []string {
+	p, ok := k.pursuitOf("wish", q)
+	if !ok || p.budget == "" {
+		return nil
+	}
+	return []string{"round(" + p.args() + ")"}
+}
+
+// pursuitSaid: a thing a person says of the place is a round of every pursuit that no task of hers is the body of
+// now: something was learned.
+func (k *Core) pursuitSaid() []string {
+	k.loop.mu.Lock()
+	busy := map[string]bool{}
+	for _, r := range k.loop.running {
+		busy[r.aim+","+r.q] = true
+	}
+	k.loop.mu.Unlock()
+	var atoms []string
+	for _, p := range k.pursuits() {
+		if busy[p.aim+","+p.q] || p.budget == "" {
+			continue
+		}
+		atoms = append(atoms, "round("+p.args()+")", "gained("+p.args()+",learned)")
+	}
+	return atoms
+}
+
+// pursuitRound: her rules are told one round of a pursuit and what it brought ("" nothing; learned, moved, acted,
+// asked) → their verdict: satisfied, spent, stuck, awaits, go_on (less: it brought nothing, a patience is gone),
+// gone (it stands no longer), owed (they could not be asked); and the budget left.
+func (k *Core) pursuitRound(aim, q, l, gain string) (verdict, left string, less bool) {
+	g := k.gate
+	before, ok := k.pursuitOf(aim, q)
+	if g == nil || !ok || before.l != l {
+		return "gone", "", false
+	}
+	a := before.args()
+	atoms := []string{"round(" + a + ")"}
+	if gain != "" {
+		atoms = append(atoms, "gained("+a+","+gain+")")
+	}
+	if atoms = k.knownOnly(atoms); len(atoms) == 0 {
+		return "gone", "", false
+	}
+	// a round is told without carrying: what her rules propose is done in the beats that say what is so (lift, a level
+	// read), where it is rendered and said
+	out, _, err := k.loopTold(g, false, nil, atoms...)
+	if err != nil || out == nil {
+		return "owed", before.budget, false
+	}
+	verdict, left = "go_on", before.budget
+	pat := ""
+	for _, o := range out {
+		n, x := atomOf(o)
+		if len(x) < 3 || strings.Join(x[:3], ",") != a {
+			continue
+		}
+		switch n {
+		case "satisfied":
+			verdict = "satisfied"
+		case "given_up":
+			if len(x) == 4 {
+				verdict = x[3]
+			}
+		case "awaits":
+			verdict = "awaits"
+		case "budget_now":
+			left = x[3]
+		case "patience_now":
+			pat = x[3]
+		}
+	}
+	less = verdict == "go_on" && pat != "" && leftN[pat] < leftN[before.patience]
+	k.loopLog("round", map[string]any{"aim": aim, "quality": q, "level": l, "gain": gain, "verdict": verdict, "left": left, "patience": pat})
+	return verdict, left, less
+}
+
+// taskRound is the task runner's hook after each step of a task (tasks.Config.Round): a task that is a pursuit's body
+// has the step told to her rules as a round, and hears their verdict before its next request. What the step brought
+// is what crossed into the world since the last round: the level moved, she did a deed, something was told (consider:
+// a finding that is not told to her rules is no progress), a person was asked. Ended by the rules, the task is told
+// to close with one line, and is stopped at its next step if it goes on.
+func (k *Core) taskRound(task string, turn int) (words string, stop, mine bool) {
+	k.loop.mu.Lock()
+	run := k.loop.running[task]
+	var told, acted, asked int
+	if run != nil {
+		told, acted, asked = k.loop.toldN, k.loop.actedN, k.loop.askedN
+	}
+	k.loop.mu.Unlock()
+	if run == nil {
+		return "", false, false
+	}
+	if run.closing {
+		return "", true, true
+	}
+	gain, level := "", k.loopLevel(run.q, "here")
+	switch {
+	case level != run.level:
+		gain = "moved"
+	case acted > run.acted:
+		gain = "acted"
+	case told > run.told:
+		gain = "learned"
+	case asked > run.asked:
+		gain = "asked"
+	}
+	run.level, run.told, run.acted, run.asked = level, told, acted, asked
+	verdict, left, less := k.pursuitRound(run.aim, run.q, run.l, gain)
+	n := leftN[left]
+	switch verdict {
+	case "satisfied", "gone":
+		run.closing = true
+		return "Your home's rules: this is settled now. End here with one line: what you found.", false, true
+	case "spent", "stuck":
+		run.closing = true
+		return "Your home's rules stop this here (" + map[string]string{"spent": "what it was worth is spent", "stuck": "the last steps brought nothing they could use"}[verdict] +
+			"). Call nothing more: end with one line, what you found or that nothing explains it.", false, true
+	case "awaits":
+		return "Your home's rules: a person was asked, and their answer is awaited. Do not ask again and do not tell them to do it " +
+			"themselves; go on only with what does not depend on it.", false, true
+	case "owed":
+		return "", false, true
+	}
+	if less {
+		return fmt.Sprintf("Your home's rules: that step brought nothing they can use (a finding counts when you tell it with "+
+			"consider). Try another way: %d step(s) left, and they stop sooner if the next bring nothing either.", n), false, true
+	}
+	return fmt.Sprintf("Your home's rules: that brought something. %d step(s) left for this.", n), false, true
+}
+
+// pursuitBody: the task that is a pursuit's body, from its start to its end.
+func (k *Core) pursuitBody(task, aim, q, l string, done <-chan struct{}) {
+	level := k.loopLevel(q, "here")
+	k.loop.mu.Lock()
+	if k.loop.running == nil {
+		k.loop.running = map[string]*pursuitRun{}
+	}
+	k.loop.running[task] = &pursuitRun{aim: aim, q: q, l: l, level: level, told: k.loop.toldN, acted: k.loop.actedN, asked: k.loop.askedN}
+	k.loop.mu.Unlock()
+	go func() {
+		<-done
+		k.loop.mu.Lock()
+		delete(k.loop.running, task)
+		k.loop.mu.Unlock()
+	}()
+}
+
+// supposedAtoms: her model's judgements that stand (supposed_<class>_<quality>: level), as her rules read them.
+func supposedAtom(relation, value string) string {
+	x := strings.TrimPrefix(relation, "supposed_")
+	i := strings.LastIndex(x, "_")
+	if i <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("supposed(%s,%s,%s)", x[:i], x[i+1:], value)
+}
+
+// judgedIn: the explanations of a beat that rest on her model's judgement ("quality,level,class").
+func judgedIn(out []string) map[string]bool {
+	m := map[string]bool{}
+	for _, a := range out {
+		if n, x := atomOf(a); n == "judged" && len(x) == 3 {
+			m[strings.Join(x, ",")] = true
+		}
+	}
+	return m
+}
