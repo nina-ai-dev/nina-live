@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -82,12 +83,17 @@ func TestWhatIsSaidOfTheWorldGoesThroughHerRules(t *testing.T) {
 	if len(hows) != 2 || hows[0] == "offered before" || hows[1] != "offered before" {
 		t.Fatalf("her own idea, concluded twice (said or kept once, then not again): %v", hows)
 	}
-	r.k.loop.mu.Lock()
-	r.k.loop.stands, r.k.loop.ends = nil, nil
-	r.k.loop.mu.Unlock()
-	r.k.loopRestore()
+	// what was said is her semantic world's: a person's word about the place, with the turn and its end
+	r.k.World.Home.W.Lock()
+	told := r.k.World.Home.W.Tolds(r.k.Cfg.Now())
+	r.k.World.Home.W.Unlock()
+	if !slices.ContainsFunc(told, func(s semworld.Statement) bool {
+		return s.About == Place && s.Relation == "coming_storm" && s.Until > 0
+	}) {
+		t.Fatalf("the world's statements about the place: %+v", told)
+	}
 	if w := r.k.loopWorld(nil); !slices.Contains(w, "coming(storm)") || !slices.Contains(w, "level_is(humidity,here,high)") {
-		t.Fatalf("what stood before a restart: %v", w)
+		t.Fatalf("what stands, read back from the world: %v", w)
 	}
 	if got := r.k.loopEnd("light"); got != "high" {
 		t.Fatalf("the end wanted before a restart: %q", got)

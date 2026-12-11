@@ -122,6 +122,9 @@ func (k *Core) ToldLines() []string {
 	k.World.Home.W.Unlock()
 	var out []string
 	for _, s := range all {
+		if s.About == Place {
+			continue // what was said of the place is her rules' reading (loop.go), not a line about somebody
+		}
 		whom := strings.ReplaceAll(strings.TrimPrefix(s.About, "person_"), "_", " ")
 		if s.About == Here {
 			whom = "the person here now"

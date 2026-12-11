@@ -4,8 +4,9 @@ package core
 //
 //	lift    what a person says of the world, or wants of it, becomes a statement of her ontology (ConsiderTool):
 //	        a quality at a level, an end, an occurrence going on or coming. Not a deed: nothing is asked of a device.
-//	stand   what was lifted stands for a while in her semantic world and is a reading at every later question
-//	        (loopWorld): this is the loop's memory, and what makes it a recursion. Her director forgets each beat.
+//	stand   what was lifted is kept in her semantic world as the person's word about the place, with its end
+//	        (World.Tell, as the told card's statements are), and is a reading at every later question (loopWorld):
+//	        this is the loop's memory, and what makes it a recursion. Her director forgets each beat.
 //	spread  her director answers across its units with all of it: the cause, what is carried in, what clashes, what
 //	        is coming, and the deed that would help (her own idea).
 //	lower   the deed on its class is routed by her ontology's offers to the one tool that carries it out (loopRoute):
@@ -18,9 +19,7 @@ package core
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -33,7 +32,7 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"gopkg.in/yaml.v3"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/view"
 )
@@ -64,8 +63,6 @@ type loopRoute struct {
 type loopState struct {
 	mu      sync.Mutex
 	lifting int                  // she is considering: what the link would say comes back in the conclusions instead
-	stands  map[string]float64   // a reading lifted from what was said → until when it stands
-	ends    map[string]float64   // "quality,level": wanted so here → until when
 	ideas   map[string]*loopIdea // "deed,class": her own idea
 	holds   map[string]float64   // what her rules concluded, in words → until when it is shown
 	alerts  map[string]float64   // an alert's words → when it was said
@@ -259,20 +256,14 @@ func (k *Core) loopRoute(deed, class string) string {
 	return fmt.Sprintf("it is done by the tool home_%s with intent %s", r.plugin, r.verb)
 }
 
-// loopWorld: the world's readings with what was said laid over them. A person's word about a level stands in the place
-// of a sensor's fair or unknown one for the same quality and sphere (lift refuses a word against a read high or low);
-// what they said is going on or coming is a reading too.
+// loopWorld: the world's readings with what was said of the place laid over them (loopStanding: the semantic world's
+// own statements), and what goes on. A person's word about a level stands in the place of a sensor's fair or unknown
+// one for the same quality and sphere; a read high or low stands against it.
 func (k *Core) loopWorld(world []string) []string {
-	now := k.Cfg.Now()
+	said, _ := k.loopStanding()
 	k.loop.mu.Lock()
-	var said []string
-	for a, until := range k.loop.stands {
-		if until > now {
-			said = append(said, a)
-		}
-	}
-	// what her director holds as begun goes on here: the reading her influence rules ask for (at), which no rule of
-	// hers makes of going and nobody gave her before (so no cause, clash or objection could be found in a home)
+	// what her director holds as begun, and what a member's own level says, goes on: the reading her influence rules
+	// ask for (at), which no rule of hers makes of going and nobody gave her before
 	for c, where := range k.loop.going {
 		if a := "at(" + c + "," + where + ")"; !slices.Contains(said, a) {
 			said = append(said, a)
@@ -283,8 +274,6 @@ func (k *Core) loopWorld(world []string) []string {
 		return world
 	}
 	sort.Strings(said)
-	// a level said and a level read for one quality and sphere: the read one stands when it is high or low (what is
-	// said never takes a read trouble away, also one read after it was said); else the said one
 	read := map[string]string{}
 	for _, a := range world {
 		if n, x := atomOf(a); n == "level_is" && len(x) == 3 {
@@ -371,98 +360,85 @@ func (k *Core) loopGoingRead() {
 	}()
 }
 
-// loopLevel: the quality's level in the sphere as her rules are given it ("" not known).
+// loopLevel: the quality's level in the sphere as her rules are given it ("" not known): a read high or low, else
+// what was said, else what is read.
 func (k *Core) loopLevel(q, s string) string {
-	now := k.Cfg.Now()
-	k.loop.mu.Lock()
-	for a, until := range k.loop.stands {
-		if n, args := atomOf(a); until > now && n == "level_is" && len(args) == 3 && args[0] == q && args[1] == s {
-			k.loop.mu.Unlock()
-			return args[2]
+	read := k.levels()[q+","+s]
+	if read != "" && read != "fair" {
+		return read
+	}
+	said, _ := k.loopStanding()
+	for _, a := range said {
+		if n, x := atomOf(a); n == "level_is" && len(x) == 3 && x[0] == q && x[1] == s {
+			return x[2]
 		}
 	}
-	k.loop.mu.Unlock()
-	return k.levels()[q+","+s]
+	return read
 }
 
-func (k *Core) loopStand(atom string, long float64) {
-	k.loop.mu.Lock()
-	if k.loop.stands == nil {
-		k.loop.stands = map[string]float64{}
-	}
-	k.loop.stands[atom] = k.Cfg.Now() + long
-	k.loop.mu.Unlock()
-}
+// Place is the world's entry for the place in question (her ontology's here, with what lies beside and outside it).
+// What a person says of it is kept there as their word, with the turn it was said in and its end (metis-worlds
+// World.Tell, as what they say of somebody is: told.go): a level (level_Q_S: L), what goes on (going_C: where), what
+// is coming (coming_C: where), what is wanted here (wanted_Q: L). So it is part of her semantic world: kept in her
+// log, rebuilt with the world, ended by the world's own time.
+const Place = "place_here"
 
-// loopSave: what stands, to her log: her semantic world is rebuilt from the log, and so is this part of it
-// (loopRestore), so what a person said an hour ago still stands after a restart.
-func (k *Core) loopSave() {
-	k.loop.mu.Lock()
-	d := map[string]any{"stands": maps.Clone(k.loop.stands), "ends": maps.Clone(k.loop.ends)}
-	k.loop.mu.Unlock()
-	k.loopLog("stands", d)
-}
-
-func (k *Core) loopRestore() {
-	if k.Log == nil {
+// loopTell keeps a statement about the place (value "": taken back).
+func (k *Core) loopTell(relation, value string, long float64) {
+	if k.World == nil {
 		return
 	}
-	var last struct{ Stands, Ends map[string]float64 }
-	_ = k.Log.Read(context.Background(), max(0, k.Log.Last()-20000), func(e nlog.Event) error {
-		if e.Kind == "stands" {
-			var d struct{ Stands, Ends map[string]float64 }
-			if json.Unmarshal(e.Data, &d) == nil {
-				last = d
-			}
-		}
-		return nil
-	}, "ontology")
 	now := k.Cfg.Now()
-	k.loop.mu.Lock()
-	defer k.loop.mu.Unlock()
-	if k.loop.stands == nil {
-		k.loop.stands = map[string]float64{}
+	ev := semhome.Event{At: now, Kind: "tell", Person: "the person", ID: Place, Var: relation, Value: value}
+	if value != "" {
+		ev.Until, ev.Ref = now+long, k.lastSaid(context.Background())
 	}
-	if k.loop.ends == nil {
-		k.loop.ends = map[string]float64{}
-	}
-	for a, until := range last.Stands {
-		if until > now {
-			k.loop.stands[a] = until
-		}
-	}
-	for e, until := range last.Ends {
-		if until > now {
-			k.loop.ends[e] = until
-		}
+	if _, err := k.World.Apply(ev); err != nil && value != "" && k.Log != nil {
+		k.Log.Diagnostic(now, "core", "loop: a statement about the place", err.Error())
 	}
 }
 
-// loopUnstand: what stands with that beginning stands no longer.
-func (k *Core) loopUnstand(prefix string) {
-	k.loop.mu.Lock()
-	for a := range k.loop.stands {
-		if strings.HasPrefix(a, prefix) {
-			delete(k.loop.stands, a)
+// loopStanding: what was said of the place and stands now: her rules' readings of it, and the levels wanted here
+// (quality → level).
+func (k *Core) loopStanding() (atoms []string, ends map[string]string) {
+	ends = map[string]string{}
+	if k.World == nil {
+		return nil, ends
+	}
+	now := k.Cfg.Now()
+	h := k.World.Home
+	h.W.Lock()
+	told := h.W.Tolds(now)
+	h.W.Unlock()
+	for _, s := range told {
+		if s.About != Place || s.Value == "" {
+			continue
+		}
+		switch kind, x, _ := strings.Cut(s.Relation, "_"); kind {
+		case "level":
+			if i := strings.LastIndex(x, "_"); i > 0 {
+				atoms = append(atoms, fmt.Sprintf("level_is(%s,%s,%s)", x[:i], x[i+1:], s.Value))
+			}
+		case "going":
+			atoms = append(atoms, fmt.Sprintf("at(%s,%s)", x, s.Value))
+		case "coming":
+			atoms = append(atoms, fmt.Sprintf("coming(%s)", x))
+		case "wanted":
+			ends[x] = s.Value
 		}
 	}
-	k.loop.mu.Unlock()
+	sort.Strings(atoms)
+	return atoms, ends
 }
 
 // loopEnd: the level wanted here for the quality ("" none stands).
 func (k *Core) loopEnd(q string) string {
-	now := k.Cfg.Now()
-	k.loop.mu.Lock()
-	defer k.loop.mu.Unlock()
-	for e, until := range k.loop.ends {
-		if x, l, _ := strings.Cut(e, ","); x == q && until > now {
-			return l
-		}
-	}
-	return ""
+	_, ends := k.loopStanding()
+	return ends[q]
 }
 
-// loopGoing: what goes on, and where: what her director holds as begun (here), and what was said to be going on.
+// loopGoing: what goes on, and where: what her director holds as begun (here), what a member's own level says, and
+// what was said to be going on.
 func (k *Core) loopGoing() map[string]string {
 	out := map[string]string{}
 	if k.Home != nil {
@@ -472,17 +448,17 @@ func (k *Core) loopGoing() map[string]string {
 			}
 		}
 	}
-	now := k.Cfg.Now()
 	k.loop.mu.Lock()
 	for c, where := range k.loop.going {
 		out[c] = where
 	}
-	for a, until := range k.loop.stands {
-		if n, args := atomOf(a); until > now && n == "at" && len(args) == 2 {
+	k.loop.mu.Unlock()
+	said, _ := k.loopStanding()
+	for _, a := range said {
+		if n, args := atomOf(a); n == "at" && len(args) == 2 {
 			out[args[0]] = args[1]
 		}
 	}
-	k.loop.mu.Unlock()
 	return out
 }
 
@@ -553,14 +529,13 @@ func (k *Core) loopOccurring() map[string]string {
 
 // loopReached: the level a person wanted here is read now: the end stands no longer, and her context says so.
 func (k *Core) loopReached(q, l string) {
+	k.loopTell("wanted_"+q, "", 0)
 	k.loop.mu.Lock()
-	delete(k.loop.ends, q+","+l)
 	if k.loop.holds == nil {
 		k.loop.holds = map[string]float64{}
 	}
 	k.loop.holds[fmt.Sprintf("the %s is %s here now, as it was wanted", plainWord(q), l)] = k.Cfg.Now() + holdStands
 	k.loop.mu.Unlock()
-	k.loopSave()
 	k.loopLog("reached", map[string]any{"quality": q, "level": l})
 	k.loopShow()
 }
@@ -662,7 +637,6 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 	k.loop.mu.Lock()
 	k.loop.vocab = v
 	k.loop.mu.Unlock()
-	k.loopRestore()
 	enum := func(xs []string, d string) map[string]any {
 		e := make([]any, len(xs))
 		for i, x := range xs {
@@ -737,8 +711,7 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 			return "done", fmt.Sprintf("Your home reads the %s as %s %s, against what was said (%s): the reading stands, and "+
 				"nothing was changed. Say plainly that it reads otherwise, and ask what they feel.", plainWord(q), read, whereWord(s), l)
 		}
-		k.loopUnstand("level_is(" + q + "," + s + ",")
-		k.loopStand(fmt.Sprintf("level_is(%s,%s,%s)", q, s, l), levelStands)
+		k.loopTell("level_"+q+"_"+s, l, levelStands)
 		atoms = append(atoms, fmt.Sprintf("became(%s,%s,%s)", q, s, l))
 		if l != "fair" && (s == "here" || k.loopLevel(q, "here") == l) {
 			atoms = append(atoms, fmt.Sprintf("why(%s,%s)", q, l))
@@ -760,17 +733,7 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 		if e := needQ(true); e != "" {
 			return "error", e
 		}
-		k.loop.mu.Lock()
-		if k.loop.ends == nil {
-			k.loop.ends = map[string]float64{}
-		}
-		for e := range k.loop.ends {
-			if x, _, _ := strings.Cut(e, ","); x == q {
-				delete(k.loop.ends, e)
-			}
-		}
-		k.loop.ends[q+","+l] = k.Cfg.Now() + endStands
-		k.loop.mu.Unlock()
+		k.loopTell("wanted_"+q, l, endStands)
 		noted = fmt.Sprintf("the %s is wanted %s here", plainWord(q), l)
 		switch cur := k.loopLevel(q, "here"); {
 		case cur == l:
@@ -796,34 +759,26 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 			}
 		}
 		sort.Strings(atoms)
-		k.loopUnstand("at(" + c + ",")
-		k.loopStand(fmt.Sprintf("at(%s,%s)", c, s), goingStands)
+		k.loopTell("going_"+c, s, goingStands)
 		noted = fmt.Sprintf("%s is going on %s", plainWord(c), whereWord(s))
 	case "coming":
 		if !v.occ[c] {
 			return "error", "occurrence: one of " + strings.Join(v.os, ", ")
 		}
-		k.loopStand(fmt.Sprintf("coming(%s)", c), comingStands)
+		k.loopTell("coming_"+c, s, comingStands)
 		atoms = append(atoms, fmt.Sprintf("ahead(%s,%s)", c, s))
 		noted = fmt.Sprintf("%s is coming %s", plainWord(c), whereWord(s))
 	case "over":
 		switch {
 		case v.occ[c]:
-			k.loopUnstand("at(" + c + ",")
-			k.loopUnstand("coming(" + c + ")")
+			k.loopTell("going_"+c, "", 0)
+			k.loopTell("coming_"+c, "", 0)
 		case v.quality[q]:
-			k.loopUnstand("level_is(" + q + "," + s + ",")
-			k.loop.mu.Lock()
-			for e := range k.loop.ends {
-				if x, _, _ := strings.Cut(e, ","); x == q {
-					delete(k.loop.ends, e)
-				}
-			}
-			k.loop.mu.Unlock()
+			k.loopTell("level_"+q+"_"+s, "", 0)
+			k.loopTell("wanted_"+q, "", 0)
 		default:
 			return "error", "over: the occurrence that ended, or the quality no longer in question"
 		}
-		k.loopSave()
 		k.loopShow()
 		k.loopLog("lift", map[string]any{"what": what, "quality": q, "occurrence": c, "where": s})
 		return "done", "Noted: it no longer stands."
@@ -834,7 +789,6 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 	default:
 		return "error", "what: is, wanted, why, going, coming, over or other"
 	}
-	k.loopSave()
 	atoms = k.knownOnly(k.loopAsks(atoms))
 	d := map[string]any{"what": what, "quality": q, "level": l, "where": s, "occurrence": c, "words": words, "atoms": atoms}
 	if len(atoms) == 0 {
@@ -1114,12 +1068,8 @@ func (k *Core) loopShow() {
 	}
 	now := k.Cfg.Now()
 	var said, held, open []string
-	k.loop.mu.Lock()
-	for a, until := range k.loop.stands {
-		if until <= now {
-			delete(k.loop.stands, a)
-			continue
-		}
+	stands, ends := k.loopStanding()
+	for _, a := range stands {
 		switch n, x := atomOf(a); {
 		case n == "level_is" && len(x) == 3:
 			said = append(said, fmt.Sprintf("the %s is %s %s", plainWord(x[0]), x[2], whereWord(x[1])))
@@ -1129,14 +1079,10 @@ func (k *Core) loopShow() {
 			said = append(said, plainWord(x[0])+" is coming")
 		}
 	}
-	for e, until := range k.loop.ends {
-		if until <= now {
-			delete(k.loop.ends, e)
-			continue
-		}
-		q, l, _ := strings.Cut(e, ",")
+	for q, l := range ends {
 		said = append(said, fmt.Sprintf("the %s is wanted %s here", plainWord(q), l))
 	}
+	k.loop.mu.Lock()
 	for l, until := range k.loop.holds {
 		if until <= now {
 			delete(k.loop.holds, l)
