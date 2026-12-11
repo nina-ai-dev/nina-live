@@ -363,6 +363,7 @@ func stepTools(ps []Plugin, disabled map[string]bool, builtins map[string]string
 //	feed: read, add, remove
 func tasksCan(ps []Plugin, disabled map[string]bool) []string {
 	can := map[string]map[string]bool{}
+	var through []string // each plugin's own line (its manifest's line:): the services by the names the person uses
 	put := func(class, verb string) {
 		if class == "" || verb == "" {
 			return
@@ -409,6 +410,9 @@ func tasksCan(ps []Plugin, disabled map[string]bool) []string {
 				}
 			}
 		}
+		if l := manifestLine(dir); l != "" && len(ties) > 0 {
+			through = append(through, l)
+		}
 	}
 	classes := make([]string, 0, len(can))
 	for c := range can {
@@ -429,7 +433,26 @@ func tasksCan(ps []Plugin, disabled map[string]bool) []string {
 		}
 		out = append(out, c+": "+strings.Join(verbs, ", "))
 	}
+	if len(out) > 0 && len(through) > 0 {
+		sort.Strings(through)
+		out = append(out, "through "+strings.Join(through, " | "))
+	}
 	return out
+}
+
+// manifestLine: a plugin's own one line (plugin.yaml's line:), "" without one.
+func manifestLine(dir string) string {
+	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
+	if err != nil {
+		return ""
+	}
+	var m struct {
+		Line string `yaml:"line"`
+	}
+	if yaml.Unmarshal(b, &m) != nil {
+		return ""
+	}
+	return strings.TrimSpace(m.Line)
 }
 
 // providesOf: an adapter's provides: (its skills and the classes each is provided for).
