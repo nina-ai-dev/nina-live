@@ -33,6 +33,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/view"
 )
@@ -60,9 +61,17 @@ type loopRoute struct {
 	def                       bool
 }
 
+// loopGot: what her link did and had to say while her director was told: the proposals of hers it carried out (the
+// member and its verb), and what it has for her voice (a suggestion, a proposal nothing can carry out).
+type loopGot struct {
+	did   []loopRoute
+	saids []ontolink.Said
+}
+
 type loopState struct {
 	mu      sync.Mutex
 	lifting int                  // she is considering: what the link would say comes back in the conclusions instead
+	got     loopGot              // what her link did and had to say meanwhile
 	ideas   map[string]*loopIdea // "deed,class": her own idea
 	holds   map[string]float64   // what her rules concluded, in words → until when it is shown
 	alerts  map[string]float64   // an alert's words → when it was said
@@ -210,14 +219,14 @@ func (k *Core) loopOffers(plugin, tool, deed, class string) {
 	k.loop.routes = append(k.loop.routes, loopRoute{"tool:" + plugin, tool, deed, class, false})
 }
 
-// loopRoute → how the deed on the class is carried out, in words for the model ("" nobody offers it). The class
-// itself before a class above it, before one below it; a verb marked as the default before another.
-func (k *Core) loopRoute(deed, class string) string {
+// loopBest → the member's verb that carries the deed on the class out, and the other verbs of that member that fit as
+// well (the deed alone does not say which: set, on the airing). The class itself before a class above it, before one
+// below it; a verb marked as the default before another.
+func (k *Core) loopBest(deed, class string) (r loopRoute, ties []string, ok bool) {
 	k.loop.mu.Lock()
 	rs := slices.Clone(k.loop.routes)
 	k.loop.mu.Unlock()
 	best, score := -1, 0
-	var ties []string // other verbs as good as the best: the deed alone does not say which (set, on the airing)
 	for i, r := range rs {
 		if r.deed != deed {
 			continue
@@ -243,13 +252,24 @@ func (k *Core) loopRoute(deed, class string) string {
 		}
 	}
 	if best < 0 {
+		return loopRoute{}, nil, false
+	}
+	if strings.HasPrefix(rs[best].plugin, "tool:") {
+		ties = nil
+	}
+	return rs[best], ties, true
+}
+
+// loopRoute → how the deed on the class is carried out, in words for the model ("" nobody offers it).
+func (k *Core) loopRoute(deed, class string) string {
+	r, ties, ok := k.loopBest(deed, class)
+	if !ok {
 		return ""
 	}
-	if len(ties) > 0 && !strings.HasPrefix(rs[best].plugin, "tool:") { // as her link has it: ambiguous, and none is picked for her
+	if len(ties) > 0 { // as her link has it: ambiguous, and none is picked for her
 		return fmt.Sprintf("it is one of the intents of the tool home_%s (%s): which one is the person's to say",
-			rs[best].plugin, strings.Join(append([]string{rs[best].verb}, ties...), ", "))
+			r.plugin, strings.Join(append([]string{r.verb}, ties...), ", "))
 	}
-	r := rs[best]
 	if p, ok := strings.CutPrefix(r.plugin, "tool:"); ok {
 		return fmt.Sprintf("your tasks do it (delegate) with %s's tool %s", p, r.verb)
 	}
@@ -348,14 +368,14 @@ func (k *Core) loopGoingRead() {
 	}
 	sort.Strings(atoms)
 	go func() {
-		out, err := k.loopConsider(g, atoms...)
+		out, got, err := k.loopTold(g, k.loopMay(), nil, atoms...)
 		d := map[string]any{"began": fresh, "asked": atoms, "concluded": out}
 		if err != nil {
 			d["error"] = err.Error()
 		}
 		k.loopLog("joined", d)
 		if err == nil && out != nil {
-			k.loopConcluded(plainWord(strings.Join(fresh, ", "))+" began", atoms, out, true)
+			k.loopConcluded(plainWord(strings.Join(fresh, ", "))+" began", atoms, out, got, true)
 		}
 	}()
 }
@@ -469,6 +489,9 @@ type adviceRow struct {
 	Deed   string `yaml:"deed"`
 	Class  string `yaml:"class"`
 	Verb   string `yaml:"verb"`
+	// Where says which of the member's verbs is meant, in the terms of its bridge's offers (winter: on): her link
+	// picks the verb by it when she carries the advice out herself.
+	Where map[string]string `yaml:"where"`
 }
 
 // occRow: a member's level atom that, while it holds, means an occurrence goes on in a sphere.
@@ -561,24 +584,52 @@ func (k *Core) loopAdvice(r metishome.Reasoning, rule string) bool {
 	text := firstNonEmpty(r.Text, r.Line)
 	go func() {
 		atom := fmt.Sprintf("idea(%s,%s)", row.Deed, row.Class)
-		out, err := k.loopConsider(g, atom)
+		// she does it herself once: advised again within two hours, something took it back (a person, most likely), and
+		// she does not do it against them: it is offered then, and not again
+		key := r.Domain + ":" + rule
+		k.loop.mu.Lock()
+		if k.loop.ideas == nil {
+			k.loop.ideas = map[string]*loopIdea{}
+		}
+		i := k.loop.ideas[key]
+		carry := k.loopMay() && !(i != nil && k.Cfg.Now()-i.at < ideaAgain)
+		if carry {
+			k.loop.ideas[key] = &loopIdea{at: k.Cfg.Now(), words: text}
+		}
+		k.loop.mu.Unlock()
+		out, got, err := k.loopTold(g, carry, ontolink.Frame(row.Where), atom)
+		if carry && len(got.did) == 0 { // not done after all: it is an idea to offer
+			k.loop.mu.Lock()
+			delete(k.loop.ideas, key)
+			k.loop.mu.Unlock()
+		}
 		kind := ""
 		for _, a := range out {
 			if n, x := atomOf(a); (n == "propose" || n == "suggest") && len(x) == 2 && x[0] == row.Deed && x[1] == row.Class && kind != "suggest" {
 				kind = n
 			}
 		}
+		why := "the " + r.Domain + "'s advice"
 		how := "left by her rules"
+		offered := func(decides string) string {
+			return k.loopOffer(key, fmt.Sprintf("%q. It is %s; on the person's yes, it is done by the tool home_%s with intent %s",
+				text, decides, row.Member, row.Verb), why)
+		}
 		switch {
 		case err != nil || out == nil:
 			how = "the domain's own word"
 			if k.View != nil {
 				k.View.Deliver(view.Line{Source: view.Rules, Domain: r.Domain, Kind: r.Kind, Text: r.Line})
 			}
-		case kind != "":
-			words := fmt.Sprintf("%q. It is %s; on the person's yes, it is done by the tool home_%s with intent %s", text,
-				map[bool]string{true: "for a person to decide", false: "easily taken back"}[kind == "suggest"], row.Member, row.Verb)
-			how = k.loopOffer(r.Domain+":"+rule, words, "the "+r.Domain+"'s advice")
+		case len(got.did) > 0: // hers to do, and done: the advice is a report of what she did
+			how = k.loopSayDone(fmt.Sprintf("%q They took it up and did it (the %s's %s)", text, plainWord(got.did[0].plugin), got.did[0].verb), why)
+		case kind == "suggest":
+			how = k.loopAskPerson(&loopRoute{plugin: row.Member, verb: row.Verb}, row.Deed, row.Class, fmt.Sprintf("to %s the %s (%s)", plainWord(row.Deed), plainWord(row.Class), text), false)
+			if how == "" {
+				how = offered("for a person to decide")
+			}
+		case kind == "propose": // not carried out: quiet is asked, or her link cannot tell which verb is meant
+			how = offered("easily taken back")
 		}
 		d := map[string]any{"member": r.Domain, "rule": rule, "asked": atom, "concluded": out, "how": how}
 		if err != nil {
@@ -613,18 +664,120 @@ func (k *Core) loopAsks(atoms []string) []string {
 	return atoms
 }
 
-// loopConsider: her director told and asked, with nothing of hers carried out and nothing said by the link: what it
-// concludes is the caller's to render (loopConcluded).
-func (k *Core) loopConsider(g *ontolink.Gate, atoms ...string) ([]string, error) {
-	k.loop.mu.Lock()
-	k.loop.lifting++
-	k.loop.mu.Unlock()
-	defer func() {
+// loopTold tells her director with the home held (no beat meanwhile). carry: a proposal of hers (her agency's
+// propose: a mild deed, hers to do) is carried out at once by her link, by the member that offers it; the frame says
+// which verb is meant where several do the deed (ontolink Tell, verbFor). Without it the proposal comes back as an
+// idea only (Consider). → what it concluded, and what her link did and said meanwhile.
+func (k *Core) loopTold(g *ontolink.Gate, carry bool, f ontolink.Frame, atoms ...string) (out []string, got loopGot, err error) {
+	if f == nil {
+		f = ontolink.Frame{}
+	}
+	ask := func() {
+		k.loop.mu.Lock()
+		k.loop.lifting++
+		k.loop.got = loopGot{}
+		k.loop.mu.Unlock()
+		if carry {
+			out, err = g.L.Tell(f, atoms...)
+		} else {
+			out, err = g.L.Consider(f, atoms...)
+		}
 		k.loop.mu.Lock()
 		k.loop.lifting--
+		got, k.loop.got = k.loop.got, loopGot{}
 		k.loop.mu.Unlock()
-	}()
-	return k.considerHeld(g, atoms...)
+	}
+	if k.Home == nil {
+		ask()
+	} else {
+		k.Home.Hold(ask)
+	}
+	return out, got, err
+}
+
+// loopHerOwn: her link carried a proposal of hers out by a member's verb (its crossing "her own: VERB").
+func (k *Core) loopHerOwn(plugin, verb string) {
+	k.loop.mu.Lock()
+	if k.loop.lifting > 0 {
+		k.loop.got.did = append(k.loop.got.did, loopRoute{plugin: plugin, verb: verb})
+	}
+	k.loop.mu.Unlock()
+}
+
+// loopMay: may she act by herself now. Not while quiet is asked: what she would do waits as an idea, and is said
+// when the quiet is over.
+func (k *Core) loopMay() bool { return !k.quietNow() }
+
+// loopSayDone: what her rules did themselves is said, with the reason: now, or kept while nobody is there.
+func (k *Core) loopSayDone(words, why string) string {
+	note := "Your home's rules did something themselves (" + why + "): " + words + ". Tell the person in one sentence " +
+		"what was done and why. It is easily taken back: they need only say so."
+	k.mu.Lock()
+	nobody := k.presenceSeen && !k.presence.Present
+	k.mu.Unlock()
+	if nobody || k.quietNow() || k.View == nil {
+		k.loop.mu.Lock()
+		k.loop.kept = append(k.loop.kept, note)
+		k.loop.mu.Unlock()
+		return "done, kept to say"
+	}
+	k.View.Say("rules", "info", note)
+	return "done, said"
+}
+
+// loopAskPerson: an idea of hers that is a person's to decide is a question of her one confirmation protocol
+// (confirm.go; nina-narratives ontology/SECURITY.md): her rules are told confirm_asked(D,K,rules), the card is on her
+// screens, a person's yes (spoken, typed, tapped) carries it out by the member's verb, their no leaves it, and it
+// lapses by itself. by: the member's verb, when the caller knows it (nil: the one verb that offers the deed).
+// Where no single verb of a member does it, or (nobody asking) nobody is there or quiet is asked, there is no
+// question to hold: "" (the caller offers it in words, and a person's yes is then a request like any other).
+func (k *Core) loopAskPerson(by *loopRoute, deed, class, words string, asking bool) string {
+	key := deed + "," + class
+	if by == nil {
+		r, ties, ok := k.loopBest(deed, class)
+		if !ok || len(ties) > 0 {
+			return ""
+		}
+		by = &r
+	}
+	k.mu.Lock()
+	nobody := k.presenceSeen && !k.presence.Present
+	k.mu.Unlock()
+	if strings.HasPrefix(by.plugin, "tool:") || k.Home == nil || !asking && (nobody || k.quietNow()) {
+		return ""
+	}
+	now := k.Cfg.Now()
+	k.loop.mu.Lock()
+	if k.loop.ideas == nil {
+		k.loop.ideas = map[string]*loopIdea{}
+	}
+	if i := k.loop.ideas[key]; i != nil && i.open && now-i.at < ideaAgain {
+		k.loop.mu.Unlock()
+		return "offered before"
+	}
+	k.loop.ideas[key] = &loopIdea{at: now, open: true, words: words}
+	k.loop.mu.Unlock()
+	tool, verb := "home_"+by.plugin, by.verb
+	return k.HoldForConfirmation(Held{ID: "idea-" + key, Demander: "rules", Plugin: by.plugin, Tool: tool + " " + verb, Deed: deed, Class: class,
+		What: strings.TrimPrefix(words, "to "),
+		Answer: func(choice string) (string, error) {
+			k.loop.mu.Lock()
+			if i := k.loop.ideas[key]; i != nil {
+				i.open = false
+			}
+			k.loop.mu.Unlock()
+			if choice == ConfirmNo {
+				k.loopLog("idea", map[string]any{"deed": deed, "class": class, "how": "left: a person's no"})
+				return "", nil
+			}
+			ctx := metishome.WithRole(dialoguegate.WithForce(context.Background(), "request"), k.asksAs(Owner))
+			o := k.Home.Call(ctx, tool, map[string]any{"intent": verb})
+			k.loopLog("idea", map[string]any{"deed": deed, "class": class, "how": "carried out on a person's yes", "tool": tool, "verb": verb, "status": o.Status})
+			if o.Status != "done" {
+				return o.Text, fmt.Errorf("%s", firstNonEmpty(o.Text, o.Status))
+			}
+			return o.Text, nil
+		}})
 }
 
 // ConsiderTool is the lift: her voice's and her tasks' way to tell her rules what is so, what is wanted, what goes on
@@ -760,6 +913,7 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 		}
 		sort.Strings(atoms)
 		k.loopTell("going_"+c, s, goingStands)
+		k.loopTell("coming_"+c, "", 0) // it was coming: it is here
 		noted = fmt.Sprintf("%s is going on %s", plainWord(c), whereWord(s))
 	case "coming":
 		if !v.occ[c] {
@@ -797,7 +951,8 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 		return "done", "Noted: " + noted + ". It stands for a while and is weighed in what is asked next. Nothing else your " +
 			"home knows of clashes with it now."
 	}
-	out, err := k.loopConsider(g, atoms...)
+	// a question is no ground to act; anything else said of the place is: what her rules propose then, they do
+	out, got, err := k.loopTold(g, what != "why", nil, atoms...)
 	if err != nil {
 		d["error"] = err.Error()
 		k.loopLog("lift", d)
@@ -808,7 +963,7 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 		k.loopLog("lift", d)
 		return "done", "Noted: " + noted + ". Your home's rules are busy; what they make of it comes to you as a note."
 	}
-	text = k.loopConcluded("asked: "+strings.Join(atoms, " "), atoms, out, false)
+	text = k.loopConcluded("asked: "+strings.Join(atoms, " "), atoms, out, got, false)
 	d["concluded"], d["text"] = out, text
 	k.loopLog("lift", d)
 	if noted != "" {
@@ -820,7 +975,7 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 // loopConcluded: what her director concluded, rendered. The conclusions that stand are kept for her context; each
 // idea of hers gets the tool that carries it out; offer: the world changed and nobody asked, so her ideas are said as
 // notes of her own (once, and kept while nobody is there or quiet is asked). → the answer in words.
-func (k *Core) loopConcluded(why string, asked, out []string, offer bool) string {
+func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer bool) string {
 	var lines, reasons, ideas []string
 	wanted, wantedQ := "", ""
 	answered := map[string]bool{} // "quality,level": a cause was found for it
@@ -901,26 +1056,75 @@ func (k *Core) loopConcluded(why string, asked, out []string, offer bool) string
 		case len(reasons) > 0:
 			words += " (it bears on: " + strings.Join(reasons, "; ") + ")"
 		}
-		route := k.loopRoute(m.deed, m.class)
-		switch {
-		case route == "":
-			words += ". Nothing in this home can do it: tell the person the cause, and what they could do themselves"
-		case m.kind == "suggest":
-			words += ". It is for a person to decide; on their yes, " + route
-		default:
-			words += ". It is easily taken back; on the person's yes, " + route
+		var by *loopRoute // her link carried it out: by which member's verb
+		for _, d := range got.did {
+			k.loop.mu.Lock()
+			for _, r := range k.loop.routes {
+				if r.plugin == d.plugin && r.verb == d.verb && r.deed == m.deed {
+					r := r
+					by = &r
+				}
+			}
+			k.loop.mu.Unlock()
 		}
-		if offer {
-			how := k.loopOffer(key, words, why)
-			k.loopLog("idea", map[string]any{"deed": m.deed, "class": m.class, "kind": m.kind, "why": why, "how": how})
-		} else {
+		cannot := ""
+		for _, sd := range got.saids {
+			if sd.Kind == "cannot" && sd.Deed == m.deed && sd.Class == m.class {
+				cannot = firstNonEmpty(plainWord(sd.Why), "nothing offers it")
+			}
+		}
+		route := k.loopRoute(m.deed, m.class)
+		how := "in her answer"
+		switch {
+		case by != nil: // done: hers to do, and done by the member's own rules
+			words += fmt.Sprintf(". They did it themselves just now (the %s's %s): it is theirs to do, and easily taken back", plainWord(by.plugin), by.verb)
 			k.loop.mu.Lock()
 			if k.loop.ideas == nil {
 				k.loop.ideas = map[string]*loopIdea{}
 			}
-			k.loop.ideas[key] = &loopIdea{at: k.Cfg.Now(), open: true, words: words}
+			k.loop.ideas[key] = &loopIdea{at: k.Cfg.Now(), words: words}
 			k.loop.mu.Unlock()
+			how = "done"
+			if offer {
+				how = k.loopSayDone(words, why)
+			}
+		case route == "":
+			words += ". Nothing in this home can do it: tell the person the cause, and what they could do themselves"
+			if offer {
+				how = k.loopOffer(key, words, why)
+			}
+		default:
+			asked := ""
+			if m.kind == "suggest" { // a person's to decide: her one question, with its card
+				asked = k.loopAskPerson(nil, m.deed, m.class, words, !offer)
+			}
+			switch {
+			case asked == "asked":
+				words += ". It is a person's to decide, and they are being asked now: the question is on your screens; ask it in one sentence, and call nothing for it"
+				how = "asked"
+			case asked != "":
+				how = asked // offered before, or her rules settled it at once (dropped, refused)
+			case m.kind == "suggest":
+				words += ". It is for a person to decide; on their yes, " + route
+			case cannot != "":
+				words += ". They would do it themselves and cannot tell which is meant (" + cannot + "); on the person's word, " + route
+			default:
+				words += ". It is easily taken back; on the person's yes, " + route
+			}
+			switch {
+			case asked != "":
+			case offer:
+				how = k.loopOffer(key, words, why)
+			default:
+				k.loop.mu.Lock()
+				if k.loop.ideas == nil {
+					k.loop.ideas = map[string]*loopIdea{}
+				}
+				k.loop.ideas[key] = &loopIdea{at: k.Cfg.Now(), open: true, words: words}
+				k.loop.mu.Unlock()
+			}
 		}
+		k.loopLog("idea", map[string]any{"deed": m.deed, "class": m.class, "kind": m.kind, "why": why, "how": how})
 		ideas = append(ideas, words)
 	}
 	now := k.Cfg.Now()
@@ -940,6 +1144,9 @@ func (k *Core) loopConcluded(why string, asked, out []string, offer bool) string
 	for _, i := range ideas {
 		if strings.Contains(i, "on the person's yes") || strings.Contains(i, "on their yes") {
 			i += ". Offer it to the person in a sentence with the reason; do nothing before they say yes"
+		}
+		if strings.Contains(i, "did it themselves") {
+			i += ". Tell the person in one sentence what was done and why"
 		}
 		b = append(b, "Their own idea: "+i+".")
 	}
@@ -1018,10 +1225,14 @@ func (k *Core) loopSayKept(why string) {
 }
 
 // loopSay: what the link has for her voice (a suggestion, an alert, a proposal nothing can carry out). An alert is
-// said now, whoever was considering; the rest is hers to offer, unless it comes back in an answer already.
+// said now, whoever was considering. While she is considering, the rest comes back with the conclusions (loopGot);
+// told at another time, a suggestion is her question to the person (apart from the link's lock: her rules are asked).
 func (k *Core) loopSay(s ontolink.Said) {
 	k.loop.mu.Lock()
 	lifting := k.loop.lifting > 0
+	if lifting && s.Kind != "alert" {
+		k.loop.got.saids = append(k.loop.got.saids, s)
+	}
 	k.loop.mu.Unlock()
 	how := "in her answer"
 	switch {
@@ -1035,10 +1246,17 @@ func (k *Core) loopSay(s ontolink.Said) {
 		if len(s.Because) > 0 {
 			words += " (" + plainWord(strings.Join(s.Because, " ")) + ")"
 		}
-		if route := k.loopRoute(s.Deed, s.Class); route != "" {
-			words += ". It is for a person to decide; on their yes, " + route
-		}
-		how = k.loopOffer(s.Deed+","+s.Class, words, "a suggestion")
+		go func() {
+			how := k.loopAskPerson(nil, s.Deed, s.Class, words, false)
+			if how == "" {
+				if route := k.loopRoute(s.Deed, s.Class); route != "" {
+					words += ". It is for a person to decide; on their yes, " + route
+				}
+				how = k.loopOffer(s.Deed+","+s.Class, words, "a suggestion")
+			}
+			k.loopLog("said", map[string]any{"kind": s.Kind, "deed": s.Deed, "class": s.Class, "why": s.Why, "because": s.Because, "how": how})
+		}()
+		return
 	}
 	k.loopLog("said", map[string]any{"kind": s.Kind, "deed": s.Deed, "class": s.Class, "why": s.Why, "because": s.Because, "how": how})
 }

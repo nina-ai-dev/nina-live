@@ -69,6 +69,9 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 	g.L.Log = func(c ontolink.Crossing) {
 		log("crossing", map[string]any{"from": c.From, "to": c.To, "what": c.What, "cause": c.Cause})
 		k.packageCrossing(c.What) // an installed plugin's procedure begun or over (packages.go)
+		if v, ok := strings.CutPrefix(c.What, "her own: "); ok && c.From == "link" && c.To != "nobody" {
+			k.loopHerOwn(c.To, v) // her link carried a proposal of hers out (core/loop.go)
+		}
 		if c.From == "director" {
 			k.loopDone(c.What) // a deed let go: her idea for it is open no longer (core/loop.go)
 		}
@@ -79,7 +82,7 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 			if said := k.stockConcluded(out); said != "" || len(out) > 0 {
 				k.stockLog(map[string]any{"concluded": out, "why": cause, "note": said})
 			}
-			k.loopConcluded("told late: "+cause, nil, out, true) // what else it concluded: hers to offer (core/loop.go)
+			k.loopConcluded("told late: "+cause, nil, out, loopGot{}, true) // what else it concluded: hers to offer (core/loop.go)
 		}()
 	}
 	g.L.Say = k.loopSay // a suggestion, an alert: said, with its reasons (core/loop.go)

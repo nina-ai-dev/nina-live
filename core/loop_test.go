@@ -69,8 +69,8 @@ func TestWhatIsSaidOfTheWorldGoesThroughHerRules(t *testing.T) {
 	call(map[string]any{"what": "coming", "occurrence": "storm"})
 	// the world changed and nobody asked: her idea is hers to say, once, and what stands is read back after a restart
 	out := []string{"cause(humidity,high,cooking,here)", "propose(begin,airing)"} // (the lighting was offered in an answer above: not again)
-	r.k.loopConcluded("the humidity here high now", nil, out, true)
-	r.k.loopConcluded("the humidity here high now", nil, out, true)
+	r.k.loopConcluded("the humidity here high now", nil, out, loopGot{}, true)
+	r.k.loopConcluded("the humidity here high now", nil, out, loopGot{}, true)
 	var hows []string
 	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
 		if e.Kind == "idea" {
@@ -80,8 +80,11 @@ func TestWhatIsSaidOfTheWorldGoesThroughHerRules(t *testing.T) {
 		}
 		return nil
 	}, "ontology")
-	if len(hows) != 2 || hows[0] == "offered before" || hows[1] != "offered before" {
+	if n := len(hows); n < 2 || hows[n-2] == "offered before" || hows[n-1] != "offered before" {
 		t.Fatalf("her own idea, concluded twice (said or kept once, then not again): %v", hows)
+	}
+	if !slices.Contains(hows, "done") { // what was wanted brighter is a mild deed and hers: her link carried it out
+		t.Fatalf("a mild idea of hers in a person's turn is done by her rules, not offered: %v", hows)
 	}
 	// what was said is her semantic world's: a person's word about the place, with the turn and its end
 	r.k.World.Home.W.Lock()
@@ -152,8 +155,8 @@ func TestADomainsAdviceIsAnIdeaOfHers(t *testing.T) {
 	}
 	sort.Strings(hows)
 	t.Logf("advice: %v", hows)
-	if len(hows) != 2 || hows[0] != "offered before" || hows[1] != "said" && hows[1] != "kept" {
-		t.Fatalf("the air's advice, fired twice (offered once, by her): %v", hows)
+	if len(hows) != 2 || !strings.HasPrefix(hows[0], "done") || hows[1] != "offered before" {
+		t.Fatalf("the air's advice, fired twice (done by her once, then offered and not done again): %v", hows)
 	}
 }
 
@@ -166,7 +169,7 @@ func TestEachIdeaIsOfferedWithItsOwnReason(t *testing.T) {
 	asked := []string{"below(light,high)", "why(freshness,low)"}
 	out := []string{"because(cooking,freshness,low)", "because(lighting,light,high)", "cause(freshness,low,cooking,here)",
 		"propose(begin,airing)", "propose(begin,lighting)", "want(draw,freshness,low,cooking,here)"}
-	r.k.loopConcluded("a test", asked, out, false)
+	r.k.loopConcluded("a test", asked, out, loopGot{}, false)
 	r.k.loop.mu.Lock()
 	airing, lighting := r.k.loop.ideas["begin,airing"], r.k.loop.ideas["begin,lighting"]
 	r.k.loop.mu.Unlock()

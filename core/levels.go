@@ -171,14 +171,14 @@ func (k *Core) tellLevels() {
 				}
 			}
 			atoms = k.knownOnly(k.loopAsks(atoms))
-			out, err := k.loopConsider(g, atoms...)
+			out, got, err := k.loopTold(g, k.loopMay(), nil, atoms...)
 			d := map[string]any{"edge": e, "asked": atoms, "concluded": out}
 			if err != nil {
 				d["error"] = err.Error()
 			}
 			k.Log.Append(k.Cfg.Now(), "ontology", "level", "", "", d, 1)
 			if err == nil && out != nil {
-				k.loopConcluded(strings.TrimSuffix(strings.Replace(strings.Replace(e, "became(", "the ", 1), ",", " ", -1), ")")+" now", atoms, out, true)
+				k.loopConcluded(strings.TrimSuffix(strings.Replace(strings.Replace(e, "became(", "the ", 1), ",", " ", -1), ")")+" now", atoms, out, got, true)
 			}
 		}
 	}()
