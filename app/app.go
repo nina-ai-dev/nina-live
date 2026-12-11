@@ -106,6 +106,9 @@ type Config struct {
 		Transform *bool         `yaml:"transform"`
 		Steer     *bool         `yaml:"steer"`
 		FollowUp  *bool         `yaml:"follow_up"`
+		// Typed: her panel takes a goal straight to her task runner (POST /api/do {"action":"task","arg":GOAL}), as a
+		// person's request past her voice: a harness's or a benchmark's (scripts/harness/office.sh task), never a house's
+		Typed bool `yaml:"typed"`
 		// her memory before each request: what the task's words find of before (default on; memory subject, step 1)
 		Recall *bool `yaml:"recall"`
 		// a goal goes through the escalate package's rules (the redesign's step 6): whether one starts, and steering or
@@ -823,6 +826,18 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament
 		if ok, err := a.procs.Action(action, arg); ok { // her plugins' own processes (processes.go): their calls to her
 			return true, err
+		}
+		if action == "task" && c.Tasks.Typed { // a typed goal to her task runner (tasks.typed: a harness's)
+			if k.Tasks == nil {
+				return true, errors.New("task: no task runner (her config's tasks:)")
+			}
+			goal := strings.TrimSpace(arg)
+			if goal == "" {
+				return true, errors.New("task: a goal")
+			}
+			t := k.Tasks.Delegate(goal, tasks.Quiet)
+			d.Log("typed_task", map[string]any{"task": t.ID, "goal": goal})
+			return true, nil
 		}
 		if action == "confirm_answer" { // a tap on the card of a question she asked before a held call (core/confirm.go)
 			var t struct{ Card, Choice string }

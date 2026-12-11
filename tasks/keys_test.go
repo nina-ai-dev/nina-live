@@ -108,3 +108,15 @@ func TestAKeyThatCannotBeReadStopsTheStart(t *testing.T) {
 		t.Error("a folder was taken for a key to come")
 	}
 }
+
+// A local model needs no key: a chain of Ollama alone is asked, not ended as ErrNoKey before any model is (the bench
+// harness, 2026-12-11: TASKS=local failed every task with "no API key").
+func TestALocalModelNeedsNoKey(t *testing.T) {
+	r, err := New(Config{Provider: "ollama", Model: "gpt-oss:20b", System: "test", Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := r.chain(); len(c) != 1 || c[0].key() == "" {
+		t.Errorf("her chain of a local model has no key: %d models", len(c))
+	}
+}

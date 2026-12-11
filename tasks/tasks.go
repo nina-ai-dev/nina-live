@@ -248,6 +248,10 @@ type alt struct {
 // person saves them after her first start (her setup), and the optional ones (the Android app's OpenRouter key, a
 // fallback) maybe never. Read once at the start, a missing one kept her from starting at all (2026-12-01).
 func (a alt) key() string {
+	if a.model.Provider == "ollama" {
+		return "ollama" // the local endpoint needs none (keyOf; the bench harness, 2026-12-11: a chain of ollama alone
+		// ended every task as ErrNoKey before a model was asked)
+	}
 	k, err := Key(string(a.model.Provider), a.file)
 	if err != nil {
 		return ""

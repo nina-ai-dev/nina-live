@@ -10,6 +10,8 @@
 #   office.sh state          her panel's /api/state, and her player's status
 #   office.sh say "TEXT"     a typed turn to her (the panel's POST /api/do {"action":"type"}); prints her reply and the
 #                            tools she called, from her event log in DIR
+#   office.sh task "GOAL"    a goal straight to her task runner, past her voice (POST /api/do {"action":"task"}: TYPED=1);
+#                            prints her task's tools and result as say does
 #
 # Env:
 #   DIR             her home (default ~/nina-harness/office); she runs with HOME=DIR and nothing else of the machine's
@@ -34,7 +36,14 @@
 #                   them, and its planner's sandbox when it has one), its map discovered from the home's provider
 #   HOME_PROVIDER   her home's provider: tuya (default: the tuya plugin at TUYA_REF, with TUYA_DATA's account), fake (an
 #                   invented studio hall, scripts/harness/fakehome: a thermometer at 22.5 °C and a light, no account), or
-#                   none (no home provider at all: the office alone)
+#                   none (no home provider at all: the office alone), or ha: a Home Assistant (nina-ha-plugin's module at
+#                   HA_REF, default origin/main; HA_URL, default http://127.0.0.1:8123, and HA_TOKEN, the file of a
+#                   long-lived token, default ~/.config/nina/plugins/home-assistant/token, copied 0600, never printed;
+#                   its HA is the operator's: a test HA with fake devices, e.g. nina-narratives evaluation/homebench)
+#   TASKS           cloud (default: Gemini, as a house's) or local: her tasks on Ollama (TASK_MODEL, default gpt-oss:20b,
+#                   at OLLAMA_BASE_URL or Ollama's own address), no fallback: nothing of hers leaves the machine but her
+#                   voice, which a typed task does not use
+#   TYPED=1         her panel's "task" action (tasks.typed): a goal to her task runner as a person's request
 #   PRANA=1         also her Prana ventilation (nina-prana-plugin's module at PRANA_REF, default origin/main); its units
 #                   PRANA_UNITS ("HOST=ROOM, HOST=ROOM": a fake unit on localhost for a test, never needed real ones)
 #   COMM=1          also her WhatsApp channel (nina-communication-plugin's module at COMM_REF, default origin/main),
@@ -52,14 +61,15 @@
 # PulseAudio reachable: she runs under env -i), no narration; her music on her own mpd with a null output, never the
 # house's (6600) nor the machine's Nina (8770). Her day's routines run on that player only; still, stop her when done.
 set -euo pipefail
-cmd=${1:?prepare|start|stop|state|say TEXT}
+cmd=${1:?prepare|start|stop|state|say TEXT|task GOAL}
 here=$(cd "$(dirname "$0")" && pwd); NINA=$(cd "$here/../.." && pwd)
 REPO_ROOT=${REPO_ROOT:-$(cd "$NINA/.." && pwd)}
 DIR=${DIR:-$HOME/nina-harness/office}
 PANEL_PORT=${PANEL_PORT:-18871}; MPD_PORT=${MPD_PORT:-6611}; WAKE=${WAKE:-cloud}; HOME_PROVIDER=${HOME_PROVIDER:-tuya}
 PREMISES=${PREMISES:-office}; CATALOG=${CATALOG:-$NINA/catalog}
 case $PREMISES in office|house) ;; *) echo "PREMISES: office or house" >&2; exit 2 ;; esac
-case $HOME_PROVIDER in tuya|fake|none) ;; *) echo "HOME_PROVIDER: tuya, fake or none" >&2; exit 2 ;; esac
+case $HOME_PROVIDER in tuya|fake|ha|none) ;; *) echo "HOME_PROVIDER: tuya, fake, ha or none" >&2; exit 2 ;; esac
+TASKS=${TASKS:-cloud}; case $TASKS in cloud|local) ;; *) echo "TASKS: cloud or local" >&2; exit 2 ;; esac
 [ "$PANEL_PORT" != 8770 ] && [ "$MPD_PORT" != 6600 ] || { echo "8770 and 6600 are the house's: choose other ports" >&2; exit 2; }
 mkdir -p "$DIR"; DIR=$(cd "$DIR" && pwd)
 panel=http://127.0.0.1:$PANEL_PORT
@@ -104,7 +114,7 @@ prepare)
   [ "$PREMISES" = office ] && export_ref nina-office-worker "${OFFICE_REF:-origin/main}" "$P/nina-office-worker"
   export_ref nina-host-plugin "${HOST_REF:-origin/main}" "$P/nina-host-plugin"
   mods="nina-host-plugin:nina-host"
-  rm -rf "$P/nina-tuya-plugin" "$P/fakehome" "$P/faketravel"
+  rm -rf "$P/nina-tuya-plugin" "$P/nina-ha-plugin" "$P/fakehome" "$P/faketravel"
   if [ "${TRAVEL:-}" = fake ]; then
     mkdir -p "$P/faketravel/bin"; cp "$here/faketravel/plugin.yaml" "$here/faketravel/ontology.yaml" "$P/faketravel/"
     (cd "$here/faketravel" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o "$P/faketravel/bin/faketravel.wasm" .)
@@ -112,6 +122,7 @@ prepare)
   fi
   case $HOME_PROVIDER in
   tuya) export_ref nina-tuya-plugin "${TUYA_REF:-origin/main}" "$P/nina-tuya-plugin"; mods="nina-tuya-plugin:nina-tuya $mods" ;;
+  ha) export_ref nina-ha-plugin "${HA_REF:-origin/main}" "$P/nina-ha-plugin"; mods="nina-ha-plugin:nina-ha:nina-ha-module $mods" ;;
   fake) mkdir -p "$P/fakehome/bin"; cp "$here/fakehome/plugin.yaml" "$P/fakehome/"
         (cd "$here/fakehome" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o "$P/fakehome/bin/fakehome.wasm" .)
         echo "fakehome (an invented studio, this nina-live)" >> "$DIR/sources.txt"; echo "built $P/fakehome/bin/fakehome.wasm" ;;
@@ -176,6 +187,16 @@ prepare)
     echo "tuya: no data at $TUYA_DATA: link its account from its Settings card" >&2
   fi
   shopt -u nullglob
+  hc=$DIR/.config/nina/plugins/home-assistant
+  rm -rf "$hc"
+  if [ "$HOME_PROVIDER" = ha ]; then # its settings as her Settings card keeps them (app/pluginconfig.go): url, the token's file
+    HA_TOKEN=${HA_TOKEN:-$HOME/.config/nina/plugins/home-assistant/token}
+    [ -s "$HA_TOKEN" ] || { echo "HOME_PROVIDER=ha: no token file $HA_TOKEN (HA_TOKEN)" >&2; exit 1; }
+    mkdir -p -m 700 "$DIR/.config/nina" "$DIR/.config/nina/plugins" "$hc"
+    install -m 600 "$HA_TOKEN" "$hc/token"
+    printf 'url: %s\n' "${HA_URL:-http://127.0.0.1:8123}" > "$hc/config.yaml"; chmod 600 "$hc/config.yaml"
+    echo "home-assistant: ${HA_URL:-http://127.0.0.1:8123}, its token copied (0600)"
+  fi
   # her own player: a second mpd, null output (no sound), its files under DIR
   cat > "$DIR/mpd/mpd.conf" <<EOF
 # office.sh: her own silent player (never the house's mpd on 6600)
@@ -216,13 +237,15 @@ voice: ~/nina/voice.md
 gate: ""
 tasks:
   enabled: true
-  provider: google
+$(if [ "$TASKS" = local ]; then echo "  provider: ollama               # TASKS=local: her tasks on this machine
+  model: ${TASK_MODEL:-gpt-oss:20b}"; else echo "  provider: google
   model: gemini-3.8-flash
   key: ~/.config/fsttm/gemini-tasks.key
   fallback:
     - {provider: google, model: gemini-3.5-flash, key: ~/.config/fsttm/gemini-tasks.key}
     - {provider: google, model: gemini-3.5-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}
-    - {provider: google, model: gemini-3.1-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}
+    - {provider: google, model: gemini-3.1-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}"; fi)
+  typed: $([ "${TYPED:-}" = 1 ] && echo true || echo false)   # her panel's "task" action (TYPED=1)
   max_turns: 10
   timeout: 5m
   transform: true
@@ -244,6 +267,7 @@ EOF
   case $HOME_PROVIDER in
   tuya) echo "  - {name: tuya, path: $P/nina-tuya-plugin}" >> "$DIR/nina/nina.yaml" ;;
   fake) echo "  - {name: fakehome, path: $P/fakehome}" >> "$DIR/nina/nina.yaml" ;;
+  ha) echo "  - {name: home-assistant, path: $P/nina-ha-plugin}" >> "$DIR/nina/nina.yaml" ;;
   esac
   if [ "${KITCHEN:-}" = 1 ]; then # its own rules pinned as its domains/PIN says (the listing's word, here the harness's)
     pin=$(sed -n 's/^package_sha256: *//p' "$P/nina-kitchen-plugin/domains/PIN" 2>/dev/null)
@@ -353,11 +377,12 @@ state)
   curl -fsS "$panel/api/state" | jq -c '{status, prefs: (.prefs|{mic,voice,narration}), facts: (.facts|keys)}' || echo "her panel does not answer"
   if alive "$DIR/mpd/mpd.pid"; then mpc -h 127.0.0.1 -p "$MPD_PORT" status; else echo "her player is not running"; fi
   ;;
-say)
-  text=${2:?say "TEXT"}
+say|task)
+  text=${2:?$cmd "TEXT"}
+  action=type; [ "$cmd" = task ] && action=task
   alive "$DIR/nina.pid" || { echo "she is not running: office.sh start" >&2; exit 1; }
   since=$(python3 -I -c 'import sqlite3,sys; c=sqlite3.connect("file:"+sys.argv[1]+"?mode=ro",uri=True); print(c.execute("select coalesce(max(seq),0) from events").fetchone()[0])' "$db")
-  curl -fsS -H 'Content-Type: application/json' -d "$(jq -cn --arg t "$text" '{action:"type",arg:$t}')" "$panel/api/do" > /dev/null
+  curl -fsS -H 'Content-Type: application/json' -d "$(jq -cn --arg a "$action" --arg t "$text" '{action:$a,arg:$t}')" "$panel/api/do" > /dev/null
   # her events after the turn: what she was told, the tools (hers and her tasks'), her reply; until a reply ends and
   # nothing more comes for a few seconds, or SAY_WAIT
   python3 -I - "$db" "$since" "${SAY_WAIT:-60}" <<'EOF'
@@ -365,7 +390,7 @@ import json, sqlite3, sys, time
 db, since, wait = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
 c = sqlite3.connect("file:%s?mode=ro" % db, uri=True)
 end = time.time() + wait; quiet_after = None; seen = since
-kinds = ('typed', 'turn', 'tool', 'reply_done', 'no_reply', 'silent_after_tool', 'note', 'task_done', 'task', 'refused', 'gate')
+kinds = ('typed', 'typed_task', 'turn', 'tool', 'reply_done', 'no_reply', 'silent_after_tool', 'note', 'task_done', 'task', 'refused', 'gate')
 def short(v, n=400):
     s = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
     return s if len(s) <= n else s[:n] + '…'
@@ -378,6 +403,7 @@ while time.time() < end:
         elif kind == 'tool': print('tool   : [%s] %s %s → %s' % (stream, d.get('name') or d.get('tool'), short(d.get('args'), 200), short(d.get('result'), 300)))
         elif kind == 'reply_done': print('reply  :', d.get('said')); quiet_after = time.time() + 6
         elif kind in ('no_reply', 'silent_after_tool'): print('%-7s: %s' % (kind, short(d, 200))); quiet_after = time.time() + 6
+        elif stream == 'task' and kind in ('done', 'failed', 'stopped', 'limit'): print('%-7s: [task %s] %s' % (kind, d.get('task') or '', short(d, 600))); quiet_after = time.time() + 3
         elif stream == 'task' or kind in kinds: print('%-7s: [%s] %s' % (kind, stream, short(d, 300)))
     if quiet_after and time.time() > quiet_after: break
     time.sleep(0.5)
@@ -385,5 +411,5 @@ else:
     print('(no reply within %ds)' % wait)
 EOF
   ;;
-*) echo "prepare|start|stop|state|say TEXT" >&2; exit 2 ;;
+*) echo "prepare|start|stop|state|say TEXT|task GOAL" >&2; exit 2 ;;
 esac
