@@ -660,7 +660,7 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"what":       enum([]string{"is", "wanted", "why", "going", "coming", "over", "other"}, "what kind of statement it is"),
 			"quality":    enum(v.qs, "for is, wanted, why: the quality spoken of (stuffy air is freshness low)"),
-			"level":      enum(v.ls, "for is, wanted: the level it is at, or is wanted at"),
+			"level":      enum(v.ls, "required with is and wanted: the level it is at, or is wanted at (stuffy: low; too loud, humid: high)"),
 			"where":      enum(v.ss, "where it is so: here (the place in question, the default), beside (the next room), outside"),
 			"occurrence": enum(v.os, "for going, coming, over: what goes on or is coming"),
 			"words":      map[string]any{"type": "string", "description": "what was said or read, in a few words"}},
