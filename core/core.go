@@ -159,6 +159,7 @@ type Core struct {
 	stockRows []stockRow
 	planRows  []planRow
 	stock     stockState
+	loop      loopState  // what was lifted from language and stands, and her own ideas (core/loop.go)
 	planMu    sync.Mutex // one search at a time: the sandbox is one program
 	owed      sync.Map   // card domain → the verb its last call for a while owes (core/owed.go)
 	strainState
@@ -1259,6 +1260,7 @@ func (k *Core) Presence(p Presence) {
 	if p.Present && !prev.Present {
 		k.greet(empty)
 		k.sayKept("somebody came in") // what was kept for somebody (stock.go)
+		k.loopSayKept("somebody came in")
 	}
 	if p.Near && !prev.Near && p.Trend != "departing" {
 		if d, ok := k.Voice().(interface{ Do(string, string) error }); ok {
@@ -1408,6 +1410,7 @@ func (k *Core) homeBeat() {
 	k.checkMachine()
 	k.publishCards() // her director's open choices and her plan's ways (core/ways.go)
 	k.tellLevels()   // a level of the home that changed: an edge for her rules (core/levels.go)
+	k.loopShow()     // what stands of what was said and concluded, for her context (core/loop.go)
 	k.stockPart()    // the day's part turned: the supplies' stock looked at again (core/stock.go)
 }
 
@@ -1874,6 +1877,7 @@ func (k *Core) Woke() {
 		k.Cognition.Floor()
 	}
 	k.sayKept("a conversation opened") // what was kept for somebody (stock.go)
+	k.loopSayKept("a conversation opened")
 }
 
 // ReportTool is the report verbs as the voice's tool (the redesign's W4, claudia's P7): what the person hands

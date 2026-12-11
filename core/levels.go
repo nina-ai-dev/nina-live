@@ -147,14 +147,35 @@ func (k *Core) tellLevels() {
 		return
 	}
 	sort.Strings(edges)
-	go func() { // her rules' beat is not this one's to wait for; each edge told with the home held (stock.go: tellHeld)
+	go func() { // her rules' beat is not this one's to wait for; each edge told with the home held (stock.go: considerHeld)
 		for _, e := range edges {
-			out, err := k.tellHeld(g, e)
-			d := map[string]any{"edge": e, "concluded": out}
+			// The edge, and with it the question the loop asks of every change (core/loop.go): why is it so here, when
+			// it is not fair here; and the end a person wanted for it, when it is not reached. What her rules conclude
+			// is hers to offer: nothing of hers is carried out before a yes.
+			atoms := []string{e}
+			if _, x := atomOf(e); len(x) == 3 {
+				q, s, l := x[0], x[1], x[2]
+				here := l
+				if s != "here" {
+					here = k.loopLevel(q, "here")
+				}
+				if here == l && l != "fair" {
+					atoms = append(atoms, "why("+q+","+l+")")
+				}
+				if m := k.loopEnd(q); s == "here" && l == "fair" && m != "" && m != l {
+					atoms = append(atoms, "below("+q+","+m+")")
+				}
+			}
+			atoms = k.knownOnly(atoms)
+			out, err := k.loopConsider(g, atoms...)
+			d := map[string]any{"edge": e, "asked": atoms, "concluded": out}
 			if err != nil {
 				d["error"] = err.Error()
 			}
 			k.Log.Append(k.Cfg.Now(), "ontology", "level", "", "", d, 1)
+			if err == nil && out != nil {
+				k.loopConcluded(strings.TrimSuffix(strings.Replace(strings.Replace(e, "became(", "the ", 1), ",", " ", -1), ")")+" now", atoms, out, true)
+			}
 		}
 	}()
 }

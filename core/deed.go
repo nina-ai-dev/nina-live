@@ -44,6 +44,7 @@ func (k *Core) JudgeDeed(plugin, tool, deed, class string) (done func(ok bool), 
 		return nil, fmt.Sprintf("Not done: to %s a %s was %s by her rules (%s). Say so, and why; do not try another way.", deed, class, o.Status, why)
 	}
 	log("admitted")
+	k.loopOffers(plugin, tool, deed, class) // a way to carry the deed out, for her own ideas (core/loop.go)
 	return func(ok bool) {
 		status := "confirmed"
 		if !ok {

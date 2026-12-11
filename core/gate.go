@@ -23,7 +23,8 @@ const (
 
 // gateOf makes the home's gate: every request is asked of the composition's own
 // director, which has the ontology, before its package's rules see it. Its crossings go to the log (stream
-// ontology). What the ontology would say or do by itself is only logged: she neither says nor does it yet.
+// ontology). What the ontology would say by itself she says (core/loop.go); what it would do she offers, and a yes
+// is a request like any other.
 func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 	g, err := ontolink.HomeGate(rules, k.Cfg.Ontology, filepath.Join(k.Cfg.Root, "domains"), k.gated())
 	if err != nil {
@@ -50,15 +51,17 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 		}
 		world = append(world, k.levelAtoms()...)  // the home's levels (core/levels.go)
 		world = append(world, k.comingAtoms()...) // what is planned for today (core/coming.go)
-		if !standing || !ok || f["routine"] == "" {
-			return world
+		world = k.loopWorld(world)                // what was said and stands, laid over what is read (core/loop.go)
+		if standing && ok && f["routine"] != "" {
+			world = append(world, fmt.Sprintf("consented(%s,%s)", deed, class))
 		}
-		return append(world, fmt.Sprintf("consented(%s,%s)", deed, class))
+		return k.knownOnly(world) // a reading the image's rules do not know would fail the whole question
 	}
 	if k.Routines != nil { // who keeps what a deed done for a while owes (core/owed.go)
 		g.Owed = func(q metishome.Request, verb string) { k.owed.Store(q.Domain, verb) }
 	}
 	k.gate = g
+	k.loopRoutes(g) // who carries which deed out, for her own ideas (core/loop.go)
 	k.carriers = readCarriers(ontologyOf(k.Cfg))
 	k.stockRows = readStockRows(ontologyOf(k.Cfg))
 	k.planRows = readPlanRows(ontologyOf(k.Cfg))
@@ -66,6 +69,9 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 	g.L.Log = func(c ontolink.Crossing) {
 		log("crossing", map[string]any{"from": c.From, "to": c.To, "what": c.What, "cause": c.Cause})
 		k.packageCrossing(c.What) // an installed plugin's procedure begun or over (packages.go)
+		if c.From == "director" {
+			k.loopDone(c.What) // a deed let go: her idea for it is open no longer (core/loop.go)
+		}
 	}
 	g.L.Carry = func(pr ontolink.Proposal) { k.carryWait(pr) }            // only an installed plugin's wait is carried (packages.go)
 	g.L.Considered = func(_ ontolink.Frame, cause string, out []string) { // a stock's edge, told late (stock.go)
@@ -73,11 +79,10 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 			if said := k.stockConcluded(out); said != "" || len(out) > 0 {
 				k.stockLog(map[string]any{"concluded": out, "why": cause, "note": said})
 			}
+			k.loopConcluded("told late: "+cause, nil, out, true) // what else it concluded: hers to offer (core/loop.go)
 		}()
 	}
-	g.L.Say = func(s ontolink.Said) {
-		log("not-said", map[string]any{"kind": s.Kind, "deed": s.Deed, "class": s.Class, "why": s.Why, "because": s.Because})
-	}
+	g.L.Say = k.loopSay // a suggestion, an alert: said, with its reasons (core/loop.go)
 	return g, nil
 }
 

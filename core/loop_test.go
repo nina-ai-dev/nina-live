@@ -1,0 +1,81 @@
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/tasks"
+)
+
+// The loop (core/loop.go): what is said of the world is lifted to her rules, stands, and is answered across units.
+func TestWhatIsSaidOfTheWorldGoesThroughHerRules(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil {
+		t.Skip("no ontology to read, or the ontology is off")
+	}
+	call := func(a map[string]any) string {
+		t.Helper()
+		status, text := tool.Call(context.Background(), a)
+		t.Logf("%v\n  → %s: %s", a, status, text)
+		if status != "done" {
+			t.Fatalf("%v: %s: %s", a, status, text)
+		}
+		return text
+	}
+	// nothing is going on: her rules know no cause, and say whose it is to find out
+	if got := call(map[string]any{"what": "is", "quality": "humidity", "level": "high"}); !strings.Contains(got, "know no cause") {
+		t.Fatalf("humidity high with nothing going on: %s", got)
+	}
+	// what was said stands, before a sensor's reading, in every later question
+	if w := r.k.loopWorld([]string{"level_is(humidity,here,fair)", "quiet"}); !slices.Contains(w, "level_is(humidity,here,high)") ||
+		slices.Contains(w, "level_is(humidity,here,fair)") || !slices.Contains(w, "quiet") {
+		t.Fatalf("the world with what was said laid over it: %v", w)
+	}
+	// cooking is said to go on: now the same question has a cause, from another unit
+	call(map[string]any{"what": "going", "occurrence": "cooking"})
+	if got := call(map[string]any{"what": "why", "quality": "humidity"}); !strings.Contains(got, "because of the cooking") {
+		t.Fatalf("humidity high while cooking: %s", got)
+	}
+	// CONTROL: over, and it stands no longer
+	call(map[string]any{"what": "over", "occurrence": "cooking"})
+	if w := r.k.loopWorld(nil); slices.Contains(w, "at(cooking,here)") {
+		t.Fatalf("cooking is over, and still stands: %v", w)
+	}
+	// an end: wanted otherwise than it is
+	call(map[string]any{"what": "wanted", "quality": "light", "level": "high"})
+	call(map[string]any{"what": "coming", "occurrence": "storm"})
+	// the world changed and nobody asked: her idea is hers to say, once, and what stands is read back after a restart
+	out := []string{"cause(humidity,high,cooking,here)", "propose(begin,airing)"} // (the lighting was offered in an answer above: not again)
+	r.k.loopConcluded("the humidity here high now", nil, out, true)
+	r.k.loopConcluded("the humidity here high now", nil, out, true)
+	var hows []string
+	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Kind == "idea" {
+			var d struct{ How string }
+			json.Unmarshal(e.Data, &d)
+			hows = append(hows, d.How)
+		}
+		return nil
+	}, "ontology")
+	if len(hows) != 2 || hows[0] == "offered before" || hows[1] != "offered before" {
+		t.Fatalf("her own idea, concluded twice (said or kept once, then not again): %v", hows)
+	}
+	r.k.loop.mu.Lock()
+	r.k.loop.stands, r.k.loop.ends = nil, nil
+	r.k.loop.mu.Unlock()
+	r.k.loopRestore()
+	if w := r.k.loopWorld(nil); !slices.Contains(w, "coming(storm)") || !slices.Contains(w, "level_is(humidity,here,high)") {
+		t.Fatalf("what stood before a restart: %v", w)
+	}
+	if got := r.k.loopEnd("light"); got != "high" {
+		t.Fatalf("the end wanted before a restart: %q", got)
+	}
+	if status, text := tool.Call(context.Background(), map[string]any{"what": "is", "quality": "mood", "level": "high"}); status != "error" {
+		t.Fatalf("CONTROL: a quality her ontology does not have: %s: %s", status, text)
+	}
+}
