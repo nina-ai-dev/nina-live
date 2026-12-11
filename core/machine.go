@@ -47,7 +47,14 @@ func (k *Core) overheated() {
 	c, limit, _ := k.World.Home.Machine()
 	said := false
 	if g := k.gate; g != nil {
-		out, err := g.L.Tell(ontolink.Frame{}, "arose(overheating,here)")
+		var out []string
+		var err error
+		tell := func() { out, err = g.L.Tell(ontolink.Frame{}, "arose(overheating,here)") }
+		if k.Home != nil { // her director is asked with the home held, as every question (CI, 2026-12-11: a beat's
+			k.Home.Hold(tell) // checkpoint ran beside this question: concurrent map iteration and map write)
+		} else {
+			tell()
+		}
 		if err != nil {
 			k.Log.Diagnostic(k.Cfg.Now(), "core", "overheating", err.Error())
 			return
