@@ -47,6 +47,31 @@ type World struct {
 	Home  *semhome.Home
 	Apply func(semhome.Event) (semhome.Out, error)
 	Now   func() float64
+	// Rev counts the taste events the world applied (world.World.TasteRev); nil: no revision known
+	Rev func() uint64
+}
+
+// Rev is a taste's revision: a selection made at one revision holds until the taste is at another (but for its
+// evidence's decay, its half-life a month: a host keeping a selection keeps it a short while). Comparable.
+type Rev struct {
+	t *sw.Taste // the taste itself: a restored snapshot is another
+	n uint64
+}
+
+// Revised is a taste that knows its revision.
+type Revised interface {
+	Revision() (Rev, bool)
+}
+
+// Revision is the world's taste and the count of its changes (false: the world not open, or no count).
+func (w *World) Revision() (Rev, bool) {
+	if w.Home == nil || w.Rev == nil {
+		return Rev{}, false
+	}
+	w.Home.W.Lock()
+	t := w.Home.W.Taste
+	w.Home.W.Unlock()
+	return Rev{t, w.Rev()}, true
 }
 
 func (w *World) now() float64 {
@@ -81,6 +106,7 @@ type Memory struct {
 	mu  sync.Mutex
 	T   *sw.Taste
 	Now func() float64
+	n   uint64 // its changes: Revision
 }
 
 func NewMemory() *Memory { return &Memory{T: sw.NewTaste()} }
@@ -92,11 +118,19 @@ func (m *Memory) now() float64 {
 	return float64(time.Now().UnixNano()) / 1e9
 }
 
-func (m *Memory) Register(it sw.Item) { m.mu.Lock(); m.T.Register(it); m.mu.Unlock() }
+func (m *Memory) Register(it sw.Item) { m.mu.Lock(); m.T.Register(it); m.n++; m.mu.Unlock() }
 func (m *Memory) Prefer(id string, c sw.Context, d float64) {
 	m.mu.Lock()
 	m.T.Prefer(id, c, d, m.now())
+	m.n++
 	m.mu.Unlock()
+}
+
+// Revision is its taste and the count of the changes made through it (a change to T itself is not counted).
+func (m *Memory) Revision() (Rev, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return Rev{m.T, m.n}, true
 }
 func (m *Memory) Select(kind string, tags []string, c sw.Context, ex []string) (sw.Choice, bool) {
 	m.mu.Lock()

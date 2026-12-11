@@ -37,6 +37,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
@@ -77,6 +78,7 @@ type World struct {
 	genesis string
 	more    map[string]string // a room's further thermometers' entities → its thermometer's (more.go)
 	held    []semhome.Event   // settles and readings applied, not yet written (flush)
+	taste   atomic.Uint64     // the taste events applied (TasteKinds), live and in a rebuild: TasteRev
 	// OnOut sees every applied event and its outputs (the members' lines, the projection, the
 	// surprises), live and never during the rebuild.
 	OnOut func(ev semhome.Event, out semhome.Out)
@@ -243,6 +245,7 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 			if _, err := h.Apply(asRoom(w.more, ev)); err != nil {
 				rep.Failed++
 			}
+			w.tasted(ev)
 		}
 		return nil
 	}, Stream)
@@ -339,6 +342,7 @@ func (w *World) Apply(ev semhome.Event) (semhome.Out, error) {
 		}
 	}
 	out, err := w.Home.Apply(asRoom(w.more, ev))
+	w.tasted(ev) // a refused one too: it may have changed the taste before it failed
 	if err != nil {
 		return out, err
 	}
@@ -383,6 +387,19 @@ func (w *World) Flush() error {
 }
 
 // holds: a settle or a reading, held to be written with the next write (unless HoldMost is negative).
+// TasteKinds are the events that change the taste (semhome's Apply: an item, the curiosity, evidence, a prior).
+var TasteKinds = map[string]bool{"item": true, "curious": true, "prefer": true, "prior": true}
+
+func (w *World) tasted(ev semhome.Event) {
+	if TasteKinds[ev.Kind] {
+		w.taste.Add(1)
+	}
+}
+
+// TasteRev counts the taste events the world has applied: a selection made at one count holds until the next
+// (taste.World.Revision; a restored snapshot is another taste, told by its own identity).
+func (w *World) TasteRev() uint64 { return w.taste.Load() }
+
 func (w *World) holds(ev semhome.Event) bool {
 	return w.cfg.HoldMost >= 0 && (ev.Kind == "settle" || ev.Kind == "ha_state")
 }

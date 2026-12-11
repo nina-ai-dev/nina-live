@@ -170,6 +170,12 @@ type Host struct {
 	namedAt   time.Time
 	query     string    // her Radio card's search (Find), until cleared
 	found     []Station // its stations, shown in place of her list until then
+	// the beat's selections, kept while the taste is at the revision they were made at, and a minute at most (its
+	// evidence decays): every beat asked the taste again, its every station for each, the same answers (the Fire 7's
+	// Go profile, 2026-12-11: 1.4 s of the 3.6 s her beats took in a minute)
+	picks   map[string]kept
+	picksAt taste.Rev
+	picksOn time.Time
 }
 
 // Warning is a station that gave no sound: its name, why, when.
@@ -344,12 +350,44 @@ func (h *Host) station(id string) (Station, bool) {
 	return Station{}, false
 }
 
+// kept is a selection kept (selectKept).
+type kept struct {
+	c  sw.Choice
+	ok bool
+}
+
+// pickFresh forgets the kept selections when the taste changed or a minute passed (or its revision is unknown).
+// Holds h.mu.
+func (h *Host) pickFresh() {
+	rv, known := taste.Rev{}, false
+	if r, ok := h.taste().(taste.Revised); ok {
+		rv, known = r.Revision()
+	}
+	if !known || rv != h.picksAt || h.picks == nil || h.now().Sub(h.picksOn) >= time.Minute || h.now().Before(h.picksOn) {
+		h.picks, h.picksAt, h.picksOn = map[string]kept{}, rv, h.now()
+	}
+}
+
+// selectKept is the taste's Select, kept for the beats the taste does not change (pickFresh). Holds h.mu.
+func (h *Host) selectKept(kind string, tags []string, c sw.Context, exclude []string) (sw.Choice, bool) {
+	ex := append([]string(nil), exclude...)
+	sort.Strings(ex)
+	k := kind + "\x00" + strings.Join(tags, "\x01") + "\x00" + c.Part + "\x00" + c.Mood + "\x00" + strings.Join(ex, "\x01")
+	if p, ok := h.picks[k]; ok {
+		return p.c, p.ok
+	}
+	ch, ok := h.taste().Select(kind, tags, c, exclude)
+	h.picks[k] = kept{ch, ok}
+	return ch, ok
+}
+
 // Tick is one beat's world lines: the taste now, as the lifted rules need it.
 func (h *Host) Tick(map[string]int) []string {
 	go h.follow()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.forgot = nil // its line was said in the beat it fired
+	h.pickFresh()
 	c := h.context()
 	// no floor for the rules (their duck, talking and floor_free, is gone from the catalog): while the person and she
 	// talk the dialogue's Hush stops the radio (hush.go)
@@ -360,7 +398,7 @@ func (h *Host) Tick(map[string]int) []string {
 	}
 	dead := h.deadIDs() // stations the player failed to open: no favourite, runner-up nor mood's pick (pero, 2026-12-04:
 	// "something else you like" named the dead one)
-	if fav, ok := h.taste().Select("station", nil, c, dead); ok && !fav.Explored {
+	if fav, ok := h.selectKept("station", nil, c, dead); ok && !fav.Explored {
 		if s, ok := h.station(fav.ID); ok {
 			h.bindFav, h.favID = s, fav.ID
 			want["favourite("+h.genreOf(fav.ID)+")"] = true
@@ -373,7 +411,7 @@ func (h *Host) Tick(map[string]int) []string {
 	if playing != "" {
 		ex = append(ex, playing)
 	}
-	if alt, ok := h.taste().Select("station", nil, c, ex); ok {
+	if alt, ok := h.selectKept("station", nil, c, ex); ok {
 		if s, ok := h.station(alt.ID); ok {
 			h.bindAlt, h.altID = s, alt.ID
 			if alt.Explored {
@@ -407,7 +445,7 @@ func (h *Host) Tick(map[string]int) []string {
 		mc := sw.Context{Part: c.Part, Mood: m}
 		best, bestP := sw.Choice{}, -1.0
 		for _, tag := range tags {
-			if ch, ok := h.taste().Select("station", []string{tag}, mc, dead); ok && ch.P > bestP {
+			if ch, ok := h.selectKept("station", []string{tag}, mc, dead); ok && ch.P > bestP {
 				best, bestP = ch, ch.P
 			}
 		}

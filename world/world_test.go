@@ -13,6 +13,7 @@ import (
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/taste"
 	_ "modernc.org/sqlite"
 )
 
@@ -410,4 +411,39 @@ func TestASnapshotNeverAppliesTheHeldTwice(t *testing.T) {
 	if got := w2.Home.Hash(); got != want {
 		t.Fatalf("rebuilt from the snapshot: %s, live %s", got, want)
 	}
+}
+
+// The taste's revision (taste.World over this world): the same while no taste event is applied, another after one.
+func TestTheTasteRevisionMovesWithTasteEventsOnly(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "nina.db")
+	l, err := nlog.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, _, err := Open(ctx, l, cfg("test-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := &taste.World{Home: w.Home, Apply: w.Apply, Rev: w.TasteRev, Now: func() float64 { return 1000 }}
+	r0, ok := tw.Revision()
+	if !ok {
+		t.Fatal("an open world's taste tells no revision")
+	}
+	for _, ev := range day(t) { // readings, commands, settles: no taste
+		w.Apply(ev)
+	}
+	if r, _ := tw.Revision(); r != r0 {
+		t.Fatal("a day of readings changed the taste's revision")
+	}
+	tw.Register(sw.Item{ID: "s1", Kind: "station", Tags: []string{"jazz"}})
+	r1, _ := tw.Revision()
+	if r1 == r0 {
+		t.Fatal("a station registered: the same revision")
+	}
+	tw.Prefer("s1", sw.Context{Part: "evening"}, 1)
+	if r, _ := tw.Revision(); r == r1 {
+		t.Fatal("evidence given: the same revision")
+	}
+	l.Close()
 }
