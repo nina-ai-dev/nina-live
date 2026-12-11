@@ -1073,6 +1073,9 @@ func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
 		return "done", "Noted: " + noted + ". Your home's rules are busy; what they make of it comes to you as a note."
 	}
 	text = k.loopConcluded(map[bool]string{false: "asked: ", true: "her search found: "}[mine]+strings.Join(atoms, " "), atoms, out, got, mine)
+	if mine { // her search asks no person (its goal, loopSearch): it reads on (localhost, 2026-12-11: told to ask the person)
+		text = strings.ReplaceAll(text, "ask the person what is going on, look at your home's lines", "read on, and ask no person")
+	}
 	// an end her director's one step does not reach is her planner's: the whole way, several deeds in order
 	if what == "wanted" && !slices.ContainsFunc(out, func(a string) bool { n, _ := atomOf(a); return n == "propose" || n == "suggest" }) {
 		if way := k.loopPlan(q, l, !mine); way != "" {

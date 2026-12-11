@@ -201,3 +201,24 @@ func TestEachIdeaIsOfferedWithItsOwnReason(t *testing.T) {
 		t.Errorf("CONTROL: the lighting's reason: %s", lighting.words)
 	}
 }
+
+// Her search asks no person (its goal): what her rules tell it is to read on, not to ask the person (localhost,
+// 2026-12-11).
+func TestHerSearchIsNotToldToAskThePerson(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil {
+		t.Skip("no ontology to read, or the ontology is off")
+	}
+	ctx := context.WithValue(context.Background(), loopSearching{}, true)
+	status, text := tool.Call(ctx, map[string]any{"what": "is", "quality": "humidity", "level": "high"})
+	if status != "done" || !strings.Contains(text, "know no cause") || strings.Contains(text, "ask the person") {
+		t.Fatalf("her search, told what her rules make of it: %s: %s", status, text)
+	}
+	// CONTROL: a person's turn is still told to ask them
+	r2 := newRig(t, tasks.All)
+	tool2, _ := r2.k.ConsiderTool()
+	if _, text := tool2.Call(context.Background(), map[string]any{"what": "is", "quality": "humidity", "level": "high"}); !strings.Contains(text, "ask the person") {
+		t.Fatalf("a person's turn: %s", text)
+	}
+}
