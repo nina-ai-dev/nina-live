@@ -70,6 +70,9 @@ type Config struct {
 	// its sockets' connections (nil: the network's; tests give a pipe) and TLS (nil: the system's roots)
 	SockDial func(ctx context.Context, network, addr string) (net.Conn, error)
 	SockTLS  *tls.Config
+	// Confirm: a server asks the person to confirm one of its calls (mcpclient.go Confirmation): Nina asks them, and
+	// their answer goes to Plugin.Answer. nil: none asked (the call fails as needing a confirmation).
+	Confirm func(Confirmation)
 }
 
 // Plugin is a loaded module.
@@ -110,6 +113,7 @@ func Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
 	p := &Plugin{c: c, rt: wazero.NewRuntimeWithConfig(ctx, rc), stack: make([]uint64, 8),
 		hc: &http.Client{Transport: c.Out, Timeout: 30 * time.Second}}
 	p.mcpc.onList, p.mcpc.onCheck = p.mcpListed, p.mcpMisfit
+	p.mcpc.onConfirm = c.Confirm
 	fail := func(err error) (*Plugin, error) {
 		p.closeWire()
 		p.rt.Close(ctx)

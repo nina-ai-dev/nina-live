@@ -9,6 +9,8 @@ package wasmplug
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +21,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 const statelessVersion = "2026-07-28"
@@ -36,7 +39,33 @@ type mcpClient struct {
 	listed  map[string]map[string]json.RawMessage
 	onList  func(url string, tools map[string]json.RawMessage) // the list, once per server
 	onCheck func(url, tool, why string)                        // a call that does not fit the list
+	// pending: the calls a server asked the person to confirm (input_required), by their confirmation's id, until
+	// the person answers (answer) or they expire; onConfirm tells her of each, to ask the person.
+	pending   map[string]*pendingConfirm
+	onConfirm func(Confirmation)
 }
+
+// Confirmation is a server's question to the person before it does a call (MCP form elicitation: the stateless
+// form's input_required): Nina asks the person, and their answer (Plugin.Answer) completes or declines the call.
+// Never answered by the model itself: only a person's words (the security ontology decides whose count).
+type Confirmation struct {
+	ID       string   `json:"id"`
+	Server   string   `json:"server"`
+	Tool     string   `json:"tool"`
+	Question string   `json:"question"`
+	Options  []string `json:"options,omitempty"` // the form's choices, when it gives them
+}
+
+type pendingConfirm struct {
+	c     Confirmation
+	q     mcpReq
+	state string                     // the server's requestState, sent back with the answer
+	asks  map[string]json.RawMessage // its inputRequests, by key
+	at    time.Time
+}
+
+// confirmTTL: how long a confirmation waits for the person's answer.
+const confirmTTL = 10 * time.Minute
 
 // ErrConfirm: the server asks the person to confirm the call (its questions after it).
 var ErrConfirm = errors.New("the server asks the person to confirm")
@@ -93,6 +122,12 @@ func (c *mcpClient) call(ctx context.Context, hc *http.Client, q mcpReq) ([]byte
 		res, _, err := c.rpc(ctx, hc, q.url, "", "tools/call", params, h)
 		if err != nil {
 			return nil, err
+		}
+		if cf, ok := c.held(q, res); ok {
+			if c.onConfirm == nil { // no one to ask: the call fails as needing a confirmation
+				return nil, fmt.Errorf("%s: %w: %s", q.tool, ErrConfirm, cf.Question)
+			}
+			return nil, fmt.Errorf("%s: %w: %s (Nina asks the person; their answer completes it)", q.tool, ErrConfirm, cf.Question)
 		}
 		return toolResult(q.tool, res)
 	}
@@ -247,6 +282,143 @@ func sortedKeys[V any](m map[string]V) []string {
 	return ks
 }
 
+// held: a result asking the person to confirm (input_required) is kept as a pending confirmation and told.
+func (c *mcpClient) held(q mcpReq, res json.RawMessage) (Confirmation, bool) {
+	var r struct {
+		ResultType    string                     `json:"resultType"`
+		RequestState  string                     `json:"requestState"`
+		InputRequests map[string]json.RawMessage `json:"inputRequests"`
+	}
+	if json.Unmarshal(res, &r) != nil || r.ResultType != "input_required" || len(r.InputRequests) == 0 {
+		return Confirmation{}, false
+	}
+	var asks, options []string
+	for _, k := range sortedKeys(r.InputRequests) {
+		var in struct {
+			Params struct {
+				Message         string `json:"message"`
+				RequestedSchema struct {
+					Properties map[string]struct {
+						Title string   `json:"title"`
+						Enum  []string `json:"enum"`
+					} `json:"properties"`
+				} `json:"requestedSchema"`
+			} `json:"params"`
+		}
+		json.Unmarshal(r.InputRequests[k], &in)
+		f := in.Params.RequestedSchema.Properties[k]
+		switch {
+		case f.Title != "":
+			asks = append(asks, f.Title)
+		case in.Params.Message != "":
+			asks = append(asks, in.Params.Message)
+		}
+		options = append(options, f.Enum...)
+	}
+	b := make([]byte, 6)
+	rand.Read(b)
+	cf := Confirmation{ID: "c-" + hex.EncodeToString(b), Server: host(q.url), Tool: q.tool, Question: strings.Join(asks, "; "), Options: options}
+	if c.onConfirm == nil {
+		return cf, true
+	}
+	c.mu.Lock()
+	if c.pending == nil {
+		c.pending = map[string]*pendingConfirm{}
+	}
+	for id, p := range c.pending {
+		if time.Since(p.at) > confirmTTL {
+			delete(c.pending, id)
+		}
+	}
+	c.pending[cf.ID] = &pendingConfirm{c: cf, q: q, state: r.RequestState, asks: r.InputRequests, at: time.Now()}
+	c.mu.Unlock()
+	if c.onConfirm != nil {
+		c.onConfirm(cf)
+	}
+	return cf, true
+}
+
+// ErrNoConfirmation: no call waits for this confirmation (never asked, answered already, or expired).
+var ErrNoConfirmation = errors.New("no call waits for this confirmation")
+
+// answer completes a pending call with the person's answer: yes accepts each of the server's questions (its
+// once-only allowance when it offers one: never "always"), no declines them; the call's own result, or the
+// server's refusal.
+func (c *mcpClient) answer(ctx context.Context, hc *http.Client, id string, yes bool) ([]byte, error) {
+	c.mu.Lock()
+	p := c.pending[id]
+	delete(c.pending, id)
+	c.mu.Unlock()
+	if p == nil || time.Since(p.at) > confirmTTL {
+		return nil, ErrNoConfirmation
+	}
+	responses := map[string]any{}
+	for k, raw := range p.asks {
+		if !yes {
+			responses[k] = map[string]any{"action": "decline"}
+			continue
+		}
+		var in struct {
+			Params struct {
+				RequestedSchema struct {
+					Properties map[string]struct {
+						Type string   `json:"type"`
+						Enum []string `json:"enum"`
+					} `json:"properties"`
+				} `json:"requestedSchema"`
+			} `json:"params"`
+		}
+		json.Unmarshal(raw, &in)
+		content := map[string]any{}
+		for name, f := range in.Params.RequestedSchema.Properties {
+			switch {
+			case len(f.Enum) > 0:
+				content[name] = once(f.Enum)
+			case f.Type == "boolean":
+				content[name] = true
+			}
+		}
+		responses[k] = map[string]any{"action": "accept", "content": content}
+	}
+	q := p.q
+	params := map[string]any{"name": q.tool, "arguments": q.args, "inputResponses": responses, "_meta": map[string]any{
+		"io.modelcontextprotocol/protocolVersion":    statelessVersion,
+		"io.modelcontextprotocol/clientInfo":         map[string]any{"name": clientName, "version": "1"},
+		"io.modelcontextprotocol/clientCapabilities": map[string]any{"elicitation": map[string]any{"form": map[string]any{}}}}}
+	if p.state != "" {
+		params["requestState"] = p.state
+	}
+	h := append(append([][2]string(nil), q.headers...), [2]string{"MCP-Protocol-Version", statelessVersion},
+		[2]string{"Mcp-Method", "tools/call"}, [2]string{"Mcp-Name", q.tool})
+	res, _, err := c.rpc(ctx, hc, q.url, "", "tools/call", params, h)
+	if err != nil {
+		return nil, err
+	}
+	if cf, ok := c.held(q, res); ok { // the server asks again (another question)
+		return nil, fmt.Errorf("%s: %w: %s", q.tool, ErrConfirm, cf.Question)
+	}
+	return toolResult(q.tool, res)
+}
+
+// once: the form's choice for a yes: its once-only allowance (ALLOW_ONCE), else the first choice that allows,
+// else the first; never an "always" when another allows.
+func once(choices []string) string {
+	pick := ""
+	for _, ch := range choices {
+		u := strings.ToUpper(ch)
+		switch {
+		case strings.Contains(u, "ONCE") && !strings.Contains(u, "DENY"):
+			return ch
+		case pick == "" && (strings.Contains(u, "ALLOW") || strings.Contains(u, "YES") || strings.Contains(u, "ACCEPT")) && !strings.Contains(u, "ALWAYS"):
+			pick = ch
+		}
+	}
+	if pick == "" && len(choices) > 0 {
+		pick = choices[0]
+	}
+	return pick
+}
+
 type httpStatus struct {
 	code   int
 	text   string
@@ -397,4 +569,10 @@ func (p *Plugin) mcpMisfit(url, tool, why string) {
 		return
 	}
 	fmt.Fprintf(p.c.Log, "mcp %s %s: %s (called anyway: the server decides)\n", host(url), tool, why)
+}
+
+// Answer: the person's answer to a server's confirmation (Config.Confirm told it): the call completed (its result)
+// or declined.
+func (p *Plugin) Answer(ctx context.Context, id string, yes bool) ([]byte, error) {
+	return p.mcpc.answer(ctx, p.hc, id, yes)
 }
