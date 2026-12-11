@@ -1379,14 +1379,7 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 	}
 	tk := time.NewTicker(beat)
 	defer tk.Stop()
-	go k.senseRun(ctx) // the world's changes to her rules, as the world tells them (core/sensing.go)
-	go func() {        // the pursuits that stood before a restart get their bodies again, once her tasks can run (pursuit.go)
-		select {
-		case <-ctx.Done():
-		case <-time.After(10 * time.Second):
-			k.pursuitsAtStart()
-		}
-	}()
+	go k.senseRun(ctx)                                  // the world's changes to her rules, as the world tells them (core/sensing.go)
 	if wb := k.Cfg.WorldBeat; k.Home != nil && wb > 0 { // the world's own clock: its settle, whatever the rules are doing
 		go func() {
 			wt := time.NewTicker(wb)
@@ -1425,6 +1418,10 @@ func (k *Core) homeBeat() {
 	}
 	k.Home.Beat()
 	k.checkMachine()
+	if k.Tasks != nil && !k.loop.started { // her first beat with tasks: the pursuits that stood before a restart (pursuit.go)
+		k.loop.started = true
+		go k.pursuitsAtStart()
+	}
 	k.publishCards()  // her director's open choices and her plan's ways (core/ways.go)
 	k.loopGoingRead() // what goes on, for her rules' readings; a new occurrence beside another is an edge (core/loop.go)
 	k.loopShow()      // what stands of what was said and concluded, for her context (core/loop.go)

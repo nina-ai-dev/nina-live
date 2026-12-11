@@ -17,6 +17,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 )
 
 // carrier is one way a quality's level gets in: a member's level atoms that mean high, low or fair.
@@ -86,6 +88,74 @@ func levelOf(c carrier, atoms map[string]bool) string {
 	return "fair"
 }
 
+// roomsAt: the keys (her map's rooms) where a carrier reads the level: high or low where one of its atoms holds there;
+// fair where all its fair atoms hold there. The place of the evidence, so that her own deed acts where the reading
+// moved (the user, 2026-12-11; design/ontology/sensing-and-query.md, decision 4).
+func roomsAt(c carrier, atoms map[string]bool, level string) []string {
+	want := map[string]map[string]string{"high": c.Reads.High, "low": c.Reads.Low, "fair": c.Reads.Fair}[level]
+	if len(want) == 0 {
+		return nil
+	}
+	count := map[string]int{}
+	for pred, name := range want {
+		for a, ok := range atoms {
+			if !ok || !strings.HasPrefix(a, pred+"("+name+",") {
+				continue
+			}
+			count[strings.TrimSuffix(strings.TrimPrefix(a, pred+"("+name+","), ")")]++
+		}
+	}
+	var out []string
+	for key, n := range count {
+		if level != "fair" || n == len(want) {
+			out = append(out, key)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// edgeFrame: what travels beside an edge's atoms: the rooms where its level was read, and the world's own lines for
+// the quality there (with their confidence and age).
+type edgeFrame struct{ rooms, words []string }
+
+func (k *Core) edgeFrameOf(e string) (f edgeFrame) {
+	_, x := atomOf(e)
+	if len(x) != 3 || x[1] != "here" || k.World == nil || k.World.Home == nil {
+		return
+	}
+	f.rooms = k.levelRooms(x[0], x[1], x[2])
+	want := map[string]bool{}
+	for _, r := range f.rooms {
+		want[r+"."+x[0]] = true
+	}
+	for _, l := range k.World.Home.Lines(k.Cfg.Now()) {
+		if want[l.Key] {
+			f.words = append(f.words, ages.ReplaceAllString(l.Text, ageWord(l.Age)))
+		}
+	}
+	sort.Strings(f.words)
+	return
+}
+
+// levelRooms: the rooms where the quality reads the level now (its carriers of that sphere).
+func (k *Core) levelRooms(quality, sphere, level string) []string {
+	if k.World == nil {
+		return nil
+	}
+	h := k.World.Home
+	h.W.Lock()
+	defer h.W.Unlock()
+	var out []string
+	for _, c := range k.carriers {
+		if c.Quality == quality && c.Sphere == sphere {
+			out = append(out, roomsAt(c, h.B.LevelAtoms(c.Reads.Member), level)...)
+		}
+	}
+	sort.Strings(out)
+	return slices.Compact(out)
+}
+
 // levels: the home's levels now, "quality,sphere" → level (the known ones).
 func (k *Core) levels() map[string]string {
 	out := map[string]string{}
@@ -125,7 +195,7 @@ func (k *Core) levelAtoms() []string {
 // tellLevels: a level that changed since the last look is an edge for her rules (became). The first look tells
 // nothing, nor does a level that was not known before: what was so before she started, or before its sensor was
 // first read, has not just become so. The world's push (core/sensing.go) is the way in now; this whole look stays for
-// tests and for a home with no world to push.
+// tests only (levels are read from the world: a home with no world has none to tell).
 func (k *Core) tellLevels() {
 	if k.gate == nil || len(k.carriers) == 0 {
 		return
@@ -174,6 +244,13 @@ func (k *Core) tellEdges(edges []string) {
 	if g == nil || len(edges) == 0 {
 		return
 	}
+	// Each edge's frame, taken now (the version her rules will see: a newer reading is the next edge): where it moved
+	// and the world's own words for it there (the nina-controller's review, 2026-12-11: words travel beside the atoms
+	// under the edge's key; the host never makes words back out of atoms).
+	frames := map[string]edgeFrame{}
+	for _, e := range edges {
+		frames[e] = k.edgeFrameOf(e)
+	}
 	go func() { // her rules' beat is not this one's to wait for; each edge told with the home held (stock.go: considerHeld)
 		for _, e := range edges {
 			// The edge, and with it the question the loop asks of every change (core/loop.go): why is it so here, when
@@ -201,14 +278,26 @@ func (k *Core) tellEdges(edges []string) {
 				atoms = append(atoms, k.pursuitEdge(x[0])...)
 			}
 			atoms = k.knownOnly(k.loopAsks(atoms))
-			out, got, err := k.loopTold(g, k.loopMay(), nil, atoms...)
+			fr := frames[e]
+			var f ontolink.Frame // where the reading moved: her own deed acts there (loopCarry)
+			if len(fr.rooms) > 0 {
+				f = ontolink.Frame{"room": strings.Join(fr.rooms, ",")}
+			}
+			out, got, err := k.loopTold(g, k.loopMay(), f, atoms...)
 			d := map[string]any{"edge": e, "asked": atoms, "concluded": out}
+			if f != nil {
+				d["room"], d["words"] = f["room"], fr.words
+			}
 			if err != nil {
 				d["error"] = err.Error()
 			}
 			k.Log.Append(k.Cfg.Now(), "ontology", "level", "", "", d, 1)
 			if err == nil && out != nil {
-				k.loopConcluded(strings.TrimSuffix(strings.Replace(strings.Replace(e, "became(", "the ", 1), ",", " ", -1), ")")+" now", atoms, out, got, true)
+				why := strings.TrimSuffix(strings.Replace(strings.Replace(e, "became(", "the ", 1), ",", " ", -1), ")") + " now"
+				if len(fr.words) > 0 { // the world's words, as it worded the reading (read, not said)
+					why = "the home read: " + strings.Join(fr.words, "; ")
+				}
+				k.loopConcluded(why, atoms, out, got, true)
 			}
 		}
 	}()

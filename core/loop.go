@@ -20,6 +20,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -79,6 +80,9 @@ type loopState struct {
 	searched  float64              // when a task of hers last went to look for an answer
 	deferred  map[string]bool      // "quality,level": a question's search waiting for searchAgain to pass
 	suspended map[string]string    // "aim,quality" → level: a pursuit's body waiting for her model (pursuit.go)
+	retry     *time.Timer          // the one retry of the bodies waiting for her model
+	resuming  bool                 // pursuitResume runs (single-flight)
+	started   bool                 // the standing pursuits were taken up at her first beat with tasks
 	wishing   map[string]int       // the qualities a wish is being lifted for now: its own question is the wish's (raise)
 	ideas     map[string]*loopIdea // "deed,class": her own idea
 	holds     map[string]float64   // what her rules concluded, in words → until when it is shown
@@ -701,7 +705,7 @@ func (k *Core) loopAdvice(r metishome.Reasoning, rule string) bool {
 				k.View.Deliver(view.Line{Source: view.Rules, Domain: r.Domain, Kind: r.Kind, Text: r.Line})
 			}
 		case len(got.did) > 0: // hers to do, and done: the advice is a report of what she did
-			how = k.loopSayDone(fmt.Sprintf("%q You did it yourself (the %s's %s)", text, plainWord(got.did[0].plugin), got.did[0].verb), why)
+			how = k.loopSayDone(got.did[0].plugin+","+got.did[0].verb+","+row.Deed+","+row.Class, fmt.Sprintf("%q You did it yourself (the %s's %s)", text, plainWord(got.did[0].plugin), got.did[0].verb), why)
 		case kind == "suggest":
 			how = k.loopAskPerson(&loopRoute{plugin: row.Member, verb: row.Verb}, row.Deed, row.Class, fmt.Sprintf("to %s the %s (%s)", plainWord(row.Deed), plainWord(row.Class), text), false)
 			if how == "" {
@@ -799,13 +803,24 @@ func (k *Core) loopCarry(got *loopGot) {
 		t := p.Ticket
 		args := map[string]any{"intent": t.Verb}
 		for key, v := range p.Frame {
-			if key != "plugin" && key != "force" && key != "consent" && v != "" {
+			if key != "plugin" && key != "force" && key != "consent" && key != "room" && v != "" {
 				args[key] = v
 			}
 		}
-		ctx, cancel := context.WithTimeout(metishome.WithRole(context.Background(), FromHer), max(k.Cfg.CallTimeout, 10*time.Second))
-		o := k.Call(ctx, "home_"+t.Plugin, args)
-		cancel()
+		o := metishome.Outcome{}
+		calls, none := k.inRooms(t.Plugin, p.Frame["room"], args)
+		for _, a := range calls {
+			ctx, cancel := context.WithTimeout(metishome.WithRole(context.Background(), FromHer), max(k.Cfg.CallTimeout, 10*time.Second))
+			r := k.Call(ctx, "home_"+t.Plugin, a)
+			cancel()
+			if o.Status != "done" { // done in one room is done; else the last answer
+				o = r
+			}
+		}
+		if o.Status == "" { // no room where it was read has one device of it: said so, naming the room (never another)
+			o = metishome.Outcome{Status: "refused", Text: "Nothing was done: " + none + "."}
+			got.saids = append(got.saids, ontolink.Said{Kind: "cannot", Deed: t.Deed, Class: t.Class, Why: none})
+		}
 		status := "confirmed"
 		if o.Status != "done" {
 			status = "failed"
@@ -821,6 +836,60 @@ func (k *Core) loopCarry(got *loopGot) {
 		}
 	}
 	got.did = did
+}
+
+// inRooms: her own deed's calls, one a room where the reading that moved her rules was read (the edge's frame,
+// tellEdges). A member that names its device (air: a unit, lights: a light) is given the room's one device of its
+// family; a room with none or with several gets no call (never a guess: the person names it). A member that takes a
+// room is given its name. No room in the frame: the call as it was.
+func (k *Core) inRooms(plugin, rooms string, args map[string]any) (out []map[string]any, none string) {
+	if rooms == "" || args["device"] != nil || k.World == nil || k.World.Home == nil || k.World.Home.M == nil {
+		return []map[string]any{args}, ""
+	}
+	m := k.World.Home.M
+	type dev struct{ room, word string }
+	var family []dev
+	switch plugin {
+	case "air":
+		for _, u := range m.Units {
+			family = append(family, dev{u.Room, first(u.Words, "")})
+		}
+	case "lights":
+		for _, l := range m.Lights {
+			family = append(family, dev{l.Room, first(l.Words, "")})
+		}
+	}
+	var nones []string
+	for _, r := range strings.Split(rooms, ",") {
+		a := maps.Clone(args)
+		switch {
+		case family != nil:
+			var here []string
+			for _, d := range family {
+				if d.room == r && d.word != "" {
+					here = append(here, d.word)
+				}
+			}
+			if len(here) != 1 {
+				what := map[string]string{"air": "ventilation unit", "lights": "light"}[plugin]
+				room := firstNonEmpty(m.Rooms[r].Name, r)
+				n := fmt.Sprintf("there is no %s in the %s", what, room)
+				if len(here) > 1 {
+					n = fmt.Sprintf("the %s has %d of them and none is named", room, len(here))
+				}
+				nones = append(nones, n)
+				k.loopLog("carried", map[string]any{"plugin": plugin, "verb": args["intent"], "room": r, "status": "not here", "text": n})
+				continue
+			}
+			a["device"] = here[0]
+		default:
+			if name := m.Rooms[r].Name; name != "" && a["room"] == nil {
+				a["room"] = name
+			}
+		}
+		out = append(out, a)
+	}
+	return out, strings.Join(nones, "; ")
 }
 
 // neededSlot: a call refused for want of a slot (mapperQuestion's "it needs a device") → the slot.
@@ -870,11 +939,12 @@ func (k *Core) loopHerOwn(plugin, verb string) {
 func (k *Core) loopMay() bool { return !k.quietNow() }
 
 // loopSayDone: what her rules did themselves is said, with the reason: now, or kept while nobody is there.
-func (k *Core) loopSayDone(words, why string) string {
+// key: what was done (its deed and target): a newer word of the same deed takes the older one's place when kept.
+func (k *Core) loopSayDone(key, words, why string) string {
 	note := "Your home's rules did something themselves (" + why + "): " + words + ". Tell the person in one sentence " +
 		"what was done and why. It is easily taken back: they need only say so."
 	if k.newsHeld() {
-		k.keepNote("done "+why, note)
+		k.keepNote("done "+key, note)
 		return "done, kept to say"
 	}
 	k.View.Say("rules", "info", note)
@@ -883,11 +953,12 @@ func (k *Core) loopSayDone(words, why string) string {
 
 // loopSayNews: what became of something of hers, said once with the reason: now, or kept while nobody is there. It is
 // no idea: nothing is offered and nothing waits for a yes.
-func (k *Core) loopSayNews(words, why string) string {
+// key: what the news is of (a pursuit's aim and quality): newer news of the same thing takes the older one's place.
+func (k *Core) loopSayNews(key, words, why string) string {
 	note := "Your home's rules tell you what became of it (" + why + "): " + words + ". Tell the person in one sentence; " +
 		"nothing is to be done for it."
 	if k.newsHeld() {
-		k.keepNote("news "+why, note)
+		k.keepNote("news "+key, note)
 		return "kept"
 	}
 	k.View.Say("rules", "info", note)
@@ -1442,7 +1513,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 			k.loop.mu.Unlock()
 			how = "done"
 			if offer {
-				how = k.loopSayDone(words, why)
+				how = k.loopSayDone(key, words, why)
 			}
 		case route == "":
 			words += ". Nothing in this home can do it: tell the person the cause, and what they could do themselves"
@@ -1469,6 +1540,9 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 				how = asked // offered before, or her rules settled it at once (dropped, refused)
 			case m.kind == "suggest":
 				words += ". It is for a person to decide; on their yes, " + route
+			case strings.HasPrefix(cannot, "there is no "): // the room where it was read has none (inRooms)
+				words += ". They would do it themselves where it was read, and cannot: " + cannot + ". If the person names " +
+					"another, on their word, " + route
 			case cannot != "":
 				words += ". They would do it themselves and cannot tell which is meant (" + cannot + "); on the person's word, " + route
 			default:

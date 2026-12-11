@@ -49,6 +49,9 @@ func (k *Core) senseInit() {
 
 // senseLines: a settle's do-lines (Out.Lines), from the world's update (its OnOut, under the world's own lock: this
 // reads nothing of the world and never blocks). The changed qualities are put in the port.
+//
+// Lock order: the world's w.mu (OnOut) → k.sense.mu → the home's h.W (the prime's one read, through read). Nothing
+// may take k.sense.mu while holding h.W.
 func (k *Core) senseLines(lines map[string][]string, read func(member string) map[string]bool) {
 	if len(k.carriers) == 0 || k.sense.signal == nil {
 		return

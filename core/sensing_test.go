@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -36,9 +38,13 @@ func newPushRig(t *testing.T) *pushRig {
 }
 
 func (p *pushRig) reads(celsius float64) {
+	p.readsAt("sensor.kitchen_vlad_s_echo_dot_temperature", celsius)
+}
+
+func (p *pushRig) readsAt(entity string, celsius float64) {
 	p.at += 600
 	if _, err := p.k.World.Apply(semhome.Event{At: p.at, Kind: "ha_state",
-		HA: &semhome.HAState{EntityID: "sensor.kitchen_vlad_s_echo_dot_temperature", State: strconv.FormatFloat(celsius, 'f', 1, 64)}}); err != nil {
+		HA: &semhome.HAState{EntityID: entity, State: strconv.FormatFloat(celsius, 'f', 1, 64)}}); err != nil {
 		p.t.Fatal(err)
 	}
 	if _, err := p.k.World.Apply(semhome.Event{At: p.at + 1, Kind: "settle"}); err != nil {
@@ -294,6 +300,23 @@ func TestWithTheNetworkDownHerRulesActAndTheNewsWaitsForHerVoice(t *testing.T) {
 	if len(said) != 1 {
 		t.Fatalf("her voice back, what was kept was said %d times: %v", len(said), said)
 	}
+	t.Logf("said: %s", said[0])
+	// the room holds: the kitchen, where the reading moved, has no unit: said so, and no other room is named
+	if !strings.Contains(said[0], "there is no ventilation unit in the kitchen") || strings.Contains(said[0], "bedroom") {
+		t.Fatalf("the refusal does not name the room the reading moved in: %s", said[0])
+	}
+	// the words survive: the world's own line for the reading, as her rules saw it, verbatim beside their conclusion
+	var line string
+	p.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		var d struct{ Words []string }
+		if e.Kind == "level" && json.Unmarshal(e.Data, &d) == nil && len(d.Words) > 0 {
+			line = d.Words[0]
+		}
+		return nil
+	}, "ontology")
+	if !strings.HasPrefix(line, "kitchen temperature: ") || !strings.Contains(said[0], line) {
+		t.Fatalf("the world's words (%q) are not what reached her voice: %s", line, said[0])
+	}
 	p.k.loop.mu.Lock()
 	defer p.k.loop.mu.Unlock()
 	if len(p.k.loop.kept) != 0 {
@@ -359,15 +382,15 @@ func TestAReadIsAnsweredFromTheWorldAndIsNoDeed(t *testing.T) {
 	}
 	before := gates()
 	status, text := read.Call(tasks.WithReading(context.Background()), map[string]any{})
-	if status != "done" || !strings.Contains(text, "ventilation unit:") || !strings.Contains(text, "level: temperature here: fair") {
+	if status != "done" || !strings.Contains(text, "bedroom ventilation: stopped (sure") || !strings.Contains(text, "the home's rules read the temperature here as fair") {
 		t.Fatalf("home_read: %s %s", status, text)
 	}
 	t.Logf("home_read:\n%s", text)
 	_, bed := read.Call(context.Background(), map[string]any{"about": "bedroom ventilation"})
-	if strings.Contains(bed, "living room") || !strings.Contains(bed, "ventilation unit: bedroom ventilation (bedroom): stopped") {
+	if strings.Contains(bed, "living room") || !strings.Contains(bed, "bedroom ventilation: stopped") {
 		t.Fatalf("narrowed to the bedroom's ventilation: %s", bed)
 	}
-	if _, none := read.Call(context.Background(), map[string]any{"about": "garage"}); !strings.Contains(none, "knows nothing about") {
+	if _, none := read.Call(context.Background(), map[string]any{"about": "garage"}); !strings.Contains(none, "has nothing about") {
 		t.Fatalf("a thing the home does not have: %s", none)
 	}
 	time.Sleep(300 * time.Millisecond)
@@ -436,4 +459,86 @@ func TestWithTheNetworkDownSensingStaysBounded(t *testing.T) {
 		t.Fatalf("held: %d kept, %d waiting, %d pending", kept, waiting, pending)
 	}
 	t.Logf("%d edges; goroutines %d → %d; held: %d kept, %d waiting, %d pending", len(got), base, now, kept, waiting, pending)
+}
+
+// Her own deed acts where the reading moved (the user, 2026-12-11: the Metis domain acts, as a behaviour tree would):
+// the bedroom has a thermometer and a ventilation unit; a person wanted it warmer; the bedroom's reading comes up from
+// cold to fair and her rules begin the heating on the bedroom's unit, with the network down and nobody asked.
+// CONTROL: the kitchen's reading (a room with no unit) begins nothing: no device is named for it.
+func TestHerOwnDeedActsInTheRoomWhoseReadingMoved(t *testing.T) {
+	b, err := os.ReadFile("../catalog/world/home.map.json")
+	if err != nil {
+		t.Skip("no home map beside the catalog")
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	m["thermometers"] = map[string]any{"r1": map[string]any{"temperature": "sensor.test_bedroom_temperature", "humidity": ""}}
+	mapPath := filepath.Join(t.TempDir(), "home.map.json")
+	b, _ = json.Marshal(m)
+	if err := os.WriteFile(mapPath, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rigMap = mapPath
+	d := keptCalls{calls: make(chan string, 64)}
+	rigDevice = d
+	defer func() { rigDevice, rigMap = nil, "" }()
+	t.Setenv("METIS_HOME_MAP", mapPath)
+	p := newPushRig(t)
+	down := errors.New("dial tcp: connect: network is unreachable")
+	p.k.Strain("mind", down)
+	p.k.Strain("voice", down)
+	for _, f := range []string{"supply", "extract"} { // the unit runs: its heater may be begun
+		p.k.World.Apply(semhome.Event{At: p.at, Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.bedroom_badriom_" + f + "_fan", State: "on"}})
+	}
+	for c := 14.0; c <= 16.0; c += 0.5 {
+		p.readsAt("sensor.test_bedroom_temperature", c)
+	}
+	p.k.loopTellAs(thePerson, "wanted_temperature", "high", levelStands)
+	for c := 16.5; c <= 21; c += 0.5 {
+		p.readsAt("sensor.test_bedroom_temperature", c)
+	}
+	var got []string
+	for deadline := time.After(10 * time.Second); ; {
+		select {
+		case c := <-d.calls:
+			got = append(got, c)
+			if strings.HasPrefix(c, "unit u1 ") && strings.Contains(c, "heat") {
+				ours := func() (room, carried string) { // the heater is her rules' deed: the edge's room, its outcome
+					p.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+						var d struct{ Room, Verb, Status string }
+						json.Unmarshal(e.Data, &d)
+						if e.Kind == "level" && d.Room != "" {
+							room = d.Room
+						}
+						if e.Kind == "carried" && d.Verb == "HEAT_ON" {
+							carried = d.Status
+						}
+						return nil
+					}, "ontology")
+					return
+				}
+				room, carried := ours()
+				for deadline := time.Now().Add(5 * time.Second); carried == "" && time.Now().Before(deadline); room, carried = ours() {
+					time.Sleep(50 * time.Millisecond)
+				}
+				if room != "r1" || carried != "done" {
+					t.Fatalf("the heater was asked (%s), but not as her rules' deed in the bedroom: room %q, carried %q", c, room, carried)
+				}
+				return
+			}
+			continue
+		case <-deadline:
+		}
+		break
+	}
+	var seen []string
+	p.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Kind == "level" || e.Kind == "carried" {
+			seen = append(seen, string(e.Data))
+		}
+		return nil
+	}, "ontology")
+	t.Fatalf("no heating begun in the bedroom; the device was asked: %v; her rules:\n%s", got, strings.Join(seen, "\n"))
 }

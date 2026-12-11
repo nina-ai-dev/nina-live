@@ -310,7 +310,7 @@ func (k *Core) pursuitEnd(aim, q, l, how string) {
 		words = fmt.Sprintf("you stopped trying to get the %s %s here (%s): say so plainly, with what you know", plainWord(q), l, why)
 		// said once, as news: giving up is no idea to offer and nothing waits for a yes (localhost, 2026-12-11: it was
 		// an open idea, "offer, do on a yes", in her context)
-		go k.loopSayNews(fmt.Sprintf("I am not getting further with the %s (%s): I stop here. It is %s here now",
+		go k.loopSayNews(aim+","+q, fmt.Sprintf("I am not getting further with the %s (%s): I stop here. It is %s here now",
 			plainWord(q), why, firstNonEmpty(k.loopLevel(q, "here"), "not known")), "her rules gave the wish up: "+how)
 	case how == "satisfied":
 		words = fmt.Sprintf("why the %s is %s here is known now", plainWord(q), l)
@@ -681,13 +681,28 @@ func (k *Core) pursuitSuspend(aim, q, l, why string) {
 		return
 	}
 	k.loopLog("pursuit", map[string]any{"aim": aim, "quality": q, "level": l, "how": "suspended", "why": why})
-	time.AfterFunc(suspendRetry, k.pursuitResume)
+	k.loop.mu.Lock()
+	if k.loop.retry == nil { // one retry for all that wait (the review, 2026-12-11: a timer each multiplied)
+		k.loop.retry = time.AfterFunc(suspendRetry, func() {
+			k.loop.mu.Lock()
+			k.loop.retry = nil
+			k.loop.mu.Unlock()
+			k.pursuitResume()
+		})
+	}
+	k.loop.mu.Unlock()
 }
 
 // pursuitResume: the suspended bodies whose pursuits still stand, started (each checks the model again, and waits
 // again if it is still out of reach).
 func (k *Core) pursuitResume() {
 	k.loop.mu.Lock()
+	if k.loop.resuming { // single-flight: the retry and her model's return may both call it
+		k.loop.mu.Unlock()
+		return
+	}
+	k.loop.resuming = true
+	defer func() { k.loop.mu.Lock(); k.loop.resuming = false; k.loop.mu.Unlock() }()
 	waiting := k.loop.suspended
 	k.loop.suspended = nil
 	busy := map[string]bool{}
