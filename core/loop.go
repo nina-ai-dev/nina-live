@@ -976,8 +976,14 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 		Call: func(ctx context.Context, a map[string]any) (string, string) {
 			str := func(key string) string { s, _ := a[key].(string); return strings.TrimSpace(s) }
 			who := thePerson
-			if ctx.Value(loopSearching{}) != nil {
+			// her own tasks (a search, a wish's acting task) speak as her search, never as the person; and a wish is the
+			// person's to say (localhost, 2026-12-11: a less-humid wish's acting task called consider wanted high, and
+			// the person's wish for fair became one for high)
+			if ctx.Value(loopSearching{}) != nil || ctx.Value(herOwnTask{}) != nil {
 				who = herSearch
+				if str("what") == "wanted" {
+					return "refused", "What is wanted is the person's to say, and it stands as they said it: tell what you find (what=is, going or coming), or ask the rules with plan."
+				}
 			}
 			return k.liftWith(who, str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"), str("direction"), str("called"))
 		}}, true

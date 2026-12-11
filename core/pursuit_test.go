@@ -368,3 +368,26 @@ func TestHerActingTasksBarredDeedIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// Her own tasks speak as her search, and say no wish: a wish is the person's (localhost, 2026-12-11: a less-humid
+// wish's acting task called consider wanted high, and the person's wish for fair became one for high). CONTROL: the
+// person's own wanted still stands.
+func TestHerOwnTaskSaysNoWish(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil {
+		t.Skip("no ontology to read")
+	}
+	if st, txt := tool.Call(context.Background(), map[string]any{"what": "wanted", "quality": "humidity", "level": "fair"}); st != "done" {
+		t.Fatalf("CONTROL: the person's wish: %s %s", st, txt)
+	}
+	for _, ctx := range []context.Context{context.WithValue(context.Background(), herOwnTask{}, true),
+		context.WithValue(context.Background(), loopSearching{}, true)} {
+		if st, txt := tool.Call(ctx, map[string]any{"what": "wanted", "quality": "humidity", "level": "high"}); st != "refused" {
+			t.Fatalf("her own task's wish: %s %s", st, txt)
+		}
+	}
+	if w := r.k.placeSaid("wanted_humidity"); w != "fair" {
+		t.Fatalf("the person's wish became %q", w)
+	}
+}
