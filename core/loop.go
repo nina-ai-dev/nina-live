@@ -85,19 +85,20 @@ type loopState struct {
 	holdOn    map[string]string    // a held line that is true only while a quality here is at a level → "quality,level"
 	stuck     map[string]string    // a quality → the held line that her search for its cause stopped (pursuit.go
 	//                                 pursuitEnd): taken back when a cause of it is known (dropStuck)
-	alerts  map[string]float64     // an alert's words → when it was said
-	kept    []string               // her offers kept while nobody was there, or quiet was asked
-	routes  []loopRoute            // which tool carries which deed on which class out
-	going   map[string]string      // what goes on, and where: what her director holds as begun and what a member's own level says, as last read (nil: not read yet)
-	occurs  []occRow               // a member's level that means an occurrence goes on (provides.yaml, occurrences:)
-	asks    map[string]float64     // "why(Q,L)": a question her rules could not answer → until when it is asked again
-	running map[string]*pursuitRun // a task of hers → the pursuit it is the body of (pursuit.go)
-	toldN   int                    // statements told of the place, her deeds done, persons asked: counted, so a round's
-	actedN  int                    // gain is what changed since the round before
-	askedN  int
-	advice  []adviceRow // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
-	shown   string      // the context line as last given
-	vocab   *loopVocab
+	alerts      map[string]float64 // an alert's words → when it was said
+	keptDropped int
+	kept        []keptNote             // her offers and news kept while nobody was there, quiet was asked or her voice was out of reach
+	routes      []loopRoute            // which tool carries which deed on which class out
+	going       map[string]string      // what goes on, and where: what her director holds as begun and what a member's own level says, as last read (nil: not read yet)
+	occurs      []occRow               // a member's level that means an occurrence goes on (provides.yaml, occurrences:)
+	asks        map[string]float64     // "why(Q,L)": a question her rules could not answer → until when it is asked again
+	running     map[string]*pursuitRun // a task of hers → the pursuit it is the body of (pursuit.go)
+	toldN       int                    // statements told of the place, her deeds done, persons asked: counted, so a round's
+	actedN      int                    // gain is what changed since the round before
+	askedN      int
+	advice      []adviceRow // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
+	shown       string      // the context line as last given
+	vocab       *loopVocab
 }
 
 // loopVocab is what can be lifted, read from her ontology's own source: nothing here names a quality or a class.
@@ -872,13 +873,8 @@ func (k *Core) loopMay() bool { return !k.quietNow() }
 func (k *Core) loopSayDone(words, why string) string {
 	note := "Your home's rules did something themselves (" + why + "): " + words + ". Tell the person in one sentence " +
 		"what was done and why. It is easily taken back: they need only say so."
-	k.mu.Lock()
-	nobody := k.presenceSeen && !k.presence.Present
-	k.mu.Unlock()
-	if nobody || k.quietNow() || k.View == nil {
-		k.loop.mu.Lock()
-		k.loop.kept = append(k.loop.kept, note)
-		k.loop.mu.Unlock()
+	if k.newsHeld() {
+		k.keepNote("done "+why, note)
 		return "done, kept to say"
 	}
 	k.View.Say("rules", "info", note)
@@ -890,13 +886,8 @@ func (k *Core) loopSayDone(words, why string) string {
 func (k *Core) loopSayNews(words, why string) string {
 	note := "Your home's rules tell you what became of it (" + why + "): " + words + ". Tell the person in one sentence; " +
 		"nothing is to be done for it."
-	k.mu.Lock()
-	nobody := k.presenceSeen && !k.presence.Present
-	k.mu.Unlock()
-	if nobody || k.quietNow() || k.View == nil {
-		k.loop.mu.Lock()
-		k.loop.kept = append(k.loop.kept, note)
-		k.loop.mu.Unlock()
+	if k.newsHeld() {
+		k.keepNote("news "+why, note)
 		return "kept"
 	}
 	k.View.Say("rules", "info", note)
@@ -1584,13 +1575,8 @@ func (k *Core) loopOffer(key, words, why string) string {
 	}
 	k.loop.ideas[key] = &loopIdea{at: now, open: true, words: words}
 	k.loop.mu.Unlock()
-	k.mu.Lock()
-	nobody := k.presenceSeen && !k.presence.Present
-	k.mu.Unlock()
-	if nobody || k.quietNow() || k.View == nil {
-		k.loop.mu.Lock()
-		k.loop.kept = append(k.loop.kept, note)
-		k.loop.mu.Unlock()
+	if k.newsHeld() {
+		k.keepNote("idea "+key, note)
 		return "kept"
 	}
 	k.View.Say("rules", "info", note)
@@ -1598,17 +1584,63 @@ func (k *Core) loopOffer(key, words, why string) string {
 }
 
 func (k *Core) loopSayKept(why string) {
-	if k.quietNow() || k.View == nil {
+	if k.quietNow() || k.View == nil || k.voiceDown() { // still kept (somebody away is told when they come in)
 		return
 	}
 	k.loop.mu.Lock()
 	kept := k.loop.kept
 	k.loop.kept = nil
+	dropped := k.loop.keptDropped
+	k.loop.keptDropped = 0
 	k.loop.mu.Unlock()
-	for _, n := range kept {
-		k.View.Say("rules", "info", n)
-		k.loopLog("idea", map[string]any{"how": "said", "kept": true, "why": why})
+	if len(kept) == 0 {
+		return
 	}
+	if len(kept) == 1 && dropped == 0 {
+		k.View.Say("rules", "info", kept[0].note)
+		k.loopLog("idea", map[string]any{"how": "said", "kept": true, "why": why})
+		return
+	}
+	// one digest: what her rules did and found meanwhile, oldest first (design/ontology/sensing-and-query.md, back online)
+	var b strings.Builder
+	fmt.Fprintf(&b, "While you could not speak (%s), your home's rules went on. Here is what they kept for the person, "+
+		"oldest first; tell it in a few sentences, the most important first, and do nothing for any of it before the "+
+		"person says so:", why)
+	for i, n := range kept {
+		fmt.Fprintf(&b, "\n%d. %s", i+1, n.note)
+	}
+	if dropped > 0 {
+		fmt.Fprintf(&b, "\n(%d older ones were dropped: there were too many.)", dropped)
+	}
+	k.View.Say("rules", "info", b.String())
+	k.loopLog("idea", map[string]any{"how": "said", "kept": len(kept), "dropped": dropped, "why": why, "digest": true})
+}
+
+// keptMax: the most notes kept for the person; past it the oldest is dropped (bounded, through any outage).
+const keptMax = 20
+
+// keptNote: a note kept for the person, by its key (a newer note of the same key takes the older one's place).
+type keptNote struct{ key, note string }
+
+// keepNote: a note kept to be said later, coalesced by key and bounded.
+func (k *Core) keepNote(key, note string) {
+	k.loop.mu.Lock()
+	defer k.loop.mu.Unlock()
+	k.loop.kept = slices.DeleteFunc(k.loop.kept, func(n keptNote) bool { return n.key == key })
+	k.loop.kept = append(k.loop.kept, keptNote{key, note})
+	if over := len(k.loop.kept) - keptMax; over > 0 {
+		k.loop.kept = k.loop.kept[over:]
+		k.loop.keptDropped += over
+	}
+}
+
+// newsHeld: what her rules have for the person waits: nobody is there, quiet is asked, she has no screen or voice, or
+// her voice's model is out of reach (the network down: said as one digest when it is back).
+func (k *Core) newsHeld() bool {
+	k.mu.Lock()
+	nobody := k.presenceSeen && !k.presence.Present
+	k.mu.Unlock()
+	return nobody || k.quietNow() || k.View == nil || k.voiceDown()
 }
 
 // loopSay: what the link has for her voice (a suggestion, an alert, a proposal nothing can carry out). An alert is
@@ -1787,7 +1819,7 @@ func (k *Core) loopSearch(q, l string) {
 	k.loop.searched = now
 	k.loop.mu.Unlock()
 	goal := fmt.Sprintf("Your home's rules have a question, and nobody is there to answer it: why is the %s %s here? Nothing they "+
-		"know to be going on or coming explains it. Find out by reading only: the home's own lines and queries, the calendar, the "+
+		"know to be going on or coming explains it. Find out by reading only: the home as its own model has it (home_read), the calendar, the "+
 		"forecast, her lists, what you remember of this hour on other days. Change nothing, show nothing, send nothing, and ask "+
 		"no person. Tell them each thing you find that is going on or coming with the tool consider (what=going or what=coming, "+
 		"with its occurrence; what=is for a level you read somewhere else; what=supposed for your own judgement that something "+

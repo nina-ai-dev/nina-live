@@ -523,8 +523,8 @@ func TestAWishGivenUpIsNewsNotAnIdea(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 		r.k.loop.mu.Lock()
 		for _, n := range r.k.loop.kept {
-			if strings.Contains(n, "not getting further") {
-				said = n
+			if strings.Contains(n.note, "not getting further") {
+				said = n.note
 			}
 		}
 		r.k.loop.mu.Unlock()

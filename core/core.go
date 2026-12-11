@@ -1782,6 +1782,7 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 				return o.Status, o.Text
 			}})
 	}
+	out = append(out, k.homeReadTool())         // a read, answered from her world: no deed (read.go)
 	return append(out, k.PackageTools(from)...) // installed plugins' own rules' cards (packages.go)
 }
 

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -213,4 +215,222 @@ func TestAPursuitStandingFromBeforeARestartGetsItsBody(t *testing.T) {
 	if !started() {
 		t.Fatal("the standing pursuit got no body at the start")
 	}
+}
+
+// a device that keeps what it was asked
+type keptCalls struct{ calls chan string }
+
+func (d keptCalls) Do(kind, role, op string, _ any) bool {
+	select {
+	case d.calls <- kind + " " + role + " " + op:
+	default:
+	}
+	return true
+}
+
+// With the network down her rules act and what came of it waits for the person: a person wanted it warmer, the room's
+// reading comes up from cold to fair (not yet warm), and her rules begin the heating themselves (remedy.llp reach:
+// below(Q, M) and a function that pushes Q there; beginning a function is mild, hers to do), no model asked. Her own
+// deed reaches the home's member and its answer comes back. Her voice is out of reach: nothing is said meanwhile, the
+// news is kept; when her voice is back it is said as one digest.
+//
+// (The answer here is a refusal: her own deed on "here" names no device, and the air domain never picks a room
+// (air_which.llp). Where her own deed acts is a question for the design: design/ontology/sensing-and-query.md.)
+func TestWithTheNetworkDownHerRulesActAndTheNewsWaitsForHerVoice(t *testing.T) {
+	p := newPushRig(t)
+	down := errors.New("dial tcp: lookup generativelanguage.googleapis.com: no such host")
+	p.k.Strain("mind", down)
+	p.k.Strain("voice", down)
+	for c := 14.0; c <= 16.0; c += 0.5 { // cold: the first level known, no edge
+		p.reads(c)
+	}
+	p.k.loopTellAs(thePerson, "wanted_temperature", "high", levelStands)
+	for c := 16.5; c <= 21; c += 0.5 { // up to fair
+		p.reads(c)
+	}
+	carried := func() (out []string) {
+		p.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			var d struct{ Verb, Status string }
+			if e.Kind == "carried" && json.Unmarshal(e.Data, &d) == nil {
+				out = append(out, d.Verb+" "+d.Status)
+			}
+			return nil
+		}, "ontology")
+		return
+	}
+	for deadline := time.Now().Add(10 * time.Second); len(carried()) == 0 && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if got := carried(); len(got) == 0 || !strings.HasPrefix(got[0], "HEAT_ON ") {
+		t.Fatalf("with the network down her rules did not carry out their own deed: %v (edges %v)", got, p.edges(0, 0))
+	}
+	notes := func() []string {
+		p.v.mu.Lock()
+		defer p.v.mu.Unlock()
+		return slices.Clone(p.v.notes)
+	}
+	time.Sleep(300 * time.Millisecond)
+	for _, n := range notes() {
+		if strings.Contains(n, "heat") {
+			t.Fatalf("said with her voice out of reach: %s", n)
+		}
+	}
+	p.k.loop.mu.Lock()
+	kept := len(p.k.loop.kept)
+	p.k.loop.mu.Unlock()
+	if kept == 0 {
+		t.Fatal("nothing kept for the person while her voice was out of reach")
+	}
+	p.k.Strain("voice", nil) // her voice is back
+	var said []string
+	for deadline := time.Now().Add(5 * time.Second); len(said) == 0 && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+		for _, n := range notes() {
+			if strings.Contains(n, "heat") {
+				said = append(said, n)
+			}
+		}
+	}
+	if len(said) != 1 {
+		t.Fatalf("her voice back, what was kept was said %d times: %v", len(said), said)
+	}
+	p.k.loop.mu.Lock()
+	defer p.k.loop.mu.Unlock()
+	if len(p.k.loop.kept) != 0 {
+		t.Fatalf("still kept after it was said: %v", p.k.loop.kept)
+	}
+}
+
+// What is kept for the person is bounded and coalesced: one note a key (the newest), at most keptMax, the oldest
+// dropped and counted.
+func TestKeptNewsIsBoundedAndCoalesced(t *testing.T) {
+	var k Core
+	for i := 0; i < keptMax+5; i++ {
+		k.keepNote(fmt.Sprint("news ", i), fmt.Sprint("note ", i))
+		k.keepNote("news same", fmt.Sprint("same ", i))
+	}
+	if len(k.loop.kept) != keptMax || k.loop.keptDropped == 0 {
+		t.Fatalf("kept %d, dropped %d", len(k.loop.kept), k.loop.keptDropped)
+	}
+	same := 0
+	for _, n := range k.loop.kept {
+		if n.key == "news same" {
+			same++
+			if n.note != fmt.Sprint("same ", keptMax+4) {
+				t.Fatalf("not the newest: %s", n.note)
+			}
+		}
+	}
+	if same != 1 {
+		t.Fatalf("one key kept %d times", same)
+	}
+}
+
+// A read is no deed: home_read answers from her world and reaches no device, no gate and no rule of hers; it works
+// with the network down. A device that does not answer is said not to, its last reading not passed off as now.
+// CONTROL: the same question through a domain's QUERY verb crosses her gate.
+func TestAReadIsAnsweredFromTheWorldAndIsNoDeed(t *testing.T) {
+	d := keptCalls{calls: make(chan string, 16)}
+	rigDevice = d
+	defer func() { rigDevice = nil }()
+	p := newPushRig(t)
+	p.k.Strain("mind", errors.New("dial tcp: connect: network is unreachable"))
+	p.reads(23.5)
+	gates := func() (n int) {
+		p.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == "gate" {
+				n++
+			}
+			return nil
+		}, "ontology")
+		return
+	}
+	var read tasks.Tool
+	for _, tool := range p.k.HomeToolsFrom(FromTask) {
+		if tool.Name == "home_read" {
+			read = tool
+		}
+	}
+	if read.Call == nil || !read.Bound {
+		t.Fatal("her tasks have no home_read, or it is not a reading tool")
+	}
+	before := gates()
+	status, text := read.Call(tasks.WithReading(context.Background()), map[string]any{})
+	if status != "done" || !strings.Contains(text, "ventilation unit:") || !strings.Contains(text, "level: temperature here: fair") {
+		t.Fatalf("home_read: %s %s", status, text)
+	}
+	t.Logf("home_read:\n%s", text)
+	_, bed := read.Call(context.Background(), map[string]any{"about": "bedroom ventilation"})
+	if strings.Contains(bed, "living room") || !strings.Contains(bed, "ventilation unit: bedroom ventilation (bedroom): stopped") {
+		t.Fatalf("narrowed to the bedroom's ventilation: %s", bed)
+	}
+	if _, none := read.Call(context.Background(), map[string]any{"about": "garage"}); !strings.Contains(none, "knows nothing about") {
+		t.Fatalf("a thing the home does not have: %s", none)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := gates(); n != before {
+		t.Fatalf("a read crossed her gate %d times", n-before)
+	}
+	select {
+	case c := <-d.calls:
+		t.Fatalf("a read asked a device: %s", c)
+	default:
+	}
+	for _, tool := range p.k.HomeToolsFrom(FromTask) { // CONTROL: the old way, a QUERY, is a deed at the gate
+		if tool.Name == "home_air" {
+			tool.Call(context.Background(), map[string]any{"intent": "QUERY", "device": "lab ventilation"})
+		}
+	}
+	if gates() == before {
+		t.Fatal("CONTROL: a QUERY did not cross the gate either (the count is blind)")
+	}
+}
+
+// Bounded with the network down (sensing-and-query.md, non-functional 6): the room's temperature swings between fair
+// and warm for days of readings, the model and the voice out of reach; her rules are told each swing, and what is
+// held for later (news kept for the person, pursuits waiting for the model, the sensing port) stays bounded, and her
+// goroutines come back to where they were.
+func TestWithTheNetworkDownSensingStaysBounded(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a soak")
+	}
+	p := newPushRig(t)
+	down := errors.New("dial tcp: connect: network is unreachable")
+	p.k.Strain("mind", down)
+	p.k.Strain("voice", down)
+	p.reads(20.0)
+	time.Sleep(time.Second)
+	base := runtime.NumGoroutine()
+	const swings = 6
+	for i := 0; i < swings; i++ {
+		for c := 20.5; c <= 30; c += 0.5 {
+			p.reads(c)
+		}
+		for c := 29.5; c >= 20; c -= 0.5 {
+			p.reads(c)
+		}
+	}
+	got := p.edges(2*swings, 30*time.Second)
+	if len(got) < 2*swings {
+		t.Fatalf("%d swings told her rules %d edges", swings, len(got))
+	}
+	var now int
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if now = runtime.NumGoroutine(); now <= base+5 {
+			break
+		}
+	}
+	if now > base+5 {
+		t.Fatalf("goroutines: %d before, %d after %d swings", base, now, swings)
+	}
+	p.k.loop.mu.Lock()
+	kept, waiting := len(p.k.loop.kept), len(p.k.loop.suspended)
+	p.k.loop.mu.Unlock()
+	p.k.sense.mu.Lock()
+	pending := len(p.k.sense.pending)
+	p.k.sense.mu.Unlock()
+	if kept > keptMax || waiting > 2*len(p.k.carriers) || pending > len(p.k.carriers) {
+		t.Fatalf("held: %d kept, %d waiting, %d pending", kept, waiting, pending)
+	}
+	t.Logf("%d edges; goroutines %d → %d; held: %d kept, %d waiting, %d pending", len(got), base, now, kept, waiting, pending)
 }

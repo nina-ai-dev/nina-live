@@ -41,6 +41,16 @@ func (k *Core) strainWell(source string) {
 	if was && source == "mind" { // her model is back: what waited for it starts (pursuit.go)
 		go k.pursuitResume()
 	}
+	if was && source == "voice" { // her voice is back: what her rules kept meanwhile, as one digest (loop.go)
+		go k.loopSayKept("her voice was out of reach")
+	}
+}
+
+// voiceDown: her voice's model is out of reach now (strained: the network down, or the service busy or spent).
+func (k *Core) voiceDown() bool {
+	k.strainMu.Lock()
+	defer k.strainMu.Unlock()
+	return k.strained["voice"]
 }
 
 // strainState is guarded apart from k.mu (an error may come from inside a call that holds it).
