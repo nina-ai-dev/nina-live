@@ -114,3 +114,45 @@ func TestARoomsThermometerIsALevelForHerRules(t *testing.T) {
 		t.Fatalf("told her director (CONTROLS: not at the first look, not twice): %v", got)
 	}
 }
+
+// A level last known high, not known for a while (a slow rise passes a borderline), then read fair, has changed: the
+// last known level is kept through not knowing (localhost, 2026-12-11: humidity 41 → 79 % and no edge was told).
+func TestALevelKnownAgainAfterABorderlineIsAnEdge(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if len(r.k.carriers) == 0 || r.k.gate == nil {
+		t.Skip("this catalog's ontology has no carriers' reads, or the ontology is off")
+	}
+	if _, known := r.k.levels()["temperature,here"]; known {
+		t.Skip("the rig reads a temperature here from the start")
+	}
+	r.k.levelMu.Lock()
+	r.k.levelWas = map[string]string{"temperature,here": "high"}
+	r.k.levelMu.Unlock()
+	r.k.tellLevels() // not known now: nothing told, the high kept
+	at := r.k.Cfg.Now()
+	for _, c := range []float64{20.3, 20.4} {
+		at += 600
+		if _, err := r.k.World.Apply(semhome.Event{At: at, Kind: "ha_state",
+			HA: &semhome.HAState{EntityID: "sensor.kitchen_vlad_s_echo_dot_temperature", State: strconv.FormatFloat(c, 'f', 1, 64)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.k.tellLevels()
+	var told []string
+	deadline := time.Now().Add(10 * time.Second)
+	for len(told) == 0 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+		told = nil
+		r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == "level" {
+				var d struct{ Edge string }
+				json.Unmarshal(e.Data, &d)
+				told = append(told, d.Edge)
+			}
+			return nil
+		}, "ontology")
+	}
+	if len(told) != 1 || told[0] != "became(temperature,here,fair)" {
+		t.Fatalf("high, not known, fair: %v", told)
+	}
+}

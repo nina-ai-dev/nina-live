@@ -10,6 +10,7 @@ package core
 // low. A level the world does not know is no atom at all.
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -133,7 +134,19 @@ func (k *Core) tellLevels() {
 	now := k.levels()
 	k.levelMu.Lock()
 	was := k.levelWas
-	k.levelWas = now
+	// the last known level is kept through a spell of not knowing: a reading that rises slowly passes a borderline
+	// where the level is not known, and fair, unknown, high is still an edge (localhost, 2026-12-11: humidity rose
+	// from 41 to 79 % and no edge was told)
+	kept := maps.Clone(now)
+	for key, l := range was {
+		if _, ok := kept[key]; !ok {
+			kept[key] = l
+		}
+	}
+	if was == nil {
+		kept = now
+	}
+	k.levelWas = kept
 	k.levelMu.Unlock()
 	if was == nil {
 		return
