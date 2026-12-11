@@ -121,7 +121,7 @@ func TestAWishsQuestionIsTheWishs(t *testing.T) {
 	time.Sleep(300 * time.Millisecond) // a question of its own would come late (go)
 	q, _ = r.k.pursuitOf("question", "temperature")
 	w, _ = r.k.pursuitOf("wish", "temperature")
-	if q.budget != "three" || w.budget != "five" {
+	if q.budget != "three" || w.budget != "five" || w.asker != "person" {
 		t.Fatalf("the wish's own question: question %+v, wish %+v; pursuits %+v", q, w, r.k.pursuits())
 	}
 }
@@ -149,5 +149,26 @@ func TestWhatStandsIsShownInThePersonsWord(t *testing.T) {
 	}, "view")
 	if !strings.Contains(line, "dog barking is going on") || strings.Contains(line, "unnamed") {
 		t.Fatalf("what stands, shown: %q", line)
+	}
+}
+
+// A wish her rules take up themselves (a cause known: cooking) is still the person's: its asker is kept (localhost,
+// 2026-12-11: the wish for less humidity ended with asker "").
+func TestAWishHerRulesTookUpIsThePersons(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil || !r.k.knows("pursue(") {
+		t.Skip("no ontology to read, or one without pursuits")
+	}
+	tool.Call(context.Background(), map[string]any{"what": "going", "occurrence": "cooking"})
+	tool.Call(context.Background(), map[string]any{"what": "is", "quality": "humidity", "level": "high"})
+	tool.Call(context.Background(), map[string]any{"what": "wanted", "quality": "humidity", "direction": "less"})
+	var w pursuit
+	for i := 0; i < 100 && w.budget == ""; i++ {
+		w, _ = r.k.pursuitOf("wish", "humidity")
+		time.Sleep(50 * time.Millisecond)
+	}
+	if w.budget == "" || w.asker != "person" {
+		t.Fatalf("the wish: %+v; pursuits %+v", w, r.k.pursuits())
 	}
 }

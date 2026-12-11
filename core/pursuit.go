@@ -321,17 +321,21 @@ func (k *Core) pursueWish(q, l, cur string, helped bool) {
 	if g == nil || cur == l {
 		return
 	}
-	if p, ok := k.pursuitOf("wish", q); ok && p.l == l {
-		return
+	var atoms []string
+	if p, ok := k.pursuitOf("wish", q); !ok || p.l != l {
+		atoms = append(atoms, "pursue(wish,"+q+","+l+")")
 	}
-	atoms := []string{"pursue(wish," + q + "," + l + ")"}
-	if !helped && cur != "" && cur != "fair" {
+	// taken up already, by her rules from what was said (a relative word's toward, wanted_): still the person's, and
+	// its question still to be raised (localhost, 2026-12-11: "I would like it warmer" took up a wish of eight with no
+	// question and no asker). OPEN (ontology): raise_question takes budget_now(wish,…), which stands only in the beat
+	// the wish was taken up; told later, the raise finds none and no question comes (nina-narratives ontology/pursuit)
+	if _, asked := k.pursuitOf("question", q); !asked && !helped && cur != "" && cur != "fair" {
 		atoms = append(atoms, fmt.Sprintf("raise(%s,%s,%s,%s)", q, cur, q, l))
 	}
+	k.loopTellAs(herRules, "asker_wish_"+q, "person", pursuitStands)
 	if atoms = k.knownOnly(atoms); len(atoms) == 0 {
 		return
 	}
-	k.loopTellAs(herRules, "asker_wish_"+q, "person", pursuitStands)
 	if _, _, err := k.loopTold(g, false, nil, atoms...); err != nil {
 		k.loopLog("pursuit", map[string]any{"aim": "wish", "quality": q, "level": l, "error": err.Error()})
 	}
