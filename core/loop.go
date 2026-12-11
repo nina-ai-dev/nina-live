@@ -80,6 +80,7 @@ type loopState struct {
 	wishing  map[string]int         // the qualities a wish is being lifted for now: its own question is the wish's (raise)
 	ideas    map[string]*loopIdea   // "deed,class": her own idea
 	holds    map[string]float64     // what her rules concluded, in words → until when it is shown
+	holdOn   map[string]string      // a held line that is true only while a quality here is at a level → "quality,level"
 	alerts   map[string]float64     // an alert's words → when it was said
 	kept     []string               // her offers kept while nobody was there, or quiet was asked
 	routes   []loopRoute            // which tool carries which deed on which class out
@@ -611,7 +612,12 @@ func (k *Core) loopReached(q, l string) {
 	if k.loop.holds == nil {
 		k.loop.holds = map[string]float64{}
 	}
-	k.loop.holds[fmt.Sprintf("the %s is %s here now, as it was wanted", plainWord(q), l)] = k.Cfg.Now() + holdStands
+	line := fmt.Sprintf("the %s is %s here now, as it was wanted", plainWord(q), l)
+	k.loop.holds[line] = k.Cfg.Now() + holdStands
+	if k.loop.holdOn == nil {
+		k.loop.holdOn = map[string]string{}
+	}
+	k.loop.holdOn[line] = q + "," + l
 	k.loop.mu.Unlock()
 	k.loopLog("reached", map[string]any{"quality": q, "level": l})
 	k.loopShow()
@@ -1259,6 +1265,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 	judged := judgedIn(out)               // explanations that rest on her model's judgement, no rule of hers (ontology/pursuit)
 	bears := map[string]map[string]bool{} // her rules' because(class, quality, level): what a class bears on
 	seen := map[string]bool{}
+	lineOn := map[string]string{} // a line about why a quality is at a level: held only while it is (holdOn)
 	for _, a := range out {
 		if seen[a] || slices.Contains(asked, a) && !strings.HasPrefix(a, "why(") {
 			continue
@@ -1279,9 +1286,12 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 				line += " (the level is a person's word, not read)"
 			}
 			lines = append(lines, line)
+			lineOn[line] = x[0] + "," + x[1]
 			answered[x[0]+","+x[1]] = true
 		case n == "carried" && len(x) == 3:
-			lines = append(lines, fmt.Sprintf("the %s is %s %s too, and that comes in here", w[0], w[1], whereWord(x[2])))
+			line := fmt.Sprintf("the %s is %s %s too, and that comes in here", w[0], w[1], whereWord(x[2]))
+			lines = append(lines, line)
+			lineOn[line] = x[0] + "," + x[1]
 			answered[x[0]+","+x[1]] = true
 		case n == "foreseen" && len(x) == 4:
 			lines = append(lines, fmt.Sprintf("%s is coming: it makes the %s %s, which is bad for the %s going on", w[1], w[2], w[3], w[0]))
@@ -1301,8 +1311,8 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 				}
 				bears[x[0]][x[1]] = true
 			}
-		case (n == "propose" || n == "suggest") && len(x) == 2 && a != stockProposal:
-			mine = append(mine, idea{n, x[0], x[1]})
+		case (n == "propose" || n == "suggest" || n == "guessed") && len(x) == 2 && a != stockProposal:
+			mine = append(mine, idea{n, x[0], x[1]}) // guessed: a suggest her rules held back, as it rests on a guess
 		case n == "stands" || n == "overruled" || n == "unsure" || n == "next_up" || n == "wanted_for":
 			lines = append(lines, plainWord(n)+": "+strings.Join(w, ", "))
 		}
@@ -1373,7 +1383,9 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 			}
 		default:
 			asked := ""
-			guess := len(judged) > 0 && m.kind == "suggest"
+			// the bound on her model's credit is her rules' (ontology/pursuit not_on_a_guess: guessed); an older image
+			// without it: her host's own check, a suggest in a beat that concluded judged
+			guess := m.kind == "guessed" || len(judged) > 0 && m.kind == "suggest"
 			if m.kind == "suggest" && !guess { // a person's to decide: her one question, with its card
 				asked = k.loopAskPerson(nil, m.deed, m.class, words, !offer)
 			}
@@ -1415,8 +1427,14 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 	if k.loop.holds == nil {
 		k.loop.holds = map[string]float64{}
 	}
+	if k.loop.holdOn == nil {
+		k.loop.holdOn = map[string]string{}
+	}
 	for _, l := range lines {
 		k.loop.holds[l] = now + holdStands
+		if on := lineOn[l]; on != "" {
+			k.loop.holdOn[l] = on
+		}
 	}
 	k.loop.mu.Unlock()
 	k.loopShow()
@@ -1707,10 +1725,14 @@ func (k *Core) loopShow() {
 	for q, l := range ends {
 		said = append(said, fmt.Sprintf("the %s is wanted %s here", plainWord(q), l))
 	}
+	levels := k.levels() // read before her loop's lock: a line about a level that moved stands no longer
 	k.loop.mu.Lock()
 	for l, until := range k.loop.holds {
-		if until <= now {
+		on := strings.SplitN(k.loop.holdOn[l], ",", 2)
+		moved := len(on) == 2 && levels[on[0]+",here"] != "" && levels[on[0]+",here"] != on[1]
+		if until <= now || moved { // "high because of the cooking" after it read fair (claudia, 2026-12-11)
 			delete(k.loop.holds, l)
+			delete(k.loop.holdOn, l)
 			continue
 		}
 		held = append(held, l)

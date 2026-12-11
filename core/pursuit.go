@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -94,7 +95,7 @@ func (k *Core) unnamed(v *loopVocab, who, words string, make bool) string {
 			continue
 		}
 		switch w := k.placeSaid("called_" + c); {
-		case strings.EqualFold(w, words):
+		case wordsMeet(w, words): // "the dog" is the "dog barking" said before (claudia, 2026-12-11: a second member, no cause)
 			return c
 		case w == "" && free == "":
 			free = c
@@ -106,6 +107,38 @@ func (k *Core) unnamed(v *loopVocab, who, words string, make bool) string {
 		return free
 	}
 	return ""
+}
+
+// wordsMeet: two namings of one nameless occurrence: the same words, or every word of one in the other ("the dog",
+// "the dog barking"), articles and the like aside.
+func wordsMeet(a, b string) bool {
+	if strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b)) {
+		return a != ""
+	}
+	words := func(s string) map[string]bool {
+		out := map[string]bool{}
+		for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+			switch w {
+			case "a", "an", "the", "some", "this", "that", "my", "our", "their", "his", "her", "its", "of":
+				continue
+			}
+			out[w] = true
+		}
+		return out
+	}
+	x, y := words(a), words(b)
+	if len(x) == 0 || len(y) == 0 {
+		return false
+	}
+	if len(x) > len(y) {
+		x, y = y, x
+	}
+	for w := range x {
+		if !y[w] {
+			return false
+		}
+	}
+	return true
 }
 
 // pursuits: what she pursues now, read from the world.

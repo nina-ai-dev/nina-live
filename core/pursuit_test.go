@@ -172,3 +172,23 @@ func TestAWishHerRulesTookUpIsThePersons(t *testing.T) {
 		t.Fatalf("the wish: %+v; pursuits %+v", w, r.k.pursuits())
 	}
 }
+
+// One nameless occurrence named twice in other words is one member ("the dog barking", later "the dog"): a second
+// member had no place, and her model's supposition explained nothing (claudia's pass, 2026-12-11: V3).
+func TestANamelessOccurrenceIsKnownByPartOfItsWords(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		meet bool
+	}{
+		{"the dog barking", "the dog", true},
+		{"dog barking", "Dog", true},
+		{"the sourdough", "sourdough proofing", true},
+		{"the dog barking", "the drill", false},
+		{"", "the dog", false},
+		{"the", "the dog", false},
+	} {
+		if got := wordsMeet(c.a, c.b); got != c.meet {
+			t.Errorf("wordsMeet(%q, %q) = %v, want %v", c.a, c.b, got, c.meet)
+		}
+	}
+}
