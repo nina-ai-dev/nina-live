@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -69,5 +70,49 @@ func writeFile(t *testing.T, p, s string) {
 	t.Helper()
 	if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A plugin's call held for the person's answer is pending, not a failure: the task said "Google Drive reported a
+// failure, share it yourself" while her card asked the person (Pascal, 2026-12-11).
+func TestACallHeldForThePersonIsPendingNotAFailure(t *testing.T) {
+	for _, tc := range []struct{ text, status string }{
+		{"google_doc_share: the server asks the person to confirm: Allow nina to use share_file? (Nina asks the person now)", "pending"},
+		{"quota exceeded", "error"}, // CONTROL: a failure is still one
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var m map[string]any
+			json.NewDecoder(r.Body).Decode(&m)
+			if m["id"] == nil {
+				w.WriteHeader(202)
+				return
+			}
+			var res any
+			switch m["method"] {
+			case "initialize":
+				res = map[string]any{"protocolVersion": "2025-03-26"}
+			case "tools/list":
+				res = map[string]any{"tools": []any{map[string]any{"name": "share", "description": "share"}}}
+			case "tools/call":
+				res = map[string]any{"isError": true, "content": []any{map[string]any{"type": "text", "text": tc.text}}}
+			}
+			b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": m["id"], "result": res})
+			w.Header().Set("Content-Type", "application/json")
+			w.Write(b)
+		}))
+		ctx := context.Background()
+		c, err := Dial(ctx, Server{Name: "g", URL: srv.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tools, err := c.Tools(ctx)
+		if err != nil || len(tools) != 1 {
+			t.Fatal(tools, err)
+		}
+		st, text := tools[0].Call(ctx, nil)
+		srv.Close()
+		if st != tc.status || st == "pending" && (!strings.Contains(text, "waits for their answer") || strings.Contains(text, "failure")) {
+			t.Fatalf("%q: %s %q", tc.text, st, text)
+		}
 	}
 }

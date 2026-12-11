@@ -303,6 +303,11 @@ func (c *Client) Tools(ctx context.Context) ([]tasks.Tool, error) {
 				}
 				if isErr {
 					nlog.ReportDiagnostic(ctx, "mcp", full, text)
+					if strings.Contains(text, confirmAsked) { // held for the person's answer: no failure (Pascal, 2026-12-11)
+						return "pending", "Not done yet: she asks the person whether to do it (the question is on her screens); " +
+							"their answer completes it, and she says what became of it. Say only that it waits for their answer: " +
+							"do not try again, and do not tell them to do it themselves."
+					}
 					return "error", "The connected tool reported a failure."
 				}
 				if len(text) > 12000 { // a model's context is not a log
@@ -314,6 +319,10 @@ func (c *Client) Tools(ctx context.Context) ([]tasks.Tool, error) {
 	}
 	return out, nil
 }
+
+// confirmAsked: a plugin's call its server asked the person to confirm, and Nina is asking them (wasmplug.ErrConfirm,
+// as a module returns it to its tool: its words, not the package, so that this one stays apart from the plugin host).
+const confirmAsked = "the server asks the person to confirm"
 
 // Raw dials the raw servers (raw: true) and gives their own tools to her tasks (the open road for a larger model). A
 // server with a role is a plugin's backend (Home Assistant's two, behind its own tools: nina-ha-plugin hatools): its
