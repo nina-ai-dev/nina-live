@@ -29,7 +29,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+	"gopkg.in/yaml.v3"
 
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -71,6 +73,7 @@ type loopState struct {
 	routes  []loopRoute          // which tool carries which deed on which class out
 	going   map[string]bool      // what her director holds as begun, as last read (nil: not read yet)
 	asks    map[string]float64   // "why(Q,L)": a question her rules could not answer → until when it is asked again
+	advice  []adviceRow          // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
 	shown   string               // the context line as last given
 	vocab   *loopVocab
 }
@@ -193,6 +196,7 @@ func (k *Core) loopRoutes(g *ontolink.Gate) {
 	sort.Slice(rs, func(i, j int) bool { return rs[i].plugin+" "+rs[i].verb < rs[j].plugin+" "+rs[j].verb })
 	k.loop.mu.Lock()
 	k.loop.routes = rs
+	k.loop.advice = readAdvice(ontologyOf(k.Cfg))
 	k.loop.mu.Unlock()
 }
 
@@ -467,6 +471,81 @@ func (k *Core) loopGoing() map[string]string {
 	}
 	k.loop.mu.Unlock()
 	return out
+}
+
+// adviceRow: a member's rule that advises a deed, and the verb of the member's that carries it out.
+type adviceRow struct {
+	Member string `yaml:"member"`
+	Rule   string `yaml:"rule"`
+	Deed   string `yaml:"deed"`
+	Class  string `yaml:"class"`
+	Verb   string `yaml:"verb"`
+}
+
+func readAdvice(ontology string) []adviceRow {
+	if ontology == "" {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(ontology, "provides.yaml"))
+	if err != nil {
+		return nil
+	}
+	var t struct {
+		Advice []adviceRow `yaml:"advice"`
+	}
+	if yaml.Unmarshal(b, &t) != nil {
+		return nil
+	}
+	return t.Advice
+}
+
+// loopAdvice: a domain's own advice is an idea of hers. The rule that fired is one her ontology's table names: her
+// director is told idea(D,K) and her agency says what becomes of it (hers to offer, a person's to decide, nothing);
+// she offers it once, in the domain's own sentence, with the verb that does it. → taken: the domain does not say it
+// itself (when her director cannot be asked it does, as before: nothing is lost).
+func (k *Core) loopAdvice(r metishome.Reasoning, rule string) bool {
+	g := k.gate
+	base, _, _ := strings.Cut(rule, "[")
+	k.loop.mu.Lock()
+	var row *adviceRow
+	for i := range k.loop.advice {
+		if a := &k.loop.advice[i]; a.Member == r.Domain && a.Rule == base {
+			row = a
+		}
+	}
+	k.loop.mu.Unlock()
+	if g == nil || row == nil || base == "" || !k.knows("idea") {
+		return false
+	}
+	text := firstNonEmpty(r.Text, r.Line)
+	go func() {
+		atom := fmt.Sprintf("idea(%s,%s)", row.Deed, row.Class)
+		out, err := k.loopConsider(g, atom)
+		kind := ""
+		for _, a := range out {
+			if n, x := atomOf(a); (n == "propose" || n == "suggest") && len(x) == 2 && x[0] == row.Deed && x[1] == row.Class && kind != "suggest" {
+				kind = n
+			}
+		}
+		how := "left by her rules"
+		switch {
+		case err != nil || out == nil:
+			how = "the domain's own word"
+			if k.View != nil {
+				k.View.Deliver(view.Line{Source: view.Rules, Domain: r.Domain, Kind: r.Kind, Text: r.Line})
+			}
+		case kind != "":
+			words := fmt.Sprintf("%q. It is %s; on the person's yes, it is done by the tool home_%s with intent %s", text,
+				map[bool]string{true: "for a person to decide", false: "easily taken back"}[kind == "suggest"], row.Member, row.Verb)
+			how = k.loopOffer(r.Domain+":"+rule, words, "the "+r.Domain+"'s advice")
+		}
+		d := map[string]any{"member": r.Domain, "rule": rule, "asked": atom, "concluded": out, "how": how}
+		if err != nil {
+			d["error"] = err.Error()
+		}
+		k.loopLog("advice", d)
+	}()
+	return true
 }
 
 // loopAsks: the atoms, and with them every question her rules could not answer while its level still stands: what is

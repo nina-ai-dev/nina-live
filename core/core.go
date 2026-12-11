@@ -1461,6 +1461,9 @@ func (k *Core) reasoning(r metishome.Reasoning) {
 		}
 	}
 	k.Log.Append(k.Cfg.Now(), "reasoning", r.Kind, r.Domain, "", d, 1)
+	if !adapterFailure && k.loopAdvice(r, ref.Event) {
+		return // a domain's own advice is an idea of hers: her director says what becomes of it (core/loop.go)
+	}
 	k.View.Deliver(view.Line{Source: view.Rules, Domain: r.Domain, Kind: r.Kind, Text: r.Line})
 }
 

@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -108,5 +112,41 @@ func TestWhatGoesOnIsAReadingForHerRules(t *testing.T) {
 	}
 	if got := r.k.knownOnly([]string{"at(cooking,here)", "no_such_reading(x)", "quiet"}); slices.Contains(got, "no_such_reading(x)") || len(got) != 2 {
 		t.Fatalf("CONTROL: a reading her rules do not know is never put to her director: %v", got)
+	}
+}
+
+// A domain's own advice is an idea of hers: her director is asked, and she offers it once with the verb that does it;
+// a rule no row names is the domain's own to say, as before.
+func TestADomainsAdviceIsAnIdeaOfHers(t *testing.T) {
+	r := newRig(t, tasks.All)
+	r.k.loop.mu.Lock()
+	rows := len(r.k.loop.advice)
+	r.k.loop.mu.Unlock()
+	if r.k.gate == nil || rows == 0 {
+		t.Skip("the ontology is off, or its table has no advice")
+	}
+	advice := metishome.Reasoning{Domain: "air", Kind: "event", Text: "It turned cold outside: shall I switch winter mode on?",
+		Line: "air noticed: It turned cold outside: shall I switch winter mode on?", Reply: map[string]any{"ref": map[string]any{"event": "cold_advice[U=u1]"}}}
+	r.k.reasoning(advice)
+	r.k.reasoning(advice)
+	r.k.reasoning(metishome.Reasoning{Domain: "air", Kind: "event", Text: "x", Line: "air noticed: x", Reply: map[string]any{"ref": map[string]any{"event": "fan_night[U=u1]"}}})
+	var hows []string
+	deadline := time.Now().Add(10 * time.Second)
+	for len(hows) < 2 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+		hows = nil
+		r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == "advice" {
+				var d struct{ How string }
+				json.Unmarshal(e.Data, &d)
+				hows = append(hows, d.How)
+			}
+			return nil
+		}, "ontology")
+	}
+	sort.Strings(hows)
+	t.Logf("advice: %v", hows)
+	if len(hows) != 2 || hows[0] != "offered before" || hows[1] != "said" && hows[1] != "kept" {
+		t.Fatalf("the air's advice, fired twice (offered once, by her): %v", hows)
 	}
 }
