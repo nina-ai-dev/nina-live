@@ -79,3 +79,21 @@ func TestWhatIsSaidOfTheWorldGoesThroughHerRules(t *testing.T) {
 		t.Fatalf("CONTROL: a quality her ontology does not have: %s: %s", status, text)
 	}
 }
+
+// What her director holds as begun is a reading of every question (at: goes on here), with what was said.
+func TestWhatGoesOnIsAReadingForHerRules(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if _, ok := r.k.ConsiderTool(); !ok || r.k.gate == nil {
+		t.Skip("no ontology to read, or the ontology is off")
+	}
+	r.k.loopGoingRead() // the first look: nothing has just begun
+	r.k.loop.mu.Lock()
+	r.k.loop.going = map[string]bool{"cooking": true}
+	r.k.loop.mu.Unlock()
+	if w := r.k.loopWorld([]string{"quiet"}); !slices.Contains(w, "at(cooking,here)") || !slices.Contains(w, "quiet") {
+		t.Fatalf("her world while cooking goes on: %v", w)
+	}
+	if got := r.k.knownOnly([]string{"at(cooking,here)", "no_such_reading(x)", "quiet"}); slices.Contains(got, "no_such_reading(x)") || len(got) != 2 {
+		t.Fatalf("CONTROL: a reading her rules do not know is never put to her director: %v", got)
+	}
+}

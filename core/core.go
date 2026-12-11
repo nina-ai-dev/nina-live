@@ -1408,10 +1408,11 @@ func (k *Core) homeBeat() {
 	}
 	k.Home.Beat()
 	k.checkMachine()
-	k.publishCards() // her director's open choices and her plan's ways (core/ways.go)
-	k.tellLevels()   // a level of the home that changed: an edge for her rules (core/levels.go)
-	k.loopShow()     // what stands of what was said and concluded, for her context (core/loop.go)
-	k.stockPart()    // the day's part turned: the supplies' stock looked at again (core/stock.go)
+	k.publishCards()  // her director's open choices and her plan's ways (core/ways.go)
+	k.tellLevels()    // a level of the home that changed: an edge for her rules (core/levels.go)
+	k.loopGoingRead() // what goes on, for her rules' readings; a new occurrence beside another is an edge (core/loop.go)
+	k.loopShow()      // what stands of what was said and concluded, for her context (core/loop.go)
+	k.stockPart()     // the day's part turned: the supplies' stock looked at again (core/stock.go)
 }
 
 func (k *Core) reasoning(r metishome.Reasoning) {

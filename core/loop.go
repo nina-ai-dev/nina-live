@@ -69,6 +69,7 @@ type loopState struct {
 	alerts  map[string]float64   // an alert's words → when it was said
 	kept    []string             // her offers kept while nobody was there, or quiet was asked
 	routes  []loopRoute          // which tool carries which deed on which class out
+	going   map[string]bool      // what her director holds as begun, as last read (nil: not read yet)
 	shown   string               // the context line as last given
 	vocab   *loopVocab
 }
@@ -243,14 +244,22 @@ func (k *Core) loopRoute(deed, class string) string {
 	return fmt.Sprintf("it is done by the tool home_%s with intent %s", r.plugin, r.verb)
 }
 
-// loopWorld: the world's readings with what was said laid over them. A person's word about a level stands before a
-// sensor's for the same quality and sphere while it stands; what they said is going on or coming is a reading too.
+// loopWorld: the world's readings with what was said laid over them. A person's word about a level stands in the place
+// of a sensor's fair or unknown one for the same quality and sphere (lift refuses a word against a read high or low);
+// what they said is going on or coming is a reading too.
 func (k *Core) loopWorld(world []string) []string {
 	now := k.Cfg.Now()
 	k.loop.mu.Lock()
 	var said []string
 	for a, until := range k.loop.stands {
 		if until > now {
+			said = append(said, a)
+		}
+	}
+	// what her director holds as begun goes on here: the reading her influence rules ask for (at), which no rule of
+	// hers makes of going and nobody gave her before (so no cause, clash or objection could be found in a home)
+	for c := range k.loop.going {
+		if a := "at(" + c + ",here)"; !slices.Contains(said, a) {
 			said = append(said, a)
 		}
 	}
@@ -276,6 +285,62 @@ func (k *Core) loopWorld(world []string) []string {
 		}
 	}
 	return append(out, said...)
+}
+
+// loopGoingRead: what her director holds as begun, read between beats (her world's readings are asked for inside a
+// question, where the home cannot be read). An occurrence newly going on beside another is an edge for her rules
+// (joined): what they conclude of the two together is hers to offer.
+func (k *Core) loopGoingRead() {
+	g := k.gate
+	if k.Home == nil || g == nil {
+		return
+	}
+	now := map[string]bool{}
+	for _, a := range k.Home.DirectorHolds() {
+		if n, x := atomOf(a); n == "going" && len(x) == 1 {
+			now[x[0]] = true
+		}
+	}
+	k.loop.mu.Lock()
+	was := k.loop.going
+	k.loop.going = now
+	k.loop.mu.Unlock()
+	if was == nil {
+		return // the first look: what was going on before she started has not just begun
+	}
+	var fresh []string
+	for c := range now {
+		if !was[c] {
+			fresh = append(fresh, c)
+		}
+	}
+	if len(fresh) == 0 {
+		return
+	}
+	sort.Strings(fresh)
+	var atoms []string
+	for d, where := range k.loopGoing() {
+		for _, c := range fresh {
+			if d != c && !slices.Contains(fresh, d) {
+				atoms = append(atoms, fmt.Sprintf("joined(%s,%s,%s)", c, d, where))
+			}
+		}
+	}
+	if atoms = k.knownOnly(atoms); len(atoms) == 0 {
+		return
+	}
+	sort.Strings(atoms)
+	go func() {
+		out, err := k.loopConsider(g, atoms...)
+		d := map[string]any{"began": fresh, "asked": atoms, "concluded": out}
+		if err != nil {
+			d["error"] = err.Error()
+		}
+		k.loopLog("joined", d)
+		if err == nil && out != nil {
+			k.loopConcluded(plainWord(strings.Join(fresh, ", "))+" began", atoms, out, true)
+		}
+	}()
 }
 
 // loopLevel: the quality's level in the sphere as her rules are given it ("" not known).
@@ -481,6 +546,12 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 	case "is":
 		if e := needQ(true); e != "" {
 			return "error", e
+		}
+		// What is said can add a trouble, never take a read one away: a sensor's high or low stands against a word.
+		if read := k.levels()[q+","+s]; read != "" && read != "fair" && read != l {
+			k.loopLog("lift", map[string]any{"what": what, "quality": q, "level": l, "where": s, "words": words, "against": read})
+			return "done", fmt.Sprintf("Your home reads the %s as %s %s, against what was said (%s): the reading stands, and "+
+				"nothing was changed. Say plainly that it reads otherwise, and ask what they feel.", plainWord(q), read, whereWord(s), l)
 		}
 		k.loopUnstand("level_is(" + q + "," + s + ",")
 		k.loopStand(fmt.Sprintf("level_is(%s,%s,%s)", q, s, l), levelStands)
