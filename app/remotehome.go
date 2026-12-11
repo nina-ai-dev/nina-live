@@ -313,22 +313,18 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 		if err := h.call(ctx, homeToolPrefix+"discover", map[string]any{"prev": string(prev), "overrides": string(ov)}, &d); err != nil {
 			return nil, err
 		}
+		mapOf := h.name // the map is its own: its entries with no source are its
 		if len(d.Map) == 0 || string(d.Map) == "null" {
 			if d.Devices == nil {
 				return nil, fmt.Errorf("%s discovers no home", h.name)
 			}
-			// a provider of devices only: they join the last map (the catalog's at first)
-			var m, pm map[string]any
-			if json.Unmarshal(prev, &m) != nil || m == nil {
-				m = map[string]any{}
-			}
-			json.Unmarshal(prev, &pm)
-			d.Notes = append(d.Notes, mergeHome(m, pm, h.name, d.Devices, true)...)
-			withUnnamed(m, catalogUnnamed(c))
-			d.Map, _ = json.MarshalIndent(m, "", "  ")
+			var notes []string
+			d.Map, notes = devicesOnlyMap(prev, h.name, d.Devices, catalogUnnamed(c))
+			d.Notes = append(d.Notes, notes...)
+			mapOf = "" // its own devices name it as their source; the rest of the map is not its
 		}
 		if len(h.more) > 0 {
-			merged, notes, err := withProviders(ctx, h.name, d.Map, prev, ov, h.more)
+			merged, notes, err := withProviders(ctx, mapOf, d.Map, prev, ov, h.more)
 			if err != nil {
 				return nil, err
 			}

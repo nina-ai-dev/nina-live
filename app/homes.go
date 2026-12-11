@@ -196,6 +196,24 @@ func mergeHome(m map[string]any, prev map[string]any, source string, devices []h
 	return notes
 }
 
+// devicesOnlyMap: a provider of devices only (Prana, Tuya: no map of its own): its devices join the last map (the
+// catalog's at first), each naming it as its source. The map itself is not its: the catalog's entries and those of
+// providers not reached now are no plugin's of its, so the map names no provider of its own (one a last map named is
+// dropped). Before (71ec003) the first provider was the map's, and the Prana units of the catalog's map read as Tuya's
+// while Tuya was down (the user, 2026-12-11: "recuperators are on prana plugin, fix the merge attribution").
+func devicesOnlyMap(prev []byte, name string, devices []homeDevice, unnamed any) (json.RawMessage, []string) {
+	var m, pm map[string]any
+	if json.Unmarshal(prev, &m) != nil || m == nil {
+		m = map[string]any{}
+	}
+	json.Unmarshal(prev, &pm)
+	delete(m, "provider")
+	notes := mergeHome(m, pm, name, devices, true)
+	withUnnamed(m, unnamed)
+	b, _ := json.MarshalIndent(m, "", "  ")
+	return b, notes
+}
+
 // withUnnamed: a map begun from a provider's devices alone (premises whose root has no map of its own: the office) takes
 // the unnamed words of her catalog's map (catalogUnnamed): "the light" names the place's one light, or asks which
 // room where it has more. Without them "turn on the light" in a studio with one light was refused (the office
