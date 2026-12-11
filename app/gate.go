@@ -70,7 +70,10 @@ func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core) dialogue.To
 	if g == nil {
 		return t
 	}
-	asks := map[string]bool{"attended": true, "delegate": true, "memory": true, "keep_in_mind": true}
+	// consider (core/loop.go) asks nothing of a device, but what it says of the world is kept as the person's word: it
+	// goes through the same door as a request, so it is said in a person's turn, backed by their words, and claimed and
+	// judged in the gate's journal like everything else she takes from a turn.
+	asks := map[string]bool{"attended": true, "delegate": true, "memory": true, "keep_in_mind": true, "consider": true}
 	if k != nil {
 		for _, h := range k.HomeTools() {
 			asks[h.Name] = true
