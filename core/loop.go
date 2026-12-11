@@ -71,7 +71,8 @@ type loopState struct {
 	alerts  map[string]float64   // an alert's words → when it was said
 	kept    []string             // her offers kept while nobody was there, or quiet was asked
 	routes  []loopRoute          // which tool carries which deed on which class out
-	going   map[string]bool      // what her director holds as begun, as last read (nil: not read yet)
+	going   map[string]string    // what goes on, and where: what her director holds as begun and what a member's own level says, as last read (nil: not read yet)
+	occurs  []occRow             // a member's level that means an occurrence goes on (provides.yaml, occurrences:)
 	asks    map[string]float64   // "why(Q,L)": a question her rules could not answer → until when it is asked again
 	advice  []adviceRow          // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
 	shown   string               // the context line as last given
@@ -196,7 +197,7 @@ func (k *Core) loopRoutes(g *ontolink.Gate) {
 	sort.Slice(rs, func(i, j int) bool { return rs[i].plugin+" "+rs[i].verb < rs[j].plugin+" "+rs[j].verb })
 	k.loop.mu.Lock()
 	k.loop.routes = rs
-	k.loop.advice = readAdvice(ontologyOf(k.Cfg))
+	k.loop.advice, k.loop.occurs = readLoopTables(ontologyOf(k.Cfg))
 	k.loop.mu.Unlock()
 }
 
@@ -263,8 +264,8 @@ func (k *Core) loopWorld(world []string) []string {
 	}
 	// what her director holds as begun goes on here: the reading her influence rules ask for (at), which no rule of
 	// hers makes of going and nobody gave her before (so no cause, clash or objection could be found in a home)
-	for c := range k.loop.going {
-		if a := "at(" + c + ",here)"; !slices.Contains(said, a) {
+	for c, where := range k.loop.going {
+		if a := "at(" + c + "," + where + ")"; !slices.Contains(said, a) {
 			said = append(said, a)
 		}
 	}
@@ -313,10 +314,10 @@ func (k *Core) loopGoingRead() {
 	if k.Home == nil || g == nil {
 		return
 	}
-	now := map[string]bool{}
+	now := k.loopOccurring() // by the members' own levels (a unit that runs)
 	for _, a := range k.Home.DirectorHolds() {
 		if n, x := atomOf(a); n == "going" && len(x) == 1 {
-			now[x[0]] = true
+			now[x[0]] = "here"
 		}
 	}
 	k.loop.mu.Lock()
@@ -328,7 +329,7 @@ func (k *Core) loopGoingRead() {
 	}
 	var fresh []string
 	for c := range now {
-		if !was[c] {
+		if _, ok := was[c]; !ok {
 			fresh = append(fresh, c)
 		}
 	}
@@ -464,6 +465,9 @@ func (k *Core) loopGoing() map[string]string {
 	}
 	now := k.Cfg.Now()
 	k.loop.mu.Lock()
+	for c, where := range k.loop.going {
+		out[c] = where
+	}
 	for a, until := range k.loop.stands {
 		if n, args := atomOf(a); until > now && n == "at" && len(args) == 2 {
 			out[args[0]] = args[1]
@@ -482,21 +486,74 @@ type adviceRow struct {
 	Verb   string `yaml:"verb"`
 }
 
-func readAdvice(ontology string) []adviceRow {
+// occRow: a member's level atom that, while it holds, means an occurrence goes on in a sphere.
+type occRow struct {
+	Class  string `yaml:"class"`
+	Sphere string `yaml:"sphere"`
+	Reads  struct {
+		Member string            `yaml:"member"`
+		Holds  map[string]string `yaml:"holds"` // the member's level pred → its name that means it goes on (power: on)
+	} `yaml:"reads"`
+}
+
+func readLoopTables(ontology string) (advice []adviceRow, occurs []occRow) {
 	if ontology == "" {
-		return nil
+		return nil, nil
 	}
 	b, err := os.ReadFile(filepath.Join(ontology, "provides.yaml"))
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var t struct {
-		Advice []adviceRow `yaml:"advice"`
+		Advice      []adviceRow `yaml:"advice"`
+		Occurrences []occRow    `yaml:"occurrences"`
 	}
 	if yaml.Unmarshal(b, &t) != nil {
-		return nil
+		return nil, nil
 	}
-	return t.Advice
+	return t.Advice, t.Occurrences
+}
+
+// loopOccurring: what goes on by the members' own levels, class → sphere.
+func (k *Core) loopOccurring() map[string]string {
+	out := map[string]string{}
+	k.loop.mu.Lock()
+	rows := k.loop.occurs
+	k.loop.mu.Unlock()
+	if k.World == nil || len(rows) == 0 {
+		return out
+	}
+	h := k.World.Home
+	h.W.Lock()
+	defer h.W.Unlock()
+	for _, r := range rows {
+		if r.Class == "" || r.Sphere == "" {
+			continue
+		}
+		atoms := h.B.LevelAtoms(r.Reads.Member)
+		for pred, name := range r.Reads.Holds {
+			for a, ok := range atoms {
+				if ok && (strings.HasPrefix(a, pred+"("+name+",") || a == pred+"("+name+")") {
+					out[r.Class] = r.Sphere
+				}
+			}
+		}
+	}
+	return out
+}
+
+// loopReached: the level a person wanted here is read now: the end stands no longer, and her context says so.
+func (k *Core) loopReached(q, l string) {
+	k.loop.mu.Lock()
+	delete(k.loop.ends, q+","+l)
+	if k.loop.holds == nil {
+		k.loop.holds = map[string]float64{}
+	}
+	k.loop.holds[fmt.Sprintf("the %s is %s here now, as it was wanted", plainWord(q), l)] = k.Cfg.Now() + holdStands
+	k.loop.mu.Unlock()
+	k.loopSave()
+	k.loopLog("reached", map[string]any{"quality": q, "level": l})
+	k.loopShow()
 }
 
 // loopAdvice: a domain's own advice is an idea of hers. The rule that fired is one her ontology's table names: her

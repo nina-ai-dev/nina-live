@@ -162,7 +162,11 @@ func (k *Core) tellLevels() {
 				if here == l && l != "fair" {
 					atoms = append(atoms, "why("+q+","+l+")")
 				}
-				if m := k.loopEnd(q); s == "here" && l == "fair" && m != "" && m != l {
+				switch m := k.loopEnd(q); {
+				case s != "here" || m == "":
+				case m == l:
+					k.loopReached(q, l) // the level a person wanted is read here now
+				case l == "fair":
 					atoms = append(atoms, "below("+q+","+m+")")
 				}
 			}

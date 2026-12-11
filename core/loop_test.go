@@ -105,7 +105,7 @@ func TestWhatGoesOnIsAReadingForHerRules(t *testing.T) {
 	}
 	r.k.loopGoingRead() // the first look: nothing has just begun
 	r.k.loop.mu.Lock()
-	r.k.loop.going = map[string]bool{"cooking": true}
+	r.k.loop.going = map[string]string{"cooking": "here"}
 	r.k.loop.mu.Unlock()
 	if w := r.k.loopWorld([]string{"quiet"}); !slices.Contains(w, "at(cooking,here)") || !slices.Contains(w, "quiet") {
 		t.Fatalf("her world while cooking goes on: %v", w)
