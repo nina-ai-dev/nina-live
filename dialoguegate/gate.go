@@ -307,13 +307,15 @@ func (g *Gate) TaskFrom(task, force string) {
 	}
 }
 
-// TaskTurn: the person's words in the turn that asked for the task (a person's turn, not her note; false: none, or
-// forgotten). Her host reads it, never her model: the person's own request is the yes for exactly the deed it names.
+// TaskTurn: the person's words in the turn that asked for the task, when that turn was said as a request (a person's
+// turn, not her note; false: none, forgotten, or said with any other force: a question, a condition, a statement, a
+// withdrawal asks for nothing). Her host reads it, never her model: the person's own request is the yes for exactly
+// the deed it names. Fail closed: a task whose force is not known asks.
 func (g *Gate) TaskTurn(task string) (string, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	t := g.turns[g.tasks[task]]
-	if t == nil || t.Note || strings.TrimSpace(t.Words) == "" {
+	if t == nil || t.Note || strings.TrimSpace(t.Words) == "" || g.force[task] != Request {
 		return "", false
 	}
 	return t.Words, true

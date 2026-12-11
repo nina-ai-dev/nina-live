@@ -30,8 +30,8 @@ func TestAPluginsToolsByItsAdapter(t *testing.T) {
 		}}
 	}
 	admit := true
-	judge := func(plugin, tl, deed, class string) (func(bool), string) {
-		asked = append(asked, plugin+" "+tl+" "+deed+" "+class)
+	judge := func(plugin, tl, deed, class, force string) (func(bool), string) {
+		asked = append(asked, strings.TrimSpace(plugin+" "+tl+" "+deed+" "+class+" "+force))
 		if !admit {
 			return nil, "Not done: doubted"
 		}
@@ -51,6 +51,12 @@ func TestAPluginsToolsByItsAdapter(t *testing.T) {
 	if st, _ := ts[1].Call(ctx, map[string]any{"action": "on"}); st != "ok" || strings.Join(asked, ";") != "lamp lamp_set begin lighting" || strings.Join(done, ";") != "begin" {
 		t.Fatalf("a deed admitted: %s, asked %v, done %v", st, asked, done)
 	}
+	// the force of the turn behind a task's call (the gate puts it on the call) goes to her rules with the deed: a
+	// question's task only mentions it (2026-12-11)
+	if ts[1].Call(ctx, map[string]any{"action": "on", "force": "question"}); asked[len(asked)-1] != "lamp lamp_set begin lighting question" {
+		t.Fatalf("a question's deed asked as: %v", asked)
+	}
+	called = called[:len(called)-1]
 	admit = false
 	if st, text := ts[1].Call(ctx, map[string]any{"action": "off"}); st != "refused" || !strings.Contains(text, "doubted") || len(called) != 3 {
 		t.Fatalf("a deed refused: %s %q, called %v", st, text, called)
@@ -69,7 +75,7 @@ func TestABuiltinsToolTiedValueByValue(t *testing.T) {
   android: {class: play, by: intent, deeds: {book_pause: pause, clock_timer: {deed: begin, class: timer}}}
 `), 0o600)
 	var asked, called []string
-	judge := func(plugin, tl, deed, class string) (func(bool), string) {
+	judge := func(plugin, tl, deed, class, force string) (func(bool), string) {
 		asked = append(asked, plugin+" "+tl+" "+deed+" "+class)
 		return func(bool) {}, ""
 	}
@@ -235,7 +241,7 @@ provides: {desk: [feed, statement]}
 		t.Errorf("CONTROL: google stopped, its line leaves: %q", got)
 	}
 	var asked []string
-	judge := func(plugin, tl, deed, class string) (func(bool), string) {
+	judge := func(plugin, tl, deed, class, force string) (func(bool), string) {
 		asked = append(asked, tl)
 		return func(bool) {}, ""
 	}

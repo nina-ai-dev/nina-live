@@ -13,8 +13,15 @@ import (
 // doubted or barred one is refused with the reason, and what was done is noted. Without the home's gate (off, or no
 // director) nothing can be asked: the call passes, as before.
 
-// JudgeDeed → done (what became of the call, when admitted), or the refusal for the task.
+// JudgeDeed → done (what became of the call, when admitted), or the refusal for the task. Asked as a request.
 func (k *Core) JudgeDeed(plugin, tool, deed, class string) (done func(ok bool), refusal string) {
+	return k.JudgeDeedAs(plugin, tool, deed, class, "")
+}
+
+// JudgeDeedAs: JudgeDeed with the force of the turn behind the call (the gate's, on a task's call: "", a request): a
+// deed a question's task only mentions is left, as a home tool's is (2026-12-11: plugins' deeds were asked with an
+// empty frame, so as requests, whatever the person's turn had been).
+func (k *Core) JudgeDeedAs(plugin, tool, deed, class, force string) (done func(ok bool), refusal string) {
 	g := k.gate
 	if g == nil || k.Home == nil {
 		return func(bool) {}, ""
@@ -26,7 +33,11 @@ func (k *Core) JudgeDeed(plugin, tool, deed, class string) (done func(ok bool), 
 	var o ontolink.Outcome
 	var err error
 	role := k.asksAs("owner")
-	k.Home.Hold(func() { t, o, err = g.L.Ask(role, name, tool, ontolink.Frame{}) }) // the director asked as in a request of the home's own
+	frame := ontolink.Frame{}
+	if force != "" {
+		frame["force"] = force
+	}
+	k.Home.Hold(func() { t, o, err = g.L.Ask(role, name, tool, frame) }) // the director asked as in a request of the home's own
 	log := func(status string) {
 		k.Log.Append(k.Cfg.Now(), "ontology", "tool-deed", "", "", map[string]any{"plugin": plugin, "tool": tool,
 			"deed": deed, "class": class, "status": status, "reason": o.Reason, "because": o.Because}, 1)

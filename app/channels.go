@@ -188,7 +188,7 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 			done := func(bool) {}
 			if p.judge != nil {
 				var refusal string
-				if done, refusal = p.judge("chat", "chat_send", "tell", class); refusal != "" {
+				if done, refusal = p.judge("chat", "chat_send", "tell", class, forceOf(ctx, a)); refusal != "" {
 					return "refused", refusal
 				}
 			}

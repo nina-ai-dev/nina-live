@@ -583,7 +583,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		pick = &pt
 		reads = append(reads, pt)
 	}
-	reads = append(reads, tiedBuiltins(b.Tools, b.Builtins, k.JudgeDeed, stdlog.Printf)...) // a builtin's by its adapter
+	reads = append(reads, tiedBuiltins(b.Tools, b.Builtins, k.JudgeDeedAs, stdlog.Printf)...) // a builtin's by its adapter
 	reads = append(reads, stage.Tool(yt, b.Albums, func(d map[string]any) {
 		if stageLog != nil {
 			stageLog("stage", d)
@@ -647,7 +647,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.listed = runtimePlugins
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"),
 		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
-		judge:   k.JudgeDeed,
+		judge:   k.JudgeDeedAs,
 		confirm: k.HoldForConfirmation, turnOf: a.taskTurn, confirmFrom: k.ConfirmFrom,
 		ready:   k.StockReady, // a provider ready: its stock looked at (core/stock.go)
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,

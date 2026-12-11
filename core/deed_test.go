@@ -25,6 +25,10 @@ func TestAToolsDeedIsAskedOfHerRules(t *testing.T) {
 	} else {
 		done(false)
 	}
+	// the same deed in a task a question started is only mentioned: left, not carried out (2026-12-11)
+	if done, refusal := r.k.JudgeDeedAs("tuya", "tuya_control", "begin", "function", "question"); refusal == "" || done != nil {
+		t.Fatalf("a question's task began a function: refused %q", refusal)
+	}
 	if _, refusal := r.k.JudgeDeed("tuya", "tuya_pry", "open", "function"); !strings.Contains(refusal, "Not done") {
 		t.Fatalf("CONTROL: open a function was let through (%q)", refusal)
 	}

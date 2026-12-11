@@ -2,6 +2,7 @@ package dialoguegate
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -205,5 +206,20 @@ func TestTheForceIsTheInterpretersAndGoesWithTheCall(t *testing.T) {
 	args = map[string]any{"intent": "TODO", "force": "question"}
 	if g.TaskCall("t8", "home_agenda", args); args["force"] != nil {
 		t.Fatalf("a requested task asks as a request: %v", args)
+	}
+}
+
+// The person's own request is the yes only when their turn was said as a request (the maintainer, 2026-12-11: fail
+// closed): a task started by a question, a condition, a statement or with no force known asks the person first.
+// CONTROL: a request's task gives its words.
+func TestATasksTurnIsTheYesOnlyWhenItWasARequest(t *testing.T) {
+	g := New(true, nil)
+	for i, force := range []string{Request, "question", "condition", "statement", "withdrawal", ""} {
+		turn, task := fmt.Sprintf("u%d", i), fmt.Sprintf("t%d", i)
+		g.turns[turn] = &Turn{ID: turn, Words: "share the archive with my second account"}
+		g.tasks[task], g.force[task] = turn, force
+		if _, ok := g.TaskTurn(task); ok != (force == Request) {
+			t.Errorf("a task started with force %q: its turn given %v", force, ok)
+		}
 	}
 }

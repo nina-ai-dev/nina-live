@@ -322,23 +322,47 @@ var deedWords = map[string][]string{
 	"tell":    {"tell", "send", "message", "write to"},
 }
 
-// NamesDeed: the person's words name this deed (so their request is the yes for it). A word counts in its own forms
-// (trash, trashes, trashed, trashing), never as a part of another (add is not address).
+// NamesDeed: the person's words name this deed as what to do (so their request is the yes for it). Fail closed: a
+// word counts only in its plain form or its -ing form (share, sharing; never shared, shares: "the shared folder", "I
+// deleted it" ask for nothing), never as a part of another (add is not address), and not when a denial stands in the
+// three words before it ("do not share that document"); "tell me" asks her to say, not to send.
 func NamesDeed(words, deed string) bool {
-	text := " " + strings.ToLower(nonWord.ReplaceAllString(words, " ")) + " "
-	tokens := strings.Fields(text)
+	tokens := strings.Fields(strings.ToLower(nonWord.ReplaceAllString(words, " ")))
 	for _, d := range deedWords[deed] {
-		if strings.Contains(d, " ") {
-			if strings.Contains(text, " "+d+" ") {
-				return true
+		want := strings.Fields(d)
+		for i := 0; i+len(want) <= len(tokens); i++ {
+			if !doForm(tokens[i], want[0]) || !slices.Equal(tokens[i+1:i+len(want)], want[1:]) || denied(tokens[max(0, i-3):i]) {
+				continue
 			}
-			continue
+			if deed == "tell" && want[0] == "tell" && i+1 < len(tokens) && (tokens[i+1] == "me" || tokens[i+1] == "us") {
+				continue
+			}
+			return true
 		}
-		stem := strings.TrimSuffix(d, "e")
-		for _, t := range tokens {
-			if t == d || t == d+"s" || t == d+"d" || t == d+"ed" || t == d+"es" || t == stem+"ing" || t == d+d[len(d)-1:]+"ing" || t == d+d[len(d)-1:]+"ed" {
-				return true
-			}
+	}
+	return false
+}
+
+// doForm: t is w's plain form or its -ing form (share: sharing; trash: trashing; put: putting).
+func doForm(t, w string) bool {
+	if t == w {
+		return true
+	}
+	if !strings.HasSuffix(t, "ing") {
+		return false
+	}
+	base := strings.TrimSuffix(t, "ing")
+	return base == w || base+"e" == w || (len(base) > 1 && base[len(base)-1] == base[len(base)-2] && base[:len(base)-1] == w)
+}
+
+// denials: a word before the deed that says not to do it.
+var denials = map[string]bool{"not": true, "don't": true, "dont": true, "never": true, "no": true, "without": true,
+	"stop": true, "nu": true, "doesn't": true, "didn't": true, "won't": true, "shouldn't": true, "can't": true}
+
+func denied(before []string) bool {
+	for _, t := range before {
+		if denials[t] {
+			return true
 		}
 	}
 	return false

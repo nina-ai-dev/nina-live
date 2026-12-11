@@ -48,7 +48,7 @@ func TestHerMessageIsATellDeedHeldForAYes(t *testing.T) {
 	p := &procs{logf: t.Logf,
 		confirm: func(x core.Held) string { held = append(held, x); return decide },
 		turnOf:  func(task string) (string, bool) { return "Nina, send the studio: lunch is at one", task == "t1" },
-		judge: func(plugin, tool, deed, class string) (func(bool), string) {
+		judge: func(plugin, tool, deed, class, _ string) (func(bool), string) {
 			judged = append(judged, strings.Join([]string{plugin, tool, deed, class}, " "))
 			return func(bool) {}, refuse
 		}}

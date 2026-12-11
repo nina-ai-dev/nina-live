@@ -111,7 +111,13 @@ func TestAnAnswerIsAShortTurnAndARequestNamesItsDeed(t *testing.T) {
 		want        bool
 	}{{"trash the two test documents", "remove", true}, {"please delete it", "remove", true}, {"share Nina archive test with my other account", "publish", true},
 		{"sharing it with Ana", "publish", true}, {"what is my address", "add", false}, {"which files are in the folder", "remove", false},
-		{"read me the document", "publish", false}} {
+		{"read me the document", "publish", false},
+		// fail closed (the maintainer, 2026-12-11): only the plain or -ing form, never with a denial before it
+		{"read the shared folder and tell me what is in it", "publish", false}, {"do not share that document", "publish", false},
+		{"share the archive with my second account", "publish", true}, {"never trash it", "remove", false}, {"I deleted it", "remove", false},
+		{"don't share it", "publish", false}, {"read the group and tell me what's new", "tell", false},
+		{"tell Ana the meeting moved", "tell", true}, {"send the studio a message", "tell", true}, {"stop putting things there", "add", false},
+		{"putting it on my list", "add", true}, {"throw away the old list", "remove", true}} {
 		if got := NamesDeed(c.words, c.deed); got != c.want {
 			t.Errorf("%q names %s: %v, want %v", c.words, c.deed, got, c.want)
 		}

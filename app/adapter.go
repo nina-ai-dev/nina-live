@@ -18,6 +18,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"os"
 	"path/filepath"
 	"sort"
@@ -120,7 +121,7 @@ func readAdapter(dir string) (map[string]toolTie, error) {
 
 // Judge asks her rules about a deed a plugin's tool would do (core.JudgeDeed): done, to call with what became of it
 // when admitted; or the refusal to give the task.
-type Judge func(plugin, tool, deed, class string) (done func(ok bool), refusal string)
+type Judge func(plugin, tool, deed, class, force string) (done func(ok bool), refusal string)
 
 // tied gives a plugin's tools to her tasks by its adapter: the unnamed hidden, the deeds judged first.
 func tied(plugin, dir string, ts []tasks.Tool, judge Judge, logf func(string, ...any)) []tasks.Tool {
@@ -146,7 +147,7 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, logf func(string, ..
 				if deed == "" {
 					return call(ctx, args)
 				}
-				done, refusal := judge(plugin, name, deed, class)
+				done, refusal := judge(plugin, name, deed, class, forceOf(ctx, args))
 				if refusal != "" {
 					return "refused", refusal
 				}
@@ -484,4 +485,13 @@ func delegateWords(can []string) string {
 			"never say you cannot see them."
 	}
 	return d
+}
+
+// forceOf: the force of the turn behind a call: the gate's on a task's call (its args), else the voice's (its ctx);
+// "" a request.
+func forceOf(ctx context.Context, args map[string]any) string {
+	if f, _ := args["force"].(string); f != "" {
+		return f
+	}
+	return dialoguegate.Force(ctx)
 }
