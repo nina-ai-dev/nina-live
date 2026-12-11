@@ -156,6 +156,31 @@ Test harness: the fake home with the task and voice models made to fail (a provi
 
 `publishCards` and `stockPart` stay on the beat. They are clocks, not sensing: the day's part turning is a schedule (Due), and could move there later.
 
+## Plugins: the sensors, the world's input and the rules live in a plugin (the user, 2026-12-11)
+
+Nothing on either channel is the core's own. A plugin brings the sensor (its module), its input to the semantic world (its bridge) and its domain logic (its Metis package, linked to the director). The core only wires them:
+
+```
+plugin module ──bridge──▶ World.Apply ──settle──▶ Out.Lines ──▶ sensing port ──▶ director ◀─linked─ plugin's rules
+   (sensor)                (semantic world)                       (core)          (her ontology)     (its package)
+                                                                                     │
+                                                                                     ▼
+                                                                             agent (props, wake)
+```
+
+Checked on a deployment-shaped harness (2026-12-11, `office.sh` with `PREMISES=house HOME_PROVIDER=fake KITCHEN=1 OFFLINE=1`; the released packages' path, not the test rig):
+
+- The fake home's module loads in her process. Its readings go through its bridge into `World.Apply`. Every settle, the metishome host's and the world's own clock alike, goes through `World.Apply`, so the sensing port sees every plugin's readings with no per-plugin wiring.
+- The kitchen plugin's module loads, and its own rules load and link to the director (pinned by sha256: `package-loaded`).
+- With the network down, a humidity ramp from the fake home's module reached her director by the push. Her rules concluded and took up the question. Its search met the dead proxy, and the pursuit was suspended with its budget whole.
+
+What the check found:
+
+1. **A plugin cannot add a sensed quality.** The carriers (quality, sphere, member, reads) come from the core ontology's provides.yaml alone. A plugin whose sensor feeds a world member that the ontology has no carrier for is sensed by the world, and nothing tells her rules. To fix: a plugin's ontology.yaml declares its carriers (as it declares `stock:` and `coming:`), and the port registers them when the plugin loads.
+2. **A plugin's stock and plan are still polled.** `stockPart` asks the kitchen's read tools (`kitchen_stock`, `kitchen_week`) at each part of the day and after a deed. That is the pattern this design removes. To fix: the plugin pushes them into the world through its bridge, as a sensor does, and short(S) / restocked(S) / coming(C) become world edges on the same port.
+3. **A plugin's own rules are not told world edges.** The link tells the director. A package's rules run only on its own verbs, with readings it asks of its module. That is right while a package only guards its verbs, and cross-domain reasoning is the director's. A plugin whose logic should react to a sensed change needs the director to propose its verb.
+4. **Her own deed names no place.** Offline, a wish of warmth and a reading back to fair made her rules propose `begin heating`, and the link carried it out as her own `HEAT_ON` with no model. The air domain refused it: the deed reached it with no `device`, and the domain never picks a room (air_which.llp). The same happens online, where the refusal becomes a question to the person. So no rule-made deed on a device can happen without a person. To fix: the edge's frame carries the room whose reading moved, and the bridge's offer takes it (`takes:`), so the domain acts in that room or refuses because that room has no such device. It is never a guess.
+
 ## Steps (each with tests, each shippable)
 
 1. **`home_read`** answers from the world. Searches and acting tasks get it instead of command tools for reading.
@@ -171,10 +196,18 @@ Test harness: the fake home with the task and voice models made to fail (a provi
 6. **Network down (the non-functional requirements above):** the offline harness, suspend-don't-spend, the digest, and the soak test.
 7. **Measure:** per-update cost with 10×, then 100× the props (a synthetic home), against today's per-beat scan.
 
-The prototype starts with steps 3 and 4 plus the offline test (6). They carry the non-functional requirement. `Out.Lines` (each member's level atoms on every settle) is already pushed by the world, and nothing reads it today: it is the sensing source.
+Prototype, branch `proto/sensing` of nina-live (2026-12-11):
+
+- Steps 3–4: the world's do-lines feed the sensing port. `tellLevels` has left the beat.
+- Step 6: suspend-don't-spend, `office.sh OFFLINE=1`, news kept by key and bounded while her voice is out of reach and said as one digest when it is back, and a soak test.
+- Step 1: `home_read` among her home tools, answering from the world; her search reads with it.
+- Not yet: steps 2, 5 and 7, and the four plugin findings above.
+
+The prototype started with steps 3 and 4 plus the offline test (6). They carry the non-functional requirement. `Out.Lines` (each member's level atoms on every settle) is already pushed by the world, and nothing reads it today: it is the sensing source.
 
 ## For the user to decide
 
 1. **Steps 1–2 change every domain's card** (QUERY goes). Should they be done in one cut, or domain by domain with both paths for a while?
 2. **Should a stale reading make the world ask its provider to refresh,** or only say it is stale? Asking means a call to the device, but the world makes it, not Nina.
 3. **"Salient" (what wakes the agent rather than only updating her context)** is a rule question. Should it be in the ontology (a `wakes(...)` mark per conclusion), or a fixed host list to begin with?
+4. **Where may her own deed act?** Should a deed her rules propose from a reading act in the room whose reading moved (plugin finding 4), or always go to a person?
