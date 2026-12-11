@@ -228,7 +228,7 @@ provides: {desk: [feed, statement]}
 	// the services by the person's names: each plugin's own line (plugin.yaml line:), after the classes (Pascal,
 	// 2026-12-11: asked for her Google Drive documents, her voice searched the web: "document: read" named no Drive)
 	os.WriteFile(filepath.Join(desk, "plugin.yaml"), []byte("name: google\nline: \"Google: your Gmail, Drive and Calendar\"\n"), 0o600)
-	if d := delegateWords(tasksCan(ps, nil)); !strings.HasSuffix(d, "statement: read; through Google: your Gmail, Drive and Calendar.") {
+	if d := delegateWords(tasksCan(ps, nil)); !strings.Contains(d, "statement: read; through Google: your Gmail, Drive and Calendar. A single question") {
 		t.Errorf("delegate's words, with the plugin's line: %q", d)
 	}
 	if got := strings.Join(tasksCan(ps, map[string]bool{"google": true}), "; "); strings.Contains(got, "Drive") {

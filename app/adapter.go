@@ -477,7 +477,9 @@ func delegateWords(can []string) string {
 		"the result comes later as a note. Not for a single command a home tool does by itself."
 	if len(can) > 0 {
 		d += " Her tasks can also read and do what your own tools cannot, by kind of thing (ask a task, as a question " +
-			"when it is one): " + strings.Join(can, "; ") + "."
+			"when it is one): " + strings.Join(can, "; ") + ". A single question about the person's own things there " +
+			"(their documents, calendar, tasks, records) is a task too: hand it over, never search the web for it, " +
+			"never say you cannot see them."
 	}
 	return d
 }
