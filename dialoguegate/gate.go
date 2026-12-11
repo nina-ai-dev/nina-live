@@ -44,6 +44,9 @@ type Turn struct {
 	Speaker     string            `json:"speaker"` // "" unresolved: the voice path has no speaker identity yet
 	At          float64           `json:"at"`
 	Heard       string            `json:"heard,omitempty"` // what the person heard of her before (a cut's part), when interrupted
+	// Spent: her registry took the turn's words as the answer to her open question (core ConfirmFrom): the turn is
+	// that answer and asks for nothing else
+	Spent bool `json:"spent,omitempty"`
 }
 
 // Proposal is one interpreter tool call that asks the home for something.
@@ -113,6 +116,20 @@ func (g *Gate) rec(kind, key string, data any) {
 	if g.Record != nil {
 		g.Record(kind, key, data)
 	}
+}
+
+// Spend: the current turn was taken as the answer to her open question (core ConfirmFrom answered): every other call
+// of it is refused (nina-controller, 2026-12-11: on "Yes, you may share it." the voice also kept "document
+// permission" as the person's name). → whether there was a turn to spend.
+func (g *Gate) Spend() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.cur == nil || g.cur.Note {
+		return false
+	}
+	g.cur.Spent = true
+	g.rec("spent", g.cur.ID, map[string]any{"words": g.cur.Words})
+	return true
 }
 
 // Observe takes one dialogue event (fsttm-live's Subscribe stream: "ev" and its fields).
@@ -187,6 +204,13 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	}
 	if p.Kind == "request" && g.Observations[p.Tool+" "+str(p.Args["intent"])] {
 		return Verdict{Committed, "her observation"}
+	}
+	// 1b. a turn spent as the answer to her question asks for nothing else
+	g.mu.Lock()
+	spent := t.Spent
+	g.mu.Unlock()
+	if spent {
+		return Verdict{Rejected, "their answer"}
 	}
 	// 2. force: the interpreter says what the turn was; the gate reads no words to find it out
 	if p.Kind == "request" && !knownForce(p.Act) {
@@ -347,6 +371,7 @@ func refusal(v Verdict) map[string]any {
 		"no person's turn":  "Nobody asked for this in this turn: do not act on news alone; say it, and let the person decide.",
 		"no act":            "Say what the person's turn was (act): request, question, supposition, condition, withdrawal, report, farewell or statement.",
 		"not what was said": "The person did not ask for this: their words were about something else. Do not do it; ask if unsure.",
+		"their answer":      "That was their answer to your question: nothing else was asked. Call nothing for it; say only what became of it.",
 	}[v.Reason]
 	if text == "" {
 		text = v.Reason

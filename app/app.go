@@ -1096,7 +1096,7 @@ func (a *App) Start(ctx context.Context) error {
 		ch.Start(ctx) // it connects in the background
 	}
 	// a person's turn (said or typed at any of her devices) may answer a question she asked before a held call
-	go logDialogue(ctx, d, L, k.Floor, k.Woke, a.gate, func(words string) { k.ConfirmFrom(core.ViaRoom, words) })
+	go logDialogue(ctx, d, L, k.Floor, k.Woke, a.gate, func(words string) bool { return k.ConfirmFrom(core.ViaRoom, words) })
 	if keep := backupKeep(c); keep > 0 { // her memory copied each day
 		go runBackups(ctx, L, expand(c.Log), keep, func(bk Backup, err error) {
 			if err != nil {
@@ -1398,7 +1398,7 @@ func voiceStrain(kind string, e map[string]any) {
 
 // logDialogue writes the dialogue's events to the log (stream dialog) and indexes what was
 // heard and said for recall.
-func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func(), g *dialoguegate.Gate, person func(words string)) {
+func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func(), g *dialoguegate.Gate, person func(words string) bool) {
 	ch, cancel := d.Subscribe()
 	defer cancel()
 	quietOf(d.Prefs().Narration, "her settings at start") // as it stands (the world keeps it only when it changed)
@@ -1421,7 +1421,9 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 			}
 			if note, _ := e["note"].(bool); kind == "turn" && !note && person != nil { // the person's words, never hers
 				if words, _ := e["text"].(string); strings.TrimSpace(words) != "" {
-					person(words)
+					if person(words) && g != nil { // their answer to her question: the turn asks for nothing else
+						g.Spend()
+					}
 				}
 			}
 			if kind == "floor" && floor != nil {

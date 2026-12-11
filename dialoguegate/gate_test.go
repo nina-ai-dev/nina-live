@@ -3,6 +3,7 @@ package dialoguegate
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -221,5 +222,27 @@ func TestATasksTurnIsTheYesOnlyWhenItWasARequest(t *testing.T) {
 		if _, ok := g.TaskTurn(task); ok != (force == Request) {
 			t.Errorf("a task started with force %q: its turn given %v", force, ok)
 		}
+	}
+}
+
+// A turn her registry took as the answer to her question is spent as that answer: nothing else of it goes (Pascal,
+// 2026-12-11: on "Yes, you may share it." the voice also kept "document permission" as the person's name; the rule:
+// nina-controller).
+func TestATurnTakenAsHerQuestionsAnswerAsksForNothingElse(t *testing.T) {
+	g, s, calls := setup(true)
+	f := g.Wrap("home_told", tool(calls))
+	turn(g, "u1", "Yes, you may share it.", false)
+	if !g.Spend() {
+		t.Fatal("no turn to spend")
+	}
+	r := call(g, f, map[string]any{"intent": "KEEP", "relation": "named", "value": "document permission", "act": "request"})
+	if last(s) != Rejected || *calls != 0 || !strings.Contains(fmt.Sprint(r["text"]), "their answer to your question") {
+		t.Fatalf("a call of the spent turn: %v %v calls=%d", s.verdicts, r, *calls)
+	}
+	// CONTROL: the next turn asks again as any turn
+	turn(g, "u2", "My name is Ana.", false)
+	call(g, f, map[string]any{"intent": "KEEP", "relation": "named", "value": "Ana", "act": "statement"})
+	if last(s) != Committed || *calls != 1 {
+		t.Fatalf("the next turn: %v calls=%d", s.verdicts, *calls)
 	}
 }
