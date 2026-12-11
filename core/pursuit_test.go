@@ -290,3 +290,81 @@ func TestHerOwnTaskStartsNoOtherTask(t *testing.T) {
 		t.Fatalf("CONTROL: the voice's escalate was refused as her own task's: %s", txt)
 	}
 }
+
+// A judgement named by a class that is not going on, with words that meet a nameless occurrence that is, is of that
+// occurrence (localhost, 2026-12-11: "the dog barking" was unnamed_a; "I think it is the dog barking that makes it so
+// loud" came as supposed, occurrence=disruption, words "dog barking": nothing explained the noise).
+func TestAJudgementGoesToTheOccurrenceItsWordsMeet(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil || !r.k.knows("pursue(") {
+		t.Skip("no ontology to read, or one without pursuits")
+	}
+	call := func(a map[string]any) string {
+		st, txt := tool.Call(context.Background(), a)
+		if st != "done" {
+			t.Fatalf("%v: %s %s", a, st, txt)
+		}
+		return txt
+	}
+	call(map[string]any{"what": "going", "occurrence": "unnamed", "called": "the dog barking", "where": "beside"})
+	call(map[string]any{"what": "is", "quality": "noise", "level": "high"})
+	got := call(map[string]any{"what": "supposed", "occurrence": "disruption", "words": "dog barking", "quality": "noise", "level": "high"})
+	if !strings.Contains(got, "dog barking") || !strings.Contains(got, "your own judgement") {
+		t.Fatalf("the judgement, of the dog barking: %s", got)
+	}
+}
+
+// What already stands, said again, is nothing learned: a round's gain counts what crossed into the world anew
+// (localhost, 2026-12-11: a wish's acting task told the wish again with consider, and the round counted it a gain).
+// CONTROL: a new value counts.
+func TestWhatStoodSaidAgainIsNoGain(t *testing.T) {
+	r := newRig(t, tasks.All)
+	count := func() int {
+		r.k.loop.mu.Lock()
+		defer r.k.loop.mu.Unlock()
+		return r.k.loop.toldN
+	}
+	r.k.loopTellAs(thePerson, "wanted_temperature", "fair", levelStands)
+	n := count()
+	r.k.loopTellAs(herSearch, "wanted_temperature", "fair", levelStands)
+	if count() != n {
+		t.Fatalf("said again, counted: %d → %d", n, count())
+	}
+	r.k.loopTellAs(herSearch, "wanted_temperature", "high", levelStands)
+	if count() != n+1 {
+		t.Fatalf("CONTROL: a new value, not counted: %d → %d", n, count())
+	}
+}
+
+// A deed barred to her (agency: barred(nina, arm)) asked by her acting task is refused and is no gain (pass 2, case
+// 8). A read is no deed of hers either; that it still counts is open (logged).
+func TestHerActingTasksBarredDeedIsRefused(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tools := map[string]tasks.Tool{}
+	for _, x := range r.k.HomeTools() {
+		tools[x.Name] = x
+	}
+	ctx := context.WithValue(context.Background(), herOwnTask{}, true)
+	acted := func() int {
+		r.k.loop.mu.Lock()
+		defer r.k.loop.mu.Unlock()
+		return r.k.loop.actedN
+	}
+	if rt, ok := tools["home_routines"]; ok {
+		n := acted()
+		st, txt := rt.Call(ctx, map[string]any{"intent": "ARM", "name": "morning"})
+		t.Logf("arm, as herself: %s: %s", st, txt)
+		if st == "done" || acted() != n {
+			t.Fatalf("a barred deed of hers: %s %s; counted %d → %d", st, txt, n, acted())
+		}
+	}
+	if air, ok := tools["home_air"]; ok {
+		n := acted()
+		st, txt := air.Call(ctx, map[string]any{"intent": "QUERY", "device": "lab ventilation"})
+		t.Logf("query, as herself: %s: %s", st, txt)
+		if acted() != n { // OPEN (nina-controller): the link knows a read (Ticket.Read), metishome's Outcome does not say
+			t.Logf("OPEN: a read counted as her deed: %s; %d → %d", st, n, acted())
+		}
+	}
+}

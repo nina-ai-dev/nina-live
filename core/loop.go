@@ -438,9 +438,12 @@ func (k *Core) loopTellAs(who, relation, value string, long float64) {
 	if value != "" {
 		ev.Until, ev.Ref = now+long, k.lastSaid(context.Background())
 	}
+	// what already stood, said again, is nothing learned (localhost, 2026-12-11: a wish's acting task told the wish
+	// again with consider, and the round counted it as a gain)
+	again := value != "" && k.placeSaid(relation) == value
 	if _, err := k.World.Apply(ev); err != nil && value != "" && k.Log != nil {
 		k.Log.Diagnostic(now, "core", "loop: a statement about the place", err.Error())
-	} else if value != "" && who != herRules { // something crossed into the world: a round's gain (pursuit.go)
+	} else if value != "" && !again && who != herRules { // something crossed into the world: a round's gain (pursuit.go)
 		k.loop.mu.Lock()
 		k.loop.toldN++
 		k.loop.mu.Unlock()
@@ -449,6 +452,17 @@ func (k *Core) loopTellAs(who, relation, value string, long float64) {
 
 // loopStanding: what was said of the place and stands now: her rules' readings of it, and the levels wanted here
 // (quality → level).
+// goingOn: is the occurrence said to be going on somewhere, or coming.
+func (k *Core) goingOn(c string) bool {
+	atoms, _ := k.loopStanding()
+	for _, a := range atoms {
+		if strings.HasPrefix(a, "at("+c+",") || a == "coming("+c+")" {
+			return true
+		}
+	}
+	return false
+}
+
 func (k *Core) loopStanding() (atoms []string, ends map[string]string) {
 	ends = map[string]string{}
 	if k.World == nil {
@@ -1015,8 +1029,19 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called string) (stat
 			} else if c == "unnamed" {
 				return "error", "called: the person's own word for it; or no nameless member is free now: say it with what=other"
 			}
+		case what == "supposed" && !k.goingOn(c):
+			// a judgement is of something going on: a class that is not, named beside words that meet a nameless
+			// occurrence that is, is that occurrence (localhost, 2026-12-11: "the dog barking" was unnamed_a, and the
+			// model's supposed came as occurrence=disruption with those words: no cause)
+			if u := k.unnamed(v, who, firstNonEmpty(called, words), false); u != "" && k.goingOn(u) {
+				c = u
+				break
+			}
+			fallthrough
 		case called != "":
-			k.loopTellAs(who, "called_"+c, called, calledStands)
+			if called != "" {
+				k.loopTellAs(who, "called_"+c, called, calledStands)
+			}
 		}
 	}
 	// a relative word: a direction, never a level. Her rules say what it means from what is read here
