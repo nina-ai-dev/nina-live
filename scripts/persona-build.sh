@@ -13,7 +13,14 @@
 # check included: catalog/domains/image.golden).
 set -euo pipefail
 R=${REPO_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
-export PATH=/usr/local/go/bin:$PATH GOFLAGS=${GOFLAGS:--mod=mod}   # GOTOOLCHAIN as the machine has it: auto fetches the go.mod release where the installed Go is older (Pascal: 1.22)
+export PATH=/usr/local/go/bin:$PATH   # GOTOOLCHAIN as the machine has it: auto fetches the go.mod release where the installed Go is older (Pascal: 1.22)
+# -mod=mod, unless a go.work governs the checkout: there go refuses it ("-mod may only be set to readonly or vendor";
+# pascal-main has one, 2026-12-11)
+if [ -z "${GOFLAGS+x}" ]; then
+  w=$(cd "$R/nina-live" && GOFLAGS= go env GOWORK 2>/dev/null || true)
+  if [ -n "$w" ] && [ "$w" != off ]; then GOFLAGS=-mod=readonly; else GOFLAGS=-mod=mod; fi
+fi
+export GOFLAGS
 PULL=0; [ "${1:-}" = "--pull" ] && PULL=1
 
 # the persona's repos: nina-live itself, her rules (nina-narratives), her voice, and Metis (the compiler, its runtime and agent)
