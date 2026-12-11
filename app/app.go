@@ -1325,9 +1325,6 @@ func voiceTools(k *core.Core, reads []tasks.Tool, cards string, can []string) di
 		}
 	}
 	if cards == "two" && !k.Cfg.NoHome { // the redesign's step 5 (cards.go)
-		if yt := k.YesTool(); yt != nil { // a person's yes to what she asked back (core/yes.go)
-			reads = append(reads, *yt)
-		}
 		return twoCards(k, reads, del, delFn)
 	}
 	var decls []*genai.FunctionDeclaration
@@ -1335,9 +1332,6 @@ func voiceTools(k *core.Core, reads []tasks.Tool, cards string, can []string) di
 	home := k.HomeTools()
 	if rt := k.ReportTool(); rt != nil { // the cognition's report verbs (the redesign's W4)
 		home = append(home, *rt)
-	}
-	if yt := k.YesTool(); yt != nil { // a person's yes to what she asked back (core/yes.go)
-		home = append(home, *yt)
 	}
 	for _, t := range append(home, reads...) {
 		t := t

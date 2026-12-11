@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -136,6 +137,17 @@ func (k *Core) ConfirmFrom(via, words string) bool {
 	return true
 }
 
+// Asking: the open questions' IDs, oldest first.
+func (k *Core) Asking() []string {
+	k.confirm.mu.Lock()
+	defer k.confirm.mu.Unlock()
+	ids := make([]string, 0, len(k.confirm.open))
+	for _, a := range k.confirm.open {
+		ids = append(ids, a.ID)
+	}
+	return ids
+}
+
 // ConfirmTap: the card's option tapped on one of her screens (a person in the room). → an error when no such question
 // is open.
 func (k *Core) ConfirmTap(card, choice string) error {
@@ -169,14 +181,11 @@ func (k *Core) answerConfirm(a *asking, choice, via string) {
 	case err != nil:
 		return
 	case has(out, "release_always", a.Deed, a.Class):
-		k.close(a)
-		k.settle(a.Held, ConfirmAlways, "released", "the person's always")
+		k.settle(a, ConfirmAlways, "released", "the person's always")
 	case has(out, "release", a.Deed, a.Class), has(out, "consented", a.Deed, a.Class):
-		k.close(a)
-		k.settle(a.Held, ConfirmYes, "released", "the person's yes")
+		k.settle(a, ConfirmYes, "released", "the person's yes")
 	case has(out, "drop", a.Deed, a.Class):
-		k.close(a)
-		k.settle(a.Held, ConfirmNo, "dropped", "the person's no")
+		k.settle(a, ConfirmNo, "dropped", "the person's no")
 	}
 	// not_theirs: not a person's to give from there; she still waits
 }
@@ -196,15 +205,22 @@ func (k *Core) confirmLapse() {
 		atom := fmt.Sprintf("confirm_lapsed(%s,%s)", a.Deed, a.Class)
 		out, err := k.tellSecurity(a.question(), atom)
 		k.confirmLog("lapsed", a.Held, map[string]any{"told": atom, "concluded": out, "error": errText(err)})
-		k.close(a)
-		k.settle(a.Held, ConfirmNo, "dropped", "nobody answered")
+		k.settle(a, ConfirmNo, "dropped", "nobody answered")
 		k.View.Say("security", "info", fmt.Sprintf("Nobody answered whether you may %s: say in a few words that you left it.", a.What))
 	}
 }
 
-// settle carries out the conclusion: the held call answered (its result said), and logged.
-func (k *Core) settle(h Held, choice, became, why string) {
+// settle carries out the conclusion: the held call answered (its result said), the question closed, and logged; a yes
+// whose giver does not count here (ErrNotTheirs) leaves it open.
+func (k *Core) settle(a *asking, choice, became, why string) {
+	h := a.Held
 	res, err := h.Answer(choice)
+	if errors.Is(err, ErrNotTheirs) {
+		k.confirmLog("not-theirs", h, map[string]any{"choice": choice, "error": errText(err)})
+		k.View.Say("security", "important", "That yes does not count: "+err.Error()+". Say so in a sentence; the question still waits.")
+		return
+	}
+	k.close(a)
 	k.confirmLog(became, h, map[string]any{"choice": choice, "why": why, "result": res, "error": errText(err)})
 	if choice == ConfirmNo {
 		return // a no: she leaves it, in her own words

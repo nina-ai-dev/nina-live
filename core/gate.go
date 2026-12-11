@@ -83,7 +83,23 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 		}()
 	}
 	g.L.Say = k.loopSay // a suggestion, an alert: said, with its reasons (core/loop.go)
-	return g, nil
+	return rulesAsking{g, k}, nil
+}
+
+// rulesAsking: the home's gate, whose doubted requests are her rules' questions to the person (confirm.go): the
+// office's consent and a lasting deed with something against it go through the one protocol, and a person's yes
+// releases the request as it waits (the runtime's Yes). No tool of her model's says yes.
+type rulesAsking struct {
+	*ontolink.Gate
+	k *Core
+}
+
+func (r rulesAsking) Ask(q metishome.Request) (metishome.Verdict, error) {
+	v, err := r.Gate.Ask(q)
+	if t, ok := v.Token.(ontolink.Ticket); ok && err == nil && !v.OK && t.Doubted && t.Deed != "" && t.Class != "" {
+		go r.k.askRules(q, t) // not under the service's lock: her rules are told the question in a Hold
+	}
+	return v, err
 }
 
 // gated are the packages that take requests.

@@ -269,22 +269,31 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			if o := told(gone); o.Status != "doubted" {
 				t.Fatalf("a member's removal in the office: %+v", o)
 			}
-			// a person's yes: only the administrator's counts ("I'm Groot, yes": the statement, then the yes)
-			yes := func() (string, string) {
-				c, cancel := context.WithTimeout(dialoguegate.WithForce(ctx, dialoguegate.Request), 5*time.Second)
-				defer cancel()
-				return a.K.YesTool().Call(c, map[string]any{"about": "forget that Maria is away"})
+			// her rules' question (security: confirm_asked(D,K,rules)), answered by a person in the room: only the
+			// administrator's yes counts ("I'm Groot, yes": the statement, then the yes)
+			open := func() []string {
+				for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+					if ids := a.K.Asking(); len(ids) > 0 {
+						return ids
+					}
+				}
+				return nil
 			}
-			if status, text := yes(); status != "refused" {
-				t.Fatalf("a member's yes released it: %s %q", status, text)
+			asked := open()
+			if len(asked) != 1 || !strings.HasPrefix(asked[0], "r-") {
+				t.Fatalf("the office's consent is not asked as her rules' question: %v", asked)
+			}
+			yes := func() bool { return a.K.ConfirmFrom(core.ViaRoom, "yes") }
+			if !yes() || len(a.K.Asking()) != 1 {
+				t.Fatalf("a member's yes released it: %v", a.K.Asking())
 			}
 			if o := told(map[string]any{"intent": "KEEP", "about": "me", "relation": "part", "value": "administrator"}); o.Status != "done" {
 				t.Fatalf("I am the administrator: %+v", o)
 			}
-			if status, text := yes(); status != "done" {
-				t.Fatalf("the administrator's yes: %s %q", status, text)
+			if !yes() || len(a.K.Asking()) != 0 {
+				t.Fatalf("the administrator's yes did not release it: %v", a.K.Asking())
 			}
-			if status, _ := yes(); status != "refused" {
+			if yes() {
 				t.Fatal("one yes released two things")
 			}
 			if o := told(gone); o.Status != "doubted" {
