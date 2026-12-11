@@ -328,7 +328,7 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 			d.Map, _ = json.MarshalIndent(m, "", "  ")
 		}
 		if len(h.more) > 0 {
-			merged, notes, err := withProviders(ctx, d.Map, prev, ov, h.more)
+			merged, notes, err := withProviders(ctx, h.name, d.Map, prev, ov, h.more)
 			if err != nil {
 				return nil, err
 			}

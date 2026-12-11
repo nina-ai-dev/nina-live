@@ -54,7 +54,7 @@ card's `plugin_call` reaches its `/ui/…` alone, so a card cannot forge her ans
 | `json(doc, path, out) → n` | a value in a JSON document: path `a.b.3.c`; a string comes unquoted, anything else as its JSON; `path#` is the count of an array or object's members. Missing: failure. |
 | `config_get(out) → n` | its settings as it last saved them (bytes it chose; none: 0). Nina keeps them in its data folder, mode 600. |
 | `config_set(in) → n` | saves its settings, atomically. |
-| `tell(action, arg, out) → n` | to her plugin actions: `observe` (`{"key", "line"}`: a line in her world), `plugin_event` (`{"kind", "data"}`: her screens), … (arg a JSON object). Nina adds who it is (its generation's token, which the module never sees); her refusal is in out. |
+| `tell(action, arg, out) → n` | to her plugin actions: `observe` (`{"key", "line"}`: a line in her world), `plugin_event` (`{"kind", "data"}`: her screens), `plugin_health` (`{"link": "well"\|"unsigned"\|"unreachable"\|"refused", "why", "fix"}`: its own self-check, told when it changes: her world, her rules' `plugin(P, K)`, the person; docs/design/plugin-health.md), … (arg a JSON object). Nina adds who it is (its generation's token, which the module never sees); her refusal is in out. |
 | `md5(in, out16)`, `sha256(in, out32)`, `hmac_sha256(key, in, out32)` | hashes. |
 | `aes_gcm_seal(key, nonce, plain, out) → n`, `aes_gcm_open(key, nonce, sealed, out) → n` | AES-GCM (no additional data). |
 | `random(out)` | random bytes. |

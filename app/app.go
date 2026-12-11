@@ -658,7 +658,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		ready:   k.StockReady, // a provider ready: its stock looked at (core/stock.go)
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
 		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }, world: k.World, taste: k.Taste,
-		strain: func(err error) { strainOf("chat", err) }}
+		strain: func(err error) { strainOf("chat", err) }, health: k.PluginHealth}
 	if k.Tasks != nil { // each task's tools as it starts: hers, and her plugins' ready now (plugin-lifecycle step 3)
 		k.Tasks.SetCatalog(func(_ *tasks.Task, base []tasks.Tool) []tasks.Tool {
 			base = append(base, k.PackageTools(core.FromTask)...) // installed plugins' own rules' cards (packages.go)

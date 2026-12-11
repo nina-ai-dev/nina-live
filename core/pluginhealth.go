@@ -1,0 +1,104 @@
+package core
+
+import (
+	"strings"
+	"sync"
+
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+)
+
+// Plugin health (docs/design/plugin-health.md; the user, 2026-12-11: "if Tuya is not logged in, or a source is not
+// present, this should be relayed: the person, the director, everybody knows the state of the plugin"). A plugin's
+// state is her world's (metis-worlds home/plugins.go): its module (running, starting, failed, stopped: the host's
+// word, from its supervisor) and its link (well, unsigned, unreachable, refused: its own self-check). From the world:
+// - the model reads it in the world's lines (HOME now, home_read): the plugin's line, and its devices' lines naming it;
+// - her rules get the port plugin(P, K) on their board;
+// - the person is told here, once on the change to a state that takes its devices away, and once on the way back;
+// - everybody else reads her log (stream "plugin", kind "health") and the world's own events.
+
+type pluginHealth struct {
+	mu   sync.Mutex
+	last map[string]string // "plugin,variable" → "value\x00ref" as last applied (the same word again changes nothing)
+	down map[string]string // plugin → the words it was told down with (its way back is said once)
+}
+
+// pluginDownWords: the states the person is told of, in words of theirs. A start (starting) and a stop the person
+// asked for (stopped) are no news.
+var pluginDownWords = map[string]string{
+	"module,failed":    "has stopped working",
+	"link,unsigned":    "is no longer signed in",
+	"link,unreachable": "cannot reach its service",
+	"link,refused":     "is refused by its service",
+}
+
+// PluginHealth: plugin name's variable (module or link) is value, ref the words that said so (the plugin's own, or
+// the host's). Into her world, her log, and to the person on a change that takes its devices away or gives them back.
+func (k *Core) PluginHealth(name, variable, value, ref string) {
+	if k == nil || name == "" {
+		return
+	}
+	ref = strings.TrimSpace(ref)
+	key := name + "," + variable
+	k.health.mu.Lock()
+	if k.health.last == nil {
+		k.health.last, k.health.down = map[string]string{}, map[string]string{}
+	}
+	if k.health.last[key] == value+"\x00"+ref {
+		k.health.mu.Unlock()
+		return
+	}
+	k.health.last[key] = value + "\x00" + ref
+	k.health.mu.Unlock()
+	if k.Log != nil {
+		k.Log.Append(k.Cfg.Now(), "plugin", "health", name, "", map[string]any{"plugin": name, "var": variable, "value": value, "ref": ref}, 1)
+	}
+	if k.World != nil {
+		if _, err := k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "plugin", ID: name, Var: variable, Value: value, Ref: ref}); err != nil && k.Log != nil {
+			k.Log.Diagnostic(k.Cfg.Now(), "plugin", "health", err.Error())
+		}
+	}
+	k.pluginNews(name, variable, value, ref)
+}
+
+// pluginNews: the person told once when a plugin's devices are taken away (its words, and what fixes it), and once
+// when they are back. Kept for later as her rules' news is, when nobody is there or quiet is asked.
+func (k *Core) pluginNews(name, variable, value, ref string) {
+	words, down := pluginDownWords[variable+","+value]
+	up := variable == "module" && value == "running" || variable == "link" && value == "well"
+	k.health.mu.Lock()
+	was, wasDown := k.health.down[name]
+	switch {
+	case down && was == words:
+		k.health.mu.Unlock()
+		return // told already
+	case down:
+		k.health.down[name] = words
+	case up && wasDown:
+		delete(k.health.down, name)
+	default:
+		k.health.mu.Unlock()
+		return
+	}
+	k.health.mu.Unlock()
+	var note string
+	if down {
+		note = "Her " + name + " plugin " + words
+		if ref != "" {
+			note += " (" + ref + ")"
+		}
+		note += ": what comes through it (its devices, its readings) cannot be used until it is fixed. Tell the person " +
+			"in one or two sentences what no longer works and what they can do about it; do nothing else for it."
+	} else {
+		note = "Her " + name + " plugin works again: what comes through it can be used. Tell the person in one sentence."
+	}
+	k.mu.Lock()
+	nobody := k.presenceSeen && !k.presence.Present
+	k.mu.Unlock()
+	if nobody || k.quietNow() || k.View == nil {
+		k.loop.mu.Lock()
+		k.loop.kept = append(k.loop.kept, note)
+		k.loop.mu.Unlock()
+		return
+	}
+	k.View.Say("plugin", "info", note)
+}

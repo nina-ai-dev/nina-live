@@ -163,7 +163,10 @@ type procs struct {
 	changed  func()
 	whatsapp func(w *remoteWhatsApp) // a channel: whatsapp plugin, once it answers
 	strain   func(err error)         // a channel's answer failed (her models busy…): her strain
-	chatPath string                  // her channels' store ("": chat.db beside plugins-data)
+	// health: a plugin's state into her world (core.PluginHealth): its module, from its supervisor; its link, from
+	// its own self-check (plugin_health). nil: not told (her home's plugin before she runs)
+	health   func(plugin, variable, value, ref string)
+	chatPath string // her channels' store ("": chat.db beside plugins-data)
 
 	mu      sync.Mutex
 	running map[string]string // name → its address
@@ -228,7 +231,7 @@ func (p *procs) Action(action, arg string) (bool, error) {
 		return true, fmt.Errorf("%s: not her home's process (its token)", action)
 	}
 	switch action {
-	case "observe", "plugin_event", "plugin_changed", "plugin_task":
+	case "observe", "plugin_event", "plugin_changed", "plugin_task", "plugin_health":
 	default:
 		return false, nil
 	}
@@ -240,6 +243,11 @@ func (p *procs) Action(action, arg string) (bool, error) {
 		Data  map[string]any `json:"data"`
 		ID    string         `json:"id"`
 		Goal  string         `json:"goal"`
+		// plugin_health: its own self-check (docs/design/plugin-health.md): link well | unsigned | unreachable |
+		// refused, why (what failed, in the person's words), fix (what they can do)
+		Link string `json:"link"`
+		Why  string `json:"why"`
+		Fix  string `json:"fix"`
 	}
 	if err := json.Unmarshal([]byte(arg), &a); err != nil {
 		return true, fmt.Errorf("%s: JSON (%v)", action, err)
@@ -289,6 +297,20 @@ func (p *procs) Action(action, arg string) (bool, error) {
 		if p.changed != nil {
 			p.changed()
 		}
+	case "plugin_health":
+		switch a.Link {
+		case "well", "unsigned", "unreachable", "refused":
+		default:
+			return true, fmt.Errorf("plugin_health: link %q: well, unsigned, unreachable or refused", a.Link)
+		}
+		if p.health == nil {
+			return true, errNotYet
+		}
+		ref := strings.TrimSpace(a.Why)
+		if f := strings.TrimSpace(a.Fix); f != "" && a.Link != "well" {
+			ref = strings.TrimSuffix(firstOf(ref, "it says so"), ".") + "; " + f
+		}
+		p.health(name, "link", a.Link, ref)
 	case "plugin_task":
 		if a.ID == "" || strings.TrimSpace(a.Goal) == "" {
 			return true, fmt.Errorf("plugin_task: an id and a goal")
@@ -437,9 +459,17 @@ func (p *procs) adopt(o *procs) {
 		// its first ready was before her: nobody heard it (procs.ready was the early procs', nil). Hers now.
 		s.mu.Lock()
 		isReady := s.state == "ready"
+		state, lastErr := s.state, s.lastErr
 		s.mu.Unlock()
 		if isReady && p.ready != nil {
 			go p.ready(k)
+		}
+		if m := moduleOf[state]; m != "" && p.health != nil { // its module's state, said before her: hers now
+			ref := ""
+			if m == "failed" {
+				ref = lastErr
+			}
+			go p.health(k, "module", m, ref)
 		}
 	}
 }

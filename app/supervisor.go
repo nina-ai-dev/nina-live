@@ -155,7 +155,20 @@ func (s *plugSup) set(state, err string) {
 	if s.P().changed != nil {
 		s.P().changed()
 	}
+	if h := s.P().health; h != nil { // its module's state in her world (docs/design/plugin-health.md)
+		if m := moduleOf[state]; m != "" {
+			ref := ""
+			if m == "failed" {
+				ref = err
+			}
+			h(s.name, "module", m, ref)
+		}
+	}
 }
+
+// moduleOf: a supervisor's state as the world's module (running, starting, failed, stopped).
+var moduleOf = map[string]string{"starting": "starting", "restarting": "starting", "ready": "running",
+	"failed": "failed", "stopping": "stopped", "stopped": "stopped"}
 
 // begin starts a new generation: a new token, the process, its readiness watched.
 func (s *plugSup) begin() {

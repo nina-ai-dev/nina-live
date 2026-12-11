@@ -155,6 +155,7 @@ type Core struct {
 	carriers []carrier
 	levelMu  sync.Mutex
 	levelWas map[string]string
+	health   pluginHealth // her plugins' states, as last applied and told (pluginhealth.go)
 	// a supply's stock, read through its providers' tools (stock.go): the ontology's stocks: rows, and what was read
 	stockRows []stockRow
 	planRows  []planRow
