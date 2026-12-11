@@ -48,6 +48,7 @@ const (
 	ideaAgain    = 2 * 3600.0
 	alertAgain   = 10 * 60.0
 	holdStands   = 30 * 60.0
+	searchAgain  = 10 * 60.0
 )
 
 type loopIdea struct {
@@ -69,20 +70,21 @@ type loopGot struct {
 }
 
 type loopState struct {
-	mu      sync.Mutex
-	lifting int                  // she is considering: what the link would say comes back in the conclusions instead
-	got     loopGot              // what her link did and had to say meanwhile
-	ideas   map[string]*loopIdea // "deed,class": her own idea
-	holds   map[string]float64   // what her rules concluded, in words → until when it is shown
-	alerts  map[string]float64   // an alert's words → when it was said
-	kept    []string             // her offers kept while nobody was there, or quiet was asked
-	routes  []loopRoute          // which tool carries which deed on which class out
-	going   map[string]string    // what goes on, and where: what her director holds as begun and what a member's own level says, as last read (nil: not read yet)
-	occurs  []occRow             // a member's level that means an occurrence goes on (provides.yaml, occurrences:)
-	asks    map[string]float64   // "why(Q,L)": a question her rules could not answer → until when it is asked again
-	advice  []adviceRow          // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
-	shown   string               // the context line as last given
-	vocab   *loopVocab
+	mu       sync.Mutex
+	lifting  int                  // she is considering: what the link would say comes back in the conclusions instead
+	got      loopGot              // what her link did and had to say meanwhile
+	searched float64              // when a task of hers last went to look for an answer
+	ideas    map[string]*loopIdea // "deed,class": her own idea
+	holds    map[string]float64   // what her rules concluded, in words → until when it is shown
+	alerts   map[string]float64   // an alert's words → when it was said
+	kept     []string             // her offers kept while nobody was there, or quiet was asked
+	routes   []loopRoute          // which tool carries which deed on which class out
+	going    map[string]string    // what goes on, and where: what her director holds as begun and what a member's own level says, as last read (nil: not read yet)
+	occurs   []occRow             // a member's level that means an occurrence goes on (provides.yaml, occurrences:)
+	asks     map[string]float64   // "why(Q,L)": a question her rules could not answer → until when it is asked again
+	advice   []adviceRow          // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
+	shown    string               // the context line as last given
+	vocab    *loopVocab
 }
 
 // loopVocab is what can be lifted, read from her ontology's own source: nothing here names a quality or a class.
@@ -405,11 +407,25 @@ const Place = "place_here"
 
 // loopTell keeps a statement about the place (value "": taken back).
 func (k *Core) loopTell(relation, value string, long float64) {
+	k.loopTellAs(thePerson, relation, value, long)
+}
+
+// thePerson says what is lifted in a turn; herSearch, what a task of hers found when her rules asked (loopSearch).
+const (
+	thePerson = "the person"
+	herSearch = "her search"
+)
+
+// loopSearching marks the context of a task her rules started to find something out.
+type loopSearching struct{}
+
+// loopTellAs keeps a statement about the place as the word of who made it.
+func (k *Core) loopTellAs(who, relation, value string, long float64) {
 	if k.World == nil {
 		return
 	}
 	now := k.Cfg.Now()
-	ev := semhome.Event{At: now, Kind: "tell", Person: "the person", ID: Place, Var: relation, Value: value}
+	ev := semhome.Event{At: now, Kind: "tell", Person: who, ID: Place, Var: relation, Value: value}
 	if value != "" {
 		ev.Until, ev.Ref = now+long, k.lastSaid(context.Background())
 	}
@@ -818,14 +834,18 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 			"occurrence": enum(v.os, "for going, coming, over: what goes on or is coming"),
 			"words":      map[string]any{"type": "string", "description": "what was said or read, in a few words"}},
 			"required": []any{"what"}},
-		Call: func(_ context.Context, a map[string]any) (string, string) {
+		Call: func(ctx context.Context, a map[string]any) (string, string) {
 			str := func(key string) string { s, _ := a[key].(string); return strings.TrimSpace(s) }
-			return k.lift(str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"))
+			who := thePerson
+			if ctx.Value(loopSearching{}) != nil {
+				who = herSearch
+			}
+			return k.lift(who, str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"))
 		}}, true
 }
 
 // lift: one statement from language to her rules, and their answer in words.
-func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
+func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
 	g := k.gate
 	k.loop.mu.Lock()
 	v := k.loop.vocab
@@ -864,7 +884,7 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 			return "done", fmt.Sprintf("Your home reads the %s as %s %s, against what was said (%s): the reading stands, and "+
 				"nothing was changed. Say plainly that it reads otherwise, and ask what they feel.", plainWord(q), read, whereWord(s), l)
 		}
-		k.loopTell("level_"+q+"_"+s, l, levelStands)
+		k.loopTellAs(who, "level_"+q+"_"+s, l, levelStands)
 		atoms = append(atoms, fmt.Sprintf("became(%s,%s,%s)", q, s, l))
 		if l != "fair" && (s == "here" || k.loopLevel(q, "here") == l) {
 			atoms = append(atoms, fmt.Sprintf("why(%s,%s)", q, l))
@@ -886,7 +906,7 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 		if e := needQ(true); e != "" {
 			return "error", e
 		}
-		k.loopTell("wanted_"+q, l, endStands)
+		k.loopTellAs(who, "wanted_"+q, l, endStands)
 		noted = fmt.Sprintf("the %s is wanted %s here", plainWord(q), l)
 		switch cur := k.loopLevel(q, "here"); {
 		case cur == l:
@@ -912,24 +932,24 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 			}
 		}
 		sort.Strings(atoms)
-		k.loopTell("going_"+c, s, goingStands)
-		k.loopTell("coming_"+c, "", 0) // it was coming: it is here
+		k.loopTellAs(who, "going_"+c, s, goingStands)
+		k.loopTellAs(who, "coming_"+c, "", 0) // it was coming: it is here
 		noted = fmt.Sprintf("%s is going on %s", plainWord(c), whereWord(s))
 	case "coming":
 		if !v.occ[c] {
 			return "error", "occurrence: one of " + strings.Join(v.os, ", ")
 		}
-		k.loopTell("coming_"+c, s, comingStands)
+		k.loopTellAs(who, "coming_"+c, s, comingStands)
 		atoms = append(atoms, fmt.Sprintf("ahead(%s,%s)", c, s))
 		noted = fmt.Sprintf("%s is coming %s", plainWord(c), whereWord(s))
 	case "over":
 		switch {
 		case v.occ[c]:
-			k.loopTell("going_"+c, "", 0)
-			k.loopTell("coming_"+c, "", 0)
+			k.loopTellAs(who, "going_"+c, "", 0)
+			k.loopTellAs(who, "coming_"+c, "", 0)
 		case v.quality[q]:
-			k.loopTell("level_"+q+"_"+s, "", 0)
-			k.loopTell("wanted_"+q, "", 0)
+			k.loopTellAs(who, "level_"+q+"_"+s, "", 0)
+			k.loopTellAs(who, "wanted_"+q, "", 0)
 		default:
 			return "error", "over: the occurrence that ended, or the quality no longer in question"
 		}
@@ -944,7 +964,7 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 		return "error", "what: is, wanted, why, going, coming, over or other"
 	}
 	atoms = k.knownOnly(k.loopAsks(atoms))
-	d := map[string]any{"what": what, "quality": q, "level": l, "where": s, "occurrence": c, "words": words, "atoms": atoms}
+	d := map[string]any{"who": who, "what": what, "quality": q, "level": l, "where": s, "occurrence": c, "words": words, "atoms": atoms}
 	if len(atoms) == 0 {
 		k.loopShow()
 		k.loopLog("lift", d)
@@ -952,7 +972,9 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 			"home knows of clashes with it now."
 	}
 	// a question is no ground to act; anything else said of the place is: what her rules propose then, they do
-	out, got, err := k.loopTold(g, what != "why", nil, atoms...)
+	// (her search's finding is weighed as the world's own change is: she acts on it by herself unless quiet is asked)
+	mine := who != thePerson
+	out, got, err := k.loopTold(g, what != "why" && (!mine || k.loopMay()), nil, atoms...)
 	if err != nil {
 		d["error"] = err.Error()
 		k.loopLog("lift", d)
@@ -963,7 +985,7 @@ func (k *Core) lift(what, q, l, s, c, words string) (status, text string) {
 		k.loopLog("lift", d)
 		return "done", "Noted: " + noted + ". Your home's rules are busy; what they make of it comes to you as a note."
 	}
-	text = k.loopConcluded("asked: "+strings.Join(atoms, " "), atoms, out, got, false)
+	text = k.loopConcluded(map[bool]string{false: "asked: ", true: "her search found: "}[mine]+strings.Join(atoms, " "), atoms, out, got, mine)
 	d["concluded"], d["text"] = out, text
 	k.loopLog("lift", d)
 	if noted != "" {
@@ -1170,6 +1192,9 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 		if answered[x[0]+","+x[1]] || was && !offer {
 			continue // answered; or asked again in passing: the person was told once that no cause is known
 		}
+		if offer && !was { // nobody asked, so nobody is there to say: one of her tasks looks
+			k.loopSearch(x[0], x[1])
+		}
 		b = append(b, fmt.Sprintf("They know no cause for the %s being %s here: nothing going on or coming explains it. "+
 			"It is yours to find out (ask the person what is going on, look at your home's lines), and tell them what you "+
 			"find with what=going or what=coming: they ask themselves again then.", plainWord(x[0]), x[1]))
@@ -1299,6 +1324,43 @@ func (k *Core) loopDone(what string) {
 	if changed {
 		go k.loopShow()
 	}
+}
+
+// loopSearch: her rules have a question and nobody is there to answer it (why is it so: nothing they know to be
+// going on or coming explains a level that was read). One of her tasks looks. It is started with the force of a
+// question, so every deed it would name is left by her agency, a home tool's and a plugin's alike (core.go's tool,
+// JudgeDeedAs): it can read and nothing else. What it finds it says with consider, as her search's word and not a
+// person's, and her rules ask themselves again with it: the recursion closed with nobody in it. One search a question
+// while it stands (the caller), and no more than one in searchAgain.
+func (k *Core) loopSearch(q, l string) {
+	if k.Tasks == nil {
+		return
+	}
+	now := k.Cfg.Now()
+	k.loop.mu.Lock()
+	if k.loop.searched != 0 && now-k.loop.searched < searchAgain {
+		k.loop.mu.Unlock()
+		return
+	}
+	k.loop.searched = now
+	k.loop.mu.Unlock()
+	goal := fmt.Sprintf("Your home's rules have a question, and nobody is there to answer it: why is the %s %s here? Nothing they "+
+		"know to be going on or coming explains it. Find out by reading only: the home's own lines and queries, the calendar, the "+
+		"forecast, her lists, what you remember of this hour on other days. Change nothing, show nothing, send nothing, and ask "+
+		"no person. Tell them each thing you find that is going on or coming with the tool consider (what=going or what=coming, "+
+		"with its occurrence; what=is for a level you read somewhere else): they ask themselves again with it. End with one "+
+		"line: what you found, or that nothing explains it.", plainWord(q), l)
+	ctx := context.WithValue(dialoguegate.WithForce(context.Background(), "question"), loopSearching{}, true)
+	t := k.Tasks.DelegateContext(ctx, goal, tasks.Quiet)
+	k.loopLog("search", map[string]any{"quality": q, "level": l, "task": t.ID})
+	go func() {
+		<-t.Done
+		d := map[string]any{"quality": q, "level": l, "task": t.ID, "result": t.Result, "turns": t.Turns, "calls": t.Calls}
+		if t.Err != nil {
+			d["error"] = t.Err.Error()
+		}
+		k.loopLog("searched", d)
+	}()
 }
 
 // loopShow: one context line of what stands: what was said, what is wanted, what her rules hold, her open ideas.
