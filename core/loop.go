@@ -1062,8 +1062,15 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called string) (stat
 			k.loopTellAs(who, "level_"+q+"_here", felt, levelStands)
 			k.loopTellAs(who, "shift_"+q, bent, shiftStands)
 		case k.loopLevel(q, "here") == "":
-			return "done", fmt.Sprintf("Your home has no reading of the %s here: ask what they feel (too high, too low) and call "+
-				"this with what=is.", plainWord(q))
+			// no reading: their word is the only one, and it says how it is for them (her rules' lacks: more says it is
+			// low, less that it is high). Asked back instead, the wish was lost (localhost, 2026-12-11: "too noisy, I
+			// would like it quieter" kept nothing)
+			lacks := map[string]string{"more": "low", "less": "high"}[bent]
+			if lacks == "" {
+				return "done", fmt.Sprintf("Your home has no reading of the %s here: ask what they feel (too high, too low) and call "+
+					"this with what=is.", plainWord(q))
+			}
+			k.loopTellAs(who, "level_"+q+"_here", lacks, levelStands)
 		}
 		l = "fair"
 	}

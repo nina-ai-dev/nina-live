@@ -239,3 +239,54 @@ func TestAWishsActingTaskAsksAsHerself(t *testing.T) {
 		t.Fatalf("a call outside her acting task counted as hers: %d → %d", after, again)
 	}
 }
+
+// A relative wish where the home has no reading: the person's word is the reading (less: it is high for them), the
+// wish is taken up and its question raised (localhost, 2026-12-11: "too noisy, I would like it quieter" was asked back
+// and the wish was lost).
+func TestARelativeWishWithNoReadingIsTakenOnTheirWord(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil || !r.k.knows("toward(") {
+		t.Skip("no ontology to read, or one without relative words")
+	}
+	if r.k.loopLevel("noise", "here") != "" {
+		t.Skip("the rig reads a noise level")
+	}
+	st, txt := tool.Call(context.Background(), map[string]any{"what": "wanted", "quality": "noise", "direction": "less"})
+	t.Logf("%s %s", st, txt)
+	var q, w pursuit
+	for i := 0; i < 100 && (q.budget == "" || w.budget == ""); i++ {
+		time.Sleep(50 * time.Millisecond)
+		q, _ = r.k.pursuitOf("question", "noise")
+		w, _ = r.k.pursuitOf("wish", "noise")
+	}
+	if w.l != "fair" || w.asker != "person" || q.l != "high" || q.budget != "three" || w.budget != "five" {
+		t.Fatalf("question %+v, wish %+v", q, w)
+	}
+}
+
+// Her own task (a search, a wish's acting task) starts no other task (localhost, 2026-12-11: a noise wish's acting
+// task called home_escalate as nina, and it was done). CONTROL: the voice's own call is not refused for it.
+func TestHerOwnTaskStartsNoOtherTask(t *testing.T) {
+	r := newRig(t, tasks.All)
+	r.k.Cfg.Escalate = true
+	var esc *tasks.Tool
+	for _, tl := range r.k.HomeTools() {
+		if tl.Name == "home_escalate" {
+			esc = &tl
+		}
+	}
+	if esc == nil {
+		t.Skip("this catalog has no escalate card")
+	}
+	args := map[string]any{"intent": "ESCALATE", "goal": "find out why it is loud"}
+	for _, ctx := range []context.Context{context.WithValue(context.Background(), herOwnTask{}, true),
+		context.WithValue(context.Background(), loopSearching{}, true)} {
+		if st, txt := esc.Call(ctx, args); st != "refused" || !strings.Contains(txt, "starts no other") {
+			t.Fatalf("her own task's escalate: %s %s", st, txt)
+		}
+	}
+	if _, txt := esc.Call(context.Background(), args); strings.Contains(txt, "starts no other") {
+		t.Fatalf("CONTROL: the voice's escalate was refused as her own task's: %s", txt)
+	}
+}

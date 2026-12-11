@@ -1757,6 +1757,12 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 					}, 1)
 					return "refused", msg
 				}
+				// her own task (a search, a wish's acting task) starts no other task: its steps are her rules' to count,
+				// and one started from it would run beside them, uncounted (localhost, 2026-12-11: a noise wish's task
+				// called home_escalate as nina and it was done)
+				if name == "home_escalate" && (ctx.Value(herOwnTask{}) != nil || ctx.Value(loopSearching{}) != nil) {
+					return "refused", "Your own task starts no other: go on with the home's tools, or end with one line, what you found."
+				}
 				c, cancel := context.WithTimeout(ctx, k.Cfg.CallTimeout)
 				defer cancel()
 				role := from
