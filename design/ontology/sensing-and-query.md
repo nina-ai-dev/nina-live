@@ -201,7 +201,8 @@ Prototype, branch `proto/sensing` of nina-live (2026-12-11):
 - Steps 3–4: the world's do-lines feed the sensing port. `tellLevels` has left the beat.
 - Step 6: suspend-don't-spend, `office.sh OFFLINE=1`, news kept by key and bounded while her voice is out of reach and said as one digest when it is back, and a soak test.
 - Step 1: `home_read` among her home tools, answering from the world; her search reads with it.
-- Not yet: steps 2, 5 and 7, and the four plugin findings above.
+- Decision 4: the edge's frame carries the rooms where its level holds and the world's own lines for it (taken when the port hands the edge over: the version her rules see). Her own deed acts on that room's device; a room with none is refused, naming it. Her conclusion's reason is the world's line verbatim (the nina-controller's review: words travel beside the atoms, never rebuilt from them).
+- Not yet: steps 2, 5 and 7; plugin findings 1–3; a person's words and the search's sentences through the director; frame words in a pursuit round's steer; the reading's time in a digest. `loopGoingRead` and `loopShow` are still on the beat (steps 4–5).
 
 The prototype started with steps 3 and 4 plus the offline test (6). They carry the non-functional requirement. `Out.Lines` (each member's level atoms on every settle) is already pushed by the world, and nothing reads it today: it is the sensing source.
 
