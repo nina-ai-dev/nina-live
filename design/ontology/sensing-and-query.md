@@ -210,4 +210,4 @@ The prototype started with steps 3 and 4 plus the offline test (6). They carry t
 1. **Steps 1–2 change every domain's card** (QUERY goes). Should they be done in one cut, or domain by domain with both paths for a while?
 2. **Should a stale reading make the world ask its provider to refresh,** or only say it is stale? Asking means a call to the device, but the world makes it, not Nina.
 3. **"Salient" (what wakes the agent rather than only updating her context)** is a rule question. Should it be in the ontology (a `wakes(...)` mark per conclusion), or a fixed host list to begin with?
-4. **Where may her own deed act?** Should a deed her rules propose from a reading act in the room whose reading moved (plugin finding 4), or always go to a person?
+4. **Where may her own deed act?** Decided by the user (2026-12-11): in the room whose reading moved. The base premise of a Metis domain is that it acts. It replaces the high-level logic of an embedded application, as a behaviour tree would, but in linear-logic rules. The person and the user in the loop are a recent addition. Her deed in that room is refused only when the room has no such device.
