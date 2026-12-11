@@ -10,7 +10,6 @@ package core
 // low. A level the world does not know is no atom at all.
 
 import (
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -125,42 +124,56 @@ func (k *Core) levelAtoms() []string {
 
 // tellLevels: a level that changed since the last look is an edge for her rules (became). The first look tells
 // nothing, nor does a level that was not known before: what was so before she started, or before its sensor was
-// first read, has not just become so.
+// first read, has not just become so. The world's push (core/sensing.go) is the way in now; this whole look stays for
+// tests and for a home with no world to push.
 func (k *Core) tellLevels() {
-	g := k.gate
-	if g == nil || len(k.carriers) == 0 {
+	if k.gate == nil || len(k.carriers) == 0 {
 		return
 	}
-	now := k.levels()
+	k.tellEdges(k.levelEdges(k.levels(), nil))
+}
+
+// levelEdges: the levels now (of the keys given; nil: of all) against the last known ones, which are kept through a
+// spell of not knowing: a reading that rises slowly passes a borderline where the level is not known, and fair,
+// unknown, high is still an edge (localhost, 2026-12-11: humidity rose from 41 to 79 % and no edge was told). The
+// first look tells nothing.
+func (k *Core) levelEdges(now map[string]string, keys []string) []string {
 	k.levelMu.Lock()
 	was := k.levelWas
-	// the last known level is kept through a spell of not knowing: a reading that rises slowly passes a borderline
-	// where the level is not known, and fair, unknown, high is still an edge (localhost, 2026-12-11: humidity rose
-	// from 41 to 79 % and no edge was told)
-	kept := maps.Clone(now)
-	for key, l := range was {
-		if _, ok := kept[key]; !ok {
-			kept[key] = l
+	first := was == nil
+	if first {
+		k.levelWas = map[string]string{}
+	}
+	if keys == nil {
+		for key := range now {
+			keys = append(keys, key)
 		}
-	}
-	if was == nil {
-		kept = now
-	}
-	k.levelWas = kept
-	k.levelMu.Unlock()
-	if was == nil {
-		return
+		for key := range was {
+			keys = append(keys, key)
+		}
 	}
 	var edges []string
-	for key, l := range now {
-		if w := was[key]; w != "" && w != l { // known before and other now: a level that only became known has not changed
+	for _, key := range keys {
+		l, w := now[key], k.levelWas[key]
+		if l == "" {
+			continue // not known now: the last known level is kept
+		}
+		if !first && w != "" && w != l { // known before and other now: a level that only became known has not changed
 			edges = append(edges, "became("+key+","+l+")")
 		}
+		k.levelWas[key] = l
 	}
-	if len(edges) == 0 {
+	k.levelMu.Unlock()
+	sort.Strings(edges)
+	return slices.Compact(edges)
+}
+
+// tellEdges: each edge told to her rules, with the question the loop asks of every change.
+func (k *Core) tellEdges(edges []string) {
+	g := k.gate
+	if g == nil || len(edges) == 0 {
 		return
 	}
-	sort.Strings(edges)
 	go func() { // her rules' beat is not this one's to wait for; each edge told with the home held (stock.go: considerHeld)
 		for _, e := range edges {
 			// The edge, and with it the question the loop asks of every change (core/loop.go): why is it so here, when

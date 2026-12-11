@@ -73,16 +73,17 @@ type loopGot struct {
 }
 
 type loopState struct {
-	mu       sync.Mutex
-	lifting  int                  // she is considering: what the link would say comes back in the conclusions instead
-	got      loopGot              // what her link did and had to say meanwhile
-	searched float64              // when a task of hers last went to look for an answer
-	deferred map[string]bool      // "quality,level": a question's search waiting for searchAgain to pass
-	wishing  map[string]int       // the qualities a wish is being lifted for now: its own question is the wish's (raise)
-	ideas    map[string]*loopIdea // "deed,class": her own idea
-	holds    map[string]float64   // what her rules concluded, in words → until when it is shown
-	holdOn   map[string]string    // a held line that is true only while a quality here is at a level → "quality,level"
-	stuck    map[string]string    // a quality → the held line that her search for its cause stopped (pursuit.go
+	mu        sync.Mutex
+	lifting   int                  // she is considering: what the link would say comes back in the conclusions instead
+	got       loopGot              // what her link did and had to say meanwhile
+	searched  float64              // when a task of hers last went to look for an answer
+	deferred  map[string]bool      // "quality,level": a question's search waiting for searchAgain to pass
+	suspended map[string]string    // "aim,quality" → level: a pursuit's body waiting for her model (pursuit.go)
+	wishing   map[string]int       // the qualities a wish is being lifted for now: its own question is the wish's (raise)
+	ideas     map[string]*loopIdea // "deed,class": her own idea
+	holds     map[string]float64   // what her rules concluded, in words → until when it is shown
+	holdOn    map[string]string    // a held line that is true only while a quality here is at a level → "quality,level"
+	stuck     map[string]string    // a quality → the held line that her search for its cause stopped (pursuit.go
 	//                                 pursuitEnd): taken back when a cause of it is known (dropStuck)
 	alerts  map[string]float64     // an alert's words → when it was said
 	kept    []string               // her offers kept while nobody was there, or quiet was asked
@@ -1750,6 +1751,9 @@ func (k *Core) loopSearch(q, l string) {
 	if k.Tasks == nil {
 		return
 	}
+	if k.pursuitWaits("question", q, l) { // the model is out of reach: suspended, not charged (pursuit.go)
+		return
+	}
 	now := k.Cfg.Now()
 	k.loop.mu.Lock()
 	if k.loop.searched != 0 && now-k.loop.searched < searchAgain {
@@ -1803,6 +1807,7 @@ func (k *Core) loopSearch(q, l string) {
 			d["error"] = t.Err.Error()
 		}
 		k.loopLog("searched", d)
+		k.pursuitFailed("question", q, l, t.Err)
 	}()
 }
 

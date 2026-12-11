@@ -24,8 +24,10 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 
+	"github.com/nina-ai-dev/nina-live/strain"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
@@ -554,6 +556,9 @@ func (k *Core) pursueAct(q, l string) {
 	if k.Tasks == nil {
 		return
 	}
+	if k.pursuitWaits("wish", q, l) {
+		return
+	}
 	k.loop.mu.Lock()
 	for _, run := range k.loop.running {
 		if run.aim == "wish" && run.q == q && !run.closing {
@@ -581,6 +586,7 @@ func (k *Core) pursueAct(q, l string) {
 			d["error"] = t.Err.Error()
 		}
 		k.loopLog("acted", d)
+		k.pursuitFailed("wish", q, l, t.Err)
 	}()
 }
 
@@ -620,4 +626,88 @@ func judgedIn(out []string) map[string]bool {
 		}
 	}
 	return m
+}
+
+// Suspend, don't spend (design/ontology/sensing-and-query.md; the user, 2026-12-11: "imagine that network is down,
+// but rules and automation still have to fire"). A pursuit's body is one of her tasks, and a task needs her model.
+// With the model out of reach (her strain: offline, busy or tired, core/strain.go) the body is not started: the
+// pursuit stands as her rules took it up, its budget and patience as they were, nothing "stuck" or "spent" for want of
+// a model. Her rules, the world and the home's own automation go on meanwhile; they need no model. When the model is
+// back (a success after the strain) the waiting bodies start; while it is not, one is tried again every suspendRetry,
+// the try itself being the probe.
+
+// suspendRetry: how long a suspended body waits before it is tried again with no news of the model.
+var suspendRetry = 5 * time.Minute
+
+// modelDown: her tasks' model is out of reach now (strained: "mind" is her tasks' source, app/app.go).
+func (k *Core) modelDown() bool {
+	k.strainMu.Lock()
+	defer k.strainMu.Unlock()
+	return k.strained["mind"]
+}
+
+// pursuitWaits: the body of the pursuit waits for the model (and is kept to start when it is back): true when it does.
+func (k *Core) pursuitWaits(aim, q, l string) bool {
+	if !k.modelDown() {
+		return false
+	}
+	k.pursuitSuspend(aim, q, l, "her model is out of reach")
+	return true
+}
+
+// pursuitFailed: a body that ended for want of its model is suspended like one never started.
+func (k *Core) pursuitFailed(aim, q, l string, err error) {
+	if err == nil || strain.Kind(err.Error()) == "" {
+		return
+	}
+	k.loop.mu.Lock()
+	if aim == "question" {
+		k.loop.searched = 0 // the search that failed is no search: the next may start as soon as the model is back
+	}
+	k.loop.mu.Unlock()
+	k.pursuitSuspend(aim, q, l, strain.Gist(err.Error()))
+}
+
+func (k *Core) pursuitSuspend(aim, q, l, why string) {
+	key := aim + "," + q
+	k.loop.mu.Lock()
+	if k.loop.suspended == nil {
+		k.loop.suspended = map[string]string{}
+	}
+	_, was := k.loop.suspended[key]
+	k.loop.suspended[key] = l
+	k.loop.mu.Unlock()
+	if was {
+		return
+	}
+	k.loopLog("pursuit", map[string]any{"aim": aim, "quality": q, "level": l, "how": "suspended", "why": why})
+	time.AfterFunc(suspendRetry, k.pursuitResume)
+}
+
+// pursuitResume: the suspended bodies whose pursuits still stand, started (each checks the model again, and waits
+// again if it is still out of reach).
+func (k *Core) pursuitResume() {
+	k.loop.mu.Lock()
+	waiting := k.loop.suspended
+	k.loop.suspended = nil
+	busy := map[string]bool{}
+	for _, run := range k.loop.running {
+		if !run.closing {
+			busy[run.aim+","+run.q] = true
+		}
+	}
+	k.loop.mu.Unlock()
+	for key, l := range waiting {
+		aim, q, _ := strings.Cut(key, ",")
+		if p, ok := k.pursuitOf(aim, q); !ok || p.l != l || busy[key] {
+			continue // ended meanwhile (a reading reached it, a person said enough), or a body runs
+		}
+		k.loopLog("pursuit", map[string]any{"aim": aim, "quality": q, "level": l, "how": "resumed"})
+		switch aim {
+		case "question":
+			go k.loopSearch(q, l)
+		case "wish":
+			go k.pursueAct(q, l)
+		}
+	}
 }

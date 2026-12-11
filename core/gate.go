@@ -69,6 +69,7 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 	k.gate = g
 	k.loopRoutes(g) // who carries which deed out, for her own ideas (core/loop.go)
 	k.carriers = readCarriers(ontologyOf(k.Cfg))
+	k.senseInit() // the port from the world's settle to her rules, over these carriers (core/sensing.go)
 	k.stockRows = readStockRows(ontologyOf(k.Cfg))
 	k.planRows = readPlanRows(ontologyOf(k.Cfg))
 	log := func(kind string, d map[string]any) { k.Log.Append(k.Cfg.Now(), "ontology", kind, "", "", d, 1) }

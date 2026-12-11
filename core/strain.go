@@ -38,6 +38,9 @@ func (k *Core) strainWell(source string) {
 	if was && k.World != nil { // only after a strain: a success is not news otherwise
 		k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "strain", ID: source, Value: "well"})
 	}
+	if was && source == "mind" { // her model is back: what waited for it starts (pursuit.go)
+		go k.pursuitResume()
+	}
 }
 
 // strainState is guarded apart from k.mu (an error may come from inside a call that holds it).

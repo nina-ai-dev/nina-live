@@ -155,6 +155,7 @@ type Core struct {
 	levelMu  sync.Mutex
 	levelWas map[string]string
 	health   pluginHealth // her plugins' states, as last applied and told (pluginhealth.go)
+	sense    sensing      // the world's settle → her rules (core/sensing.go)
 	// a supply's stock, read through its providers' tools (stock.go): the ontology's stocks: rows, and what was read
 	stockRows []stockRow
 	planRows  []planRow
@@ -625,6 +626,13 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 			k.surprise("world", map[string]any{"kind": s.Kind, "key": s.Key, "why": s.Why})
 		}
 		if e.Kind == "settle" {
+			// what changed is told to her rules from here, the world's update: nobody looks (core/sensing.go)
+			k.senseLines(out.Lines, func(m string) map[string]bool {
+				h := k.World.Home
+				h.W.Lock()
+				defer h.W.Unlock()
+				return h.B.LevelAtoms(m)
+			})
 			k.project(out.Projected)
 			for _, d := range out.Due {
 				k.due(d)
@@ -1371,6 +1379,7 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 	}
 	tk := time.NewTicker(beat)
 	defer tk.Stop()
+	go k.senseRun(ctx)                                  // the world's changes to her rules, as the world tells them (core/sensing.go)
 	if wb := k.Cfg.WorldBeat; k.Home != nil && wb > 0 { // the world's own clock: its settle, whatever the rules are doing
 		go func() {
 			wt := time.NewTicker(wb)
@@ -1410,7 +1419,6 @@ func (k *Core) homeBeat() {
 	k.Home.Beat()
 	k.checkMachine()
 	k.publishCards()  // her director's open choices and her plan's ways (core/ways.go)
-	k.tellLevels()    // a level of the home that changed: an edge for her rules (core/levels.go)
 	k.loopGoingRead() // what goes on, for her rules' readings; a new occurrence beside another is an edge (core/loop.go)
 	k.loopShow()      // what stands of what was said and concluded, for her context (core/loop.go)
 	k.stockPart()     // the day's part turned: the supplies' stock looked at again (core/stock.go)
