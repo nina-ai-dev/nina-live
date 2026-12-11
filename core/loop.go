@@ -27,6 +27,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
@@ -68,6 +69,7 @@ type loopRoute struct {
 type loopGot struct {
 	did   []loopRoute
 	saids []ontolink.Said
+	carry []ontolink.Proposal // hers, handed to her host to carry out (a member with no runtime of its own in the link)
 }
 
 type loopState struct {
@@ -509,6 +511,27 @@ type adviceRow struct {
 	// Where says which of the member's verbs is meant, in the terms of its bridge's offers (winter: on): her link
 	// picks the verb by it when she carries the advice out herself.
 	Where map[string]string `yaml:"where"`
+	// Slots: the verb's slots filled from the rule's own bindings (device: U, for cold_advice[U=u1]): which unit it
+	// advises for, so that her own call names it (a verb that needs a device is refused without one).
+	Slots map[string]string `yaml:"slots"`
+}
+
+// frame: the advice's frame for her link: which verb (where), and its slots from the rule's bindings.
+func (a adviceRow) frame(rule string) ontolink.Frame {
+	f := ontolink.Frame{}
+	for k, v := range a.Where {
+		f[k] = v
+	}
+	_, binds, _ := strings.Cut(strings.TrimSuffix(rule, "]"), "[")
+	for _, b := range strings.Split(binds, ",") {
+		name, v, ok := strings.Cut(strings.TrimSpace(b), "=")
+		for slot, want := range a.Slots {
+			if ok && name == want && v != "" {
+				f[slot] = v
+			}
+		}
+	}
+	return f
 }
 
 // occRow: a member's level atom that, while it holds, means an occurrence goes on in a sphere.
@@ -614,7 +637,7 @@ func (k *Core) loopAdvice(r metishome.Reasoning, rule string) bool {
 			k.loop.ideas[key] = &loopIdea{at: k.Cfg.Now(), words: text}
 		}
 		k.loop.mu.Unlock()
-		out, got, err := k.loopTold(g, carry, ontolink.Frame(row.Where), atom)
+		out, got, err := k.loopTold(g, carry, row.frame(rule), atom)
 		if carry && len(got.did) == 0 { // not done after all: it is an idea to offer
 			k.loop.mu.Lock()
 			delete(k.loop.ideas, key)
@@ -639,7 +662,7 @@ func (k *Core) loopAdvice(r metishome.Reasoning, rule string) bool {
 				k.View.Deliver(view.Line{Source: view.Rules, Domain: r.Domain, Kind: r.Kind, Text: r.Line})
 			}
 		case len(got.did) > 0: // hers to do, and done: the advice is a report of what she did
-			how = k.loopSayDone(fmt.Sprintf("%q They took it up and did it (the %s's %s)", text, plainWord(got.did[0].plugin), got.did[0].verb), why)
+			how = k.loopSayDone(fmt.Sprintf("%q You did it yourself (the %s's %s)", text, plainWord(got.did[0].plugin), got.did[0].verb), why)
 		case kind == "suggest":
 			how = k.loopAskPerson(&loopRoute{plugin: row.Member, verb: row.Verb}, row.Deed, row.Class, fmt.Sprintf("to %s the %s (%s)", plainWord(row.Deed), plainWord(row.Class), text), false)
 			if how == "" {
@@ -709,7 +732,70 @@ func (k *Core) loopTold(g *ontolink.Gate, carry bool, f ontolink.Frame, atoms ..
 	} else {
 		k.Home.Hold(ask)
 	}
+	k.loopCarry(&got)
 	return out, got, err
+}
+
+// loopCarry: her proposals the link handed her host, carried out now by the member's verb, after the hold (a call takes
+// the service's lock), asked as her own (role nina: her agency says what is hers); the link's ticket closed with what
+// came of it. got.did becomes what was done: those done, and those her link's own members ran. A proposal the member
+// did not do is not "done" (localhost, 2026-12-11: every proposal was dropped by the host, and said as done); one
+// refused for want of which one is meant (no device) is a cannot of her link's, offered for the person's word.
+func (k *Core) loopCarry(got *loopGot) {
+	var did []loopRoute
+	for _, d := range got.did { // crossed "her own": run by a member of the link's own, unless it was handed to the host
+		if !slices.ContainsFunc(got.carry, func(p ontolink.Proposal) bool { return p.Ticket.Plugin == d.plugin && p.Ticket.Verb == d.verb }) {
+			did = append(did, d)
+		}
+	}
+	for _, p := range got.carry {
+		t := p.Ticket
+		args := map[string]any{"intent": t.Verb}
+		for key, v := range p.Frame {
+			if key != "plugin" && key != "force" && key != "consent" && v != "" {
+				args[key] = v
+			}
+		}
+		ctx, cancel := context.WithTimeout(metishome.WithRole(context.Background(), FromHer), max(k.Cfg.CallTimeout, 10*time.Second))
+		o := k.Call(ctx, "home_"+t.Plugin, args)
+		cancel()
+		status := "confirmed"
+		if o.Status != "done" {
+			status = "failed"
+		}
+		if g := k.gate; g != nil && k.Home != nil {
+			k.Home.Hold(func() { _ = g.L.Done(t, ontolink.Outcome{Status: status}) })
+		}
+		k.loopLog("carried", map[string]any{"plugin": t.Plugin, "verb": t.Verb, "deed": t.Deed, "class": t.Class, "status": o.Status, "text": o.Text})
+		if o.Status == "done" {
+			did = append(did, loopRoute{plugin: t.Plugin, verb: t.Verb, deed: t.Deed, class: t.Class})
+		} else if slot, ok := neededSlot(o.Text); ok {
+			got.saids = append(got.saids, ontolink.Said{Kind: "cannot", Deed: t.Deed, Class: t.Class, Why: "no " + slot})
+		}
+	}
+	got.did = did
+}
+
+// neededSlot: a call refused for want of a slot (mapperQuestion's "it needs a device") → the slot.
+func neededSlot(text string) (string, bool) {
+	_, rest, ok := strings.Cut(text, "Nothing was done: it needs a ")
+	if !ok {
+		return "", false
+	}
+	slot, _, ok := strings.Cut(rest, ".")
+	return slot, ok && slot != ""
+}
+
+// loopHand: a proposal of hers the link hands her host while her director is told (Link.Carry): kept to be carried
+// out after the hold. false: not while she is telling it (a timer wait of an installed plugin's, carryWait).
+func (k *Core) loopHand(p ontolink.Proposal) bool {
+	k.loop.mu.Lock()
+	defer k.loop.mu.Unlock()
+	if k.loop.lifting == 0 || p.Ticket.Deed == "begin" && p.Ticket.Class == "timer" && p.Frame["wait"] != "" {
+		return false
+	}
+	k.loop.got.carry = append(k.loop.got.carry, p)
+	return true
 }
 
 // loopHerOwn: her link carried a proposal of hers out by a member's verb (its crossing "her own: VERB").
@@ -1107,7 +1193,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 		how := "in her answer"
 		switch {
 		case by != nil: // done: hers to do, and done by the member's own rules
-			words += fmt.Sprintf(". They did it themselves just now (the %s's %s): it is theirs to do, and easily taken back", plainWord(by.plugin), by.verb)
+			words += fmt.Sprintf(". You did it just now yourself (the %s's %s): it was yours to do, and is easily taken back", plainWord(by.plugin), by.verb)
 			k.loop.mu.Lock()
 			if k.loop.ideas == nil {
 				k.loop.ideas = map[string]*loopIdea{}

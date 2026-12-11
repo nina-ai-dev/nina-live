@@ -19,6 +19,7 @@ const (
 	FromStanding = "standing" // a routine's step: asked when its moment came, on the yes its routine was kept with
 	FromPanel    = "panel"    // a button on her screens
 	FromDevice   = "device"   // its own player stopped by itself (a station that failed)
+	FromHer      = "nina"     // her own proposal, which her director decided (loop.go): asked as her agency's nina
 )
 
 // gateOf makes the home's gate: every request is asked of the composition's own
@@ -37,6 +38,9 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 	g.As = func(q metishome.Request) string {
 		if standing = q.Role == FromStanding; standing {
 			return FromStanding
+		}
+		if q.Role == FromHer { // her own proposal, carried out (loop.go loopCarry): her agency's nina
+			return FromHer
 		}
 		return k.asksAs(ontolink.Everybody(q))
 	}
@@ -76,7 +80,11 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 			k.loopDone(c.What) // a deed let go: her idea for it is open no longer (core/loop.go)
 		}
 	}
-	g.L.Carry = func(pr ontolink.Proposal) { k.carryWait(pr) }            // only an installed plugin's wait is carried (packages.go)
+	g.L.Carry = func(pr ontolink.Proposal) { // her own, while her loop tells her director (loop.go); else an installed plugin's wait
+		if !k.loopHand(pr) {
+			k.carryWait(pr)
+		}
+	}
 	g.L.Considered = func(_ ontolink.Frame, cause string, out []string) { // a stock's edge, told late (stock.go)
 		go func() {
 			if said := k.stockConcluded(out); said != "" || len(out) > 0 {

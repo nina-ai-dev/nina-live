@@ -65,7 +65,11 @@ func TestWhatIsSaidOfTheWorldGoesThroughHerRules(t *testing.T) {
 		t.Fatalf("cooking is over, and still stands: %v", w)
 	}
 	// an end: wanted otherwise than it is
-	call(map[string]any{"what": "wanted", "quality": "light", "level": "high"})
+	// a mild idea of hers whose verb needs which one is meant (the lights' ON, a device): she tries it, it is not done,
+	// and it is offered for the person's word, not said as done (localhost, 2026-12-11)
+	if got := call(map[string]any{"what": "wanted", "quality": "light", "level": "high"}); !strings.Contains(got, "cannot tell which is meant") || strings.Contains(got, "did it just now") {
+		t.Fatalf("brighter, and no light named: %s", got)
+	}
 	call(map[string]any{"what": "coming", "occurrence": "storm"})
 	// the world changed and nobody asked: her idea is hers to say, once, and what stands is read back after a restart
 	out := []string{"cause(humidity,high,cooking,here)", "propose(begin,airing)"} // (the lighting was offered in an answer above: not again)
@@ -83,8 +87,8 @@ func TestWhatIsSaidOfTheWorldGoesThroughHerRules(t *testing.T) {
 	if n := len(hows); n < 2 || hows[n-2] == "offered before" || hows[n-1] != "offered before" {
 		t.Fatalf("her own idea, concluded twice (said or kept once, then not again): %v", hows)
 	}
-	if !slices.Contains(hows, "done") { // what was wanted brighter is a mild deed and hers: her link carried it out
-		t.Fatalf("a mild idea of hers in a person's turn is done by her rules, not offered: %v", hows)
+	if slices.Contains(hows, "done") {
+		t.Fatalf("CONTROL: done, and no light was named: %v", hows)
 	}
 	// what was said is her semantic world's: a person's word about the place, with the turn and its end
 	r.k.World.Home.W.Lock()
@@ -157,6 +161,20 @@ func TestADomainsAdviceIsAnIdeaOfHers(t *testing.T) {
 	t.Logf("advice: %v", hows)
 	if len(hows) != 2 || !strings.HasPrefix(hows[0], "done") || hows[1] != "offered before" {
 		t.Fatalf("the air's advice, fired twice (done by her once, then offered and not done again): %v", hows)
+	}
+	// CONTROL: done means carried out: the unit the rule fired for was reached by the member's verb, once
+	// (localhost, 2026-12-11: every proposal of hers was dropped by her host and said as done)
+	var carried []string
+	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Kind == "carried" {
+			var d struct{ Verb, Status, Text string }
+			json.Unmarshal(e.Data, &d)
+			carried = append(carried, d.Verb+" "+d.Status+": "+d.Text)
+		}
+		return nil
+	}, "ontology")
+	if len(carried) != 1 || !strings.HasPrefix(carried[0], "WINTER_ON done") || !strings.Contains(carried[0], "bedroom ventilation") {
+		t.Fatalf("the advice said as done, and carried out: %v", carried)
 	}
 }
 
