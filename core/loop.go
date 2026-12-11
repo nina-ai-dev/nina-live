@@ -77,6 +77,7 @@ type loopState struct {
 	lifting  int                  // she is considering: what the link would say comes back in the conclusions instead
 	got      loopGot              // what her link did and had to say meanwhile
 	searched float64              // when a task of hers last went to look for an answer
+	deferred map[string]bool      // "quality,level": a question's search waiting for searchAgain to pass
 	wishing  map[string]int       // the qualities a wish is being lifted for now: its own question is the wish's (raise)
 	ideas    map[string]*loopIdea // "deed,class": her own idea
 	holds    map[string]float64   // what her rules concluded, in words → until when it is shown
@@ -881,6 +882,24 @@ func (k *Core) loopSayDone(words, why string) string {
 	}
 	k.View.Say("rules", "info", note)
 	return "done, said"
+}
+
+// loopSayNews: what became of something of hers, said once with the reason: now, or kept while nobody is there. It is
+// no idea: nothing is offered and nothing waits for a yes.
+func (k *Core) loopSayNews(words, why string) string {
+	note := "Your home's rules tell you what became of it (" + why + "): " + words + ". Tell the person in one sentence; " +
+		"nothing is to be done for it."
+	k.mu.Lock()
+	nobody := k.presenceSeen && !k.presence.Present
+	k.mu.Unlock()
+	if nobody || k.quietNow() || k.View == nil {
+		k.loop.mu.Lock()
+		k.loop.kept = append(k.loop.kept, note)
+		k.loop.mu.Unlock()
+		return "kept"
+	}
+	k.View.Say("rules", "info", note)
+	return "said"
 }
 
 // loopAskPerson: an idea of hers that is a person's to decide is a question of her one confirmation protocol
@@ -1734,6 +1753,30 @@ func (k *Core) loopSearch(q, l string) {
 	now := k.Cfg.Now()
 	k.loop.mu.Lock()
 	if k.loop.searched != 0 && now-k.loop.searched < searchAgain {
+		// not now, but not dropped: a question taken up inside the window (a wish's own, raised a minute after another
+		// search stopped) stood with its budget and nothing looked (localhost, 2026-12-11). It is looked into when the
+		// window ends, if it still stands and nothing of hers looks into it by then.
+		key := q + "," + l
+		if k.loop.deferred == nil {
+			k.loop.deferred = map[string]bool{}
+		}
+		if !k.loop.deferred[key] {
+			k.loop.deferred[key] = true
+			wait := time.Duration((searchAgain - (now - k.loop.searched)) * float64(time.Second))
+			k.loopLog("search", map[string]any{"quality": q, "level": l, "deferred": wait.Round(time.Second).String()})
+			time.AfterFunc(wait, func() {
+				k.loop.mu.Lock()
+				delete(k.loop.deferred, key)
+				busy := false
+				for _, run := range k.loop.running {
+					busy = busy || run.aim == "question" && run.q == q && !run.closing
+				}
+				k.loop.mu.Unlock()
+				if p, ok := k.pursuitOf("question", q); ok && p.l == l && !busy {
+					k.loopSearch(q, l)
+				}
+			})
+		}
 		k.loop.mu.Unlock()
 		return
 	}

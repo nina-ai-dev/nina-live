@@ -306,7 +306,9 @@ func (k *Core) pursuitEnd(aim, q, l, how string) {
 	case aim == "wish":
 		k.loopTell("wanted_"+q, "", 0)
 		words = fmt.Sprintf("you stopped trying to get the %s %s here (%s): say so plainly, with what you know", plainWord(q), l, why)
-		go k.loopOffer("pursuit "+key, fmt.Sprintf("I am not getting further with the %s (%s): I stop here. It is %s here now.",
+		// said once, as news: giving up is no idea to offer and nothing waits for a yes (localhost, 2026-12-11: it was
+		// an open idea, "offer, do on a yes", in her context)
+		go k.loopSayNews(fmt.Sprintf("I am not getting further with the %s (%s): I stop here. It is %s here now",
 			plainWord(q), why, firstNonEmpty(k.loopLevel(q, "here"), "not known")), "her rules gave the wish up: "+how)
 	case how == "satisfied":
 		words = fmt.Sprintf("why the %s is %s here is known now", plainWord(q), l)

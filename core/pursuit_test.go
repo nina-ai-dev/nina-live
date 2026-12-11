@@ -468,3 +468,81 @@ func TestHerSearchsOwnNotesAreNoOccurrence(t *testing.T) {
 		t.Fatalf("what she found, named: %s %s", st, txt)
 	}
 }
+
+// A question taken up while her last search is too recent (searchAgain) is looked into when the window ends, not
+// dropped (localhost, 2026-12-11: a wish raised its question a minute after another search had stopped; it stood with
+// its budget and nothing looked).
+func TestAQuestionInsideTheSearchWindowIsLookedIntoLater(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.Tasks == nil || r.k.gate == nil || !r.k.knows("pursue(") {
+		t.Skip("no task runner, no ontology, or one without pursuits")
+	}
+	r.k.loopTellAs(thePerson, "level_temperature_here", "low", levelStands)
+	r.k.loop.mu.Lock()
+	r.k.loop.searched = r.k.Cfg.Now() - searchAgain + 0.3 // the window ends in 0.3 s
+	r.k.loop.mu.Unlock()
+	r.k.pursue("question", "temperature", "low", "rules")
+	searched := func() (task bool, deferred bool) {
+		r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == "search" {
+				var d struct{ Task, Deferred string }
+				json.Unmarshal(e.Data, &d)
+				task = task || d.Task != ""
+				deferred = deferred || d.Deferred != ""
+			}
+			return nil
+		}, "ontology")
+		return
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if task, _ := searched(); task {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if task, deferred := searched(); !task || !deferred {
+		t.Fatalf("deferred %v, then looked into %v (pursuits %+v)", deferred, task, r.k.pursuits())
+	}
+}
+
+// A wish given up is said once as news, never kept as an open idea "offer, do on a yes" (localhost, 2026-12-11: "I am
+// not getting further with the noise …" stood among her open ideas, and its sentence ended "now..").
+func TestAWishGivenUpIsNewsNotAnIdea(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil || !r.k.knows("pursue(") {
+		t.Skip("no ontology, or one without pursuits")
+	}
+	r.k.loopTellAs(thePerson, "level_temperature_here", "low", levelStands)
+	if _, _, err := r.k.loopTold(r.k.gate, false, nil, "pursue(wish,temperature,fair)"); err != nil {
+		t.Fatal(err)
+	}
+	r.k.pursuitEnd("wish", "temperature", "fair", "stuck")
+	said := ""
+	for i := 0; i < 40 && said == ""; i++ {
+		time.Sleep(50 * time.Millisecond)
+		r.k.loop.mu.Lock()
+		for _, n := range r.k.loop.kept {
+			if strings.Contains(n, "not getting further") {
+				said = n
+			}
+		}
+		r.k.loop.mu.Unlock()
+		r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if strings.Contains(string(e.Data), "not getting further") {
+				said = string(e.Data)
+			}
+			return nil
+		}, "view")
+	}
+	if said == "" || strings.Contains(said, "..") || !strings.Contains(said, "nothing is to be done") {
+		t.Fatalf("said: %q", said)
+	}
+	r.k.loop.mu.Lock()
+	defer r.k.loop.mu.Unlock()
+	for _, i := range r.k.loop.ideas {
+		if strings.Contains(i.words, "not getting further") {
+			t.Fatalf("kept as an open idea: %q", i.words)
+		}
+	}
+}
