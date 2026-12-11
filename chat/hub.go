@@ -388,29 +388,29 @@ func (h *Hub) ask(c *channel, m Msg) string {
 			h.event(c, "chat_error", map[string]any{"channel": c.name, "chat": m.ChatName, "err": err.Error()})
 			sctx, scancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer scancel()
-			h.sent(sctx, c, m, Busy, reply)
+			_ = h.sent(sctx, c, m, Busy, reply)
 			return
 		}
 		if strings.TrimSpace(text) == "" {
 			return
 		}
-		h.sent(ctx, c, m, strings.TrimSpace(text), reply)
+		_ = h.sent(ctx, c, m, strings.TrimSpace(text), reply)
 	}()
 	return ""
 }
 
 // sent: her text sent to m's chat and kept as hers.
-func (h *Hub) sent(ctx context.Context, c *channel, m Msg, text, reply string) {
+func (h *Hub) sent(ctx context.Context, c *channel, m Msg, text, reply string) error {
 	id, err := c.send.Send(ctx, m.Chat, Mark+text, reply)
 	if err != nil {
 		h.event(c, "chat_error", map[string]any{"channel": c.name, "chat": m.ChatName, "err": err.Error()})
-		h.h.Logf("chat %s: her answer in %s not sent: %v", c.name, m.Chat, err)
-		return
+		h.h.Logf("chat %s: her message in %s not sent: %v", c.name, m.Chat, err)
+		return err
 	}
 	if id == "" {
 		id = fmt.Sprintf("nina-%d", h.h.Now().UnixNano())
 	}
-	mine := Msg{Channel: c.name, Chat: m.Chat, Kind: m.Kind, ID: id, SenderName: "Nina", Text: text, Type: "text",
+	mine := Msg{Channel: c.name, Chat: m.Chat, ChatName: m.ChatName, Kind: m.Kind, ID: id, SenderName: "Nina", Text: text, Type: "text",
 		At: h.h.Now().Unix(), ReplyTo: reply, FromHer: true}
 	if err := h.st.keep(c.name, mine, h.h.Now()); err != nil {
 		h.h.Logf("chat %s: her answer not kept: %v", c.name, err)
@@ -422,6 +422,7 @@ func (h *Hub) sent(ctx context.Context, c *channel, m Msg, text, reply string) {
 		h.event(c, "chat_message", map[string]any{"channel": c.name, "msg": mine})
 		h.screen(c)
 	}
+	return nil
 }
 
 // State is a channel as its card shows it: its settings, her answering switch, and the chats she has

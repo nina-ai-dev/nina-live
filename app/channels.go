@@ -18,9 +18,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/nina-ai-dev/nina-live/chat"
+	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
@@ -145,10 +147,102 @@ func (p *procs) chatTools() []tasks.Tool {
 	rt := h.Tool()
 	t := tasks.Tool{Name: rt.Name, Description: rt.Description, Parameters: rt.Parameters, Domain: "chat",
 		Call: func(_ context.Context, a map[string]any) (string, string) { return "done", rt.Call(a) }}
+	out := []tasks.Tool{t, p.chatSend(h)}
 	if p.tool != nil {
-		t = p.tool(t)
+		for i := range out {
+			out[i] = p.tool(out[i])
+		}
 	}
-	return []tasks.Tool{t}
+	return out
+}
+
+// chatSend: chat_send, her own message to one of her groups or a person she knows (chat.Hub To). A deed like any
+// other (tell a group, tell a person): her rules judge it, and it goes at once only when the person asked for it in
+// their own turn; else she asks them (her registry of held calls: core/confirm.go) and it goes on their yes.
+func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
+	chans := strings.Join(h.Channels(), ", ")
+	return tasks.Tool{Name: "chat_send", Domain: "chat",
+		Description: "Send a message of Nina's own on a messaging channel (" + chans + "): to everybody (one of her groups, " +
+			"by its name) or to a person she knows (somebody who wrote to her, or somebody of one of her groups, by their " +
+			"name). Never to anybody else. The person who asked is asked to confirm when they did not ask for exactly this.",
+		Parameters: map[string]any{"type": "object", "required": []string{"to", "text"}, "properties": map[string]any{
+			"channel": map[string]any{"type": "string", "description": "the channel (" + chans + "); leave it out for any"},
+			"to":      map[string]any{"type": "string", "description": "the group's or the person's name, as the person said it"},
+			"text":    map[string]any{"type": "string", "description": "the message, as it is to be sent"}}},
+		Call: func(ctx context.Context, a map[string]any) (string, string) {
+			ch, _ := a["channel"].(string)
+			to, _ := a["to"].(string)
+			text, _ := a["text"].(string)
+			text = strings.TrimSpace(text)
+			if text == "" {
+				return "error", "text: the message to send"
+			}
+			target, err := h.To(strings.ToLower(strings.TrimSpace(ch)), to)
+			if err != nil {
+				return "refused", "Not sent: " + err.Error() + ". She writes only to her groups and to people she knows; say so."
+			}
+			class := "person"
+			if target.Kind == chat.Group {
+				class = "group"
+			}
+			done := func(bool) {}
+			if p.judge != nil {
+				var refusal string
+				if done, refusal = p.judge("chat", "chat_send", "tell", class); refusal != "" {
+					return "refused", refusal
+				}
+			}
+			send := func() (string, error) {
+				err := h.Post(context.WithoutCancel(ctx), target, text)
+				done(err == nil)
+				if err != nil {
+					return "", err
+				}
+				return fmt.Sprintf("sent to %s", target.Name), nil
+			}
+			if p.confirm == nil {
+				done(false)
+				return "refused", "Not sent: nothing can confirm it here."
+			}
+			words, mine := "", false
+			if p.turnOf != nil {
+				words, mine = p.turnOf(tasks.TaskOf(ctx))
+			}
+			held := core.Held{ID: fmt.Sprintf("send-%d", time.Now().UnixNano()), Demander: "plugin", Plugin: "chat", Tool: "chat_send",
+				Deed: "tell", Class: class, What: fmt.Sprintf("send %q to %s", firstWords(text, 120), target.Name),
+				Requested: mine && core.NamesDeed(words, "tell"),
+				Answer: func(choice string) (string, error) {
+					if choice == core.ConfirmNo {
+						done(false)
+						return "not sent", nil
+					}
+					return send()
+				}}
+			switch p.confirm(held) {
+			case "released":
+				res, err := send()
+				if err != nil {
+					return "error", "Not sent: " + err.Error()
+				}
+				return "done", res
+			case "asked":
+				return "pending", "Not sent yet: she asks the person whether to send it; it goes on their yes."
+			default:
+				done(false)
+				return "refused", "Not sent: her rules hold it."
+			}
+		}}
+}
+
+// firstWords: s cut to n bytes at a word.
+func firstWords(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	if i := strings.LastIndex(s[:n], " "); i > 0 {
+		return s[:i] + "…"
+	}
+	return s[:n] + "…"
 }
 
 // chatAction: her cards' chat_state and chat_set, and a plugin's chat_in action (its token says which plugin).
