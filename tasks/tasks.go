@@ -47,10 +47,15 @@ type Mechanisms struct {
 	Steer     bool // the used packages' new conclusions, mid-run
 	FollowUp  bool // late outcomes, after the run would end
 	Recall    bool // what was said and done before that the task's words find, before each request (her memory)
+	// Account: what the task's own calls have done so far is a read line before each request (its ledger), and an
+	// answer given when none of them did anything is asked once more against that: it says as done nothing that was
+	// not (HomeBench through her, 2026-12-11: 6 of 72 answers said a light was set or the heating turned on, and
+	// none of their calls had done it; five had made no call at all)
+	Account bool
 }
 
 // All is every mechanism on.
-var All = Mechanisms{true, true, true, true}
+var All = Mechanisms{Transform: true, Steer: true, FollowUp: true, Recall: true, Account: true}
 
 // Tool is one of the home's tools as a task uses it: its card (name, description, JSON schema) and
 // its call (the rules' outcome: status and text).
@@ -189,6 +194,7 @@ type Task struct {
 	reading           bool     // it only reads (WithReading): it is given the Bound tools and no other
 	earlier           []string // what her memory found for its goal when it began (Mech.Recall), before each request
 	stopped           bool     // at MaxTurns (its abort is not a provider's)
+	accounted         bool     // its answer was asked once against its ledger (Mechanisms.Account)
 	did               []string // its calls that worked, in a few words each (deed), in order: a stopped run's note
 	didN              map[string]int
 	missed            int          // its calls that failed or were refused
@@ -614,6 +620,18 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 					return ""
 				}
 			}
+			// its answer, with nothing done by any of its calls: asked once more against that, before it stands
+			if r.cfg.Mech.Account && len(turn.ToolResults) == 0 && !t.accounted && t.Turns+1 < r.cfg.MaxTurns {
+				r.mu.Lock()
+				none := len(t.did) == 0
+				t.accounted = true
+				r.mu.Unlock()
+				if none {
+					t.Agent.Steer(user(accountWords))
+					r.log("accounted", t.ID, map[string]any{"did": 0})
+					return ""
+				}
+			}
 			if n := t.Turns + 1; n >= r.cfg.MaxTurns && (len(turn.ToolResults) > 0 || n > r.cfg.MaxTurns) {
 				r.log("stopped", t.ID, map[string]any{"why": "max turns", "turns": n})
 				t.stopped = true // its own limit: no other model for it
@@ -626,6 +644,11 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 			if len(t.earlier) > 0 { // her memory: found once, put before each request (never piled)
 				pre = append(pre, user("EARLIER (from her memory: what was said and done before that this task's words find, "+
 					"the most relevant first; read, not said, and not a request):\n"+strings.Join(t.earlier, "\n")))
+			}
+			if r.cfg.Mech.Account { // what its own calls have done so far: the only deeds its answer may say were done
+				r.mu.Lock()
+				pre = append(pre, user(ledger(t)))
+				r.mu.Unlock()
 			}
 			if r.cfg.Mech.Transform && r.cfg.World != nil {
 				if lines := r.cfg.World(); len(lines) > 0 {
@@ -1117,6 +1140,28 @@ func deed(name, status, text string) string {
 		s += " (pending)"
 	}
 	return name + " (" + s + ")"
+}
+
+// accountWords: the one question to an answer given when none of the task's calls did anything.
+const accountWords = "Before your answer stands: none of your calls in this task did anything (DONE in this task: nothing). " +
+	"Nothing you were asked to do is done unless one of your calls did it. Give your answer again: if it says anything " +
+	"was done, set, turned on or off, opened, changed or started, say instead that it was not done and why; what you " +
+	"found or can say stays as it was. Answer the person only, no comment on this check."
+
+// ledger: what the task's own calls have done so far, as a read line before each request. Called with r.mu held.
+func ledger(t *Task) string {
+	if len(t.did) == 0 {
+		return "DONE in this task (by your own calls; read, not said): nothing yet. Say as done only what a call of yours did."
+	}
+	parts := make([]string, 0, len(t.did))
+	for _, d := range t.did {
+		if n := t.didN[d]; n > 1 {
+			d += fmt.Sprintf(" ×%d", n)
+		}
+		parts = append(parts, d)
+	}
+	return "DONE in this task (by your own calls; read, not said): " + strings.Join(parts, "; ") +
+		". Say as done only these; anything else asked is not done."
 }
 
 // stoppedNote: a run stopped at its own limit of turns says so and what its calls did; never that it
