@@ -259,13 +259,14 @@ func TestAMapBegunFromAProvidersDevicesTakesTheCatalogsUnnamedWords(t *testing.T
 // A devices-only first provider (Tuya) is the provider of its own devices, not of the map they join: the catalog's
 // Prana unit and Home Assistant's light are no device of Tuya's, and while Tuya's module is down their lines do not
 // name it (the user, 2026-12-11: "recuperators are on prana plugin, fix the merge attribution"). A provider a last
-// map named is dropped. CONTROL: Tuya's own light names it.
+// map named is dropped, and no map names one now (an entry with no source is nobody's). CONTROL: Tuya's own light
+// names it.
 func TestADevicesOnlyFirstProviderIsNotTheMapsProvider(t *testing.T) {
 	prev := `{"provider":"tuya","rooms":{"r1":{"name":"bedroom","words":["bedroom"]}},
 		"lights":{"l1":{"room":"r1","words":["bedroom lamp"],"entity":"light.ha_bedroom_lamp"}},
 		"units":{"u1":{"room":"r1","prefix":"prana_badriom","words":["bedroom ventilation"]}}}`
 	b, _ := devicesOnlyMap([]byte(prev), "tuya", []homeDevice{{Kind: "light", Entity: "light.tuya_ceiling", Name: "ceiling", Room: "bedroom"}}, nil)
-	b, _, err := withProviders(context.Background(), "", b, []byte(prev), nil, nil) // as wireUp merges a devices-only first
+	b, _, err := withProviders(context.Background(), b, []byte(prev), nil, nil) // as wireUp merges a devices-only first
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,8 +274,8 @@ func TestADevicesOnlyFirstProviderIsNotTheMapsProvider(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Provider != "" {
-		t.Fatalf("the map is %q's: %s", m.Provider, b)
+	if strings.Contains(string(b), `"provider"`) {
+		t.Fatalf("the map names a provider: %s", b)
 	}
 	h := semhome.New(&m, semhome.DefaultParams)
 	if _, err := h.Apply(semhome.Event{At: 100, Kind: "plugin", ID: "tuya", Var: "module", Value: "failed", Ref: "it crashed"}); err != nil {
@@ -290,10 +291,10 @@ func TestADevicesOnlyFirstProviderIsNotTheMapsProvider(t *testing.T) {
 	if len(tuyas) != 2 || tuyas[0] == "u1.power" || !slices.Contains(tuyas, "plugin_tuya.module") {
 		t.Fatalf("lines naming tuya: %v (want its plugin's and its own light's)", tuyas)
 	}
-	// CONTROL: a provider whose map is its own (Home Assistant's plugin) is the provider of its entries
-	ownMap, _, err := withProviders(context.Background(), "ha", []byte(`{"lights":{"l1":{"room":"r1","entity":"light.x"}}}`), nil, nil, nil)
-	var own semhome.Map
-	if err != nil || json.Unmarshal(ownMap, &own) != nil || own.Provider != "ha" {
+	// a map that is a provider's own (Home Assistant's plugin) names no provider either: an entry with no source is
+	// nobody's (the user, 2026-12-11: Home Assistant out of the providers' reasoning, no double layering)
+	ownMap, _, err := withProviders(context.Background(), []byte(`{"lights":{"l1":{"room":"r1","entity":"light.x"}}}`), nil, nil, nil)
+	if err != nil || strings.Contains(string(ownMap), `"provider"`) {
 		t.Fatalf("a map of its own: %s %v", ownMap, err)
 	}
 }

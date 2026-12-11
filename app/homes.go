@@ -275,13 +275,10 @@ func (h *remoteHome) discoverDevices(ctx context.Context, prev, ov []byte) ([]ho
 }
 
 // withProviders: the first provider's map with the others' devices. Its owners: a light's slot → its provider.
-func withProviders(ctx context.Context, firstName string, first json.RawMessage, prev []byte, ov []byte, more []*remoteHome) (json.RawMessage, []string, error) {
+func withProviders(ctx context.Context, first json.RawMessage, prev []byte, ov []byte, more []*remoteHome) (json.RawMessage, []string, error) {
 	var m, pm map[string]any
 	if err := json.Unmarshal(first, &m); err != nil || m == nil {
 		return nil, nil, fmt.Errorf("its map: %v", err)
-	}
-	if _, ok := m["provider"]; !ok && firstName != "" { // the plugin the map comes through: its entries' provider
-		m["provider"] = firstName // (an entry with no source of its own), whose state her world keeps (plugin-health.md)
 	}
 	json.Unmarshal(prev, &pm)
 	var notes []string

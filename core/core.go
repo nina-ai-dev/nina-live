@@ -1600,6 +1600,11 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	}
 	from := k.Log.Last()
 	o := k.Home.Call(ctx, tool, args)
+	if o.Status == "refused" || o.Status == "failed" { // a device her rules refused because its plugin is down: why
+		if why := k.unwellWords(ctx, from); why != "" {
+			o.Text = strings.TrimSpace(o.Text + " " + why)
+		}
+	}
 	if o.Status == "done" && args["manner"] == "while" { // done for a while: what takes it back is kept, for its time
 		o.Text = strings.TrimSpace(o.Text + " " + k.owe(ctx, tool, args))
 	}

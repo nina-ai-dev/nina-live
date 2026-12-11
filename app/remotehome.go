@@ -313,7 +313,6 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 		if err := h.call(ctx, homeToolPrefix+"discover", map[string]any{"prev": string(prev), "overrides": string(ov)}, &d); err != nil {
 			return nil, err
 		}
-		mapOf := h.name // the map is its own: its entries with no source are its
 		if len(d.Map) == 0 || string(d.Map) == "null" {
 			if d.Devices == nil {
 				return nil, fmt.Errorf("%s discovers no home", h.name)
@@ -321,10 +320,10 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 			var notes []string
 			d.Map, notes = devicesOnlyMap(prev, h.name, d.Devices, catalogUnnamed(c))
 			d.Notes = append(d.Notes, notes...)
-			mapOf = "" // its own devices name it as their source; the rest of the map is not its
+			// its own devices name it as their source; the rest of the map is not its
 		}
 		if len(h.more) > 0 {
-			merged, notes, err := withProviders(ctx, mapOf, d.Map, prev, ov, h.more)
+			merged, notes, err := withProviders(ctx, d.Map, prev, ov, h.more)
 			if err != nil {
 				return nil, err
 			}

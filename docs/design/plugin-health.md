@@ -1,9 +1,12 @@
 # Plugin health: every plugin's state in her world, told to the model, the person and her rules
 
-Status: design (nina-controller, 2026-12-11). Done: step 1 (metis-worlds 51eba8a) and step 2's first part: the
-supervisor's states as `module`, `tell("plugin_health")` as `link`, her log, the person told once each way
-(core/pluginhealth.go), the map's own provider named at the merge. Not yet: `nina_health`, discovery's unreached
-provider, the HTTP fallback, the market card's words, steps 3 to 6. The user (2026-12-11): "plugin self-check and a
+Status: design (nina-controller, 2026-12-11). Done: step 1 (metis-worlds 51eba8a; c2c051d, a room's thermometer
+too), step 2's first part (the supervisor's states as `module`, `tell("plugin_health")` as `link`, her log, the
+person told once each way: core/pluginhealth.go), and step 4's refusal (metis-worlds 7828c64; below). Not yet:
+`nina_health`, discovery's unreached provider, the HTTP fallback, the market card's words, steps 3, 5 (claudia's
+live cases: done for the lines, the news and the module), 6. No map-wide provider: an entry with no source is
+nobody's; Home Assistant is out of the providers' reasoning during development (the user, 2026-12-11: the
+ventilation is Prana's, no double layering). The user (2026-12-11): "plugin self-check and a
 health port directed to the model: the person, the director, everybody knows the state of the plugin. If Tuya is not
 logged in, or a source is not present, this should be relayed. Sensor state should be reflected in the semantic world,
 and plugin state and bridge also." It goes with design/ontology/sensing-and-query.md (claudia): a plugin brings the
@@ -61,8 +64,12 @@ Tuya". The words and the fix are the plugin's own (`Source.Ref`), kept as given.
 | everybody else (log, explain, a peer) | the world's own events (`plugin` stream) and `explain` of the plugin's entry | always |
 
 **Her rules, with the atom:**
-- A deed on a device whose provider is not well is refused at once, with the reason ("the study light is Tuya's,
-  and Tuya is not signed in"). It is not tried, failed, and turned into a surprise.
+- A deed on a device whose provider is not well is refused at once, with the reason. It is not tried, failed, and
+  turned into a surprise. Done: a down plugin's device is not ok (State, and the `reachable` port), so her rules'
+  own refusals (`on_missing` and the like, over `light_missing`, `unit_missing`) refuse it; their sentence says "it
+  does not answer", and the host adds the world's words by the device's key (`Home.Unwell`, from the bindings of the
+  rule that refused): "(study light, its plugin tuya: not signed in: it needs a sign-in (… sign in again on her
+  Settings, Tuya).)". A rule cannot name the plugin itself: plugins are installed at run time, past the grounding.
 - A device that does not answer while its provider is unwell is explained by the provider, not taken as news of the
   device.
 - `wakes:` marks the change to not-well as salient (sensing-and-query step 5).

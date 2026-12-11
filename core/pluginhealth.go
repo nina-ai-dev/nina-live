@@ -1,10 +1,14 @@
 package core
 
 import (
+	"context"
+	"encoding/json"
 	"strings"
 	"sync"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+
+	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
 // Plugin health (docs/design/plugin-health.md; the user, 2026-12-11: "if Tuya is not logged in, or a source is not
@@ -58,6 +62,40 @@ func (k *Core) PluginHealth(name, variable, value, ref string) {
 		}
 	}
 	k.pluginNews(name, variable, value, ref)
+}
+
+// unwellWords: for a refusal or failure of her rules since log seq from, the words of each device it bound whose
+// plugin is down (the world's Unwell: the plugin's state, its own words and fix), by the device's key: her rules
+// refuse a deed on a device that is not ok (light_missing, unit_missing), and "it does not answer" alone would send
+// the person to the device when its plugin needs them (plugin-health.md step 4). "" when none.
+func (k *Core) unwellWords(ctx context.Context, from int64) string {
+	if k.World == nil || k.World.Home == nil || k.Log == nil {
+		return ""
+	}
+	seen := map[string]bool{}
+	var out []string
+	k.Log.Read(ctx, from+1, func(e nlog.Event) error {
+		var r struct{ Rule string }
+		if e.Kind != "result" || json.Unmarshal(e.Data, &r) != nil {
+			return nil
+		}
+		_, binds, ok := strings.Cut(strings.TrimSuffix(r.Rule, "]"), "[")
+		if !ok {
+			return nil
+		}
+		for _, b := range strings.Split(binds, ",") {
+			_, id, _ := strings.Cut(strings.TrimSpace(b), "=")
+			if id == "" || seen[id] {
+				continue
+			}
+			seen[id] = true
+			if _, words, down := k.World.Home.Unwell(id); down {
+				out = append(out, "("+words+".)")
+			}
+		}
+		return nil
+	}, "reasoning")
+	return strings.Join(out, " ")
 }
 
 // pluginNews: the person told once when a plugin's devices are taken away (its words, and what fixes it), and once

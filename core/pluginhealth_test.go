@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,22 +10,23 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // A plugin's state reaches everybody (docs/design/plugin-health.md; the user, 2026-12-11: "if Tuya is not logged in
 // … the person, the director, everybody knows the state of the plugin"): Tuya's own word that it is no longer signed
 // in is in her world (its line, and its study light's line naming it, in what her tasks read), on her rules' port
-// plugin(tuya, unsigned), in her log, and said to the person once; the same word again is not said again; signed in
+// plugin(tuya, unsigned), in her log, and said to the person once; her rules refuse a deed on that light, with the plugin's words and fix; the same word again is not said again; signed in
 // again, the light is hers and the person is told once. CONTROL: the bedroom light, Home Assistant's, is untouched
 // throughout.
 func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	mapPath := filepath.Join(t.TempDir(), "map.json")
-	const fixture = `{"provider": "ha",
+	const fixture = `{
 		"rooms":{"r1":{"name":"bedroom","words":["bedroom"]},"r2":{"name":"study","words":["study"]}},
 		"lights":{
-			"l2":{"room":"r1","words":["bedroom light"],"entity":"light.test_bedroom"},
-			"l3":{"room":"r2","words":["study light"],"entity":"light.test_study","source":"tuya"}
+			"l1":{"room":"r1","words":["bedroom light"],"entity":"light.test_bedroom"},
+			"l2":{"room":"r2","words":["study light"],"entity":"light.test_study","source":"tuya"}
 		}
 	}`
 	if err := os.WriteFile(mapPath, []byte(fixture), 0o600); err != nil {
@@ -32,10 +34,10 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	}
 	rigMap = mapPath
 	defer func() { rigMap = "" }()
-	r := newRig(t, tasks.Mechanisms{})
+	r := newRig(t, tasks.All)
 	k := r.k
-	for _, e := range []string{"light.test_bedroom", "light.test_study"} {
-		k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "on"}})
+	for e, st := range map[string]string{"light.test_bedroom": "on", "light.test_study": "off"} {
+		k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: st}})
 	}
 	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "settle"})
 	notes := func() (n int, last string) {
@@ -51,7 +53,7 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	lines := func() string { return strings.Join(k.WorldLines(), "\n") }
 	ok := func() (study, bedroom bool) {
 		s := k.World.Home.State()
-		return s.Lights["l3"].OK, s.Lights["l2"].OK
+		return s.Lights["l2"].OK, s.Lights["l1"].OK
 	}
 	if s, b := ok(); !s || !b {
 		t.Fatalf("before: study %v, bedroom %v", s, b)
@@ -73,13 +75,32 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	if w := k.World.Home.B.Weight("plugin"); w([]string{"tuya", "unsigned"}, nil) != 1 {
 		t.Fatal("her rules' port plugin(tuya, unsigned) is not 1")
 	}
+	// her rules refuse a deed on it, and the refusal carries the plugin's words and its fix (step 4); CONTROL: a
+	// refusal of the bedroom light, nobody's plugin's, for its own reason, carries none
+	on := func(role string) map[string]any {
+		for _, tool := range k.HomeToolsFrom(FromVoice) {
+			if tool.Name == "home_lights" {
+				ctx := dialoguegate.WithPersonWords(context.Background(), "Turn on the light.")
+				return ToolResult(tool.Call(ctx, map[string]any{"intent": "ON", "device": role}))
+			}
+		}
+		t.Fatal("no home_lights")
+		return nil
+	}
+	if res := on("l2"); res["status"] != "refused" || !strings.Contains(res["text"].(string), "its plugin tuya: not signed in") ||
+		!strings.Contains(res["text"].(string), "sign in again on her Settings, Tuya") {
+		t.Fatalf("a deed on Tuya's light: %v", res)
+	}
+	if res := on("l1"); res["status"] != "refused" || strings.Contains(res["text"].(string), "plugin") {
+		t.Fatalf("CONTROL: the bedroom light, already on: %v", res)
+	}
 	time.Sleep(100 * time.Millisecond)
 	if n, last := notes(); n != 1 || !strings.Contains(last, "is no longer signed in") || !strings.Contains(last, "sign in again") {
 		t.Fatalf("the person told %d times: %q", n, last)
 	}
 
 	k.PluginHealth("tuya", "link", "well", "")
-	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.test_study", State: "on"}})
+	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.test_study", State: "off"}})
 	if s, b := ok(); !s || !b {
 		t.Fatalf("signed in again: study %v, bedroom %v", s, b)
 	}
