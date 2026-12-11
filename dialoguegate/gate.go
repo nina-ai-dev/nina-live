@@ -307,6 +307,18 @@ func (g *Gate) TaskFrom(task, force string) {
 	}
 }
 
+// TaskTurn: the person's words in the turn that asked for the task (a person's turn, not her note; false: none, or
+// forgotten). Her host reads it, never her model: the person's own request is the yes for exactly the deed it names.
+func (g *Gate) TaskTurn(task string) (string, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	t := g.turns[g.tasks[task]]
+	if t == nil || t.Note || strings.TrimSpace(t.Words) == "" {
+		return "", false
+	}
+	return t.Words, true
+}
+
 // TaskCall judges a tool call of a delegated task (pi's BeforeToolCall, a side plugin of the
 // agent core): a task is never the person's turn; its calls are Nina's proposals, and the turn
 // that asked for the task is their source. → whether to block, and why.

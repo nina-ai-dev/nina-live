@@ -863,7 +863,7 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 					t.used[tl.Domain] = true
 				}
 				r.mu.Unlock()
-				ctx = nlog.WithDiagnostics(ctx, r.cfg.Log, r.cfg.Now)
+				ctx = WithTask(nlog.WithDiagnostics(ctx, r.cfg.Log, r.cfg.Now), t.ID)
 				status, text := tl.Call(ctx, params)
 				if safe := display.Result(status, text); safe != text {
 					nlog.ReportDiagnostic(ctx, "task tool", tl.Name, text)
@@ -1226,3 +1226,13 @@ func (r *Runner) Running() int {
 	defer r.mu.Unlock()
 	return len(r.live)
 }
+
+type taskKey struct{}
+
+// WithTask: a tool call made by this task (its id), for what the call raises (a confirmation: whose turn asked).
+func WithTask(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, taskKey{}, id)
+}
+
+// TaskOf: the task making this call ("" none).
+func TaskOf(ctx context.Context) string { id, _ := ctx.Value(taskKey{}).(string); return id }

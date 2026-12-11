@@ -70,9 +70,11 @@ type Config struct {
 	// its sockets' connections (nil: the network's; tests give a pipe) and TLS (nil: the system's roots)
 	SockDial func(ctx context.Context, network, addr string) (net.Conn, error)
 	SockTLS  *tls.Config
-	// Confirm: a server asks the person to confirm one of its calls (mcpclient.go Confirmation): Nina asks them, and
-	// their answer goes to Plugin.Answer. nil: none asked (the call fails as needing a confirmation).
-	Confirm func(Confirmation)
+	// Confirm: a server asks the person to confirm one of its calls (mcpclient.go Confirmation; ctx: the call's, with
+	// the plugin's tool behind it). Decided at once (her rules: the person's own request, a locked deed): its choice,
+	// true, and the call completes or is declined in itself; else Nina asks the person, and their answer goes to
+	// Plugin.Answer. nil: none asked (the call fails as needing a confirmation).
+	Confirm func(context.Context, Confirmation) (Choice, bool)
 }
 
 // Plugin is a loaded module.
@@ -86,6 +88,7 @@ type Plugin struct {
 	stack                     []uint64 // the calls' stack, made once
 	hc                        *http.Client
 	mcpc                      mcpClient   // its calls to other MCP servers (mcpclient.go)
+	calling                   []byte      // the tool being called now (Tool), its MCP calls' from
 	mcpFile                   sync.Mutex  // its mcp-tools.json (mcpListed)
 	w                         wireState   // the messaging layer's: its primitives, held keys, store (wire.go)
 	s                         socketState // its sockets, codec, schemas (socket.go)
@@ -221,7 +224,10 @@ func (p *Plugin) Tool(ctx context.Context, name, args []byte) ([]byte, error) {
 		return nil, err
 	}
 	p.stack[0], p.stack[1] = uint64(len(name)), uint64(len(args))
-	return p.answer(ctx, p.tool)
+	p.calling = name // for a confirmation its MCP calls raise (no allocation: a view while it runs, under p.mu)
+	b, err := p.answer(ctx, p.tool)
+	p.calling = nil
+	return b, err
 }
 
 // UI is its card's call (/ui/…): its status and body (a view of its memory, valid until the next call; no

@@ -195,6 +195,7 @@ func (p *Plugin) fRelay(ctx context.Context, m api.Module, st []uint64) {
 func (p *Plugin) fMCP(ctx context.Context, m api.Module, st []uint64) {
 	q, err := parseMCP(view(m, st[0], st[1]))
 	if err == nil {
+		q.from = p.calling
 		var b []byte
 		if b, err = p.mcpc.call(ctx, p.hc, q); err == nil {
 			i32res(st, give(m, st[2], st[3], b))

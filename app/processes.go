@@ -53,6 +53,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/nina-ai-dev/nina-live/chat"
+	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/market"
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -147,7 +148,13 @@ type procs struct {
 	data  string                      // where their data folders are (plugins-data)
 	tool  func(tasks.Tool) tasks.Tool // a plugin's tool as her tasks call it (her log's uncovered call); nil: as it is
 	judge Judge                       // her rules asked about a tool's deed (adapter.go); nil: not asked
-	ready func(plugin string)         // each generation of a plugin ready (her start, turned on, started again); nil: nobody
+	// confirm: a call a provider asks the person to confirm, to her registry (core.HoldForConfirmation; confirm.go);
+	// turnOf: the person's words in the turn that asked for a task (the dialogue gate). nil: nothing held goes.
+	confirm func(core.Held) string
+	turnOf  func(task string) (string, bool)
+	// confirmFrom: a message's words to her open questions (core.ConfirmFrom), where they came from
+	confirmFrom func(via, words string) bool
+	ready       func(plugin string) // each generation of a plugin ready (her start, turned on, started again); nil: nobody
 	// observe: a line into her world (the core's Observe)
 	observe func(key, line string)
 	// her side of the plugins' calls (the app's plugin hooks): a quiet task, an event on her screens, her settings redrawn

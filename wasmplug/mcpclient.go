@@ -42,7 +42,7 @@ type mcpClient struct {
 	// pending: the calls a server asked the person to confirm (input_required), by their confirmation's id, until
 	// the person answers (answer) or they expire; onConfirm tells her of each, to ask the person.
 	pending   map[string]*pendingConfirm
-	onConfirm func(Confirmation)
+	onConfirm func(context.Context, Confirmation) (Choice, bool)
 }
 
 // Confirmation is a server's question to the person before it does a call (MCP form elicitation: the stateless
@@ -54,7 +54,21 @@ type Confirmation struct {
 	Tool     string   `json:"tool"`
 	Question string   `json:"question"`
 	Options  []string `json:"options,omitempty"` // the form's choices, when it gives them
+	// Call: the plugin's own tool that made the server call (its deed and class are the plugin's ontology.yaml's);
+	// Args: the server call's arguments, exactly (a changed call is another confirmation, never this one).
+	Call string          `json:"call,omitempty"`
+	Args json.RawMessage `json:"args,omitempty"`
 }
+
+// Choice is the person's answer to a confirmation: No declines; Once allows this call only; Always takes the
+// server's "always" choice (the person's word only: she never picks it herself).
+type Choice int
+
+const (
+	No Choice = iota
+	Once
+	Always
+)
 
 type pendingConfirm struct {
 	c     Confirmation
@@ -77,6 +91,7 @@ type mcpReq struct {
 	headers   [][2]string
 	stateless bool
 	args      json.RawMessage
+	from      []byte // the plugin's tool making the call (Plugin.Tool's name: a view, read only while it runs)
 }
 
 func parseMCP(b []byte) (mcpReq, error) {
@@ -123,11 +138,14 @@ func (c *mcpClient) call(ctx context.Context, hc *http.Client, q mcpReq) ([]byte
 		if err != nil {
 			return nil, err
 		}
-		if cf, ok := c.held(q, res); ok {
+		if cf, ok := c.held(ctx, q, res); ok {
 			if c.onConfirm == nil { // no one to ask: the call fails as needing a confirmation
 				return nil, fmt.Errorf("%s: %w: %s", q.tool, ErrConfirm, cf.Question)
 			}
-			return nil, fmt.Errorf("%s: %w: %s (Nina asks the person; their answer completes it)", q.tool, ErrConfirm, cf.Question)
+			if choice, now := c.onConfirm(ctx, cf); now { // decided at once (the person's own request; a locked deed)
+				return c.answer(ctx, hc, cf.ID, choice)
+			}
+			return nil, fmt.Errorf("%s: %w: %s (Nina asks the person now; their answer completes it, and she says what became of it)", q.tool, ErrConfirm, cf.Question)
 		}
 		return toolResult(q.tool, res)
 	}
@@ -283,7 +301,7 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // held: a result asking the person to confirm (input_required) is kept as a pending confirmation and told.
-func (c *mcpClient) held(q mcpReq, res json.RawMessage) (Confirmation, bool) {
+func (c *mcpClient) held(ctx context.Context, q mcpReq, res json.RawMessage) (Confirmation, bool) {
 	var r struct {
 		ResultType    string                     `json:"resultType"`
 		RequestState  string                     `json:"requestState"`
@@ -317,7 +335,8 @@ func (c *mcpClient) held(q mcpReq, res json.RawMessage) (Confirmation, bool) {
 	}
 	b := make([]byte, 6)
 	rand.Read(b)
-	cf := Confirmation{ID: "c-" + hex.EncodeToString(b), Server: host(q.url), Tool: q.tool, Question: strings.Join(asks, "; "), Options: options}
+	cf := Confirmation{ID: "c-" + hex.EncodeToString(b), Server: host(q.url), Tool: q.tool, Call: string(q.from), Args: q.args,
+		Question: strings.Join(asks, "; "), Options: options}
 	if c.onConfirm == nil {
 		return cf, true
 	}
@@ -330,11 +349,9 @@ func (c *mcpClient) held(q mcpReq, res json.RawMessage) (Confirmation, bool) {
 			delete(c.pending, id)
 		}
 	}
+	q.from = nil // a view of the plugin's call, gone once it returns
 	c.pending[cf.ID] = &pendingConfirm{c: cf, q: q, state: r.RequestState, asks: r.InputRequests, at: time.Now()}
 	c.mu.Unlock()
-	if c.onConfirm != nil {
-		c.onConfirm(cf)
-	}
 	return cf, true
 }
 
@@ -344,7 +361,7 @@ var ErrNoConfirmation = errors.New("no call waits for this confirmation")
 // answer completes a pending call with the person's answer: yes accepts each of the server's questions (its
 // once-only allowance when it offers one: never "always"), no declines them; the call's own result, or the
 // server's refusal.
-func (c *mcpClient) answer(ctx context.Context, hc *http.Client, id string, yes bool) ([]byte, error) {
+func (c *mcpClient) answer(ctx context.Context, hc *http.Client, id string, choice Choice) ([]byte, error) {
 	c.mu.Lock()
 	p := c.pending[id]
 	delete(c.pending, id)
@@ -354,7 +371,7 @@ func (c *mcpClient) answer(ctx context.Context, hc *http.Client, id string, yes 
 	}
 	responses := map[string]any{}
 	for k, raw := range p.asks {
-		if !yes {
+		if choice == No {
 			responses[k] = map[string]any{"action": "decline"}
 			continue
 		}
@@ -373,7 +390,11 @@ func (c *mcpClient) answer(ctx context.Context, hc *http.Client, id string, yes 
 		for name, f := range in.Params.RequestedSchema.Properties {
 			switch {
 			case len(f.Enum) > 0:
-				content[name] = once(f.Enum)
+				if choice == Always {
+					content[name] = always(f.Enum)
+				} else {
+					content[name] = once(f.Enum)
+				}
 			case f.Type == "boolean":
 				content[name] = true
 			}
@@ -394,10 +415,20 @@ func (c *mcpClient) answer(ctx context.Context, hc *http.Client, id string, yes 
 	if err != nil {
 		return nil, err
 	}
-	if cf, ok := c.held(q, res); ok { // the server asks again (another question)
+	if cf, ok := c.held(ctx, q, res); ok { // the server asks again (another question)
 		return nil, fmt.Errorf("%s: %w: %s", q.tool, ErrConfirm, cf.Question)
 	}
 	return toolResult(q.tool, res)
+}
+
+// always: the form's "always" choice that allows (ALLOW_TOOL_ALWAYS), else its once-only allowance.
+func always(choices []string) string {
+	for _, ch := range choices {
+		if u := strings.ToUpper(ch); strings.Contains(u, "ALWAYS") && !strings.Contains(u, "DENY") {
+			return ch
+		}
+	}
+	return once(choices)
 }
 
 // once: the form's choice for a yes: its once-only allowance (ALLOW_ONCE), else the first choice that allows,
@@ -572,7 +603,7 @@ func (p *Plugin) mcpMisfit(url, tool, why string) {
 }
 
 // Answer: the person's answer to a server's confirmation (Config.Confirm told it): the call completed (its result)
-// or declined.
-func (p *Plugin) Answer(ctx context.Context, id string, yes bool) ([]byte, error) {
-	return p.mcpc.answer(ctx, p.hc, id, yes)
+// or declined. Her host gives it only when her rules release or drop the call (the person's own answer).
+func (p *Plugin) Answer(ctx context.Context, id string, choice Choice) ([]byte, error) {
+	return p.mcpc.answer(ctx, p.hc, id, choice)
 }

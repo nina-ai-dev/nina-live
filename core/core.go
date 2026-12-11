@@ -141,6 +141,8 @@ type Config struct {
 	Publish       func(state string, attrs map[string]any)
 	ChoiceHooks   *metishome.ChoiceHooks
 	OnChoiceCards func([]metishome.ChoiceCard)
+	// OnConfirmCards: the confirmations open now (core/confirm.go), for every screen: never the voice's to choose
+	OnConfirmCards func([]metishome.ChoiceCard)
 	// StepTools: the deeds her plugins' tools are, "deed class" → the tools (their adapters'; core/plan_steps.go)
 	StepTools func() map[string][]string
 	Now       func() float64
@@ -176,6 +178,7 @@ type Core struct {
 	Timers      *timers.Host
 	Held        *held.Host     // the things held for the person (held/)
 	gate        *ontolink.Gate // the home's gate, when the ontology is on
+	confirm     confirmBook    // the calls held for a person's yes (confirm.go)
 	pk          packages       // installed plugins' own rules (packages.go)
 	bridgeMu    sync.Mutex
 	bridges     map[string]map[string]bool // a package → its own reads (offered)
@@ -1388,6 +1391,7 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 			}
 			return
 		case <-tk.C:
+			k.confirmLapse() // a question nobody answered in time (confirm.go)
 			k.homeBeat()
 			k.clock()
 			k.dndSync(false)

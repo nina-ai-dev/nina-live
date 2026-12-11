@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nina-ai-dev/nina-live/mcp"
@@ -116,14 +117,17 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 		name := s.name
 		chatIn = func(msg string) (string, error) { return s.P().chatIn(name, msg) }
 	}
+	var loaded atomic.Pointer[wasmplug.Plugin] // for its confirmations' answers (confirm.go), once loaded
 	m, err := wasmplug.Load(ctx, wasm, wasmplug.Config{Name: s.name, Data: s.data, Env: own, Log: w, Cache: moduleCache,
-		Tools: s.proc.Tools, Routes: routes, Chat: chatIn, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) },
+		Confirm: s.P().confirmFor(s.name, loaded.Load),
+		Tools:   s.proc.Tools, Routes: routes, Chat: chatIn, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) },
 		Home:  func(q string) ([]byte, error) { return s.P().askHome(q) },
 		Taste: func() taste.Client { return s.P().tasteNow() }, SignIns: s.proc.SignIn, Token: signInToken})
 	if err != nil {
 		failed(err)
 		return
 	}
+	loaded.Store(m)
 	modules.set(s.addr, m)
 	p.logf("plugin %s: loaded in her process (%s, %d KB, %v, generation %d)", s.name, filepath.Base(file), len(wasm)>>10,
 		time.Since(t0).Round(time.Millisecond), gen)

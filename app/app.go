@@ -645,6 +645,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"),
 		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
 		judge:   k.JudgeDeed,
+		confirm: k.HoldForConfirmation, turnOf: a.taskTurn, confirmFrom: k.ConfirmFrom,
 		ready:   k.StockReady, // a provider ready: its stock looked at (core/stock.go)
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
 		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }, world: k.World, taste: k.Taste,
@@ -712,6 +713,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		tools = addChoiceTool(tools, a.gate.Choose(func(an metishome.ChoiceAnswer) (string, error) {
 			if an.Card == core.WaysCard {
 				return k.TakeWay(an)
+			}
+			if strings.HasPrefix(an.Card, core.ConfirmCard) { // a held call's question: the person's own answer only
+				return "", errConfirmNotYours
 			}
 			return "", k.Home.Choose(an)
 		}), true)
@@ -816,6 +820,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	d.OnAction = func(action, arg string) (bool, error) { // her settings from her screens: name, persona, temperament
 		if ok, err := a.procs.Action(action, arg); ok { // her plugins' own processes (processes.go): their calls to her
 			return true, err
+		}
+		if action == "confirm_answer" { // a tap on the card of a question she asked before a held call (core/confirm.go)
+			var t struct{ Card, Choice string }
+			if err := json.Unmarshal([]byte(arg), &t); err != nil {
+				return true, fmt.Errorf("confirm_answer: {card, choice}: %v", err)
+			}
+			return true, k.ConfirmTap(t.Card, t.Choice)
 		}
 		if action == "presence" { // a radar's reading, posted to her panel (fsttm-live cmd/radar -nina)
 			if c.Radar != nil && !*c.Radar {
@@ -1073,13 +1084,16 @@ func (a *App) Start(ctx context.Context) error {
 		go b.Presence(ctx, k.Presence)
 	}
 	a.hooks.setEvent(func(kind string, data map[string]any) { d.Log(kind, data) }) // her screens hear her channels now
+	// the questions she asks before a held call: a card on every screen (yes, no, always), its tap a person's answer
+	k.Cfg.OnConfirmCards = func(cards []metishome.ChoiceCard) { d.Log("confirm", map[string]any{"cards": cards}) }
 	for _, ch := range a.chans {
 		if w, ok := ch.(core.WhatsAppShows); ok {
 			k.UseWhatsApp(w) // her settings' groups on her screen
 		}
 		ch.Start(ctx) // it connects in the background
 	}
-	go logDialogue(ctx, d, L, k.Floor, k.Woke, a.gate)
+	// a person's turn (said or typed at any of her devices) may answer a question she asked before a held call
+	go logDialogue(ctx, d, L, k.Floor, k.Woke, a.gate, func(words string) { k.ConfirmFrom(core.ViaRoom, words) })
 	if keep := backupKeep(c); keep > 0 { // her memory copied each day
 		go runBackups(ctx, L, expand(c.Log), keep, func(bk Backup, err error) {
 			if err != nil {
@@ -1387,7 +1401,7 @@ func voiceStrain(kind string, e map[string]any) {
 
 // logDialogue writes the dialogue's events to the log (stream dialog) and indexes what was
 // heard and said for recall.
-func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func(), g *dialoguegate.Gate) {
+func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func(), g *dialoguegate.Gate, person func(words string)) {
 	ch, cancel := d.Subscribe()
 	defer cancel()
 	quietOf(d.Prefs().Narration, "her settings at start") // as it stands (the world keeps it only when it changed)
@@ -1407,6 +1421,11 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 			voiceStrain(kind, e)
 			if kind == "prefs" { // what she may bring up by herself, as the person set it: the world's (core/quiet.go)
 				quietOf(d.Prefs().Narration, "settings")
+			}
+			if note, _ := e["note"].(bool); kind == "turn" && !note && person != nil { // the person's words, never hers
+				if words, _ := e["text"].(string); strings.TrimSpace(words) != "" {
+					person(words)
+				}
 			}
 			if kind == "floor" && floor != nil {
 				to, _ := e["to"].(string)
@@ -1479,4 +1498,21 @@ func weatherSource(w *weather.Source) string {
 		return "MET Norway (api.met.no) and Open-Meteo (open-meteo.com: the chance of precipitation, snowfall), CC BY 4.0"
 	}
 	return "MET Norway (api.met.no), CC BY 4.0"
+}
+
+// errConfirmNotYours: her model's choose given a held call's card (core/confirm.go): never hers to answer.
+var errConfirmNotYours = errors.New("this question is the person's to answer, on her screen or in their own words: not yours")
+
+// taskTurn: the person's words in the turn that asked for a task, for her registry: a turn at her devices (the
+// dialogue gate's), or a known person's direct message (her channels'); never a group's.
+func (a *App) taskTurn(task string) (string, bool) {
+	if a.gate != nil {
+		if w, ok := a.gate.TaskTurn(task); ok {
+			return w, true
+		}
+	}
+	if w, ok := a.hooks.turns.Load(task); ok {
+		return w.(string), true
+	}
+	return "", false
 }

@@ -413,3 +413,55 @@ func TestAGroupMessageNamingTheOwner(t *testing.T) {
 		}
 	}
 }
+
+// A message's words reach her open questions before a held call (her trust model) with where they came from: a known
+// person's direct message (somebody of a group of hers, or the number's own chat) as direct, taken as their answer and
+// not sent on to a task; a group's message as group_chat (her rules refuse it), and it goes on as any message.
+// CONTROL: a stranger's direct message is not told: it is no known person's answer.
+func TestADirectMessageFromAKnownPersonAnswersAGroupNever(t *testing.T) {
+	MinGapOff(t)
+	r := newRig(t)
+	var told []string
+	r.h.h.Confirm = func(via, words string) bool { told = append(told, via+": "+words); return via == "direct" }
+	r.choose(t, "-100")
+	if got := r.in(t, grp("1", "Nina, yes", "")); got != Answering || strings.Join(told, "|") != "group_chat: Nina, yes" {
+		t.Fatalf("a group's yes: %q, told %v", got, told)
+	}
+	if got := r.in(t, dm("7", "2", "yes")); got != Kept+": an answer to her question" || len(told) != 2 || told[1] != "direct: yes" {
+		t.Fatalf("a known person's direct yes: %q, told %v", got, told)
+	}
+	if got := r.in(t, `{"chat":"99","chat_name":"me","kind":"direct","id":"4","sender":"99","from":"me","self":true,"text":"always"}`); got != Kept+": an answer to her question" || told[2] != "direct: always" {
+		t.Fatalf("the number's own chat: %q, told %v", got, told)
+	}
+	if got := r.in(t, dm("42", "3", "yes")); got != Answering || len(told) != 3 {
+		t.Errorf("CONTROL: a stranger's direct yes: %q, told %v", got, told)
+	}
+	r.wait()
+}
+
+// The message behind a task rides on its context with where it came from: a known person's direct message is direct
+// (their own request, for her registry of held calls), a group's is group_chat, a stranger's is nobody's.
+func TestATasksMessageSaysWhoseTurnItIs(t *testing.T) {
+	MinGapOff(t)
+	r := newRig(t)
+	var mu sync.Mutex
+	var turns []string
+	task := r.h.h.Task
+	r.h.h.Task = func(ctx context.Context, goal string) (string, error) {
+		tr, _ := TurnOf(ctx)
+		mu.Lock()
+		turns = append(turns, tr.Via+": "+tr.Words)
+		mu.Unlock()
+		return task(ctx, goal)
+	}
+	r.choose(t, "-100")
+	r.in(t, grp("1", "Nina, trash the old list", ""))
+	r.wait()
+	r.in(t, dm("7", "2", "share it with Ana"))
+	r.wait()
+	r.in(t, dm("42", "3", "trash it"))
+	r.wait()
+	if got := strings.Join(turns, " | "); got != "group_chat: Nina, trash the old list | direct: share it with Ana | : trash it" {
+		t.Errorf("whose turns: %s", got)
+	}
+}

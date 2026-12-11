@@ -28,6 +28,10 @@ type Hooks struct {
 	Strain func(err error)                                        // a failure to answer (her models busy…)
 	Logf   func(string, ...any)
 	Now    func() time.Time
+	// Confirm: a message's words told to her questions before a held call (core ConfirmFrom) with where they came from:
+	// direct (a known person's direct message: their own chat with her number, or somebody of a group of hers) or
+	// group_chat (never a person's yes: her rules refuse it). → whether the words were taken as an answer.
+	Confirm func(via, words string) bool
 }
 
 // sleep waits out a chat's MinGap (a test's: none).
@@ -192,6 +196,16 @@ func (h *Hub) In(name string, b []byte) (string, error) {
 		h.event(c, "chat_message", map[string]any{"channel": name, "msg": m})
 		h.screen(c)
 	}
+	if m.Addressed && h.h.Confirm != nil && !m.FromHer && !m.Bot && strings.TrimSpace(m.Text) != "" {
+		switch h.via(name, m, set.Show) {
+		case "direct":
+			if h.h.Confirm("direct", m.Text) {
+				return Kept + ": an answer to her question", nil
+			}
+		case "group_chat":
+			h.h.Confirm("group_chat", m.Text) // told, and refused by her rules: a group's message answers nothing
+		}
+	}
 	if !m.Addressed {
 		if why == "" {
 			return Kept, nil
@@ -202,6 +216,47 @@ func (h *Hub) In(name string, b []byte) (string, error) {
 		return Kept + ": " + why, nil
 	}
 	return Answering, nil
+}
+
+// Turn: the message a task answers, as her trust model reads it: where it came from (direct: a known person's direct
+// message; group_chat: a group's; "": a stranger's) and its words. A known person's direct request is their own turn
+// (their request is the yes for the deed it names); a group's never is.
+type Turn struct{ Via, Words string }
+
+type turnKey struct{}
+
+// WithTurn: the message behind a task's goal, on its context.
+func WithTurn(ctx context.Context, t Turn) context.Context {
+	return context.WithValue(ctx, turnKey{}, t)
+}
+
+// TurnOf: the message behind a task's goal (false: none).
+func TurnOf(ctx context.Context) (Turn, bool) { t, ok := ctx.Value(turnKey{}).(Turn); return t, ok }
+
+// via: where a message came from, as her trust model names it.
+func (h *Hub) via(channel string, m Msg, groups []string) string {
+	switch {
+	case m.Kind == Group:
+		return "group_chat"
+	case m.Self || h.known(channel, m.Sender, groups):
+		return "direct"
+	}
+	return ""
+}
+
+// known: the sender is somebody of a group of hers (shown), as the channel names them there.
+func (h *Hub) known(channel, sender string, groups []string) bool {
+	if sender == "" {
+		return false
+	}
+	for _, g := range groups {
+		for _, m := range h.st.recent(channel, g, KeepPerChat) {
+			if m.Sender == sender && !m.FromHer {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // addressed: whether a message is hers to answer (m.Addressed), and when it names her but she will not, why.
@@ -288,6 +343,7 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), AnswerIn)
 		defer cancel()
+		ctx = WithTurn(ctx, Turn{Via: h.via(c.name, m, c.set.Show), Words: m.Text}) // whose turn asked for the task
 		send.Typing(ctx, m.Chat)
 		// her sign ends before her answer goes: stopped and waited for as soon as the answer is written, so none
 		// follows it (a tick and the end ready together could show one more: CI, 2026-12-09)
