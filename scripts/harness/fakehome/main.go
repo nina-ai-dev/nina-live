@@ -6,6 +6,8 @@
 // (home_event, ha_state), the light turned on and off by her rules (nina_home_do). And a kitchen thermometer whose air
 // is damp (78 %): the plan harness's kitchen (office.sh PREMISES=house). A test changes a sensor's reading by its card's
 // route (/api/do plugin_call {"plugin":"fakehome","path":"/ui/set","body":{"entity","state"}}; state "" puts it back).
+// And its own health, as a plugin's self-check tells it (docs/design/plugin-health.md): POST /ui/health {"link":
+// "well|unsigned|unreachable|refused","why","fix"} is told to her as plugin_health, as a lapsed sign-in would be.
 // Built with Go:
 // GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o bin/fakehome.wasm .
 package main
@@ -134,10 +136,25 @@ func ninaTick(now int64) { ticks++; toHome() }
 func ninaUI(n uint32) uint64 {
 	req := string(in[:n])
 	head, body, _ := cut(req, "\n")
-	if head != "POST /ui/set" {
-		return answer("404\nno card (a test's POST /ui/set {\"entity\",\"state\"} only)")
-	}
 	doc := []byte(body)
+	if head == "POST /ui/health" { // its own self-check's word, as a test puts it
+		link := arg(doc, "link")
+		switch link {
+		case "well", "unsigned", "unreachable", "refused":
+		default:
+			return answer("400\nlink: well, unsigned, unreachable or refused")
+		}
+		a := `{"link":` + strconv.Quote(link) + `,"why":` + strconv.Quote(arg(doc, "why")) + `,"fix":` + strconv.Quote(arg(doc, "fix")) + `}`
+		act := "plugin_health"
+		if n := hostTell(sptr(act), uint32(len(act)), sptr(a), uint32(len(a)), ptr(buf[:]), uint32(len(buf))); n < 0 {
+			return answer("502\nher refusal")
+		}
+		logf("fakehome: its link told as " + link)
+		return answer("200\n{}")
+	}
+	if head != "POST /ui/set" {
+		return answer("404\nno card (a test's POST /ui/set {\"entity\",\"state\"} or POST /ui/health {\"link\",\"why\",\"fix\"} only)")
+	}
 	entity, state := arg(doc, "entity"), arg(doc, "state")
 	switch entity {
 	case tempEntity, humEntity, kTempEntity, kHumEntity:
