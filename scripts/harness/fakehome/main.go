@@ -4,7 +4,9 @@
 // (office.sh HOME_PROVIDER=fake): what a Tuya account gives her home, with nothing behind it. A thermometer and a light
 // in the studio hall: discovered for her map (nina_home_discover), their states told to her world as a home's are
 // (home_event, ha_state), the light turned on and off by her rules (nina_home_do). And a kitchen thermometer whose air
-// is damp (78 %): the plan harness's kitchen (office.sh PREMISES=house). Built with Go:
+// is damp (78 %): the plan harness's kitchen (office.sh PREMISES=house). A test changes a sensor's reading by its card's
+// route (/api/do plugin_call {"plugin":"fakehome","path":"/ui/set","body":{"entity","state"}}; state "" puts it back).
+// Built with Go:
 // GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o bin/fakehome.wasm .
 package main
 
@@ -22,6 +24,7 @@ var (
 
 	lightOn bool
 	told    = map[string]string{} // entity → the state last accepted by her world
+	set     = map[string]string{} // entity → a reading a test put in its place (POST /ui/set {"entity","state"})
 	ticks   int
 )
 
@@ -98,6 +101,9 @@ func toHome() {
 	}
 	for _, s := range [][4]string{{lightEntity, lightState(), "", ""}, {tempEntity, "22.5", "°C", "temperature"}, {humEntity, "41", "%", "humidity"},
 		{kTempEntity, "23", "°C", "temperature"}, {kHumEntity, "78", "%", "humidity"}} {
+		if v, ok := set[s[0]]; ok {
+			s[1] = v
+		}
 		if told[s[0]] == s[1] {
 			continue
 		}
@@ -125,7 +131,37 @@ func ninaStart() uint64 {
 func ninaTick(now int64) { ticks++; toHome() }
 
 //go:wasmexport nina_ui
-func ninaUI(n uint32) uint64 { return answer("404\nno card") }
+func ninaUI(n uint32) uint64 {
+	req := string(in[:n])
+	head, body, _ := cut(req, "\n")
+	if head != "POST /ui/set" {
+		return answer("404\nno card (a test's POST /ui/set {\"entity\",\"state\"} only)")
+	}
+	doc := []byte(body)
+	entity, state := arg(doc, "entity"), arg(doc, "state")
+	switch entity {
+	case tempEntity, humEntity, kTempEntity, kHumEntity:
+	default:
+		return answer("400\nentity: one of the invented sensors")
+	}
+	if state == "" {
+		delete(set, entity)
+	} else {
+		set[entity] = state
+	}
+	logf("fakehome: a test set " + entity + " to " + state)
+	toHome()
+	return answer("200\n{}")
+}
+
+func cut(s, sep string) (string, string, bool) {
+	for i := 0; i+len(sep) <= len(s); i++ {
+		if s[i:i+len(sep)] == sep {
+			return s[:i], s[i+len(sep):], true
+		}
+	}
+	return s, "", false
+}
 
 //go:wasmexport nina_tool
 func ninaTool(nlen, alen uint32) uint64 {
