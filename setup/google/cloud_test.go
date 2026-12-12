@@ -501,6 +501,11 @@ func TestTheSpousesNewProjectSettles(t *testing.T) {
 	do(t, s, "setup_add", s.KeysGuide())
 	do(t, s, "setup_next", "")
 	signIn(t, s)
+	// her Google row is checked again in the background once she is signed in (restatus). Before her projects are
+	// made it checks no service; on a slow machine it ran late, after the cloud step had set her quota project, and
+	// checked Calendar and Tasks alongside the cloud step's own tries (CI run 49026864955: "calendar: ok 1"). The
+	// person presses Next after the sign-in has settled: so does the test.
+	gOf[s].bg.Wait()
 	do(t, s, "setup_next", "")
 	r := waitResult(t, s)
 	parts := map[string]map[string]any{}
