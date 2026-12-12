@@ -135,16 +135,7 @@ func (k *Core) pluginNews(name, variable, value, ref string) {
 	if nobody || k.quietNow() || k.View == nil {
 		// kept, and a newer word of the same plugin replaces the older (the person never hears a stale alarm:
 		// claudia, s-b3a8011a); logged, so "told once" can be seen while it is kept
-		mine := "Her " + name + " plugin "
-		k.loop.mu.Lock()
-		kept := k.loop.kept[:0]
-		for _, n := range k.loop.kept {
-			if !strings.HasPrefix(n, mine) {
-				kept = append(kept, n)
-			}
-		}
-		k.loop.kept = append(kept, note)
-		k.loop.mu.Unlock()
+		k.keepNote("plugin "+name, note)
 		if k.Log != nil {
 			k.Log.Append(k.Cfg.Now(), "plugin", "news", name, "", map[string]any{"plugin": name, "said": "kept", "note": note}, 1)
 		}

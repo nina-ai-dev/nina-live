@@ -114,16 +114,19 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 		t.Fatalf("a start was told: %d", n)
 	}
 	// kept while quiet: the newer word of the same plugin replaces the older; another plugin's stays
-	k.loop.mu.Lock()
-	k.loop.kept = append(k.loop.kept, "Her prana plugin cannot reach its service: …", "Her tuya plugin is no longer signed in: …")
-	k.loop.mu.Unlock()
+	k.keepNote("plugin prana", "Her prana plugin cannot reach its service: …")
+	k.keepNote("plugin tuya", "Her tuya plugin is no longer signed in: …")
 	k.mu.Lock()
 	k.presenceSeen, k.presence.Present = true, false
 	k.mu.Unlock()
 	k.PluginHealth("tuya", "link", "unreachable", "its cloud did not answer")
 	k.loop.mu.Lock()
-	kept := strings.Join(k.loop.kept, "|")
+	var said []string
+	for _, n := range k.loop.kept {
+		said = append(said, n.note)
+	}
 	k.loop.mu.Unlock()
+	kept := strings.Join(said, "|")
 	if strings.Count(kept, "Her tuya plugin") != 1 || !strings.Contains(kept, "Her tuya plugin cannot reach its service") ||
 		!strings.Contains(kept, "Her prana plugin") {
 		t.Fatalf("kept: %s", kept)
