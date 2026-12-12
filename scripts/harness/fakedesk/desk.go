@@ -87,6 +87,7 @@ type Desk struct {
 	Ignore   map[string]bool // tools acknowledged and not carried out (a provider that says yes and does nothing)
 	Calls    []Call
 	Answered int64 // the desk's second at which she answered (Answer), -1: not yet
+	Hers     bool  // her own clock was set to the world's start and is read for the time (main.go): one clock
 	made     int
 }
 
@@ -97,7 +98,22 @@ func (d *Desk) Advance(seconds int64) {
 	if !d.Loaded || seconds <= 0 {
 		return
 	}
-	d.Elapsed += seconds
+	d.to(d.Elapsed + seconds)
+}
+
+// At puts the desk's clock at now, a time as the world writes its own (plain, no zone): her clock's, when the desk
+// has set hers to its world's start (Hers), so the two are one clock. It never goes back.
+func (d *Desk) At(now time.Time) {
+	if d.Loaded {
+		d.to(int64(now.Sub(d.Start) / time.Second))
+	}
+}
+
+func (d *Desk) to(elapsed int64) {
+	if elapsed <= d.Elapsed {
+		return
+	}
+	d.Elapsed = elapsed
 	for i := range d.Arrivals {
 		a := &d.Arrivals[i]
 		from := int64(0)

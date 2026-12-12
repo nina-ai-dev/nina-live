@@ -122,7 +122,8 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 		Confirm: s.P().confirmFor(s.name, loaded.Load),
 		Tools:   s.proc.Tools, Routes: routes, Chat: chatIn, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) },
 		Home:  func(q string) ([]byte, error) { return s.P().askHome(q) },
-		Taste: func() taste.Client { return s.P().tasteNow() }, SignIns: s.proc.SignIn, Token: signInToken})
+		Taste: func() taste.Client { return s.P().tasteNow() }, SignIns: s.proc.SignIn, Token: signInToken,
+		Now: s.P().moduleClock()})
 	if err != nil {
 		failed(err)
 		return

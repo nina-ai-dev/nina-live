@@ -32,8 +32,10 @@
 #   TRAVEL=fake     also an invented travel provider (scripts/harness/faketravel: two stops, one train ~11 minutes
 #                   ahead, travel's own adapter with its watch: section; held and read again, cancelled from the 2nd read)
 #   DESK=fake       also an invented desk in the Google plugin's place (scripts/harness/fakedesk: its tools by their own
-#                   names and adapter, answered from a world a test loads with `office.sh desk world FILE`; its own
-#                   clock, every call kept). Not with GOOGLE=1: the two have one name, google-services
+#                   names and adapter, answered from a world a test loads with `office.sh desk world FILE`; every call
+#                   kept). She is started with -simulated-clock: from a world's load her own clock is the world's
+#                   (its start, its speed, `desk clock SECONDS`), so she lives on the world's day. Not with GOOGLE=1:
+#                   the two have one name, google-services
 #   KITCHEN=1       also nina-kitchen-plugin's module (KITCHEN_REF, default origin/main; was nina-provisioning-plugin),
 #                   with no Mealie or Grocy address on its card: its tools offered, their calls answered "not set";
 #                   from 0.3.0 its own rules too (home_kitchen), pinned by its domains/PIN's package_sha256
@@ -400,8 +402,12 @@ start)
   cd "$DIR"
   offline=()
   [ -n "${OFFLINE:-}" ] && offline=(HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=127.0.0.1,localhost)
+  # prepared with the invented desk: her clock is the desk's world's from the moment a world is loaded (her flag
+  # -simulated-clock: a harness's alone, no key of nina.yaml turns it on)
+  simclock=()
+  [ -d "$DIR/plugins/fakedesk" ] && simclock=(-simulated-clock)
   nohup env -i HOME="$DIR" PATH="$PATH" LANG=C.UTF-8 TZ="${TZ:-$(cat /etc/timezone 2>/dev/null || echo UTC)}" "${offline[@]}" \
-    "$DIR/bin/nina" -config "$DIR/nina/nina.yaml" >> "$DIR/nina.log" 2>&1 < /dev/null &
+    "$DIR/bin/nina" -config "$DIR/nina/nina.yaml" "${simclock[@]}" >> "$DIR/nina.log" 2>&1 < /dev/null &
   echo $! > "$DIR/nina.pid"
   for _ in $(seq 120); do curl -fsS -o /dev/null "$panel/api/state" 2>/dev/null && break; alive "$DIR/nina.pid" || break; sleep 0.5; done
   alive "$DIR/nina.pid" || { echo "she stopped at once: tail $DIR/nina.log" >&2; tail -20 "$DIR/nina.log" >&2; exit 1; }

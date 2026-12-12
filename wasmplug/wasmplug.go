@@ -62,7 +62,7 @@ type Config struct {
 	// SignIns: the sign-ins it may ask Token for (plugin.yaml module: signin:); their files in its data folder
 	// (NAME-token.json) are refused to its data_get
 	SignIns []string
-	Now     func() time.Time  // her clock (the clock facility; nil: time.Now)
+	Now     func() time.Time  // her clock (the clock facility and nina_tick's time; nil: time.Now)
 	Out     http.RoundTripper // its HTTP (nil: http.DefaultTransport)
 	Log     io.Writer         // its log lines (and stdout, stderr)
 	Tick    time.Duration     // how often nina_tick (0: a second; <0: never, the caller ticks)
@@ -282,7 +282,11 @@ func (p *Plugin) Tick(ctx context.Context) error {
 	if p.mod == nil {
 		return errClosed
 	}
-	p.stack[0] = uint64(time.Now().UnixMilli())
+	now := time.Now()
+	if p.c.Now != nil { // her clock, as its clock facility has it
+		now = p.c.Now()
+	}
+	p.stack[0] = uint64(now.UnixMilli())
 	return p.tick.CallWithStack(ctx, p.stack)
 }
 

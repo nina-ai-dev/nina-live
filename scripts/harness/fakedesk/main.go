@@ -13,6 +13,7 @@ package main
 import (
 	"strconv"
 	"strings"
+	"time"
 	"unsafe"
 )
 
@@ -49,6 +50,34 @@ func hostJSON(docP, docN, pathP, pathN, outP, outCap uint32) int32
 
 //go:wasmimport nina log
 func hostLog(p, n uint32)
+
+//go:wasmimport nina tell
+func hostTell(actP, actN, argP, argN, outP, outCap uint32) int32
+
+//go:wasmimport nina clock
+func hostClock(outP, outCap uint32) int32
+
+// herClock asks her to put her own clock where the desk's is (the plugin action sim_clock: a harness's start with
+// -simulated-clock has it, any other refuses), so she lives on the world's day: false when she refused.
+func herClock(arg string) bool {
+	const act = "sim_clock"
+	return hostTell(sptr(act), uint32(len(act)), sptr(arg), uint32(len(arg)), ptr(buf[:]), uint32(len(buf))) >= 0
+}
+
+// sync: with her clock set to the world's (desk.Hers), the desk's time is hers, read as the world writes its own
+// ("2024-10-15T07:00:00+02:00 Zone": the first nineteen characters, plain).
+func sync() {
+	if !desk.Hers {
+		return
+	}
+	n := hostClock(ptr(buf[:]), uint32(len(buf)))
+	if n < 19 {
+		return
+	}
+	if t, err := time.Parse("2006-01-02T15:04:05", string(buf[:19])); err == nil {
+		desk.At(t)
+	}
+}
 
 func logf(s string) { hostLog(sptr(s), uint32(len(s))) }
 
@@ -94,7 +123,9 @@ func ninaTick(t int64) {
 	if t > 1e12 { // milliseconds
 		t /= 1000
 	}
-	if last != 0 && t > last {
+	if desk.Hers {
+		sync()
+	} else if last != 0 && t > last {
 		desk.Advance((t - last) * desk.Speed)
 	}
 	last = t
@@ -137,14 +168,21 @@ func ninaUI(n uint32) uint64 {
 		if err := desk.Load(doc); err != nil {
 			return answer("400\n" + err.Error())
 		}
-		logf("fakedesk: a world loaded, its clock at " + desk.Now().Format(stamp) + " " + desk.Zone)
-		return said("said.json", `{"now":`+quote(desk.Now().Format(stamp))+`}`)
+		desk.Hers = herClock(`{"at":` + quote(desk.Start.Format(stamp)) + `,"speed":` + strconv.FormatInt(desk.Speed, 10) + `}`)
+		whose := "its own clock (hers is the machine's: not a start with -simulated-clock)"
+		if desk.Hers {
+			whose = "her clock set to it: one clock"
+		}
+		logf("fakedesk: a world loaded, its clock at " + desk.Now().Format(stamp) + " " + desk.Zone + "; " + whose)
+		return said("said.json", `{"now":`+quote(desk.Now().Format(stamp))+`,"her_clock":`+strconv.FormatBool(desk.Hers)+`}`)
 	case "POST /ui/trace":
+		sync()
 		return said("trace.json", desk.Trace())
 	case "POST /ui/state":
 		if !desk.Loaded {
 			return answer("404\nno world")
 		}
+		sync()
 		return said("state.json", desk.State())
 	case "POST /ui/clock":
 		v, _ := desk.J.Get([]byte(body), "advance")
@@ -152,18 +190,27 @@ func ninaUI(n uint32) uint64 {
 		if err != nil || s <= 0 || !desk.Loaded {
 			return answer("400\nadvance: seconds, with a world loaded")
 		}
-		desk.Advance(s)
+		if desk.Hers { // her clock moved on, and the desk's with it
+			if !herClock(`{"advance":` + strconv.FormatInt(s, 10) + `}`) {
+				return answer("500\nher clock did not move")
+			}
+			sync()
+		} else {
+			desk.Advance(s)
+		}
 		return said("said.json", `{"now":`+quote(desk.Now().Format(stamp))+`}`)
 	case "POST /ui/answered":
 		if !desk.Loaded {
 			return answer("404\nno world")
 		}
+		sync()
 		desk.Answer()
 		return said("said.json", `{"now":`+quote(desk.Now().Format(stamp))+`}`)
 	case "POST /ui/tool":
 		doc := []byte(body)
 		name, _ := desk.J.Get(doc, "name")
 		args, _ := desk.J.Get(doc, "args")
+		sync()
 		text, err := desk.Tool(name, []byte(args))
 		if err != nil {
 			return said("said.json", `{"ok":false,"said":`+quote(err.Error())+`}`)
@@ -177,6 +224,7 @@ func ninaUI(n uint32) uint64 {
 func ninaTool(nlen, alen uint32) uint64 {
 	name := string(in[:nlen])
 	args := []byte(string(in[nlen : nlen+alen])) // its own copy: the json facility reads it while buf is written
+	sync()
 	said, err := desk.Tool(name, args)
 	if err != nil {
 		return fail(err.Error())

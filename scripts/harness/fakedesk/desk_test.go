@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // std: the JSON reader of the tests, with the host facility's answers (a string unquoted, anything else its JSON).
@@ -194,6 +195,17 @@ func TestWhatTheWorldBringsArrivesOnItsClock(t *testing.T) {
 	w.Advance(29)
 	if st := w.State(); strings.Contains(st, "Dentist") || strings.Contains(st, "Team lunch") || !strings.Contains(st, "Water the plants") {
 		t.Fatalf("thirty seconds after her answer: %s", st)
+	}
+	// with her clock set to the world's (a harness's start with -simulated-clock) the desk's time is hers: read at
+	// each call, never back
+	h := load(t, world)
+	h.At(h.Start.Add(121 * time.Second))
+	if got := call(h, "nina_mail_search", `{"query": "viewing"}`); !strings.Contains(got, "Viewing on Thursday?") || h.Now().Format(stamp) != "2027-03-08 09:02" {
+		t.Fatalf("at her clock's two minutes: %q, %s", got, h.Now().Format(stamp))
+	}
+	h.At(h.Start.Add(30 * time.Second))
+	if h.Elapsed != 121 {
+		t.Fatalf("CONTROL: the desk's clock went back to %d", h.Elapsed)
 	}
 	fast := load(t, strings.Replace(world, `"zone"`, `"speed": 60, "zone"`, 1))
 	if fast.Speed != 60 {

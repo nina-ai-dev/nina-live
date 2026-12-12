@@ -275,7 +275,7 @@ func startRemoteHome(ctx context.Context, c Config, listed []Plugin) (*procs, re
 			continue
 		}
 		if p == nil {
-			p = &procs{logf: stdlog.Printf, panel: panelURL(webAddr(c)), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data")}
+			p = &procs{logf: stdlog.Printf, panel: panelURL(webAddr(c)), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"), clock: clockOf(c)}
 		}
 		addr, err := p.launch(ctx, pl, proc, bin)
 		if err != nil {
