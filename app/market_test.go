@@ -62,6 +62,13 @@ func TestHerSettingsInstallAPlugin(t *testing.T) {
 		av[1]["category"] != "services/google" || av[0]["category"] != "" {
 		t.Fatalf("available: %v", av)
 	}
+	// loaded, its own plugin.yaml says its place, not the listing
+	own := t.TempDir()
+	os.WriteFile(filepath.Join(own, "plugin.yaml"), []byte("name: google-services\ncategory: skills/office\n"), 0o644)
+	m.dir = func(name string) string { return map[string]string{"google-services": own}[name] }
+	if got := m.View()["available"].([]map[string]any)[1]["category"]; got != "skills/office" {
+		t.Fatalf("a loaded plugin's category %v, not its own word", got)
+	}
 	if mk := v["marketplaces"].([]map[string]any); len(mk) != 1 || mk[0]["official"] != true {
 		t.Fatalf("marketplaces: %v", mk)
 	}

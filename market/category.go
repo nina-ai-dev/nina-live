@@ -28,12 +28,11 @@ func ValidCategory(c string) bool {
 	return false
 }
 
-// CategoryOf is a plugin's category: its listing's word, else its own plugin.yaml's (dir: where it is installed, "":
-// nowhere), else a persona's place. "" when none is valid: her screens list it under Other, never refuse it.
+// CategoryOf is a plugin's category, the plugin's own word (the maintainer, 2026-12-12: "classification stay with plugin,
+// not in the marketplace"): its plugin.yaml's, where it is loaded from (dir; "": not here). Its listing's copy only
+// where its own is not known: not fetched yet, or a version from before categories. Then a persona's place. "" when none
+// is valid: her screens list it under Other, never refuse it.
 func CategoryOf(e Entry, dir string) string {
-	if ValidCategory(e.Category) {
-		return e.Category
-	}
 	var m struct {
 		Category string `yaml:"category"`
 	}
@@ -41,6 +40,9 @@ func CategoryOf(e Entry, dir string) string {
 		if b, err := os.ReadFile(filepath.Join(expand(dir), "plugin.yaml")); err == nil && yaml.Unmarshal(b, &m) == nil && ValidCategory(m.Category) {
 			return m.Category
 		}
+	}
+	if ValidCategory(e.Category) {
+		return e.Category
 	}
 	if e.Kind == "persona" {
 		return "persons"

@@ -24,10 +24,11 @@ type marketUI struct {
 	st        *market.Store
 	restart   func()
 	Changed   func()
-	has       []string                // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
-	settings  func() []pluginSettings // the plugins' settings cards as they are now (pluginconfig.go, livereg.go)
-	reload    func()                  // her plugins read again: what changed started, stopped, shown (livereg.go)
-	disable   func(name string) error // a plugin off while she runs, and on again
+	dir       func(name string) string // where a plugin of hers is loaded from ("": not loaded)
+	has       []string                 // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
+	settings  func() []pluginSettings  // the plugins' settings cards as they are now (pluginconfig.go, livereg.go)
+	reload    func()                   // her plugins read again: what changed started, stopped, shown (livereg.go)
+	disable   func(name string) error  // a plugin off while she runs, and on again
 	enable    func(name string) error
 	off       func(name string) bool                                 // turned off by the person
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
@@ -339,6 +340,16 @@ func hasRules(dir string) bool {
 	return yaml.Unmarshal(b, &m) == nil && (len(m.Domains) > 0 || m.Binds.Composition != "")
 }
 
+// dirOf: where the plugin's own plugin.yaml is: the one she loaded (her deployment's, the app's own), else installed.
+func (m *marketUI) dirOf(name, installed string) string {
+	if m.dir != nil {
+		if d := m.dir(name); d != "" {
+			return d
+		}
+	}
+	return installed
+}
+
 // View is the settings event's market.
 func (m *marketUI) View() map[string]any {
 	if m == nil {
@@ -385,7 +396,7 @@ func (m *marketUI) View() map[string]any {
 		if ok && i.Marketplace != mk {
 			continue // installed from another marketplace: one card per plugin (its install would be refused anyway)
 		}
-		av = append(av, map[string]any{"id": id, "name": name, "marketplace": mk, "kind": e.Kind, "category": market.CategoryOf(e, i.Path), "version": e.Version,
+		av = append(av, map[string]any{"id": id, "name": name, "marketplace": mk, "kind": e.Kind, "category": market.CategoryOf(e, m.dirOf(name, i.Path)), "version": e.Version,
 			"description": e.Description, "builtin": e.Source.Kind == "builtin", "installed": ok && i.Marketplace == mk, "needs": e.Needs,
 			"upgradable": e.Source.Kind == "builtin" && e.Source.Repo != ""}) // a builtin whose data part installs from here
 	}

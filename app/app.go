@@ -810,6 +810,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
 		a.Market.st.Has = b.Has
 		a.Market.settings = a.live.settingsNow
+		a.Market.dir = func(name string) string { return a.listedPlugin(name).Path }
 		a.Market.procs = func() *procs { return a.procs }
 		a.Market.reload = a.reloadPlugins
 		a.Market.disable, a.Market.enable, a.Market.off = a.DisablePlugin, a.EnablePlugin, a.live.isOff

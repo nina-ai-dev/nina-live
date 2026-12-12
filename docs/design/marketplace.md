@@ -53,6 +53,7 @@ The user: *"marketplace needs a Go API for the tablet app. Only ha integration c
   `plugin.yaml` and its listing, is its place in the tree her settings' Plugins card draws, `branch` or `branch/group`
   (`market/category.go`). The branches: `persons` (who stands in for her), `skills` (`home`, `office`), `services`
   (`google`, `messaging`, `information`), `management` (`devices`, `machines`). The group is the plugin's own word. The
-  listing's word wins, then the installed plugin's own; a persona needs none. One with no valid category is listed
+  plugin's own word decides, read where she loaded it; the listing's copy is used only for a plugin not fetched yet (or
+  a version without one), and the marketplace's check refuses a copy that differs. A persona needs none. One with no valid category is listed
   under Other, never refused.
 - **`nina-plugin`** is the same store from the command line, for a Home Assistant machine.

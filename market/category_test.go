@@ -17,15 +17,21 @@ func TestAPluginsCategory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte("name: x\ncategory: management/devices\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	old := t.TempDir() // a version from before categories
+	if err := os.WriteFile(filepath.Join(old, "plugin.yaml"), []byte("name: x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		name string
 		e    Entry
 		dir  string
 		want string
 	}{
-		{"the listing's word first", Entry{Category: "skills/home"}, dir, "skills/home"},
-		{"then its own", Entry{}, dir, "management/devices"},
-		{"a listing's unknown branch is no word", Entry{Category: "games/chess"}, dir, "management/devices"},
+		{"its own word, whatever the listing's", Entry{Category: "skills/home"}, dir, "management/devices"},
+		{"its own, the listing without one", Entry{}, dir, "management/devices"},
+		{"not here yet: the listing's", Entry{Category: "skills/home"}, "", "skills/home"},
+		{"here without one: the listing's", Entry{Category: "skills/home"}, old, "skills/home"},
+		{"an unknown branch is no word", Entry{Category: "games/chess"}, old, ""},
 		{"a persona needs none", Entry{Kind: "persona"}, "", "persons"},
 		{"none", Entry{Kind: "full"}, t.TempDir(), ""},
 	} {
