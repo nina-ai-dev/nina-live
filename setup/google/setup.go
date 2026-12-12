@@ -342,7 +342,8 @@ func (s *gs) signedIn(c client, si *signin, q url.Values) string {
 		// in front (or the network is), and the page says to go back to her.
 		s.Record("setup", map[string]any{"verb": "signed_in", "ok": false, "detail": "pending: " + r.Detail})
 		s.Narrate("Almost done. Go back to Nina, and I finish the sign-in.")
-		go s.retryExchange(c, si, q)
+		s.g.bg.Add(1)
+		go func() { defer s.g.bg.Done(); s.retryExchange(c, si, q) }()
 		return "Almost done: go back to Nina, she finishes the sign-in there."
 	}
 	return s.signedInWith(r)
