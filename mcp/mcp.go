@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nina-ai-dev/nina-live/internal/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -308,7 +309,7 @@ func (c *Client) Tools(ctx context.Context) ([]tasks.Tool, error) {
 							"their answer completes it, and she says what became of it. Say only that it waits for their answer: " +
 							"do not try again, and do not tell them to do it themselves."
 					}
-					return "error", "The connected tool reported a failure."
+					return "error", toolRefused(text)
 				}
 				if len(text) > 12000 { // a model's context is not a log
 					text = text[:12000] + "\n…(cut)"
@@ -318,6 +319,23 @@ func (c *Client) Tools(ctx context.Context) ([]tasks.Tool, error) {
 		})
 	}
 	return out, nil
+}
+
+// toolRefused: what a task is told of a tool's own failure (isError): the tool's words, so that a call it refused for
+// its form ("start: YYYY-MM-DD HH:MM") is corrected and not retried blind, as long as they say nothing of the host. A
+// failure that names a URL, a path, a token or a broken connection stays the plain sentence (d44a4b5: host diagnostics
+// never reach her narration); the words go to the task, marked as the tool's, not as hers to read out. The user,
+// 2026-12-12: "pass the plugin's error words to the task".
+func toolRefused(text string) string {
+	t := strings.TrimSpace(text)
+	if r := []rune(t); len(r) > 400 {
+		t = string(r[:400]) + "…"
+	}
+	if t == "" || display.Diagnostics(t) {
+		return "The connected tool reported a failure."
+	}
+	return "The connected tool did not do it, in its own words: " + t +
+		" (if they say what was wrong with the call, correct it and call again; do not read them out to the person)"
 }
 
 // confirmAsked: a plugin's call its server asked the person to confirm, and Nina is asking them (wasmplug.ErrConfirm,

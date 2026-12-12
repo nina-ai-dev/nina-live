@@ -116,3 +116,20 @@ func TestACallHeldForThePersonIsPendingNotAFailure(t *testing.T) {
 		}
 	}
 }
+
+// A tool's own failure reaches the task in its words, so a call refused for its form is corrected, not retried blind
+// (plagiator, the fake desk 2026-12-12: start "2027-03-12T11:30" took a local model three tries); a failure naming the
+// host stays the plain sentence (d44a4b5). CONTROL: a host diagnostic, and an empty failure.
+func TestAToolsOwnFailureReachesTheTaskInItsWords(t *testing.T) {
+	for _, tc := range []struct{ text, has, not string }{
+		{"google_calendar_add: start: YYYY-MM-DD HH:MM, not 2027-03-12T11:30", "start: YYYY-MM-DD HH:MM", ""},
+		{"dial tcp 127.0.0.1:443: connection refused", "reported a failure", "127.0.0.1"},
+		{"GET https://www.googleapis.com/x?access_token=abc: 403", "reported a failure", "access_token"},
+		{"  ", "reported a failure", ""},
+	} {
+		got := toolRefused(tc.text)
+		if !strings.Contains(got, tc.has) || tc.not != "" && strings.Contains(got, tc.not) {
+			t.Errorf("%q: %q", tc.text, got)
+		}
+	}
+}
