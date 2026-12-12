@@ -815,6 +815,14 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.st.Has = b.Has
 		a.Market.settings = a.live.settingsNow
 		a.Market.choice = func() string { return premisesChoiceNow(c) }
+		a.Market.binder = func() (string, string, string) {
+			now := ""
+			if bound != nil {
+				now = bound.Plugin
+			}
+			next, premises := nextBinding(c)
+			return now, next, premises
+		}
 		a.Market.dir = func(name string) string { return a.listedPlugin(name).Path }
 		a.Market.procs = func() *procs { return a.procs }
 		a.Market.reload = a.reloadPlugins

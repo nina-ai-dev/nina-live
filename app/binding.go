@@ -360,6 +360,21 @@ func premisesChoiceNow(c Config) string {
 	return premisesChoice(c.Role, now, off)
 }
 
+// nextBinding: the plugin that binds her at her next start and the premises it binds her to, as her plugins are now
+// ("", "": none would, or several and none chosen).
+func nextBinding(c Config) (plugin, premises string) {
+	now, _ := pluginList(c)
+	off := map[string]bool{}
+	if st := storeOf(c); st != nil {
+		off, _ = st.Disabled()
+	}
+	b, err := activeBinding(c.Role, now, off, func(string, ...any) {})
+	if err != nil || b == nil {
+		return "", ""
+	}
+	return b.Plugin, b.Premises
+}
+
 // Premises is what the bound plugin's own files say of who asks there and of its day, as far as she reads them.
 type Premises struct {
 	// Everybody: the standing of a person nothing identifies ("": the owner's, as at home).
