@@ -11,20 +11,16 @@ import (
 	"fmt"
 	stdlog "log"
 	"strings"
-	"sync"
 	"time"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
-// rediscoverMu: one discovery at a time (an ask while one runs waits for it).
-var rediscoverMu sync.Mutex
-
 // discovered tells the world each provider's home (fresh: each asked again now) and says what changed.
 func (k *Core) discovered(ctx context.Context, fresh bool) (added, removed []string, renamed [][2]string, findings []string, n int) {
-	rediscoverMu.Lock()
-	defer rediscoverMu.Unlock()
+	k.rediscoverMu.Lock()
+	defer k.rediscoverMu.Unlock()
 	for _, d := range k.Cfg.Discovered(ctx, fresh) {
 		out, err := k.World.Apply(semhome.Event{At: float64(time.Now().UnixNano()) / 1e9, Kind: "discovered", Home: d})
 		if err != nil {

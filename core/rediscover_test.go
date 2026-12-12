@@ -51,16 +51,16 @@ func TestTheHomeIsDiscoveredAgainOnAsk(t *testing.T) {
 	go k.rediscoveries(ctx)
 	asks <- "ha"
 	for i := 0; i < 200; i++ { // her rediscovery, unasked by the person
-		rediscoverMu.Lock()
+		k.rediscoverMu.Lock()
 		n := len(fresh)
-		rediscoverMu.Unlock()
+		k.rediscoverMu.Unlock()
 		if n >= 4 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	rediscoverMu.Lock()
-	defer rediscoverMu.Unlock()
+	k.rediscoverMu.Lock()
+	defer k.rediscoverMu.Unlock()
 	if len(fresh) < 4 || fresh[0] || !fresh[1] || !fresh[3] {
 		t.Fatalf("discoveries asked %v (her start's from the last, the others anew)", fresh)
 	}

@@ -153,9 +153,10 @@ type Config struct {
 }
 
 type Core struct {
-	subjectHome bool          // a subject package served: the world holds the home its providers found (rediscover.go)
-	ways        ways          // a plan's ways offered to the person (core/ways.go)
-	planner     *plan.Planner // her planner, once its tool is had (core/plan.go)
+	subjectHome  bool          // a subject package served: the world holds the home its providers found (rediscover.go)
+	rediscoverMu sync.Mutex    // one discovery at a time, hers (an ask while one runs waits for it)
+	ways         ways          // a plan's ways offered to the person (core/ways.go)
+	planner      *plan.Planner // her planner, once its tool is had (core/plan.go)
 	// the home's levels for her rules (core/levels.go): the ontology's table of ways in, and what was so at the last look
 	carriers []carrier
 	levelMu  sync.Mutex
