@@ -710,7 +710,7 @@ func TestGmailsMCPOffIsSaidWithThePageThatTurnsItOn(t *testing.T) {
 		}
 		if off {
 			w.WriteHeader(403)
-			fmt.Fprint(w, `{"error":{"code":403,"message":"Gmail MCP API has not been used in project 398407533654 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/gmailmcp.googleapis.com/overview?project=398407533654 then retry.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"SERVICE_DISABLED"}]}}`)
+			fmt.Fprint(w, `{"error":{"code":403,"message":"Gmail MCP API has not been used in project 123456789012 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/gmailmcp.googleapis.com/overview?project=123456789012 then retry.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"SERVICE_DISABLED"}]}}`)
 			return
 		}
 		fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`)
@@ -718,7 +718,7 @@ func TestGmailsMCPOffIsSaidWithThePageThatTurnsItOn(t *testing.T) {
 	defer g.Close()
 	for _, c := range []struct{ name, project, want string }{
 		{"her project kept", "nina-tasks-2bd009", "https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com?project=nina-tasks-2bd009"},
-		{"no project kept", "", "https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com?project=398407533654"},
+		{"no project kept", "", "https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com?project=123456789012"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s, dir, _ := machine(t, "")
