@@ -51,7 +51,7 @@ func newSetup(c Config, voiceKey, tasksKey string, b Backends, d *dialogue.Dialo
 	s := setup.New(setup.Paths{
 		Gemini:      geminiFile(c, voiceKey),
 		GeminiTasks: tasksKey,
-		YouTube:     firstOf(c.YouTube.Key, "~/.config/nina/youtube.key"),
+		YouTube:     youTubeKeyFile(c),
 		OpenRouter:  or,
 		Google:      firstOf(c.Services.Google.Token, "~/.config/nina/google-token.json"),
 		Client:      "~/.config/nina/google-oauth-client.json",

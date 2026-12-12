@@ -52,6 +52,11 @@
 #                   "turn" event: what was put before, her thinking, calls, tokens, time; a harness is never a house)
 #   PRANA=1         also her Prana ventilation (nina-prana-plugin's module at PRANA_REF, default origin/main); its units
 #                   PRANA_UNITS ("HOST=ROOM, HOST=ROOM": a fake unit on localhost for a test, never needed real ones)
+#   GOOGLE=1        also her Google plugin's module (nina-google-plugin at GOOGLE_REF, default origin/main) with no
+#                   settings of its own and no Google sign-in, and the YouTube key her setup keeps (YOUTUBE_KEY, a key
+#                   file, default ~/.config/nina/youtube.key; copied 0600 to DIR/.config/nina/youtube.key, where her
+#                   setup writes it, never printed): her screen's videos from the setup's key alone
+#                   (app/pluginconfig.go withSetupKeys). A search spends that key's YouTube quota (100 units of 10,000 a day)
 #   COMM=1          also her WhatsApp channel (nina-communication-plugin's module at COMM_REF, default origin/main),
 #                   for linking a test number by code on her Settings card and watching the module on the host
 #   WAKE            cloud (default: her name heard by the transcriber) or local: her wake word on the machine, as a house's
@@ -146,6 +151,11 @@ prepare)
     export_ref nina-prana-plugin "${PRANA_REF:-origin/main}" "$P/nina-prana-plugin"
     mods="$mods nina-prana-plugin:nina-prana:nina-prana-module"
   fi
+  rm -rf "$P/nina-google-plugin"
+  if [ "${GOOGLE:-}" = 1 ]; then
+    export_ref nina-google-plugin "${GOOGLE_REF:-origin/main}" "$P/nina-google-plugin"
+    mods="$mods nina-google-plugin:nina-google:nina-google-module"
+  fi
   for m in $mods; do # repo:wasm[:cmd] (its cmd: the wasm's name when not given)
     d=$P/${m%%:*} w=${m#*:} c=${m##*:}
     w=${w%%:*}
@@ -202,6 +212,16 @@ prepare)
     install -m 600 "$HA_TOKEN" "$hc/token"
     printf 'url: %s\n' "${HA_URL:-http://127.0.0.1:8123}" > "$hc/config.yaml"; chmod 600 "$hc/config.yaml"
     echo "home-assistant: ${HA_URL:-http://127.0.0.1:8123}, its token copied (0600)"
+  fi
+  # GOOGLE=1: the YouTube key as her setup keeps it (her config folder's youtube.key), and no settings of the plugin's
+  # own: what a machine set up by her setup alone has
+  rm -rf "$DIR/.config/nina/plugins/google-services" "$DIR/.config/nina/youtube.key"
+  if [ "${GOOGLE:-}" = 1 ]; then
+    YOUTUBE_KEY=${YOUTUBE_KEY:-$HOME/.config/nina/youtube.key}
+    [ -s "$YOUTUBE_KEY" ] || { echo "GOOGLE=1: no YouTube key file $YOUTUBE_KEY (YOUTUBE_KEY)" >&2; exit 1; }
+    mkdir -p -m 700 "$DIR/.config/nina"
+    install -m 600 "$YOUTUBE_KEY" "$DIR/.config/nina/youtube.key"
+    echo "google-services: her setup's YouTube key copied (0600), no settings of its own"
   fi
   # her own player: a second mpd, null output (no sound), its files under DIR
   cat > "$DIR/mpd/mpd.conf" <<EOF
@@ -282,6 +302,7 @@ EOF
   fi
   if [ "${TRAVEL:-}" = fake ]; then echo "  - {name: travel, path: $P/faketravel}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${COMM:-}" = 1 ]; then echo "  - {name: communication, path: $P/nina-communication-plugin}" >> "$DIR/nina/nina.yaml"; fi
+  if [ "${GOOGLE:-}" = 1 ]; then echo "  - {name: google-services, path: $P/nina-google-plugin}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${PRANA:-}" = 1 ]; then echo "  - {name: prana, path: $P/nina-prana-plugin, config: {units: \"${PRANA_UNITS:-}\"}}" >> "$DIR/nina/nina.yaml"; fi
   # her wake word (WAKE=local): its models into DIR (she runs with HOME=DIR)
   wake_yaml="    mode: cloud                # no wake word model here; a typed turn wakes her"
