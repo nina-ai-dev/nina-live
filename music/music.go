@@ -143,10 +143,10 @@ type Host struct {
 	off       float64 // linked: the music's dB over her voice (the mood's; 0 lively)
 	sent      float64 // linked: the volume last set
 	cur       *current
-	pend      []string // lines for the next beat (skipped)
-	left      *current // the station just left within SkipWithin
-	forgot    *current // the station a skip scored (unlearn), for its line's {O}, until the next beat
-	choice    *current // the station a fired rule chose, for its line's {O}, until it is tuned
+	pend      []string   // lines for the next beat (skipped)
+	left      []*current // the stations left within SkipWithin, each until its own unlearn (takeLeft)
+	forgot    *current   // the station a skip scored (unlearn), for its line's {O}, until the next beat
+	choice    *current   // the station a fired rule chose, for its line's {O}, until it is tuned
 	stations  map[string]Station
 	recent    []Station            // the stations played, the latest first, each once (12 kept): her Radio card's list
 	moodBind  map[string]Station   // mood → the station mood_pick(M, O) stands for
@@ -665,10 +665,9 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		h.mu.Unlock()
 	case "unlearn":
 		h.mu.Lock()
-		if h.left != nil {
-			h.taste().Prefer(h.left.station.ID(), h.context(), -1)
-			h.forgot = h.left // its line names the station scored, not the one now playing
-			h.left = nil
+		if x := h.takeLeft(b["O"]); x != nil {
+			h.taste().Prefer(x.station.ID(), h.context(), -1)
+			h.forgot = x // its line names the station scored, not the one now playing
 		}
 		h.mu.Unlock()
 	}
@@ -684,9 +683,26 @@ func (h *Host) leaving(person bool) {
 	// station counted against the station the person never left): not her own change (the place's mood, everyone out),
 	// not a station the person picked themselves (its name, a tile, a favourite).
 	if person && h.cur != nil && !h.cur.counted && !h.cur.picked && !h.hushed && h.now().Sub(h.cur.at) < h.skipWithin() {
-		h.left = h.cur
+		if h.left = append(h.left, h.cur); len(h.left) > 8 { // each goes with its unlearn; a host with no rules running keeps few
+			h.left = h.left[1:]
+		}
 		h.pend = append(h.pend, "+skipped("+h.cur.genre+")")
 	}
+}
+
+// takeLeft: the station left that this unlearn is about, the oldest of its genre. Not simply the last one left: her
+// rules fire in any order within a beat, so the next station may be left (a stop, a switch) before the unlearn of
+// the one before has fired, and that unlearn would have scored the wrong station and left the other unscored (the
+// enumeration audit, 2026-12-12: a change of the image moved the order, and TestTheRadioStoppedWithoutHer found
+// it). Holds h.mu.
+func (h *Host) takeLeft(genre string) *current {
+	for i, x := range h.left {
+		if genre == "" || x.genre == genre {
+			h.left = append(h.left[:i:i], h.left[i+1:]...)
+			return x
+		}
+	}
+	return nil
 }
 
 // Gone: the player stopped by itself (url: the station it played). True when that is the station her rules have
