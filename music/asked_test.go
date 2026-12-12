@@ -143,6 +143,54 @@ func TestTheStationNamedIsTheStationPlayed(t *testing.T) {
 	}
 }
 
+// Two stations left one after the other, and the second is left before the first one's unlearn has fired (her rules
+// fire in any order within a beat: a stop and the skip of the station before it arrive together): each unlearn scores
+// and names its own station. CONTROL: with one slot for "the station just left", the jazz's unlearn scored the rock
+// and the rock's scored nothing.
+func TestEachSkipScoresItsOwnStationWhicheverRuleFiresFirst(t *testing.T) {
+	now := time.Date(2026, 12, 8, 19, 37, 0, 0, time.UTC)
+	h, be, mem := fresh(t, &now)
+	h.Tick(nil)
+	h.OnEvent("again[O=jazz]", nil, nil)
+	waitPlaying(t, h, be, 1)
+	jazz := h.cur.station
+	now = now.Add(20 * time.Second)
+	rock := Station{Name: "Rock FM", URL: "http://rock", Tags: []string{"rock"}}
+	h.Search = func(context.Context, string, string) ([]Station, error) { return []Station{rock}, nil }
+	h.OnEvent("switch[O=rock]", nil, map[string]any{"genre": "rock"})
+	waitPlaying(t, h, be, 2)
+	now = now.Add(10 * time.Second)
+	out := h.Tick(nil)                 // the beat: the jazz's skip is told her rules ...
+	h.OnEvent("off[O=rock]", nil, nil) // ... and in it the stop fires before that skip's unlearn
+	h.OnEvent("unlearn[O=jazz]", nil, nil)
+	if !slices.Contains(out, "+skipped(jazz)") {
+		t.Fatalf("CONTROL: the jazz was left within seconds: no skip in %q", out)
+	}
+	if n, _ := h.Name("jazz"); n != "jazz ("+jazz.Name+")" {
+		t.Fatalf("the jazz's unlearn names %q, the station left was %q", n, jazz.Name)
+	}
+	score := func(st Station) (float64, int) { return mem.T.Score(st.ID(), h.context(), float64(now.Unix())) }
+	if p, n := score(jazz); n != 1 || p >= 0.5 {
+		t.Fatalf("the jazz left: p %v on %d evidence", p, n)
+	}
+	if _, n := score(rock); n != 0 {
+		t.Fatalf("the rock was scored by the jazz's unlearn: %d evidence", n)
+	}
+	if out := h.Tick(nil); !slices.Contains(out, "+skipped(rock)") {
+		t.Fatalf("the rock was stopped within seconds: no skip in %q", out)
+	}
+	h.OnEvent("unlearn[O=rock]", nil, nil)
+	if n, _ := h.Name("rock"); n != "rock (Rock FM)" {
+		t.Fatalf("the rock's unlearn names %q", n)
+	}
+	if p, n := score(rock); n != 1 || p >= 0.5 {
+		t.Fatalf("the rock left: p %v on %d evidence", p, n)
+	}
+	if _, n := score(jazz); n != 1 {
+		t.Fatalf("the jazz scored twice: %d evidence", n)
+	}
+}
+
 // A skip is the person's quick move away from what she chose: it scores the station that was playing (not the one now
 // on), and her line names that station. CONTROL for the cases that are no skip of the person's: a station the person
 // picked themselves, and her own change (the place's mood).
