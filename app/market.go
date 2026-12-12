@@ -31,6 +31,7 @@ type marketUI struct {
 	disable   func(name string) error  // a plugin off while she runs, and on again
 	enable    func(name string) error
 	off       func(name string) bool                                 // turned off by the person
+	choice    func() string                                          // several plugins bind her, none chosen: what to do (binding.go premisesChoice; "": nothing)
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
 	procs     func() *procs                                          // her plugins' processes (supervisor.go): one restarted alone
@@ -96,7 +97,9 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 		}
 	case "plugin_install":
 		if err = m.official(); err == nil {
-			said, err = m.install(arg)
+			if said, err = m.install(arg); err == nil {
+				said += m.choiceSaid() // a second plugin binding her: said with the install, not only in her log
+			}
 		}
 	case "plugin_uninstall":
 		if err = m.st.Uninstall(arg); err == nil {
@@ -133,6 +136,9 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			said = arg + map[string]string{"plugin_disable": " off", "plugin_enable": " on"}[action]
 			if p := m.procsNow(); action == "plugin_enable" && p != nil && p.sup(arg) != nil {
 				said += m.wireHome(arg, p.sup(arg).proc.Home) // off at her start: not in her home
+			}
+			if action == "plugin_enable" {
+				said += m.choiceSaid()
 			}
 		}
 	case "plugin_config": // a plugin's settings card saved: that plugin started again with them, she goes on
@@ -282,6 +288,18 @@ func (m *marketUI) install(spec string) (string, error) {
 	return said + m.wireHome(in.Name, ok && proc.Home), nil
 }
 
+// choiceSaid: after a plugin came in (installed, turned on), the choice between the plugins that bind her, if there
+// is one now ("": none).
+func (m *marketUI) choiceSaid() string {
+	if m.choice == nil {
+		return ""
+	}
+	if c := m.choice(); c != "" {
+		return ". " + c
+	}
+	return ""
+}
+
 // HomeRestartAfter: her screens told before she starts again to wire her home (setup.RestartAfter's reason).
 var HomeRestartAfter = 4 * time.Second
 
@@ -404,6 +422,11 @@ func (m *marketUI) View() map[string]any {
 	defer m.mu.Unlock()
 	v := map[string]any{"marketplaces": mks, "installed": ins, "available": av, "categories": m.st.Categories(), "restart": m.pending, "last": m.last, "has": m.has,
 		"settings": settingsView(m.settingsNow())}
+	if m.choice != nil {
+		if c := m.choice(); c != "" {
+			v["premises"] = c // several plugins bind her, none chosen: her Plugins card says it and how to choose
+		}
+	}
 	if m.discovery != "" {
 		if h := homeView(m.discovery); h != nil {
 			v["home"] = h // the home's candidates for "what Nina may control" (the home-assistant plugin's exclude)
