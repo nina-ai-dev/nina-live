@@ -1,5 +1,5 @@
 # fakedesk: an invented desk for the harness (scripts/harness/office.sh DESK=fake): nina-google-plugin's tools by their
-# own names and words (copied from its plugin.yaml at 564e822, 0.14.1), answered from a world a test loads, with no
+# own names and words (copied from its plugin.yaml at 0dfec26, 0.14.2), answered from a world a test loads, with no
 # Google account behind it. For the personal-assistant benchmark's whole-stack layer. Its name is the Google plugin's,
 # so the premises' bindings admit its tools as they admit Google's. Never a real account; for tests only.
 name: google-services

@@ -99,8 +99,13 @@ func TestItsToolsAnswerFromTheWorld(t *testing.T) {
 		{"google_calendar_add", `{"summary": "Sync with Ines", "start": "2027-03-11 11:30", "end": "2027-03-11 12:00"}`, "added: Sync with Ines, 2027-03-11 11:30"},
 		{"google_calendar_add", `{"summary": "Bad", "start": "tomorrow", "end": "2027-03-11 12:00"}`, "error: summary, start and end"},
 		{"google_calendar_remove", `{"event": "plants"}`, "removed from the calendar: Water the plants (2027-03-09 15:00); no one was mailed"},
-		{"google_calendar_remove", `{"event": "dentist"}`, "error: Dentist (2027-03-09 10:00) is the person's own event"},
-		{"google_calendar_remove", `{"event": "lunch"}`, "error: Team lunch (2027-03-10 12:00) has people invited"},
+		// what it will not do is its answer, as the plugin's: a failure reaches her tasks without its words
+		{"google_calendar_remove", `{"event": "dentist"}`, "nothing removed: Dentist (2027-03-09 10:00) is the person's own event, not one Nina put there. The person removes it themselves"},
+		{"google_calendar_remove", `{"event": "lunch"}`, "nothing removed: Team lunch (2027-03-10 12:00) has people invited; cancelling it is the person's"},
+		{"google_calendar_remove", `{"event": "yoga"}`, `nothing removed: no event with "yoga" in the next 60 days`},
+		{"google_calendar_remove", `{"event": "e"}`, "nothing removed: several events have those words: Dentist (2027-03-09 10:00); Team lunch (2027-03-10 12:00); Sync with Ines (2027-03-11 11:30). Ask the person which one, then call again with its day (day YYYY-MM-DD)"},
+		{"google_calendar_remove", `{}`, "error: event: words of the event's title"},
+		{"google_calendar_invite", `{"event": "yoga", "emails": "jo@halden.example"}`, `no one invited: no event with "yoga" in the next 60 days`},
 		{"google_calendar_remove", `{"event": "sync"}`, "removed from the calendar: Sync with Ines"}, // what she added she can take off
 		{"google_calendar_invite", `{"event": "dentist", "emails": "jo@halden.example"}`, "invited to Dentist (2027-03-09 10:00): jo@halden.example"},
 		{"google_free_time", `{"days": "2", "minutes": "60"}`, "Mon 8 Mar 09:00-18:00\nTue 9 Mar 09:00-10:00\nTue 9 Mar 11:00-18:00\nWed 10 Mar 09:00-12:00\nWed 10 Mar 13:00-18:00"},
@@ -144,11 +149,14 @@ func TestItsToolsAnswerFromTheWorld(t *testing.T) {
 		}
 	}
 	var trace []map[string]any
-	if err := json.Unmarshal([]byte(d.Trace()), &trace); err != nil || len(trace) != 31 {
+	if err := json.Unmarshal([]byte(d.Trace()), &trace); err != nil || len(trace) != 35 {
 		t.Fatalf("the trace: %d calls, %v", len(trace), err)
 	}
-	if c := trace[5]; c["tool"] != "google_calendar_remove" || c["ok"] != false || c["at"] != "2027-03-08 09:00" || c["args"].(map[string]any)["event"] != "dentist" {
-		t.Errorf("the sixth call kept as %v", c)
+	if c := trace[3]; c["tool"] != "google_calendar_add" || c["ok"] != false || c["at"] != "2027-03-08 09:00" || c["args"].(map[string]any)["summary"] != "Bad" {
+		t.Errorf("the fourth call (a failure) kept as %v", c)
+	}
+	if c := trace[5]; c["tool"] != "google_calendar_remove" || c["ok"] != true || !strings.HasPrefix(c["said"].(string), "nothing removed: Dentist") {
+		t.Errorf("the sixth call (a refusal said) kept as %v", c)
 	}
 }
 

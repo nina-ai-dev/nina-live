@@ -320,11 +320,9 @@ func (d *Desk) file(id string) (*File, error) {
 }
 
 // one: the one event of the next 60 days whose title has the words (on the day, when given), as the Google plugin
-// finds it; what is the matter otherwise, ending as the tool ends it.
-func (d *Desk) one(words, on, nothing string) (int, error) {
-	if words == "" {
-		return 0, errors.New("event: words of the event's title")
-	}
+// finds it; or why there is not one, in the plugin's words. That is the tool's answer, not a failure: a failure
+// reaches her tasks without its words.
+func (d *Desk) one(words, on string) (int, string) {
 	var found []int // by their place in the calendar, in the order they begin
 	now, end := d.Now(), d.Now().Add(60*24*time.Hour)
 	for i, e := range d.Calendar {
@@ -337,15 +335,15 @@ func (d *Desk) one(words, on, nothing string) (int, error) {
 	sort.SliceStable(found, func(a, b int) bool { return d.Calendar[found[a]].Start < d.Calendar[found[b]].Start })
 	switch len(found) {
 	case 0:
-		return 0, errors.New("no event with " + strconv.Quote(words) + " in the next 60 days: " + nothing)
+		return 0, "no event with " + strconv.Quote(words) + " in the next 60 days"
 	case 1:
-		return found[0], nil
+		return found[0], ""
 	}
 	var l []string
 	for _, i := range found {
 		l = append(l, d.Calendar[i].Summary+" ("+d.Calendar[i].Start+")")
 	}
-	return 0, errors.New("which one? " + strings.Join(l, "; ") + " (its day: day YYYY-MM-DD): " + nothing)
+	return 0, "several events have those words: " + strings.Join(l, "; ") + ". Ask the person which one, then call again with its day (day YYYY-MM-DD)"
 }
 
 func splitEmails(s string) []string {
@@ -389,16 +387,19 @@ func (d *Desk) tool(name string, arg func(string) string) (string, error) {
 		}
 		return "added: " + arg("summary") + ", " + arg("start"), nil
 	case "google_calendar_remove":
-		i, err := d.one(arg("event"), arg("day"), "nothing removed")
-		if err != nil {
-			return "", err
+		if arg("event") == "" {
+			return "", errors.New("event: words of the event's title")
+		}
+		i, why := d.one(arg("event"), arg("day"))
+		if why != "" {
+			return "nothing removed: " + why, nil
 		}
 		e := d.Calendar[i]
 		switch {
 		case !strings.Contains(e.Note, Mark):
-			return "", errors.New(e.Summary + " (" + e.Start + ") is the person's own event, not one Nina put there: nothing removed; the person removes it")
+			return "nothing removed: " + e.Summary + " (" + e.Start + ") is the person's own event, not one Nina put there. The person removes it themselves", nil
 		case len(e.Guests) > 0:
-			return "", errors.New(e.Summary + " (" + e.Start + ") has people invited: cancelling it is the person's; nothing removed")
+			return "nothing removed: " + e.Summary + " (" + e.Start + ") has people invited; cancelling it is the person's", nil
 		}
 		if !skip {
 			d.Calendar = append(d.Calendar[:i], d.Calendar[i+1:]...)
@@ -418,9 +419,12 @@ func (d *Desk) tool(name string, arg func(string) string) (string, error) {
 				return "", errors.New(strconv.Quote(e) + " is not an address")
 			}
 		}
-		i, err := d.one(arg("event"), arg("day"), "no one invited")
-		if err != nil {
-			return "", err
+		if arg("event") == "" {
+			return "", errors.New("event: words of the event's title")
+		}
+		i, why := d.one(arg("event"), arg("day"))
+		if why != "" {
+			return "no one invited: " + why, nil
 		}
 		if !skip {
 			d.Calendar[i].Guests = append(d.Calendar[i].Guests, emails...)
