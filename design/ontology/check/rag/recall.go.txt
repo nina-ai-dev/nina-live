@@ -1,0 +1,123 @@
+// A design check on synthetic data: Nina's own log.Recall and ftsQuery (copied unchanged from nina-live), then
+// variants that need no embeddings. Hand-written cases: they show KINDS of misses, not how often they happen.
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"strings"
+
+	nlog "recallcheck/nlog"
+
+	_ "modernc.org/sqlite"
+)
+
+type cs struct{ kind, q, want string }
+
+var eps = []string{
+	"we should call the plumber on Friday about the dripping tap", "the boiler was serviced in September",
+	"Alex is allergic to walnuts", "the guest room paint is called Misty Harbour",
+	"I parked the car on level three, next to the lift", "the wifi password card is in the blue drawer",
+	"my sister arrives on the night train", "we liked the Portuguese restaurant by the river",
+	"the dentist moved my appointment to the tenth", "I want to learn to play the cello",
+	"trebuie să cumpărăm becuri pentru hol", "mama vine în vizită sâmbătă", "am dus bicicleta la reparat",
+	"the kitchen tiles we chose are sage green",
+}
+var cases = []cs{
+	{"same words", "plumber Friday", "plumber"}, {"same words", "walnuts", "walnuts"}, {"same words", "cello", "cello"},
+	{"same words", "restaurant river", "Portuguese"}, {"same words", "becuri hol", "becuri"}, {"no diacritics", "sambata", "mama"},
+	{"word form", "plumbers", "plumber"}, {"word form", "allergies", "walnuts"}, {"word form", "parking", "parked"},
+	{"word form", "servicing the boilers", "boiler"}, {"word form", "bicicletei", "bicicleta"}, {"word form", "vizite", "mama"},
+	{"other words", "leaking faucet", "plumber"}, {"other words", "nut-free dinner", "walnuts"}, {"other words", "musical instrument", "cello"},
+	{"other words", "where did I leave the vehicle", "parked"}, {"other words", "seafood place", "Portuguese"}, {"other words", "lumină pe coridor", "becuri"},
+	{"other language", "light bulbs", "becuri"}, {"other language", "bike repair", "bicicleta"}, {"other language", "instalator", "plumber"},
+	{"busy word", "kitchen tiles colour", "sage"}, {"busy word", "kitchen tiles we chose", "sage"},
+}
+
+func main() {
+	ctx := context.Background()
+	os.Remove("r.db")
+	l, err := nlog.Open("r.db")
+	if err != nil {
+		panic(err)
+	}
+	for i, t := range eps {
+		ev, _ := l.Append(float64(i), "dialog", "turn", "", "", nil, 1)
+		l.Episode(ev, t)
+	}
+	for i := 0; i < 20; i++ { // later everyday lines that share one word with an old, specific one
+		ev, _ := l.Append(float64(100+i), "dialog", "turn", "", "", nil, 1)
+		l.Episode(ev, fmt.Sprintf("turn on the kitchen light please, request %d", i))
+	}
+	l.Close()
+	db, _ := sql.Open("sqlite", "r.db")
+	db.SetMaxOpenConns(1)
+	for _, s := range []string{
+		"CREATE VIRTUAL TABLE p USING fts5(text, tokenize='porter unicode61'); INSERT INTO p(rowid,text) SELECT rowid,text FROM episodes",
+		"CREATE VIRTUAL TABLE t USING fts5(text, tokenize='trigram remove_diacritics 1'); INSERT INTO t(rowid,text) SELECT rowid,text FROM episodes"} {
+		if _, err := db.Exec(s); err != nil {
+			panic(err)
+		}
+	}
+	sel := func(table, order, q string) []string {
+		var out []string
+		rows, err := db.Query("SELECT text FROM "+table+" WHERE "+table+" MATCH ? ORDER BY "+order+" LIMIT 6", q)
+		if err != nil {
+			return nil
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var s string
+			rows.Scan(&s)
+			out = append(out, s)
+		}
+		return out
+	}
+	variants := []string{"today (log.Recall)", "ranked (bm25)", "ranked + porter", "ranked, trigram"}
+	got := map[string]map[string]int{}
+	tot := map[string]int{}
+	var kinds []string
+	var missed []string
+	for _, c := range cases {
+		if tot[c.kind] == 0 {
+			kinds = append(kinds, c.kind)
+			got[c.kind] = map[string]int{}
+		}
+		tot[c.kind]++
+		q := ftsQuery(c.q)
+		l2, _ := nlog.Open("r.db")
+		es, _ := l2.Recall(ctx, q, 12)
+		l2.Close()
+		var today []string
+		for i, e := range es {
+			if i == 6 { // core.Recall shows six of the twelve
+				break
+			}
+			today = append(today, e.Text)
+		}
+		res := map[string][]string{variants[0]: today, variants[1]: sel("episodes", "bm25(episodes)", q),
+			variants[2]: sel("p", "bm25(p)", q), variants[3]: sel("t", "bm25(t)", q)}
+		for v, r := range res {
+			if strings.Contains(strings.Join(r, "\n"), c.want) {
+				got[c.kind][v]++
+			} else if v == variants[0] {
+				missed = append(missed, fmt.Sprintf("%s: %q", c.kind, c.q))
+			}
+		}
+	}
+	fmt.Printf("%-16s", "case kind")
+	for _, v := range variants {
+		fmt.Printf("%-20s", v)
+	}
+	fmt.Println()
+	for _, k := range kinds {
+		fmt.Printf("%-16s", k)
+		for _, v := range variants {
+			fmt.Printf("%-20s", fmt.Sprintf("%d/%d", got[k][v], tot[k]))
+		}
+		fmt.Println()
+	}
+	fmt.Println("missed today:", strings.Join(missed, "; "))
+}

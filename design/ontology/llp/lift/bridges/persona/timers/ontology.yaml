@@ -1,0 +1,14 @@
+# timers' bridge (nina-narratives devices/timers; her own). The rules are unchanged.
+plugin: persona
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: timers
+offers:
+  - {act: start, class: timer, intent: SET}
+  - {act: start, class: timer, where: {at: "*"},        intent: ALARM}
+  - {act: start, class: timer, where: {every: "*"},     intent: REPEAT}
+  - {act: start, class: timer, where: {occasion: "*"},  intent: REMIND}
+  - {act: stop,  class: timer, intent: CANCEL}
+own: [QUERY]
+frame: {minutes: minutes, subject: subject, at: at, every: every, occasion: occasion}
+effects: state
+reasons: {set_full: cannot, every_full: cannot, remind_full: cannot}

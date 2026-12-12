@@ -1,0 +1,7 @@
+display: the coffee machine
+line: "coffee: a sketch of a domain written against the ontology"
+voice: line
+program: coffee.llp
+clock: {beats: 1}
+shared: {ask_coffee: in, propose: in, settled: out, declined: out}
+world: {in: [], out: [acting, brewed, timed_out, cmd_brew]}

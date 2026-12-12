@@ -1,0 +1,49 @@
+% The persona's capacity: the ontology's members and facts. The same whatever plugins are installed.
+catalog capacity 3.
+include "../onto/vocab.llp".
+type domain {timers lists}.
+type act {start stop next resume add remove}.
+type class {thing device appliance procedure timer consumable}.
+type role {owner visitor agent}.
+is_a(device, thing).
+is_a(appliance, device).
+is_a(procedure, thing).
+is_a(timer, thing).
+is_a(consumable, thing).
+within(thing, thing).
+within(device, device).
+within(appliance, appliance).
+within(procedure, procedure).
+within(timer, timer).
+within(consumable, consumable).
+applies(start, procedure).
+applies(stop, procedure).
+applies(next, procedure).
+applies(resume, procedure).
+applies(start, timer).
+applies(stop, timer).
+applies(add, consumable).
+applies(remove, consumable).
+may(owner, start).
+may(owner, stop).
+may(owner, next).
+may(owner, resume).
+may(owner, add).
+may(owner, remove).
+may(agent, start).
+may(agent, resume).
+may(agent, add).
+may(visitor, next).
+barred(visitor, start).
+barred(visitor, stop).
+barred(visitor, resume).
+barred(visitor, add).
+barred(visitor, remove).
+barred(agent, stop).
+barred(agent, next).
+barred(agent, remove).
+hers(timer).
+hers(consumable).
+theirs(procedure).
+theirs(device).
+theirs(appliance).

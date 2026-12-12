@@ -1,0 +1,16 @@
+== the same evening under each flow (reports turned into requests by: bridge | model)
+                                  through / bridge   context / bridge   copy / bridge      copy / model       
+director beats                    11                 4                  6                  6                  
+specialist beats                  9                  9                  9                  9                  
+model turns for reports           0                  0                  0                  2                  
+what the director observed        3                  0                  3                  3                  
+eggs reach her list               yes                yes                yes                yes                
+a timer starts for the rest       yes                yes                yes                yes                
+a visitor's stop is refused       yes                NO                 yes                yes                
+the director knows a recipe is on yes                NO                 yes                yes                
+the ring resumes the recipe       yes                NO                 yes                yes                
+
+== the model proposes; the director decides (copy / model)
+a sound proposal: on 'lacking' it proposes add on a consumable -> confirmed
+an act a plugin or model may not ask: it proposes remove on a consumable -> declined (not_allowed); eggs on her list: NO
+an act that does not apply: it proposes add on a procedure -> declined (cannot); eggs on her list: NO

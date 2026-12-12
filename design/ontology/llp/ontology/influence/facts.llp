@@ -1,0 +1,22 @@
+catalog onto_influence_facts 1.
+% what people do
+pushes(cooking, humidity, high). pushes(cooking, temperature, high). pushes(cooking, freshness, low).
+pushes(washing, humidity, high). pushes(washing, noise, high).
+pushes(bathing, humidity, high).
+pushes(cleaning, noise, high).
+pushes(play, noise, high).
+pushes(gathering, freshness, low).
+% what the home's functions do
+pushes(airing, freshness, high). pushes(heating, temperature, high). pushes(cooling, temperature, low).
+pushes(dehumidifying, humidity, low). pushes(lighting, light, high). pushes(shading, light, low).
+draws(airing, outside).
+% what the weather does, outside
+pushes(rain, humidity, high). pushes(sunshine, light, high). pushes(sunshine, temperature, high).
+pushes(heatwave, temperature, high). pushes(frost, temperature, low). pushes(storm, noise, high).
+% what cannot bear what
+minds(rest, noise, high). minds(rest, light, high). minds(meeting, noise, high). minds(viewing, light, high).
+minds(cooking, presence, low).
+% what helps
+eases(lower, play, noise). eases(pause, procedure, noise).
+guards(pause, cooking).
+shields(shut, opening, noise, outside). shields(shut, opening, noise, beside). shields(shut, opening, temperature, outside).

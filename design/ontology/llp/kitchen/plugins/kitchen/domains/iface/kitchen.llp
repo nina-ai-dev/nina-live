@@ -1,0 +1,3 @@
+catalog kitchen_iface 1.
+namespace kitchen_iface produce (dyn).
+pred ask_kitchen : kitchen_iface.

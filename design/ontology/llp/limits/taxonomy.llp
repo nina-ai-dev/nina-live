@@ -1,0 +1,26 @@
+catalog taxonomy 1.
+% A taxonomy over KIND names (not over things): facts and a transitive closure as Horn rules, read as a guard.
+layers (dyn).
+namespace w produce (dyn).
+stages (serve).
+type kind {physical device light_kind vent_kind place room_kind}.
+bwd is_a(kind, kind).
+bwd under(kind, kind).
+is_a(light_kind, device).
+is_a(vent_kind, device).
+is_a(device, physical).
+is_a(room_kind, place).
+under(X, Y) :- is_a(X, Y).
+under(X, Z) :- is_a(X, Y), under(Y, Z).
+pred ask(kind) : w.
+pred physical_thing(kind) : w.
+stage serve {
+  %% {K} is a physical thing.
+  classify [dyn] : ask(K) * under(K, physical) -o physical_thing(K).
+}
+#init ask(light_kind) 1
+#init ask(room_kind) 1
+#steps 4
+#seeds 3
+#query physical_thing(light_kind)
+#query physical_thing(room_kind)

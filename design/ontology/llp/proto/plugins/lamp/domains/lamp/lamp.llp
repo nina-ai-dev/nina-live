@@ -1,0 +1,26 @@
+% lamp: a plugin's domain (prototype). It includes nothing of Nina's: its types and its interface are its own.
+% ontology.yaml says how its verbs and handles appear in Nina's vocabulary. The plugin's binding translates.
+catalog lamp 1.
+provenance text "prototype: a plugin domain with its own types" "2026-12-01".
+layers (dyn).
+stages (serve).
+include "../iface/lamp.llp".
+namespace lamp produce (dyn).
+type light {l1 .. l16 lx}.
+type lamp_act {on off}.
+pred lit(light) : lamp.
+pred dark(light) : lamp.
+pred cmd_on(light) : lamp.
+pred cmd_off(light) : lamp.
+pred done(lamp_act) : lamp.
+pred refused(lamp_act) : lamp.
+stage serve {
+  %% I turn {L} on.
+  turn_on [dyn] : ask_lamp * cmd_on(L) * dark(L) -o lit(L) * done(on).
+  %% {L} is already on.
+  on_already [dyn] : ask_lamp * cmd_on(L) * $lit(L) -o refused(on).
+  %% I turn {L} off.
+  turn_off [dyn] : ask_lamp * cmd_off(L) * lit(L) -o dark(L) * done(off).
+  %% {L} is already off.
+  off_already [dyn] : ask_lamp * cmd_off(L) * $dark(L) -o refused(off).
+}

@@ -1,0 +1,25 @@
+# kitchen's bridge to Nina's ontology. Read by the install check and the link, never by the rules.
+plugin: kitchen
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: kitchen
+# what the kitchen carries out, in her terms: an act on a class -> one of its own intents
+offers:
+  - {act: start,  class: procedure, intent: COOK,   then: gathering}
+  - {act: next,   class: procedure, intent: NEXT}
+  - {act: resume, class: procedure, intent: RESUME, then: cooking}
+  - {act: stop,   class: procedure, intent: STOP,   then: idle}
+# what the kitchen asks of others, in her terms: one of its own outcomes -> a request to the director
+asks:
+  - {when: lacking,    act: add,   class: consumable, frame: {item: item}}
+  - {when: wait_begun, act: start, class: timer,      frame: {minutes: step.minutes, for: this}, must: true}   # a wait with no timer never ends
+# its outcome that ends a procedure (besides a stop): the director is told it is over
+ends: [finished]
+# verbs that stay the kitchen's own (no ontology act): they still go through its rules, by its card
+own: [LACK, READY]
+# its words for the voice's intent vocabulary (never ontology types)
+words: {recipe: [pancakes, omelette, tomato soup], item: [eggs, flour, milk, butter]}
+# what each refusing rule means in her reasons
+reasons: {cook_unknown: cannot, cook_busy_g: already, cook_busy_c: already, cook_busy_h: already, next_holding: unconfirmed,
+          next_idle: cannot, resume_none: already, stop_idle: already, lack_idle: cannot}
+# no act of the kitchen moves anything physical: its own rule's outcome settles it
+effects: state

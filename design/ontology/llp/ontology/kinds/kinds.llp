@@ -1,0 +1,22 @@
+% ontology/kinds: what there is. One tree of kinds, and which kinds can never be the same thing.
+% Sources merged: schema.org's type tree, Wikidata "subclass of", SKOS (as a warning: only a strict "is a" goes here).
+% There are no individuals here and never will be: rooms, lamps and people are the semantic world's.
+% needs: -
+catalog onto_kinds 1.
+types (kind).
+bwd is_a(kind, kind).            % one step up: every K is a J
+bwd disjoint(kind, kind).        % nothing is both (stated once, either way round)
+bwd within(kind, kind).          % a kind, and everything above it
+bwd apart(kind, kind).
+bwd never(kind, kind).           % no thing is of both kinds: they lie under kinds that are disjoint
+bwd flaw_cycle(kind).            % a kind above itself
+bwd flaw_kind(kind, kind, kind). % a kind under two kinds that are disjoint
+
+within(X, X) :- is_a(X, Y).
+within(X, X) :- is_a(Y, X).
+within(X, Z) :- is_a(X, Y), within(Y, Z).
+apart(A, B) :- disjoint(A, B).
+apart(A, B) :- disjoint(B, A).
+never(X, Y) :- within(X, A), within(Y, B), apart(A, B).
+flaw_cycle(K) :- is_a(K, J), within(J, K).
+flaw_kind(K, A, B) :- within(K, A), within(K, B), disjoint(A, B).

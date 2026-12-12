@@ -1,0 +1,30 @@
+% The persona's director. Its routing table is the linker's derivation. Below it, level 1 of the ontology: a request
+% is admitted or turned away by the ontology's tables before her members or any plugin see it.
+catalog director 1.
+provenance text "prototype: the director admits and routes requests by the ontology" "2026-12-01".
+include "../director_domain.llp".
+include "../onto/intent.llp".
+include "../shared/capacity.llp".
+type kind {asked noted timer_rang turned_away propose}.
+planner(level2).
+nohandler(propose).
+nohandler(turned_away).
+
+pred engaged(class) : dir.        % what the director has seen begin and not yet end
+pred acting(role) : dir.           % a reading: the role of whoever asks (a person, or agent for a plugin's bridge or the model)
+
+stage act {
+  %% {A} on a {C} is admitted.
+  admit [dyn] : asked(A, C) * within(C, K) * applies(A, K) * theirs(C) * $acting(R) * may(R, A) -o propose(A, C).
+  %% {A} is not for a {R} to ask.
+  bar [dyn] : asked(A, C) * $acting(R) * barred(R, A) -o turned_away(A, C).
+  %% A {C} has begun.
+  see_start [dyn] : noted(start, C) * theirs(C) -o engaged(C).
+  %% The {C} is over.
+  see_stop [dyn] : noted(stop, C) * engaged(C) -o ().
+  %% A timer rang while a procedure was under way: it goes on.
+  ring_resumes [dyn] : timer_rang * $engaged(procedure) -o propose(resume, procedure).
+}
+#init active(level2) 1
+#init attention(level2) 1
+#init fresh 1

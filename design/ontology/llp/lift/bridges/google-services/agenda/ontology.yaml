@@ -1,0 +1,12 @@
+# agenda's bridge (nina-google-plugin domains/agenda). The rules are unchanged.
+plugin: google-services
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: agenda
+offers:
+  - {act: add,    class: event, intent: EVENT}
+  - {act: add,    class: item,  intent: TODO}
+  - {act: remove, class: item,  intent: REMOVE}
+frame: {item: summary, list: list, calendar: calendar}
+effects: world
+confirms: {add: {receipt: created}, remove: {receipt: removed}}
+reasons: {event_theirs: not_allowed, event_list: cannot, todo_cal: cannot, remove_cal: cannot}

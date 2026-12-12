@@ -1,0 +1,7 @@
+display: the director
+line: "the persona director: admits requests and connects domains by the ontology"
+voice: line
+program: director.llp
+clock: {beats: 1}
+shared: {asked: in, weigh: in, doubt: out, noted: in, started_for: in, over_for: in, dropped_for: in, why: in, felt: in, met: in, short: in, propose: out, suggest: out, because: out, turned_away: out}
+world: {in: [], out: [acting, there, coming]}

@@ -1,0 +1,9 @@
+# escalate's bridge (nina-narratives devices/escalate). The rules are unchanged.
+plugin: persona
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: escalate
+offers:
+  - {act: start, class: task, intent: ESCALATE}
+frame: {goal: goal}
+effects: state
+reasons: {busy: cannot, full: cannot}

@@ -1,0 +1,7 @@
+display: level 2
+line: "a placeholder for her level-2 members"
+voice: line
+program: level2.llp
+clock: {beats: 1}
+shared: {}
+world: {in: [], out: [pulse]}

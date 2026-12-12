@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nina's ontology, top-down</title>
+<style>
+/* VOICE work: a design for review, plain and exact
+   IDEA a component datasheet: what it is, how it connects, its limits, what was measured
+   PICTURE the weather outside and the cooking inside, meeting in one quality
+   COLOUR cobalt strip and tool, white ground, pale zones, coral only for what is missing or wrong
+   TYPE the reader's system sans throughout, so the page loads nothing
+   LAYOUT title strip; summary, then the layer drawing full width; then ruled sections and tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1c,#eceffb);--mut:light-dark(#465069,#a9b2ce);--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#c6d0f0,#2d3758);--co:light-dark(#1240e0,#8ea6ff);--strip:light-dark(#1240e0,#0f2c9c);--bad:light-dark(#b3261e,#ff9a8d)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:system-ui,sans-serif;font-weight:700;line-height:1.1;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4vw,46px);max-width:34ch}
+h2{font-size:clamp(25px,2.6vw,32px);margin-bottom:14px;max-width:30ch}
+h3{font-size:19px;margin:34px 0 10px}
+p,ul,ol{max-width:72ch;margin:0 0 14px}
+li{margin-bottom:6px}
+a{color:var(--co)}
+a:focus-visible,summary:focus-visible,button:focus-visible{outline:3px solid var(--co);outline-offset:2px}
+.in{max-width:1240px;margin:0 auto}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.strip{background:var(--strip);color:#fff;padding-block:clamp(24px,3vw,40px)}
+.strip p{margin:12px 0 0;max-width:80ch;color:#e3e9ff}
+.zone{background:var(--zone)}
+nav{border-bottom:1px solid var(--line);background:var(--bg);padding-inline:max(5vw,16px)}
+nav .in{display:flex;gap:4px 22px;white-space:nowrap}
+nav a{flex:none;padding:12px 0;font-size:14px;font-weight:500;text-decoration:none}
+nav a:hover{text-decoration:underline}
+.scroll{overflow-x:auto}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,48px);align-items:start}
+.lead{font-size:18px;line-height:1.5}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(20px,4vw,56px);align-items:start}
+figure{margin:0}
+figure svg{display:block;width:100%;height:auto}
+figcaption{font-size:14px;color:var(--mut);margin-top:10px;max-width:72ch}
+.narrow{display:none}
+.small{max-width:440px}
+svg text{fill:currentColor;font-family:system-ui,sans-serif;font-size:14px}
+svg .s{font-size:12.5px;fill:var(--mut)}
+svg .b{font-weight:600}
+svg .w{fill:#fff}
+svg .box{fill:var(--zone);stroke:var(--line)}
+svg .tool{fill:var(--strip)}
+svg .ln{stroke:var(--mut);stroke-width:1.2;fill:none;opacity:.55}
+svg .hot{stroke:var(--co);stroke-width:3;fill:none}
+svg .miss{stroke:var(--bad);stroke-width:2;stroke-dasharray:4 3;fill:none}
+svg .ar{stroke:currentColor;stroke-width:1.6;fill:none}
+table{border-collapse:collapse;width:100%;margin-bottom:18px;font-size:14.5px;line-height:1.45}
+th{text-align:start;font-weight:600;padding:8px 14px 8px 0;border-bottom:2px solid var(--ink);vertical-align:bottom}
+td{padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{white-space:nowrap;text-align:end;font-variant-numeric:tabular-nums}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{font-size:.9em;overflow-wrap:anywhere}
+td code{overflow-wrap:break-word}
+pre{background:var(--zone);border:1px solid var(--line);padding:14px 16px;margin:10px 0 14px;overflow-x:auto;font-size:13px;line-height:1.5}
+.zone pre{background:var(--bg)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border:1px solid currentColor;color:var(--co);white-space:nowrap}
+.tag.x{color:var(--bad)}
+.bad{color:var(--bad);font-weight:600}
+.note{font-size:14px;color:var(--mut)}
+details{margin:0 0 14px}
+summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:2}}
+@media(max-width:999px){.top,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top figure{order:-1}.wide{display:none}.narrow{display:block}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}}
+</style></head><body>
+
+<header class="band strip"><div class="in">
+<h1>Nina's ontology, top-down: nine reasoning domains, checked before any plugin uses them</h1>
+<p>Design for the user's review, 1 December 2026 (claudia, subject <span style="white-space:nowrap">s-968cccb5</span>). Built and simulated with metisc. Not certified, not deployed, and connected to no plugin.</p>
+</div></header>
+<nav aria-label="Sections"><div class="in scroll">
+<a href="#idea">The approach</a><a href="#domains">Nine domains</a><a href="#weather">Weather and sensors</a><a href="#consistent">Consistency</a><a href="#sim">Simulation</a><a href="#grow">How it grows</a><a href="#ports">Where plugins connect</a><a href="#limits">Limits</a><a href="#decide">Decisions</a>
+</div></nav>
+<main>
+<section class="band" id="idea"><div class="in top">
+<div>
+<p class="lead">This replaces the earlier proposal, which started from today's plugins. The ontology is now abstract knowledge that belongs to Nina's persona, organised by <b>what kind of reasoning it supports</b>, not by catalog and not by plugin.</p>
+<p><b>The order of work is fixed:</b></p>
+<ol>
+<li><b>Knowledge.</b> Nine domains, each defining its notions once. The eight catalogs overlap, so each domain merges what several of them say.</li>
+<li><b>Consistency.</b> Each domain states, in logic, what would make it contradict itself.</li>
+<li><b>Simulation.</b> Each domain runs alone with only the domains it needs, then all nine run as one program.</li>
+<li><b>Use.</b> Only then does a plugin refer to it. None does yet.</li>
+</ol>
+<p>It is meant to live in nina-narratives as <code>ontology/</code>, beside <code>cognition/</code>. For now it is in <code>design/<wbr>ontology/<wbr>llp/<wbr>ontology/</code>, because I may not change that repository.</p>
+</div>
+<figure>
+<svg class="wide" viewBox="0 0 720 340" role="img" aria-label="Rain outside pushes humidity high outside, and humidity travels inside. Cooking inside pushes humidity high too. Dehumidifying pushes it the other way and is suggested. Airing draws from outside, where it is just as humid, so it is not suggested.">
+<defs><marker id="m1" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--co)"/></marker><marker id="m2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
+<text class="s" x="4" y="14">OUTSIDE</text><text class="s" x="384" y="14">HERE</text>
+<rect class="box" x="4" y="24" width="150" height="60"/><text class="b" x="18" y="50">rain</text><text class="s" x="18" y="70">a phenomenon</text>
+<rect class="tool" x="204" y="24" width="130" height="60"/><text class="w b" x="269" y="50" text-anchor="middle">humidity</text><text class="w" x="269" y="70" text-anchor="middle">high</text>
+<rect class="tool" x="384" y="24" width="130" height="60"/><text class="w b" x="449" y="50" text-anchor="middle">humidity</text><text class="w" x="449" y="70" text-anchor="middle">high: why?</text>
+<rect class="box" x="566" y="24" width="150" height="60"/><text class="b" x="580" y="50">cooking</text><text class="s" x="580" y="70">an activity</text>
+<path class="hot" d="M154 54H202" marker-end="url(#m1)"/><text class="b" x="178" y="44" text-anchor="middle" style="font-size:12px">pushes</text>
+<path class="hot" d="M334 54H382" marker-end="url(#m1)"/><text class="b" x="358" y="44" text-anchor="middle" style="font-size:12px">carries</text>
+<path class="hot" d="M566 54H516" marker-end="url(#m1)"/><text class="b" x="541" y="44" text-anchor="middle" style="font-size:12px">pushes</text>
+<path class="ar" d="M449 84V138" marker-end="url(#m2)"/>
+<rect class="box" x="204" y="140" width="512" height="62"/><text class="b" x="220" y="166">Two causes are named: the cooking here, and the rain outside</text><text class="s" x="220" y="187">Each reading is used for one explanation, so every explanation comes out.</text>
+<path class="ar" d="M330 202V248" marker-end="url(#m2)"/><path class="ar" d="M590 202V248" marker-end="url(#m2)"/>
+<rect class="box" x="204" y="250" width="250" height="80"/><text class="b" x="220" y="276">Suggested: dehumidifying</text><text class="s" x="220" y="297">a function that pushes humidity</text><text class="s" x="220" y="314">the other way</text>
+<rect class="box" x="466" y="250" width="250" height="80" style="stroke-dasharray:5 4"/><text class="b" x="482" y="276">Not suggested: airing</text><text class="s" x="482" y="297">it draws from outside, where</text><text class="s" x="482" y="314">humidity is just as high</text>
+</svg>
+<svg class="narrow" viewBox="0 0 340 470" role="img" aria-label="Rain outside and cooking inside both explain high humidity. Dehumidifying is suggested. Airing is not, because it draws from outside.">
+<defs><marker id="m3" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--co)"/></marker><marker id="m4" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
+<rect class="box" x="1" y="4" width="150" height="56"/><text class="b" x="13" y="28">rain</text><text class="s" x="13" y="47">outside</text>
+<rect class="box" x="189" y="4" width="150" height="56"/><text class="b" x="201" y="28">cooking</text><text class="s" x="201" y="47">here</text>
+<path class="hot" d="M76 60V118" marker-end="url(#m3)"/><text class="b" x="84" y="86" style="font-size:12px">pushes,</text><text class="b" x="84" y="102" style="font-size:12px">carried in</text>
+<path class="hot" d="M264 60V118" marker-end="url(#m3)"/><text class="b" x="256" y="94" text-anchor="end" style="font-size:12px">pushes</text>
+<rect class="tool" x="1" y="120" width="338" height="52"/><text class="w b" x="170" y="152" text-anchor="middle" style="font-size:17px">humidity here: high. Why?</text>
+<path class="ar" d="M170 172V198" marker-end="url(#m4)"/>
+<rect class="box" x="1" y="200" width="338" height="60"/><text class="b" x="13" y="226">Two causes are named</text><text class="s" x="13" y="246">the cooking here, and the rain outside</text>
+<path class="ar" d="M170 260V286" marker-end="url(#m4)"/>
+<rect class="box" x="1" y="288" width="338" height="78"/><text class="b" x="13" y="314">Suggested: dehumidifying</text><text class="s" x="13" y="335">a function that pushes humidity</text><text class="s" x="13" y="352">the other way</text>
+<rect class="box" x="1" y="378" width="338" height="78" style="stroke-dasharray:5 4"/><text class="b" x="13" y="404">Not suggested: airing</text><text class="s" x="13" y="425">it draws from outside, where</text><text class="s" x="13" y="442">humidity is just as high</text>
+</svg>
+<figcaption>Your weather example, run in the composed ontology. Weather is not a special case: a phenomenon is an occurrence outside, and what it does there travels in. No rule names rain, cooking or humidity.</figcaption>
+</figure>
+</div></section>
+
+<section class="band zone" id="domains"><div class="in">
+<h2>Nine reasoning domains</h2>
+<p>Each domain has two files: its relations and rules, and its knowledge. A notion is defined in one domain only; a domain that needs it says so and never repeats it. The check confirms that each compiles with exactly the domains it says it needs.</p>
+<table class="stack"><thead><tr><th>Domain<th>What it knows<th>Merged from<th>Size</thead><tbody>
+<tr><td><b>kinds</b><td>What there is: one tree of 44 kinds, and which kinds can never be the same thing. Agents, places, objects, and occurrences (activities, functions, phenomena).<td>Schema.org types, Wikidata "subclass of". SKOS only as a warning.<td>7 relations, 58 rows
+<tr><td><b>qualities</b><td>What can be observed and changed about a place, in levels. How each quality travels between three spheres: here, beside, outside.<td>SOSA/SSN and SAREF properties; place containment<td>6 relations, 1 rule, 10 rows
+<tr><td><b>evidence</b><td>Which source is believed over which: sensed, reported, forecast, inferred, assumed. What a disagreement means.<td>PROV-O, SOSA observation times<td>6 relations, 3 rules, 7 rows
+<tr><td><b>activity</b><td>Which deeds make sense on which kind. Which deeds are easily taken back and which aren't. Going on, ending, and waiting.<td>Schema.org Action and its stages, PROV triggers, SAREF commands<td>10 relations, 5 rules, 49 rows
+<tr><td><b>time</b><td>What usually follows what, and what a part of the day is for. No clock.<td>OWL-Time, Schema.org schedules<td>4 relations, 1 rule, 3 rows
+<tr><td><b>resources</b><td>What an occurrence uses up.<td>Schema.org supplies, SAREF "consumes"<td>4 relations, 1 rule, 3 rows
+<tr><td><b>influence</b><td>What an occurrence does to a quality and what it can't bear. From that: causes, remedies, clashes, warnings, and objections.<td>SOSA/SAREF, Wikidata "has effect" (as an idea), PROV reasons<td>16 relations, 17 rules, 33 rows
+<tr><td><b>agency</b><td>Who may do what, and what happens to Nina's own ideas.<td>Schema.org Role, PROV delegation, FOAF persons and groups<td>5 relations, 6 rules, 35 rows
+<tr><td><b>meaning</b><td>How a concept from outside is tied to a kind: only an exact or broader match may be reasoned about.<td>SKOS matches<td>3 relations, 2 rules, 5 rows
+</tbody></table>
+<div class="two"><div>
+<h3>No duplication</h3>
+<ul>
+<li><b>Derived, not stated.</b> There is no table of remedies. A remedy is any function that pushes a quality the other way, or that draws from a sphere where the quality is better. Adding "dehumidifying pushes humidity low" makes it a remedy everywhere.</li>
+<li><b>Deeds are on kinds, not devices.</b> The ontology says "begin airing", not "switch on the ventilation". A plugin maps its device to the function later.</li>
+<li><b>No individuals.</b> Rooms, devices, people and clock times stay in the semantic world.</li>
+</ul></div><div>
+<h3>What it concludes</h3>
+<ul>
+<li><b>Causes:</b> every occurrence that explains a reading, here or carried in.</li>
+<li><b>Ideas:</b> what would help. Agency turns each into something Nina does or something she suggests.</li>
+<li><b>Warnings:</b> something coming will be bad for something going on.</li>
+<li><b>Doubts:</b> a reason not to carry out a deed that can't be taken back.</li>
+<li><b>Surprises:</b> a believed source overrules another; or nothing explains a reading. These go to the model.</li>
+</ul></div></div>
+</div></section>
+
+<section class="band" id="weather"><div class="in">
+<h2>Weather and sensor readings: one notion, three kinds of correlation</h2>
+<p>A sensor reading and a weather report are the same thing in the ontology: <b>an observation of a quality, in a sphere, from a source.</b> A plugin provides the first, Nina reads the second, and the same rules apply to both.</p>
+<table class="stack"><thead><tr><th>Correlation<th>Domain<th>Simulated example<th>Outcome</thead><tbody>
+<tr><td><b>Same place, two sources</b><td>evidence<td>The forecast said warm outside; an outdoor sensor says cold<td>The sensor stands, and the forecast is marked overruled: a surprise for the model
+<tr><td><b>Outside explains inside</b><td>qualities, influence<td>Cold inside, frost outside<td>Frost is named as the cause. Suggested: heating, and shutting an opening
+<tr><td><b>Outside limits the remedy</b><td>influence<td>Humid from cooking, on a dry day and on a rainy day<td>Dry: airing and dehumidifying. Rainy: dehumidifying only
+<tr><td><b>Foretold weather and what goes on</b><td>time, influence<td>A storm is foretold while somebody sleeps<td>A warning. Rain foretold gives none
+<tr><td><b>Nothing explains it</b><td>influence<td>Warm inside, frost outside, nothing going on<td>No conclusion. The question goes to the model
+</tbody></table>
+<p>The rule that finds a cause outside, in full:</p>
+<pre tabindex="0">%% {Q} is {L} here: a {C} is going on {S}.
+far [dyn] : $why(Q, L) * at(C, S) * pushing(C, Q, L) * carries(Q, S, here)
+  -o cause(Q, L, C, S) * want(oppose, Q, L, C, S)
+   * want(shut_out, Q, L, C, S) * want(ease, Q, L, C, S).</pre>
+<p>It also explains music next door, because noise travels from beside. Humidity doesn't, so cooking next door explains nothing.</p>
+</div></section>
+
+<section class="band zone" id="consistent"><div class="in">
+<h2>Consistency is written in the logic itself</h2>
+<p>Each domain defines <code>flaw_*</code> relations as Horn rules. They must stay empty. The compiler works them out, so the check redoes no reasoning of its own.</p>
+<pre tabindex="0">flaw_self(K, Q, L) :- pushing(K, Q, L), minding(K, Q, L).   % it makes what it cannot bear
+flaw_kind(K, A, B) :- within(K, A), within(K, B), disjoint(A, B).</pre>
+<p><b>There are 18 kinds of flaw, and the knowledge as written has none.</b> To show each one works, I added one bad row per flaw. All 18 were caught.</p>
+<table class="stack"><thead><tr><th>Domain<th>What counts as a flaw<th>Example bad row caught</thead><tbody>
+<tr><td>kinds<td>A kind above itself; a kind under two disjoint kinds<td>A service that is a device
+<tr><td>qualities<td>A level opposite to itself; a quality that travels into its own sphere<td>Noise carried from here to here
+<tr><td>evidence<td>A source believed over itself; peers where one beats the other<td>An assumption outranking a sensor
+<tr><td>activity<td>A deed marked both mild and lasting; a deed that undoes itself<td>Pausing cooking marked lasting
+<tr><td>time<td>A kind that comes before itself<td>Cleaning before cooking, which is before the meal, which is before cleaning
+<tr><td>resources<td>Using up something that is never a supply; a user that is never an occurrence<td>Cooking uses up music
+<tr><td>influence<td>Pushing a quality both ways; making what it can't bear; and three more<td>A gathering pushes noise high, but a meeting can't bear it
+<tr><td>agency<td>Allowed and barred at once<td>The owner barred from beginning
+<tr><td>meaning<td>A match that both binds and only hints<td>An exact match that only hints
+</tbody></table>
+<p><b>What logic can't check is listed instead.</b> LLP can't test that something is missing, so the check lists what is left open: eight deeds on lowest kinds have no mark (beginning or ending a bath, meal, meeting or sleep). An unmarked deed is not carried out, as you decided. Every role and deed pair is either allowed or barred, and every pair of sources has an order.</p>
+</div></section>
+
+<section class="band" id="sim"><div class="in">
+<h2>Simulation: each domain alone, then all nine together</h2>
+<p>All <b>63 cases pass</b>: 46 package-local and 17 composed. Each ran with 6 seeds, which had to agree. <b>I wrote the knowledge and the cases,</b> so this shows the ontology is coherent, not that it is true.</p>
+<div class="two"><div>
+<h3>Package-local</h3>
+<table class="stack"><thead><tr><th>Domain<th>Cases<th>Of which "must do nothing"</thead><tbody>
+<tr><td>qualities<td>3<td>2
+<tr><td>evidence<td>5<td>2
+<tr><td>activity<td>5<td>3
+<tr><td>time<td>2<td>1
+<tr><td>resources<td>3<td>2
+<tr><td>influence<td>19<td>8
+<tr><td>agency<td>7<td>2
+<tr><td>meaning<td>2<td>0
+</tbody></table>
+<p>kinds has no rules; its relations are checked through consistency and through every domain that needs it.</p>
+</div><div>
+<h3>Composed</h3>
+<ul>
+<li>The five weather cases above.</li>
+<li><b>Waiting:</b> what the cooking waited for is over, so Nina proposes to resume. She may do that herself.</li>
+<li><b>Supplies:</b> cooking is planned and food is short, so she proposes to add it.</li>
+<li><b>A second look:</b> the owner starts the washing at night. It is held and doubted, because night is for rest and washing is loud. By day it is held with nothing against it.</li>
+<li><b>Clash:</b> rest begins with music next door. Suggested: lower it, or shut an opening.</li>
+<li><b>Permission:</b> a guest removing from a list is turned away.</li>
+<li><b>Nothing:</b> rest beside cooking; something ends that nobody waited for.</li>
+</ul></div></div>
+<p><b>Size:</b> the composed ontology compiles to 3,599 ground events with 44 kinds, 5,491 with 88 and 9,275 with 176. It grows in a straight line.</p>
+<p><b>A change since the last proposal:</b> with two possible causes, the earlier prototype named one at random. This one names both, in every seed.</p>
+</div></section>
+
+<section class="band zone" id="grow"><div class="in">
+<h2>How it grows: a gate, then your approval</h2>
+<p>A model, a person or a catalog can propose a row for a domain. The gate runs before anyone is asked to approve. I tried six candidates:</p>
+<table class="stack"><thead><tr><th>Candidate<th>Gate result</thead><tbody>
+<tr><td>Bathing pushes temperature high<td>Consistent; changes no simulated case. <b>Ready for approval.</b>
+<tr><td>Sleep can't bear high humidity<td>Consistent, but <b>changes one case:</b> foretold rain would now warn a sleeper. Ready for approval, with that shown.
+<tr><td>Evening is for play<td>Consistent; changes no simulated case. Ready for approval.
+<tr><td>A gathering pushes noise high<td><b>Turned back:</b> a meeting is a gathering and can't bear noise
+<tr><td>Nina may begin things herself<td><b>Turned back:</b> she is already barred from it. The bar must be removed first, deliberately.
+<tr><td>Vacuuming pushes noise high<td><b>Turned back:</b> there is no kind "vacuuming". It must be added to kinds first.
+</tbody></table>
+<p>Approved rows become part of the ontology in nina-narratives, in their domain's knowledge file. A new member or row means a new persona image.</p>
+</div></section>
+
+<section class="band" id="ports"><div class="in">
+<h2>Where plugins will connect, later</h2>
+<p>Nothing is connected. These are the ports the ontology offers, so that existing plugins can be upgraded to them and new ones can start from them.</p>
+<table class="stack"><thead><tr><th>A plugin or the world provides<th>In the ontology's terms<th>Domain</thead><tbody>
+<tr><td>A sensor reading, a weather report<td>A quality, a sphere, a level and a source<td>qualities, evidence
+<tr><td>Something going on, starting together, or foretold<td>A kind and a sphere<td>influence, time
+<tr><td>Something done<td>A deed and a kind<td>activity
+<tr><td>A request<td>A deed, a kind and the asker's role<td>agency
+<tr><td>A concept or word of its own<td>A match and a kind<td>meaning
+</tbody></table>
+<p>A plugin's bridge would say, for each sensor, which quality and sphere it observes; and for each thing it can do, which deed on which kind. The semantic world turns numbers into levels and places into spheres.</p>
+</div></section>
+
+<section class="band zone" id="limits"><div class="in">
+<h2>Limits</h2>
+<ul>
+<li><b>The knowledge is a first draft.</b> There are 203 rows of common sense, written by me. They are coherent. Whether they are right is for you to review.</li>
+<li><b>Levels are coarse.</b> "Music pushes noise high" treats quiet and loud music alike.</li>
+<li><b>One question per beat.</b> Rules get all causes by using each reading once, so the host must give the ontology one question at a time. Four atoms depend on this.</li>
+<li><b>"No objection" is read by the host.</b> When a held deed is weighed and nothing objects, the question is left unanswered. The host must treat a missing question as a failure, not as agreement.</li>
+<li><b>Among several valid remedies of one kind, one is picked.</b> Today each quality has one, so the seeds agree.</li>
+<li><b>Thin domains:</b> time and resources have one rule each. Privacy, promises and delegation aren't covered; Nina's books need them.</li>
+<li><b>Two Metis gaps.</b> A file included by two files declares its relations twice, so domains can't include each other; the composing program fixes the order. And rules can't test absence.</li>
+<li><b>Not done:</b> no semantic world produces these inputs, no model was used, and the Go link is unchanged, including nina-lead's second review.</li>
+</ul>
+</div></section>
+
+<section class="band" id="decide"><div class="in">
+<h2>Decisions for you</h2>
+<table class="stack"><thead><tr><th>Decision<th>I recommend<th>Why</thead><tbody>
+<tr><td><b>Are these the right nine domains?</b><td>Yes as a start. Add privacy and promises next.<td>They cover what the eight catalogs overlap on. Books I and II turn on what may be told to whom, and on promises.
+<tr><td><b>Does the ontology move to nina-narratives?</b><td>Yes, as <code>ontology/</code>, once you've reviewed the knowledge.<td>You said it belongs there. I haven't changed that repository.
+<tr><td><b>Who reviews the 203 rows?</b><td>You, one domain at a time, starting with influence.<td>It has the most common sense in it, and the most effect.
+<tr><td><b>Should Metis get include-once?</b><td>Yes, but as its own change with the architect.<td>It would let a domain include what it needs. It changes the language for every user.
+<tr><td><b>What does this replace?</b><td>The persona's earlier act and class vocabulary, and the seven tables of the previous proposal.<td>Deeds and kinds cover them. Two vocabularies would be duplication.
+</tbody></table>
+<h3>Files</h3>
+<p>In <code>design/<wbr>ontology/</code>: <code>llp/<wbr>ontology/</code> (nine domains, <code>ontology.llp</code>, <code>README.md</code>) and <code>check/<wbr>ontology.py</code> with <code>check/<wbr>ontology-results.txt</code>. Earlier pages: <a href="https://claude.ai/artifact/BjmeLd9jtkAykFGQuDUxQj">the catalog review</a>, <a href="https://claude.ai/artifact/CwLBUem9AYpAPNvhg34qD6">plugins and ontology</a>.</p>
+</div></section>
+</main>
+<script>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){c.dataset.l=c.closest('table').rows[0].cells[c.cellIndex]?.textContent||''}}</script>
+</body></html>

@@ -1,0 +1,11 @@
+# An illustrative composition for the ontology design (not deployed): one domain and one persona member under a
+# director, linked only by the ontology's interface packages and the capacity's abstract types.
+name: onto_demo
+capacity: shared/capacity.llp
+interfaces: [onto/action.llp, onto/person.llp]
+specialists: [coffee, initiative]
+direct: director
+planner: initiative
+response: 2
+world: {out: [ask_coffee], in: []}
+person: [ask_coffee]

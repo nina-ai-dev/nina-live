@@ -1,0 +1,26 @@
+catalog bridge 1.
+% A domain type bridged to the shared thing type by a table: the same constant may be a member of both.
+layers (dyn).
+stages (serve).
+namespace w produce (dyn).
+type light {l1 l2}.
+type unit {u1}.
+type thing {l1 l2 u1 k1}.
+type kind {light_k unit_k appliance_k device_k}.
+bwd light_thing(light, thing).
+light_thing(l1, l1).
+light_thing(l2, l2).
+bwd kind_of(thing, kind).
+kind_of(l1, light_k).
+kind_of(l2, light_k).
+kind_of(u1, unit_k).
+pred lit(light) : w.
+pred powered(thing) : w.
+stage serve {
+  %% {L} is lit, so {T} is powered.
+  lift [dyn] : lit(L) * light_thing(L, T) -o powered(T).
+}
+#init lit(l2) 1
+#steps 3
+#seeds 1
+#query powered(l2)

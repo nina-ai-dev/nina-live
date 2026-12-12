@@ -1,0 +1,15 @@
+# media's bridge (nina-ha-plugin domains/media). The rules are unchanged.
+plugin: home-assistant
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: media
+offers:
+  - {act: switch_on,  class: screen, intent: "ON"}
+  - {act: switch_off, class: screen, intent: "OFF"}
+  - {act: raise, class: screen, intent: LOUDER}
+  - {act: lower, class: screen, intent: QUIETER}
+  - {act: set,   class: screen, where: {key: "*"}, intent: IR}
+frame: {thing: device, key: key}
+effects: world
+confirms: {switch_on: {var: power, value: "on"}, switch_off: {var: power, value: "off"},
+           raise: {by: rule}, lower: {by: rule}, set: {by: rule}}   # no reading tells the volume or an infrared key: only the rule says so
+reasons: {tv_on_already: already, tv_off_already: already, tv_on_missing: unreachable, tv_off_missing: unreachable, louder_off: cannot, quieter_off: cannot, ir_none: unreachable}

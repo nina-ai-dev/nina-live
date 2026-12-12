@@ -1,0 +1,109 @@
+% ontology/influence: what an occurrence does to a quality, what it cannot bear, and so: causes, remedies, clashes,
+% what to expect, and what speaks against a deed.
+% Sources merged: SOSA/SAREF (acting on a property), Wikidata "has effect"/"has cause" (as a relation kind only),
+% PROV-O (the reason is kept with the conclusion), schema.org (an event to come).
+% Weather is nothing special: a phenomenon is an occurrence outside, and what it pushes there travels in.
+% A remedy is not a table: it is any function that pushes the quality the other way, or draws from a sphere where it
+% is better, or a deed that lessens the cause or keeps it out. In a beat with a question, each reading is spent on
+% one explanation, and each explanation asks for every way of helping, so all causes and all remedies come out.
+% needs: kinds qualities activity time
+catalog onto_influence 1.
+types (kind quality level sphere deed daypart).
+bwd pushes(kind, quality, level).         % while it goes on, it drives the quality towards the level, where it is
+bwd minds(kind, quality, level).          % while it goes on, the quality at that level is bad for it
+bwd eases(deed, kind, quality).           % the deed on the very occurrence lessens what it does to the quality
+bwd guards(deed, kind).                   % what to do about an occurrence at risk
+bwd draws(kind, sphere).                  % a function that brings here what the sphere has
+bwd shields(deed, kind, quality, sphere). % the deed keeps out what the sphere carries in
+bwd pushing(kind, quality, level).
+bwd minding(kind, quality, level).
+bwd easing(deed, kind, quality).
+bwd guarding(deed, kind).
+bwd against(kind, quality, level).        % a function that pushes the quality away from the level
+bwd flaw_push(kind, quality).             % it pushes one quality both ways
+bwd flaw_self(kind, quality, level).      % it makes what it cannot bear
+bwd flaw_ease(deed, kind, quality).       % a deed that sets it going cannot lessen it
+bwd flaw_shield(deed, kind, quality).     % nothing is kept out of here from here
+bwd flaw_draw(kind).                      % only a function draws
+
+pushing(K, Q, L) :- within(K, J), pushes(J, Q, L).
+minding(K, Q, L) :- within(K, J), minds(J, Q, L).
+easing(D, K, Q) :- within(K, J), eases(D, J, Q).
+guarding(D, K) :- within(K, J), guards(D, J).
+against(K, Q, L) :- within(K, function), pushing(K, Q, M), opp(L, M).
+flaw_push(K, Q) :- pushing(K, Q, L), pushing(K, Q, M), opposite(L, M).
+flaw_self(K, Q, L) :- pushing(K, Q, L), minding(K, Q, L).
+flaw_ease(D, K, Q) :- eases(D, K, Q), drives(D).
+flaw_shield(D, K, Q) :- shields(D, K, Q, here).
+flaw_draw(K) :- draws(K, S), never(K, function).
+
+namespace influence produce (dyn).
+type way {oppose draw ease shut_out}.
+pred at(kind, sphere) : influence.                   % a reading: such an occurrence goes on in that sphere
+pred joined(kind, kind, sphere) : influence.         % an edge: a C here and a D in that sphere now go on together
+pred ahead(kind, sphere) : influence.                % an edge: a D is newly planned or foretold in that sphere
+pred cause(quality, level, kind, sphere) : influence.      % an explanation: the occurrence, and where it goes on
+pred carried(quality, level, sphere) : influence.          % an explanation: it is so in that sphere, and travels in
+pred want(way, quality, level, kind, sphere) : influence.  % inside a beat: one way of helping, still to be tried
+pred want_from(way, quality, level, sphere) : influence.
+pred foreseen(kind, kind, quality, level) : influence.     % a warning: the D to come will be bad for the C
+pred because(kind, quality, level) : influence.            % the reason kept with an idea or a doubt
+pred because_from(sphere, quality, level) : influence.
+
+stage reason {
+  % ── why is it so? ──
+  %% {Q} is {L} here: a {C} is going on here.
+  local [dyn] : $why(Q, L) * at(C, here) * pushing(C, Q, L)
+    -o cause(Q, L, C, here) * want(oppose, Q, L, C, here) * want(draw, Q, L, C, here) * want(ease, Q, L, C, here).
+  %% {Q} is {L} here: a {C} is going on {S}.
+  far [dyn] : $why(Q, L) * at(C, S) * pushing(C, Q, L) * carries(Q, S, here)
+    -o cause(Q, L, C, S) * want(oppose, Q, L, C, S) * want(shut_out, Q, L, C, S) * want(ease, Q, L, C, S).
+  %% {Q} is {L} here: it is {L} {S} too.
+  through [dyn] : $why(Q, L) * level_is(Q, S, L) * carries(Q, S, here)
+    -o carried(Q, L, S) * want_from(oppose, Q, L, S) * want_from(shut_out, Q, L, S).
+
+  % ── two occurrences: one makes what the other cannot bear ──
+  %% The {D} is bad for the {C}.
+  clash [dyn] : joined(C, D, here) * minding(C, Q, L) * pushing(D, Q, L)
+    -o cause(Q, L, D, here) * want(oppose, Q, L, D, here) * want(ease, Q, L, D, here).
+  %% The {D} {S} is bad for the {C} here.
+  clash_far [dyn] : joined(C, D, S) * carries(Q, S, here) * minding(C, Q, L) * pushing(D, Q, L)
+    -o cause(Q, L, D, S) * want(oppose, Q, L, D, S) * want(shut_out, Q, L, D, S) * want(ease, Q, L, D, S).
+
+  % ── what would help? ──
+  %% Against the {C}: a {K} pushes {Q} the other way.
+  by_opposing [dyn] : want(oppose, Q, L, C, S) * pushing(C, Q, L) * against(K, Q, L) * applying(begin, K)
+    -o idea(begin, K) * because(C, Q, L).
+  %% Against the {C}: a {K} draws from {S}, where {Q} is not {L}.
+  by_drawing [dyn] : want(draw, Q, L, C, here) * pushing(C, Q, L) * draws(K, S) * carries(Q, S, here) * $level_is(Q, S, M) * L <> M
+    * applying(begin, K) -o idea(begin, K) * because(C, Q, L).
+  %% Against the {C}: {E} it.
+  by_easing [dyn] : want(ease, Q, L, C, S) * easing(E, C, Q) * applying(E, C) -o idea(E, C) * because(C, Q, L).
+  %% Against the {C} {S}: {E} a {K}.
+  by_shutting [dyn] : want(shut_out, Q, L, C, S) * pushing(C, Q, L) * shields(E, K, Q, S) -o idea(E, K) * because(C, Q, L).
+  %% Against what comes in from {S}: a {K} pushes {Q} the other way.
+  from_opposing [dyn] : want_from(oppose, Q, L, S) * carries(Q, S, here) * against(K, Q, L) * applying(begin, K)
+    -o idea(begin, K) * because_from(S, Q, L).
+  %% Against what comes in from {S}: {E} a {K}.
+  from_shutting [dyn] : want_from(shut_out, Q, L, S) * shields(E, K, Q, S) -o idea(E, K) * because_from(S, Q, L).
+
+  % ── who is at risk? ──
+  %% {Q} is {L}, and that is bad for the {C}.
+  risk [dyn] : $became(Q, here, L) * at(C, here) * minding(C, Q, L) * guarding(E, C) * applying(E, C)
+    -o idea(E, C) * because(C, Q, L).
+  %% {Q} is {L}, and that is bad for the {C}.
+  risk_why [dyn] : $why(Q, L) * at(C, here) * minding(C, Q, L) * guarding(E, C) * applying(E, C)
+    -o idea(E, C) * because(C, Q, L).
+
+  % ── what is coming ──
+  %% A {D} is coming, and it will be bad for the {C}.
+  foresee [dyn] : ahead(D, here) * $at(C, here) * minding(C, Q, L) * pushing(D, Q, L) -o foreseen(C, D, Q, L).
+  %% A {D} is coming {S}, and it will be bad for the {C} here.
+  foresee_far [dyn] : ahead(D, S) * carries(Q, S, here) * $at(C, here) * minding(C, Q, L) * pushing(D, Q, L) -o foreseen(C, D, Q, L).
+
+  % ── a deed that waits for a second look ──
+  %% {D} a {K} would be bad for the {R} going on here.
+  object [dyn] : weigh(D, K) * drives(D) * $at(R, here) * pushing(K, Q, L) * minding(R, Q, L) -o doubt(D, K) * because(K, Q, L).
+  %% {D} a {K} would be bad for the {R} this part of the day is for.
+  object_usual [dyn] : weigh(D, K) * drives(D) * $part(P) * expects(P, R) * pushing(K, Q, L) * minding(R, Q, L) -o doubt(D, K) * because(K, Q, L).
+}

@@ -1,0 +1,75 @@
+== 1. the persona's tables
+her image builds: True
+11 acts, 18 classes, 4 properties; 15 relation rows; problems: 0
+
+== 2. the director, over the relations only
+pass  cooking makes it humid                            cooking + ventilation      because(cooking,humidity,high), suggest(switch_on,ventilation)
+pass  rest begins where music plays                     rest + music               because(sound,noise,high), suggest(lower,sound)
+pass  a meeting begins where music plays                calendar + music           because(sound,noise,high), suggest(lower,sound)
+pass  everybody leaves the cooking                      presence + cooking         because(cooking,presence,low), suggest(stop,cooking)
+pass  cooking is planned, a supply is short             plans + supplies + lists   propose(add,consumable)
+pass  the timer for the cooking is over                 cooking + timers           propose(resume,cooking)
+pass  a held act: music where a meeting is on           calendar + music           because(sound,noise,high), doubt(start,sound)
+pass  NOTHING: humid, and nothing on explains it        (to the model)             -   left for the model: why(humidity,high)
+pass  NOTHING: humid after the cooking ended            (to the model)             -   left for the model: why(humidity,high)
+pass  NOTHING: humid where the cooking is not           (to the model)             -   left for the model: why(humidity,high)
+pass  NOTHING: a timer nobody waits on is over                                     -
+pass  NOTHING: the wait was dropped, its timer is over                             -
+pass  NOTHING: rest begins where cooking goes on                                   -
+pass  NOTHING: everybody leaves the music                                          -
+pass  NOTHING: a supply is short, nothing is planned    (to the model)             -   left for the model: short(consumable)
+pass  NOTHING: a held act with nothing against it                                  -
+pass  NOTHING: turning music down in a meeting                                     -
+what its rules name: classes ['activity'], properties [], levels [], acts ['add', 'resume', 'start', 'stop']
+two cookings begin and one ends; the director still has: 1
+
+== 3. laundry, a class no rule has seen: five rows, no rule
+builds: True
+pass  laundry makes it humid                            because(laundry,humidity,high), suggest(switch_on,ventilation)
+pass  rest begins beside the laundry                    because(laundry,noise,high), suggest(stop,laundry)
+pass  its own timer is over                             propose(resume,laundry)
+pass  NOTHING: everybody leaves the laundry             -
+
+== 3b. harder: two causes, who carries it out, and size
+cooking and laundry both explain the humidity (40 seeds):
+  14 x because(cooking,humidity,high), suggest(switch_on,ventilation)
+  26 x because(laundry,humidity,high), suggest(switch_on,ventilation)
+  add on a consumable: carried out by agenda (the bridges of llp/lift)
+  lower on a sound: carried out by music (the bridges of llp/lift)
+  resume on a cooking: carried out by kitchen (the bridges of llp/lift)
+  stop on a cooking: carried out by kitchen (the bridges of llp/lift)
+  switch_on on a ventilation: carried out by air (the bridges of llp/lift)
+  18 classes: the director grounds to 379 events
+  36 classes: the director grounds to 829 events
+  72 classes: the director grounds to 1729 events
+
+== 4. one relation taken away at a time: the cases that then fail
+what an activity does to a property (pushes)    cooking makes it humid; rest begins where music plays; a meeting begins where music plays; a held act: music where a meeting is on
+what an activity cannot bear (minds)            rest begins where music plays; a meeting begins where music plays; everybody leaves the cooking; a held act: music where a meeting is on
+what lessens it (eases)                         rest begins where music plays; a meeting begins where music plays
+what moves a property back (counters)           cooking makes it humid
+what to do at risk (guards)                     everybody leaves the cooking
+what it uses up (uses_up)                       cooking is planned, a supply is short
+which acts set a thing going (drives)           a held act: music where a meeting is on
+one waits on another it started (3 rules)       the timer for the cooking is over
+
+== 5. the plugin-side bases, every input in every state
+how_to_domain: 24 (state, input) pairs: one rule takes it in 24, none in 0, several in 0
+on_off_domain: 56 (state, input) pairs: one rule takes it in 56, none in 0, several in 0
+how_to, started: supplies 0, tools in use 1; stopped half way: supplies 0 (used up), tools free 1 (given back)
+on_off, asked on, and it still reads off while another device's 'off' waits: in flight on 1, off 1, done 0
+a stop that keeps the tools: metisc says ['invariant-broken']
+
+== 6. a plugin's concepts and words, matched to her classes as SKOS does
+three plugins' concepts: accepted
+  heard 'rețetă' (ro) -> {word: rețetă, concept: kitchen:recipe, match: broadMatch, class: cooking}
+  heard 'cooker hood' (en) -> {word: cooker hood, concept: home:hood, match: broadMatch, class: ventilation}
+  heard 'steam' (en) -> {word: steam, concept: home:steam, match: relatedMatch, class: cooking}  (words only: no rule may use the class)
+  heard 'course' (en) -> ask which: kitchen:recipe or music:station
+  heard 'souffle' (en) -> not known: the model's own understanding
+refused, an offer on a close match: x:c: it offers start on a closeMatch only: the director would reason about cooking, which it may not be
+refused, an offer on a narrower class of hers: x:c: it offers start on a narrowMatch only: the director would reason about cooking, which it may not be
+refused, a class she does not have: x:c: 'baking' is not one of her classes: a plugin adds none
+refused, two preferred labels in one language: x:c: 2 preferred labels in en (SKOS S14: one)
+refused, one word both preferred and alternative: x:c: 'a' (en) is both pref and alt (SKOS S13: never)
+refused, a match that is not SKOS's: x:c: 'sameAs' is not a SKOS match; x:c: it offers start on a sameAs only: the director would reason about cooking, which it may not be

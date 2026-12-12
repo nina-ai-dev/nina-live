@@ -1,0 +1,19 @@
+# glow's bridge. The package still lives in nina-narratives devices/glow; the user: it is managed by Home Assistant,
+# so it belongs with that plugin. The rules are unchanged.
+plugin: home-assistant
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: glow
+offers:
+  - {act: set, class: colour_light, where: {colour: "*"}, intent: COLOUR}
+  - {act: switch_on,  class: colour_light, intent: SOMETHING}
+  - {act: switch_on,  class: colour_light, where: {again: "*"}, intent: AGAIN}
+  - {act: switch_off, class: colour_light, intent: "OFF"}
+  - {act: raise, class: colour_light, intent: BRIGHTER}
+  - {act: lower, class: colour_light, intent: DIMMER}
+frame: {colour: colour, words: words}
+# it changes a real light: the world's, held until the director agrees (nina-lead's review 2; each act is marked on
+# its own, and all of glow's are the world's). The readings that confirm them are the glow lamp's.
+effects: world
+confirms: {switch_on: {var: power, value: "on"}, switch_off: {var: power, value: "off"}, set: {var: colour, value: "{colour}"},
+           raise: {var: brightness, value: up}, lower: {var: brightness, value: down}}
+reasons: {up_off: cannot, down_off: cannot, again_on: already, off_none: already}

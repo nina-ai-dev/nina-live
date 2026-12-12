@@ -1,0 +1,23 @@
+% timers: her own (a stand-in for nina-live's timers). No slots: a timer is a token; which one, and what it is for,
+% is the runtime's frame.
+catalog timers 1.
+provenance text "prototype stand-in for her timers" "2026-12-01".
+layers (dyn).
+stages (serve).
+include "../onto/intent.llp".
+include "../shared/capacity.llp".
+namespace timers produce (dyn).
+pred counting : timers.        % one token per running timer
+pred due : timers.             % the host, once: a timer's time has come
+pred set : timers.
+pred rang : timers.
+pred cancelled : timers.
+pred none : timers.
+stage serve {
+  %% I set a timer.
+  start [dyn] : to_timers(start) -o counting * set.
+  %% Time is up.
+  ring [dyn] : due * counting -o rang.
+  %% I cancel a timer.
+  stop [dyn] : to_timers(stop) * counting -o cancelled.
+}

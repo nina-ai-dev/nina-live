@@ -1,0 +1,12 @@
+catalog fresh 1.
+% A rule that invents a new individual ("a fact about someone never seen before").
+layers (dyn).
+namespace w produce (dyn).
+stages (serve).
+type person {p1 p2 p3}.
+pred heard : w.
+pred known(person) : w.
+stage serve {
+  %% Somebody new.
+  meet [dyn] : heard -o known(P).
+}

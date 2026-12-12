@@ -1,0 +1,38 @@
+% ontology/agency: who may do what, and what becomes of an idea of her own.
+% Sources merged: schema.org Role, PROV-O (acting on behalf of somebody), FOAF (person, group; "knows" grants nothing).
+% needs: kinds activity
+catalog onto_agency 1.
+types (role deed kind).
+bwd free(role).                   % may do any deed
+bwd may(role, deed).
+bwd barred(role, deed).
+bwd allowed(role, deed).
+bwd flaw_may(role, deed).         % allowed and barred
+
+allowed(R, D) :- may(R, D).
+allowed(R, D) :- free(R), applies(D, K).
+flaw_may(R, D) :- allowed(R, D), barred(R, D).
+
+namespace agency produce (dyn).
+pred asker(role) : agency.               % a reading: the role of whoever asks
+pred asked(deed, kind) : agency.         % an edge: a request
+pred go(deed, kind) : agency.            % carry it out
+pred held(deed, kind) : agency.          % not yet: weigh(..) was asked; a doubt(..) keeps it held
+pred turned_away(deed, kind) : agency.
+pred propose(deed, kind) : agency.       % her own idea, which she may carry out
+pred suggest(deed, kind) : agency.       % her own idea, for a person to decide
+
+stage reason {
+  %% {D} a {K}: yes.
+  admit [dyn] : asked(D, K) * applying(D, K) * $asker(R) * allowed(R, D) * milding(D, K) -o go(D, K).
+  %% {D} a {K}: allowed, and it is not taken back, so it waits for a second look.
+  admit_lasting [dyn] : asked(D, K) * applying(D, K) * $asker(R) * allowed(R, D) * lastingly(D, K) -o held(D, K) * weigh(D, K).
+  %% {D} is not for a {R} to ask.
+  bar [dyn] : asked(D, K) * applying(D, K) * $asker(R) * barred(R, D) -o turned_away(D, K).
+  %% I {D} a {K}.
+  own [dyn] : idea(D, K) * allowed(nina, D) * milding(D, K) -o propose(D, K).
+  %% Shall I {D} a {K}? It is not taken back.
+  own_lasting [dyn] : idea(D, K) * allowed(nina, D) * lastingly(D, K) -o suggest(D, K).
+  %% Shall I {D} a {K}? It is not mine to do.
+  own_barred [dyn] : idea(D, K) * applying(D, K) * barred(nina, D) -o suggest(D, K).
+}

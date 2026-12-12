@@ -1,0 +1,9 @@
+# The persona's composition (prototype, not deployed): it knows no plugin.
+name: onto_proto
+capacity: shared/capacity.llp
+interfaces: [onto/intent.llp]
+specialists: [initiative]
+direct: director
+planner: initiative
+response: 2
+world: {out: [confirmed, declined], in: [propose]}

@@ -1,0 +1,4 @@
+catalog onto_meaning_facts 1.
+type match {exact broad narrow close related}.
+binds(exact). binds(broad).
+hints(narrow). hints(close). hints(related).

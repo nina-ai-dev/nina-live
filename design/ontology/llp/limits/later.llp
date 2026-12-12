@@ -1,0 +1,13 @@
+catalog later 1.
+% Comparing two times in a rule.
+layers (dyn).
+namespace w produce (dyn).
+stages (serve).
+type time {t1 t2 t3}.
+pred due(time) : w.
+pred now(time) : w.
+pred late : w.
+stage serve {
+  %% The time has passed.
+  pass [dyn] : due(T) * $now(N) * N > T -o late.
+}

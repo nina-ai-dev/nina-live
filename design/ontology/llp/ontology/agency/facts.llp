@@ -1,0 +1,12 @@
+catalog onto_agency_facts 1.
+type role {owner member guest nina service}.
+free(owner). free(member).
+may(guest, begin). may(guest, end). may(guest, pause). may(guest, resume). may(guest, raise). may(guest, lower).
+barred(guest, add). barred(guest, remove). barred(guest, set). barred(guest, open). barred(guest, shut).
+% herself: nothing physical on her own
+may(nina, resume). may(nina, add). may(nina, set).
+barred(nina, begin). barred(nina, end). barred(nina, pause). barred(nina, raise). barred(nina, lower).
+barred(nina, remove). barred(nina, open). barred(nina, shut).
+may(service, add).
+barred(service, begin). barred(service, end). barred(service, pause). barred(service, resume). barred(service, raise).
+barred(service, lower). barred(service, remove). barred(service, set). barred(service, open). barred(service, shut).

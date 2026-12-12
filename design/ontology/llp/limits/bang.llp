@@ -1,0 +1,5 @@
+catalog bang 1.
+% The investigation's persistent fact, as written there.
+type room {r1 r2}.
+bwd room_of(room).
+!room_of(r1).

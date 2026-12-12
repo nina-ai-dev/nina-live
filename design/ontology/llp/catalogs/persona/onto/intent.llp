@@ -1,0 +1,25 @@
+% onto/intent: what crosses the director, in the ontology's terms. Declarations only.
+catalog onto_intent 5.
+types (act class property level).
+namespace onto_intent produce (dyn).
+% requests, and the director's answers
+pred asked(act, class) : onto_intent.
+pred propose(act, class) : onto_intent.                 % admitted, or the director's own: to whoever offers it
+pred suggest(act, class) : onto_intent.                 % the director's idea, for the person to decide (she says it)
+pred because(class, property, level) : onto_intent.     % ... and why, for her words and the log (prov: the trace)
+pred turned_away(act, class) : onto_intent.
+% the second question about a HELD act (one marked as not reversible): is there anything against it now?
+pred weigh(act, class) : onto_intent.
+pred doubt(act, class) : onto_intent.                   % yes: the act is not done; the person is asked, with because(..)
+% what was done (schema.org ActionStatusType: active, completed or failed; noted only once it happened)
+pred noted(act, class) : onto_intent.
+% an activity of C waits on something it started (prov:wasStartedBy, wasEndedBy); that is over; or was dropped. WHAT it
+% waits on is the frame's: no rule needs its class, and a pair of classes here would grow with their square
+pred started_for(class) : onto_intent.
+pred over_for(class) : onto_intent.
+pred dropped_for(class) : onto_intent.
+% edges the semantic world works out from instances, their places and times, and gives as classes
+pred why(property, level) : onto_intent.                % P became L somewhere: one question, for one explanation
+pred felt(class, property, level) : onto_intent.        % P became L where an activity of class C goes on
+pred met(class, class, property) : onto_intent.         % C and D now go on in one place (time: their intervals overlap)
+pred short(class) : onto_intent.                        % a supply runs low

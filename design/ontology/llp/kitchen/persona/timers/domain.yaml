@@ -1,0 +1,7 @@
+display: the timers
+line: "timers: a prototype stand-in"
+voice: line
+program: timers.llp
+clock: {beats: 1}
+shared: {to_timers: in}
+world: {in: [], out: [due]}

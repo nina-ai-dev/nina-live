@@ -1,0 +1,21 @@
+% lists: her own (a stand-in for her shopping list). What the item is rides in the frame.
+catalog lists 1.
+provenance text "prototype stand-in for her lists" "2026-12-01".
+layers (dyn).
+stages (serve).
+include "../onto/intent.llp".
+include "../shared/capacity.llp".
+namespace lists produce (dyn).
+pred listed : lists.           % a reading: the item in the frame is on the list
+pred unlisted : lists.
+pred added : lists.
+pred there : lists.
+pred removed : lists.
+stage serve {
+  %% I add it to the list.
+  add [dyn] : to_lists(add) * $unlisted -o added.
+  %% It is already on the list.
+  add_already [dyn] : to_lists(add) * $listed -o there.
+  %% I take it off the list.
+  remove [dyn] : to_lists(remove) * $listed -o removed.
+}

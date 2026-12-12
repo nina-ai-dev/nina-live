@@ -1,0 +1,63 @@
+% promise_domain: an illustrative lifted base for the roadmap's "promises and expectations" (RC2, item 2). A design
+% sketch: compiled with metisc, not deployed, not through the gates. It says what is owed, by whom, and what became
+% of it. The words, the time and the evidence stay in the log, as the timers' and the agenda's payloads do.
+% The host turns the outside into atoms, each used once:
+%   make(P, D)       D took on P (the host put its words and due time in P's ledger row)
+%   due(P)           the world's schedule fired P's time
+%   evidence(P, E)   an observation about P, of kind E
+%   released(P)      the one P is owed to let it go
+catalog promise_domain 1.
+provenance text "design sketch: promises pending, late, kept or cancelled; only settling evidence keeps one" "2026-12-01".
+layers (dyn).
+stages (serve).
+types (promise party evidence_kind).   % completed by the instance (spec 12): its slots, parties and kinds of evidence
+
+namespace promises produce (dyn).
+
+% what counts as proof is a table, so "asked" can never be read as "done"
+bwd settles(evidence_kind).
+bwd only_says(evidence_kind).
+
+pred make(promise, party) : promises.
+pred due(promise) : promises.
+pred evidence(promise, evidence_kind) : promises.
+pred released(promise) : promises.
+
+% each slot is in exactly one of these
+pred open_slot(promise) : promises.
+pred pending(promise, party) : promises.
+pred late(promise, party) : promises.
+invariant one_state (open_slot pending late) : 4.
+
+% what happened, for the host to say or to log (an outcome is an event, not a state)
+pred taken_on(promise, party) : promises.
+pred kept(promise, party) : promises.
+pred kept_late(promise, party) : promises.
+pred lapsed(promise, party) : promises.
+pred cancelled(promise) : promises.
+pred unproven(promise) : promises.
+
+stage serve {
+  %% {D} took on {P}.
+  take_on [dyn] : make(P, D) * open_slot(P) -o pending(P, D) * taken_on(P, D).
+  %% {D} kept {P}.
+  keep [dyn] : pending(P, D) * evidence(P, E) * settles(E) -o open_slot(P) * kept(P, D).
+  %% {D} kept {P}, late.
+  keep_late [dyn] : late(P, D) * evidence(P, E) * settles(E) -o open_slot(P) * kept_late(P, D).
+  %% {P} was said to be done, and nothing shows it yet.
+  say_only [dyn] : $pending(P, D) * evidence(P, E) * only_says(E) -o unproven(P).
+  %% {P} was said to be done, and nothing shows it yet; it is late.
+  say_only_late [dyn] : $late(P, D) * evidence(P, E) * only_says(E) -o unproven(P).
+  %% The time for {P} has passed: {D} is late with it.
+  lapse [dyn] : due(P) * pending(P, D) -o late(P, D) * lapsed(P, D).
+  %% The time for {P} came after it was settled.
+  due_gone [dyn] : due(P) * $open_slot(P) -o ().
+  %% News about {P} after it was settled.
+  evidence_gone [dyn] : evidence(P, E) * $open_slot(P) -o ().
+  %% {P} was already settled when it was let go.
+  released_gone [dyn] : released(P) * $open_slot(P) -o ().
+  %% {P} is called off.
+  cancel [dyn] : released(P) * pending(P, D) -o open_slot(P) * cancelled(P).
+  %% {P} is called off; it was late.
+  cancel_late [dyn] : released(P) * late(P, D) -o open_slot(P) * cancelled(P).
+}

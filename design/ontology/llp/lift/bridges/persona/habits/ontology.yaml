@@ -1,0 +1,7 @@
+# habits' bridge (nina-narratives devices/habits). "Again" and "the usual" replay an earlier request: the replay itself
+# is a request of the kind it repeats, and passes the director as an agent's.
+plugin: persona
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: habits
+kind: replays
+own: [AGAIN, USUAL]

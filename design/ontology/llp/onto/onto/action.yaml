@@ -1,0 +1,1 @@
+nature: {propose: signal, settled: signal, declined: signal}

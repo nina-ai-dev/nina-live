@@ -1,0 +1,20 @@
+% initiative: a persona member (level 2). It knows no coffee machine: only the ontology's acts, things and outcomes.
+catalog initiative 1.
+provenance text "design sketch: an offer made when someone comes home, over the ontology only" "2026-12-01".
+layers (dyn).
+stages (serve).
+include "../onto/action.llp".
+include "../shared/capacity.llp".
+namespace initiative produce (dyn).
+pred came_home : initiative.              % the semantic world's edge
+pred welcome(act, thing) : initiative.    % what the person likes on arriving (the taste's reading)
+pred thanks(act, thing) : initiative.
+pred sorry(act, thing) : initiative.
+stage serve {
+  %% Someone came home: I ask for {A} on {T}.
+  offer [dyn] : came_home * $welcome(A, T) * $offers(D, A) -o propose(A, T).
+  %% {A} on {T} is done.
+  note_done [dyn] : settled(A, T) -o thanks(A, T).
+  %% {A} on {T} did not happen.
+  note_declined [dyn] : declined(A, T) -o sorry(A, T).
+}

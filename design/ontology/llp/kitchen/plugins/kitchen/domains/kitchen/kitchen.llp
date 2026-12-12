@@ -1,0 +1,78 @@
+% kitchen: a recipe guided step by step (prototype). The recipe, its steps, its ingredients and their words are the
+% host's (the call's payload and the semantic world); the rules keep the lifecycle. Nothing is enumerated: one
+% cooking at a time, and the current step's kind is a reading.
+catalog kitchen 1.
+provenance text "prototype: a recipe guided step by step" "2026-12-01".
+layers (dyn).
+stages (serve).
+include "../iface/kitchen.llp".
+namespace kitchen produce (dyn).
+type kitchen_act {cook lack ready next resume stop}.
+type step {work wait serve}.
+
+% ── state: exactly one holds ──
+pred idle : kitchen.
+pred gathering : kitchen.          % a recipe is chosen; the ingredients are being checked
+pred cooking : kitchen.
+pred holding : kitchen.            % a step is waiting out its time
+invariant one_phase (idle gathering cooking holding) : 1.
+% ── readings from the host ──
+pred known : kitchen.              % the recipe asked for was found
+pred unknown : kitchen.
+pred step_is(step) : kitchen.      % the kind of the current step
+% ── requests ──
+pred cmd_cook : kitchen.
+pred cmd_lack : kitchen.           % an ingredient is missing (its words: the payload)
+pred cmd_ready : kitchen.          % everything is here
+pred cmd_next : kitchen.
+pred cmd_resume : kitchen.         % the wait is over
+pred cmd_stop : kitchen.
+% ── outcomes, and what the kitchen reports ──
+pred done(kitchen_act) : kitchen.
+pred refused(kitchen_act) : kitchen.
+pred lacking : kitchen.            % something is missing (which: the frame)
+pred wait_begun : kitchen.         % a step waits (how long: the frame)
+pred advanced : kitchen.           % the host moves to the next step
+pred finished : kitchen.
+
+stage serve {
+  %% Let's cook it. First, do we have everything?
+  cook [dyn] : ask_kitchen * cmd_cook * idle * $known -o gathering * done(cook).
+  %% I don't know that recipe.
+  cook_unknown [dyn] : ask_kitchen * cmd_cook * $idle * $unknown -o refused(cook).
+  %% We are already cooking something.
+  cook_busy_g [dyn] : ask_kitchen * cmd_cook * $gathering -o refused(cook).
+  %% We are already cooking something.
+  cook_busy_c [dyn] : ask_kitchen * cmd_cook * $cooking -o refused(cook).
+  %% We are already cooking something.
+  cook_busy_h [dyn] : ask_kitchen * cmd_cook * $holding -o refused(cook).
+  %% That is missing: I note it.
+  lack [dyn] : ask_kitchen * cmd_lack * $gathering -o lacking * done(lack).
+  %% We aren't checking ingredients now.
+  lack_idle [dyn] : ask_kitchen * cmd_lack * $idle -o refused(lack).
+  %% Everything is here: the first step.
+  ready [dyn] : ask_kitchen * cmd_ready * gathering -o cooking * advanced * done(ready).
+  %% Next step.
+  next [dyn] : ask_kitchen * cmd_next * $cooking * $step_is(work) -o advanced * done(next).
+  %% This step needs to wait.
+  next_wait [dyn] : ask_kitchen * cmd_next * cooking * $step_is(wait) -o holding * wait_begun * done(next).
+  %% It is ready to serve. Enjoy.
+  next_serve [dyn] : ask_kitchen * cmd_next * cooking * $step_is(serve) -o idle * finished * done(next).
+  %% Not yet: this step is still waiting.
+  next_holding [dyn] : ask_kitchen * cmd_next * $holding -o refused(next).
+  %% We aren't cooking anything.
+  next_idle [dyn] : ask_kitchen * cmd_next * $idle -o refused(next).
+  %% The wait is over: on to the next step.
+  resume [dyn] : ask_kitchen * cmd_resume * holding -o cooking * advanced * done(resume).
+  %% Nothing was waiting.
+  resume_none [dyn] : ask_kitchen * cmd_resume * $cooking -o refused(resume).
+  %% I stop the recipe.
+  stop_g [dyn] : ask_kitchen * cmd_stop * gathering -o idle * done(stop).
+  %% I stop the recipe.
+  stop_c [dyn] : ask_kitchen * cmd_stop * cooking -o idle * done(stop).
+  %% I stop the recipe.
+  stop_h [dyn] : ask_kitchen * cmd_stop * holding -o idle * done(stop).
+  %% We aren't cooking anything.
+  stop_idle [dyn] : ask_kitchen * cmd_stop * $idle -o refused(stop).
+}
+#init idle 1

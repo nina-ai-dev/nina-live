@@ -1,0 +1,4 @@
+catalog onto_time_facts 1.
+type daypart {morning day evening night}.
+precedes(cooking, meal). precedes(meal, cleaning).
+expects(night, rest).

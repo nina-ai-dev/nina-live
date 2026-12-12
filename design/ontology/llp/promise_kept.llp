@@ -1,0 +1,17 @@
+catalog promise_kept 1.
+include "promise_domain.llp".
+type promise {p1 .. p4}.
+type party {nina resident courier}.
+type evidence_kind {reading receipt word}.   % word: somebody says so, Nina's own words included
+settles(reading).
+settles(receipt).
+only_says(word).
+#init open_slot(p2) 1
+#init open_slot(p3) 1
+#init open_slot(p4) 1
+#init pending(p1,courier) 1
+#init evidence(p1,receipt) 1
+#steps 4
+#seeds 5
+#query kept(p1,courier)
+#query open_slot(p1)

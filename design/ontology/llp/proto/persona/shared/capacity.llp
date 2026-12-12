@@ -1,0 +1,23 @@
+% The persona's capacity for the ontology: the same in every deployment, whatever plugins are installed.
+catalog capacity 1.
+include "../onto/vocab.llp".
+type domain {initiative}.
+type act {switch_on switch_off start stop}.
+type class {thing device light appliance}.
+type ref {x1 .. x4}.
+type role {owner visitor agent}.
+type reason {already cannot unreachable not_allowed unconfirmed no_plugin}.
+failure(cannot).
+failure(unreachable).
+failure(not_allowed).
+failure(unconfirmed).
+failure(no_plugin).
+is_a(light, device).
+is_a(appliance, device).
+is_a(device, thing).
+within(thing, thing).
+within(device, device).
+within(light, light).
+within(appliance, appliance).
+within(X, Y) :- is_a(X, Y).
+within(X, Z) :- is_a(X, Y), within(Y, Z).

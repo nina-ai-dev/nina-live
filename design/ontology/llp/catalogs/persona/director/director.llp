@@ -1,0 +1,68 @@
+% The persona's director (prototype). Its routing table is the linker's derivation. Level 1 of the ontology is here:
+% it admits requests, and it connects domains by the relations between classes. Its rules name one class, the upper
+% class activity, and no property: a new connection between domains is a row in a table, not a rule. (The acts they
+% name are the lifecycle's own: start, stop, resume, and add for a supply.)
+% What it may not do itself it suggests, and a person decides. An edge no rule takes is unexplained: the link gives
+% a left-over why(..) or short(..) to the model, whose proposal comes back as asked(..) by an agent.
+catalog director 1.
+provenance text "prototype: the director connects domains by relations between classes" "2026-12-01".
+include "../director_domain.llp".
+include "../onto/intent.llp".
+include "../shared/capacity.llp".
+type kind {asked weigh doubt propose suggest because turned_away noted started_for over_for dropped_for why felt met short}.
+planner(level2).
+
+pred ongoing(class) : dir.            % one token for each activity it has seen begin and not yet end
+pred awaits(class) : dir.            % one for each wait of an activity of C on something it started
+pred acting(role) : dir.             % a reading: the role of whoever asks
+pred there(class) : dir.             % a reading: an activity of C goes on in the place the question is about
+pred coming(class) : dir.            % a reading: an activity of C is planned soon (time: before, within the lead)
+
+stage act {
+  % ── requests ──
+  %% {A} on a {C} is admitted.
+  admit [dyn] : asked(A, C) * applying(A, C) * theirs(C) * $acting(R) * may(R, A) -o propose(A, C).
+  %% {A} is not for a {R} to ask.
+  bar [dyn] : asked(A, C) * $acting(R) * barred(R, A) -o turned_away(A, C).
+
+  %% A {C} would make {P} {L}, and that is bad for the {D} going on there: {A} waits for the person.
+  object [dyn] : weigh(A, C) * drives(A) * $there(D) * $ongoing(D) * C <> D * pushing(C, P, L) * minding(D, P, L)
+    -o doubt(A, C) * because(C, P, L).
+
+  % ── what goes on ──
+  %% A {C} has begun.
+  see_start [dyn] : noted(start, C) * within(C, activity) -o ongoing(C).
+  %% A {C} is over.
+  see_stop [dyn] : noted(stop, C) * ongoing(C) -o ().
+
+  % ── one waits on another ──
+  %% The {C} waits on something it started.
+  wait [dyn] : started_for(C) * within(C, activity) * $ongoing(C) -o awaits(C).
+  %% What the {C} waited on is over: it goes on.
+  wait_over [dyn] : over_for(C) * awaits(C) * $ongoing(C) * applying(resume, C) * may(agent, resume) -o propose(resume, C).
+  %% What the {C} waited on was dropped.
+  wait_dropped [dyn] : dropped_for(C) * within(C, activity) * awaits(C) -o ().
+
+  % ── two domains meet in a property ──
+  %% {P} is {L} because of the {C}: I do {A} on a {K}.
+  counter [dyn] : why(P, L) * $there(C) * $ongoing(C) * pushing(C, P, L) * counters(A, K, P, L) * applying(A, K) * may(agent, A)
+    -o propose(A, K) * because(C, P, L).
+  %% {P} is {L} because of the {C}: shall I do {A} on a {K}?
+  counter_ask [dyn] : why(P, L) * $there(C) * $ongoing(C) * pushing(C, P, L) * counters(A, K, P, L) * applying(A, K) * barred(agent, A)
+    -o suggest(A, K) * because(C, P, L).
+  %% {P} is {L}, and that is bad for the {C}: shall I do {A}?
+  at_risk [dyn] : felt(C, P, L) * $ongoing(C) * minding(C, P, L) * guarding(A, C) * applying(A, C) -o suggest(A, C) * because(C, P, L).
+  %% The {D} disturbs the {C}: I do {A} on the {D}.
+  clash [dyn] : met(C, D, P) * C <> D * $ongoing(C) * $ongoing(D) * minding(C, P, L) * pushing(D, P, L) * easing(A, D, P) * applying(A, D)
+    * may(agent, A) -o propose(A, D) * because(D, P, L).
+  %% The {D} disturbs the {C}: shall I do {A} on the {D}?
+  clash_ask [dyn] : met(C, D, P) * C <> D * $ongoing(C) * $ongoing(D) * minding(C, P, L) * pushing(D, P, L) * easing(A, D, P) * applying(A, D)
+    * barred(agent, A) -o suggest(A, D) * because(D, P, L).
+
+  % ── what is coming needs what is short ──
+  %% A {C} is coming and the {S} is short: I ask for more.
+  restock [dyn] : short(S) * $coming(C) * using(C, S) * applying(add, S) * may(agent, add) -o propose(add, S).
+}
+#init active(level2) 1
+#init attention(level2) 1
+#init fresh 1

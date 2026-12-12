@@ -1,0 +1,74 @@
+% relevance: an illustrative sketch of "Metis decides what Flash needs to know" (compiled with metisc, not deployed).
+% A rule can choose WHICH SOURCES matter for an occasion, and who may hear them. It cannot read or rank free text: the
+% host reads each chosen source (a list, the calendar, the timers) and, for "episodes", the search ranks the text.
+% The host gives the occasion (an event), one member of have | lacks per source, and the audience.
+catalog relevance 1.
+layers (dyn).
+stages (serve).
+namespace rel produce (dyn).
+
+type occasion {leaving bedtime}.
+type source {calendar weather shopping leave_reminders kept_in_mind windows}.
+type audience {household group_chat}.
+
+bwd matters(occasion, source).
+matters(leaving, calendar).
+matters(leaving, weather).
+matters(leaving, shopping).
+matters(leaving, leave_reminders).
+matters(leaving, kept_in_mind).
+matters(leaving, windows).
+matters(bedtime, calendar).
+matters(bedtime, leave_reminders).
+bwd may_hear(audience, source).
+may_hear(household, calendar).
+may_hear(household, weather).
+may_hear(household, shopping).
+may_hear(household, leave_reminders).
+may_hear(household, kept_in_mind).
+may_hear(household, windows).
+may_hear(group_chat, weather).
+bwd private(audience, source).
+private(group_chat, calendar).
+private(group_chat, shopping).
+private(group_chat, leave_reminders).
+private(group_chat, kept_in_mind).
+private(group_chat, windows).
+
+pred considering(occasion, source) : rel.   % the host: one per source, when the occasion is asked about
+pred hearing(audience) : rel.
+pred have(source) : rel.                    % this home has the source
+pred lacks(source) : rel.
+pred fetch(source) : rel.                   % the host reads it and gives it to the model
+pred unknown(source) : rel.                 % the model says it does not know this
+pred withheld(source) : rel.                % logged, never told to the model
+
+stage serve {
+  %% {S} matters for {O}: I look at it.
+  look [dyn] : considering(O, S) * matters(O, S) * $hearing(A) * may_hear(A, S) * $have(S) -o fetch(S).
+  %% {S} matters for {O}, and this home cannot tell me.
+  missing [dyn] : considering(O, S) * matters(O, S) * $hearing(A) * may_hear(A, S) * $lacks(S) -o unknown(S).
+  %% {S} is not for this audience.
+  keep_private [dyn] : considering(O, S) * matters(O, S) * $hearing(A) * private(A, S) -o withheld(S).
+}
+
+% "What should I do before leaving?", asked at home; the home has no window sensors
+#init considering(leaving,calendar) 1
+#init considering(leaving,weather) 1
+#init considering(leaving,shopping) 1
+#init considering(leaving,leave_reminders) 1
+#init considering(leaving,kept_in_mind) 1
+#init considering(leaving,windows) 1
+#init hearing(household) 1
+#init have(calendar) 1
+#init have(weather) 1
+#init have(shopping) 1
+#init have(leave_reminders) 1
+#init have(kept_in_mind) 1
+#init lacks(windows) 1
+#steps 8
+#seeds 3
+#query fetch(calendar)
+#query fetch(kept_in_mind)
+#query unknown(windows)
+#query withheld(calendar)

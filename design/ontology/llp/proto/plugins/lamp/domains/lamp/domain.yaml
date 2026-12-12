@@ -1,0 +1,7 @@
+display: the lamps
+line: "lamp: a prototype plugin domain with its own types"
+voice: line
+program: lamp.llp
+clock: {beats: 1}
+shared: {ask_lamp: in}
+world: {in: [], out: [cmd_on, cmd_off, lit, dark]}

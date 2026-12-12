@@ -1,0 +1,20 @@
+# air's bridge (nina-ha-plugin domains/air). The rules are unchanged.
+plugin: home-assistant
+speaks: {vocab: onto_vocab 4, intent: onto_intent 4}
+domain: air
+offers:
+  - {act: switch_on,  class: ventilation, intent: "ON"}
+  - {act: switch_off, class: ventilation, intent: "OFF"}
+  - {act: set, class: ventilation, where: {mode: night},  intent: NIGHT}
+  - {act: set, class: ventilation, where: {mode: boost},  intent: BOOST}
+  - {act: set, class: ventilation, where: {mode: normal}, intent: NORMAL}
+  - {act: switch_on,  class: ventilation, where: {part: heater}, intent: HEAT_ON}
+  - {act: switch_off, class: ventilation, where: {part: heater}, intent: HEAT_OFF}
+  - {act: switch_on,  class: ventilation, where: {part: winter}, intent: WINTER_ON}
+  - {act: switch_off, class: ventilation, where: {part: winter}, intent: WINTER_OFF}
+frame: {thing: device}
+effects: world
+confirms: {switch_on: {var: power, value: "on"}, switch_off: {var: power, value: "off"}, set: {var: preset}}
+reasons: {on_already: already, off_already: already, on_unconfirmed: unconfirmed, off_unconfirmed: unconfirmed, on_missing: unreachable,
+          off_missing: unreachable, night_stopped: cannot, boost_stopped: cannot, night_already: already, boost_already: already,
+          normal_already: already, heater_stopped: cannot, heater_already: already, winter_already: already}

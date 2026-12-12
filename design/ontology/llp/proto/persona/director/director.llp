@@ -1,0 +1,12 @@
+catalog director 1.
+provenance text "prototype: the persona's director; no plugin is named" "2026-12-01".
+include "../director_domain.llp".
+include "../shared/capacity.llp".
+type kind {propose confirmed declined}.
+planner(initiative).
+handles(initiative, confirmed).
+handles(initiative, declined).
+nohandler(propose).
+#init active(initiative) 1
+#init attention(initiative) 1
+#init fresh 1

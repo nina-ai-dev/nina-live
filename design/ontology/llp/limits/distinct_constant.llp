@@ -1,0 +1,16 @@
+catalog distinct_constant 1.
+% metisc (pascal-main's build) ends with "Fatal error: exception Not_found" on --wire and --run of this file.
+% --diagnostics reports nothing. The rule compares a variable with a constant; spec 00 section 2 allows it.
+layers (dyn).
+stages (serve).
+namespace w produce (dyn).
+type reason {already cannot}.
+pred declined(reason) : w.
+pred sorry(reason) : w.
+stage serve {
+  %% It did not happen: {R}.
+  note [dyn] : declined(R) * R <> already -o sorry(R).
+}
+#init declined(cannot) 1
+#steps 2
+#seeds 1
