@@ -156,6 +156,29 @@ func TestSeveralBindersAreSaidWithTheInstall(t *testing.T) {
 	if !strings.Contains(last(), "household on. household (house) and office-worker (office) each bind her") {
 		t.Fatalf("turned on again: %q", last())
 	}
+	// uninstalled, the same as turned off (nina-controller, 2026-12-12): one left that binds her, said, and she starts
+	// again (so "restart to let it go" is not asked of the person: she does). CONTROL: a plugin that binds nothing
+	// uninstalled, two still bind her: nothing of her place is said, and with no reload here the restart is asked
+	m.restart = func() { restarted <- true }
+	if _, err := m.Action("plugin_uninstall", "search"); err != nil || last() != "search uninstalled: restart to let it go" {
+		t.Fatalf("CONTROL: a plugin that binds nothing uninstalled: %q %v", last(), err)
+	}
+	select {
+	case <-restarted:
+		t.Fatal("CONTROL: a plugin that binds nothing uninstalled, and she started again")
+	case <-time.After(60 * time.Millisecond):
+	}
+	if _, err := m.Action("plugin_uninstall", "household"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "household uninstalled; she starts again in a few seconds, bound to the office by office-worker"; last() != want {
+		t.Fatalf("said %q, want %q", last(), want)
+	}
+	select {
+	case <-restarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("one binds her after the uninstall, and she did not start again")
+	}
 }
 
 func TestPremisesChoiceNamesThreeBinders(t *testing.T) {
