@@ -52,18 +52,24 @@ calendars, time zones (a world's times are local and plain), paging.
 
 nina-narratives `evaluation/personal-assistant/established/desk_world.py` writes a world from a Gaia2 scenario.
 
-## Its clock
+## Its clock, and hers
 
-The desk has a clock of its own: it starts at the world's `now` when the world is loaded and moves with her ticks,
-`speed` seconds for each of hers, or by a test's word (`desk clock SECONDS`). Every answer that depends on the time
-(the events ahead, free time, a document's change) is by this clock, and each kept call carries its time.
+The desk's clock starts at the world's `now` when the world is loaded. Every answer that depends on the time (the
+events ahead, free time, a document's change) is by it, and each kept call carries its time.
 
-Her own clock is not moved. At each step of a task she is told today's date as the machine has it (her world's
-`now:` line), so a world dated in another year is asked about rightly in the world's own terms ("tomorrow", "this
-week": the tools answer by the desk's clock) and wrongly where a date is worked out from today's, or named outright
-in the request. Her core and her modules each take their clock from one place (`core.Config.Now`,
-`wasmplug.Config.Now`); a harness setting that puts both at a world's start would close this, and is not made here:
-it moves her whole world's time, which is her maintainers' to decide.
+`office.sh` starts her with `-simulated-clock` when it was prepared with the desk, and then the two are one clock:
+loading a world puts her own clock at the world's start (the plugin action `sim_clock`), `speed` is its rate, and
+`desk clock SECONDS` moves it on. Her core and her modules read that clock (`app/simclock.go`), so she lives on the
+world's day: each step of a task is told the world's date, her event log, her timers and her checkpoints are in the
+world's time, and the desk reads the time from her at every call. Loading another world sets it again, forward or
+back.
+
+That flag is a harness's alone. No key of `nina.yaml` turns the simulated clock on, and a start without the flag
+refuses `sim_clock` and keeps the machine's clock (`TestADeployedStartIgnoresTheSimulatedClock`). The desk then
+keeps a clock of its own, moved by her ticks, and says so in her log; a world dated in another year is then asked
+about rightly only in the world's own terms ("tomorrow", "this week").
+
+The world's times are plain and are read as her own zone's.
 
 ## Using it
 

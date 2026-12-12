@@ -14,7 +14,8 @@ var (
 	out     [64 << 10]byte // an answer
 	scratch [64 << 10]byte // a facility's output
 	ticks   int64
-	saved   int // config bytes at start
+	tickAt  int64 // the time its last tick was given (ms)
+	saved   int   // config bytes at start
 )
 
 func ptr(b []byte) uint32 { return uint32(uintptr(unsafe.Pointer(unsafe.SliceData(b)))) }
@@ -169,7 +170,7 @@ func ninaStart() uint64 {
 var starts int // its start's number (a generation's)
 
 //go:wasmexport nina_tick
-func ninaTick(now int64) { ticks++ }
+func ninaTick(now int64) { ticks++; tickAt = now }
 
 //go:wasmexport nina_tool
 func ninaTool(nlen, alen uint32) uint64 {
@@ -238,6 +239,8 @@ func ninaTool(nlen, alen uint32) uint64 {
 		return answer(out[:22]) // "data:image/png;base64,"
 	case "ticks":
 		return answer(strconv.AppendInt(out[:0], ticks, 10))
+	case "tick_at":
+		return answer(strconv.AppendInt(out[:0], tickAt, 10))
 	case "mallocs":
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)

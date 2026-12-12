@@ -17,6 +17,7 @@ import (
 
 func main() {
 	path := flag.String("config", "~/.config/nina/nina.yaml", "nina.yaml")
+	sim := flag.Bool("simulated-clock", false, "a harness's start only (scripts/harness/office.sh DESK=fake): her clock is set and moved by the invented desk's world; never in a deployed start")
 	flag.Parse()
 	var c app.Config
 	b, err := os.ReadFile(app.Expand(*path))
@@ -27,6 +28,7 @@ func main() {
 		stdlog.Fatalf("%s: %v", *path, err)
 	}
 	c.Path = *path // a plugin's old section is read there
+	c.SimClock = *sim
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	backs, err := app.WithHome(ctx, c, app.Backends{Has: []string{"machine"}}) // a home only if an installed plugin brings one

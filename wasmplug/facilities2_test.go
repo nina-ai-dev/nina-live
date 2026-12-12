@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -139,4 +140,33 @@ func keysOf(m map[string]any) []string {
 		}
 	}
 	return out
+}
+
+// Its ticks are given her clock's time, as its clock facility has it: a harness whose world is simulated moves both
+// together (app/simclock.go). CONTROL: with no clock of hers it is the machine's.
+func TestATickIsGivenHerClocksTime(t *testing.T) {
+	at := time.Date(2024, 10, 15, 7, 0, 0, 0, time.UTC)
+	p, err := Load(context.Background(), guestOnce(t), Config{Name: "guest", Tick: -1, Now: func() time.Time { return at }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close(context.Background())
+	if err := p.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := tool(t, p, "tick_at", `{}`); got != strconv.FormatInt(at.UnixMilli(), 10) {
+		t.Fatalf("ticked with %s, her clock is at %d", got, at.UnixMilli())
+	}
+	q, err := Load(context.Background(), guestOnce(t), Config{Name: "guest", Tick: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close(context.Background())
+	before := time.Now().UnixMilli()
+	if err := q.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := strconv.ParseInt(tool(t, q, "tick_at", `{}`), 10, 64); got < before || got > time.Now().UnixMilli() {
+		t.Fatalf("CONTROL: no clock of hers, ticked with %d (the machine's is %d)", got, before)
+	}
 }

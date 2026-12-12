@@ -143,6 +143,7 @@ func panelURL(addr string) string {
 
 // procs runs the plugins' processes.
 type procs struct {
+	clock *simClock // a harness's simulated clock (simclock.go); nil: the machine's, as every deployed start
 	logf  func(string, ...any)
 	panel string                      // her panel (NINA_URL)
 	data  string                      // where their data folders are (plugins-data)
@@ -213,6 +214,9 @@ func (p *procs) homeWired(name string) bool {
 func (p *procs) Action(action, arg string) (bool, error) {
 	if action == "plugin_call" {
 		return true, p.call(arg)
+	}
+	if action == "sim_clock" { // the invented desk's: her clock at its world's (refused but in a harness's start)
+		return true, p.clock.act(arg)
 	}
 	if ok, err := p.chatAction(action, arg); ok { // her channels (channels.go): chat_in, chat_state, chat_set
 		return true, err

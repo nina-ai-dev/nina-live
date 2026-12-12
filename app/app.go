@@ -182,6 +182,9 @@ type Config struct {
 	// Path: the config file this was read from (set by the deployment's main): a plugin reads its old section there
 	// (registry.Env.Section: Home Assistant's hass:)
 	Path string `yaml:"-"`
+	// SimClock: her clock is a harness's simulated one (simclock.go). Set by cmd/nina's -simulated-clock flag alone:
+	// no key of nina.yaml reaches it, so a deployed start has the machine's clock whatever its config says.
+	SimClock bool `yaml:"-"`
 	// Plugins: the deployment's plugins (their registry names and checkouts: plugin.yaml there), whose cards her
 	// screens add (docs/design/plugin-cards.md); until nina-lead's registry reads them
 	Plugins []Plugin `yaml:"plugins"`
@@ -485,6 +488,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	cc := core.Config{Still: c.Screen.Still, Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, NoHome: premisesIssue != "", RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
 		Device: b.Device, Carrier: b.Carrier, Discovered: b.Discovered, Rediscover: b.Rediscover, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Everybody: place.Everybody, Trusted: place.Trusted, GreetAfter: place.GreetAfter, SmallTalkAfter: place.SmallTalkAfter, DeviceSalt: deviceSalt(filepath.Dir(expand(c.Log))), Quiet: func() bool { return place.quietAt(now()) }, Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
+	if clock := clockOf(c); clock != nil { // a harness's simulated clock: her world's time is the desk's world's
+		cc.Now = clock.unix
+		stdlog.Printf("clock: simulated (-simulated-clock): the machine's until a world sets it; never a deployed start's")
+	}
 	if root != baseRoot {
 		cc.Temperament = filepath.Join(baseRoot, "persona.yaml")
 	}
@@ -657,7 +664,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		n.Decode(&web)
 	}
 	a.listed = runtimePlugins
-	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"),
+	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"), clock: clockOf(c),
 		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
 		judge:   k.JudgeDeedAs,
 		confirm: k.HoldForConfirmation, turnOf: a.taskTurn, confirmFrom: k.ConfirmFrom,
