@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-live/core"
+	"google.golang.org/genai"
 	"os"
 	"path/filepath"
 	"strings"
@@ -323,5 +325,25 @@ provides: {desk: [feed, statement]}
 	}
 	if d := delegateWords(nil); strings.Contains(d, "person's words") {
 		t.Errorf("CONTROL: no plugin: %q", d)
+	}
+}
+
+// The escalate card, where it takes delegate's place (Pascal: her voice hands goals over with home_escalate), says what
+// her tasks can read and do, the news in the person's words with it. CONTROL: another card is left as it is.
+func TestTheEscalateCardSaysWhatHerTasksCan(t *testing.T) {
+	esc := &genai.FunctionDeclaration{Name: "home_escalate", Description: "Hand a goal to her tasks."}
+	music := &genai.FunctionDeclaration{Name: "home_music", Description: "Music."}
+	tools := escalateCan(dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: []*genai.FunctionDeclaration{esc, music}}}},
+		[]string{"feed: read, add, remove"})
+	d := tools.Decls[0].FunctionDeclarations
+	if !strings.HasPrefix(d[0].Description, "Hand a goal to her tasks. Her tasks can also read and do") ||
+		!strings.Contains(d[0].Description, `In the person's words: the news ("what's the news"`) {
+		t.Errorf("the escalate card's words: %q", d[0].Description)
+	}
+	if d[1].Description != "Music." {
+		t.Errorf("CONTROL: another card: %q", d[1].Description)
+	}
+	if got := escalateCan(dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: []*genai.FunctionDeclaration{{Name: "home_escalate", Description: "x"}}}}}, nil); got.Decls[0].FunctionDeclarations[0].Description != "x" {
+		t.Errorf("CONTROL: her tasks can nothing of her plugins': %q", got.Decls[0].FunctionDeclarations[0].Description)
 	}
 }

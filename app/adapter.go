@@ -543,9 +543,16 @@ func newsToTasks(reads []tasks.Tool, can []string) []tasks.Tool {
 
 // delegateWords: delegate's description, with what her tasks can read and do (tasksCan) when any.
 func delegateWords(can []string) string {
-	d := "Hand an open-ended goal to Nina's task runner: something that takes several steps, " +
+	return "Hand an open-ended goal to Nina's task runner: something that takes several steps, " +
 		"checking things or doing them in order, or remembering what was said before. It answers at once; " +
-		"the result comes later as a note. Not for a single command a home tool does by itself."
+		"the result comes later as a note. Not for a single command a home tool does by itself." + tasksCanWords(can)
+}
+
+// tasksCanWords: what her tasks can read and do (tasksCan), for the words of the tool that hands them a goal
+// (delegate, or the escalate card where it takes delegate's place: Pascal, 2026-12-13, her voice hands goals over
+// with home_escalate, whose words had none of it); "" when they can do nothing of her plugins'.
+func tasksCanWords(can []string) string {
+	d := ""
 	if len(can) > 0 {
 		d += " Her tasks can also read and do what your own tools cannot, by kind of thing (ask a task, as a question " +
 			"when it is one): " + strings.Join(can, "; ") + ". A single question about the person's own things there " +
