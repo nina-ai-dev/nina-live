@@ -141,6 +141,7 @@ func machine(t *testing.T, scope string) (*setup.Setup, string, *[]string) {
 	g.ClientID, g.ClientFiles = "nina-id.apps.googleusercontent.com", []string{nc}
 	s.List = plugged(s.List, g.Integrations())
 	gOf[s] = g
+	t.Cleanup(g.bg.Wait) // after the test, before its TempDir goes (cleanups run last first): her background writes there
 	s.E = setup.Endpoints{Gemini: srv.URL + "/gemini", YouTube: srv.URL + "/youtube", OpenRouter: srv.URL + "/openrouter",
 		GoogleAuth: srv.URL + "/auth", GoogleToken: srv.URL + "/token", GoogleRevoke: srv.URL + "/revoke", Google: srv.URL + "/google"}
 	said := &[]string{}

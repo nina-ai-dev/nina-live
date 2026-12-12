@@ -58,6 +58,8 @@ type Google struct {
 	// the setup is first at hand; until then and with none kept, New's defaults (nina-controller, 2026-12-10: a
 	// restart brought back the defaults, not the person's choice, which was never kept)
 	choiceFile string
+
+	bg sync.WaitGroup // her background work (a row recomputed, her projects made, a sign-in finished): a test waits for it
 }
 
 // New is the plugin with its defaults: the sign-in on port 8765; Calendar, Tasks, Photos, her voice and Drive
@@ -292,7 +294,9 @@ func accountOf(t *creds.Token) string {
 
 // restatus: her setup's Google row recomputed now (a sign-in kept, her keys made), in the background.
 func (s *gs) restatus() {
+	s.g.bg.Add(1)
 	go func() {
+		defer s.g.bg.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		s.SetStatus("google", googleStatus(ctx, s))

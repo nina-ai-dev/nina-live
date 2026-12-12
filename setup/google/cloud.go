@@ -236,7 +236,8 @@ func checkCloud(ctx context.Context, s *gs, _ string) setup.Result {
 	j.mu.Lock()
 	j.running, j.progress, j.result = true, "starting", nil
 	j.mu.Unlock()
-	go s.runCloud()
+	s.g.bg.Add(1)
+	go func() { defer s.g.bg.Done(); s.runCloud() }()
 	if !s.wantVoice() {
 		return setup.Result{Detail: "making your project and its key (a minute or two)…"}
 	}
