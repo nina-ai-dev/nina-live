@@ -32,6 +32,9 @@ func TestAPluginsStateReachesHerHealthHook(t *testing.T) {
 	if _, err := p.Action("plugin_health", `{"token":"tok","link":"well","fix":"nothing to do"}`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := p.Action("plugin_health", `{"token":"tok","link":"unset","why":"No Tuya account yet.","fix":"add one on her Settings, Tuya"}`); err != nil {
+		t.Fatal(err)
+	}
 	want := []string{
 		"tuya module starting []",
 		"tuya module failed [exit status 2: its token file is missing]",
@@ -39,6 +42,7 @@ func TestAPluginsStateReachesHerHealthHook(t *testing.T) {
 		"tuya module running []",
 		"tuya link unsigned [Tuya refused its token; sign in again on her Settings, Tuya]",
 		"tuya link well []",
+		"tuya link unset [No Tuya account yet; add one on her Settings, Tuya]",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

@@ -7,7 +7,7 @@
 // is damp (78 %): the plan harness's kitchen (office.sh PREMISES=house). A test changes a sensor's reading by its card's
 // route (/api/do plugin_call {"plugin":"fakehome","path":"/ui/set","body":{"entity","state"}}; state "" puts it back).
 // And its own health, as a plugin's self-check tells it (docs/design/plugin-health.md): POST /ui/health {"link":
-// "well|unsigned|unreachable|refused","why","fix"} is told to her as plugin_health, as a lapsed sign-in would be.
+// "well|unset|unsigned|unreachable|refused","why","fix"} is told to her as plugin_health, as a lapsed sign-in would be.
 // Built with Go:
 // GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o bin/fakehome.wasm .
 package main
@@ -140,9 +140,9 @@ func ninaUI(n uint32) uint64 {
 	if head == "POST /ui/health" { // its own self-check's word, as a test puts it
 		link := arg(doc, "link")
 		switch link {
-		case "well", "unsigned", "unreachable", "refused":
+		case "well", "unset", "unsigned", "unreachable", "refused":
 		default:
-			return answer("400\nlink: well, unsigned, unreachable or refused")
+			return answer("400\nlink: well, unset, unsigned, unreachable or refused")
 		}
 		a := `{"link":` + strconv.Quote(link) + `,"why":` + strconv.Quote(arg(doc, "why")) + `,"fix":` + strconv.Quote(arg(doc, "fix")) + `}`
 		act := "plugin_health"

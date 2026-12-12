@@ -113,6 +113,28 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	if n, _ := notes(); n != 2 {
 		t.Fatalf("a start was told: %d", n)
 	}
+	// never set up (no account given yet): its devices are away and its line says so, the person is told nothing,
+	// and the first set-up is no "works again"; nor after a lapsed sign-in whose account the person took away
+	k.PluginHealth("tuya", "module", "running", "")
+	k.PluginHealth("tuya", "link", "unset", "no Tuya account yet; add one on her Settings, Tuya")
+	if s, b := ok(); s || !b {
+		t.Fatalf("Tuya unset: study %v (want not ok), bedroom %v (want ok)", s, b)
+	}
+	if l := lines(); !strings.Contains(l, "the tuya plugin's service: not set up yet") || !strings.Contains(l, "add one on her Settings, Tuya") {
+		t.Fatalf("what her tasks read of an unset plugin:\n%s", l)
+	}
+	if w := k.World.Home.B.Weight("plugin"); w([]string{"tuya", "unset"}, nil) != 1 {
+		t.Fatal("her rules' port plugin(tuya, unset) is not 1")
+	}
+	k.PluginHealth("tuya", "link", "well", "")
+	k.PluginHealth("tuya", "link", "unsigned", "its token was refused")
+	k.PluginHealth("tuya", "link", "unset", "the account was removed")
+	k.PluginHealth("tuya", "link", "well", "")
+	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.test_study", State: "off"}})
+	time.Sleep(100 * time.Millisecond)
+	if n, last := notes(); n != 3 || !strings.Contains(last, "is no longer signed in") {
+		t.Fatalf("unset and its set-up are no news (only the lapse between them is): %d, %q", n, last)
+	}
 	// kept while quiet: the newer word of the same plugin replaces the older; another plugin's stays
 	k.keepNote("plugin prana", "Her prana plugin cannot reach its service: …")
 	k.keepNote("plugin tuya", "Her tuya plugin is no longer signed in: …")

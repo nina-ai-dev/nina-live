@@ -243,8 +243,8 @@ func (p *procs) Action(action, arg string) (bool, error) {
 		Data  map[string]any `json:"data"`
 		ID    string         `json:"id"`
 		Goal  string         `json:"goal"`
-		// plugin_health: its own self-check (docs/design/plugin-health.md): link well | unsigned | unreachable |
-		// refused, why (what failed, in the person's words), fix (what they can do)
+		// plugin_health: its own self-check (docs/design/plugin-health.md): link well | unset | unsigned |
+		// unreachable | refused, why (what failed, in the person's words), fix (what they can do)
 		Link string `json:"link"`
 		Why  string `json:"why"`
 		Fix  string `json:"fix"`
@@ -299,9 +299,9 @@ func (p *procs) Action(action, arg string) (bool, error) {
 		}
 	case "plugin_health":
 		switch a.Link {
-		case "well", "unsigned", "unreachable", "refused":
+		case "well", "unset", "unsigned", "unreachable", "refused":
 		default:
-			return true, fmt.Errorf("plugin_health: link %q: well, unsigned, unreachable or refused", a.Link)
+			return true, fmt.Errorf("plugin_health: link %q: well, unset, unsigned, unreachable or refused", a.Link)
 		}
 		if p.health == nil {
 			return true, errNotYet
