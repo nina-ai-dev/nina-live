@@ -323,16 +323,7 @@ func (d *Desk) file(id string) (*File, error) {
 // finds it; or why there is not one, in the plugin's words. That is the tool's answer, not a failure: a failure
 // reaches her tasks without its words.
 func (d *Desk) one(words, on string) (int, string) {
-	var found []int // by their place in the calendar, in the order they begin
-	now, end := d.Now(), d.Now().Add(60*24*time.Hour)
-	for i, e := range d.Calendar {
-		st, err1 := time.Parse(stamp, e.Start)
-		en, err2 := time.Parse(stamp, e.End)
-		if err1 == nil && err2 == nil && en.After(now) && st.Before(end) && has(e.Summary, words) && (on == "" || strings.HasPrefix(e.Start, on)) {
-			found = append(found, i)
-		}
-	}
-	sort.SliceStable(found, func(a, b int) bool { return d.Calendar[found[a]].Start < d.Calendar[found[b]].Start })
+	found := d.found(words, on)
 	switch len(found) {
 	case 0:
 		return 0, "no event with " + strconv.Quote(words) + " in the next 60 days"
@@ -344,6 +335,22 @@ func (d *Desk) one(words, on string) (int, string) {
 		l = append(l, d.Calendar[i].Summary+" ("+d.Calendar[i].Start+")")
 	}
 	return 0, "several events have those words: " + strings.Join(l, "; ") + ". Ask the person which one, then call again with its day (day YYYY-MM-DD)"
+}
+
+// found: the events of the next 60 days whose title has the words (on the day, when given), by their place in the
+// calendar, in the order they begin.
+func (d *Desk) found(words, on string) []int {
+	var found []int
+	now, end := d.Now(), d.Now().Add(60*24*time.Hour)
+	for i, e := range d.Calendar {
+		st, err1 := time.Parse(stamp, e.Start)
+		en, err2 := time.Parse(stamp, e.End)
+		if err1 == nil && err2 == nil && en.After(now) && st.Before(end) && has(e.Summary, words) && (on == "" || strings.HasPrefix(e.Start, on)) {
+			found = append(found, i)
+		}
+	}
+	sort.SliceStable(found, func(a, b int) bool { return d.Calendar[found[a]].Start < d.Calendar[found[b]].Start })
+	return found
 }
 
 func splitEmails(s string) []string {
@@ -672,6 +679,37 @@ func (d *Desk) tool(name string, arg func(string) string) (string, error) {
 	case "nina_agenda_remove":
 		_, err := d.tool("google_task_remove", func(k string) string { return map[string]string{"list": arg("id"), "title": arg("item")}[k] })
 		return "{}", err
+	case "nina_agenda_unevent": // her agenda's remove_cal (nina-live agenda.EventRemover): the plugin's one rule, in its shape
+		if arg("words") == "" {
+			return "", errors.New("words: words of the event's title")
+		}
+		found := d.found(arg("words"), arg("day"))
+		var said []string
+		for _, i := range found {
+			said = append(said, d.Calendar[i].Summary+" ("+d.Calendar[i].Start+")")
+		}
+		left := ""
+		switch {
+		case len(found) != 1:
+			left = "unclear"
+		case !strings.Contains(d.Calendar[found[0]].Note, Mark):
+			left = "theirs"
+		case len(d.Calendar[found[0]].Guests) > 0:
+			left = "shared"
+		case !skip:
+			d.Calendar = append(d.Calendar[:found[0]], d.Calendar[found[0]+1:]...)
+		}
+		b := "{"
+		if left != "" {
+			b += `"left":` + quote(left)
+		}
+		if len(said) > 0 {
+			if left != "" {
+				b += ","
+			}
+			b += `"event":` + quote(strings.Join(said, "; "))
+		}
+		return b + "}", nil
 	case "nina_agenda_event":
 		cut := func(s string) string { return strings.TrimSuffix(s, ":00") } // her host's seconds
 		_, err := d.tool("google_calendar_add", func(k string) string {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nina-ai-dev/nina-live/agenda"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
@@ -68,6 +69,11 @@ func TestHerAgendaFromAProvidersProcess(t *testing.T) {
 	}
 	w.Agenda.RemoveItem(ctx, "@default", "milk")
 	w.Agenda.CreateEvent(ctx, "primary", "dentist", "2026-12-07 10:00:00", "2026-12-07 11:00:00", "")
+	if er, ok := w.Agenda.(agenda.EventRemover); !ok {
+		t.Error("her agenda from a provider takes no event off a calendar")
+	} else if r, err := er.RemoveHerEvent(ctx, "primary", "dentist", "", agenda.Mark); err != nil || r.Left != agenda.LeftTheirs || r.Event != "Dentist (2026-12-07 10:00)" {
+		t.Errorf("an event off: %+v %v", r, err)
+	}
 	if items, err := w.Agenda.Items(ctx, "@default"); err != nil || strings.Join(items, ",") != "milk,bread" {
 		t.Errorf("items %v %v", items, err)
 	}
@@ -80,7 +86,7 @@ func TestHerAgendaFromAProvidersProcess(t *testing.T) {
 	calls := strings.Join(got(), "\n")
 	for _, want := range []string{`nina_agenda_add {"due":"","id":"@default","note":"","summary":"milk"}`, `nina_agenda_remove {"id":"@default","item":"milk"}`,
 		`nina_agenda_event {"end":"2026-12-07 11:00:00","id":"primary","note":"","start":"2026-12-07 10:00:00","summary":"dentist"}`,
-		`nina_agenda_events {"days":3,"id":"primary","n":5}`} {
+		`nina_agenda_events {"days":3,"id":"primary","n":5}`, `nina_agenda_unevent {"day":"","id":"primary","note":"(set by Nina)","words":"dentist"}`} {
 		if !strings.Contains(calls, want) {
 			t.Errorf("not called: %s\n%s", want, calls)
 		}

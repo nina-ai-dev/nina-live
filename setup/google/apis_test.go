@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/nina-ai-dev/nina-live/agenda"
 )
 
 // fake is Google's three endpoints as the client uses them: the token, one calendar, two task lists.
@@ -192,5 +194,50 @@ func TestHerPhotoAlbums(t *testing.T) {
 	}
 	if err := c.Upload(ctx, "Kitchen", "k.jpg", []byte("jpeg")); err != nil || strings.Join(made, ",") != "album,upload,item" {
 		t.Fatalf("upload: %v %v", made, err)
+	}
+}
+
+// TestSheTakesOnlyHerOwnEventOffTheCalendarOnGoogle: her agenda's remove_cal on Google directly deletes the one event
+// whose title has the words when it carries her mark and nobody is invited, mailing no one. CONTROLS: the person's own
+// event, one with people invited, several with the words and none: each is left (nothing deleted) and said why.
+func TestSheTakesOnlyHerOwnEventOffTheCalendarOnGoogle(t *testing.T) {
+	var deleted []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/token":
+			json.NewEncoder(w).Encode(map[string]any{"access_token": "A", "expires_in": 3600})
+		case r.Method == "GET" && r.URL.Path == "/cal/calendars/primary/events":
+			w.Write([]byte(`{"items":[
+			 {"id":"e1","summary":"Dentist","start":{"dateTime":"2026-12-07T10:00:00+02:00"}},
+			 {"id":"e3","summary":"Water the plants","description":"(set by Nina)","start":{"dateTime":"2026-12-08T09:00:00+02:00"}},
+			 {"id":"e4","summary":"Water the garden","description":"hose (set by Nina)","start":{"dateTime":"2026-12-09T09:00:00+02:00"}},
+			 {"id":"e5","summary":"Team lunch","description":"(set by Nina)","start":{"dateTime":"2026-12-10T12:00:00+02:00"},"attendees":[{"email":"ana@example.org"}]}]}`))
+		case r.Method == "DELETE" && strings.HasPrefix(r.URL.Path, "/cal/calendars/primary/events/"):
+			deleted = append(deleted, strings.TrimPrefix(r.URL.Path, "/cal/calendars/primary/events/")+"?"+r.URL.RawQuery)
+			w.WriteHeader(204)
+		default:
+			http.Error(w, "not found", 404)
+		}
+	}))
+	defer srv.Close()
+	c := NewClient(Token{ClientID: "C", ClientSecret: "S", RefreshToken: "R"})
+	c.TokenURL, c.CalendarURL = srv.URL+"/token", srv.URL+"/cal"
+	zone := time.FixedZone("EET", 2*3600)
+	c.Now = func() time.Time { return time.Date(2026, 12, 6, 8, 0, 0, 0, zone) }
+	for _, k := range []struct{ words, day, left, event string }{
+		{"plants", "", "", "Water the plants (2026-12-08 09:00)"},
+		{"water", "2026-12-09", "", "Water the garden (2026-12-09 09:00)"},
+		{"dentist", "", agenda.LeftTheirs, "Dentist (2026-12-07 10:00)"},                                              // CONTROL: the person's own
+		{"lunch", "", agenda.LeftShared, "Team lunch (2026-12-10 12:00)"},                                             // CONTROL: people invited
+		{"water", "", agenda.LeftUnclear, "Water the plants (2026-12-08 09:00); Water the garden (2026-12-09 09:00)"}, // CONTROL: several
+		{"yoga", "", agenda.LeftUnclear, ""},                                                                          // CONTROL: none
+	} {
+		r, err := c.RemoveHerEvent(context.Background(), "primary", k.words, k.day, "(set by Nina)")
+		if err != nil || r.Left != k.left || r.Event != k.event {
+			t.Errorf("%s %s: %+v %v, want left %q %q", k.words, k.day, r, err, k.left, k.event)
+		}
+	}
+	if strings.Join(deleted, ",") != "e3?sendUpdates=none,e4?sendUpdates=none" {
+		t.Fatalf("deleted %v: only her own two, no one mailed", deleted)
 	}
 }
