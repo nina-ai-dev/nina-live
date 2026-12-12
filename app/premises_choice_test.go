@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nina-ai-dev/nina-live/market"
 )
@@ -94,6 +95,59 @@ func TestSeveralBindersAreSaidWithTheInstall(t *testing.T) {
 	if b, err := activeBinding("", listed, off, t.Logf); err != nil || b == nil || b.Plugin != "office-worker" {
 		t.Fatalf("her next start: %+v %v", b, err)
 	}
+	// turned off through her panel while she runs bound by none: exactly one is left, so she starts again by herself
+	if err := m.st.SetDisabled("household", false); err != nil {
+		t.Fatal(err)
+	}
+	restarted := make(chan bool, 2)
+	m.restart = func() { restarted <- true }
+	m.disable = func(name string) error { return m.st.SetDisabled(name, true) }
+	m.binder = func() (string, string, string) { next, premises := nextBinding(c); return "", next, premises }
+	old := HomeRestartAfter
+	HomeRestartAfter = 10 * time.Millisecond
+	defer func() { HomeRestartAfter = old }()
+	if _, err := m.Action("plugin_disable", "search"); err != nil { // CONTROL: binds nothing, two still bind her
+		t.Fatal(err)
+	}
+	select {
+	case <-restarted:
+		t.Fatalf("CONTROL: a plugin that binds nothing turned off, and she started again (%q)", last())
+	case <-time.After(60 * time.Millisecond):
+	}
+	if _, err := m.Action("plugin_disable", "household"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "household off; she starts again in a few seconds, bound to the office by office-worker"; last() != want {
+		t.Fatalf("said %q, want %q", last(), want)
+	}
+	select {
+	case <-restarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("exactly one binds her now, and she did not start again")
+	}
+	// CONTROL: she runs bound by it already (after that start): turning another plugin off changes nothing
+	m.binder = func() (string, string, string) {
+		next, premises := nextBinding(c)
+		return "office-worker", next, premises
+	}
+	if err := m.st.SetDisabled("search", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Action("plugin_disable", "search"); err != nil || last() != "search off" {
+		t.Fatalf("CONTROL: bound already: %q %v", last(), err)
+	}
+	select {
+	case <-restarted:
+		t.Fatal("CONTROL: bound by the one left already, and she started again")
+	case <-time.After(60 * time.Millisecond):
+	}
+	// no way to restart here: the person is told
+	m.restart = nil
+	m.binder = func() (string, string, string) { next, premises := nextBinding(c); return "", next, premises }
+	if _, err := m.Action("plugin_disable", "search"); err != nil || last() != "search off; office-worker binds her to the office at her next start" {
+		t.Fatalf("no restart here: %q %v", last(), err)
+	}
+	m.restart = func() {}
 	// on again: the choice is back, said with it (the app's enable is the live registry's: here the store's)
 	m.enable = func(name string) error { return m.st.SetDisabled(name, false) }
 	if _, err := m.Action("plugin_enable", "household"); err != nil {

@@ -32,6 +32,7 @@ type marketUI struct {
 	enable    func(name string) error
 	off       func(name string) bool                                 // turned off by the person
 	choice    func() string                                          // several plugins bind her, none chosen: what to do (binding.go premisesChoice; "": nothing)
+	binder    func() (now, next, premises string)                    // the plugin that binds her as she runs, and the one (with its premises) her next start would take
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
 	procs     func() *procs                                          // her plugins' processes (supervisor.go): one restarted alone
@@ -139,6 +140,9 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			}
 			if action == "plugin_enable" {
 				said += m.choiceSaid()
+			}
+			if action == "plugin_disable" {
+				said += m.takePlace() // the person chose her place by turning the others off
 			}
 		}
 	case "plugin_config": // a plugin's settings card saved: that plugin started again with them, she goes on
@@ -298,6 +302,25 @@ func (m *marketUI) choiceSaid() string {
 		return ". " + c
 	}
 	return ""
+}
+
+// takePlace: a plugin turned off left exactly one that binds her, and it is not the one she runs bound by: she starts
+// again by herself a few seconds on, as wireHome does, so the place the person chose takes without their starting
+// her again (nina-controller, 2026-12-12). What is said; "" when her place stays as it is. Without a way to restart
+// here, the person is told.
+func (m *marketUI) takePlace() string {
+	if m.binder == nil {
+		return ""
+	}
+	now, next, premises := m.binder()
+	if next == "" || next == now {
+		return ""
+	}
+	if m.restart == nil {
+		return fmt.Sprintf("; %s binds her to the %s at her next start", next, premises)
+	}
+	go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+	return fmt.Sprintf("; she starts again in a few seconds, bound to the %s by %s", premises, next)
 }
 
 // HomeRestartAfter: her screens told before she starts again to wire her home (setup.RestartAfter's reason).
