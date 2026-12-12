@@ -242,7 +242,10 @@ func TestKeptMessagesAndChatRead(t *testing.T) {
 		t.Errorf("kept %d, first %q", len(got), got[0].Text)
 	}
 	old := fmt.Sprintf(`{"chat":"9","chat_name":"Old friend","kind":"direct","id":"o1","sender":"9","from":"Old friend","text":"long ago","at":%d}`, base-31*24*3600)
-	r.in(t, old)
+	if got := r.in(t, old); got != Kept+": older than she keeps, not answered" {
+		t.Errorf("a message of 31 days ago: %q", got)
+	}
+	r.wait() // an answer, had she given one, is kept by now
 	if got := r.h.st.recent("telegram", "9", 10); len(got) != 0 {
 		t.Errorf("a message of 31 days ago kept: %v", got)
 	}

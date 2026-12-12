@@ -192,6 +192,9 @@ func (h *Hub) In(name string, b []byte) (string, error) {
 		h.h.Logf("chat %s: a message not kept: %v", name, err)
 	}
 	h.sweep(now)
+	if now.Unix()-m.At > int64(KeepFor/time.Second) { // older than she keeps (a channel's backlog told again): neither
+		return Kept + ": older than she keeps, not answered", nil // answered nor a yes to her question (CI, 2026-12-12)
+	}
 	if has(set.Show, m.Chat) {
 		h.event(c, "chat_message", map[string]any{"channel": name, "msg": m})
 		h.screen(c)
