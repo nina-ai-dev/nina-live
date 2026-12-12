@@ -325,7 +325,39 @@ func activeBinding(role string, listed []Plugin, off map[string]bool, warn func(
 		names = append(names, b.Plugin+" ("+b.Premises+")")
 	}
 	sort.Strings(names)
-	return nil, fmt.Errorf("several plugins bind her (%s): say which with role:", strings.Join(names, ", "))
+	return nil, &severalBind{names: names}
+}
+
+// severalBind: more than one plugin binds her and her config names no role, so she is bound to none of them.
+type severalBind struct{ names []string } // each "plugin (premises)"
+
+func (e *severalBind) Error() string {
+	return fmt.Sprintf("several plugins bind her (%s): say which with role:", strings.Join(e.names, ", "))
+}
+
+// premisesChoice: what her screens say when several plugins bind her and none is chosen. She runs premise-free then,
+// and only her log said so (Nina Pocket with household and office-worker both installed, 2026-12-12: "the install
+// says nothing"): which they are, and how to choose, in a way the person has on every machine (a plugin turned off
+// binds nothing; a deployment may name the role in her config instead). "": nothing to choose.
+func premisesChoice(role string, listed []Plugin, off map[string]bool) string {
+	_, err := activeBinding(role, listed, off, func(string, ...any) {})
+	var s *severalBind
+	if !errors.As(err, &s) {
+		return ""
+	}
+	names := strings.Join(s.names[:len(s.names)-1], ", ") + " and " + s.names[len(s.names)-1]
+	return names + " each bind her to a place, so she is bound to none of them. Turn off the ones that are not her place: she takes the one left at her next start."
+}
+
+// premisesChoiceNow: premisesChoice as her next start would find her plugins: what is listed and installed now, less
+// what the person turned off.
+func premisesChoiceNow(c Config) string {
+	now, _ := pluginList(c)
+	off := map[string]bool{}
+	if st := storeOf(c); st != nil {
+		off, _ = st.Disabled()
+	}
+	return premisesChoice(c.Role, now, off)
 }
 
 // Premises is what the bound plugin's own files say of who asks there and of its day, as far as she reads them.
