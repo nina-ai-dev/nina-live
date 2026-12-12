@@ -385,7 +385,7 @@ func (m *marketUI) View() map[string]any {
 		if ok && i.Marketplace != mk {
 			continue // installed from another marketplace: one card per plugin (its install would be refused anyway)
 		}
-		av = append(av, map[string]any{"id": id, "name": name, "marketplace": mk, "kind": e.Kind, "version": e.Version,
+		av = append(av, map[string]any{"id": id, "name": name, "marketplace": mk, "kind": e.Kind, "category": market.CategoryOf(e, i.Path), "version": e.Version,
 			"description": e.Description, "builtin": e.Source.Kind == "builtin", "installed": ok && i.Marketplace == mk, "needs": e.Needs,
 			"upgradable": e.Source.Kind == "builtin" && e.Source.Repo != ""}) // a builtin whose data part installs from here
 	}

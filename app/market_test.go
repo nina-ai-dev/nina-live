@@ -36,7 +36,7 @@ func TestHerSettingsInstallAPlugin(t *testing.T) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-plugins/"):
 			w.Write(tgz(map[string]string{market.ManifestPath: `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
-			  {"name": "google-services", "kind": "full", "source": {"source": "github", "repo": "nina-ai-dev/nina-google-plugin"}},
+			  {"name": "google-services", "kind": "full", "category": "services/google", "source": {"source": "github", "repo": "nina-ai-dev/nina-google-plugin"}},
 			  {"name": "android", "kind": "endpoints", "source": {"source": "builtin", "app": "nina-pocket"}}]}`}))
 		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-google-plugin/"):
 			w.Write(tgz(map[string]string{"plugin.yaml": "name: google-services\nversion: 0.1.0\n"}))
@@ -58,7 +58,8 @@ func TestHerSettingsInstallAPlugin(t *testing.T) {
 		t.Fatalf("%v (told %d)", v, told)
 	}
 	av := v["available"].([]map[string]any)
-	if len(av) != 2 || av[1]["id"] != "google-services@nina-plugins" || av[1]["installed"] != true || av[0]["builtin"] != true {
+	if len(av) != 2 || av[1]["id"] != "google-services@nina-plugins" || av[1]["installed"] != true || av[0]["builtin"] != true ||
+		av[1]["category"] != "services/google" || av[0]["category"] != "" {
 		t.Fatalf("available: %v", av)
 	}
 	if mk := v["marketplaces"].([]map[string]any); len(mk) != 1 || mk[0]["official"] != true {

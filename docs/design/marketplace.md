@@ -47,6 +47,12 @@ The user: *"marketplace needs a Go API for the tablet app. Only ha integration c
   - Actions: `plugin_market_add FROM`, `plugin_market_remove NAME`, `plugin_market_update [NAME]`,
     `plugin_install NAME[@MARKET]`, `plugin_uninstall NAME`, `plugin_restart`, `plugin_refresh`.
   - The view: `{marketplaces: [{name, from, official, commit}], available: [{id, name, marketplace, kind,
-    version, description, builtin, installed}], installed: [{name, marketplace, version, commit}], restart, last}`.
+    category, version, description, builtin, installed}], installed: [{name, marketplace, version, commit}], restart, last}`.
     `restart` is true once something was installed or uninstalled; `last` is the last action's outcome, in words.
+- **The tree** (the user, 2026-12-12: the plugins listed in bulk were hard to find): a plugin's `category`, in its
+  `plugin.yaml` and its listing, is its place in the tree her settings' Plugins card draws, `branch` or `branch/group`
+  (`market/category.go`). The branches: `persons` (who stands in for her), `skills` (`home`, `office`), `services`
+  (`google`, `messaging`, `information`), `management` (`devices`, `machines`). The group is the plugin's own word. The
+  listing's word wins, then the installed plugin's own; a persona needs none. One with no valid category is listed
+  under Other, never refused.
 - **`nina-plugin`** is the same store from the command line, for a Home Assistant machine.

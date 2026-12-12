@@ -76,7 +76,8 @@ module carries no frameworks (no `net/http`, `encoding/json`, `fmt`, `os`). Star
 - Tests: unit tests for the pure helpers; `moduletest/` loads the built module in her own module host
   (`wasmplug.Load`) and serves the service's answers from **invented** test data shaped like the real ones. Every
   test has a control. One opt-in test (an env variable) asks the real service a handful of times.
-- `plugin.yaml`: `kind: endpoints`, `module: {wasm, mcp: true, tools: […]}`; the tools' descriptions are what her
+- `plugin.yaml`: `kind: endpoints`, `category:` (its place in her settings' tree: `persons`, `skills/…`, `services/…` or
+  `management/…`, the same in its listing), `module: {wasm, mcp: true, tools: […]}`; the tools' descriptions are what her
   agent reads, so say what each answers, in what units and time zone, and what it does not do. `line:` is what her
   charter says of it.
 

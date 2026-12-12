@@ -67,6 +67,8 @@ type Entry struct {
 	Description string `json:"description,omitempty"`
 	Version     string `json:"version,omitempty"`
 	Kind        string `json:"kind,omitempty"` // knowledge | endpoints | full
+	// Category: its place in the tree her settings list the plugins in, branch[/group] (category.go: "skills/home")
+	Category    string `json:"category,omitempty"`
 	Source      Source `json:"source"`
 	Certificate string `json:"certificate,omitempty"` // where its owner's certificate is (a release asset)
 	// PackageSHA256: the digest of the rules it brings (ontolink.Digest of its package's image and dir), as certified:
