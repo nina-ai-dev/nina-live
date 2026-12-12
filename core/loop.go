@@ -854,11 +854,7 @@ func (k *Core) inRooms(plugin, rooms string, args map[string]any) (out []map[str
 		for _, u := range m.Units {
 			family = append(family, dev{u.Room, first(u.Words, "")})
 		}
-	case "lights":
-		for _, l := range m.Lights {
-			family = append(family, dev{l.Room, first(l.Words, "")})
-		}
-	}
+	} // the lights are her member devices' (HOME-MODEL.md §10 step 7): a room is its own slot (the default below)
 	var nones []string
 	for _, r := range strings.Split(rooms, ",") {
 		a := maps.Clone(args)
@@ -871,7 +867,7 @@ func (k *Core) inRooms(plugin, rooms string, args map[string]any) (out []map[str
 				}
 			}
 			if len(here) != 1 {
-				what := map[string]string{"air": "ventilation unit", "lights": "light"}[plugin]
+				what := map[string]string{"air": "ventilation unit"}[plugin]
 				room := firstNonEmpty(m.Rooms[r].Name, r)
 				n := fmt.Sprintf("there is no %s in the %s", what, room)
 				if len(here) > 1 {

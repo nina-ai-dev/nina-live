@@ -153,10 +153,13 @@ type Config struct {
 }
 
 type Core struct {
-	subjectHome  bool          // a subject package served: the world holds the home its providers found (rediscover.go)
-	rediscoverMu sync.Mutex    // one discovery at a time, hers (an ask while one runs waits for it)
-	ways         ways          // a plan's ways offered to the person (core/ways.go)
-	planner      *plan.Planner // her planner, once its tool is had (core/plan.go)
+	subjectHome  bool                // a subject package served: the world holds the home its providers found (rediscover.go)
+	subjectTakes map[string][]string // a subject package served → the occurrences it takes (its subject.yaml)
+	framedMu     sync.Mutex
+	framed       map[string][]string // a subject package → its last subject's devices, by handle (pluginhealth.go)
+	rediscoverMu sync.Mutex          // one discovery at a time, hers (an ask while one runs waits for it)
+	ways         ways                // a plan's ways offered to the person (core/ways.go)
+	planner      *plan.Planner       // her planner, once its tool is had (core/plan.go)
 	// the home's levels for her rules (core/levels.go): the ontology's table of ways in, and what was so at the last look
 	carriers []carrier
 	levelMu  sync.Mutex
@@ -264,6 +267,16 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		for _, p := range metishome.Packages {
 			if has(p) {
 				c.Packages = append(c.Packages, p)
+			}
+		}
+		// a subject package of the composition (a subject.yaml beside its program: its host is metishome's own, its
+		// home the world's as the providers found it): the member devices since HOME-MODEL.md §10 step 7
+		if c.Composed && !c.NoHome {
+			in, _ := Specialists(c.Root)
+			for _, n := range in {
+				if _, ok, _ := metishome.ReadSubject(filepath.Join(c.Root, "domains", n)); ok && !slices.Contains(c.Packages, n) {
+					c.Packages = append(c.Packages, n)
+				}
 			}
 		}
 	}
@@ -622,6 +635,14 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 	if err != nil {
 		return err
 	}
+	for _, n := range c.Packages { // the subject packages', for a task whose scene reached them (World.OnOut below)
+		if spec, ok, _ := metishome.ReadSubject(filepath.Join(c.Root, "domains", n)); ok {
+			if k.subjectTakes == nil {
+				k.subjectTakes = map[string][]string{}
+			}
+			k.subjectTakes[n] = spec.Occurrences
+		}
+	}
 	if c.Discovered != nil && subjectPackages(c) { // the home its providers found (a subject package's: step 5)
 		k.subjectHome = true
 		k.discovered(ctx, false)
@@ -634,6 +655,24 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 		return err
 	}
 	k.World.OnOut = func(e semhome.Event, out semhome.Out) {
+		if e.Kind == "focus" && out.Subject != nil && len(out.Subject.Members) > 0 { // a subject package's devices now
+			k.framedMu.Lock()
+			if k.framed == nil {
+				k.framed = map[string][]string{}
+			}
+			k.framed[e.Member] = slices.Clone(out.Subject.Members)
+			k.framedMu.Unlock()
+		}
+		if e.Kind == "set" && e.ID == "home" && e.Var == "mode" && e.Member != "" && k.Tasks != nil {
+			// a scene set the home's mode: the world tells it to the subject packages that take it (a dark mode is
+			// the lights' occurrence: HOME-MODEL.md §10 step 7), as the director relays a scene's wish to a package;
+			// a task that used the scene has reached them too, and hears their lines
+			for n, takes := range k.subjectTakes {
+				if slices.Contains(takes, e.Value) {
+					k.Tasks.Routed(e.Member, n)
+				}
+			}
+		}
 		for _, s := range out.Surprises {
 			k.surprise("world", map[string]any{"kind": s.Kind, "key": s.Key, "why": s.Why})
 		}
@@ -1625,7 +1664,11 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	from := k.Log.Last()
 	o := k.Home.Call(ctx, tool, args)
 	if o.Status == "refused" || o.Status == "failed" { // a device her rules refused because its plugin is down: why
-		if why := k.unwellWords(ctx, from); why != "" {
+		why := k.unwellWords(ctx, from)
+		if why == "" {
+			why = k.subjectUnwell(strings.TrimPrefix(tool, "home_"))
+		}
+		if why != "" {
 			o.Text = strings.TrimSpace(o.Text + " " + why)
 		}
 	}
@@ -1688,7 +1731,7 @@ func ToolResult(status, text string) map[string]any {
 func (k *Core) commanded(ctx context.Context, from int64) bool {
 	found := false
 	_ = k.Log.Read(ctx, from+1, func(e nlog.Event) error {
-		if e.Kind == "command" {
+		if e.Kind == "command" || e.Kind == "act" { // a slot package's command, a subject package's deed (its orders)
 			found = true
 		}
 		return nil
@@ -1757,7 +1800,20 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 					delete(args, "manner") // the manner is never the model's to name
 				}
 				check, msg := "scene scope", ""
-				if name == "home_scenes" {
+				if name == "home_scenes" && k.subjectTakesMode(args) {
+					// its lights are a subject package's, through the world: the exception is checked against the home
+					// the world found, and passed on in the person's words (HOME-MODEL.md §10 step 7)
+					except, refusal := dialoguegate.CheckSceneSweepIn(ctx, args, k.World.Home.Called)
+					check, msg = "scene scope", refusal
+					if ex, _ := args["except"].(string); refusal == "" && except != ex {
+						args = maps.Clone(args)
+						if except == "" {
+							delete(args, "except")
+						} else {
+							args["except"] = except
+						}
+					}
+				} else if name == "home_scenes" {
 					var home *semhome.Map
 					if k.World != nil && k.World.Home != nil {
 						home = k.World.Home.M
@@ -2061,6 +2117,22 @@ func mapperQuestion(text string) string {
 		return "Nothing was done: " + rest + ". Ask the person which " + arg + " they mean."
 	}
 	return ""
+}
+
+// subjectTakesMode: whether a subject package she serves takes the mode a scene call sets as an occurrence (a dark
+// mode: the lights' occurrence on the home, less the exception: HOME-MODEL.md §10 step 7).
+func (k *Core) subjectTakesMode(args map[string]any) bool {
+	mode, _ := args["intent"].(string)
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	if mode == "" || k.World == nil || k.World.Home == nil {
+		return false
+	}
+	for _, takes := range k.subjectTakes {
+		if slices.Contains(takes, mode) {
+			return true
+		}
+	}
+	return false
 }
 
 // subjectPackages: whether a package she serves is a subject package (a subject.yaml beside its program: its rules

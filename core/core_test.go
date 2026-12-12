@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-live/agenda"
@@ -105,6 +106,7 @@ type rig struct {
 	stop  context.CancelFunc
 	log   string
 	extra []tasks.Tool
+	home  *mapProvider // the rig's home provider (subjectrig_test.go), unless the test gave its own
 }
 
 func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
@@ -161,6 +163,15 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	if rigConfig != nil { // a test's own settings, before her loop runs (set after, they raced with it: go test -race)
 		rigConfig(&cfg)
 	}
+	if cfg.Discovered == nil && cfg.Carrier == nil { // the home a provider found, as a deployed one tells it (subjectrig_test.go)
+		mp := cfg.Map
+		if mp == "" {
+			mp = filepath.Join(root, "world", "home.map.json")
+		}
+		dev := cfg.Device
+		r.home = newMapProvider(mp, func() metishome.Device { return dev }, &r.k)
+		cfg.Discovered, cfg.Carrier = r.home.Discovered, r.home
+	}
 
 	k, err := Open(ctx, cfg)
 	if err != nil {
@@ -171,6 +182,11 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	for _, p := range []string{"lab", "bedroom_badriom"} {
 		for _, e := range []string{"fan." + p + "_supply_fan", "fan." + p + "_extract_fan", "switch." + p + "_heater", "switch." + p + "_winter"} {
 			k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}})
+		}
+	}
+	if r.home != nil { // its lights as the provider reads them: off
+		for _, d := range r.home.found.Devices {
+			k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: d.Entity, State: "off"}})
 		}
 	}
 	go k.Run(ctx, max(rigBeat, 100*time.Millisecond))
@@ -236,7 +252,7 @@ func wait(t *testing.T, tk *tasks.Task) {
 }
 
 // TestADelegatedSceneIsSteeredWithThePackagesLines: a task asks for the night scene; the director
-// routes its wishes to the lights and the air (no TV since 2026-12-10); their lines are steered into the task
+// routes its wishes to the air, and the scene's dark mode reaches her member devices as an occurrence (no TV since 2026-12-10); their lines are steered into the task
 // (it used the planner, and the forwards reached them) and the next request carries them; the
 // result is a NOTE.
 func TestADelegatedSceneIsSteeredWithThePackagesLines(t *testing.T) {
@@ -270,7 +286,7 @@ func TestADelegatedSceneIsSteeredWithThePackagesLines(t *testing.T) {
 	tk := r.k.Tasks.DelegateContext(ctx, "Set the home to night mode and tell me what each part did.", "important")
 	started.Store(tk)
 	wait(t, tk)
-	for _, p := range []string{"HOME (reported by the home's systems, after your call): lights", "air"} {
+	for _, p := range []string{"HOME (reported by the home's systems, after your call): devices", "air"} { // the lights: her member devices (HOME-MODEL.md §10 step 7)
 		if !strings.Contains(sawSteer, p) {
 			t.Fatalf("the request after the steer lacks %q:\n%s", p, sawSteer)
 		}
@@ -1079,8 +1095,8 @@ func TestTheExplainerReadsTheImage(t *testing.T) {
 	if r.k.Explain == nil {
 		t.Skip("no explainer in this rig")
 	}
-	s := r.k.Explain.Script("lights")
-	if !strings.Contains(s, "Script of lights") || !strings.Contains(s, "Which room?") {
+	s := r.k.Explain.Script("devices") // her member for the home's devices (HOME-MODEL.md §10 step 7)
+	if !strings.Contains(s, "Script of devices") || !strings.Contains(s, "It is already so.") {
 		t.Fatalf("the image's script: %.400s", s)
 	}
 }

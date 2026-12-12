@@ -115,15 +115,13 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 			var appliedMode string
 			var observedOff time.Time
 			for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-				lightsOff = nil
+				// the lights a scene turns off are her member devices' orders, carried by the home's provider (HOME-MODEL.md
+				// §10 step 7: the scene's dark mode is the world's occurrence on the home, less what was excepted)
+				lightsOff = r.home.turnedOff()
 				err := r.k.Log.Read(context.Background(), start+1, func(e nlog.Event) error {
 					var event semhome.Event
 					if err := json.Unmarshal(e.Data, &event); err != nil {
 						return err
-					}
-					_, isLight := r.k.World.Home.M.Lights[event.ID]
-					if event.Kind == "command" && isLight && event.Var == "power" && event.Value == "off" {
-						lightsOff = append(lightsOff, event.ID)
 					}
 					if event.Kind == "set" && event.ID == "home" && event.Var == "mode" {
 						appliedMode = event.Value
@@ -144,7 +142,7 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 			slices.Sort(lightsOff)
 			if !slices.Equal(lightsOff, tt.lightsOff) {
 				_ = r.k.Log.Read(context.Background(), start+1, func(e nlog.Event) error {
-					if strings.Contains(string(e.Data), "sweep") || strings.Contains(string(e.Data), "scene_light_scope") || e.Kind == "tick-error" {
+					if strings.Contains(string(e.Data), "sweep") || e.Kind == "focus" || e.Kind == "act" || e.Kind == "tick-error" {
 						t.Logf("%s %s %s", e.Stream, e.Kind, e.Data)
 					}
 					return nil

@@ -79,19 +79,19 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	// refusal of the bedroom light, nobody's plugin's, for its own reason, carries none
 	on := func(role string) map[string]any {
 		for _, tool := range k.HomeToolsFrom(FromVoice) {
-			if tool.Name == "home_lights" {
+			if tool.Name == "home_devices" { // the lights: her member devices (HOME-MODEL.md §10 step 7)
 				ctx := dialoguegate.WithPersonWords(context.Background(), "Turn on the light.")
 				return ToolResult(tool.Call(ctx, map[string]any{"intent": "ON", "device": role}))
 			}
 		}
-		t.Fatal("no home_lights")
+		t.Fatal("no home_devices")
 		return nil
 	}
-	if res := on("l2"); res["status"] != "refused" || !strings.Contains(res["text"].(string), "its plugin tuya: not signed in") ||
+	if res := on("study light"); res["status"] != "refused" || !strings.Contains(res["text"].(string), "its plugin tuya: not signed in") ||
 		!strings.Contains(res["text"].(string), "sign in again on her Settings, Tuya") {
 		t.Fatalf("a deed on Tuya's light: %v", res)
 	}
-	if res := on("l1"); res["status"] != "refused" || strings.Contains(res["text"].(string), "plugin") {
+	if res := on("bedroom light"); res["status"] != "refused" || strings.Contains(res["text"].(string), "plugin") {
 		t.Fatalf("CONTROL: the bedroom light, already on: %v", res)
 	}
 	time.Sleep(100 * time.Millisecond)

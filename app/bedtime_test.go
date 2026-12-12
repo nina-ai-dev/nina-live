@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
@@ -37,7 +38,17 @@ func TestASceneIsSweptOnlyOnARequest(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	device := make(bindingDevice, 4)
-	k, err := core.Open(ctx, core.Config{Root: root, Map: path, Log: log, Metisc: metisc, Composed: true, Device: device})
+	// the home a provider found and carries the world's orders for (HOME-MODEL.md §10 step 7: the lights are her member
+	// devices', acting only on what the world was told): the map's one light, its orders as the binding's commands
+	found := &semhome.Discovered{Source: "test", Rooms: []semhome.DRoom{{UID: "r1", Name: "bedroom"}},
+		Devices: []semhome.DDevice{{UID: "l2", Name: "bedroom light", Room: "r1", Kind: "light", Entity: "light.test_bedroom",
+			Can: []string{"power"}, Read: map[string]map[string]string{"power": {"off": "off", "*": "on"}}}}}
+	carrier := metishome.CarrierFunc(func(o semhome.Order) error {
+		device.Do(o.Kind, map[string]string{"light.test_bedroom": "l2"}[o.Entity], map[string]string{"turn_on": "on", "turn_off": "off"}[o.Act], nil)
+		return nil
+	})
+	k, err := core.Open(ctx, core.Config{Root: root, Map: path, Log: log, Metisc: metisc, Composed: true, Device: device,
+		Carrier: carrier, Discovered: func(context.Context, bool) []*semhome.Discovered { return []*semhome.Discovered{found} }})
 	if err != nil {
 		t.Fatal(err)
 	}

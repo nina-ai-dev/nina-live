@@ -49,6 +49,34 @@ func CheckSceneSweep(_ context.Context, args map[string]any, home *semhome.Map) 
 	return "", sceneScopeQuestion
 }
 
+// CheckSceneSweepIn is CheckSceneSweep against the home the world found (nina-narratives HOME-MODEL.md §10 step 7: a
+// dark mode's lights are the world's occurrence, less the exception): the exception stays the person's words, each
+// part of it (comma-separated) calling one room or device by called (the world's Called); one that calls nothing here,
+// or more than one thing, is asked, since the world would leave none of them out. except: the words to pass on.
+func CheckSceneSweepIn(_ context.Context, args map[string]any, called func(string) []string) (except, refusal string) {
+	switch str(args["intent"]) {
+	case "HOME", "MOOD":
+		return "", ""
+	case "NIGHT", "AWAY":
+	default:
+		return "", "Which scene do you want to apply?"
+	}
+	exceptArg, validString := args["except"].(string)
+	if args["except"] != nil && !validString {
+		return "", sceneScopeQuestion
+	}
+	var parts []string
+	for _, x := range strings.Split(exceptArg, ",") {
+		if w := lightingName(x); w != "" {
+			if len(called(w)) != 1 {
+				return "", sceneScopeQuestion
+			}
+			parts = append(parts, w)
+		}
+	}
+	return strings.Join(parts, ", "), ""
+}
+
 type lightingRole struct {
 	id, room string
 	light    bool

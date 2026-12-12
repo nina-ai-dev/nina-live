@@ -65,9 +65,10 @@ func TestWhatIsSaidOfTheWorldGoesThroughHerRules(t *testing.T) {
 		t.Fatalf("cooking is over, and still stands: %v", w)
 	}
 	// an end: wanted otherwise than it is
-	// a mild idea of hers whose verb needs which one is meant (the lights' ON, a device): she tries it, it is not done,
-	// and it is offered for the person's word, not said as done (localhost, 2026-12-11)
-	if got := call(map[string]any{"what": "wanted", "quality": "light", "level": "high"}); !strings.Contains(got, "cannot tell which is meant") || strings.Contains(got, "did it just now") {
+	// a mild idea of hers whose verb needs which one is meant (ON, and no light named): it is offered for the person's
+	// word, not said as done (localhost, 2026-12-11; since HOME-MODEL.md §10 step 7 her member devices' ON, offered
+	// without a try: the lights card's mapper had tried it and found no one light)
+	if got := call(map[string]any{"what": "wanted", "quality": "light", "level": "high"}); !strings.Contains(got, "on the person's yes") || strings.Contains(got, "did it just now") {
 		t.Fatalf("brighter, and no light named: %s", got)
 	}
 	call(map[string]any{"what": "coming", "occurrence": "storm"})

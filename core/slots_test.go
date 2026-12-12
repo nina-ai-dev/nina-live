@@ -19,7 +19,8 @@ func TestADeviceWithoutItsRoomIsAskedWhichRoomFromTheMap(t *testing.T) {
 	for _, c := range []struct {
 		tool, device, rooms string
 	}{
-		{"home_lights", "light", "the living room and the bedroom"},
+		// (the lights' row went with the lights card: her member devices takes a kind with no room as the home's of
+		// that kind, and a device by its name; HOME-MODEL.md §10 step 7)
 		{"home_air", "ventilation", "the bedroom and the living room"},
 	} {
 		o := r.k.Call(ctx, c.tool, map[string]any{"intent": "OFF", "device": c.device})
