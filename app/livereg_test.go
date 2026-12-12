@@ -170,3 +170,77 @@ func TestAPluginWithNoWebPartCopiesNothing(t *testing.T) {
 		t.Errorf("CONTROL: a leftover folder of a plugin with no web part kept: %v", err)
 	}
 }
+
+// An upgrade keeps the copy her config lists (Pascal, 2026-12-12: google-services listed by path in nina.yaml, its
+// installed copy upgraded to 0.14.2 while she ran; the module swapped for the installed one, 17 tools, and after a
+// restart the listed checkout again, 16 and no calendar remove). The installed copy is upgraded, the listed one keeps
+// running, and what she runs is said; her start says it too. CONTROL: TestHerPluginsChangeWhileSheRuns, a plugin her
+// config does not list: its upgrade swaps the running module.
+func TestAnUpgradeKeepsTheCopyHerConfigLists(t *testing.T) {
+	readyIn, restartWait = 60*time.Second, 100*time.Millisecond
+	t.Cleanup(func() { readyIn, restartWait = 60*time.Second, 5*time.Second })
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	mk := filepath.Join(tmp, "m")
+	plug := filepath.Join(mk, "plugins", "echo")
+	listed := filepath.Join(tmp, "checkout", "echo") // the config's copy (a checkout of the plugin)
+	for _, d := range []string{plug, listed} {
+		os.MkdirAll(filepath.Join(d, "bin"), 0o755)
+	}
+	buildGuest(t, filepath.Join(plug, "bin", "echo.wasm"))
+	b, _ := os.ReadFile(filepath.Join(plug, "bin", "echo.wasm"))
+	os.WriteFile(filepath.Join(listed, "bin", "echo.wasm"), b, 0o644)
+	manifest := func(dir, version string) {
+		os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte("name: echo\nversion: "+version+"\nmodule: {wasm: echo.wasm}\n"), 0o644)
+	}
+	manifest(listed, "0.9.0")
+	os.MkdirAll(filepath.Join(mk, ".nina-plugin"), 0o755)
+	os.WriteFile(filepath.Join(mk, ".nina-plugin", "marketplace.json"), []byte(`{"name": "m", "owner": {"name": "o"}, "plugins": [{"name": "echo", "source": "./plugins/echo"}]}`), 0o644)
+	manifest(plug, "1.0.0")
+	store := filepath.Join(tmp, "store")
+	st := &market.Store{Root: store}
+	if _, err := st.AddMarketplace(mk); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := Config{PluginStore: store, Plugins: []Plugin{{Name: "echo", Path: listed}}}
+	a := &App{c: c, procs: &procs{logf: t.Logf, data: filepath.Join(tmp, "data"), root: ctx},
+		live: &livePlugins{web: filepath.Join(tmp, "plugins-web")}}
+	m := newMarket(c, nil)
+	m.st, m.procs, m.reload = st, func() *procs { return a.procs }, a.reloadPlugins
+	runs := func() string {
+		s := a.procs.sup("echo")
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.pl.Path
+	}
+
+	if _, err := m.Action("plugin_install", "echo@m"); err != nil {
+		t.Fatal(err)
+	}
+	st1 := waitState(t, a.procs, "echo", "ready", 1)
+	if runs() != listed {
+		t.Fatalf("at first she runs %s, not the listed copy", runs())
+	}
+	manifest(plug, "2.0.0")
+	st.UpdateMarketplace("m")
+	if _, err := m.Action("plugin_install", "echo@m"); err != nil {
+		t.Fatal(err)
+	}
+	if runs() != listed || a.procs.sup("echo").status().Generation != st1.Generation {
+		t.Fatalf("upgraded: she runs %s (generation %d), not the listed copy her next start runs", runs(), a.procs.sup("echo").status().Generation)
+	}
+	if !strings.Contains(m.last, "echo 2.0.0 installed") || !strings.Contains(m.last, "she runs the copy her config lists, "+listed+" (0.9.0)") {
+		t.Fatalf("said %q", m.last)
+	}
+	if in, _ := st.Installed(); in["echo"].Version != "2.0.0" {
+		t.Fatalf("its installed copy: %+v", in["echo"])
+	}
+	var said []string // her start says which copy she runs
+	withInstalled(c.Plugins, store, func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) })
+	if len(said) != 1 || !strings.Contains(said[0], "her config lists it at "+listed+" (0.9.0), which she runs; its installed copy") ||
+		!strings.HasSuffix(said[0], "is 2.0.0") {
+		t.Fatalf("at her start: %q", said)
+	}
+}
