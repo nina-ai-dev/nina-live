@@ -86,7 +86,7 @@ func TestJazzAskedWhileJazzPlaysKeepsTheStationNamed(t *testing.T) {
 	}
 	now = now.Add(24 * time.Second)
 	h.Tick(nil)
-	h.OnEvent("switch[O=jazz,A=jazz]", nil, map[string]any{"genre": "jazz"})
+	h.OnEvent("switch[O=jazz]", nil, map[string]any{"genre": "jazz"})
 	if n, _ := h.Name("jazz"); n != "jazz ("+first+")" { // what her result line says
 		t.Fatalf("she says %q, the station playing is %q", n, first)
 	}
@@ -118,11 +118,28 @@ func TestTheStationNamedIsTheStationPlayed(t *testing.T) {
 	h.Tick(nil)
 	now = now.Add(20 * time.Minute)
 	h.Tick(nil)
-	h.OnEvent("switch[O=jazz,A=rock]", nil, map[string]any{"genre": "jazz"})
+	h.OnEvent("switch[O=jazz]", nil, map[string]any{"genre": "jazz"})
 	named, _ := h.Name("jazz")
 	waitPlaying(t, h, be, 2)
-	if p := nowOn(h); named != "jazz ("+p+")" {
+	p := nowOn(h)
+	if named != "jazz ("+p+")" {
 		t.Fatalf("she said %q, the player plays %q", named, p)
+	}
+	// The rule that decides names only what is wanted (nina-narratives devices/taste_domain.llp, the enumeration
+	// audit): what was on then gives way and the wanted one takes over, two rules of the taste that fire after it in
+	// the same beat. They are the rules' own bookkeeping: the host has tuned already and does nothing more. (CONTROL:
+	// give_way taken as a stop fails here; take_over taken as a play would find its station playing already.)
+	be.mu.Lock()
+	ops := len(be.ops)
+	be.mu.Unlock()
+	h.OnEvent("give_way[A=rock]", nil, nil)
+	h.OnEvent("take_over[O=jazz]", nil, nil)
+	time.Sleep(50 * time.Millisecond)
+	be.mu.Lock()
+	after := len(be.ops)
+	be.mu.Unlock()
+	if after != ops || nowOn(h) != p {
+		t.Fatalf("the two halves of a change moved the player: %d operations after %d, %q on after %q", after, ops, nowOn(h), p)
 	}
 }
 
@@ -140,7 +157,7 @@ func TestASkipScoresAndNamesTheStationLeft(t *testing.T) {
 	h.Search = func(context.Context, string, string) ([]Station, error) {
 		return []Station{{Name: "Rock FM", URL: "http://rock", Tags: []string{"rock"}}}, nil
 	}
-	h.OnEvent("switch[O=rock,A=jazz]", nil, map[string]any{"genre": "rock"})
+	h.OnEvent("switch[O=rock]", nil, map[string]any{"genre": "rock"})
 	waitPlaying(t, h, be, 2)
 	if out := h.Tick(nil); !slices.Contains(out, "+skipped(jazz)") {
 		t.Fatalf("the person left her jazz within seconds: no skip in %q", out)
@@ -163,7 +180,7 @@ func TestASkipScoresAndNamesTheStationLeft(t *testing.T) {
 		t.Fatalf("CONTROL: not the person's pick: %+v", h.cur)
 	}
 	now = now.Add(10 * time.Second)
-	h.OnEvent("switch[O=jazz,A=gx]", nil, map[string]any{"genre": "jazz"})
+	h.OnEvent("switch[O=jazz]", nil, map[string]any{"genre": "jazz"})
 	waitPlaying(t, h, be, 3)
 	if out := h.Tick(nil); slices.ContainsFunc(out, func(l string) bool { return strings.HasPrefix(l, "+skipped(") }) {
 		t.Fatalf("the person's own pick left: a skip %q", out)
@@ -173,7 +190,7 @@ func TestASkipScoresAndNamesTheStationLeft(t *testing.T) {
 	now = now.Add(10 * time.Second)
 	h.Moods = map[string][]string{"calm": {"ambient"}}
 	h.Tick(nil)
-	h.OnEvent("mood_switch[M=calm,O=ambient,A=jazz]", nil, nil)
+	h.OnEvent("mood_switch[M=calm,X=none,O=ambient]", nil, nil)
 	time.Sleep(50 * time.Millisecond)
 	if out := h.Tick(nil); slices.ContainsFunc(out, func(l string) bool { return strings.HasPrefix(l, "+skipped(") }) {
 		t.Fatalf("her mood's change: a skip %q", out)
