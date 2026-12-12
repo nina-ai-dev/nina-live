@@ -1,5 +1,5 @@
 # fakedesk: nina-google-plugin's adapter for the tools the invented desk answers (copied from its ontology.yaml at
-# 564e822), so her gate judges each deed as it judges Google's. Checked by nina-narratives ontology/providers.py.
+# 0dfec26), so her gate judges each deed as it judges Google's. Checked by nina-narratives ontology/providers.py.
 ontology: nina_ontology
 tools:
   google_calendar_events: {read: appointment}
