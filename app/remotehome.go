@@ -106,6 +106,10 @@ type remoteHome struct {
 	// them, the first (its posts go where the first's do)
 	more  []*remoteHome
 	first *remoteHome
+
+	// found: its devices at its last discovery (foundOK: it was reached), for a subject package (subject.go)
+	found   []homeDevice
+	foundOK bool
 }
 
 // rewire: its process started anew (a new generation, plugin-lifecycle): the map and the hosts' moods it had from her
@@ -313,6 +317,9 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 		if err := h.call(ctx, homeToolPrefix+"discover", map[string]any{"prev": string(prev), "overrides": string(ov)}, &d); err != nil {
 			return nil, err
 		}
+		h.mu.Lock()
+		h.found, h.foundOK = d.Devices, true
+		h.mu.Unlock()
 		if len(d.Map) == 0 || string(d.Map) == "null" {
 			if d.Devices == nil {
 				return nil, fmt.Errorf("%s discovers no home", h.name)
@@ -353,6 +360,12 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 		}
 		hw.Device = r
 	}
+	by := map[string]*remoteHome{h.name: h} // a subject package's orders, each to its device's provider (subject.go)
+	for _, o := range h.more {
+		by[o.name] = o
+	}
+	hw.Carrier = providerCarrier{by}
+	hw.Discovered = providersDiscovered(append([]*remoteHome{h}, h.more...))
 	h.mu.Lock()
 	h.mapPath = path
 	h.mu.Unlock()

@@ -271,6 +271,9 @@ func (h *remoteHome) discoverDevices(ctx context.Context, prev, ov []byte) ([]ho
 		stdlog.Printf("home: %v", err)
 		return nil, "", false
 	}
+	h.mu.Lock()
+	h.found, h.foundOK = d.Devices, true
+	h.mu.Unlock()
 	return d.Devices, d.Summary, true
 }
 

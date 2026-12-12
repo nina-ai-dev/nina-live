@@ -17,6 +17,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	stdlog "log"
 	"maps"
 	"math"
 	"os"
@@ -116,8 +117,12 @@ type Config struct {
 	ExplainConeStop string
 	// WorldBeat: the semantic world settles on its own clock, this often (the redesign's step 3: its updates
 	// never wait for the rules or the LLMs in the loop); 0: on the rules' beat, as before
-	WorldBeat       time.Duration
-	Device          metishome.Device
+	WorldBeat time.Duration
+	Device    metishome.Device
+	// Carrier, Discovered: a subject package's (metishome subject.go; HOME-MODEL.md §10 step 5): where its orders
+	// go, and the home its providers found, told to the world at her start when her composition has one
+	Carrier         metishome.Carrier
+	Discovered      func(context.Context) []*semhome.Discovered
 	Code            string // the build, for the world's checkpoints
 	CheckpointEvery int
 	CallTimeout     time.Duration
@@ -609,11 +614,18 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 		gateOf = k.gateOf
 	}
 	k.Home, err = metishome.Open(metishome.Options{GateOf: gateOf, Root: c.Root, Packages: c.Packages, Metisc: c.Metisc,
-		Sem: k.World.Home, Apply: k.World.Apply, Device: c.Device, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
+		Sem: k.World.Home, Apply: k.World.Apply, Device: c.Device, Carrier: c.Carrier, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
 		OnSurprise:  func(domain string, r map[string]any) { k.surprise(domain, r) },
 		OnReasoning: k.reasoning, OnTick: k.tick, Choices: c.ChoiceHooks})
 	if err != nil {
 		return err
+	}
+	if c.Discovered != nil && subjectPackages(c) { // the home its providers found (a subject package's: step 5)
+		for _, d := range c.Discovered(ctx) {
+			if _, err := k.World.Apply(semhome.Event{At: float64(time.Now().UnixNano()) / 1e9, Kind: "discovered", Home: d}); err != nil {
+				stdlog.Printf("home: %s's discovery: %v", d.Source, err)
+			}
+		}
 	}
 	if err := k.loadCharacter(ctx); err != nil {
 		return err
@@ -626,6 +638,7 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 			k.surprise("world", map[string]any{"kind": s.Kind, "key": s.Key, "why": s.Why})
 		}
 		if e.Kind == "settle" {
+			k.Home.Occurred(out.Occurred) // what the world saw happen: a subject package's matters (her log writes the world)
 			// what changed is told to her rules from here, the world's update: nobody looks (core/sensing.go)
 			k.senseLines(out.Lines, func(m string) map[string]bool {
 				h := k.World.Home
@@ -2045,4 +2058,24 @@ func mapperQuestion(text string) string {
 		return "Nothing was done: " + rest + ". Ask the person which " + arg + " they mean."
 	}
 	return ""
+}
+
+// subjectPackages: whether a package she serves is a subject package (a subject.yaml beside its program: its rules
+// name no device, the home is the world's as its providers found it; metishome subject.go).
+func subjectPackages(c Config) bool {
+	names := c.Packages
+	if len(names) == 0 { // a composition: its members are its domains
+		es, _ := os.ReadDir(filepath.Join(c.Root, "domains"))
+		for _, e := range es {
+			if e.IsDir() {
+				names = append(names, e.Name())
+			}
+		}
+	}
+	for _, n := range names {
+		if _, ok, _ := metishome.ReadSubject(filepath.Join(c.Root, "domains", n)); ok {
+			return true
+		}
+	}
+	return false
 }

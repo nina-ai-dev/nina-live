@@ -90,10 +90,16 @@ github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083 h1:0JDcvP4
 github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083/go.mod h1:YdrZ05xnooeP54y7m+/UvI23O1Td46PjWkLJu1VLObM=
 github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261211205636-43c9cd755120 h1:NPucNmK9Z95HwPMP8bHzAk565rORi6jTDv7zuJYScK8=
 github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261211205636-43c9cd755120/go.mod h1:rJ6AKLKKO52q8y+EO2ODnfVhcXithioDuRvBslUyxwU=
+github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261212143959-1dda49bf007c h1:NzT+WNlnFju1r31mfCPzORt/0WIHadvzERBkS8nYklE=
+github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261212143959-1dda49bf007c/go.mod h1:vxMCb2HXKXVSTFqpPzEiTfY6Ck43xfQP0vLd6YdJLEg=
+github.com/metis-lang-dev/metis-worlds v0.3.0/go.mod h1:LOqQsaVI/gKC9ch+fB2bSE6eKv6llrX6eSRtL+u6YWY=
+github.com/metis-lang-dev/metis-worlds v0.3.1-0.20261212135005-1e1720d23ca0 h1:hZhNReHzXloXAZl3kAjcTK6fVrZpOpdBv7Lv9eKHWuc=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261211222939-338aae6d8ac4 h1:AWlmKDY4T9KHh+OsBvm3wo4K3Q3Urp5QG+kz4LF1L4c=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261211222939-338aae6d8ac4/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261212103411-a0f418d687ce h1:q6Lnc1/F4qihrSVyxKIHuUb5GGkcIEwQV5BF5IL1OiM=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261212103411-a0f418d687ce/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
+github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261212135005-1e1720d23ca0 h1:l9pY0iCuk0Gzn7AaUaQJD5OIi9rB3L9Ewj4wT1MAP9E=
+github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261212135005-1e1720d23ca0/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
 github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL47Hk=
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261210211348-2d1e2cdbc490 h1:TNMqiMAH1QMI+gzic3gpMP/6E7ixqsNMxAzVhpETfQ0=
