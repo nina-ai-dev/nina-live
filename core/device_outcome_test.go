@@ -60,14 +60,14 @@ func TestFailedProviderCommandReachesTheVoice(t *testing.T) {
 	}
 	before := r.k.Log.Last()
 	for _, tool := range r.k.HomeToolsFrom(FromVoice) {
-		if tool.Name != "home_lights" {
+		if tool.Name != "home_devices" { // the lights: her member devices (HOME-MODEL.md §10 step 7)
 			continue
 		}
 		failed, succeeded := make(chan map[string]any, 1), make(chan map[string]any, 1)
 		for _, trial := range []struct {
 			words, role string
 			result      chan<- map[string]any
-		}{{"Turn off the bedroom light.", "l2", failed}, {"Turn off the study light.", "l3", succeeded}} {
+		}{{"Turn off the bedroom light.", "bedroom light", failed}, {"Turn off the study light.", "study light", succeeded}} {
 			go func() {
 				ctx := dialoguegate.WithPersonWords(context.Background(), trial.words)
 				trial.result <- ToolResult(tool.Call(ctx, map[string]any{"intent": "OFF", "device": trial.role}))
@@ -98,7 +98,7 @@ func TestFailedProviderCommandReachesTheVoice(t *testing.T) {
 			if err := json.Unmarshal(e.Data, &recorded); err != nil {
 				return err
 			}
-			if recorded.Args["device"] == "l2" {
+			if recorded.Args["device"] == "bedroom light" {
 				t.Error("the failed call was recorded as a replayable action")
 			}
 			return nil

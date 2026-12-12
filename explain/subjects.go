@@ -9,9 +9,11 @@ import (
 var domainWords = map[string][]string{
 	"music":  {"music", "radio", "station", "song", "songs", "playing", "channel", "quiet"},
 	"lights": {"light", "lights", "lamp", "lamps", "bright", "dark", "dim", "lumina", "lumină", "lumini"},
-	"light":  {"light", "lights", "lamp", "lamps", "bright", "dark", "dim", "lumina", "lumină", "lumini"},
-	"scenes": {"scene", "mode", "modes", "night", "away"},
-	"timers": {"timer", "timers", "alarm", "alarms"},
+	// her member for the home's devices, the lights' since HOME-MODEL.md §10 step 7 ("lights" stays for older logs)
+	"devices": {"light", "lights", "lamp", "lamps", "bright", "dark", "dim", "lumina", "lumină", "lumini", "device", "devices"},
+	"light":   {"light", "lights", "lamp", "lamps", "bright", "dark", "dim", "lumina", "lumină", "lumini"},
+	"scenes":  {"scene", "mode", "modes", "night", "away"},
+	"timers":  {"timer", "timers", "alarm", "alarms"},
 }
 
 func searchWords(text string) []string {

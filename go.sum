@@ -90,8 +90,16 @@ github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083 h1:0JDcvP4
 github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083/go.mod h1:YdrZ05xnooeP54y7m+/UvI23O1Td46PjWkLJu1VLObM=
 github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261212151949-40a7050b4979 h1:LmVpkIVPkMwfAglpcTz50NYe/0VYlN/1xJMUg949HVE=
 github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261212151949-40a7050b4979/go.mod h1:/cXKO8fkP/8o3WjXdDYK0AgpG4vW60V5ARJpitK5Oko=
+github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261212175810-53b18bbc69b2 h1:67SJU1r+tEQRSCSSWpHX078E7ja5c1LAdZvSyrhzn4A=
+github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261212175810-53b18bbc69b2/go.mod h1:/cXKO8fkP/8o3WjXdDYK0AgpG4vW60V5ARJpitK5Oko=
+github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261212183611-8d3f18b4a5c7 h1:zKn5RYmX7cEVuNXg+BOAws1fiNA9VecO07BNEBzvMig=
+github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261212183611-8d3f18b4a5c7/go.mod h1:/cXKO8fkP/8o3WjXdDYK0AgpG4vW60V5ARJpitK5Oko=
+github.com/metis-lang-dev/metis-worlds v0.3.0/go.mod h1:LOqQsaVI/gKC9ch+fB2bSE6eKv6llrX6eSRtL+u6YWY=
+github.com/metis-lang-dev/metis-worlds v0.3.1-0.20261212184426-4dcdfa2e5bb6 h1:1F6wz2Cic7lWxHuhCYGPwXwCLCg8/dR20NY5w4De8Mk=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261212151828-dc2bcf3be0c6 h1:RJ/qTSYRBYv3KbeeCwHFhd7Pw2kiwZaw3+l5ElVcd38=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261212151828-dc2bcf3be0c6/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
+github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261212184426-4dcdfa2e5bb6 h1:VjJXRBCOlfWSC7IOudOzD0ExeOO+Ve/cSi/IR+nsIa0=
+github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261212184426-4dcdfa2e5bb6/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
 github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL47Hk=
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261210211348-2d1e2cdbc490 h1:TNMqiMAH1QMI+gzic3gpMP/6E7ixqsNMxAzVhpETfQ0=

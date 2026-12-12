@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
 
@@ -96,6 +98,37 @@ func (k *Core) unwellWords(ctx context.Context, from int64) string {
 		}
 		return nil
 	}, "reasoning")
+	return strings.Join(out, " ")
+}
+
+// subjectUnwell: a subject package's refusal, the plugin words of its subject's devices whose plugin is down (its
+// rules bind no device: the subject is the world's, the last one framed for it). "": none, or no subject package.
+func (k *Core) subjectUnwell(pkg string) string {
+	if _, ok := k.subjectTakes[pkg]; !ok || k.World == nil || k.World.Home == nil {
+		return ""
+	}
+	k.framedMu.Lock()
+	members := k.framed[pkg]
+	k.framedMu.Unlock()
+	if len(members) == 0 {
+		return ""
+	}
+	h := k.World.Home
+	var ids []string
+	h.W.Lock()
+	for id, e := range h.W.Entries {
+		if slices.Contains(members, e.Attrs["handle"]) {
+			ids = append(ids, id)
+		}
+	}
+	h.W.Unlock()
+	sort.Strings(ids)
+	var out []string
+	for _, id := range ids {
+		if _, words, down := h.Unwell(id); down {
+			out = append(out, "("+words+".)")
+		}
+	}
 	return strings.Join(out, " ")
 }
 

@@ -968,7 +968,7 @@ func loopback(u string) bool {
 // homeLines are the domains whose lines say only what the home's own map names (its rooms and devices). Any other
 // domain's line may hold a person's words (what a timer is for, an item of a list), long after the request that said
 // them: taking out the words known is not enough. A domain not here keeps its lines on the device.
-var homeLines = map[string]bool{"lights": true, "air": true, "comfort": true, "scenes": true, "glow": true}
+var homeLines = map[string]bool{"devices": true, "lights": true, "air": true, "comfort": true, "scenes": true, "glow": true}
 
 var (
 	plainVerb   = regexp.MustCompile(`^[A-Z_]{1,24}$`)
