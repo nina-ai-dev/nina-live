@@ -244,7 +244,8 @@ type Backends struct {
 	Device metishome.Device // the home's devices (lights, air, media): the world's commands
 	// Carrier, Discovered: a subject package's orders to its devices' providers, and the homes they found (subject.go)
 	Carrier    metishome.Carrier
-	Discovered func(context.Context) []*semhome.Discovered
+	Discovered func(ctx context.Context, fresh bool) []*semhome.Discovered
+	Rediscover <-chan string
 	Agenda     agenda.Backend // her calendars and lists
 	// AgendaHandles: the agenda domain's handles on the deployment's (or its home's) lists and calendars
 	AgendaHandles map[string]string
@@ -482,7 +483,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		persona = string(b)
 	}
 	cc := core.Config{Still: c.Screen.Still, Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, NoHome: premisesIssue != "", RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
-		Device: b.Device, Carrier: b.Carrier, Discovered: b.Discovered, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
+		Device: b.Device, Carrier: b.Carrier, Discovered: b.Discovered, Rediscover: b.Rediscover, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Everybody: place.Everybody, Trusted: place.Trusted, GreetAfter: place.GreetAfter, SmallTalkAfter: place.SmallTalkAfter, DeviceSalt: deviceSalt(filepath.Dir(expand(c.Log))), Quiet: func() bool { return place.quietAt(now()) }, Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
 	if root != baseRoot {
 		cc.Temperament = filepath.Join(baseRoot, "persona.yaml")

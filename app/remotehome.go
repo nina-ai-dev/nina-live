@@ -107,9 +107,14 @@ type remoteHome struct {
 	more  []*remoteHome
 	first *remoteHome
 
-	// found: its devices at its last discovery (foundOK: it was reached), for a subject package (subject.go)
-	found   []homeDevice
-	foundOK bool
+	// found: its devices at its last discovery (foundOK: it was reached), and its home as the semantic world takes it
+	// when it tells that itself (HOME-MODEL.md step 6), for a subject package (subject.go)
+	found     []homeDevice
+	foundHome json.RawMessage
+	foundOK   bool
+	// rediscover: a provider asks her to discover its home again (home_rediscover: Home Assistant back after a loss),
+	// or its process started anew; the first's, shared by the others (subject.go)
+	rediscover chan string
 }
 
 // rewire: its process started anew (a new generation, plugin-lifecycle): the map and the hosts' moods it had from her
@@ -137,6 +142,7 @@ func (h *remoteHome) rewire(ctx context.Context) {
 		h.call(ctx, homeToolPrefix+"host", map[string]any{"package": pkg, "op": "set_moods", "tags": tags}, nil)
 	}
 	stdlog.Printf("home: %s wired again (its process started anew)", h.name)
+	h.asked(h.name) // its home as it finds it now (subject.go)
 }
 
 // call: one of its nina_home_ tools, its JSON answer into out (nil: none wanted). A session lost (the process started
@@ -310,6 +316,7 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 		var d struct {
 			Map     json.RawMessage `json:"map"`
 			Devices []homeDevice    `json:"devices"`
+			Home    json.RawMessage `json:"home"`
 			Report  json.RawMessage `json:"report"`
 			Summary string          `json:"summary"`
 			Notes   []string        `json:"notes"`
@@ -318,7 +325,7 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 			return nil, err
 		}
 		h.mu.Lock()
-		h.found, h.foundOK = d.Devices, true
+		h.found, h.foundHome, h.foundOK = d.Devices, d.Home, true
 		h.mu.Unlock()
 		if len(d.Map) == 0 || string(d.Map) == "null" {
 			if d.Devices == nil {
@@ -366,6 +373,7 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 	}
 	hw.Carrier = providerCarrier{by}
 	hw.Discovered = providersDiscovered(append([]*remoteHome{h}, h.more...))
+	hw.Rediscover = h.rediscoveries()
 	h.mu.Lock()
 	h.mapPath = path
 	h.mu.Unlock()
@@ -512,6 +520,8 @@ func (h *remoteHome) posted(action string, arg []byte) (any, error) {
 		h.mu.Lock()
 		h.observed = a.Lines
 		h.mu.Unlock()
+	case "home_rediscover": // its home may have changed (Home Assistant back after a loss): discovered again (subject.go)
+		src.ask(h.name)
 	case "home_presence":
 		var a struct {
 			Presence core.Presence `json:"presence"`

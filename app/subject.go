@@ -13,7 +13,9 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	stdlog "log"
 	"strings"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
@@ -92,16 +94,26 @@ func (c providerCarrier) Carry(o semhome.Order) error {
 
 var _ metishome.Carrier = providerCarrier{}
 
-// providersDiscovered: what each of her providers found at its last discovery, as the world takes it.
-func providersDiscovered(homes []*remoteHome) func(context.Context) []*semhome.Discovered {
-	return func(context.Context) []*semhome.Discovered {
+// providersDiscovered: each of her providers' home as the world takes it: the one it told itself (its `home`, step
+// 6), else its device list read as one (discoveredOf: a provider that does not tell it yet). fresh: each asked again
+// now (a rediscovery), else as its last discovery found it. A provider not reached is left out: the world keeps what
+// it last said of it.
+func providersDiscovered(homes []*remoteHome) func(context.Context, bool) []*semhome.Discovered {
+	return func(ctx context.Context, fresh bool) []*semhome.Discovered {
 		var out []*semhome.Discovered
 		for _, h := range homes {
+			if fresh {
+				h.fetchHome(ctx)
+			}
 			h.mu.Lock()
-			found, ok := h.found, h.foundOK
+			found, home, ok := h.found, h.foundHome, h.foundOK
 			h.mu.Unlock()
 			if !ok {
-				continue // not reached: the world keeps what it last said
+				continue
+			}
+			if d := toldHome(h.name, home); d != nil {
+				out = append(out, d)
+				continue
 			}
 			d, _ := discoveredOf(h.name, found)
 			out = append(out, d)
@@ -109,3 +121,71 @@ func providersDiscovered(homes []*remoteHome) func(context.Context) []*semhome.D
 		return out
 	}
 }
+
+// toldHome: a provider's own `home` as the world's discovered event, under its name in her configuration (nil: it
+// told none).
+func toldHome(source string, home json.RawMessage) *semhome.Discovered {
+	if len(home) == 0 || string(home) == "null" {
+		return nil
+	}
+	var d semhome.Discovered
+	if err := json.Unmarshal(home, &d); err != nil {
+		stdlog.Printf("home: %s's home: %v", source, err)
+		return nil
+	}
+	d.Source = source
+	return &d
+}
+
+// fetchHome: its discovery asked again, for its home only (the slot model's map it answers too is not taken here).
+func (h *remoteHome) fetchHome(ctx context.Context) {
+	if err := h.ready(ctx); err != nil {
+		stdlog.Printf("home: %s: %v", h.name, err)
+		return
+	}
+	var d struct {
+		Devices []homeDevice    `json:"devices"`
+		Home    json.RawMessage `json:"home"`
+	}
+	if err := h.call(ctx, homeToolPrefix+"discover", map[string]any{}, &d); err != nil {
+		stdlog.Printf("home: %s: its discovery again: %v", h.name, err)
+		h.mu.Lock()
+		h.foundOK = false
+		h.mu.Unlock()
+		return
+	}
+	h.mu.Lock()
+	h.found, h.foundHome, h.foundOK = d.Devices, d.Home, true
+	h.mu.Unlock()
+}
+
+// rediscoveries: the channel its providers' asks come on (the first's; a further provider's go to it).
+func (h *remoteHome) rediscoveries() <-chan string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.rediscover == nil {
+		h.rediscover = make(chan string, 8)
+	}
+	return h.rediscover
+}
+
+// ask: its home to be discovered again (name: the provider that asks). Never waits: an ask while one waits is the same.
+func (h *remoteHome) ask(name string) {
+	root := h
+	if h.first != nil {
+		root = h.first
+	}
+	root.mu.Lock()
+	c := root.rediscover
+	root.mu.Unlock()
+	if c == nil {
+		return
+	}
+	select {
+	case c <- name:
+	default:
+	}
+}
+
+// asked: the same, from its own process's new start.
+func (h *remoteHome) asked(name string) { h.ask(name) }

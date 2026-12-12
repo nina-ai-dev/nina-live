@@ -100,7 +100,10 @@ type HomeWiring struct {
 	// Carrier: a subject package's orders, each to the provider of its device (metishome subject.go); Discovered:
 	// what each provider found, as the semantic world's discovered event takes it (for a subject package only)
 	Carrier    metishome.Carrier
-	Discovered func(context.Context) []*semhome.Discovered
+	Discovered func(ctx context.Context, fresh bool) []*semhome.Discovered
+	// Rediscover: a provider's name each time its home should be discovered again (Home Assistant back after a loss,
+	// its process started anew)
+	Rediscover <-chan string
 }
 
 // Husher is a sound of the home that stops while the person and she talk (Hush) and goes on after (Continue):

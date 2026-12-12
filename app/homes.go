@@ -264,15 +264,16 @@ func (h *remoteHome) discoverDevices(ctx context.Context, prev, ov []byte) ([]ho
 		return nil, "", false
 	}
 	var d struct {
-		Devices []homeDevice `json:"devices"`
-		Summary string       `json:"summary"`
+		Devices []homeDevice    `json:"devices"`
+		Summary string          `json:"summary"`
+		Home    json.RawMessage `json:"home"`
 	}
 	if err := h.call(ctx, homeToolPrefix+"discover", map[string]any{"prev": string(prev), "overrides": string(ov)}, &d); err != nil {
 		stdlog.Printf("home: %v", err)
 		return nil, "", false
 	}
 	h.mu.Lock()
-	h.found, h.foundOK = d.Devices, true
+	h.found, h.foundHome, h.foundOK = d.Devices, d.Home, true
 	h.mu.Unlock()
 	return d.Devices, d.Summary, true
 }

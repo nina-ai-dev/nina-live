@@ -17,7 +17,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	stdlog "log"
 	"maps"
 	"math"
 	"os"
@@ -122,8 +121,9 @@ type Config struct {
 	// Carrier, Discovered: a subject package's (metishome subject.go; HOME-MODEL.md §10 step 5): where its orders
 	// go, and the home its providers found, told to the world at her start when her composition has one
 	Carrier         metishome.Carrier
-	Discovered      func(context.Context) []*semhome.Discovered
-	Code            string // the build, for the world's checkpoints
+	Discovered      func(ctx context.Context, fresh bool) []*semhome.Discovered
+	Rediscover      <-chan string // a provider's ask: its home discovered again (rediscover.go)
+	Code            string        // the build, for the world's checkpoints
 	CheckpointEvery int
 	CallTimeout     time.Duration
 	Levels          map[string]string // a rule's reply kind → context | info | important | urgent | drop
@@ -153,8 +153,9 @@ type Config struct {
 }
 
 type Core struct {
-	ways    ways          // a plan's ways offered to the person (core/ways.go)
-	planner *plan.Planner // her planner, once its tool is had (core/plan.go)
+	subjectHome bool          // a subject package served: the world holds the home its providers found (rediscover.go)
+	ways        ways          // a plan's ways offered to the person (core/ways.go)
+	planner     *plan.Planner // her planner, once its tool is had (core/plan.go)
 	// the home's levels for her rules (core/levels.go): the ontology's table of ways in, and what was so at the last look
 	carriers []carrier
 	levelMu  sync.Mutex
@@ -621,11 +622,9 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 		return err
 	}
 	if c.Discovered != nil && subjectPackages(c) { // the home its providers found (a subject package's: step 5)
-		for _, d := range c.Discovered(ctx) {
-			if _, err := k.World.Apply(semhome.Event{At: float64(time.Now().UnixNano()) / 1e9, Kind: "discovered", Home: d}); err != nil {
-				stdlog.Printf("home: %s's discovery: %v", d.Source, err)
-			}
-		}
+		k.subjectHome = true
+		k.discovered(ctx, false)
+		go k.rediscoveries(ctx)
 	}
 	if err := k.loadCharacter(ctx); err != nil {
 		return err
@@ -1792,7 +1791,10 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 				return o.Status, o.Text
 			}})
 	}
-	out = append(out, k.homeReadTool())         // a read, answered from her world: no deed (read.go)
+	out = append(out, k.homeReadTool()) // a read, answered from her world: no deed (read.go)
+	if k.subjectHome {
+		out = append(out, k.homeFindTool()) // the home discovered again, at the person's word (rediscover.go)
+	}
 	return append(out, k.PackageTools(from)...) // installed plugins' own rules' cards (packages.go)
 }
 

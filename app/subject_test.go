@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"testing"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
@@ -38,5 +39,19 @@ func TestAProvidersDevicesAreTheWorldsDiscovery(t *testing.T) {
 	}
 	if len(names) != 3 {
 		t.Fatalf("the world names %v", names)
+	}
+}
+
+// A provider that tells its home itself (HOME-MODEL.md step 6) is taken as it told it, under its name in her
+// configuration; one that does not is read from its device list; one not reached is left out.
+func TestAProvidersOwnHomeIsTakenAsItToldIt(t *testing.T) {
+	told := &remoteHome{name: "home-assistant", foundOK: true,
+		foundHome: []byte(`{"source":"whatever","rooms":[{"uid":"a1","name":"Hall"}],"devices":[{"uid":"u1","name":"Hall light","room":"a1","kind":"light","entity":"light.hall","can":["power"]}]}`)}
+	listed := &remoteHome{name: "tuya", foundOK: true, found: []homeDevice{{Kind: "light", Entity: "light.tuya_x", Name: "Lamp", Room: "Study"}}}
+	gone := &remoteHome{name: "prana", found: []homeDevice{{Kind: "unit", Name: "Prana"}}}
+	ds := providersDiscovered([]*remoteHome{told, listed, gone})(context.Background(), false)
+	if len(ds) != 2 || ds[0].Source != "home-assistant" || len(ds[0].Devices) != 1 || ds[0].Devices[0].Entity != "light.hall" ||
+		ds[1].Source != "tuya" || len(ds[1].Devices) != 1 || ds[1].Rooms[0].UID != "study" {
+		t.Fatalf("%+v", ds)
 	}
 }

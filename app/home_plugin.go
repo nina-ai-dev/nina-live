@@ -84,7 +84,7 @@ func homeOver(b Backends, h registry.HomeWiring) Backends {
 		}
 	}
 	if b.Carrier == nil {
-		b.Carrier, b.Discovered = h.Carrier, h.Discovered
+		b.Carrier, b.Discovered, b.Rediscover = h.Carrier, h.Discovered, h.Rediscover
 	}
 	if b.Agenda == nil {
 		b.Agenda, b.AgendaHandles = h.Agenda, h.AgendaHandles
