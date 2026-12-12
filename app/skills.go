@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nina-ai-dev/nina-live/agenda"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -148,6 +149,13 @@ func (a *procAgenda) AddItem(ctx context.Context, id, summary, due, note string)
 
 func (a *procAgenda) RemoveItem(ctx context.Context, id, item string) error {
 	return a.call(ctx, "nina_agenda_remove", map[string]any{"id": id, "item": item}, nil)
+}
+
+// RemoveHerEvent: one of her own events off a calendar (agenda.EventRemover), the provider judging by her mark.
+func (a *procAgenda) RemoveHerEvent(ctx context.Context, id, words, day, mark string) (agenda.Removal, error) {
+	var r agenda.Removal
+	err := a.call(ctx, "nina_agenda_unevent", map[string]any{"id": id, "words": words, "day": day, "note": mark}, &r)
+	return r, err
 }
 
 // Items: a list's open items (agenda.Backend; its status: needs_action only, the provider's open ones).

@@ -19,5 +19,26 @@ type Backend interface {
 	Items(ctx context.Context, id string) ([]string, error)
 }
 
+// EventRemover is a backend that can take one of her own events off a calendar (the agenda's remove_cal, as her
+// task's google_calendar_remove does; nina-controller, 2026-12-12): the one event within the next 60 days whose
+// title has the words (on day, "2006-01-02", when one is given), and only if it carries her mark and has nobody
+// invited. Anything else is left, and the Removal says why. A backend without it takes nothing off a calendar.
+type EventRemover interface {
+	RemoveHerEvent(ctx context.Context, id, words, day, mark string) (Removal, error)
+}
+
+// Removal is what RemoveHerEvent did: Left empty, the event was taken off; else why it was left.
+type Removal struct {
+	Left  string `json:"left,omitempty"`  // LeftTheirs, LeftShared, LeftUnclear
+	Event string `json:"event,omitempty"` // the event ("Water the plants (2026-12-08 09:00)"), or the several
+}
+
+// Why an event was left on the calendar: each is the agenda's outcome atom of that name (theirs(C) …).
+const (
+	LeftTheirs  = "theirs"  // the person's own: it does not carry her mark
+	LeftShared  = "shared"  // people are invited to it
+	LeftUnclear = "unclear" // no event has the words, or several have
+)
+
 // ErrNoItems: the backend cannot list a list's items.
 var ErrNoItems = errors.New("the list's items are not known")

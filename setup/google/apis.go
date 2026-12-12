@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/nina-ai-dev/nina-live/agenda"
 )
 
 // Token is the credential file: the OAuth client and the person's refresh token.
@@ -406,6 +408,54 @@ func (c *Client) Events(ctx context.Context, id string, window time.Duration, n 
 			s += " (" + e.Location + ")"
 		}
 		out = append(out, s)
+	}
+	return out, nil
+}
+
+// RemoveHerEvent takes one of her own events off a calendar (agenda.EventRemover): the one in the next 60 days whose
+// title has the words (case aside; on day when one is given), only if its description carries her mark and nobody is
+// invited, Google mailing no one. Anything else is left, and said why (the plugin's google_calendar_remove, alike).
+func (c *Client) RemoveHerEvent(ctx context.Context, id, words, day, mark string) (agenda.Removal, error) {
+	now := c.Now()
+	q := url.Values{"timeMin": {now.Format(time.RFC3339)}, "timeMax": {now.AddDate(0, 0, 60).Format(time.RFC3339)},
+		"singleEvents": {"true"}, "orderBy": {"startTime"}, "maxResults": {"250"}}
+	var r struct {
+		Items []struct {
+			ID, Summary, Description string
+			Start                    struct{ DateTime, Date string }
+			Attendees                []struct{ Email string }
+		}
+	}
+	if err := c.call(ctx, "GET", c.CalendarURL+"/calendars/"+url.PathEscape(id)+"/events?"+q.Encode(), nil, &r); err != nil {
+		return agenda.Removal{}, err
+	}
+	w := strings.ToLower(strings.TrimSpace(words))
+	type found struct{ id, at string }
+	var hits []found
+	var one int
+	var said []string
+	for k, e := range r.Items {
+		at := e.Start.Date
+		if t, err := time.Parse(time.RFC3339, e.Start.DateTime); err == nil {
+			at = t.In(now.Location()).Format("2006-01-02 15:04")
+		}
+		if w == "" || !strings.Contains(strings.ToLower(e.Summary), w) || (day != "" && !strings.HasPrefix(at, day)) {
+			continue
+		}
+		hits, one = append(hits, found{e.ID, at}), k
+		said = append(said, e.Summary+" ("+at+")")
+	}
+	if len(hits) != 1 {
+		return agenda.Removal{Left: agenda.LeftUnclear, Event: strings.Join(said, "; ")}, nil
+	}
+	e, out := r.Items[one], agenda.Removal{Event: said[0]}
+	switch {
+	case !strings.Contains(e.Description, mark):
+		out.Left = agenda.LeftTheirs
+	case len(e.Attendees) > 0:
+		out.Left = agenda.LeftShared
+	default:
+		return out, c.call(ctx, "DELETE", c.CalendarURL+"/calendars/"+url.PathEscape(id)+"/events/"+url.PathEscape(e.ID)+"?sendUpdates=none", nil, nil)
 	}
 	return out, nil
 }

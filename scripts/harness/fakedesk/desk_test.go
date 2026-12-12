@@ -251,6 +251,19 @@ func TestHerAgendasCallsAndNoWorld(t *testing.T) {
 	if got := call(d, "nina_agenda_remove", `{"id": "My tasks", "item": "Send signed contract"}`); got != "{}" {
 		t.Errorf("remove: %s", got)
 	}
+	// her agenda's remove_cal: the plugin's one rule, in its shape (CONTROLS: the person's own, guests, none, no words)
+	for _, c := range []struct{ args, want string }{
+		{`{"id": "primary", "words": "dentist"}`, `{"left":"theirs","event":"Dentist (2027-03-09 10:00)"}`},
+		{`{"id": "primary", "words": "lunch"}`, `{"left":"shared","event":"Team lunch (2027-03-10 12:00)"}`},
+		{`{"id": "primary", "words": "yoga"}`, `{"left":"unclear"}`},
+		{`{"id": "primary"}`, "error: words: words of the event's title"},
+		{`{"id": "primary", "words": "plants", "note": "(set by Nina)"}`, `{"event":"Water the plants (2027-03-09 15:00)"}`},
+		{`{"id": "primary", "words": "plants"}`, `{"left":"unclear"}`}, // taken off: gone
+	} {
+		if got := call(d, "nina_agenda_unevent", c.args); got != c.want {
+			t.Errorf("unevent %s:\n got %s\nwant %s", c.args, got, c.want)
+		}
+	}
 	if got := call(load(t, `{"now": "2027-03-08 09:00"}`), "google_calendar_events", `{"days": "1"}`); got != "no events from now to the end of Tue 9 Mar" {
 		t.Errorf("CONTROL: an empty calendar: %q", got)
 	}
@@ -275,7 +288,7 @@ func TestItsManifestAndAdapterNameWhatItAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := regexp.MustCompile(`(?m)^    - name: (\w+)$`).FindAllStringSubmatch(string(manifest), -1)
-	if len(names) != 26 {
+	if len(names) != 27 {
 		t.Fatalf("its manifest has %d tools", len(names))
 	}
 	d := load(t, world)

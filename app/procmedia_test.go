@@ -61,6 +61,8 @@ func fakeMedia(t *testing.T) (*httptest.Server, func() []string) {
 				res = text(map[string]any{"Items": []any{"milk", "bread"}})
 			case "nina_agenda_events":
 				res = text(map[string]any{"Events": []any{"Mon 10:00 dentist"}})
+			case "nina_agenda_unevent":
+				res = text(map[string]any{"left": "theirs", "event": "Dentist (2026-12-07 10:00)"})
 			case "nina_agenda_add", "nina_agenda_remove", "nina_agenda_event":
 				res = text(map[string]any{})
 			case "nina_mail_search", "nina_mail_read", "nina_mail_draft": // her mail: the provider answers in words

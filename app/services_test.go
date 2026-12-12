@@ -10,6 +10,7 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
+	"github.com/nina-ai-dev/nina-live/agenda"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/services/weather"
 	"gopkg.in/yaml.v3"
@@ -99,6 +100,45 @@ func (r recAgenda) RemoveItem(_ context.Context, id, item string) error {
 	return nil
 }
 func (r recAgenda) Items(context.Context, string) ([]string, error) { return nil, nil }
+
+// recRemover is a recorded agenda that takes her own events off (agenda.EventRemover).
+type recRemover struct{ recAgenda }
+
+func (r recRemover) RemoveHerEvent(_ context.Context, id, words, _, _ string) (agenda.Removal, error) {
+	*r.adds = append(*r.adds, r.who+" unevent "+id+" "+words)
+	return agenda.Removal{Event: words}, nil
+}
+
+// TestAWrapperKeepsWhatItsAgendaCanDo: the agenda's wrappers (the shopping list's routing, the observer's poke) pass
+// an event's removal to the backend that can do it. CONTROL: routed to one that cannot (the household's), it is an
+// error, and nothing is asked of the other.
+func TestAWrapperKeepsWhatItsAgendaCanDo(t *testing.T) {
+	var adds []string
+	_, be := keepShopping(map[string]string{"nina_cal": "primary"}, recRemover{recAgenda{"google", &adds}}, recAgenda{"home", &adds},
+		map[string]string{"nina_cal": "calendar.nina"})
+	o := &observer{poke: make(chan struct{}, 1)}
+	ctx := context.Background()
+	for _, b := range []agenda.Backend{be, poked{be, o}} {
+		er, ok := b.(agenda.EventRemover)
+		if !ok {
+			t.Fatalf("%T hides what its agenda can do", b)
+		}
+		if r, err := er.RemoveHerEvent(ctx, "primary", "plants", "", agenda.Mark); err != nil || r.Event != "plants" {
+			t.Errorf("%T: %+v %v", b, r, err)
+		}
+		if _, err := er.RemoveHerEvent(ctx, "calendar.nina", "plants", "", agenda.Mark); err == nil {
+			t.Errorf("CONTROL %T: the household's calendar took an event off", b)
+		}
+	}
+	if strings.Join(adds, "; ") != "google unevent primary plants; google unevent primary plants" {
+		t.Fatalf("asked: %v", adds)
+	}
+	select {
+	case <-o.poke:
+	default:
+		t.Error("a removal did not poke the observer")
+	}
+}
 
 // TestTheShoppingListStaysTheHouseholds: with Google's agenda by the person's choice, the shopping list is still the
 // deployment's (Home Assistant's), written there and read there beside Google's lists; the tasks and calendar Google's.

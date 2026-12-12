@@ -27,7 +27,7 @@ var Outcomes = []string{"done", "refused"}
 
 // Write is one item written (the log's record).
 type Write struct {
-	Kind    string `json:"kind"` // event | todo
+	Kind    string `json:"kind"` // event | todo | remove | remove_cal
 	Target  string `json:"target"`
 	Entity  string `json:"entity"`
 	Summary string `json:"summary"`
@@ -52,6 +52,7 @@ type Host struct {
 
 	mu     sync.Mutex
 	failed []string
+	left   []string // why events were left on a calendar: +theirs(C), +shared(C), +unclear(C)
 }
 
 // GoogleDefault are the handles on Google's own services (the agenda on Google by the person's choice, no
@@ -71,7 +72,8 @@ func (h *Host) Tick(map[string]int) []string {
 	for _, t := range h.failed {
 		out = append(out, "+failed("+t+")")
 	}
-	h.failed = nil
+	out = append(out, h.left...)
+	h.failed, h.left = nil, nil
 	return out
 }
 
@@ -86,7 +88,7 @@ func (h *Host) Name(handle string) (string, bool) {
 // OnEvent takes an accepted write (an event is named after its rule: event[C=nina_cal]).
 func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 	rule, _, _ := strings.Cut(name, "[")
-	if (rule != "event" && rule != "todo" && rule != "remove") || len(args) == 0 {
+	if (rule != "event" && rule != "todo" && rule != "remove" && rule != "remove_cal") || len(args) == 0 {
 		return
 	}
 	target := args[0]
@@ -154,6 +156,37 @@ func (h *Host) write(kind, target string, p map[string]any) {
 		}
 		w.Summary = item
 		err = h.do(func(ctx context.Context) error { return h.Backend.RemoveItem(ctx, w.Entity, item) })
+	case kind == "remove_cal": // one of her own events off a calendar: the backend's to judge by her mark
+		er, ok := h.Backend.(EventRemover)
+		if !ok {
+			err = fmt.Errorf("its calendar service takes no event off")
+			break
+		}
+		day := str(p["due"])
+		if day == "" {
+			day = str(p["start"])
+		}
+		if t, e := time.ParseInLocation("2006-01-02", day[:min(len(day), 10)], time.Local); e == nil {
+			w.Due = t.Format("2006-01-02")
+		}
+		var r Removal
+		err = h.do(func(ctx context.Context) (e error) {
+			r, e = er.RemoveHerEvent(ctx, w.Entity, w.Summary, w.Due, Mark)
+			return
+		})
+		if r.Event != "" {
+			w.Summary = r.Event
+		}
+		if err == nil && r.Left != "" {
+			why := r.Left
+			if why != LeftTheirs && why != LeftShared {
+				why = LeftUnclear
+			}
+			w.Err = "left: " + why
+			h.mu.Lock()
+			h.left = append(h.left, "+"+why+"("+target+")")
+			h.mu.Unlock()
+		}
 	}
 	if err != nil {
 		w.Err = err.Error()

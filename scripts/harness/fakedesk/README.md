@@ -11,7 +11,7 @@ It never reaches a real account, and it is for tests only.
 
 ## What it answers
 
-The 26 of the Google plugin's tools that are a desk's (`plugin.yaml`, copied from the plugin at the commit its first
+The 27 of the Google plugin's tools that are a desk's (`plugin.yaml`, copied from the plugin at the commit its first
 lines name): the calendar (`google_calendar_events`, `_add`, `_remove`, `_invite`, `google_calendars`,
 `google_free_time`), documents (`google_docs_find`, `google_doc_read`, `_write`, `_change`, `_remove`, `_share`),
 task lists (`google_task_lists`, `google_tasks`, `google_task_add`, `_remove`), `google_search`, and her own calls

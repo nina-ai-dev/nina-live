@@ -952,7 +952,7 @@ func TestAnAPIErrorIsHerStrain(t *testing.T) {
 }
 
 // TestNinaTakesItemsOffLists: REMOVE finds the list's own item by its name as said and removes it;
-// the shopping list is a list of its own; a calendar is not a list to take things off.
+// the shopping list is a list of its own; nothing comes off the person's own calendar.
 func TestNinaTakesItemsOffLists(t *testing.T) {
 	var mu sync.Mutex
 	var calls []map[string]any
@@ -978,8 +978,8 @@ func TestNinaTakesItemsOffLists(t *testing.T) {
 	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "milk", "list": "shopping list"})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if o := r.k.Home.Call(ctx, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "Dentist", "list": "nina"}); o.Status != "refused" {
-		t.Fatalf("off a calendar: %s %s", o.Status, o.Text)
+	if o := r.k.Home.Call(ctx, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "Dentist", "list": "my own calendar"}); o.Status != "refused" {
+		t.Fatalf("off the person's own calendar: %s %s", o.Status, o.Text) // her own events off hers: TestNinaTakesOnlyHerOwnEventsOffACalendar
 	}
 	time.Sleep(300 * time.Millisecond)
 	mu.Lock()
@@ -996,6 +996,73 @@ func TestNinaTakesItemsOffLists(t *testing.T) {
 	if c := calls[2]; c["service"] != "todo.remove_item" || c["entity_id"] != "todo.shopping_list" || c["item"] != "Milk" {
 		t.Fatalf("off the shopping list: %v", c)
 	}
+}
+
+// TestNinaTakesOnlyHerOwnEventsOffACalendar: REMOVE on her calendar (the agenda's remove_cal, aligned with her task's
+// google_calendar_remove; nina-controller, 2026-12-12) asks the backend to take off the one event with the words, her
+// mark given to tell hers; what the backend left is said, and why. CONTROLS: the person's own calendar is refused by the
+// rules and the backend never asked; a backend that cannot take events off fails, and that is said.
+func TestNinaTakesOnlyHerOwnEventsOffACalendar(t *testing.T) {
+	cal := &herCalendar{}
+	rigAgenda = &agenda.Host{Entities: testHandles, Backend: cal}
+	defer func() { rigAgenda = nil }()
+	r := newRig(t, tasks.All)
+	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "Water the plants", "calendar": "nina"})
+	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "dentist", "calendar": "nina"})
+	waitHeard(t, r.v, "That event on my calendar is yours, not one I put there")
+	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "team lunch", "calendar": "nina"})
+	waitHeard(t, r.v, "has people invited: cancelling it is yours")
+	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "water", "calendar": "nina", "due": "2026-12-09"})
+	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "yoga", "calendar": "nina"})
+	waitHeard(t, r.v, "I did not find one event by that name on my calendar")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if o := r.k.Home.Call(ctx, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "dentist", "calendar": "my own calendar"}); o.Status != "refused" {
+		t.Fatalf("off the person's own calendar: %s %s", o.Status, o.Text)
+	}
+	time.Sleep(300 * time.Millisecond)
+	cal.mu.Lock()
+	got := strings.Join(cal.asked, "|")
+	cal.mu.Unlock()
+	if want := "calendar.nina Water the plants  (set by Nina)|calendar.nina dentist  (set by Nina)|calendar.nina team lunch  (set by Nina)|" +
+		"calendar.nina water 2026-12-09 (set by Nina)|calendar.nina yoga  (set by Nina)"; got != want {
+		t.Fatalf("asked:\n got %q\nwant %q", got, want)
+	}
+}
+
+// TestACalendarThatTakesNothingOffSaysSo: a backend without agenda.EventRemover (Home Assistant's) takes no event
+// off; the removal fails and that is said.
+func TestACalendarThatTakesNothingOffSaysSo(t *testing.T) {
+	rigAgenda = &agenda.Host{Entities: testHandles, Backend: haAgenda{Call: func(context.Context, string, string, map[string]any) error { return nil }}}
+	defer func() { rigAgenda = nil }()
+	r := newRig(t, tasks.All)
+	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "Water the plants", "calendar": "nina"})
+	waitHeard(t, r.v, "It did not reach my calendar")
+}
+
+// herCalendar is a calendar backend that takes her own events off (agenda.EventRemover): plants is hers, dentist the
+// person's, team lunch has guests, water is two events unless a day is given.
+type herCalendar struct {
+	haAgenda
+	mu    sync.Mutex
+	asked []string
+}
+
+func (c *herCalendar) RemoveHerEvent(_ context.Context, id, words, day, mark string) (agenda.Removal, error) {
+	c.mu.Lock()
+	c.asked = append(c.asked, id+" "+words+" "+day+" "+mark)
+	c.mu.Unlock()
+	switch w := strings.ToLower(words); {
+	case strings.Contains(w, "plants"):
+		return agenda.Removal{Event: "Water the plants (2026-12-08 09:00)"}, nil
+	case w == "dentist":
+		return agenda.Removal{Left: agenda.LeftTheirs, Event: "Dentist (2026-12-07 10:00)"}, nil
+	case w == "team lunch":
+		return agenda.Removal{Left: agenda.LeftShared, Event: "Team lunch (2026-12-10 12:00)"}, nil
+	case w == "water" && day != "":
+		return agenda.Removal{Event: "Water the garden (2026-12-09 09:00)"}, nil
+	}
+	return agenda.Removal{Left: agenda.LeftUnclear}, nil
 }
 
 // listed is a Home Assistant agenda whose lists' items are given (the test's).

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"strings"
 	"sync"
@@ -189,6 +190,9 @@ func (r routed) RemoveItem(ctx context.Context, id, item string) error {
 func (r routed) Items(ctx context.Context, id string) ([]string, error) {
 	return r.pick(id).Items(ctx, id)
 }
+func (r routed) RemoveHerEvent(ctx context.Context, id, words, day, mark string) (agenda.Removal, error) {
+	return removeHerEvent(ctx, r.pick(id), id, words, day, mark)
+}
 
 func (m *mixed) Calendars() []Named {
 	if m.lists == nil {
@@ -287,6 +291,22 @@ func (p poked) AddItem(ctx context.Context, id, summary, due, note string) error
 }
 func (p poked) RemoveItem(ctx context.Context, id, item string) error {
 	return p.after(p.Backend.RemoveItem(ctx, id, item))
+}
+func (p poked) RemoveHerEvent(ctx context.Context, id, words, day, mark string) (agenda.Removal, error) {
+	r, err := removeHerEvent(ctx, p.Backend, id, words, day, mark)
+	if r.Left != "" {
+		return r, err
+	}
+	return r, p.after(err)
+}
+
+// removeHerEvent: the backend's own (agenda.EventRemover), or an error: a wrapper keeps what it wraps can do.
+func removeHerEvent(ctx context.Context, b agenda.Backend, id, words, day, mark string) (agenda.Removal, error) {
+	er, ok := b.(agenda.EventRemover)
+	if !ok {
+		return agenda.Removal{}, fmt.Errorf("its calendar service takes no event off")
+	}
+	return er.RemoveHerEvent(ctx, id, words, day, mark)
 }
 
 func (o *observer) Lines() []string {
