@@ -795,7 +795,10 @@ func waitWords(st Step) string {
 }
 
 // Install keeps one of her own routines (her character's day: what she does at its times with no word from a
-// person), armed, as given: set again when it differs from the one kept.
+// person), as given: armed when it is new, set again when it differs from the one kept. One the person turned off
+// stays off (the user, 2026-12-12: "I tried a few times to put this card off, but somehow it's on back again": she
+// installs her day at every start, and armed it again each time): only they turn it on again, on her screen or by
+// asking her. When her character's day changed meanwhile, the one kept is the new one, still off.
 func (h *Host) Install(d Def) error {
 	h.mu.Lock()
 	d.Hers = true
@@ -803,7 +806,7 @@ func (h *Host) Install(d Def) error {
 		d.ID = slug(d.Name)
 	}
 	old := h.defs[d.ID]
-	if old != nil && old.Armed && sameDef(*old, d) {
+	if old != nil && sameDef(*old, d) { // as kept: on, or off by the person's hand
 		h.mu.Unlock()
 		return nil
 	}
@@ -811,7 +814,14 @@ func (h *Host) Install(d Def) error {
 		h.mu.Unlock()
 		return fmt.Errorf("no place is known for the %s", d.When.Sun)
 	}
+	off := old != nil && !old.Armed
 	h.record(Event{Kind: "armed", ID: d.ID, Def: &d, By: "nina"})
+	if off { // the new day's routine, kept as the person left the old one: with no moment in the world
+		h.record(Event{Kind: "disarmed", ID: d.ID})
+		h.mu.Unlock()
+		h.dropMoment(d.ID)
+		return nil
+	}
 	kept := h.defs[d.ID]
 	h.mu.Unlock()
 	return h.setMoment(kept)

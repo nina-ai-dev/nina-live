@@ -442,6 +442,56 @@ func TestHerOwnRoutines(t *testing.T) {
 	}
 }
 
+// TestHerRoutineTurnedOffStaysOff: a routine of hers the person turned off is off after her next start too (she
+// installs her character's day at every start: it armed the routine again each time, and the switch on her Routines
+// card came back on). A day that changed meanwhile is kept as the new one, still off; the person's own on arms it.
+func TestHerRoutineTurnedOffStaysOff(t *testing.T) {
+	step := []Step{{Card: "home_scenes", Args: map[string]any{"intent": "MOOD", "mood": "sleep"}}}
+	d := Def{Name: "sleep", When: When{At: "22:00", Days: "daily", Cron: "0 22 * * *"}, Steps: step}
+	r := newRig(t, nil)
+	if err := r.h.Install(d); err != nil || r.entry("m:sleep").Cron != "0 22 * * *" {
+		t.Fatalf("installed: %v %+v", err, r.entry("m:sleep"))
+	}
+	r.ask("OFF", map[string]any{"name": "sleep"})
+	if its := r.h.Items(); len(its) != 1 || its[0].On || r.entry("m:sleep").Cron != "" {
+		t.Fatalf("not off after the person's off: %+v %+v", its, r.entry("m:sleep"))
+	}
+	if err := r.h.Install(d); err != nil { // the same start's second install
+		t.Fatal(err)
+	}
+	if k := r.kinds(); !reflect.DeepEqual(k, []string{"armed", "disarmed"}) || r.h.Items()[0].On {
+		t.Fatalf("installing it again turned it on: %v", k)
+	}
+	b := newRig(t, r.log) // her next start: her routines from her log, her day installed again
+	if err := b.h.Install(d); err != nil {
+		t.Fatal(err)
+	}
+	if its := b.h.Items(); len(its) != 1 || its[0].On || len(b.log) != 0 || b.entry("m:sleep").Cron != "" {
+		t.Fatalf("her next start turned it on again: %+v, logged %v, its moment %+v", its, b.kinds(), b.entry("m:sleep"))
+	}
+	later := Def{Name: "sleep", When: When{At: "23:00", Days: "daily", Cron: "0 23 * * *"}, Steps: step}
+	if err := b.h.Install(later); err != nil { // her character's day changed while it was off
+		t.Fatal(err)
+	}
+	if its := b.h.Items(); len(its) != 1 || its[0].On || its[0].When != "at 23:00, daily" || b.entry("m:sleep").Cron != "" {
+		t.Fatalf("the changed day, off: %+v, its moment %+v", its, b.entry("m:sleep"))
+	}
+	c := newRig(t, append(append([]Event{}, r.log...), b.log...)) // and so it is read from her log
+	if its := c.h.Items(); len(its) != 1 || its[0].On || its[0].When != "at 23:00, daily" {
+		t.Fatalf("read from her log: %+v", its)
+	}
+	c.ask("KEEP", map[string]any{"name": "sleep"}) // the person's on
+	if its := c.h.Items(); !its[0].On || c.entry("m:sleep").Cron != "0 23 * * *" {
+		t.Fatalf("the person's on: %+v, its moment %+v", its, c.entry("m:sleep"))
+	}
+	if err := c.h.Install(Def{Name: "sleep", When: d.When, Steps: step}); err != nil { // on, and her day changes: on, at its new time
+		t.Fatal(err)
+	}
+	if its := c.h.Items(); !its[0].On || c.entry("m:sleep").Cron != "0 22 * * *" {
+		t.Fatalf("on and changed: %+v, its moment %+v", its, c.entry("m:sleep"))
+	}
+}
+
 // TestItemsForHerScreens: the routines as her Routines card lists them: the person's first, each with its moment and
 // what it does in plain words, on or off.
 func TestItemsForHerScreens(t *testing.T) {
