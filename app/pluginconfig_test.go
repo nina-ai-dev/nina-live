@@ -132,3 +132,91 @@ func secretFile(name, key string) string {
 	}
 	return p
 }
+
+// The key her Google setup made (youtube.key in her config) is the google-services plugin's youtube_key where its own
+// is not set: the key itself, not the file's path (a module reads none of her files); its card says set, never the key.
+func TestThePluginGetsTheKeyHerSetupMade(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "google")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte(`name: google-services
+config:
+  - {key: youtube_key, label: "YouTube's API key", kind: secret}
+  - {key: playlists, label: "Playlists", kind: text}
+`), 0o644)
+	const made, typed = "AIza-made-by-her-setup", "AIza-typed-on-the-card"
+	file := filepath.Join(home, ".config/nina/youtube.key")
+	listed := func(c Config, conf map[string]any) (map[string]any, string) {
+		list, cards := pluginList(Config{Plugins: []Plugin{{Name: "google-services", Path: dir, Config: conf}}, YouTube: c.YouTube})
+		if len(list) != 1 || len(cards) != 1 {
+			t.Fatalf("listed: %v, cards: %v", list, cards)
+		}
+		v, _ := json.Marshal(settingsView(cards))
+		if strings.Contains(string(v), made) || strings.Contains(string(v), typed) {
+			t.Fatalf("a key in her settings' view: %s", v)
+		}
+		return list[0].Config, string(v)
+	}
+
+	// neither: none given, the card says not set
+	if conf, view := listed(Config{}, nil); conf["youtube_key"] != nil || !strings.Contains(view, `"set":false`) {
+		t.Fatalf("no key anywhere: its config %v, the view %s", conf, view)
+	}
+
+	// her setup's file alone: the key itself, and the card does not say "not set"
+	os.MkdirAll(filepath.Dir(file), 0o700)
+	os.WriteFile(file, []byte(made+"\n"), 0o600)
+	deployed := map[string]any{"playlists": "Jazz=PLj"}
+	conf, view := listed(Config{}, deployed)
+	if conf["youtube_key"] != made || conf["playlists"] != "Jazz=PLj" {
+		t.Fatalf("the setup's key alone: its config's youtube_key is %q (the key made by her setup wanted; the file is %s)", conf["youtube_key"], file)
+	}
+	if !strings.Contains(view, `"set":true`) || !strings.Contains(view, `"from":"setup"`) {
+		t.Fatalf("the setup's key in use, the view: %s", view)
+	}
+	if _, ok := deployed["youtube_key"]; ok {
+		t.Fatal("the key written into the deployment's own config map")
+	}
+
+	// the file named in her config (nina.yaml's youtube: key:), as her setup writes it there
+	other := filepath.Join(home, "keys", "yt.key")
+	os.MkdirAll(filepath.Dir(other), 0o700)
+	os.WriteFile(other, []byte("YOUTUBE_KEY="+made+"-there\n"), 0o600)
+	var c Config
+	c.YouTube.Key = other
+	if conf, _ := listed(c, nil); conf["youtube_key"] != made+"-there" {
+		t.Fatalf("her config's own file: %q", conf["youtube_key"])
+	}
+
+	// the deployment's own value for it stays
+	if conf, _ := listed(Config{}, map[string]any{"youtube_key": "AIza-the-deployments"}); conf["youtube_key"] != "AIza-the-deployments" {
+		t.Fatalf("the deployment's value: %q", conf["youtube_key"])
+	}
+
+	// a key typed on its card wins, and the card says set as its own
+	_, cards := pluginList(Config{Plugins: []Plugin{{Name: "google-services", Path: dir}}})
+	if _, err := configAction(cards, `{"plugin":"google-services","values":{"youtube_key":"`+typed+`"}}`); err != nil {
+		t.Fatal(err)
+	}
+	if conf, view := listed(Config{}, nil); conf["youtube_key"] != typed || strings.Contains(view, `"from"`) || !strings.Contains(view, `"set":true`) {
+		t.Fatalf("its own setting: %q, the view %s", conf["youtube_key"], view)
+	}
+	// forgotten on the card: her setup's again
+	configAction(cards, `{"plugin":"google-services","values":{"youtube_key":"-"}}`)
+	if conf, _ := listed(Config{}, nil); conf["youtube_key"] != made {
+		t.Fatalf("its own forgotten: %q", conf["youtube_key"])
+	}
+
+	// only the plugin whose setting it is, and only a setting it declares as a secret
+	os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte("name: google-services\nconfig:\n  - {key: playlists, kind: text}\n"), 0o644)
+	if conf, _ := listed(Config{}, nil); conf["youtube_key"] != nil {
+		t.Fatalf("a plugin that declares no youtube_key was given one: %v", conf)
+	}
+	odir := filepath.Join(home, "other")
+	os.MkdirAll(odir, 0o755)
+	os.WriteFile(filepath.Join(odir, "plugin.yaml"), []byte("name: other\nconfig:\n  - {key: youtube_key, kind: secret}\n"), 0o644)
+	if list, _ := pluginList(Config{Plugins: []Plugin{{Name: "other", Path: odir}}}); list[0].Config["youtube_key"] != nil {
+		t.Fatalf("another plugin was given her YouTube key: %v", list[0].Config)
+	}
+}

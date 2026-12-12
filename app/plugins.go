@@ -283,11 +283,12 @@ func withLegacy(c Config, list []Plugin) []Plugin {
 }
 
 // pluginList is her plugins, the deployment's and the installed ones (a linked one is off until then), each with its
-// config: its own settings (her Settings' cards) over the old sections'.
+// config: its own settings (her Settings' cards) over the old sections', and a key her setup made where its own
+// setting for it is not set (withSetupKeys).
 func pluginList(c Config) ([]Plugin, []pluginSettings) {
 	listed := withLegacy(c, withInstalled(c.Plugins, c.PluginStore, stdlog.Printf))
 	listed, settings := withPluginConfig(listed)
-	return listed, settings
+	return withSetupKeys(c, listed, settings)
 }
 
 // legacyConfig is a plugin's config from the deployment's old sections (nil: none).

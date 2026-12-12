@@ -47,6 +47,9 @@ or a phone it needs Pascal's tailnet https (later).
 - Each key is a file. Its path comes from her config: the dialogue's `key:`, `youtube.key`, the
   openrouter fallback's `key`, `services.google.token`, the home plugin's `hass.token`. Where the config names none,
   it is `~/.config/nina/…`.
+- A key a plugin uses is given to it by her: YouTube's is the google-services plugin's setting `youtube_key`, and
+  where that is not set on its card the plugin gets the key in `youtube.key` at its start (the key, not the file:
+  `app/pluginconfig.go` `withSetupKeys`). A key typed on the card stays the one used.
 - What a machine has is found first, by checking every integration at the start and when the page asks.
   On the sunny day a key that works needs only Next.
 - A new key is checked before it is written. It is written with chmod 600, and the file it replaces is

@@ -16,6 +16,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-live/mcp"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
+	"github.com/nina-ai-dev/nina-live/setup"
 )
 
 // A plugin's own settings (the user, 2026-11-29: "plugins ... should have their own card in the settings ... the
@@ -242,6 +243,61 @@ func withPluginConfig(list []Plugin) ([]Plugin, []pluginSettings) {
 	return out, cards
 }
 
+// youTubeKeyFile is the file her setup keeps YouTube's key in (nina.yaml's youtube: key:, else her config folder's).
+func youTubeKeyFile(c Config) string { return firstOf(c.YouTube.Key, "~/.config/nina/youtube.key") }
+
+// setupKeys: the keys her own setup makes and keeps in her files that are a plugin's setting: plugin → its setting →
+// the key's file. Her Google setup makes YouTube's key (setup/google: youtube.key), and the videos are the
+// google-services plugin's, which takes the key itself as its setting youtube_key.
+func setupKeys(c Config) map[string]map[string]string {
+	return map[string]map[string]string{"google-services": {"youtube_key": youTubeKeyFile(c)}}
+}
+
+// withSetupKeys gives a plugin the key her setup made where its own setting for it is not set: the key itself, read
+// from the setup's file at each start of the plugin (never the file's path: a module reads no file of hers). A key
+// the person typed on its card, or the deployment's own config for it, stays the one used. Only for a setting the
+// plugin declares as a secret, and never for a plugin linked into this binary (its old config named the file).
+//
+// Until 2026-12-12 nothing did this for a plugin that is a process or a module: the setup said "YouTube's key: ok"
+// and the plugin, reading only its own settings and its data folder, said "no YouTube key": no videos on any
+// machine set up by her setup alone (seen on the Fire; Pascal had the same key typed on the card by hand).
+func withSetupKeys(c Config, list []Plugin, cards []pluginSettings) ([]Plugin, []pluginSettings) {
+	keys := setupKeys(c)
+	for ci := range cards {
+		files := keys[cards[ci].Name]
+		if _, linked := registry.Lookup(cards[ci].Name); len(files) == 0 || linked {
+			continue
+		}
+		for _, f := range cards[ci].Fields {
+			file := files[f.Key]
+			if f.Kind != "secret" || file == "" {
+				continue
+			}
+			if cards[ci].Setup == nil {
+				cards[ci].Setup = map[string]string{}
+			}
+			cards[ci].Setup[f.Key] = file
+			for i := range list {
+				if list[i].Name != cards[ci].Name {
+					continue
+				}
+				if own, _ := list[i].Config[f.Key].(string); strings.TrimSpace(own) != "" {
+					continue
+				}
+				if key := setup.ReadKey(file); key != "" {
+					conf := map[string]any{} // its own map: the deployment's config for it is not written into
+					for k, v := range list[i].Config {
+						conf[k] = v
+					}
+					conf[f.Key] = key
+					list[i].Config = conf
+				}
+			}
+		}
+	}
+	return list, cards
+}
+
 // hasTest: its plugin.yaml names a test (test: plugin_test).
 func hasTest(dir string) bool {
 	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
@@ -260,9 +316,13 @@ type pluginSettings struct {
 	Fields []ConfigField
 	Dir    string
 	Test   bool // its plugin.yaml names a test (her Settings' Test button)
+	// Setup: its secrets that her own setup makes too (withSetupKeys): setting → the setup's file, used while the
+	// plugin's own is not set
+	Setup map[string]string
 }
 
-// settingsView: the cards as her screens show them; a secret only as set or not, never its value.
+// settingsView: the cards as her screens show them; a secret only as set or not, never its value (from: "setup" when
+// the one in use is her setup's, the plugin's own not set).
 func settingsView(cards []pluginSettings) []map[string]any {
 	out := []map[string]any{}
 	for _, c := range cards {
@@ -272,6 +332,9 @@ func settingsView(cards []pluginSettings) []map[string]any {
 			v := map[string]any{"key": f.Key, "label": f.Label, "kind": f.Kind, "help": f.Help, "default": f.Default, "required": f.Required}
 			if f.Kind == "secret" {
 				v["set"] = saved[f.Key] != ""
+				if saved[f.Key] == "" && c.Setup[f.Key] != "" && setup.ReadKey(c.Setup[f.Key]) != "" {
+					v["set"], v["from"] = true, "setup" // the one her setup made is in use: not "not set"
+				}
 			} else {
 				v["value"] = saved[f.Key]
 			}
