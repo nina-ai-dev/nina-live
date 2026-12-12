@@ -1352,6 +1352,7 @@ func readTools(o Reader) []tasks.Tool {
 
 // voiceTools are Gemini Live's: the home's cards, the read tools and, with tasks, delegate.
 func voiceTools(k *core.Core, reads []tasks.Tool, cards string, can []string) dialogue.Tools {
+	reads = newsToTasks(reads, can)
 	var del *genai.FunctionDeclaration
 	var delFn dialogue.ToolFunc
 	if k.Tasks != nil && !k.Cfg.Escalate { // with tasks.escalate, the escalate card instead

@@ -328,7 +328,11 @@ func (a *App) tellTasksCan(listed []Plugin) {
 		if line == "" {
 			v.Context("tasks_can", "your tasks can read and do nothing of your plugins' now")
 		} else {
-			v.Context("tasks_can", "what your tasks can read and do now, by kind of thing (delegate it; a question as a question): "+line)
+			said := "what your tasks can read and do now, by kind of thing (delegate it; a question as a question): " + line
+			if asked := askedWords(strings.Split(line, "; ")); len(asked) > 0 {
+				said += ". In the person's words: " + strings.Join(asked, "; ") + ": delegate it, before any web search"
+			}
+			v.Context("tasks_can", said)
 		}
 	}
 }

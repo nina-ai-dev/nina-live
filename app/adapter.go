@@ -498,6 +498,49 @@ func providesOf(dir string) map[string][]string {
 	return a.Provides
 }
 
+// askedAs: a class of hers in the person's own words for it, where theirs are not the ontology's (the user,
+// 2026-12-13: "what is the news today" went to web_search, whose words claim news, while her tasks read the feeds the
+// person follows; asked to follow a feed, she said she had no way to).
+var askedAs = map[string]string{
+	"feed": `the news ("what's the news": the newest stories of the news sites and blogs the person follows), and following or unfollowing one`,
+}
+
+// askedWords: the person's words for the classes her tasks can read (a tasksCan line "CLASS: read, …"), where askedAs
+// has them.
+func askedWords(can []string) []string {
+	var out []string
+	for _, l := range can {
+		c, verbs, ok := strings.Cut(l, ": ")
+		if w := askedAs[c]; ok && w != "" && strings.HasPrefix(verbs, "read") {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// newsToTasks: web_search's words with the person's own news left to her tasks, when her tasks read the feeds they
+// follow (web_search's own words claim news and current events); the other tools as they are.
+func newsToTasks(reads []tasks.Tool, can []string) []tasks.Tool {
+	follows := false
+	for _, l := range can {
+		if c, verbs, _ := strings.Cut(l, ": "); c == "feed" && strings.HasPrefix(verbs, "read") {
+			follows = true
+		}
+	}
+	if !follows {
+		return reads
+	}
+	out := make([]tasks.Tool, len(reads))
+	copy(out, reads)
+	for i, t := range out {
+		if t.Name == "web_search" {
+			out[i].Description = t.Description + " The person's own news (\"what's the news\", the sites and blogs they " +
+				"follow) is your tasks' first (delegate): search the web for news only for what their feeds do not cover."
+		}
+	}
+	return out
+}
+
 // delegateWords: delegate's description, with what her tasks can read and do (tasksCan) when any.
 func delegateWords(can []string) string {
 	d := "Hand an open-ended goal to Nina's task runner: something that takes several steps, " +
@@ -508,6 +551,10 @@ func delegateWords(can []string) string {
 			"when it is one): " + strings.Join(can, "; ") + ". A single question about the person's own things there " +
 			"(their documents, calendar, tasks, records) is a task too: hand it over, never search the web for it, " +
 			"never say you cannot see them."
+		if asked := askedWords(can); len(asked) > 0 {
+			d += " In the person's words: " + strings.Join(asked, "; ") + ": a task too, handed over first, never " +
+				"searched on the web first, never said to be beyond you."
+		}
 	}
 	return d
 }

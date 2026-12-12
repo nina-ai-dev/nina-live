@@ -283,3 +283,45 @@ provides: {desk: [feed, statement]}
 		t.Error("CONTROL: {read: } with no class read")
 	}
 }
+
+// The news is her tasks' when they read the feeds the person follows (the user, 2026-12-13, Pascal: "what is the news
+// today" went to web_search, whose words claim news, and "follow the BBC News world feed" was answered "I don't have
+// a way"): delegate's words name the news in the person's words, and web_search's leave their own news to her tasks.
+// CONTROLS: feeds stopped, neither changes; no plugin, delegate's words as before; another tool is left as it is.
+func TestTheNewsIsHerTasksWhenTheyReadTheFeeds(t *testing.T) {
+	feeds := t.TempDir()
+	os.WriteFile(filepath.Join(feeds, "ontology.yaml"), []byte(`tools:
+  feeds_list: read
+  feeds_latest: {read: feed}
+  feeds_follow: {deed: add, class: feed}
+  feeds_unfollow: {deed: remove, class: feed}
+provides: {desk: [feed, statement]}
+`), 0o600)
+	ps := []Plugin{{Name: "feeds", Path: feeds}}
+	search := tasks.Tool{Name: "web_search", Description: "Search the web (Google) for what you don't know: news and current events."}
+	other := tasks.Tool{Name: "weather", Description: "The forecast."}
+
+	can := tasksCan(ps, nil)
+	if d := delegateWords(can); !strings.Contains(d, `In the person's words: the news ("what's the news"`) ||
+		!strings.Contains(d, "following or unfollowing one: a task too, handed over first") {
+		t.Errorf("delegate's words: %q", d)
+	}
+	got := newsToTasks([]tasks.Tool{search, other}, can)
+	if !strings.HasSuffix(got[0].Description, "is your tasks' first (delegate): search the web for news only for what their feeds do not cover.") {
+		t.Errorf("web_search's words: %q", got[0].Description)
+	}
+	if got[1].Description != other.Description || search.Description != "Search the web (Google) for what you don't know: news and current events." {
+		t.Errorf("CONTROL: another tool, or the tool given, changed: %q %q", got[1].Description, search.Description)
+	}
+
+	off := tasksCan(ps, map[string]bool{"feeds": true})
+	if d := delegateWords(off); strings.Contains(d, "the news") {
+		t.Errorf("CONTROL: feeds stopped, delegate still names the news: %q", d)
+	}
+	if got := newsToTasks([]tasks.Tool{search}, off); got[0].Description != search.Description {
+		t.Errorf("CONTROL: feeds stopped, web_search's words changed: %q", got[0].Description)
+	}
+	if d := delegateWords(nil); strings.Contains(d, "person's words") {
+		t.Errorf("CONTROL: no plugin: %q", d)
+	}
+}
