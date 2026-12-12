@@ -33,6 +33,18 @@ func UseSignIn(name string, s AccessSource) {
 	signIns[name] = s
 }
 
+// signInProject is the project a sign-in's calls count on (its source's QuotaProject: the Google sign-in's, her setup's
+// tasks project), "" none known: a module names it as x-goog-user-project (the token facility's `NAME project`).
+func signInProject(name string) string {
+	signInMu.Lock()
+	s := signIns[name]
+	signInMu.Unlock()
+	if q, ok := s.(interface{ QuotaProject() string }); ok {
+		return q.QuotaProject()
+	}
+	return ""
+}
+
 // signInToken is a module's token facility: an access token of the sign-in name (renew: a new one, the last refused).
 func signInToken(ctx context.Context, name string, renew bool) (string, error) {
 	signInMu.Lock()

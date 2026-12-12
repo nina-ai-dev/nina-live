@@ -11,10 +11,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +37,8 @@ type Client struct {
 	HTTP *http.Client
 	// the endpoints (tests: an httptest server)
 	TokenURL, CalendarURL, TasksURL, PhotosURL, PickerURL string
+	// GmailMCPURL: Google's Gmail MCP server, where her Gmail calls go (the google-services module's; "": Google's)
+	GmailMCPURL string
 	// Calendars: the agenda's calendar ids by name (Google's calendarList needs a wider scope than
 	// calendar.events: the person names them in the config)
 	Calendars map[string]string
@@ -214,6 +218,54 @@ func (c *Client) send(ctx context.Context, method, u string, body []byte, h map[
 	}
 	return one(false)
 }
+
+// gmailMCPURL: Google's Gmail MCP server (the module's GmailURL).
+const gmailMCPURL = "https://gmailmcp.googleapis.com/mcp/v1"
+
+// MCPOn: Google's MCP server at u takes her calls on her project (x-goog-user-project, as the module names it): a
+// tools/list in the stateless form, the cheapest call it takes. Google refusing it is said (its API off in her project:
+// 403 SERVICE_DISABLED); any answer of the server's own, a 400 for a request it finds wrong among them, says the API is on.
+func (c *Client) MCPOn(ctx context.Context, u string) error {
+	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`)
+	code, status, b, err := c.send(ctx, "POST", u, body, map[string]string{"Content-Type": "application/json",
+		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list"}, 1<<16)
+	if err != nil {
+		return err
+	}
+	if code/100 == 2 || code == 400 {
+		return nil
+	}
+	e := apiError("POST", u, code, b).(*APIError)
+	e.call = status
+	return e
+}
+
+// APIOff: Google refused the call because a service's API is off in a project ("Gmail MCP API has not been used in
+// project N before or it is disabled": 403 SERVICE_DISABLED): its title ("Gmail MCP"), its API
+// (gmailmcp.googleapis.com) and the project the refusal names, as far as Google said them.
+func APIOff(err error) (title, api, project string, ok bool) {
+	var e *APIError
+	if !errors.As(err, &e) || e.Code != 403 || !(e.Reason == "SERVICE_DISABLED" ||
+		strings.Contains(e.Message, "has not been used in project") || strings.Contains(e.Message, "is disabled")) {
+		return "", "", "", false
+	}
+	if m := apiTitleRE.FindStringSubmatch(e.Message); m != nil {
+		title = m[1]
+	}
+	if m := apiNameRE.FindStringSubmatch(e.Message); m != nil {
+		api = m[1]
+	}
+	if m := apiProjectRE.FindStringSubmatch(e.Message); m != nil {
+		project = m[1]
+	}
+	return title, api, project, true
+}
+
+var (
+	apiTitleRE   = regexp.MustCompile(`^(.+?) API has not been used`)
+	apiNameRE    = regexp.MustCompile(`apis/api/([a-z0-9.-]+\.googleapis\.com)`)
+	apiProjectRE = regexp.MustCompile(`in project ([a-z0-9-]+)`)
+)
 
 // ---- agenda.Backend
 

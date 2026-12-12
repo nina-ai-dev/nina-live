@@ -691,3 +691,58 @@ func TestTheChoiceIsKeptAcrossARestart(t *testing.T) {
 		t.Errorf("CONTROL: an unreadable file: the defaults: %v", on)
 	}
 }
+
+// Gmail is checked where her Gmail calls go: Google's Gmail MCP server, on the person's own project (the user,
+// 2026-12-13: Gmail refused with "Gmail MCP API has not been used in project N", a bare failure). Its API off there, once
+// Google has settled, is said by name with the page that turns it on in the person's project, not Nina's. CONTROL: on, it
+// works; no project kept (a sign-in from before her projects), the page names the project Google named.
+func TestGmailsMCPOffIsSaidWithThePageThatTurnsItOn(t *testing.T) {
+	off := true
+	var named []string
+	g := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/google/gmailmcp" {
+			fmt.Fprint(w, `{}`)
+			return
+		}
+		named = append(named, r.Header.Get("x-goog-user-project"))
+		if b, _ := io.ReadAll(r.Body); !strings.Contains(string(b), `"tools/list"`) || r.Method != "POST" {
+			t.Errorf("Gmail's MCP server asked %s %s", r.Method, b)
+		}
+		if off {
+			w.WriteHeader(403)
+			fmt.Fprint(w, `{"error":{"code":403,"message":"Gmail MCP API has not been used in project 398407533654 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/gmailmcp.googleapis.com/overview?project=398407533654 then retry.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"SERVICE_DISABLED"}]}}`)
+			return
+		}
+		fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`)
+	}))
+	defer g.Close()
+	for _, c := range []struct{ name, project, want string }{
+		{"her project kept", "nina-tasks-2bd009", "https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com?project=nina-tasks-2bd009"},
+		{"no project kept", "", "https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com?project=398407533654"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, dir, _ := machine(t, "")
+			s.E.Google = g.URL + "/google"
+			os.WriteFile(filepath.Join(dir, "google-token.json"), []byte(`{"client_id":"nina-id.apps.googleusercontent.com","client_secret":"nina-sec","refresh_token":"the-refresh","quota_project":"`+c.project+`"}`), 0o600)
+			gs := gOf[s].on(s)
+			if err := gs.Choose([]string{"gmail"}); err != nil {
+				t.Fatal(err)
+			}
+			off, named = true, nil
+			r := gs.googleAPIs(context.Background())
+			if r.OK || !strings.Contains(r.Detail, "Gmail MCP API is off in your Google Cloud project") || !strings.Contains(r.Detail, c.want) {
+				t.Fatalf("Gmail's MCP API off: %+v", r)
+			}
+			if !strings.Contains(r.Hint, c.want) || strings.Contains(r.Hint, "still turning on") {
+				t.Fatalf("the hint does not give the page: %q", r.Hint)
+			}
+			if len(named) == 0 || named[0] != c.project {
+				t.Fatalf("Gmail's MCP check named the project %q, not the person's %q", named, c.project)
+			}
+			off = false
+			if r := gs.googleAPIs(context.Background()); !r.OK || !strings.Contains(r.Detail, "gmail") {
+				t.Fatalf("CONTROL Gmail's MCP API on: %+v", r)
+			}
+		})
+	}
+}

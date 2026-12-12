@@ -105,3 +105,34 @@ func TestAModulesGoogleTokenIsHerSignIns(t *testing.T) {
 		t.Fatalf("CONTROL: %v", err)
 	}
 }
+
+// A module's calls count on the person's own project (the token facility's `google project`): the one her setup's
+// cloud step keeps with her sign-in (SetQuotaProject on the Store her setup's card keeps), read from its file; none
+// kept (a sign-in from before that step: Pascal's), nothing. CONTROL: a name she holds no sign-in of.
+func TestAModulesGoogleProjectIsTheOneHerSetupKept(t *testing.T) {
+	dir := t.TempDir()
+	var c Config
+	c.Log = filepath.Join(dir, "nina.db")
+	own := filepath.Join(dir, "plugins-data", "google-services")
+	os.MkdirAll(own, 0o700)
+	file := filepath.Join(own, "google-token.json")
+	os.WriteFile(file, []byte(`{"client_id":"cid","client_secret":"cs","refresh_token":"rt-1"}`), 0o600)
+	st := GoogleSignIn(c)
+	UseSignIn("google", st)
+	defer UseSignIn("google", nil)
+	if p := signInProject("google"); p != "" {
+		t.Fatalf("a sign-in from before the cloud step names a project: %q", p)
+	}
+	if err := st.SetQuotaProject("p-tasks"); err != nil { // her setup's cloud step (setup/google cloud.go)
+		t.Fatal(err)
+	}
+	if p := signInProject("google"); p != "p-tasks" {
+		t.Fatalf("the project her setup kept does not reach a module: %q", p)
+	}
+	if b, _ := os.ReadFile(file); !strings.Contains(string(b), `"quota_project": "p-tasks"`) && !strings.Contains(string(b), `"quota_project":"p-tasks"`) {
+		t.Fatalf("kept beside her sign-in, not in its file: %s", b)
+	}
+	if p := signInProject("github"); p != "" {
+		t.Fatalf("CONTROL: a sign-in she does not hold names %q", p)
+	}
+}

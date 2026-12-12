@@ -7,7 +7,8 @@ package wasmplug
 // installs it knowing), and for those data_get refuses the file (NAME-token.json): a module released before this
 // facility names none and reads its own file as it did (google-services ≤ 0.7.0), until the process path's retirement
 // (docs/design/plugin-unification.md). Nina refreshes the access token when it nears its end; `NAME renew` asks for a
-// new one at once (the service refused the last one).
+// new one at once (the service refused the last one); `NAME project` the project its calls count on (Google's
+// x-goog-user-project: the person's own, her setup's tasks project; nothing when none is known).
 
 import (
 	"context"
@@ -23,8 +24,8 @@ func (p *Plugin) fToken(ctx context.Context, m api.Module, st []uint64) {
 	outP, outCap := st[2], st[3]
 	spec := strings.TrimSpace(string(view(m, st[0], st[1])))
 	name, opt, _ := strings.Cut(spec, " ")
-	if name == "" || opt != "" && opt != "renew" {
-		i32res(st, refuse(m, outP, outCap, "token: NAME, or NAME renew"))
+	if name == "" || opt != "" && opt != "renew" && opt != "project" {
+		i32res(st, refuse(m, outP, outCap, "token: NAME, NAME renew or NAME project"))
 		return
 	}
 	if p.c.Token == nil {
@@ -33,6 +34,14 @@ func (p *Plugin) fToken(ctx context.Context, m api.Module, st []uint64) {
 	}
 	if !slices.Contains(p.c.SignIns, name) {
 		i32res(st, refuse(m, outP, outCap, "token: its plugin.yaml names no sign-in "+name+" (module: signin: ["+name+"])"))
+		return
+	}
+	if opt == "project" { // the project its calls count on: no secret, 0 bytes when none is known
+		project := ""
+		if p.c.Project != nil {
+			project = p.c.Project(name)
+		}
+		i32res(st, give(m, outP, outCap, []byte(project)))
 		return
 	}
 	tok, err := p.c.Token(ctx, name, opt == "renew")

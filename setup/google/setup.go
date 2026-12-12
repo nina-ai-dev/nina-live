@@ -536,14 +536,18 @@ func (s *gs) client() *Client {
 	g.HTTP = s.http()
 	if e := strings.TrimRight(s.E.Google, "/"); e != "" {
 		g.CalendarURL, g.TasksURL, g.PhotosURL, g.PickerURL = e+"/calendar", e+"/tasks", e+"/photos", e+"/picker"
+		g.GmailMCPURL = e + "/gmailmcp"
 	}
 	return g
 }
 
-// googleAPIs: Calendar, Tasks and Photos called with her credential (what each said), each a cheap read. Minutes
+// googleAPIs: Calendar, Tasks, Photos and Gmail's MCP server called with her credential (what each said), each a cheap
+// read. Minutes
 // after her projects were made or her sign-in (fresh), a service Google is still turning on (403 SERVICE_DISABLED, 404,
 // her quota project not usable yet) is tried again three times (setup.Settle: 2 s, 5 s, 10 s), and said per service:
-// ready, not ready yet, or refused (the maintainer, 2026-12-08: "3 times check if calendar and other available").
+// ready, not ready yet, or refused (the maintainer, 2026-12-08: "3 times check if calendar and other available"). A
+// service whose API is off in her project, once Google has settled (or after the retries), is said by name with the
+// page that turns it on in the person's own project (the user, 2026-12-13: Gmail's MCP API off, a bare failure).
 func (s *gs) googleAPIs(ctx context.Context) setup.Result {
 	g := s.client()
 	// her tasks project just made: its owner's permission to carry the calls' quota propagates for minutes (live,
@@ -552,7 +556,7 @@ func (s *gs) googleAPIs(ctx context.Context) setup.Result {
 	if g.QuotaWaits == nil {
 		g.QuotaWaits = []time.Duration{time.Second, 2 * time.Second}
 	}
-	var ok, bad []string
+	var ok, bad, off []string
 	var parts []setup.Part
 	waits := s.waits()
 	try := func(id, title string, f func() error) {
@@ -564,8 +568,13 @@ func (s *gs) googleAPIs(ctx context.Context) setup.Result {
 			if len(m) > 120 {
 				m = m[:120] + "…"
 			}
-			bad = append(bad, id+" ("+m+")")
 			p.Later, p.Detail = Settling(err), m
+			if t, api, project, isOff := APIOff(err); isOff && !s.fresh() { // settled: off, not still turning on
+				p.Later, p.Detail = false, s.apiOffWords(title, t, api, project)
+				off = append(off, p.Detail)
+				m = p.Detail
+			}
+			bad = append(bad, id+" ("+m+")")
 		} else {
 			ok = append(ok, id)
 		}
@@ -586,11 +595,20 @@ func (s *gs) googleAPIs(ctx context.Context) setup.Result {
 	if s.chose("photos") {
 		try("photos", "Photos", func() error { _, err := g.Albums(ctx); return err })
 	}
+	if s.chose("gmail") { // her Gmail calls go to Google's Gmail MCP server (the google-services module), on her project
+		u := g.GmailMCPURL
+		if u == "" {
+			u = gmailMCPURL
+		}
+		try("gmail", "Gmail", func() error { return g.MCPOn(ctx, u) })
+	}
 	if len(bad) > 0 {
 		r := setup.Result{Detail: "works: " + strings.Join(ok, ", ") + "; fails: " + strings.Join(bad, "; "), Parts: parts}
 		r.Hint = "Some of Google's services refused me. Enable their APIs in the project, then check again."
 		if later := laterTitles(parts); later != "" {
 			r.Hint = "Google is still turning on " + later + " in your project. Wait a minute, then press Check."
+		} else if len(off) > 0 {
+			r.Hint = strings.Join(off, " ") + " Then press Check."
 		}
 		if len(ok) == 0 {
 			r.Detail = "fails: " + strings.Join(bad, "; ")
@@ -602,6 +620,31 @@ func (s *gs) googleAPIs(ctx context.Context) setup.Result {
 		r.Detail = "my Google account (" + t.Account + ") works: " + strings.Join(ok, ", ")
 	}
 	return r
+}
+
+// apiOffWords: a service's API off, said by name with the page that turns it on in the person's own project (her
+// setup's tasks project, where her calls count), else in the project Google named (a sign-in from before her projects:
+// its calls count on the sign-in client's).
+func (s *gs) apiOffWords(service, title, api, named string) string {
+	project := named
+	if t := s.store().Token(); t != nil && t.QuotaProject != "" {
+		project = t.QuotaProject
+	}
+	if title == "" {
+		title = service
+	}
+	w := title + " API is off in your Google Cloud project"
+	if project != "" {
+		w += " " + project
+	}
+	if api == "" {
+		return w + ": turn it on in the console's API library."
+	}
+	link := "https://console.cloud.google.com/apis/library/" + api
+	if project != "" {
+		link += "?project=" + project
+	}
+	return w + ": turn it on at " + link + "."
 }
 
 // signOut: the sign-in revoked at Google, its file kept as .prev.

@@ -59,6 +59,9 @@ type Config struct {
 	// none). taste.go, token.go
 	Taste func() taste.Client
 	Token func(ctx context.Context, name string, renew bool) (string, error)
+	// Project: the project a sign-in's calls count on (Google's x-goog-user-project: the person's own, her setup's
+	// tasks project), by name; "" none known (the token facility's `NAME project`; nil: none). token.go
+	Project func(name string) string
 	// SignIns: the sign-ins it may ask Token for (plugin.yaml module: signin:); their files in its data folder
 	// (NAME-token.json) are refused to its data_get
 	SignIns []string

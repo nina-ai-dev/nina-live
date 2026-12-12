@@ -101,7 +101,19 @@ func TestAModuleGetsAnAccessTokenNotItsSignIn(t *testing.T) {
 		}
 		renewed = renew
 		return "ya29.access", nil
+	}, Project: func(name string) string {
+		return map[string]string{"google": "p-tasks"}[name]
 	}})
+	// the project its calls count on (x-goog-user-project), by the sign-in's name; none known: nothing
+	if got := tool(t, p, "token", `{"spec": "google project"}`); got != "p-tasks" {
+		t.Fatalf("token project: %q", got)
+	}
+	if got := tool(t, p, "token", `{"spec": "github project"}`); got != "" {
+		t.Fatalf("token project, none known: %q", got)
+	}
+	if got := tool(t, p, "token", `{"spec": "dropbox project"}`); !strings.Contains(got, "names no sign-in dropbox") {
+		t.Fatalf("CONTROL the project of a sign-in its manifest does not name: %q", got)
+	}
 	if got := tool(t, p, "token", `{"spec": "google"}`); got != "ya29.access" || renewed {
 		t.Fatalf("token: %q (renewed %v)", got, renewed)
 	}
@@ -120,6 +132,9 @@ func TestAModuleGetsAnAccessTokenNotItsSignIn(t *testing.T) {
 		t.Fatalf("CONTROL a sign-in its manifest does not name: %q", got)
 	}
 	q := loadedWith(t, Config{})
+	if got := tool(t, q, "token", `{"spec": "google project"}`); !strings.Contains(got, "no sign-in for plugins") {
+		t.Fatalf("CONTROL none held, its project: %q", got)
+	}
 	if got := tool(t, q, "token", `{"spec": "google"}`); !strings.Contains(got, "no sign-in for plugins") {
 		t.Fatalf("CONTROL none held: %q", got)
 	}

@@ -489,6 +489,15 @@ func TestTheSpousesNewProjectSettles(t *testing.T) {
 		case strings.HasPrefix(p, "/google/photos/"):
 			calls["photos"]++
 			gerr(403, "PERMISSION_DENIED", "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "Request had insufficient authentication scopes.")
+		case p == "/google/gmailmcp": // Gmail's MCP server, on her new project: on after two refusals, as Calendar
+			if r.Header.Get("x-goog-user-project") == "" {
+				t.Errorf("Gmail's MCP check named no project")
+			}
+			if calls["gmail"]++; calls["gmail"] <= 2 {
+				gerr(403, "PERMISSION_DENIED", "SERVICE_DISABLED", "Gmail MCP API has not been used in project nina-tasks before or it is disabled.")
+				return
+			}
+			fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`)
 		default:
 			t.Errorf("unexpected %s", p)
 			w.WriteHeader(404)
@@ -499,6 +508,7 @@ func TestTheSpousesNewProjectSettles(t *testing.T) {
 	var cl tclock
 	s.Sleep, s.Waits = cl.sleep, nil // setup.Settle's waits, recorded, not waited
 	do(t, s, "setup_add", s.KeysGuide())
+	do(t, s, "setup_services", "calendar,tasks,photos,voice,documents,gmail") // the defaults, and Gmail
 	do(t, s, "setup_next", "")
 	signIn(t, s)
 	// her Google row is checked again in the background once she is signed in (restatus). Before her projects are
@@ -513,7 +523,8 @@ func TestTheSpousesNewProjectSettles(t *testing.T) {
 		m := p.(map[string]any)
 		parts[fmt.Sprint(m["id"])] = m
 	}
-	for id, want := range map[string]string{"voice_key": "ok 3", "tasks_key": "ok 3", "calendar": "ok 3", "tasks": "later 4", "photos": "refused 1"} {
+	for id, want := range map[string]string{"voice_key": "ok 3", "tasks_key": "ok 3", "calendar": "ok 3", "tasks": "later 4", "photos": "refused 1",
+		"gmail": "ok 3"} {
 		p := parts[id]
 		got := "refused"
 		if p["ok"] == true {
@@ -530,9 +541,9 @@ func TestTheSpousesNewProjectSettles(t *testing.T) {
 		!strings.Contains(d, "Calendar") {
 		t.Fatalf("the cloud step: %v", r)
 	}
-	// her keys 2+5 s each, Calendar 2+5 s, Tasks 2+5+10 s, Photos none: 38 s, never waited here (her row's own check,
+	// her keys 2+5 s each, Calendar 2+5 s, Tasks 2+5+10 s, Photos none, Gmail 2+5 s: 45 s, never waited here (her row's own check,
 	// right after, may add its own)
-	if w := cl.total(); w < 38*time.Second {
+	if w := cl.total(); w < 45*time.Second {
 		t.Errorf("waited %v", w)
 	}
 	cl.mu.Lock()
