@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	stdlog "log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,6 +32,7 @@ var errUncertifiedImage = errors.New("the premises image is uncertified")
 //	  called: housekeeper             # the word to people (office: communication assistant)
 //	  charter: charter/house.md       # the slots of her core charter (app/charter.go), for both persona and voice
 //	  map: discover                   # discover: the plugin's process finds it; a file: fixed (world/office.map.json)
+//	  fallback_map: world/office.map.json   # with discover, until one is discovered ("": its only world/*.map.json)
 //	  composition: domains/composition.yaml   # the binding's complete runtime catalogue
 //	  tasks: {plugins: [home-assistant, google-services, communication, tuya]}   # whose tools her tasks see
 //	  tasks: {plugins: [google-services, tuya], refuse: [tuya_control]}           # an admitted plugin's tool kept from her
@@ -40,10 +42,13 @@ type Binds struct {
 	Called   string `yaml:"called"`
 	// Principals: who asks on these premises and with what standing (principals.yaml); Day: its day (day.yaml).
 	// Files of the plugin, read by premisesOf.
-	Principals  string `yaml:"principals"`
-	Day         string `yaml:"day"`
-	Charter     string `yaml:"charter"`
-	Map         string `yaml:"map"`
+	Principals string `yaml:"principals"`
+	Day        string `yaml:"day"`
+	Charter    string `yaml:"charter"`
+	Map        string `yaml:"map"`
+	// FallbackMap: with map: discover, the plugin's map read until her home's providers have discovered one (a file
+	// of the plugin); "" its only world/*.map.json
+	FallbackMap string `yaml:"fallback_map"`
 	Composition string `yaml:"composition"`
 	Tasks       struct {
 		Plugins []string `yaml:"plugins"`
@@ -82,6 +87,11 @@ func (b *binding) configureHome(c *Config) error {
 	c.Home.Packages = nil    // the composition defines the package set
 	if b.Map == "discover" { // on top of the home: its providers find the map, as in a house
 		c.Home.Map, c.Home.Discover = "", true
+		fallback, err := b.ownMap(c)
+		if err != nil {
+			return err
+		}
+		c.Home.Fallback = fallback
 	} else if b.Map != "" {
 		p := filepath.FromSlash(b.Map)
 		if !filepath.IsLocal(p) {
@@ -522,4 +532,39 @@ func pluginKind(root string) string {
 		return ""
 	}
 	return strings.TrimSpace(m.Kind)
+}
+
+// ownMap is a premises' map until her home's providers have discovered one (the maintainer, 2026-12-13: a home's map
+// is the household's, an office's is the office's): the one its binding names (fallback_map), else the plugin's only
+// world/*.map.json. With none, or several and none named, an empty map beside her log, said in the log: no rooms and
+// no devices until they are discovered, never the house's.
+func (b *binding) ownMap(c *Config) (string, error) {
+	if b.FallbackMap != "" {
+		p := filepath.FromSlash(b.FallbackMap)
+		if !filepath.IsLocal(p) {
+			return "", fmt.Errorf("premises %s: fallback_map %q leaves the plugin", b.Premises, b.FallbackMap)
+		}
+		p = filepath.Join(b.Dir, p)
+		if _, err := os.Stat(p); err != nil {
+			return "", fmt.Errorf("premises %s: fallback_map: %w", b.Premises, err)
+		}
+		return p, nil
+	}
+	maps, _ := filepath.Glob(filepath.Join(b.Dir, "world", "*.map.json"))
+	if len(maps) == 1 {
+		return maps[0], nil
+	}
+	why := "its plugin ships no map (world/*.map.json)"
+	if len(maps) > 1 {
+		why = fmt.Sprintf("its plugin ships %d maps (world/*.map.json) and its binds: names none (fallback_map)", len(maps))
+	}
+	empty := filepath.Join(filepath.Dir(Expand(c.Log)), "premises.empty.map.json")
+	if err := os.MkdirAll(filepath.Dir(empty), 0o755); err != nil {
+		return "", err
+	}
+	if err := writeIfChanged(empty, []byte("{}\n")); err != nil {
+		return "", err
+	}
+	stdlog.Printf("premises %s: %s: no map until her home's providers discover one", b.Premises, why)
+	return empty, nil
 }

@@ -25,6 +25,22 @@ func (d bindingDevice) Do(kind, role, op string, _ any) bool {
 	return true
 }
 
+// bindingProvider: the house's home provider on the subject model (HOME-MODEL.md §10 step 7, as core's
+// subjectrig_test.go mapProvider): the home it found, the bedroom and its light, and the world's orders it carried.
+type bindingProvider chan semhome.Order
+
+func (bindingProvider) Discovered(context.Context, bool) []*semhome.Discovered {
+	onoff := map[string]map[string]string{"power": {"off": "off", "*": "on"}}
+	return []*semhome.Discovered{{Source: "home-assistant", Rooms: []semhome.DRoom{{UID: "r1", Name: "bedroom"}},
+		Devices: []semhome.DDevice{{UID: "light.test_bedroom", Name: "bedroom light", Room: "r1", Kind: "light",
+			Entity: "light.test_bedroom", Can: []string{"power"}, Read: onoff, Words: []string{"bedroom light"}}}}}
+}
+
+func (p bindingProvider) Carry(o semhome.Order) error {
+	p <- o
+	return nil
+}
+
 func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 	metisc := os.Getenv("METISC")
 	if metisc == "" {
@@ -77,9 +93,10 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			homeProvider := filepath.Join(dir, "ha")
 			write(filepath.Join(homeProvider, "plugin.yaml"), "name: home-assistant\nkind: knowledge\n")
 			officePlugin := filepath.Join(dir, "office")
-			// office-worker 0.4.0 finds its map from the home's providers (binds.map: discover); this fixture has no provider
-			// that discovers, so its copy takes the office's own fixture map (world/office.map.json, the SITL's studio)
-			write(filepath.Join(officePlugin, "plugin.yaml"), strings.Replace(string(manifest), "map: discover", "map: world/office.map.json", 1))
+			// office-worker 0.4.x finds its map from the home's providers (binds.map: discover); this fixture has no provider
+			// that discovers, so she reads the office's own map until one is (binding.go ownMap: its only world/*.map.json,
+			// the SITL's studio), never the house's
+			write(filepath.Join(officePlugin, "plugin.yaml"), string(manifest))
 			for _, name := range []string{"domains", "world", "principals.yaml", "day.yaml"} {
 				if name == "domains" && trial.problem != "" {
 					if trial.problem == "uncertified" {
@@ -117,7 +134,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			c.Home.Root, c.Home.Metisc, c.Home.Composed = house, metisc, true
 			c.Home.ChoiceShadowAddressees = []string{"member"}
 			c.Tasks.Enabled, c.Tasks.Provider, c.Tasks.Model, c.Tasks.Key = true, "google", "gemini-3.5-flash", key
-			c.Home.Packages = []string{"lights", "scenes"}
+			c.Home.Packages = []string{"devices", "scenes"}
 			c.Home.Ontology = os.Getenv("NINA_TEST_ONTOLOGY")
 			c.Home.Map = filepath.Join(dir, "house.map.json")
 			write(c.Home.Map, `{"rooms":{"r1":{"name":"bedroom"}},"lights":{"l2":{"room":"r1","words":["bedroom light"],"entity":"light.test_bedroom"}}}`)
@@ -128,8 +145,12 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			}
 			ctx, stop := context.WithCancel(context.Background())
 			defer stop()
-			device := make(bindingDevice, 4)
-			b, err := WithHome(ctx, c, Backends{Device: device, TaskTools: []tasks.Tool{{Name: "ha_via_mcp", Domain: "home-assistant"}}})
+			device, provider := make(bindingDevice, 4), make(bindingProvider, 4)
+			backends := Backends{Device: device, TaskTools: []tasks.Tool{{Name: "ha_via_mcp", Domain: "home-assistant"}}}
+			if trial.role == "" { // the house's provider tells her world its home (the office admits none in this fixture)
+				backends.Discovered, backends.Carrier = provider.Discovered, provider
+			}
+			b, err := WithHome(ctx, c, backends)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -145,7 +166,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 				if a.K.Home != nil || a.K.World != nil || len(a.K.HomeTools()) != 0 || len(a.b.TaskTools) != 0 {
 					t.Fatal("a broken office composition opened a runtime or exposed device tools")
 				}
-				if o := a.K.Call(ctx, "home_lights", map[string]any{"intent": "ON", "device": "l2"}); o.Status != "refused" || len(device) != 0 {
+				if o := a.K.Call(ctx, "home_devices", map[string]any{"intent": "ON", "device": "bedroom light"}); o.Status != "refused" || len(device) != 0 || len(provider) != 0 {
 					t.Fatalf("a direct call could reach the house: %+v", o)
 				}
 				voice := voiceTools(a.K, nil, "two", nil).Funcs
@@ -180,7 +201,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 				tools[tool.Name] = true
 			}
 			if trial.role == "" {
-				if !tools["home_lights"] || !tools["home_scenes"] {
+				if !tools["home_devices"] || !tools["home_scenes"] || tools["home_lights"] {
 					t.Fatalf("the premise-free fixture lost its device cards: %v", tools)
 				}
 				if len(a.b.TaskTools) != 1 {
@@ -191,31 +212,34 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 					t.Fatal(err)
 				}
 				go a.K.Run(ctx, 50*time.Millisecond)
-				callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+				callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 				defer cancel()
-				if o := a.K.Call(callCtx, "home_lights", map[string]any{"intent": "ON", "device": "l2"}); o.Status != "done" {
+				if o := a.K.Call(callCtx, "home_devices", map[string]any{"intent": "ON", "device": "bedroom light"}); o.Status != "done" {
 					t.Fatalf("premise-free light command returned %+v", o)
 				}
-				select {
-				case got := <-device:
-					if got != "light:l2:on" {
-						t.Fatalf("premise-free provider received %q", got)
+				select { // her member devices acts on what the world was told: the world's order, to the light's provider
+				case o := <-provider:
+					if o.Entity != "light.test_bedroom" || o.Act != "turn_on" {
+						t.Fatalf("premise-free provider was ordered %+v", o)
 					}
-				default:
+				case <-time.After(2 * time.Second):
 					t.Fatal("premise-free command never reached the provider")
 				}
 				return
 			}
-			// office-worker 0.4.0 is on top of the home (nina-live 35dbacf): its composition carries the home's cards with
-			// its own (music, told); the map is the office's own, never the house's
-			if a.K.Cfg.Root != officePlugin || a.K.Cognition == nil || !tools["home_lights"] || !tools["home_music"] || !tools["home_told"] {
+			// office-worker 0.4.x is on top of the home (nina-live 35dbacf): its composition carries the home's cards
+			// (devices, scenes: step 7) with its own (music, told); the map is the office's own, never the house's
+			if a.K.Cfg.Root != officePlugin || a.K.Cognition == nil || !tools["home_devices"] || tools["home_lights"] || !tools["home_scenes"] || !tools["home_music"] || !tools["home_told"] {
 				t.Fatalf("the office is running the wrong catalogue: root=%s, tools=%v", a.K.Cfg.Root, tools)
 			}
 			lights := a.K.World.Home.M.Lights
 			if _, house := lights["l2"]; house || len(lights) != 1 || len(a.b.TaskTools) != 0 || len(a.listed) != 1 || a.listed[0].Name != "office-worker" {
 				t.Fatalf("the office inherited the house map or provider scope: lights %v, task tools %d", lights, len(a.b.TaskTools))
 			}
-			if len(device) != 0 {
+			if a.K.Cfg.Map != filepath.Join(officePlugin, "world", "office.map.json") {
+				t.Fatalf("the office's map before any discovery is %s, not its own world/office.map.json", a.K.Cfg.Map)
+			}
+			if len(device) != 0 || len(provider) != 0 {
 				t.Fatal("the office sent a command to the home provider")
 			}
 			// its own files: nobody owns the studio, the manager is taken at their word, an arrival is greeted
@@ -232,7 +256,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			go a.K.Run(runCtx, 50*time.Millisecond)
 			{ // the house's bedroom light (its map's l2) is not the office's: not reached
 				c, cancel := context.WithTimeout(ctx, 5*time.Second)
-				if o := a.K.Call(c, "home_lights", map[string]any{"intent": "ON", "device": "bedroom light"}); o.Status == "done" {
+				if o := a.K.Call(c, "home_devices", map[string]any{"intent": "ON", "device": "bedroom light"}); o.Status == "done" {
 					t.Errorf("the office reached the house's bedroom light: %+v", o)
 				}
 				cancel()

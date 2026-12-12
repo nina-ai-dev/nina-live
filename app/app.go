@@ -79,7 +79,10 @@ type Config struct {
 		Map string `yaml:"map"`
 		// Catalog: the deployment's own root (its catalog: world/home.map.json) when a binding's composition replaced
 		// Root; "" when none did (configureHome)
-		Catalog   string `yaml:"-"`
+		Catalog string `yaml:"-"`
+		// Fallback: a bound premises' own map (its plugin's world/*.map.json, configureHome), read until her home's
+		// providers have discovered one, in place of <root>/world/home.map.json; "" a house's
+		Fallback  string `yaml:"-"`
 		Discover  bool   `yaml:"discover"`
 		Overrides string `yaml:"overrides"`
 	} `yaml:"home"`

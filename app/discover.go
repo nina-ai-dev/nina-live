@@ -15,7 +15,7 @@ import (
 )
 
 // MapPath is the home's map as she reads it: home.map, else with home.discover the discovered one beside her log
-// (until one is discovered, the catalog's: a first start with nothing to discover from, the tablet's without Home
+// (until one is discovered, the catalog's, a bound premises' own: a first start with nothing to discover from, the tablet's without Home
 // Assistant), else the catalog's own (<root>/world/home.map.json, written by hand).
 func MapPath(c Config) string {
 	p := mapTarget(c)
@@ -38,7 +38,14 @@ func mapTarget(c Config) string {
 	return catalogMap(c)
 }
 
-func catalogMap(c Config) string { return filepath.Join(Expand(c.Home.Root), "world", "home.map.json") }
+// catalogMap: the map written by hand, read until one is discovered: a bound premises' own (Home.Fallback), else the
+// catalog's.
+func catalogMap(c Config) string {
+	if c.Home.Fallback != "" {
+		return c.Home.Fallback
+	}
+	return filepath.Join(Expand(c.Home.Root), "world", "home.map.json")
+}
 
 // HomeMap is the home's map before anything reads it (the deployment calls it first). With home.discover, fetch (the
 // home's plugin: registry.Home's Discover) discovers it, given the last map (the last discovery's, else the catalog's

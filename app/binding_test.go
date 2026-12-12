@@ -203,3 +203,61 @@ func TestPremisesAdmitPersonaPlugins(t *testing.T) {
 		t.Errorf("CONTROL: refused = %v, want [other]", got)
 	}
 }
+
+// A premises on top of the home reads its own map until her home's providers discover one (the maintainer,
+// 2026-12-13): the one its binds: names, else its only world/*.map.json; with none, or several and none named, no
+// map (an empty one), never the house's catalog map.
+func TestAPremisesReadsItsOwnMapUntilOneIsDiscovered(t *testing.T) {
+	for _, trial := range []struct {
+		name, fallback string
+		maps           []string
+		want           string // the plugin's file, or "" the empty map
+	}{
+		{name: "its only map", maps: []string{"office.map.json"}, want: "world/office.map.json"},
+		{name: "the one it names", fallback: "world/b.map.json", maps: []string{"a.map.json", "b.map.json"}, want: "world/b.map.json"},
+		{name: "none", want: ""},
+		{name: "several, none named", maps: []string{"a.map.json", "b.map.json"}, want: ""},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			dir, house := t.TempDir(), t.TempDir()
+			for _, m := range trial.maps {
+				if err := os.MkdirAll(filepath.Join(dir, "world"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "world", m), []byte(`{"rooms":{"r1":{"name":"studio"}}}`), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var c Config
+			c.Log = filepath.Join(t.TempDir(), "nina.db")
+			c.Home.Root = house
+			b := &binding{Dir: dir}
+			b.Premises, b.Map, b.FallbackMap = "office", "discover", trial.fallback
+			fallback, err := b.ownMap(&c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.Home.Fallback, c.Home.Discover = fallback, true
+			got := MapPath(c)
+			if trial.want != "" {
+				if got != filepath.Join(dir, filepath.FromSlash(trial.want)) {
+					t.Fatalf("her map before any discovery is %s, not the premises' %s", got, trial.want)
+				}
+				return
+			}
+			if strings.HasPrefix(got, house) || strings.HasPrefix(got, dir) {
+				t.Fatalf("with no map of its own she reads %s", got)
+			}
+			if b, err := os.ReadFile(got); err != nil || strings.TrimSpace(string(b)) != "{}" {
+				t.Fatalf("with no map of its own she reads %s: %q %v", got, b, err)
+			}
+		})
+	}
+	t.Run("a named map that leaves the plugin", func(t *testing.T) {
+		b := &binding{Dir: t.TempDir()}
+		b.Premises, b.Map, b.FallbackMap = "office", "discover", "../house/world/home.map.json"
+		if _, err := b.ownMap(&Config{}); err == nil {
+			t.Fatal("a fallback_map outside the plugin was taken")
+		}
+	})
+}
