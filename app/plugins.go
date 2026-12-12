@@ -174,6 +174,10 @@ func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plu
 	out := append([]Plugin(nil), list...)
 	for i, p := range out {
 		have[p.Name] = true
+		if ip, ok := in[p.Name]; ok && p.Path != "" && expand(p.Path) != ip.Path && pluginVersion(expand(p.Path)) != ip.Version {
+			warn("plugins: %s: her config lists it at %s (%s), which she runs; its installed copy %s is %s", p.Name, p.Path,
+				firstOf(pluginVersion(expand(p.Path)), "no version"), ip.Path, firstOf(ip.Version, "no version"))
+		}
 		if ip, ok := in[p.Name]; ok && p.Path != "" && moduleMissing(expand(p.Path)) && !moduleMissing(ip.Path) {
 			warn("plugins: %s: %s has no module (bin/), its installed copy has: %s", p.Name, p.Path, ip.Path)
 			out[i].Path = ip.Path
@@ -193,6 +197,18 @@ func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plu
 		}
 	}
 	return out
+}
+
+// pluginVersion: the version its plugin.yaml says ("": none, or none to read).
+func pluginVersion(root string) string {
+	var man struct {
+		Version string `yaml:"version"`
+	}
+	b, err := os.ReadFile(filepath.Join(root, "plugin.yaml"))
+	if err != nil || yaml.Unmarshal(b, &man) != nil {
+		return ""
+	}
+	return man.Version
 }
 
 // moduleMissing: the plugin at root is a module (plugin.yaml's module: wasm:) whose .wasm is not in its bin/.

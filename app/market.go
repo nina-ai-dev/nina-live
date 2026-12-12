@@ -36,6 +36,9 @@ type marketUI struct {
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
 	procs     func() *procs                                          // her plugins' processes (supervisor.go): one restarted alone
+	// listed: the plugins her config lists by path (nina.yaml plugins:), which she runs over their installed copies at
+	// her start and at every reload (withInstalled): an upgrade installs the new copy and leaves the listed one running
+	listed map[string]string
 
 	mu      sync.Mutex
 	pending bool   // installed or uninstalled since her start: a restart loads it
@@ -51,7 +54,13 @@ func newMarket(c Config, restart func()) *marketUI {
 		st.Root = expand(c.PluginStore)
 	}
 	st.HTTP = &http.Client{Timeout: 90 * time.Second}
-	return &marketUI{st: st, restart: restart}
+	listed := map[string]string{}
+	for _, p := range c.Plugins {
+		if p.Path != "" {
+			listed[p.Name] = expand(p.Path)
+		}
+	}
+	return &marketUI{st: st, restart: restart, listed: listed}
 }
 
 // Action is a plugin_… action ("": not the market's).
@@ -255,6 +264,20 @@ func (m *marketUI) settingsNow() []pluginSettings {
 // a plugin's rules (its domains) wait for her next start.
 func (m *marketUI) install(spec string) (string, error) {
 	name, _, _ := strings.Cut(spec, "@")
+	if at := m.listedElsewhere(name); at != "" {
+		// her config lists it at another copy: that copy is hers at her start and at every reload, so swapping the
+		// running module for the installed one would last only until she starts again (Pascal, 2026-12-12: google-services
+		// 0.14.2 upgraded, its 17 tools, then 16 and no calendar remove after a restart, from the config's checkout)
+		in, err := m.st.Install(spec)
+		if err != nil {
+			return "", err
+		}
+		if m.reload != nil {
+			m.reload()
+		}
+		return fmt.Sprintf("%s %s installed from %s; she runs the copy her config lists, %s (%s), as at her start: update it there, "+
+			"or take it out of her config's plugins: to run this one", in.Name, in.Version, in.Identity(), at, firstOf(pluginVersion(at), "no version")), nil
+	}
 	var p *procs
 	if m.procs != nil {
 		p = m.procs()
@@ -293,6 +316,19 @@ func (m *marketUI) install(spec string) (string, error) {
 	}
 	proc, _, ok, _ := pluginProcess(expand(in.Path))
 	return said + m.wireHome(in.Name, ok && proc.Home), nil
+}
+
+// listedElsewhere: where her config lists a plugin, when that is not its installed copy in the store ("": it does
+// not, or it lists that copy).
+func (m *marketUI) listedElsewhere(name string) string {
+	at := m.listed[name]
+	if at == "" || m.st == nil {
+		return ""
+	}
+	if root := filepath.Clean(m.st.Root); at == root || strings.HasPrefix(filepath.Clean(at), root+string(filepath.Separator)) {
+		return ""
+	}
+	return at
 }
 
 // choiceSaid: after a plugin came in (installed, turned on), the choice between the plugins that bind her, if there
