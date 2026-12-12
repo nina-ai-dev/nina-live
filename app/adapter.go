@@ -177,7 +177,7 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, logf func(string, ..
 				}
 				// the deed rides on the call: a provider that asks the person to confirm it is answered by her
 				// registry, which knows the deed (app/confirm.go)
-				status, text := call(withDeed(ctx, heldDeed{plugin, name, deed, class, args}), args)
+				status, text := call(withDeed(ctx, heldDeed{plugin: plugin, tool: name, deed: deed, class: class, args: args}), args)
 				done(status != "error" && status != "refused")
 				return status, text
 			}

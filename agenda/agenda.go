@@ -52,7 +52,51 @@ type Host struct {
 
 	mu     sync.Mutex
 	failed []string
-	left   []string // why events were left on a calendar: +theirs(C), +shared(C), +unclear(C)
+	left   []string     // why events were left on a calendar: +theirs(C), +shared(C), +unclear(C)
+	next   []chan Write // who waits for the next write's outcome (Next)
+}
+
+// Next: the outcome of the next write (her voice's request waits for it, so she says what the calendar or the list
+// answered, not done before it answered: nina-controller, 2026-12-13); stop: no longer waited for.
+func (h *Host) Next() (<-chan Write, func()) {
+	c := make(chan Write, 1)
+	h.mu.Lock()
+	h.next = append(h.next, c)
+	h.mu.Unlock()
+	return c, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		for i, o := range h.next {
+			if o == c {
+				h.next = append(h.next[:i], h.next[i+1:]...)
+				return
+			}
+		}
+	}
+}
+
+// Told: a write's outcome in her words, for the request that asked for it. status "": it went (said: her rules' own
+// line, or what was taken off); refused: left on the calendar, and why; failed: it did not reach the calendar or list.
+func (h *Host) Told(w Write) (status, text string) {
+	where, ok := h.Name(w.Target)
+	if !ok {
+		where = w.Target
+	}
+	switch {
+	case w.Err == "" && w.Kind == "remove_cal":
+		return "done", fmt.Sprintf("I took %q off %s.", w.Summary, where)
+	case w.Err == "":
+		return "", ""
+	case w.Err == "left: "+LeftTheirs:
+		return "refused", fmt.Sprintf("That event on %s is yours, not one I put there: I left it. You remove it yourself.", where)
+	case w.Err == "left: "+LeftShared:
+		return "refused", fmt.Sprintf("That event on %s has people invited: cancelling it is yours. I left it.", where)
+	case w.Err == "left: "+LeftUnclear:
+		return "refused", fmt.Sprintf("I did not find one event by that name on %s: there is none, or there are several. Tell me its day.", where)
+	case strings.HasPrefix(w.Err, `no "`) && strings.HasSuffix(w.Err, `" on it`):
+		return "refused", fmt.Sprintf("There is no %s on %s.", strings.TrimSuffix(strings.TrimPrefix(w.Err, "no "), " on it"), where)
+	}
+	return "failed", fmt.Sprintf("It did not reach %s, so it is not done.", where)
 }
 
 // GoogleDefault are the handles on Google's own services (the agenda on Google by the person's choice, no
@@ -197,6 +241,12 @@ func (h *Host) write(kind, target string, p map[string]any) {
 	if h.Save != nil {
 		h.Save(w)
 	}
+	h.mu.Lock()
+	for _, c := range h.next {
+		c <- w // each has room for one: taken off the list as it is given
+	}
+	h.next = nil
+	h.mu.Unlock()
 }
 
 // Match is the list's own item for one said ("call the plumber" → "Call the plumber"): the same

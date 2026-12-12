@@ -139,22 +139,32 @@ type procAgenda struct {
 	at    time.Time
 }
 
+// write: one of the agenda host's writes, made only after her rules admitted it (agenda.Host.OnEvent): its deed rides
+// on the call as admitted, so a provider's prompt to confirm it is answered by that admission (confirm.go).
+func (a *procAgenda) write(ctx context.Context, tool, deed, class string, args map[string]any, out any) error {
+	return a.call(a.admit(ctx, tool, deed, class, args), tool, args, out)
+}
+
+func (a *procAgenda) admit(ctx context.Context, tool, deed, class string, args map[string]any) context.Context {
+	return withDeed(ctx, heldDeed{plugin: a.name, tool: tool, deed: deed, class: class, args: args, admitted: true})
+}
+
 func (a *procAgenda) CreateEvent(ctx context.Context, id, summary, start, end, note string) error {
-	return a.call(ctx, "nina_agenda_event", map[string]any{"id": id, "summary": summary, "start": start, "end": end, "note": note}, nil)
+	return a.write(ctx, "nina_agenda_event", "add", "appointment", map[string]any{"id": id, "summary": summary, "start": start, "end": end, "note": note}, nil)
 }
 
 func (a *procAgenda) AddItem(ctx context.Context, id, summary, due, note string) error {
-	return a.call(ctx, "nina_agenda_add", map[string]any{"id": id, "summary": summary, "due": due, "note": note}, nil)
+	return a.write(ctx, "nina_agenda_add", "add", "entry", map[string]any{"id": id, "summary": summary, "due": due, "note": note}, nil)
 }
 
 func (a *procAgenda) RemoveItem(ctx context.Context, id, item string) error {
-	return a.call(ctx, "nina_agenda_remove", map[string]any{"id": id, "item": item}, nil)
+	return a.write(ctx, "nina_agenda_remove", "remove", "entry", map[string]any{"id": id, "item": item}, nil)
 }
 
 // RemoveHerEvent: one of her own events off a calendar (agenda.EventRemover), the provider judging by her mark.
 func (a *procAgenda) RemoveHerEvent(ctx context.Context, id, words, day, mark string) (agenda.Removal, error) {
 	var r agenda.Removal
-	err := a.call(ctx, "nina_agenda_unevent", map[string]any{"id": id, "words": words, "day": day, "note": mark}, &r)
+	err := a.write(ctx, "nina_agenda_unevent", "remove", "appointment", map[string]any{"id": id, "words": words, "day": day, "note": mark}, &r)
 	return r, err
 }
 

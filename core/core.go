@@ -1662,7 +1662,16 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		return o
 	}
 	from := k.Log.Last()
+	var wrote <-chan agenda.Write // the agenda's write, once it is done: what the calendar or the list answered
+	if tool == "home_agenda" && k.Agenda != nil {
+		c, stop := k.Agenda.Next()
+		defer stop()
+		wrote = c
+	}
 	o := k.Home.Call(ctx, tool, args)
+	if o.Status == "done" && wrote != nil {
+		o = k.agendaTold(ctx, o, wrote)
+	}
 	if o.Status == "refused" || o.Status == "failed" { // a device her rules refused because its plugin is down: why
 		why := k.unwellWords(ctx, from)
 		if why == "" {
@@ -1709,6 +1718,31 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 			k.Habits.Add(hc)
 		}
 	}
+	return o
+}
+
+// agendaWait: how long her answer waits for the calendar or the list (the host's own calls: 15 s each, a list's removal
+// two of them).
+var agendaWait = 32 * time.Second
+
+// agendaTold: a done agenda request as the calendar or the list answered it (nina-controller, 2026-12-13: she said
+// "I take it off my calendar" while Google had declined it, and the failure came later as a note her voice filtered). A
+// write not answered in agendaWait: done, as asked, and her log says so.
+func (k *Core) agendaTold(ctx context.Context, o metishome.Outcome, wrote <-chan agenda.Write) metishome.Outcome {
+	select {
+	case w := <-wrote:
+		status, text := k.Agenda.Told(w)
+		if w.Err != "" {
+			k.Log.Diagnostic(k.Cfg.Now(), "core", "home_agenda", w.Kind+" "+w.Target+": "+w.Err)
+		}
+		if status == "" {
+			return o
+		}
+		return metishome.Outcome{Status: status, Text: text}
+	case <-ctx.Done():
+	case <-time.After(agendaWait):
+	}
+	k.Log.Diagnostic(k.Cfg.Now(), "core", "home_agenda", "no answer from the calendar or list yet: said as asked")
 	return o
 }
 

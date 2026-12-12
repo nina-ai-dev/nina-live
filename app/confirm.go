@@ -22,6 +22,10 @@ import (
 type heldDeed struct {
 	plugin, tool, deed, class string
 	args                      map[string]any
+	// admitted: her rules' host makes the call for a deed her gate has already let through (the agenda's write after
+	// its rule fired): the provider's prompt is answered by that admission, never asked again (nina-controller,
+	// 2026-12-13: Google's delete_event prompt was declined as uncovered, and her event stayed)
+	admitted bool
 }
 
 type heldKey struct{}
@@ -47,6 +51,10 @@ func (p *procs) confirmFor(name string, mod func() *wasmplug.Plugin) func(contex
 		if !ok { // a call no adapter tied to a deed (her host's own, a read): not hers to let go
 			p.logf("plugin %s: %s asks to confirm %s, which no deed of its ontology.yaml covers: declined", name, cf.Server, cf.Tool)
 			return wasmplug.No, true
+		}
+		if d.admitted {
+			p.logf("plugin %s: %s asks to confirm %s: %s %s, which her rules admitted (%s): yes", name, cf.Server, cf.Tool, d.deed, d.class, d.tool)
+			return wasmplug.Once, true
 		}
 		requested := false
 		if task := tasks.TaskOf(ctx); task != "" && p.turnOf != nil {

@@ -662,8 +662,70 @@ func TestNinaWritesHerOwnCalendarAndYourTasks(t *testing.T) {
 	mu.Lock()
 	fail = true
 	mu.Unlock()
-	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "TODO", "summary": "Call the bank"})
-	waitHeard(t, r.v, "It did not reach your tasks")
+	// the failure is her answer itself, not a note after a done (nina-controller, 2026-12-13)
+	if o := r.k.Call(ctx, "home_agenda", map[string]any{"intent": "TODO", "summary": "Call the bank"}); o.Status != "failed" ||
+		o.Text != "It did not reach your tasks, so it is not done." {
+		t.Fatalf("a write Home Assistant refused: %s %q", o.Status, o.Text)
+	}
+}
+
+// herCal: a calendar that takes her own events off (agenda.EventRemover), as Google's does: it removes, leaves the
+// person's own, or fails as Google's declined prompt did.
+type herCal struct {
+	mu      sync.Mutex
+	answer  string // "": removed; theirs; or an error's text
+	removed []string
+}
+
+func (c *herCal) CreateEvent(context.Context, string, string, string, string, string) error { return nil }
+func (c *herCal) AddItem(context.Context, string, string, string, string) error             { return nil }
+func (c *herCal) RemoveItem(context.Context, string, string) error                          { return nil }
+func (c *herCal) Items(context.Context, string) ([]string, error)                           { return nil, agenda.ErrNoItems }
+func (c *herCal) RemoveHerEvent(_ context.Context, _, words, _, _ string) (agenda.Removal, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch c.answer {
+	case "":
+		c.removed = append(c.removed, words)
+		return agenda.Removal{Event: words + " (2026-12-13 16:00)"}, nil
+	case agenda.LeftTheirs:
+		return agenda.Removal{Left: agenda.LeftTheirs, Event: words}, nil
+	}
+	return agenda.Removal{}, errors.New(c.answer)
+}
+
+// TestTheAgendaSaysWhatTheCalendarAnswered: her answer to a removal from her calendar is what the calendar did, not
+// done before it answered (Pascal, 2026-12-13: "I take it off my calendar" while Google had declined it, and the
+// failure came later as a note her voice filtered). Taken off: said so, by the event's name; the person's own: left,
+// and why; the calendar failing: not done, and said so.
+func TestTheAgendaSaysWhatTheCalendarAnswered(t *testing.T) {
+	cal := &herCal{}
+	rigAgenda = &agenda.Host{Entities: testHandles, Backend: cal}
+	defer func() { rigAgenda = nil }()
+	r := newRig(t, tasks.All)
+	ask := func(answer string) metishome.Outcome {
+		cal.mu.Lock()
+		cal.answer = answer
+		cal.mu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return r.k.Call(ctx, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "Nina delete check", "calendar": "nina"})
+	}
+	if o := ask(""); o.Status != "done" || o.Text != `I took "Nina delete check (2026-12-13 16:00)" off my calendar.` {
+		t.Fatalf("taken off: %s %q", o.Status, o.Text)
+	}
+	if o := ask(agenda.LeftTheirs); o.Status != "refused" || !strings.Contains(o.Text, "is yours, not one I put there: I left it") {
+		t.Fatalf("the person's own: %s %q", o.Status, o.Text)
+	}
+	if o := ask("delete_event: Action canceled. The user declined the confirmation request."); o.Status != "failed" ||
+		o.Text != "It did not reach my calendar, so it is not done." {
+		t.Fatalf("the calendar failing: %s %q", o.Status, o.Text)
+	}
+	cal.mu.Lock()
+	defer cal.mu.Unlock()
+	if len(cal.removed) != 1 {
+		t.Errorf("removed: %v", cal.removed)
+	}
 }
 
 // TestTheMusicLearnsThePerson: the music's rules on a fake player and a fake station directory.
@@ -1007,16 +1069,24 @@ func TestNinaTakesOnlyHerOwnEventsOffACalendar(t *testing.T) {
 	rigAgenda = &agenda.Host{Entities: testHandles, Backend: cal}
 	defer func() { rigAgenda = nil }()
 	r := newRig(t, tasks.All)
-	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "Water the plants", "calendar": "nina"})
-	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "dentist", "calendar": "nina"})
-	waitHeard(t, r.v, "That event on my calendar is yours, not one I put there")
-	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "team lunch", "calendar": "nina"})
-	waitHeard(t, r.v, "has people invited: cancelling it is yours")
-	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "water", "calendar": "nina", "due": "2026-12-09"})
-	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "yoga", "calendar": "nina"})
-	waitHeard(t, r.v, "I did not find one event by that name on my calendar")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	// what the calendar did is her answer itself (nina-controller, 2026-12-13): taken off, or left and why
+	said := func(summary, due, status, words string) {
+		t.Helper()
+		args := map[string]any{"intent": "REMOVE", "summary": summary, "calendar": "nina"}
+		if due != "" {
+			args["due"] = due
+		}
+		if o := r.k.Call(ctx, "home_agenda", args); o.Status != status || !strings.Contains(o.Text, words) {
+			t.Fatalf("%s: %s %q, want %s %q", summary, o.Status, o.Text, status, words)
+		}
+	}
+	said("Water the plants", "", "done", `I took "Water the plants (2026-12-08 09:00)" off my calendar.`)
+	said("dentist", "", "refused", "That event on my calendar is yours, not one I put there")
+	said("team lunch", "", "refused", "has people invited: cancelling it is yours")
+	said("water", "2026-12-09", "done", `I took "Water the garden (2026-12-09 09:00)" off my calendar.`)
+	said("yoga", "", "refused", "I did not find one event by that name on my calendar")
 	if o := r.k.Home.Call(ctx, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "dentist", "calendar": "my own calendar"}); o.Status != "refused" {
 		t.Fatalf("off the person's own calendar: %s %s", o.Status, o.Text)
 	}
@@ -1036,8 +1106,12 @@ func TestACalendarThatTakesNothingOffSaysSo(t *testing.T) {
 	rigAgenda = &agenda.Host{Entities: testHandles, Backend: haAgenda{Call: func(context.Context, string, string, map[string]any) error { return nil }}}
 	defer func() { rigAgenda = nil }()
 	r := newRig(t, tasks.All)
-	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "Water the plants", "calendar": "nina"})
-	waitHeard(t, r.v, "It did not reach my calendar")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if o := r.k.Call(ctx, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "Water the plants", "calendar": "nina"}); o.Status != "failed" ||
+		o.Text != "It did not reach my calendar, so it is not done." {
+		t.Fatalf("a calendar that takes nothing off: %s %q", o.Status, o.Text)
+	}
 }
 
 // herCalendar is a calendar backend that takes her own events off (agenda.EventRemover): plants is hers, dentist the
