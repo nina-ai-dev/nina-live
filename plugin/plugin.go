@@ -97,6 +97,10 @@ type HomeWiring struct {
 	// Hush: its players that stop while the person and she talk, and go on when she sleeps (her dialogue's hushers;
 	// her own radio is the music host's: Music)
 	Hush []Husher
+	// Carrier: a subject package's orders, each to the provider of its device (metishome subject.go); Discovered:
+	// what each provider found, as the semantic world's discovered event takes it (for a subject package only)
+	Carrier    metishome.Carrier
+	Discovered func(context.Context) []*semhome.Discovered
 }
 
 // Husher is a sound of the home that stops while the person and she talk (Hush) and goes on after (Continue):
