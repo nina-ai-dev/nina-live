@@ -10,6 +10,11 @@
 #   office.sh state          her panel's /api/state, and her player's status
 #   office.sh say "TEXT"     a typed turn to her (the panel's POST /api/do {"action":"type"}); prints her reply and the
 #                            tools she called, from her event log in DIR
+#   office.sh desk world FILE | trace | state | clock SECONDS | answered | tool NAME 'ARGS'
+#                            the invented desk (DESK=fake), through her panel's plugin_call: load a world; every call
+#                            since, as JSON; the world as it is now; its clock moved on; she has answered the person
+#                            (what the world does after her answer counts from now); one of its tools called with no
+#                            model
 #   office.sh task "GOAL"    a goal straight to her task runner, past her voice (POST /api/do {"action":"task"}: TYPED=1);
 #                            prints her task's tools and result as say does
 #
@@ -26,6 +31,9 @@
 #   SAY_WAIT        seconds say waits for her reply (default 60)
 #   TRAVEL=fake     also an invented travel provider (scripts/harness/faketravel: two stops, one train ~11 minutes
 #                   ahead, travel's own adapter with its watch: section; held and read again, cancelled from the 2nd read)
+#   DESK=fake       also an invented desk in the Google plugin's place (scripts/harness/fakedesk: its tools by their own
+#                   names and adapter, answered from a world a test loads with `office.sh desk world FILE`; its own
+#                   clock, every call kept). Not with GOOGLE=1: the two have one name, google-services
 #   KITCHEN=1       also nina-kitchen-plugin's module (KITCHEN_REF, default origin/main; was nina-provisioning-plugin),
 #                   with no Mealie or Grocy address on its card: its tools offered, their calls answered "not set";
 #                   from 0.3.0 its own rules too (home_kitchen), pinned by its domains/PIN's package_sha256
@@ -126,6 +134,13 @@ prepare)
   export_ref nina-host-plugin "${HOST_REF:-origin/main}" "$P/nina-host-plugin"
   mods="nina-host-plugin:nina-host"
   rm -rf "$P/nina-tuya-plugin" "$P/nina-ha-plugin" "$P/fakehome" "$P/faketravel"
+  rm -rf "$P/fakedesk"
+  if [ "${DESK:-}" = fake ]; then
+    [ "${GOOGLE:-}" = 1 ] && { echo "DESK=fake and GOOGLE=1: both are google-services; one of them" >&2; exit 1; }
+    mkdir -p "$P/fakedesk/bin"; cp "$here/fakedesk/plugin.yaml" "$here/fakedesk/ontology.yaml" "$P/fakedesk/"
+    (cd "$here/fakedesk" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o "$P/fakedesk/bin/fakedesk.wasm" .)
+    echo "fakedesk (an invented desk under the Google plugin's tool names, this nina-live)" >> "$DIR/sources.txt"; echo "built $P/fakedesk/bin/fakedesk.wasm"
+  fi
   if [ "${TRAVEL:-}" = fake ]; then
     mkdir -p "$P/faketravel/bin"; cp "$here/faketravel/plugin.yaml" "$here/faketravel/ontology.yaml" "$P/faketravel/"
     (cd "$here/faketravel" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o "$P/faketravel/bin/faketravel.wasm" .)
@@ -303,6 +318,7 @@ EOF
   if [ "${TRAVEL:-}" = fake ]; then echo "  - {name: travel, path: $P/faketravel}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${COMM:-}" = 1 ]; then echo "  - {name: communication, path: $P/nina-communication-plugin}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${GOOGLE:-}" = 1 ]; then echo "  - {name: google-services, path: $P/nina-google-plugin}" >> "$DIR/nina/nina.yaml"; fi
+  if [ "${DESK:-}" = fake ]; then echo "  - {name: google-services, path: $P/fakedesk}" >> "$DIR/nina/nina.yaml"; fi
   if [ "${PRANA:-}" = 1 ]; then echo "  - {name: prana, path: $P/nina-prana-plugin, config: {units: \"${PRANA_UNITS:-}\"}}" >> "$DIR/nina/nina.yaml"; fi
   # her wake word (WAKE=local): its models into DIR (she runs with HOME=DIR)
   wake_yaml="    mode: cloud                # no wake word model here; a typed turn wakes her"
@@ -406,6 +422,34 @@ stop)
 state)
   curl -fsS "$panel/api/state" | jq -c '{status, prefs: (.prefs|{mic,voice,narration}), facts: (.facts|keys)}' || echo "her panel does not answer"
   if alive "$DIR/mpd/mpd.pid"; then mpc -h 127.0.0.1 -p "$MPD_PORT" status; else echo "her player is not running"; fi
+  ;;
+desk)
+  alive "$DIR/nina.pid" || { echo "she is not running: office.sh start" >&2; exit 1; }
+  # one of the invented desk's routes through her panel (plugin_call reaches a module's /ui/… alone, and returns no
+  # body: the desk writes what it says into its data folder, read here)
+  data="$DIR/.local/share/nina/plugins-data/google-services"
+  call() { # PATH BODY-FILE FILE: the route called with the body in BODY-FILE (JSON), then the file it wrote
+    rm -f "$data/$3"
+    for _ in $(seq 1 30); do # just started, its module may still be loading
+      out=$(jq -c --arg p "$1" '{action: "plugin_call", arg: ({plugin: "google-services", path: $p, body: .} | tojson)}' "$2" \
+        | curl -sS -H 'Content-Type: application/json' -d @- "$panel/api/do") || exit 1
+      case $out in *"is not loaded"*) sleep 1 ;; *) break ;; esac
+    done
+    [ -s "$data/$3" ] || { echo "desk $1: $out" >&2; exit 1; }
+    cat "$data/$3"; echo
+  }
+  body=$(mktemp); trap 'rm -f "$body"' EXIT; echo '{}' > "$body"
+  case ${2:-} in
+  world) [ -s "${3:-}" ] || { echo "desk world FILE: a world's JSON (scripts/harness/fakedesk/README.md)" >&2; exit 2; }
+         call /ui/world "$3" said.json ;;
+  trace) call /ui/trace "$body" trace.json ;;
+  state) call /ui/state "$body" state.json ;;
+  answered) call /ui/answered "$body" said.json ;;
+  clock) jq -cn --argjson s "${3:?desk clock SECONDS}" '{advance: $s}' > "$body"; call /ui/clock "$body" said.json ;;
+  tool)  jq -cn --arg n "${3:?desk tool NAME [ARGS]}" --arg a "${4:-}" '{name: $n, args: (if $a == "" then {} else ($a | fromjson) end)}' > "$body"
+         call /ui/tool "$body" said.json ;;
+  *) echo "desk world FILE | trace | state | clock SECONDS | answered | tool NAME 'ARGS'" >&2; exit 2 ;;
+  esac
   ;;
 say|task)
   text=${2:?$cmd "TEXT"}
