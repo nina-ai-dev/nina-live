@@ -33,7 +33,7 @@ both outright (no decay: a lapsed sign-in stays lapsed until evidence says other
 | variable | values | evidence from | what each says |
 |---|---|---|---|
 | `module` | running, starting, failed, stopped | the host (its supervisor) | its code runs, is (re)starting, failed to start or crashed (why: the error), was stopped |
-| `link` | well, unsigned, unreachable, refused, unknown | the plugin's own self-check (pushed), the host's fallback inference | its account and service work; it needs a sign-in (Tuya's login lapsed); its service cannot be reached (cloud down, no network); its service refuses it (quota, permissions); unknown while its module is not running |
+| `link` | well, unset, unsigned, unreachable, refused, unknown | the plugin's own self-check (pushed), the host's fallback inference | its account and service work; it was never set up (unset: no account or key given yet: no fault and no news, its devices away, its Settings card says what to add); it needs a sign-in again (unsigned: Tuya's login lapsed or was refused); its service cannot be reached (cloud down, no network); its service refuses it (quota, permissions); unknown while its module is not running |
 
 Each device entry carries its provider (`provider` attribute, from the map's `source`, which `mergeHome` already
 writes). Then:
@@ -47,7 +47,7 @@ writes). Then:
 - **A source not present** stays per device, as today (`reach`, `absent`). The plugin may also name it in its health
   report ("the bedroom unit was not found on the network"), and that becomes the device's `absent` with its words.
 
-**Port:** `plugin(P, K)`, the probability that plugin P is in state K, for K in {starting, failed, stopped, unsigned,
+**Port:** `plugin(P, K)`, the probability that plugin P is in state K, for K in {starting, failed, stopped, unset, unsigned,
 unreachable, refused}. A well plugin has no atom. It goes through the quantized board like every port: a change past
 a level is pushed (the sensing port), never polled.
 
@@ -77,7 +77,7 @@ Tuya". The words and the fix are the plugin's own (`Source.Ref`), kept as given.
 ## The plugin's side (the ABI)
 
 - **Push: `tell("plugin_health", {...})`**
-  - The JSON: `{"link": "well|unsigned|unreachable|refused", "why": "…", "fix": "…"}` (`sources: [{"entity", "state":
+  - The JSON: `{"link": "well|unset|unsigned|unreachable|refused", "why": "…", "fix": "…"}` (`sources: [{"entity", "state":
     "present|absent", "why"}]`, a source's own absence, is step 3's).
   - The plugin sends it when its own state changes: a token refresh failed, a 401 from its cloud, its hub not found,
     and back.

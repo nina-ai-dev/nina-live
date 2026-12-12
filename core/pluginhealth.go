@@ -14,7 +14,7 @@ import (
 // Plugin health (docs/design/plugin-health.md; the user, 2026-12-11: "if Tuya is not logged in, or a source is not
 // present, this should be relayed: the person, the director, everybody knows the state of the plugin"). A plugin's
 // state is her world's (metis-worlds home/plugins.go): its module (running, starting, failed, stopped: the host's
-// word, from its supervisor) and its link (well, unsigned, unreachable, refused: its own self-check). From the world:
+// word, from its supervisor) and its link (well, unset, unsigned, unreachable, refused: its own self-check). From the world:
 // - the model reads it in the world's lines (HOME now, home_read): the plugin's line, and its devices' lines naming it;
 // - her rules get the port plugin(P, K) on their board;
 // - the person is told here, once on the change to a state that takes its devices away, and once on the way back;
@@ -26,8 +26,9 @@ type pluginHealth struct {
 	down map[string]string // plugin → the words it was told down with (its way back is said once)
 }
 
-// pluginDownWords: the states the person is told of, in words of theirs. A start (starting) and a stop the person
-// asked for (stopped) are no news.
+// pluginDownWords: the states the person is told of, in words of theirs. A start (starting), a stop the person
+// asked for (stopped) and a plugin never set up (link unset: no account or key given yet; nothing failed, its
+// Settings card says so) are no news.
 var pluginDownWords = map[string]string{
 	"module,failed":    "has stopped working",
 	"link,unsigned":    "is no longer signed in",
@@ -106,6 +107,12 @@ func (k *Core) pluginNews(name, variable, value, ref string) {
 	k.health.mu.Lock()
 	was, wasDown := k.health.down[name]
 	switch {
+	case variable == "link" && value == "unset":
+		// the account was taken away (by the person, on its Settings): what was told down is over, and the first
+		// set-up after it is no "works again"
+		delete(k.health.down, name)
+		k.health.mu.Unlock()
+		return
 	case down && was == words:
 		k.health.mu.Unlock()
 		return // told already
