@@ -55,6 +55,11 @@ her catalog cannot interpret is the suite grading itself).
 
    `run.sh` finds metisc and the Python beside the checkout (`../perotheia-packages`) unless METISC / METIS_PY say
    otherwise. Record the tool revisions (lang, metispy, catalog, loop, worlds, agent) and the plugins' in the report.
+
+   **The checkout must be named `nina-narratives`.** The plugins' packages link back through `../../nina-narratives`,
+   so a worktree under another name builds the live rules against whatever sibling has that name, not against your
+   branch (it cost plagiator an hour, 2026-12-12). Put the worktree in a folder of its own, beside the plugins'
+   checkouts, as `<folder>/nina-narratives`.
 6. **Record the baseline for the new scenarios only:**
    `$METIS_PY sitl/regress.py --update workspaces/live/scenarios/<suite>/*.yaml` merges them into `sitl/baseline.json`
    and leaves the others. Read the report (FIRST / same / NEW / GONE / CHANGED) and the baseline's diff before the
