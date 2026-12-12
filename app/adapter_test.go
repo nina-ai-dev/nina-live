@@ -66,6 +66,33 @@ func TestAPluginsToolsByItsAdapter(t *testing.T) {
 	}
 }
 
+// A plugin's own class (classes: {NAME: PARENT}, the kinds of its own devices) is asked of her rules as its parent,
+// which they know, on the tool's class and on a value's own; the planner's steps see it so too. CONTROL: a class of
+// hers is asked as it is.
+func TestAPluginsOwnClassIsAskedAsItsParent(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "ontology.yaml"), []byte(`classes: {scenting: function, misting: scenting}
+tools:
+  diffuser: {class: scenting, by: action, deeds: {"on": begin, mist: {deed: set, class: misting}, light: {deed: begin, class: lighting}}}
+`), 0o600)
+	var asked []string
+	judge := func(plugin, tl, deed, class, force string) (func(bool), string) {
+		asked = append(asked, deed+" "+class)
+		return func(bool) {}, ""
+	}
+	ts := tied("aroma", dir, []tasks.Tool{{Name: "diffuser", Call: func(context.Context, map[string]any) (string, string) { return "ok", "" }}}, judge, func(string, ...any) {})
+	for _, a := range []string{"on", "mist", "light"} {
+		ts[0].Call(context.Background(), map[string]any{"action": a})
+	}
+	if got := strings.Join(asked, "; "); got != "begin function; set function; begin lighting" {
+		t.Fatalf("asked as %q", got)
+	}
+	steps := stepTools([]Plugin{{Name: "aroma", Path: dir}}, nil, nil)
+	if _, own := steps["begin scenting"]; own || len(steps["begin function"]) == 0 {
+		t.Fatalf("the planner's steps: %v", steps)
+	}
+}
+
 // One tool's values may be deeds on different classes (nina-android's android: the audiobook's play paused, the
 // Clock's timer begun); a builtin plugin's tools (the app's own) are tied by the ontology.yaml in its folder, the
 // others left as they are. CONTROLS: a value with no deed is a read; a builtin with no adapter keeps its tools.

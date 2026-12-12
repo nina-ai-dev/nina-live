@@ -111,12 +111,36 @@ func readAdapter(dir string) (map[string]toolTie, error) {
 		return nil, fmt.Errorf("no ontology.yaml")
 	}
 	var a struct {
-		Tools map[string]toolTie `yaml:"tools"`
+		Classes map[string]string  `yaml:"classes"`
+		Tools   map[string]toolTie `yaml:"tools"`
 	}
 	if err := yaml.Unmarshal(b, &a); err != nil {
 		return nil, fmt.Errorf("ontology.yaml: %v", err)
 	}
+	for name, t := range a.Tools { // a deed on a class of the plugin's own is asked of her rules as one on its parent
+		t.Class = parentOf(a.Classes, t.Class)
+		for v, d := range t.Deeds {
+			d.Class = parentOf(a.Classes, d.Class)
+			t.Deeds[v] = d
+		}
+		a.Tools[name] = t
+	}
 	return a.Tools, nil
+}
+
+// parentOf: a plugin's own class (its ontology.yaml's classes: {NAME: PARENT}: the kinds of its own devices her
+// ontology has no word for, the user, 2026-12-12: "literally Home Assistant devices") as the class of hers it is
+// under, which her rules know; a class of hers as it is. nina-narratives ontology/providers.py checks that each parent
+// is hers and that no name of hers is taken again.
+func parentOf(own map[string]string, class string) string {
+	for i := 0; i < 8; i++ { // an own class under another own class, a few deep at most
+		p, ok := own[class]
+		if !ok {
+			return class
+		}
+		class = p
+	}
+	return class
 }
 
 // Judge asks her rules about a deed a plugin's tool would do (core.JudgeDeed): done, to call with what became of it
