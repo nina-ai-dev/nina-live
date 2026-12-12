@@ -50,10 +50,12 @@ const ManifestPath = ".nina-plugin/marketplace.json"
 
 // Marketplace is a marketplace's listing (its marketplace.json).
 type Marketplace struct {
-	Name        string  `json:"name"`
-	Owner       Owner   `json:"owner"`
-	Description string  `json:"description,omitempty"`
-	Plugins     []Entry `json:"plugins"`
+	Name        string `json:"name"`
+	Owner       Owner  `json:"owner"`
+	Description string `json:"description,omitempty"`
+	// Categories: the branches and groups of the tree her settings draw (category.go); each plugin's tag names one
+	Categories []Category `json:"categories,omitempty"`
+	Plugins    []Entry    `json:"plugins"`
 }
 
 type Owner struct {
@@ -67,7 +69,7 @@ type Entry struct {
 	Description string `json:"description,omitempty"`
 	Version     string `json:"version,omitempty"`
 	Kind        string `json:"kind,omitempty"` // knowledge | endpoints | full
-	// Category: its place in the tree her settings list the plugins in, branch[/group] (category.go: "skills/home")
+	// Category: a copy of its plugin.yaml's tag, branch[/group], for one not installed yet (category.go: "skills/home")
 	Category    string `json:"category,omitempty"`
 	Source      Source `json:"source"`
 	Certificate string `json:"certificate,omitempty"` // where its owner's certificate is (a release asset)

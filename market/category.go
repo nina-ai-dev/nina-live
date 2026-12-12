@@ -3,49 +3,89 @@ package market
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-// Categories are the branches of the tree her settings list the plugins in (the user, 2026-12-12: "divide them by
-// categories … split in the tree"): persons (who stands in for her), skills (what she knows to do, by the place: home,
-// office), services (what she reaches outside: google, messaging, information), management (what she runs: the home's
-// devices, her machines). A category is branch or branch/group; the group is the plugin's own word (letters, digits, -).
-var Categories = []string{"persons", "skills", "services", "management"}
+// The tree her settings list the plugins in (the maintainer, 2026-12-12: "the category enumeration should stay with
+// marketplace, but actual tag should be in plugin"): a marketplace's listing says which categories there are
+// (categories), a plugin says which is its own (its plugin.yaml's category: branch or branch/group, "skills/home").
+// Nothing of either is written here.
 
-// ValidCategory: c is one of her branches, alone or with one group.
-func ValidCategory(c string) bool {
-	branch, group, grouped := strings.Cut(c, "/")
-	if grouped && !validName(group) {
-		return false
-	}
-	for _, b := range Categories {
-		if b == branch {
-			return true
-		}
-	}
-	return false
+// Category is one branch of the tree, with its groups (a group has no groups of its own).
+type Category struct {
+	Name        string     `json:"name"`
+	Title       string     `json:"title,omitempty"`
+	Description string     `json:"description,omitempty"`
+	Groups      []Category `json:"groups,omitempty"`
 }
 
-// CategoryOf is a plugin's category, the plugin's own word (the maintainer, 2026-12-12: "classification stay with plugin,
-// not in the marketplace"): its plugin.yaml's, where it is loaded from (dir; "": not here). Its listing's copy only
-// where its own is not known: not fetched yet, or a version from before categories. Then a persona's place. "" when none
-// is valid: her screens list it under Other, never refuse it.
+// Categories are the added marketplaces' categories as one tree: the official one's first, in its order, then what the
+// others add (a branch or a group of a name already there is the first's).
+func (s *Store) Categories() []Category {
+	known, err := s.Marketplaces()
+	if err != nil {
+		return nil
+	}
+	var first, rest []Category
+	var names []string
+	for n := range known {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, k := range names {
+		m, err := Read(known[k].Dir)
+		if err != nil {
+			continue
+		}
+		if from, ok := gitHub(known[k].From); ok && from == Official && known[k].Ref == "" {
+			first = m.Categories
+		} else {
+			rest = append(rest, m.Categories...)
+		}
+	}
+	return merge(nil, append(append([]Category{}, first...), rest...))
+}
+
+func merge(to, from []Category) []Category {
+next:
+	for _, c := range from {
+		if !validName(c.Name) {
+			continue
+		}
+		for i := range to {
+			if to[i].Name == c.Name {
+				to[i].Groups = merge(to[i].Groups, c.Groups)
+				continue next
+			}
+		}
+		c.Groups = merge(nil, c.Groups)
+		to = append(to, c)
+	}
+	return to
+}
+
+// validTag: branch or branch/group, each a name. Whether a marketplace lists it is her screens' to see (else: Other).
+func validTag(c string) bool {
+	branch, group, grouped := strings.Cut(c, "/")
+	return validName(branch) && (!grouped || validName(group))
+}
+
+// CategoryOf is a plugin's tag: its plugin.yaml's, where it is loaded from (dir; "": not here). Its listing's copy only
+// where its own is not known: not fetched yet, or a version from before categories. "": none, she lists it under Other.
 func CategoryOf(e Entry, dir string) string {
 	var m struct {
 		Category string `yaml:"category"`
 	}
 	if dir != "" {
-		if b, err := os.ReadFile(filepath.Join(expand(dir), "plugin.yaml")); err == nil && yaml.Unmarshal(b, &m) == nil && ValidCategory(m.Category) {
+		if b, err := os.ReadFile(filepath.Join(expand(dir), "plugin.yaml")); err == nil && yaml.Unmarshal(b, &m) == nil && validTag(m.Category) {
 			return m.Category
 		}
 	}
-	if ValidCategory(e.Category) {
+	if validTag(e.Category) {
 		return e.Category
-	}
-	if e.Kind == "persona" {
-		return "persons"
 	}
 	return ""
 }

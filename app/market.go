@@ -402,7 +402,7 @@ func (m *marketUI) View() map[string]any {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	v := map[string]any{"marketplaces": mks, "installed": ins, "available": av, "restart": m.pending, "last": m.last, "has": m.has,
+	v := map[string]any{"marketplaces": mks, "installed": ins, "available": av, "categories": m.st.Categories(), "restart": m.pending, "last": m.last, "has": m.has,
 		"settings": settingsView(m.settingsNow())}
 	if m.discovery != "" {
 		if h := homeView(m.discovery); h != nil {

@@ -49,11 +49,14 @@ The user: *"marketplace needs a Go API for the tablet app. Only ha integration c
   - The view: `{marketplaces: [{name, from, official, commit}], available: [{id, name, marketplace, kind,
     category, version, description, builtin, installed}], installed: [{name, marketplace, version, commit}], restart, last}`.
     `restart` is true once something was installed or uninstalled; `last` is the last action's outcome, in words.
-- **The tree** (the user, 2026-12-12: the plugins listed in bulk were hard to find): a plugin's `category`, in its
-  `plugin.yaml` and its listing, is its place in the tree her settings' Plugins card draws, `branch` or `branch/group`
-  (`market/category.go`). The branches: `persons` (who stands in for her), `skills` (`home`, `office`), `services`
-  (`google`, `messaging`, `information`), `management` (`devices`, `machines`). The group is the plugin's own word. The
-  plugin's own word decides, read where she loaded it; the listing's copy is used only for a plugin not fetched yet (or
-  a version without one), and the marketplace's check refuses a copy that differs. A persona needs none. One with no valid category is listed
-  under Other, never refused.
+- **The tree** (the user, 2026-12-12: the plugins listed in bulk were hard to find). The maintainer: *"the category
+  enumeration should stay with marketplace, but actual tag should be in plugin."*
+  - The categories there are: the listing's `categories`, branches in order (`name`, `title`, `description`, `groups`).
+    Several marketplaces make one tree, the official one's first (`market/category.go`). Nothing is enumerated in Nina
+    or on her screens; the view has them as `categories`.
+  - A plugin's tag: `category` in its `plugin.yaml`, `branch` or `branch/group`, read where she loaded it. Its entry's
+    copy only places a plugin not fetched yet (or a version without a tag); the marketplace's check refuses a copy that
+    differs.
+  - A plugin with no tag, or of a branch no marketplace lists, is under Other, never refused. A listing without
+    `categories` (an older one) gives the plain list.
 - **`nina-plugin`** is the same store from the command line, for a Home Assistant machine.
