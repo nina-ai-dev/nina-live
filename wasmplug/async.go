@@ -10,11 +10,9 @@ package wasmplug
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"sync"
 	"time"
@@ -151,11 +149,7 @@ func errReason(err error, ctx context.Context, wait time.Duration) string {
 	if ctx.Err() != nil {
 		return "no answer in " + wait.String()
 	}
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		return ue.Op + ": " + ue.Err.Error()
-	}
-	return err.Error()
+	return plain(err)
 }
 
 // deliverHTTP pushes a request's end to nina_recv(id, kind, n), unless it was cancelled or the module closed.

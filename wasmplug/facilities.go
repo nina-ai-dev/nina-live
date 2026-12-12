@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -119,6 +120,20 @@ func request(ctx context.Context, req []byte) (*http.Request, error) {
 	return r, nil
 }
 
+// plain is a failure without its URL: a module's URL may carry its secret (Telegram's bot token in its path, Tuya's
+// refresh token in its renewal's), and what a facility refuses with reaches her log and a card (plagiator,
+// 2026-12-12: the synchronous http said err.Error(), the URL in it).
+func plain(err error) string { return plainErr(err).Error() }
+
+// plainErr is the same as an error: what it wraps (a deadline, a refused connection) is still found in it.
+func plainErr(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return fmt.Errorf("%s: %w", ue.Op, ue.Err)
+	}
+	return err
+}
+
 // answerInto reads an answer's body into the module's buffer: status<<32 | n, or a failure.
 func answerInto(m api.Module, resp *http.Response, outP, outCap uint64, what string) uint64 {
 	out := view(m, outP, outCap)
@@ -141,12 +156,12 @@ func (p *Plugin) fHTTP(ctx context.Context, m api.Module, st []uint64) {
 	outP, outCap := st[2], st[3]
 	r, err := request(ctx, view(m, st[0], st[1]))
 	if err != nil {
-		st[0] = uint64(int64(refuse(m, outP, outCap, "http: "+err.Error())))
+		st[0] = uint64(int64(refuse(m, outP, outCap, "http: "+plain(err))))
 		return
 	}
 	resp, err := p.hc.Do(r)
 	if err != nil {
-		st[0] = uint64(int64(refuse(m, outP, outCap, "http: "+err.Error())))
+		st[0] = uint64(int64(refuse(m, outP, outCap, "http: "+plain(err))))
 		return
 	}
 	defer resp.Body.Close()
@@ -160,17 +175,17 @@ func (p *Plugin) fRelay(ctx context.Context, m api.Module, st []uint64) {
 	fail := func(why string) { st[0] = uint64(int64(refuse(m, outP, outCap, "http_relay: "+why))) }
 	from, err := request(ctx, view(m, st[0], st[1]))
 	if err != nil {
-		fail("from: " + err.Error())
+		fail("from: " + plain(err))
 		return
 	}
 	to, err := request(ctx, view(m, st[2], st[3]))
 	if err != nil {
-		fail("to: " + err.Error())
+		fail("to: " + plain(err))
 		return
 	}
 	src, err := p.hc.Do(from)
 	if err != nil {
-		fail("from: " + err.Error())
+		fail("from: " + plain(err))
 		return
 	}
 	defer src.Body.Close()
@@ -184,7 +199,7 @@ func (p *Plugin) fRelay(ctx context.Context, m api.Module, st []uint64) {
 	}
 	resp, err := p.hc.Do(to)
 	if err != nil {
-		fail("to: " + err.Error())
+		fail("to: " + plain(err))
 		return
 	}
 	defer resp.Body.Close()

@@ -482,7 +482,7 @@ func (c *mcpClient) rpc(ctx context.Context, hc *http.Client, url, sid, method s
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, "", fmt.Errorf("mcp %s: %w", host(url), err)
+		return nil, "", fmt.Errorf("mcp %s: %w", host(url), plainErr(err)) // the host only: a server's URL may carry its key
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
