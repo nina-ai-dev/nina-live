@@ -105,14 +105,17 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 	case "plugin_uninstall":
 		if err = m.st.Uninstall(arg); err == nil {
 			said = arg + " uninstalled"
-			if m.reload != nil {
+			place := m.takePlace() // one plugin left that binds her: her place is chosen, as by turning the other off
+			switch {
+			case m.reload != nil:
 				m.reload() // its process stopped, its cards gone
-			} else {
+			case !strings.Contains(place, "she starts again"):
 				said += ": restart to let it go"
 				m.mu.Lock()
 				m.pending = true
 				m.mu.Unlock()
 			}
+			said += place
 		}
 	case "plugin_upgrade": // its marketplace read again, its version there installed (an upgrade in place)
 		all, _ := m.st.Installed()
@@ -304,10 +307,10 @@ func (m *marketUI) choiceSaid() string {
 	return ""
 }
 
-// takePlace: a plugin turned off left exactly one that binds her, and it is not the one she runs bound by: she starts
-// again by herself a few seconds on, as wireHome does, so the place the person chose takes without their starting
-// her again (nina-controller, 2026-12-12). What is said; "" when her place stays as it is. Without a way to restart
-// here, the person is told.
+// takePlace: a plugin turned off or uninstalled left exactly one that binds her, and it is not the one she runs
+// bound by: she starts again by herself a few seconds on, as wireHome does, so the place the person chose takes
+// without their starting her again (nina-controller, 2026-12-12). What is said; "" when her place stays as it is.
+// Without a way to restart here, the person is told.
 func (m *marketUI) takePlace() string {
 	if m.binder == nil {
 		return ""
