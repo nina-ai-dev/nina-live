@@ -1,8 +1,12 @@
 package core
 
 import (
+	"context"
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -31,5 +35,62 @@ func TestAToolsDeedIsAskedOfHerRules(t *testing.T) {
 	}
 	if _, refusal := r.k.JudgeDeed("tuya", "tuya_pry", "open", "function"); !strings.Contains(refusal, "Not done") {
 		t.Fatalf("CONTROL: open a function was let through (%q)", refusal)
+	}
+}
+
+// One of her own calendar events taken off (the Google plugin's google_calendar_remove: remove appointment), asked of
+// her real rules (nina-controller, 2026-12-12: "It is a lasting deed, so the ontology must weigh it; check the gate
+// gives it a concept and no second offer"). It is admitted for the owner as a list's item's removal is (lasting: held
+// and weighed, nothing against it, no yes needed: the user's decision, 2026-12-01), under the class it was asked
+// with. Asked twice it is the same one offer. CONTROLS: a guest may not remove, so the call is never made; a
+// question's task only mentions it; a deed the ontology has not for an appointment (open) is refused.
+func TestRemovingAnAppointmentIsWeighedByHerRules(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	last := func() map[string]any {
+		ev, ok, err := r.k.Log.Latest(context.Background(), "ontology", "tool-deed")
+		if err != nil || !ok {
+			t.Fatalf("no tool-deed in her log: %v", err)
+		}
+		var d map[string]any
+		if err := json.Unmarshal(ev.Data, &d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	done, refusal := r.k.JudgeDeed("google-services", "google_calendar_remove", "remove", "appointment")
+	if refusal != "" || done == nil {
+		t.Fatalf("remove appointment, the owner asking: refused %q", refusal)
+	}
+	if d := last(); d["status"] != "admitted" || d["deed"] != "remove" || d["class"] != "appointment" || d["tool"] != "google_calendar_remove" {
+		t.Fatalf("her log: %v", d)
+	}
+	done(true)
+	if done, refusal := r.k.JudgeDeed("google-services", "google_calendar_remove", "remove", "appointment"); refusal != "" {
+		t.Fatalf("a second time: %q", refusal)
+	} else {
+		done(true)
+	}
+	// one offer of it beside her domains': her link refuses the name a second time
+	name := "tool:google-services:google_calendar_remove:remove:appointment"
+	again := &ontolink.Plugin{Bridge: &ontolink.Bridge{Plugin: name, Offers: map[string]ontolink.Offer{"google_calendar_remove": {Deed: "remove", Class: "appointment"}}}}
+	if err := r.k.gate.L.Add(name, again); err == nil {
+		t.Fatal("a second offer of the same deed was taken")
+	}
+	if done, refusal := r.k.JudgeDeedAs("google-services", "google_calendar_remove", "remove", "appointment", "question"); refusal == "" || done != nil {
+		t.Fatalf("CONTROL: a question's task removed an appointment (%q)", refusal)
+	}
+	r.k.Cfg.Everybody = "guest"
+	if done, refusal := r.k.JudgeDeed("google-services", "google_calendar_remove", "remove", "appointment"); done != nil || !strings.Contains(refusal, "Not done") {
+		t.Fatalf("CONTROL: a guest removed an appointment (%q)", refusal)
+	}
+	if d := last(); d["status"] == "admitted" {
+		t.Fatalf("CONTROL: a guest's removal in her log as %v", d)
+	}
+	r.k.Cfg.Everybody = ""
+	if _, refusal := r.k.JudgeDeed("google-services", "google_calendar_pry", "open", "appointment"); !strings.Contains(refusal, "Not done") {
+		t.Fatalf("CONTROL: open an appointment was let through (%q)", refusal)
 	}
 }
