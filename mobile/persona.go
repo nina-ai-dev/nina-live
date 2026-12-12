@@ -37,7 +37,14 @@ func init() {
 // image, built with the APK). The tablet's own radio, alarms and timers are the deployment's tools.
 func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 	os.Setenv("HOME", files) // the config's ~/ (Android's own HOME is not the app's)
-	limitMemory()            // her Go memory, within the device's (memory.go)
+	// temporary files in the app's own folder: Android's default, /data/local/tmp, is not the app's to write (a plugin's
+	// own rules were not loaded: the kitchen's, 2026-12-12)
+	tmp := filepath.Join(files, "tmp")
+	if err := os.MkdirAll(tmp, 0o700); err != nil {
+		return nil, fmt.Errorf("her temporary files: %w", err)
+	}
+	os.Setenv("TMPDIR", tmp)
+	limitMemory() // her Go memory, within the device's (memory.go)
 	raw, err := os.ReadFile(filepath.Join(files, "nina", "nina.yaml"))
 	if err != nil {
 		return nil, fmt.Errorf("her config: %w", err)
