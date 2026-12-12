@@ -257,6 +257,7 @@ func TestABuiltinPluginsDataPart(t *testing.T) {
 	}
 	market := tgz(map[string]string{ManifestPath: `{"name": "nina-plugins", "owner": {"name": "x"}, "plugins": [
 	  {"name": "nina-android", "needs": ["android", "android-actions/1"], "source": {"source": "builtin", "app": "nina-pocket", "repo": "o/nina-pocket", "path": "plugin", "sha": "` + sha + `"}},
+	  {"name": "computer", "needs": ["machine"], "source": "./computer"},
 	  {"name": "old-android", "source": {"source": "builtin", "app": "nina-pocket"}},
 	  {"name": "far", "source": {"source": "builtin", "app": "nina-pocket", "repo": "o/nina-pocket", "path": "../../etc", "sha": "` + sha + `"}}]}`})
 	app := tgz(map[string]string{"plugin/plugin.yaml": "name: nina-android\nversion: 0.2.0\n", "plugin/intents.json": `{"intents": {}}`,
@@ -280,6 +281,10 @@ func TestABuiltinPluginsDataPart(t *testing.T) {
 		t.Fatalf("on a Nina without android: %v", err)
 	}
 	s.Has = []string{"android", "android-actions/1"}
+	// a computer's own plugin, not for a phone (the user, 2026-12-12: the host plugin dropped from Android)
+	if _, err := s.Install("computer"); err == nil || !strings.Contains(err.Error(), "needs machine") {
+		t.Fatalf("a computer's plugin on a phone: %v", err)
+	}
 	in, err := s.Install("nina-android")
 	if err != nil || in.Version != "0.2.0" || in.Commit != sha {
 		t.Fatalf("its data part: %+v %v", in, err)

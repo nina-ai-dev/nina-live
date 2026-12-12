@@ -277,7 +277,7 @@ type Backends struct {
 	// Restart=on-failure; her app on a phone: it reopens itself)
 	Restart func()
 	// Has: what this deployment has, for the plugins' needs (market Entry.Needs): "hass" (Pascal: Home Assistant),
-	// "android" (her app); her screens hide a marketplace's plugin whose needs are not all here
+	// "android" (her app), "machine" (a computer of her own: cmd/nina); her screens hide a marketplace's plugin whose needs are not all here
 	Has []string
 	// Weather: Met.no for her place (services.weather; set by Direct): her weather card's meteogram (weather_series).
 	// A deployment may give its own (her app: its place typed in her setup, set while she runs; Unset until then)

@@ -29,8 +29,8 @@ func main() {
 	c.Path = *path // a plugin's old section is read there
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	backs, err := app.WithHome(ctx, c, app.Backends{}) // a home only if an installed plugin brings one
-	if app.Stopped(ctx, err) {                         // stopped during her start (the service restarted): a stop, exit 0
+	backs, err := app.WithHome(ctx, c, app.Backends{Has: []string{"machine"}}) // a home only if an installed plugin brings one
+	if app.Stopped(ctx, err) {                                                 // stopped during her start (the service restarted): a stop, exit 0
 		stdlog.Printf("stopped during her start: %v", err)
 		return
 	}

@@ -78,7 +78,7 @@ type Entry struct {
 	PackageSHA256 string `json:"package_sha256,omitempty"`
 	Homepage      string `json:"homepage,omitempty"`
 	// Needs: what the deployment must have for it to work ("hass": a Home Assistant; "android": her app on a phone or
-	// tablet); her screens hide a plugin whose needs the deployment lacks
+	// tablet; "machine": a computer of her own, a Pi or a PC, whose temperature the host plugin watches); her screens hide a plugin whose needs the deployment lacks
 	Needs []string `json:"needs,omitempty"`
 }
 
