@@ -282,7 +282,7 @@ func TestCancelItIsTheAlarmThatRang(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if !slices.ContainsFunc(r.k.WorldLines(), func(l string) bool { return strings.HasPrefix(l, "before them: stretch (a timer, rang") }) {
+	if !slices.ContainsFunc(r.k.WorldLines(), func(l string) bool { return strings.HasPrefix(l, "before them: a timer, rang") }) { // unnamed: the task writes it (d29a711)
 		t.Errorf("her task's world: %v", r.k.WorldLines())
 	}
 	if st, text := tool.Call(ctx, map[string]any{"intent": "CANCEL", "it": true}); st != "done" {
