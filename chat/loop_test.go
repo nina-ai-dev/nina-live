@@ -70,15 +70,17 @@ func twoNinas(t *testing.T, keepMark bool) (a, b *Hub, pa, pb *pipe) {
 	return a, b, pa, pb
 }
 
-// settle waits until neither Nina sends any more.
+// settle waits until neither Nina sends any more: the count unchanged for quiet ticks in a row (one tick was not
+// enough on a slow runner: CI, 2026-12-13, "1 and 0 answers", the other Nina's first answer still on its way).
 func settle(pa, pb *pipe) {
-	last := -1
-	for i := 0; i < 100; i++ {
+	const quiet = 8
+	last, same := -1, 0
+	for i := 0; i < 300 && same < quiet; i++ {
 		time.Sleep(30 * time.Millisecond)
 		if n := pa.count() + pb.count(); n == last {
-			return
+			same++
 		} else {
-			last = n
+			last, same = n, 0
 		}
 	}
 }
