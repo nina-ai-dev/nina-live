@@ -62,6 +62,7 @@ type channel struct {
 	names               *regexp.Regexp
 	last                map[string]time.Time // per chat: her last answer
 	busy                map[string]bool      // per chat: an answer under way
+	run                 map[string]*run      // per chat: her answers in a row with nobody else writing (loop guard)
 	hour                []time.Time          // her answers in the last hour
 }
 
@@ -116,7 +117,7 @@ func (h *Hub) Attach(name, title, plugin string, send Sender) error {
 	defer h.mu.Unlock()
 	c := h.chans[name]
 	if c == nil {
-		c = &channel{last: map[string]time.Time{}, busy: map[string]bool{}}
+		c = &channel{last: map[string]time.Time{}, busy: map[string]bool{}, run: map[string]*run{}}
 		h.chans[name] = c
 	}
 	c.name, c.title, c.plugin, c.send, c.set, c.names = name, title, plugin, send, set, namesRe(set.Names)
@@ -188,6 +189,7 @@ func (h *Hub) In(name string, b []byte) (string, error) {
 	set, names := c.set, c.names
 	h.mu.Unlock()
 	why := addressed(&m, set, names)
+	h.someoneElse(c, m)
 	if err := h.st.keep(name, m, now); err != nil {
 		h.h.Logf("chat %s: a message not kept: %v", name, err)
 	}
@@ -280,6 +282,60 @@ func addressed(m *Msg, set Settings, names *regexp.Regexp) string {
 	return ""
 }
 
+// The loop guard (nina-controller and the user, 2026-12-13, before she can make groups): another Nina's answers
+// carry her mark and a bot's are the channel's to say (both kept, never answered: In); but a Nina whose mark is lost
+// (an older one, a channel that strips it) looks like a person, and two of them answer each other for ever. So in a
+// chat she answers at most MaxRun times in a row while nobody else writes there: a run ends when someone she has not
+// answered in it writes (a person joining in), or when the chat has been quiet RunQuiet since her last answer. Past
+// MaxRun she keeps the messages and says so on her screens, and the other side, unanswered, stops too. The number's
+// own chat (the person themselves) is never held.
+var (
+	MaxRun   = 8
+	RunQuiet = 10 * time.Minute
+)
+
+type run struct {
+	n       int
+	senders []string
+	last    time.Time
+}
+
+// someoneElse ends a chat's run when somebody other than those she answered in it writes there.
+func (h *Hub) someoneElse(c *channel, m Msg) {
+	if m.FromHer || m.Bot {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if r := c.run[m.Chat]; r != nil && (!m.Addressed || !has(r.senders, m.Sender)) {
+		delete(c.run, m.Chat)
+	}
+}
+
+// inRun: why she does not answer m (its chat's run is full), else "" and m counted in it. Under h.mu.
+func (c *channel) inRun(m Msg, now time.Time) string {
+	if m.Self {
+		return ""
+	}
+	r := c.run[m.Chat]
+	if r != nil && now.Sub(r.last) >= RunQuiet {
+		r = nil
+	}
+	if r == nil {
+		r = &run{}
+		c.run[m.Chat] = r
+	}
+	if r.n >= MaxRun {
+		return fmt.Sprintf("%d answers in a row here with nobody else writing: she waits until someone else writes, or %s of quiet", r.n, RunQuiet)
+	}
+	r.n++
+	r.last = now
+	if !has(r.senders, m.Sender) {
+		r.senders = append(r.senders, m.Sender)
+	}
+	return ""
+}
+
 // sweep trims every chat once an hour.
 func (h *Hub) sweep(now time.Time) {
 	h.mu.Lock()
@@ -330,6 +386,12 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		}
 		h.mu.Unlock()
 		h.event(c, "chat_throttled", map[string]any{"channel": c.name, "chat": m.ChatName, "from": m.SenderName, "text": m.Text, "why": why})
+		return "throttled (" + why + ")"
+	}
+	if why := c.inRun(m, now); why != "" {
+		h.mu.Unlock()
+		h.event(c, "chat_throttled", map[string]any{"channel": c.name, "chat": m.ChatName, "from": m.SenderName, "text": m.Text, "why": why})
+		h.h.Logf("chat %s: %s not answered: %s", c.name, firstOf(m.ChatName, "a chat"), why)
 		return "throttled (" + why + ")"
 	}
 	c.busy[m.Chat] = true
