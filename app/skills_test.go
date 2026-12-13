@@ -134,11 +134,11 @@ func TestHerMailFromAProvider(t *testing.T) {
 }
 
 // Her screens are told what each plugin provides, so her own card for a skill shows whoever provides it; a plugin with
-// no cards of its own is told too when it provides something. CONTROL: one providing nothing and bringing no cards is not.
+// no cards of its own is told too when it provides something. Contacts: her People card's button shows with a book. CONTROL: one providing nothing and bringing no cards is not.
 func TestHerScreensAreToldWhatEachPluginProvides(t *testing.T) {
 	listed := plugins(t,
-		"name: google-services\nweb: web/cards.json\nmodule: {wasm: nina-google.wasm, media: [videos]}\nprovides: {agenda: {handles: {my_tasks: x}}, media: [photos], mail: [read, draft]}\n",
-		"name: communication\nmodule: {wasm: nina-communication.wasm, channel: whatsapp}\n",
+		"name: google-services\nweb: web/cards.json\nmodule: {wasm: nina-google.wasm, media: [videos]}\nprovides: {agenda: {handles: {my_tasks: x}}, media: [photos], mail: [read, draft], contacts: [find, read]}\n",
+		"name: communication\nmodule: {wasm: nina-communication.wasm, channel: whatsapp}\nprovides: {contacts: [find, read]}\n",
 		"name: tuya\nmodule: {wasm: nina-tuya.wasm}\n")
 	os.MkdirAll(filepath.Join(listed[0].Path, "web"), 0o755)
 	os.WriteFile(filepath.Join(listed[0].Path, "web", "cards.json"), []byte(`{"title": "Google"}`), 0o644)
@@ -148,11 +148,16 @@ func TestHerScreensAreToldWhatEachPluginProvides(t *testing.T) {
 	}
 	if g, _ := got["google-services"].(map[string]any); g["agenda"] != true || strings.Join(g["media"].([]string), ",") != "photos,videos" || len(g["mail"].([]string)) != 2 {
 		t.Errorf("google %+v", got["google-services"])
+	} else if len(must[[]string](g["contacts"])) != 2 {
+		t.Errorf("google's contacts %+v", got["google-services"])
 	}
-	if c, _ := got["communication"].(map[string]any); c == nil || c["messaging"].([]string)[0] != "whatsapp" {
+	if c, _ := got["communication"].(map[string]any); c == nil || c["messaging"].([]string)[0] != "whatsapp" || len(must[[]string](c["contacts"])) != 2 {
 		t.Errorf("communication %+v", got["communication"])
 	}
 	if _, ok := got["tuya"]; ok {
 		t.Error("CONTROL: a plugin providing nothing, with no cards, told")
 	}
 }
+
+// must: v as a T, or T's zero value (a missing key reads as empty, not a panic)
+func must[T any](v any) T { t, _ := v.(T); return t }

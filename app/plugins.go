@@ -392,6 +392,9 @@ func providesView(p Provides, proc Process) map[string]any {
 	if p.Search {
 		out["search"] = true
 	}
+	if len(p.Contacts) > 0 { // her People card shows when some plugin provides contacts (contacts.go)
+		out["contacts"] = p.Contacts
+	}
 	if proc.Channel != "" {
 		out["messaging"] = []string{proc.Channel}
 	}
