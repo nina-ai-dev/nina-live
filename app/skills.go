@@ -25,6 +25,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/core"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
+	googlesetup "github.com/nina-ai-dev/nina-live/setup/google"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/websearch"
 )
@@ -250,7 +251,32 @@ func providesMedia(p Process) []string {
 // mailTool is her mail skill (the voice's and the tasks'), whoever provides it: search, read a thread, draft. No
 // sending: a draft waits in the person's mailbox, and the person sends it (a send would be a lasting deed for her
 // rules, with consent: the proposal service's, not yet).
-func mailTool(m *procSkill) tasks.Tool {
+// selfWords: the person, as they name themselves in a recipient's place ("draft an email to me")
+var selfWords = map[string]bool{"me": true, "myself": true, "my address": true, "my own address": true, "my email": true, "my mail": true}
+
+// recipients: to's addresses with the person's own words for themselves put as their own address (own: the signed-in
+// account's, "" none: an error saying so)
+func recipients(to string, own func() string) (string, error) {
+	parts := strings.Split(to, ",")
+	for i, r := range parts {
+		r = strings.TrimSpace(r)
+		if selfWords[strings.ToLower(r)] {
+			a := ""
+			if own != nil {
+				a = own()
+			}
+			if a == "" {
+				return "", fmt.Errorf("%q: no Google account is signed in here to be the person's own address; ask for their address", r)
+			}
+			r = a
+		}
+		parts[i] = r
+	}
+	return strings.Join(parts, ", "), nil
+}
+
+// mailTool: her mail skill over m's tools; own: the signed-in account's address (the person's own, for "me"), nil none.
+func mailTool(m *procSkill, own func() string) tasks.Tool {
 	str := func(a map[string]any, k string) string { v, _ := a[k].(string); return strings.TrimSpace(v) }
 	return tasks.Tool{Name: "mail", Domain: "mail",
 		Description: "The person's mail. search: the threads a search finds (default the inbox; who, subject, when, a line, " +
@@ -260,7 +286,7 @@ func mailTool(m *procSkill) tasks.Tool {
 			"action":   map[string]any{"type": "string", "enum": []any{"search", "read", "draft"}},
 			"query":    map[string]any{"type": "string", "description": "search: the mail's own search words (e.g. is:unread, from:anna)"},
 			"thread":   map[string]any{"type": "string", "description": "read: the thread's id"},
-			"to":       map[string]any{"type": "string", "description": "draft: the recipients' addresses, comma separated (not for a reply)"},
+			"to":       map[string]any{"type": "string", "description": "draft: the recipients' addresses, comma separated (not for a reply); the person themselves: me"},
 			"subject":  map[string]any{"type": "string", "description": "draft: the subject (not for a reply)"},
 			"body":     map[string]any{"type": "string", "description": "draft: the text, plain"},
 			"reply_to": map[string]any{"type": "string", "description": "draft: a message's id, to reply to it"},
@@ -283,6 +309,13 @@ func mailTool(m *procSkill) tasks.Tool {
 				tool = "nina_mail_draft"
 				for _, k := range []string{"to", "subject", "body", "reply_to"} {
 					args[k] = str(a, k)
+				}
+				if to := str(a, "to"); to != "" { // "draft an email to me": the person's own address (Pascal, 2026-12-13: "me" went to the plugin, which refused it as no address)
+					r, err := recipients(to, own)
+					if err != nil {
+						return "refused", err.Error()
+					}
+					args["to"] = r
 				}
 			default:
 				return "error", "action: search, read or draft"
@@ -334,6 +367,9 @@ func mailTool(m *procSkill) tasks.Tool {
 			}
 			if err != nil {
 				nlog.ReportDiagnostic(ctx, "mail", tool, err.Error())
+				if q, ok := notAddress(err.Error()); ok { // a name where an address goes: the voice can hand it on (its words were generic: she said she could not)
+					return "refused", q + " is not an address. A draft needs the recipients' addresses: for someone by name, hand it to a task, which finds their address in the person's contacts."
+				}
 				return "error", "The mail service couldn't complete that request."
 			}
 			return "done", text
@@ -385,11 +421,28 @@ func hasNews(ts []tasks.Tool) bool {
 	return false
 }
 
-// withMail: her mail tool when a plugin provides mail.
-func withMail(listed []Plugin, procsOf func() *procs) []tasks.Tool {
+// notAddress: the word a provider refused as no address (google-services: `"Ana" is not an address (…)`), quoted
+func notAddress(err string) (string, bool) {
+	i := strings.Index(err, `" is not an address`)
+	if i < 0 {
+		return "", false
+	}
+	j := strings.LastIndex(err[:i], `"`)
+	if j < 0 {
+		return "", false
+	}
+	return err[j : i+1], true
+}
+
+// withMail: her mail tool when a plugin provides mail; own: the signed-in Google account's address, for "me" when the
+// provider is Google's (another provider's account is not hers to say)
+func withMail(listed []Plugin, procsOf func() *procs, own func() string) []tasks.Tool {
 	n, _ := provider(listed, func(p Provides) bool { return len(p.Mail) > 0 })
 	if n == "" {
 		return nil
 	}
-	return []tasks.Tool{mailTool(&procSkill{name: n, procs: procsOf})}
+	if n != googlesetup.Name {
+		own = nil
+	}
+	return []tasks.Tool{mailTool(&procSkill{name: n, procs: procsOf}, own)}
 }

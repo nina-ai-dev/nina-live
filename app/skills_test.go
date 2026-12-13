@@ -98,17 +98,47 @@ func TestHerAgendaFromAProvidersProcess(t *testing.T) {
 	}
 }
 
+// "Draft an email to me" (Pascal, 2026-12-13: "me" went to the plugin, refused as no address, and her voice said only
+// that the mail service could not): the person's own address is the signed-in account's; a name where an address goes
+// is said back as such, with the way on (a task finds a name's address). CONTROLS: no account signed in, "me" is
+// refused before the provider is asked; another provider's mail takes no Google account for "me".
+func TestADraftToMeIsToTheSignedInAccount(t *testing.T) {
+	listed := plugins(t, "name: google-services\nmodule: {wasm: nina-google.wasm, mcp: true}\nprovides: {mail: [read, draft]}\n")
+	srv, got := fakeMedia(t)
+	p := &procs{logf: t.Logf, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://"), "other-mail": strings.TrimPrefix(srv.URL, "http://")}}
+	ctx := context.Background()
+	own := func() string { return "pat.invented@example.org" }
+	draft := withMail(listed, func() *procs { return p }, own)[0].Call
+	if s, text := draft(ctx, map[string]any{"action": "draft", "to": "Me", "body": "send test two"}); s != "done" ||
+		!strings.Contains(strings.Join(got(), "\n"), `"to":"pat.invented@example.org"`) {
+		t.Errorf("a draft to me: %s %q %v", s, text, got())
+	}
+	if s, text := draft(ctx, map[string]any{"action": "draft", "to": "Ana", "body": "hi"}); s != "refused" ||
+		!strings.Contains(text, `"Ana" is not an address`) || !strings.Contains(text, "hand it to a task") {
+		t.Errorf("a name for an address: %s %q", s, text)
+	}
+	n := len(got())
+	none := withMail(listed, func() *procs { return p }, func() string { return "" })[0].Call
+	if s, text := none(ctx, map[string]any{"action": "draft", "to": "me", "body": "x"}); s != "refused" || !strings.Contains(text, "no Google account") || len(got()) != n {
+		t.Errorf("CONTROL: no account signed in: %s %q, asked %d", s, text, len(got())-n)
+	}
+	other := plugins(t, "name: other-mail\nmodule: {wasm: other.wasm, mcp: true}\nprovides: {mail: [read, draft]}\n")
+	if s, text := withMail(other, func() *procs { return p }, own)[0].Call(ctx, map[string]any{"action": "draft", "to": "me", "body": "x"}); s != "refused" || strings.Contains(strings.Join(got(), ""), "other") {
+		t.Errorf("CONTROL: another provider's mail took Google's account: %s %q", s, text)
+	}
+}
+
 // Her mail tool: search, read and draft through the provider's nina_mail_ tools, its answer in words. CONTROLS: a draft
 // with no recipient, a read with no thread, and an unknown action ask nothing of the provider; no provider, no tool.
 func TestHerMailFromAProvider(t *testing.T) {
 	listed := plugins(t, "name: google-services\nmodule: {wasm: nina-google.wasm, mcp: true}\nprovides: {mail: [read, draft]}\n")
 	srv, got := fakeMedia(t)
 	p := &procs{logf: t.Logf, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://")}}
-	tools := withMail(listed, func() *procs { return p })
+	tools := withMail(listed, func() *procs { return p }, nil)
 	if len(tools) != 1 || tools[0].Name != "mail" {
 		t.Fatalf("tools %+v", tools)
 	}
-	if none := withMail(listed[:0], func() *procs { return p }); none != nil {
+	if none := withMail(listed[:0], func() *procs { return p }, nil); none != nil {
 		t.Error("CONTROL: a mail tool with no provider")
 	}
 	ctx := context.Background()

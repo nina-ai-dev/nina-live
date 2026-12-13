@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -71,6 +72,10 @@ func fakeMedia(t *testing.T) (*httptest.Server, func() []string) {
 				if to, _ := q.Params.Args["to"].(string); strings.Contains(to, "zed@") && q.Params.Args["confirmed"] == nil {
 					// askperson_test.go: an address its book does not know (nina-google-plugin 0.16.0)
 					res = map[string]any{"content": []any{map[string]any{"type": "text", "text": `{"ask_person":{"what":"draft a mail to: zed@example.net (spelled: z e d, at example dot net)","confirm":"zed@example.net"}}`}}}
+					break
+				}
+				if to, _ := q.Params.Args["to"].(string); to != "" && !strings.Contains(to, "@") { // skills_test.go: a name, or "me" unresolved (nina-google-plugin: no address)
+					res = map[string]any{"content": []any{map[string]any{"type": "text", "text": "nina_mail_draft: " + strconv.Quote(to) + " is not an address (a name's address: google_contacts_find)"}}, "isError": true}
 					break
 				}
 				if to, _ := q.Params.Args["to"].(string); to == "aaroncooper@example.net" { // askperson_test.go: close to a contact (0.17.0)

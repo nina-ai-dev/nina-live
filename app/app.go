@@ -580,7 +580,12 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		ws.Engine = (&searchPlugin{procs: func() *procs { return a.procs }}).search // her search plugin, tried first: found at each call
 		reads = append(reads, ws.Tool())
 	}
-	reads = append(reads, withMail(runtimePlugins, func() *procs { return a.procs })...) // her mail skill (skills.go)
+	reads = append(reads, withMail(runtimePlugins, func() *procs { return a.procs }, func() string { // her mail skill (skills.go)
+		if t := GoogleSignIn(c).Token(); t != nil {
+			return t.Account // whose sign-in it is: the person's own address ("draft an email to me")
+		}
+		return ""
+	})...)
 	reads = append(reads, withNews(runtimePlugins, func() *procs { return a.procs })...) // her news skill: her voice's own read
 	var stageLog func(string, map[string]any)                                            // her screens, once her voice is (the stage's "stage" events)
 	yt := w.Videos                                                                       // her screen's videos: a plugin's (Google's YouTube), nil: none
