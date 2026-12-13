@@ -25,6 +25,7 @@ package app
 // What it tells her (tell(action, {…}), its token added by her):
 //
 //	observe         {"key", "line"}            a line into her world
+//	screen          {"key", "line"}            a line for her screens only (never her world or her voice)
 //	plugin_event    {"kind", "data"}           an event on her screens' stream: as its kind, and as {"ev": "plugin",
 //	                                           "plugin", "event": kind, ...data} (her panel streams that kind always)
 //	plugin_changed  {}                         its state changed by itself: her settings redrawn
@@ -251,7 +252,7 @@ func (p *procs) Action(action, arg string) (bool, error) {
 		return true, fmt.Errorf("%s: not her home's process (its token)", action)
 	}
 	switch action {
-	case "observe", "plugin_event", "plugin_changed", "plugin_task", "plugin_health":
+	case "observe", "screen", "plugin_event", "plugin_changed", "plugin_task", "plugin_health":
 	default:
 		return false, nil
 	}
@@ -288,6 +289,12 @@ func (p *procs) Action(action, arg string) (bool, error) {
 		key, line := "plugin:"+strings.TrimSpace(a.Key), strings.TrimSpace(a.Line)
 		p.observe(key, line)
 		p.onScreens(key, line)
+	case "screen": // a line for her screens only, never her world or her voice: what is not to be said (an address in a
+		// calendar's embed: docs/design/google-panels.md)
+		if strings.TrimSpace(a.Key) == "" {
+			return true, fmt.Errorf("screen: a key")
+		}
+		p.onScreens("plugin:"+strings.TrimSpace(a.Key), strings.TrimSpace(a.Line))
 	case "plugin_event":
 		if a.Kind == "" {
 			return true, fmt.Errorf("plugin_event: a kind")

@@ -29,3 +29,22 @@ func TestAPluginsLineIsOnHerScreensToo(t *testing.T) {
 		t.Errorf("CONTROL: her world: %v", world)
 	}
 }
+
+// A plugin's screen line is on her screens only, never in her world (the calendar's embed, its address:
+// docs/design/google-panels.md). CONTROL: no key, refused.
+func TestAPluginsScreenLineIsOnHerScreensOnly(t *testing.T) {
+	var world []string
+	screens := map[string]string{}
+	p := &procs{logf: func(string, ...any) {}, tokens: map[string]string{"tok": "google-services"},
+		observe: func(key, line string) { world = append(world, key) }}
+	p.toScreens(func(key, line string) { screens[key] = line })
+	if ok, err := p.Action("screen", `{"token":"tok","key":"google_calendar_embed","line":"https://calendar.google.com/calendar/embed?src=x"}`); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if screens["plugin:google_calendar_embed"] != "https://calendar.google.com/calendar/embed?src=x" || len(world) != 0 {
+		t.Fatalf("screens %v, world %v", screens, world)
+	}
+	if ok, err := p.Action("screen", `{"token":"tok","line":"x"}`); !ok || err == nil {
+		t.Errorf("CONTROL: no key: %v %v", ok, err)
+	}
+}

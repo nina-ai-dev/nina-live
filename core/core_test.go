@@ -612,9 +612,8 @@ func TestTheTimesAreTheWorlds(t *testing.T) {
 }
 
 // TestNinaWritesHerOwnCalendarAndYourTasks: an event goes on Nina's calendar with its time from the
-// payload, a to-do on the person's task list, each marked as hers; an event for the person's own
-// calendar is refused by the rules and never reaches Home Assistant; a write Home Assistant refuses
-// is said.
+// payload, a to-do on the person's task list, each marked as hers; an event for "my own calendar" goes on hers
+// too; a write Home Assistant refuses is said.
 func TestNinaWritesHerOwnCalendarAndYourTasks(t *testing.T) {
 	var mu sync.Mutex
 	var calls []map[string]any
@@ -638,19 +637,31 @@ func TestNinaWritesHerOwnCalendarAndYourTasks(t *testing.T) {
 	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "TODO", "summary": "Buy batteries", "due": "2026-11-27"})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if o := r.k.Home.Call(ctx, "home_agenda", map[string]any{"intent": "EVENT", "summary": "Gym", "calendar": "my own calendar"}); o.Status != "refused" {
-		t.Fatalf("the person's calendar: %s %s", o.Status, o.Text)
-	}
-	if o := r.k.Home.Call(ctx, "home_agenda", map[string]any{"intent": "EVENT", "summary": "Gym", "calendar": "the person's own calendar"}); o.Status != "refused" {
-		t.Fatalf("the person's own calendar: %s %s", o.Status, o.Text)
+	// every event goes on her calendar, also "my own calendar" (the maintainer, 2026-12-13: "redirect all events to her
+	// calendar, as the Agenda card is only her calendar"; google-services 0.18.3)
+	for _, cal := range []string{"my own calendar", "my calendar"} {
+		if o := r.k.Home.Call(ctx, "home_agenda", map[string]any{"intent": "EVENT", "summary": "Gym", "start": "2026-11-26T18:00", "calendar": cal}); o.Status != "done" {
+			t.Fatalf("%s: %s %s", cal, o.Status, o.Text)
+		}
 	}
 	time.Sleep(300 * time.Millisecond)
 	mu.Lock()
-	if len(calls) != 2 {
+	var ev, td map[string]any
+	gym := 0
+	for _, c := range calls {
+		switch {
+		case c["summary"] == "Dentist":
+			ev = c
+		case c["item"] == "Buy batteries":
+			td = c
+		case c["summary"] == "Gym" && c["entity_id"] == "calendar.nina":
+			gym++
+		}
+	}
+	if len(calls) != 4 || ev == nil || td == nil || gym != 2 {
 		mu.Unlock()
 		t.Fatalf("calls: %v", calls)
 	}
-	ev, td := calls[0], calls[1]
 	mu.Unlock()
 	if ev["service"] != "calendar.create_event" || ev["entity_id"] != "calendar.nina" || ev["start_date_time"] != "2026-11-25 10:00:00" ||
 		ev["end_date_time"] != "2026-11-25 11:00:00" || ev["description"] != agenda.Mark {
@@ -1042,9 +1053,12 @@ func TestNinaTakesItemsOffLists(t *testing.T) {
 	homeCall(t, r.k, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "milk", "list": "shopping list"})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if o := r.k.Home.Call(ctx, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "Dentist", "list": "my own calendar"}); o.Status != "refused" {
-		t.Fatalf("off the person's own calendar: %s %s", o.Status, o.Text) // her own events off hers: TestNinaTakesOnlyHerOwnEventsOffACalendar
+	// "my own calendar" is hers (0.18.3): never refused as the person's (her own events off hers:
+	// TestNinaTakesOnlyHerOwnEventsOffACalendar)
+	if o := r.k.Home.Call(ctx, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "Dentist", "list": "my own calendar"}); strings.Contains(o.Text, "That calendar is yours") {
+		t.Fatalf("off my own calendar: %s %s", o.Status, o.Text)
 	}
+
 	time.Sleep(300 * time.Millisecond)
 	mu.Lock()
 	defer mu.Unlock()
@@ -1064,8 +1078,8 @@ func TestNinaTakesItemsOffLists(t *testing.T) {
 
 // TestNinaTakesOnlyHerOwnEventsOffACalendar: REMOVE on her calendar (the agenda's remove_cal, aligned with her task's
 // google_calendar_remove; nina-controller, 2026-12-12) asks the backend to take off the one event with the words, her
-// mark given to tell hers; what the backend left is said, and why. CONTROLS: the person's own calendar is refused by the
-// rules and the backend never asked; a backend that cannot take events off fails, and that is said.
+// mark given to tell hers; what the backend left is said, and why. "My own calendar" is hers (0.18.3: the person's
+// event on it is left by the backend, as any of theirs). CONTROL: a backend that cannot take events off fails, and that is said.
 func TestNinaTakesOnlyHerOwnEventsOffACalendar(t *testing.T) {
 	cal := &herCalendar{}
 	rigAgenda = &agenda.Host{Entities: testHandles, Backend: cal}
@@ -1105,8 +1119,10 @@ func TestNinaTakesOnlyHerOwnEventsOffACalendar(t *testing.T) {
 	scoped("2026-12-15", "one", `I took "Swim (2026-12-15 07:00)" off my calendar, just that one: the others stay.`)
 	scoped("", "all", `I took every "Swim (2026-12-08 07:00); Swim (2026-12-15 07:00)" off my calendar.`)
 	said("standup", "", "refused", "That calendar is read-only for me, so I can't take it off.")
-	if o := r.k.Home.Call(ctx, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "dentist", "calendar": "my own calendar"}); o.Status != "refused" {
-		t.Fatalf("off the person's own calendar: %s %s", o.Status, o.Text)
+	// "my own calendar" is hers (0.18.3): the person's own event on it is left, and said so
+	said2 := r.k.Home.Call(ctx, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "dentist", "calendar": "my own calendar"})
+	if strings.Contains(said2.Text, "That calendar is yours") {
+		t.Fatalf("my own calendar refused as the person's: %s %s", said2.Status, said2.Text)
 	}
 	time.Sleep(300 * time.Millisecond)
 	cal.mu.Lock()
@@ -1114,7 +1130,8 @@ func TestNinaTakesOnlyHerOwnEventsOffACalendar(t *testing.T) {
 	cal.mu.Unlock()
 	if want := "calendar.nina Water the plants  (set by Nina)|calendar.nina dentist  (set by Nina)|calendar.nina team lunch  (set by Nina)|" +
 		"calendar.nina water 2026-12-09 (set by Nina)|calendar.nina yoga  (set by Nina)|calendar.nina swim  (set by Nina)|" +
-		"calendar.nina swim 2026-12-15 (set by Nina)|calendar.nina swim  (set by Nina)|calendar.nina standup  (set by Nina)"; got != want {
+		"calendar.nina swim 2026-12-15 (set by Nina)|calendar.nina swim  (set by Nina)|calendar.nina standup  (set by Nina)|" +
+		"calendar.nina dentist  (set by Nina)"; got != want { // the last: "my own calendar", hers (0.18.3)
 		t.Fatalf("asked:\n got %q\nwant %q", got, want)
 	}
 }
