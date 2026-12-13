@@ -300,4 +300,12 @@ func TestCancelItIsTheAlarmThatRang(t *testing.T) {
 	if st, text := tool.Call(ctx, map[string]any{"intent": "CANCEL", "it": true}); st != "refused" || !strings.Contains(text, "is over") {
 		t.Errorf("cancelled, it again: %s %q", st, text)
 	}
+	// cancelled, nothing of it is set: a room touched next is before them, not beside it (Pascal, 2026-12-13)
+	r.k.Cfg.ReadItem = func(_ context.Context, it Item) (Entry, error) {
+		return Entry{Name: it.ID, Words: "the " + it.ID, Address: it.ID}, nil
+	}
+	r.k.Point(ctx, Item{Skill: "home", Class: "place", ID: "office"}, ViaRoom)
+	if e, _ := r.k.Pointing(); e.ID != "office" {
+		t.Errorf("a cancelled alarm kept a touched room beside it: %+v", e)
+	}
 }
