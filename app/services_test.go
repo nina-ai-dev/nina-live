@@ -104,8 +104,8 @@ func (r recAgenda) Items(context.Context, string) ([]string, error) { return nil
 // recRemover is a recorded agenda that takes her own events off (agenda.EventRemover).
 type recRemover struct{ recAgenda }
 
-func (r recRemover) RemoveHerEvent(_ context.Context, id, words, _, _ string) (agenda.Removal, error) {
-	*r.adds = append(*r.adds, r.who+" unevent "+id+" "+words)
+func (r recRemover) RemoveHerEvent(_ context.Context, id, words, _, scope, _ string) (agenda.Removal, error) {
+	*r.adds = append(*r.adds, r.who+" unevent "+id+" "+words+" "+scope)
 	return agenda.Removal{Event: words}, nil
 }
 
@@ -123,14 +123,14 @@ func TestAWrapperKeepsWhatItsAgendaCanDo(t *testing.T) {
 		if !ok {
 			t.Fatalf("%T hides what its agenda can do", b)
 		}
-		if r, err := er.RemoveHerEvent(ctx, "primary", "plants", "", agenda.Mark); err != nil || r.Event != "plants" {
+		if r, err := er.RemoveHerEvent(ctx, "primary", "plants", "", agenda.ScopeAll, agenda.Mark); err != nil || r.Event != "plants" {
 			t.Errorf("%T: %+v %v", b, r, err)
 		}
-		if _, err := er.RemoveHerEvent(ctx, "calendar.nina", "plants", "", agenda.Mark); err == nil {
+		if _, err := er.RemoveHerEvent(ctx, "calendar.nina", "plants", "", "", agenda.Mark); err == nil {
 			t.Errorf("CONTROL %T: the household's calendar took an event off", b)
 		}
 	}
-	if strings.Join(adds, "; ") != "google unevent primary plants; google unevent primary plants" {
+	if strings.Join(adds, "; ") != "google unevent primary plants all; google unevent primary plants all" { // the scope passed on
 		t.Fatalf("asked: %v", adds)
 	}
 	select {

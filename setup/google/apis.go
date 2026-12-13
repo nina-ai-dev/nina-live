@@ -466,50 +466,107 @@ func (c *Client) Events(ctx context.Context, id string, window time.Duration, n 
 
 // RemoveHerEvent takes one of her own events off a calendar (agenda.EventRemover): the one in the next 60 days whose
 // title has the words (case aside; on day when one is given), only if its description carries her mark and nobody is
-// invited, Google mailing no one. Anything else is left, and said why (the plugin's google_calendar_remove, alike).
-func (c *Client) RemoveHerEvent(ctx context.Context, id, words, day, mark string) (agenda.Removal, error) {
-	now := c.Now()
-	q := url.Values{"timeMin": {now.Format(time.RFC3339)}, "timeMax": {now.AddDate(0, 0, 60).Format(time.RFC3339)},
-		"singleEvents": {"true"}, "orderBy": {"startTime"}, "maxResults": {"250"}}
-	var r struct {
-		Items []struct {
-			ID, Summary, Description string
-			Start                    struct{ DateTime, Date string }
-			Attendees                []struct{ Email string }
+// invited (the person and rooms aside), Google mailing no one. Anything else is left, and said why: the rule of the
+// plugin's google_calendar_remove (0.15.4), alike. A repeating event comes off as scope says (one: that occurrence;
+// all: its series, by the series' own id), else it is left as repeating; a calendar she may only read is left
+// readonly, untouched; every page of events is read; an event deleted already (410) is the outcome wanted.
+func (c *Client) RemoveHerEvent(ctx context.Context, id, words, day, scope, mark string) (agenda.Removal, error) {
+	if id != "primary" {
+		var cl struct{ AccessRole string }
+		if err := c.call(ctx, "GET", c.CalendarURL+"/users/me/calendarList/"+url.PathEscape(id), nil, &cl); err != nil {
+			return agenda.Removal{}, err
+		}
+		if cl.AccessRole == "reader" || cl.AccessRole == "freeBusyReader" {
+			return agenda.Removal{Left: agenda.LeftReadonly}, nil
 		}
 	}
-	if err := c.call(ctx, "GET", c.CalendarURL+"/calendars/"+url.PathEscape(id)+"/events?"+q.Encode(), nil, &r); err != nil {
-		return agenda.Removal{}, err
+	now := c.Now()
+	type item struct {
+		ID, Summary, Description, RecurringEventID string
+		Start                                      struct{ DateTime, Date string }
+		Attendees                                  []struct {
+			Email          string
+			Self, Resource bool
+		}
 	}
 	w := strings.ToLower(strings.TrimSpace(words))
-	type found struct{ id, at string }
-	var hits []found
-	var one int
+	var hits []item
 	var said []string
-	for k, e := range r.Items {
-		at := e.Start.Date
-		if t, err := time.Parse(time.RFC3339, e.Start.DateTime); err == nil {
-			at = t.In(now.Location()).Format("2006-01-02 15:04")
+	token := ""
+	for page := 0; page < 8; page++ {
+		q := url.Values{"timeMin": {now.Format(time.RFC3339)}, "timeMax": {now.AddDate(0, 0, 60).Format(time.RFC3339)},
+			"singleEvents": {"true"}, "orderBy": {"startTime"}, "maxResults": {"250"}}
+		if token != "" {
+			q.Set("pageToken", token)
 		}
-		if w == "" || !strings.Contains(strings.ToLower(e.Summary), w) || (day != "" && !strings.HasPrefix(at, day)) {
-			continue
+		var r struct {
+			Items         []item
+			NextPageToken string
 		}
-		hits, one = append(hits, found{e.ID, at}), k
-		said = append(said, e.Summary+" ("+at+")")
+		if err := c.call(ctx, "GET", c.CalendarURL+"/calendars/"+url.PathEscape(id)+"/events?"+q.Encode(), nil, &r); err != nil {
+			return agenda.Removal{}, err
+		}
+		for _, e := range r.Items {
+			at := e.Start.Date
+			if t, err := time.Parse(time.RFC3339, e.Start.DateTime); err == nil {
+				at = t.In(now.Location()).Format("2006-01-02 15:04")
+			}
+			if w == "" || !strings.Contains(strings.ToLower(e.Summary), w) || (day != "" && !strings.HasPrefix(at, day)) {
+				continue
+			}
+			hits = append(hits, e)
+			said = append(said, e.Summary+" ("+at+")")
+		}
+		if token = r.NextPageToken; token == "" {
+			break
+		}
 	}
-	if len(hits) != 1 {
-		return agenda.Removal{Left: agenda.LeftUnclear, Event: strings.Join(said, "; ")}, nil
+	series := len(hits) > 0 && hits[0].RecurringEventID != ""
+	for _, e := range hits {
+		series = series && e.RecurringEventID == hits[0].RecurringEventID
 	}
-	e, out := r.Items[one], agenda.Removal{Event: said[0]}
+	out := agenda.Removal{Event: strings.Join(said, "; ")}
+	if len(hits) == 0 || (len(hits) > 1 && !series) {
+		out.Left = agenda.LeftUnclear
+		return out, nil
+	}
+	e := hits[0]
+	guests := false
+	for _, a := range e.Attendees {
+		guests = guests || (!a.Self && !a.Resource)
+	}
+	target := e.ID
 	switch {
 	case !strings.Contains(e.Description, mark):
 		out.Left = agenda.LeftTheirs
-	case len(e.Attendees) > 0:
+	case guests:
 		out.Left = agenda.LeftShared
+	case series && scope == agenda.ScopeAll:
+		target, out.Scope = e.RecurringEventID, agenda.ScopeAll
+	case series && scope != agenda.ScopeOne && (day == "" || len(hits) > 1):
+		out.Left = agenda.LeftRepeating
+	case series:
+		out.Event, out.Scope = said[0], agenda.ScopeOne
 	default:
-		return out, c.call(ctx, "DELETE", c.CalendarURL+"/calendars/"+url.PathEscape(id)+"/events/"+url.PathEscape(e.ID)+"?sendUpdates=none", nil, nil)
+		out.Event = said[0]
 	}
-	return out, nil
+	if out.Left != "" {
+		if out.Left != agenda.LeftRepeating {
+			out.Event = said[0]
+		}
+		return out, nil
+	}
+	err := c.call(ctx, "DELETE", c.CalendarURL+"/calendars/"+url.PathEscape(id)+"/events/"+url.PathEscape(target)+"?sendUpdates=none", nil, nil)
+	var ae *APIError
+	if errors.As(err, &ae) {
+		switch ae.Code {
+		case 410: // deleted already: the outcome wanted
+			return out, nil
+		case 404:
+			return out, errors.New("Google found no such event: it is gone already, or the calendar is out of her reach")
+		}
+	}
+	return out, err
 }
 
 // AccessToken is a current access token for the person (refreshed from the token file's refresh token as it

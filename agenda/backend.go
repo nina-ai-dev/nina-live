@@ -22,22 +22,32 @@ type Backend interface {
 // EventRemover is a backend that can take one of her own events off a calendar (the agenda's remove_cal, as her
 // task's google_calendar_remove does; nina-controller, 2026-12-12): the one event within the next 60 days whose
 // title has the words (on day, "2006-01-02", when one is given), and only if it carries her mark and has nobody
-// invited. Anything else is left, and the Removal says why. A backend without it takes nothing off a calendar.
+// invited. Anything else is left, and the Removal says why. A backend without it takes nothing off a calendar. scope
+// is the person's word on a repeating event (ScopeOne, ScopeAll, "" not said: then it is left, LeftRepeating).
 type EventRemover interface {
-	RemoveHerEvent(ctx context.Context, id, words, day, mark string) (Removal, error)
+	RemoveHerEvent(ctx context.Context, id, words, day, scope, mark string) (Removal, error)
 }
 
 // Removal is what RemoveHerEvent did: Left empty, the event was taken off; else why it was left.
 type Removal struct {
-	Left  string `json:"left,omitempty"`  // LeftTheirs, LeftShared, LeftUnclear
+	Left  string `json:"left,omitempty"`  // LeftTheirs, LeftShared, LeftUnclear, LeftRepeating, LeftReadonly
 	Event string `json:"event,omitempty"` // the event ("Water the plants (2026-12-08 09:00)"), or the several
+	Scope string `json:"scope,omitempty"` // a repeating event's: ScopeOne (that occurrence) or ScopeAll (every one)
 }
 
 // Why an event was left on the calendar: each is the agenda's outcome atom of that name (theirs(C) …).
 const (
-	LeftTheirs  = "theirs"  // the person's own: it does not carry her mark
-	LeftShared  = "shared"  // people are invited to it
-	LeftUnclear = "unclear" // no event has the words, or several have
+	LeftTheirs    = "theirs"    // the person's own: it does not carry her mark
+	LeftShared    = "shared"    // people are invited to it
+	LeftUnclear   = "unclear"   // no event has the words, or several have
+	LeftRepeating = "repeating" // it repeats, and the person said neither one occurrence nor all of them
+	LeftReadonly  = "readonly"  // that calendar is one she may only read
+)
+
+// A repeating event's scope, as the person said it (the agenda's scope slot).
+const (
+	ScopeOne = "one" // just this occurrence (its day)
+	ScopeAll = "all" // every occurrence
 )
 
 // ErrNoItems: the backend cannot list a list's items.
