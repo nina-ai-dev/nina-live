@@ -70,6 +70,7 @@ type packages struct {
 	about  map[string]string    // an open procedure → the person's words for it (its begin's frame: "pasta")
 	asking string               // the words of the call being asked now (calls are one at a time: Home.Hold)
 	told   bool                 // what was going before her restart: said once
+	dirs   map[string]string    // each package's folder (its intent.yaml: the card, and the rules that ask, asksOf)
 }
 
 // LoadPackage checks an installed plugin's package and puts it beside her domains. Refused, with the reason: without
@@ -116,6 +117,10 @@ func (k *Core) LoadPackage(pp PluginPackage) error {
 		k.pk.order = append(k.pk.order, name)
 	}
 	k.pk.cards[name] = card
+	if k.pk.dirs == nil {
+		k.pk.dirs = map[string]string{}
+	}
+	k.pk.dirs[name] = pp.Pkg.Dir
 	k.pk.mu.Unlock()
 	k.packageLog("loaded", map[string]any{"plugin": name, "sha256": pp.Pkg.SHA256})
 	k.endedAtRestart()
@@ -324,7 +329,10 @@ func (k *Core) PackageTools(from string) []tasks.Tool {
 		name, t := name, k.pk.cards[name]
 		out = append(out, tasks.Tool{Name: t.Function.Name, Description: t.Function.Description, Parameters: t.Function.Parameters,
 			Domain: name, Call: func(ctx context.Context, args map[string]any) (string, string) {
-				return k.callPackage(from, name, args)
+				at := k.Log.Last()
+				st, text := k.callPackage(from, name, args)
+				o := k.askedAgain(ctx, name, at, metishome.Outcome{Status: st, Text: text}, 0) // a rule of it that asks
+				return o.Status, o.Text
 			}})
 	}
 	return out

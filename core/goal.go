@@ -61,7 +61,7 @@ func goalMissing(tool string, args map[string]any) (metishome.Outcome, bool) {
 func (k *Core) keepGoal(ctx context.Context, from int64, args map[string]any) error {
 	which := goalAsked("home_comfort", args)
 	room := ""
-	_ = k.Log.Read(ctx, from+1, func(e nlog.Event) error {
+	_ = k.Log.Read(ctx, from, func(e nlog.Event) error { // the events after from (Read takes seq > from)
 		var row struct{ Rule string }
 		if json.Unmarshal(e.Data, &row) == nil && strings.HasPrefix(row.Rule, strings.ToLower(which)+"[") {
 			for _, b := range strings.Split(strings.TrimSuffix(row.Rule[strings.Index(row.Rule, "[")+1:], "]"), ",") {

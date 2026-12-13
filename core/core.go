@@ -1729,6 +1729,9 @@ var agendaWait = 32 * time.Second
 // agendaTold: a done agenda request as the calendar or the list answered it (nina-controller, 2026-12-13: she said
 // "I take it off my calendar" while Google had declined it, and the failure came later as a note her voice filtered). A
 // write not answered in agendaWait: done, as asked, and her log says so.
+// agendaAsks: how long the rule of the agenda host's refusal is waited for (a beat or two).
+const agendaAsks = 3 * time.Second
+
 func (k *Core) agendaTold(ctx context.Context, o metishome.Outcome, wrote <-chan agenda.Write) metishome.Outcome {
 	select {
 	case w := <-wrote:
@@ -1747,24 +1750,78 @@ func (k *Core) agendaTold(ctx context.Context, o metishome.Outcome, wrote <-chan
 	return o
 }
 
-// AskedAgain: a card's answer that asks the person for something the call left out (refused, with a question or a
-// "tell me": "Which room?", "Tell me its day.", "Just this one, or all of them?") lets her voice call again with what
-// the person already said, for every card and rule (Pascal, 2026-12-13: "remove all of them, every one of them" came
-// with no scope, and she asked the person again; nina-controller: general, not for one slot). A consent question is
-// never refused (held, suggest, ask_person): it is the person's yes, and it is left as it is.
-func AskedAgain(o metishome.Outcome) metishome.Outcome {
-	if o.Status != "refused" || !asksThePerson(o.Text) {
+// askedAgain: a card's refusal made by a rule that asks the person for a slot of the card (its intent.yaml's asks:
+// {rule: slot}) lets her voice call again with what the person already said, naming the slot (Pascal, 2026-12-13:
+// "remove all of them, every one of them" came with no scope, and she asked the person again). Which rule made it is
+// read from her log, never from the sentence's words (nina-controller: a sentence reworded, or in another language,
+// changes nothing). wait: how long a rule fired after the answer is looked for (the agenda's refusals are its host's,
+// whose rule fires on the beat after).
+func (k *Core) askedAgain(ctx context.Context, pkg string, from int64, o metishome.Outcome, wait time.Duration) metishome.Outcome {
+	if o.Status != "refused" || k.Log == nil {
 		return o
 	}
-	o.Text = strings.TrimSpace(o.Text) + " (" + CallAgain + ")"
-	return o
+	asks := k.asksOf(pkg)
+	if len(asks) == 0 {
+		return o
+	}
+	until := time.Now().Add(wait)
+	for {
+		if slot := k.askingRule(ctx, from, asks); slot != "" {
+			o.Text = strings.TrimSpace(o.Text) + " (" + CallAgainWith(slot) + ")"
+			return o
+		}
+		if !time.Now().Before(until) {
+			return o
+		}
+		select {
+		case <-ctx.Done():
+			return o
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
-// CallAgain is what her voice is told with such a question.
-const CallAgain = "If the person already said it, call again now with it in the call; ask them only if they have not said it."
+// CallAgainWith is what her voice is told with a rule's question for slot.
+func CallAgainWith(slot string) string {
+	return fmt.Sprintf("The rules ask for %s: if the person already said it, call again now with %s; ask them only if "+
+		"they have not said it.", slot, slot)
+}
 
-func asksThePerson(text string) bool {
-	return strings.Contains(text, "?") || strings.Contains(strings.ToLower(text), "tell me")
+// askingRule: the slot asked for by a rule that fired since from, of those asks names; "" none.
+func (k *Core) askingRule(ctx context.Context, from int64, asks map[string]string) string {
+	slot := ""
+	k.Log.Read(ctx, from, func(e nlog.Event) error { // the events after from
+		var r struct{ Rule string }
+		if slot != "" || json.Unmarshal(e.Data, &r) != nil {
+			return nil
+		}
+		name, _, _ := strings.Cut(r.Rule, "[")
+		slot = asks[name]
+		return nil
+	}, "reasoning")
+	return slot
+}
+
+// asksOf: a package's rules that ask the person for a slot of its card (intent.yaml asks: {rule: slot}): an installed
+// package's from its own folder, a home package's from the catalog's domains.
+func (k *Core) asksOf(pkg string) map[string]string {
+	k.pk.mu.Lock()
+	dir, ok := k.pk.dirs[pkg]
+	k.pk.mu.Unlock()
+	if !ok {
+		dir = filepath.Join(k.Cfg.Root, "domains", pkg)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "intent.yaml"))
+	if err != nil {
+		return nil
+	}
+	var spec struct {
+		Asks map[string]string `yaml:"asks"`
+	}
+	if yaml.Unmarshal(b, &spec) != nil {
+		return nil
+	}
+	return spec.Asks
 }
 
 // soleIntent: a card with one intent only takes it when the voice leaves it out (Pascal, 2026-12-13: "stop following
@@ -1822,7 +1879,7 @@ func ToolResult(status, text string) map[string]any {
 // commanded: whether the world took a device command since log row FROM (a call that switched something).
 func (k *Core) commanded(ctx context.Context, from int64) bool {
 	found := false
-	_ = k.Log.Read(ctx, from+1, func(e nlog.Event) error {
+	_ = k.Log.Read(ctx, from, func(e nlog.Event) error { // the events after from (Read takes seq > from)
 		if e.Kind == "command" || e.Kind == "act" { // a slot package's command, a subject package's deed (its orders)
 			found = true
 		}
@@ -1936,7 +1993,13 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 				if ctx.Value(herOwnTask{}) != nil { // a wish's acting task (pursuit.go): each call is her own idea, and
 					role = FromHerTask // a deed of it done is the round's gain (gate.go rulesAsking.Done)
 				}
-				o := AskedAgain(k.Call(metishome.WithRole(c, role), name, args))
+				at := k.Log.Last()
+				o := k.Call(metishome.WithRole(c, role), name, args)
+				var wait time.Duration
+				if name == "home_agenda" && k.Agenda != nil { // its refusal is the host's: the rule fires the beat after
+					wait = agendaAsks
+				}
+				o = k.askedAgain(c, strings.TrimPrefix(name, "home_"), at, o, wait)
 				return o.Status, o.Text
 			}})
 	}

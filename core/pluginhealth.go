@@ -77,7 +77,7 @@ func (k *Core) unwellWords(ctx context.Context, from int64) string {
 	}
 	seen := map[string]bool{}
 	var out []string
-	k.Log.Read(ctx, from+1, func(e nlog.Event) error {
+	k.Log.Read(ctx, from, func(e nlog.Event) error { // the events after from (Read takes seq > from)
 		var r struct{ Rule string }
 		if e.Kind != "result" || json.Unmarshal(e.Data, &r) != nil {
 			return nil

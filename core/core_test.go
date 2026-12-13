@@ -1362,45 +1362,77 @@ func TestACardOfOneIntentTakesIt(t *testing.T) {
 	}
 }
 
-// TestAnAnswerThatAsksLetsHerCallAgain: a card's refusal that asks the person for something the call left out reaches
-// her voice with leave to call again with what the person already said, for every card and rule (nina-controller,
-// 2026-12-13). CONTROL: a refusal that asks nothing, a consent question (never refused) and a done are left as they are.
-func TestAnAnswerThatAsksLetsHerCallAgain(t *testing.T) {
-	for _, c := range []struct {
-		o    metishome.Outcome
-		more bool
-	}{
-		{metishome.Outcome{Status: "refused", Text: "That event on my calendar repeats. Just this one, or all of them?"}, true},
-		{metishome.Outcome{Status: "refused", Text: "I can't tell which light you mean: there is one in the kitchen. Which room?"}, true},
-		{metishome.Outcome{Status: "refused", Text: "I did not find one event by that name on my calendar. Tell me its day."}, true},
-		{metishome.Outcome{Status: "refused", Text: "That event on my calendar is yours, not one I put there: I left it."}, false},
-		{metishome.Outcome{Status: "held", Text: "May I unlock the front door?"}, false},
-		{metishome.Outcome{Status: "done", Text: "Which one did I turn on? The kitchen light."}, false},
-	} {
-		got := AskedAgain(c.o)
-		if want := c.o.Text + " (" + CallAgain + ")"; c.more && got.Text != want || !c.more && got != c.o {
-			t.Errorf("%s %q became %q", c.o.Status, c.o.Text, got.Text)
-		}
-	}
-	// through her card itself: the agenda's question about a repeating event
+// TestARuleThatAsksLetsHerCallAgain: a card's refusal made by a rule that asks the person for a slot (the card's
+// intent.yaml asks:) reaches her voice with leave to call again with what the person already said, naming the slot;
+// which rule made it is read from her log, never from the sentence (nina-controller, 2026-12-13). Reworded, or in
+// another language, the answer is told the same. CONTROL: a rule that asks nothing, a rule that asks but an answer
+// that is not a refusal, and a question in the words with no asking rule behind it are left as they are.
+func TestARuleThatAsksLetsHerCallAgain(t *testing.T) {
 	cal := &herCalendar{}
 	rigAgenda = &agenda.Host{Entities: testHandles, Backend: cal}
 	defer func() { rigAgenda = nil }()
 	r := newRig(t, tasks.All)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	var card tasks.Tool
 	for _, tl := range r.k.HomeToolsFrom(FromVoice) {
-		if tl.Name != "home_agenda" {
-			continue
+		if tl.Name == "home_agenda" {
+			card = tl
 		}
-		st, text := tl.Call(ctx, map[string]any{"intent": "REMOVE", "summary": "swim", "calendar": "nina"})
-		if st != "refused" || !strings.HasSuffix(text, "all of them? ("+CallAgain+")") {
-			t.Fatalf("the voice's card: %s %q", st, text)
-		}
-		if st, text = tl.Call(ctx, map[string]any{"intent": "REMOVE", "summary": "dentist", "calendar": "nina"}); strings.Contains(text, CallAgain) {
-			t.Fatalf("a refusal that asks nothing: %s %q", st, text)
-		}
-		return
 	}
-	t.Fatal("no home_agenda among her cards")
+	if card.Call == nil {
+		t.Fatal("no home_agenda among her cards")
+	}
+	// through her card: the host's answer for a repeating event, and the rule left_repeating that fired for it
+	st, text := card.Call(ctx, map[string]any{"intent": "REMOVE", "summary": "swim", "calendar": "nina"})
+	if want := "That event on my calendar repeats. Just this one, or all of them? (" + CallAgainWith("scope") + ")"; st != "refused" || text != want {
+		t.Fatalf("the voice's card: %s %q\nwant %q", st, text, want)
+	}
+	if st, text = card.Call(ctx, map[string]any{"intent": "REMOVE", "summary": "dentist", "calendar": "nina"}); strings.Contains(text, "call again") {
+		t.Fatalf("a refusal of a rule that asks nothing: %s %q", st, text)
+	}
+	// the rule, not the words: each answer as if the rule named had just fired
+	fired := func(rule string, o metishome.Outcome) string {
+		at := r.k.Log.Last()
+		if _, err := r.k.Log.Append(r.k.Cfg.Now(), "reasoning", "event", "", "", map[string]any{"rule": rule, "text": o.Text}, 1); err != nil {
+			t.Fatal(err)
+		}
+		return r.k.askedAgain(ctx, "agenda", at, o, 0).Text
+	}
+	for _, c := range []struct {
+		rule, status, text, slot string
+	}{
+		{"left_repeating[C=nina_cal]", "refused", "Der Termin wiederholt sich.", "scope"},
+		{"left_unclear[C=nina_cal]", "refused", "Nothing by that name.", "due"},
+		{"left_theirs[C=nina_cal]", "refused", "That one is yours. Which one did you mean? Tell me.", ""},
+		{"left_repeating[C=nina_cal]", "done", "I took it off.", ""},
+		{"event[C=nina_cal]", "refused", "Just this one, or all of them?", ""},
+	} {
+		want := c.text
+		if c.slot != "" {
+			want += " (" + CallAgainWith(c.slot) + ")"
+		}
+		if got := fired(c.rule, metishome.Outcome{Status: c.status, Text: c.text}); got != want {
+			t.Errorf("%s %s %q: %q, want %q", c.rule, c.status, c.text, got, want)
+		}
+	}
+}
+
+// TestTheFirstEventOfACallIsRead: what a call did is read from the log after the row it began at, its very first
+// event included (Read takes seq > from; from+1 skipped it: a device command logged first was not seen). CONTROL: with
+// no command after the row, none is seen.
+func TestTheFirstEventOfACallIsRead(t *testing.T) {
+	r := newRig(t, tasks.All)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	at := r.k.Log.Last()
+	if r.k.commanded(ctx, at) {
+		t.Fatal("a command seen with none logged")
+	}
+	if _, err := r.k.Log.Append(r.k.Cfg.Now(), "world", "command", "", "", map[string]any{"device": "l1"}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if !r.k.commanded(ctx, at) {
+		t.Fatal("the call's first event, a command, was not read")
+	}
 }
