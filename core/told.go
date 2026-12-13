@@ -151,6 +151,11 @@ func (k *Core) ToldLines() []string {
 		if s.About == Place {
 			continue // what was said of the place is her rules' reading (loop.go), not a line about somebody
 		}
+		if s.About == Attention {
+			// what is before them is her rules' (attention.go) and her host's to fill "it" with; its line is itLine,
+			// unnamed (Pascal, 2026-12-13, case 10: her task took the contact's id from this one and sent to it)
+			continue
+		}
 		whom := strings.ReplaceAll(strings.TrimPrefix(s.About, "person_"), "_", " ")
 		if s.About == Here {
 			whom = "the person here now"
