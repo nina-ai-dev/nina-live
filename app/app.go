@@ -1526,7 +1526,7 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 				}
 				asleep = false
 			}
-			if kind == "interim" || kind == "said" || kind == "setup_say" || kind == "view" || kind == "weather_series" || kind == "narration" || kind == "" { // setup_say: the setup's narration, for the page to say; view: her screens' copy of her context lines; narration: its own file (narration.jsonl)
+			if kind == "interim" || kind == "said" || kind == "setup_say" || kind == "view" || kind == "weather_series" || kind == "narration" || kind == "contacts" || kind == "contact" || kind == "" { // setup_say: the setup's narration, for the page to say; view: her screens' copy of her context lines; narration: its own file (narration.jsonl)
 				continue
 			}
 			if _, png := e["png"]; png && (kind == "wa_status" || kind == "photos_pick") || kind == "album_photos" { // a link's QR, an album's hour-long URLs: on her screens, not in the log
