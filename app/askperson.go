@@ -140,8 +140,13 @@ func offerChoose(which func(core.Which) bool, tool string, c personChoose, args 
 	if which == nil || !which(w) {
 		return "refused", "Not done: " + c.What + ": it could be " + strings.Join(words, ", or ") + ". Nothing can show them to the person here: ask which, in words."
 	}
-	return "pending", "Not done yet: " + c.What + "? Her screens show " + strings.Join(words, ", or ") +
-		"; ask the person which one, naming each. It goes only with the one they choose (a touch, or choose with their words); do not call it again for it."
+	ask := "ask the person which one, naming each by name (the details are on the screen)"
+	if len(opts) == 1 { // one: an either-or with what was said invites a choice that is not there (Pascal, 2026-12-13:
+		ask = "ask the person whether they meant " + c.Options[0].Label + ", by name (the details are on the screen); " +
+			"what was said is not one to choose" // "Vlad K., or <the misheard address>?")
+	}
+	return "pending", "Not done yet: " + c.What + "? Her screens show " + strings.Join(words, ", or ") + "; " + ask +
+		". It goes only with the one they choose (a touch, or choose with their words); do not call it again for it."
 }
 
 // withPersonAsks: a plugin's tools for her tasks (tied: judged first), each call's confirmed taken away, an

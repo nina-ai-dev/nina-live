@@ -161,6 +161,10 @@ func TestADraftCloseToAContactIsTheirChoice(t *testing.T) {
 	if st != "pending" || len(offered) != 1 || offered[0].Options[0].Label != "Erin Cooper" {
 		t.Fatalf("close to a contact: %s %q %d", st, text, len(offered))
 	}
+	// one: asked whether they meant them, by name, not an either-or with what was said (Pascal, 2026-12-13)
+	if !strings.Contains(text, "whether they meant Erin Cooper, by name") || strings.Contains(text, "which one") {
+		t.Errorf("the one asked of: %q", text)
+	}
 	if res, err := offered[0].Again(offered[0].Options[0].Args); err != nil || res != "nina_mail_draft answered" {
 		t.Fatalf("on the choice: %q %v", res, err)
 	}
