@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
@@ -67,7 +69,11 @@ func toldAbout(args map[string]any) (id, words string) {
 
 // toldMissing: what cannot be kept or forgotten whatever the rules say, said before they are asked: a statement
 // with no value, and the forgetting of one that does not stand.
-func (k *Core) toldMissing(tool string, args map[string]any) (metishome.Outcome, bool) {
+//
+// words: the person's own words in the turn (empty: not known). A name or a part none of whose words they said is not
+// theirs to keep (Pascal, 2026-12-13: "send her a mail: case ten", a contact before them, was kept as "the person here
+// is Vlad K.").
+func (k *Core) toldMissing(tool string, args map[string]any, words string) (metishome.Outcome, bool) {
 	which := toldAsked(tool, args)
 	if which == "" || k.World == nil {
 		return metishome.Outcome{}, false
@@ -75,6 +81,10 @@ func (k *Core) toldMissing(tool string, args map[string]any) (metishome.Outcome,
 	relation := strings.ToLower(argText(args, "relation"))
 	if which == "KEEP" && argText(args, "value") == "" {
 		return metishome.Outcome{Status: "refused", Text: "What should I note about them?"}, true
+	}
+	if which == "KEEP" && (relation == "named" || relation == "part") && strings.TrimSpace(words) != "" && !saidAny(words, argText(args, "value")) {
+		return metishome.Outcome{Status: "refused", Text: "Not noted: the person's words did not say " + argText(args, "value") +
+			". Note only what they say of themselves or of somebody; ask them if you need to know."}, true
 	}
 	if which == "UNLINK" || strings.EqualFold(relation, "device") {
 		return metishome.Outcome{}, false // a device is linked or unlinked by keepDevice, not a statement about them
@@ -270,3 +280,18 @@ func (e errNotSaid) Error() string { return string(e) }
 // AsksAs: the role the person here asks in now (the place's everybody, the owner where none is set, the trusted
 // person recognised): who answers an open choice.
 func (k *Core) AsksAs() string { return k.asksAs(Owner) }
+
+// saidAny: whether the person's words hold any word of value (of three letters or more; all of a shorter value).
+func saidAny(words, value string) bool {
+	split := func(s string) []string {
+		return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	}
+	said := split(words)
+	vs := split(value)
+	for _, v := range vs {
+		if (len([]rune(v)) >= 3 || len(vs) == 1) && slices.Contains(said, v) {
+			return true
+		}
+	}
+	return false
+}

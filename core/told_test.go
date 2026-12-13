@@ -60,6 +60,29 @@ func TestWhatSheIsToldIsKeptByTheWorld(t *testing.T) {
 	if status, _ := call(dialoguegate.Request, map[string]any{"intent": "KEEP", "about": "me", "relation": "named"}); status != "refused" {
 		t.Fatalf("a statement with no value: %s", status)
 	}
+	// a name the person never said is not theirs (Pascal, 2026-12-13: "send her a mail: case ten" kept as "the person
+	// here is Vlad K."); CONTROL: their own "I'm Ana" was kept above, with no words known
+	said := func(words string, args map[string]any) string {
+		ctx, cancel := context.WithTimeout(dialoguegate.WithPersonWords(dialoguegate.WithForce(context.Background(), dialoguegate.Request), words), 5*time.Second)
+		defer cancel()
+		for _, h := range r.k.HomeToolsFrom(FromVoice) {
+			if h.Name == "home_told" {
+				st, _ := h.Call(ctx, args)
+				return st
+			}
+		}
+		return ""
+	}
+	if st := said("send her a mail: case ten", map[string]any{"intent": "KEEP", "about": "me", "relation": "named", "value": "Vlad K."}); st != "refused" {
+		t.Errorf("a name they never said: %s", st)
+	}
+	if v, _ := told(Here, "named"); v != "Ana" {
+		t.Errorf("the name they never said was kept: %q", v)
+	}
+	if st := said("call me Ana Lind", map[string]any{"intent": "KEEP", "about": "me", "relation": "named", "value": "Ana Lind"}); st != "done" {
+		t.Errorf("CONTROL: a name in their words: %s", st)
+	}
+	call(dialoguegate.Request, map[string]any{"intent": "KEEP", "about": "me", "relation": "named", "value": "Ana"})
 	lines := strings.Join(r.k.ToldLines(), "\n")
 	for _, want := range []string{"the person here now is Ana", "administrator", "maria is away (until Friday)"} {
 		if !strings.Contains(lines, want) {

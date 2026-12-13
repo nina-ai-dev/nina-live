@@ -1677,7 +1677,7 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	if o, missing := goalMissing(tool, args); missing {
 		return o
 	}
-	if o, missing := k.toldMissing(tool, args); missing {
+	if o, missing := k.toldMissing(tool, args, dialoguegate.PersonWords(ctx)); missing {
 		return o
 	}
 	from := k.Log.Last()
