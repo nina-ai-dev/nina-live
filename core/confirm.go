@@ -244,7 +244,10 @@ func (k *Core) settle(a *asking, choice, became, why string) {
 		k.View.Say("security", "important", fmt.Sprintf("The person said yes to %s, but it did not go: %v. Tell them in a sentence.", h.What, err))
 		return
 	}
-	k.View.Say("security", "important", fmt.Sprintf("The person said yes: done, %s. Tell them in a few words.", h.What))
+	// done already, by her host: the deed in words reads as an order ("draft a mail to …"), so it says it is done and
+	// that nothing is to be called (Pascal, 2026-12-13, case 10: the voice drafted again by the name)
+	k.View.Say("security", "important", fmt.Sprintf("The person said yes, and it is already done (call nothing for it, "+
+		"not again): you were to %s. Tell them in a few words that it is done.", h.What))
 }
 
 func (k *Core) close(a *asking) {

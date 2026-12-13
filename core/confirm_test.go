@@ -59,6 +59,9 @@ func TestAHeldCallGoesOnlyOnAPersonsAnswer(t *testing.T) {
 	if !r.k.ConfirmFrom(ViaRoom, "Yes, share it.") || strings.Join(answered, " ") != "c-1:yes" || cards != 0 {
 		t.Fatalf("a yes in the room: answered %v, cards %d", answered, cards)
 	}
+	if !said("it is already done (call nothing for it") { // not an order to do it again (Pascal, 2026-12-13)
+		t.Errorf("done on the yes: said %v", r.v.notes)
+	}
 	if r.k.ConfirmFrom(ViaRoom, "yes") {
 		t.Errorf("CONTROL: a yes with nothing asked is no answer")
 	}
