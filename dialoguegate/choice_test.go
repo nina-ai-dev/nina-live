@@ -138,3 +138,28 @@ func TestChoiceLiveHandsTheAnswerOfThePersonHere(t *testing.T) {
 		t.Fatalf("CONTROL: the runtime refuses: %v, handed %v", got, handed)
 	}
 }
+
+// The live model leaves the card out of choose, though it is required (Pascal, 2026-12-13: "Vlad, the first one."
+// refused "stale"): the generation names the open card. CONTROL: a generation no open card has is still stale.
+func TestChoiceWithNoCardNamedIsTheCardOfItsGeneration(t *testing.T) {
+	var handed []metishome.ChoiceAnswer
+	g := New(false, nil)
+	g.Here = func() (string, string) { return "owner", "owner" }
+	choose := g.Choose(func(a metishome.ChoiceAnswer) (string, error) { handed = append(handed, a); return "", nil })
+	card := metishome.ChoiceCard{Generation: "which-3", ChoiceOffer: metishome.ChoiceOffer{ID: "which", Addressees: []string{"owner"},
+		Options: []metishome.ChoiceOption{{ID: "g-1", Meaning: "Vlad K."}}}}
+	other := metishome.ChoiceCard{Generation: "ways-2", ChoiceOffer: metishome.ChoiceOffer{ID: "ways", Addressees: []string{"owner"},
+		Options: []metishome.ChoiceOption{{ID: "g-1", Meaning: "Vlad K."}}}}
+	g.SetChoiceCards([]metishome.ChoiceCard{card, other})
+	g.Observe(map[string]any{"ev": "turn", "turn": "n1", "note": true, "text": "NOTE " + ChoiceMarker(card)})
+	g.Observe(map[string]any{"ev": "reply_done", "audio": true, "said": "Shall I invite Vlad K.?"})
+	g.Observe(map[string]any{"ev": "turn", "turn": "p2", "text": "Vlad, the first one."})
+	if got := choose(context.Background(), map[string]any{"generation": "which-9", "option": "g-1"}); got["gate"] != Rejected || len(handed) != 0 {
+		t.Fatalf("CONTROL: a generation not open: %v", got)
+	}
+	got := choose(context.Background(), map[string]any{"generation": "which-3", "option": "g-1"})
+	want := metishome.ChoiceAnswer{Card: "which", Generation: "which-3", Option: "g-1", Speaker: "owner"}
+	if got["gate"] != Committed || !slices.Equal(handed, []metishome.ChoiceAnswer{want}) {
+		t.Fatalf("no card named: %v, handed %v", got, handed)
+	}
+}

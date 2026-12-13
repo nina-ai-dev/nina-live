@@ -35,6 +35,22 @@ func (g *Gate) SetChoiceCards(cards []metishome.ChoiceCard) {
 	}
 }
 
+// cardOf: the open card whose generation this is, "" when none or more than one.
+func (g *Gate) cardOf(generation string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	id := ""
+	for _, c := range g.choices.open {
+		if generation != "" && c.Generation == generation {
+			if id != "" {
+				return ""
+			}
+			id = c.ID
+		}
+	}
+	return id
+}
+
 func (b *choiceBook) heard() map[string]string { return maps.Clone(b.delivered) }
 
 func (b *choiceBook) begin(t *Turn) {
@@ -112,6 +128,9 @@ func (g *Gate) choose(hand func(metishome.ChoiceAnswer) (string, error), shadow 
 		p := Proposal{Kind: "answer", Tool: "choose", Card: str(args["card"]),
 			Generation: str(args["generation"]), Option: str(args["option"]),
 			Evidence: str(args["evidence"]), Also: strs(args["also"])}
+		if p.Card == "" { // the live model leaves the card out though it is required (Pascal, 2026-12-13): the
+			p.Card = g.cardOf(p.Generation) // generation names it, when one open card has it
+		}
 		if t != nil {
 			p.Turn = t.ID
 			if !shadow && g.Here != nil { // the voice names nobody: the person here answers
