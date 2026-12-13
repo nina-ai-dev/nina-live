@@ -194,9 +194,10 @@ prepare)
     done
     echo "house image v-$(cat "$hd/image.golden") ($CATALOG)"
     ont=$(cd "$hd" && cd "$(pwd -P)/../ontology" 2>/dev/null && pwd || true)
-    if [ -n "$ont" ] && [ -f "$ont/plan/domain.yaml" ]; then
-      rm -rf "$ont/plan/build"
-      (cd "$ont/plan" && "$METISC" --link . -o build --serve sandbox.llp) | grep -E '^(image|result)'
+    plan="$ont/plan"; [ -n "$ont" ] && [ ! -f "$plan/domain.yaml" ] && plan=$(dirname "$(ls "$ont"/*/plan/domain.yaml 2>/dev/null | head -1)")
+    if [ -n "$ont" ] && [ -f "$plan/domain.yaml" ]; then
+      rm -rf "$plan/build"
+      (cd "$plan" && "$METISC" --link . -o build --serve sandbox.llp) | grep -E '^(image|result)'
     else
       echo "no planner's sandbox beside $hd: no plan tool"
     fi

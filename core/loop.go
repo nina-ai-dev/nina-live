@@ -114,7 +114,7 @@ type loopVocab struct {
 }
 
 var (
-	isaRe  = regexp.MustCompile(`is_a\((\w+), *(\w+)\)`)
+	isaRe  = regexp.MustCompile(`(?:sub_class|is_a)\((\w+), *(\w+)\)`) // the united vocabulary's sub_class (2026-12-14), or is_a before it
 	atomIn = regexp.MustCompile(`^(\w+)\(([^()]*)\)$`)
 )
 
@@ -123,7 +123,7 @@ func readVocab(ontology string) *loopVocab {
 		return nil
 	}
 	read := func(unit string) string {
-		b, _ := os.ReadFile(filepath.Join(ontology, unit, "facts.llp"))
+		b, _ := os.ReadFile(filepath.Join(unitDir(ontology, unit), "facts.llp"))
 		return string(b)
 	}
 	q := read("qualities")

@@ -37,9 +37,10 @@ built=$(grep -o '^image home v-[0-9a-f]*' <<<"$out" | grep -o 'v-[0-9a-f]*' | he
 for d in catalog/domains/build/home.image.v-*; do [ "$d" = "catalog/domains/build/home.image.$built" ] || rm -rf "$d"; done
 # her planner's sandbox (the ontology's plan/, beside the catalog's domains: core/plan.go): one image, or no plan tool
 ont="$(cd catalog/domains && cd -P . && cd .. && pwd)/ontology"
-if [ -f "$ont/plan/domain.yaml" ]; then
-  rm -rf "$ont/plan/build"
-  (cd "$ont/plan" && "$METISC" --link . -o build --serve sandbox.llp) | grep -E '^(image|result)'
+plan="$ont/plan"; [ -f "$plan/domain.yaml" ] || plan=$(dirname "$(ls "$ont"/*/plan/domain.yaml 2>/dev/null | head -1)")   # behavior/plan since the groups
+if [ -f "$plan/domain.yaml" ]; then
+  rm -rf "$plan/build"
+  (cd "$plan" && "$METISC" --link . -o build --serve sandbox.llp) | grep -E '^(image|result)'
 fi
 mkdir -p bin
 go build ./...                                    # the persona compiles (app/: cmd/nina runs it)

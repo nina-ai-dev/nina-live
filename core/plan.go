@@ -19,14 +19,14 @@ import (
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
-// openPlanner loads the sandbox built beside the ontology (<ontology>/plan/build: one image). No ontology, no
+// openPlanner loads the sandbox built beside the ontology (its plan unit's build/: one image). No ontology, no
 // sandbox or no image: an error for her log, and no plan tool.
 func openPlanner(c Config) (*plan.Planner, error) {
 	ont := ontologyOf(c)
 	if ont == "" {
 		return nil, fmt.Errorf("no ontology")
 	}
-	dir := filepath.Join(ont, "plan")
+	dir := unitDir(ont, "plan") // behavior/plan, or plan/ before the groups (units.go)
 	images, _ := filepath.Glob(filepath.Join(dir, "build", "plan.image.v-*"))
 	if len(images) != 1 {
 		return nil, fmt.Errorf("%d sandbox images in %s (build.sh makes the one)", len(images), filepath.Join(dir, "build"))
