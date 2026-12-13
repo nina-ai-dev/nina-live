@@ -269,6 +269,19 @@ provides: {desk: [feed, statement]}
 	if got := strings.Join(tasksCan(ps, map[string]bool{"google": true}), "; "); strings.Contains(got, "Drive") {
 		t.Errorf("CONTROL: google stopped, its line leaves: %q", got)
 	}
+	// a channel (Pascal, 2026-12-13: "send me a WhatsApp message" refused by her voice, never handed to a task): its
+	// deeds are her channel layer's (chat_send tells, chat_group_create adds a group, chat_read reads), its line names
+	// the service. CONTROL: stopped, it says nothing.
+	wa := put("entities:\n  contact: {class: person}\nprovides:\n  channel: [person, group, statement]\n  contacts: [person, group]\n")
+	os.WriteFile(filepath.Join(wa, "plugin.yaml"), []byte("name: chat\nline: \"Chat for her: invented groups' messages\"\n"), 0o600)
+	pc := append([]Plugin{{Name: "chat", Path: wa}}, ps...)
+	if got := strings.Join(tasksCan(pc, nil), "; "); !strings.Contains(got, "group: add, tell; person: invite, tell;") ||
+		!strings.Contains(got, "Chat for her: invented groups' messages") {
+		t.Errorf("her tasks can, with a channel: %q", got)
+	}
+	if got := strings.Join(tasksCan(pc, map[string]bool{"chat": true}), "; "); strings.Contains(got, "tell") || strings.Contains(got, "Chat for her") {
+		t.Errorf("CONTROL: the channel stopped: %q", got)
+	}
 	var asked []string
 	judge := func(plugin, tl, deed, class, force string) (func(bool), string) {
 		asked = append(asked, tl)

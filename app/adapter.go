@@ -412,6 +412,25 @@ func tasksCan(ps []Plugin, disabled map[string]bool) []string {
 			continue
 		}
 		dir := expand(p.Path)
+		// a channel (provides: channel: its classes): her channel layer's tools do its deeds (chat_send tells a person or
+		// a group, chat_group_create adds a group, chat_read reads its messages), not an adapter's; its line names the
+		// service (Pascal, 2026-12-13: "send me a WhatsApp message" answered "I can't send a WhatsApp message", her
+		// voice never told that her tasks can)
+		channel := providesOf(dir)["channel"]
+		for _, c := range channel {
+			switch c {
+			case "statement":
+				put(c, "read")
+			case "group":
+				put(c, "tell")
+				put(c, "add")
+			default:
+				put(c, "tell")
+			}
+		}
+		if l := manifestLine(dir); l != "" && len(channel) > 0 {
+			through = append(through, l)
+		}
 		ties, err := readAdapter(dir)
 		if err != nil {
 			continue
@@ -444,7 +463,7 @@ func tasksCan(ps []Plugin, disabled map[string]bool) []string {
 				}
 			}
 		}
-		if l := manifestLine(dir); l != "" && len(ties) > 0 {
+		if l := manifestLine(dir); l != "" && len(ties) > 0 && len(channel) == 0 {
 			through = append(through, l)
 		}
 	}
