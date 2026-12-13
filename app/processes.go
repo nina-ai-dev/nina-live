@@ -153,6 +153,9 @@ type procs struct {
 	// turnOf: the person's words in the turn that asked for a task (the dialogue gate). nil: nothing held goes.
 	confirm func(core.Held) string
 	turnOf  func(task string) (string, bool)
+	// which: a tool's several for the person to choose among, a card on her screens and the voice's question
+	// (core.OfferWhich; core/which.go); nil: the several are said in words
+	which func(core.Which) bool
 	// confirmFrom: a message's words to her open questions (core.ConfirmFrom), where they came from
 	confirmFrom func(via, words string) bool
 	ready       func(plugin string) // each generation of a plugin ready (her start, turned on, started again); nil: nobody

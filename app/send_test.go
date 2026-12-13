@@ -127,3 +127,58 @@ func TestASendToANameTwoAnswerToAsksWhich(t *testing.T) {
 		t.Fatalf("the one chosen: %s %q %v", st, text, out.got)
 	}
 }
+
+// With her screens (core/which.go), the two of one name are a card, not a list in words: each the book's entry, its
+// masked number and groups shown; the person's choice sends to that one's id, judged by her rules then, as a send
+// asked for in the first call's turn. CONTROLS: nothing is sent or judged before the choice; the model's own words
+// never pick (the option's args are the book's id).
+func TestTwoOfOneNameAreACardAndTheChoiceSends(t *testing.T) {
+	out := &sentTo{}
+	h, err := chat.Open(filepath.Join(t.TempDir(), "chat.db"), chat.Hooks{
+		Task: func(context.Context, string) (string, error) { return "", nil }, Logf: t.Logf, Now: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.Close() })
+	if err := h.Attach("whatsapp", "", "whatsapp", out); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Set("whatsapp", chat.Change{Show: map[string]bool{"g1": true}}); err != nil {
+		t.Fatal(err)
+	}
+	for i, who := range []string{`"sender":"491510002222@s.whatsapp.net","from":"Tomas Brand"`, `"sender":"491510003333@s.whatsapp.net","from":"Tomas Okafor"`} {
+		if _, err := h.In("whatsapp", []byte(fmt.Sprintf(`{"chat":"g1","chat_name":"Studio","kind":"group","id":"%d",%s,"text":"hi"}`, i, who))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var judged []string
+	var offered []core.Which
+	p := &procs{logf: t.Logf,
+		confirm: func(h core.Held) string {
+			if !h.Requested {
+				return "asked"
+			}
+			return "released"
+		},
+		turnOf: func(task string) (string, bool) { return "send Tomas a message: lunch is at one", task == "t1" },
+		judge: func(plugin, tool, deed, class, _ string) (func(bool), string) {
+			judged = append(judged, deed+" "+class)
+			return func(bool) {}, ""
+		},
+		which: func(w core.Which) bool { offered = append(offered, w); return true }}
+	send := p.chatSend(h).Call
+	st, text := send(tasks.WithTask(context.Background(), "t1"), map[string]any{"to": "Tomas", "text": "lunch is at one"})
+	if st != "pending" || len(offered) != 1 || len(out.got) != 0 || len(judged) != 0 || !strings.Contains(text, "Her screens show") {
+		t.Fatalf("two of one name: %s %q offered %d sent %v judged %v", st, text, len(offered), out.got, judged)
+	}
+	w := offered[0]
+	if w.What != "which Tomas" || len(w.Options) != 2 || w.Options[1].Label != "Tomas Okafor" || w.Options[1].Detail != "…3333, in Studio" ||
+		!strings.HasPrefix(w.Options[1].ID, "wa-") || w.Options[1].Args["to"] != w.Options[1].ID {
+		t.Fatalf("the card: %+v", w)
+	}
+	res, err := w.Again(w.Options[1].Args)
+	if err != nil || res != "sent to Tomas Okafor" || len(out.got) != 1 || out.got[0] != "491510003333@s.whatsapp.net|lunch is at one" ||
+		len(judged) != 1 || judged[0] != "tell person" {
+		t.Fatalf("the one chosen: %q %v sent %v judged %v", res, err, out.got, judged)
+	}
+}

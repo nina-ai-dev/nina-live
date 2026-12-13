@@ -63,6 +63,22 @@ func (p Person) Words() string {
 // ErrSeveral: more than one person of her book answers to the name.
 var ErrSeveral = errors.New("several people of her groups answer to it")
 
+// Several is ErrSeveral with the people who answer, for a card to choose among them (nina-live core/which.go).
+type Several struct {
+	Words  string
+	People []Person
+}
+
+func (e *Several) Error() string {
+	var ws []string
+	for _, p := range e.People {
+		ws = append(ws, p.Words()+" ["+p.ID+"]")
+	}
+	return fmt.Sprintf("%q could be %s: ask which, then send to that one's id: %v", strings.TrimSpace(e.Words), strings.Join(ws, "; or "), ErrSeveral)
+}
+
+func (e *Several) Unwrap() error { return ErrSeveral }
+
 // bookID: a person's id in her book, from their channel and chat (stable, no number in it).
 func bookID(channel, chat string) string {
 	s := sha256.Sum256([]byte(channel + "\x00" + chat))
@@ -277,9 +293,5 @@ func (h *Hub) person(ctx context.Context, channel, words string) (Person, error)
 	case 1:
 		return found[0], nil
 	}
-	var ws []string
-	for _, p := range found {
-		ws = append(ws, p.Words()+" ["+p.ID+"]")
-	}
-	return Person{}, fmt.Errorf("%q could be %s: ask which, then send to that one's id: %w", strings.TrimSpace(words), strings.Join(ws, "; or "), ErrSeveral)
+	return Person{}, &Several{Words: words, People: found}
 }

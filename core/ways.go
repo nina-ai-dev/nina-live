@@ -83,8 +83,13 @@ func (k *Core) wayCards() []metishome.ChoiceCard {
 	return []metishome.ChoiceCard{c}
 }
 
-// publishCards: every open card, her director's and her plan's, to whoever shows them (the voice, the gate).
+// publishCards: every open card, her director's, her plan's and a tool's which-one, to whoever shows them (the voice,
+// the gate); her plan's and the which-one also to her screens, where a touch answers them.
 func (k *Core) publishCards() {
+	mine := append(k.wayCards(), k.whichCards()...)
+	if k.Cfg.OnScreenChoices != nil {
+		k.Cfg.OnScreenChoices(mine)
+	}
 	if k.Cfg.OnChoiceCards == nil {
 		return
 	}
@@ -92,7 +97,7 @@ func (k *Core) publishCards() {
 	if k.Home != nil {
 		cards = k.Home.ChoiceCards()
 	}
-	k.Cfg.OnChoiceCards(append(cards, k.wayCards()...))
+	k.Cfg.OnChoiceCards(append(cards, mine...))
 }
 
 // TakeWay: the person chose a way (the gate has judged the answer). The card closes, and its steps are what she is

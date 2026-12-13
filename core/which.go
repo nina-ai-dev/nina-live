@@ -1,0 +1,152 @@
+package core
+
+// Which one (the maintainer, 2026-12-13, nina-live docs/design/card-gestures.md, case A): a tool that finds several
+// for what the person said (two Erins in her book, an address close to two contacts) does not pick, and does not say
+// a list for the model to read back: it opens a card of them on the choice port her plan's ways use. Every screen
+// shows it and the voice asks it; the person touches one, or says which (choose, judged by the dialogue gate). Her
+// host then calls the tool again with that option's own arguments, which the tool gave with it: the model cannot
+// supply them, and nothing on the card is read back as words. Choosing which is not a yes to the deed: the call made
+// again is judged by her rules as the first was. One card at a time: a newer one replaces it; an answer, "none of
+// these" or five minutes end it.
+
+import (
+	"fmt"
+	"maps"
+	"strings"
+	"sync"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+)
+
+// WhichCard is the id of the card a tool's several are offered on; whichOpen, how long it stays open (seconds);
+// WhichNone, the option that closes it with none chosen (a screen's "none of these").
+const (
+	WhichCard = "which"
+	whichOpen = 300.0
+	WhichNone = "none"
+)
+
+// WhichOption is one of the several: as the person sees and hears it, and the arguments the tool is called again with.
+type WhichOption struct {
+	ID     string         `json:"id"`
+	Label  string         `json:"label"`  // "Erin Cooper"
+	Detail string         `json:"detail"` // "erin.cooper@example.org" or "…4567, in OSMI"
+	Args   map[string]any `json:"-"`      // the call again: the tool's own, never the model's
+}
+
+// Which is a tool's several, as her host offers them.
+type Which struct {
+	What    string        // the question, in words: "which Erin"
+	Tool    string        // whose call
+	Options []WhichOption // two or more; one is a "did you mean"
+	Role    string        // who asked (the card is theirs to answer)
+	// Again makes the call again with the chosen option's arguments, in the first call's context (its task, its
+	// turn): its answer is what she says.
+	Again func(args map[string]any) (string, error)
+}
+
+type which struct {
+	mu    sync.Mutex
+	n     int
+	card  *metishome.ChoiceCard
+	w     Which
+	until float64
+}
+
+// OfferWhich opens the card; false when it cannot be answered here (no screen and no voice to ask, no option).
+func (k *Core) OfferWhich(w Which) bool {
+	if (k.Cfg.OnChoiceCards == nil && k.Cfg.OnScreenChoices == nil) || len(w.Options) == 0 || w.Again == nil {
+		return false
+	}
+	var opts []metishome.ChoiceOption
+	seen := map[string]bool{}
+	for _, o := range w.Options {
+		if o.ID == "" || o.ID == WhichNone || seen[o.ID] || o.Label == "" {
+			return false
+		}
+		seen[o.ID] = true
+		m := o.Label
+		if o.Detail != "" {
+			m += ", " + o.Detail
+		}
+		opts = append(opts, metishome.ChoiceOption{ID: o.ID, Meaning: m})
+	}
+	role := w.Role
+	if role == "" {
+		role = k.AsksAs()
+	}
+	k.which.mu.Lock()
+	k.which.n++
+	k.which.card = &metishome.ChoiceCard{Member: "which", Generation: fmt.Sprintf("which-%d", k.which.n),
+		ChoiceOffer: metishome.ChoiceOffer{ID: WhichCard, Addressees: []string{role}, Options: opts, Premises: []string{w.Tool + ": " + w.What}}}
+	k.which.w, k.which.until = w, k.Cfg.Now()+whichOpen
+	k.which.mu.Unlock()
+	k.Log.Append(k.Cfg.Now(), "which", "offered", "", "", map[string]any{"tool": w.Tool, "what": w.What, "options": len(opts), "to": role}, 1)
+	k.publishCards()
+	return true
+}
+
+// whichCards: the card open now (none, or one).
+func (k *Core) whichCards() []metishome.ChoiceCard {
+	k.which.mu.Lock()
+	defer k.which.mu.Unlock()
+	if k.which.card == nil {
+		return nil
+	}
+	if k.Cfg.Now() > k.which.until { // nobody answered: no longer asked
+		k.which.card = nil
+		return nil
+	}
+	c := *k.which.card
+	c.Options = append([]metishome.ChoiceOption(nil), c.Options...)
+	return []metishome.ChoiceCard{c}
+}
+
+// TakeWhich: the person chose one (said, and judged by the gate; or touched): the card closes and the tool is called
+// again with that option's arguments. WhichNone closes it with nothing done.
+func (k *Core) TakeWhich(a metishome.ChoiceAnswer) (string, error) {
+	k.which.mu.Lock()
+	c := k.which.card
+	if c == nil || a.Card != WhichCard || a.Generation != c.Generation || k.Cfg.Now() > k.which.until {
+		k.which.mu.Unlock()
+		return "", fmt.Errorf("that question is no longer asked")
+	}
+	w := k.which.w
+	var chosen *WhichOption
+	for i, o := range w.Options {
+		if o.ID == a.Option {
+			chosen = &w.Options[i]
+		}
+	}
+	if chosen == nil && a.Option != WhichNone {
+		k.which.mu.Unlock()
+		return "", fmt.Errorf("not one of the options")
+	}
+	k.which.card = nil
+	k.which.mu.Unlock()
+	k.publishCards()
+	if chosen == nil {
+		k.Log.Append(k.Cfg.Now(), "which", "none", "", "", map[string]any{"tool": w.Tool, "by": a.Speaker}, 1)
+		return "None of them: nothing was done.", nil
+	}
+	k.Log.Append(k.Cfg.Now(), "which", "chosen", "", "", map[string]any{"tool": w.Tool, "option": chosen.ID, "by": a.Speaker}, 1)
+	res, err := w.Again(maps.Clone(chosen.Args))
+	if err != nil {
+		k.Log.Append(k.Cfg.Now(), "which", "failed", "", "", map[string]any{"tool": w.Tool, "error": err.Error()}, 1)
+		return "", err
+	}
+	return "They chose " + chosen.Label + ". " + res, nil
+}
+
+// WhichTap: an option touched on one of her screens (a person in the room, in the role a spoken answer is taken in):
+// what the call made again answered is said through her view port, as a late outcome is.
+func (k *Core) WhichTap(generation, option string) error {
+	res, err := k.TakeWhich(metishome.ChoiceAnswer{Card: WhichCard, Generation: generation, Option: option, Speaker: k.AsksAs()})
+	if err != nil {
+		return err
+	}
+	if k.View != nil && strings.TrimSpace(res) != "" {
+		k.View.Say("which", "info", res)
+	}
+	return nil
+}

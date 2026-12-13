@@ -147,6 +147,9 @@ type Config struct {
 	OnChoiceCards func([]metishome.ChoiceCard)
 	// OnConfirmCards: the confirmations open now (core/confirm.go), for every screen: never the voice's to choose
 	OnConfirmCards func([]metishome.ChoiceCard)
+	// OnScreenChoices: the choice cards a person can answer by a touch on her screens (core/which.go: which one; a
+	// plan's ways), every screen's; nil: no screen shows them
+	OnScreenChoices func([]metishome.ChoiceCard)
 	// StepTools: the deeds her plugins' tools are, "deed class" → the tools (their adapters'; core/plan_steps.go)
 	StepTools func() map[string][]string
 	Now       func() float64
@@ -159,6 +162,7 @@ type Core struct {
 	framed       map[string][]string // a subject package → its last subject's devices, by handle (pluginhealth.go)
 	rediscoverMu sync.Mutex          // one discovery at a time, hers (an ask while one runs waits for it)
 	ways         ways                // a plan's ways offered to the person (core/ways.go)
+	which        which               // several answered a tool: which one, asked of the person (core/which.go)
 	planner      *plan.Planner       // her planner, once its tool is had (core/plan.go)
 	// the home's levels for her rules (core/levels.go): the ontology's table of ways in, and what was so at the last look
 	carriers []carrier

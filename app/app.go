@@ -671,7 +671,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"), clock: clockOf(c),
 		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
 		judge:   k.JudgeDeedAs,
-		confirm: k.HoldForConfirmation, turnOf: a.taskTurn, confirmFrom: k.ConfirmFrom,
+		confirm: k.HoldForConfirmation, turnOf: a.taskTurn, confirmFrom: k.ConfirmFrom, which: k.OfferWhich,
 		ready:   k.StockReady, // a provider ready: its stock looked at (core/stock.go)
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
 		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }, world: k.World, taste: k.Taste,
@@ -739,6 +739,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		tools = addChoiceTool(tools, a.gate.Choose(func(an metishome.ChoiceAnswer) (string, error) {
 			if an.Card == core.WaysCard {
 				return k.TakeWay(an)
+			}
+			if an.Card == core.WhichCard { // which one of a tool's several (core/which.go)
+				return k.TakeWhich(an)
 			}
 			if strings.HasPrefix(an.Card, core.ConfirmCard) { // a held call's question: the person's own answer only
 				return "", errConfirmNotYours
@@ -869,6 +872,23 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			t := k.Tasks.Delegate(goal, tasks.Quiet)
 			d.Log("typed_task", map[string]any{"task": t.ID, "goal": goal})
 			return true, nil
+		}
+		if action == "choice_answer" { // a tap on a choice card (core/which.go: which one; her plan's ways)
+			var t struct{ Card, Generation, Option string }
+			if err := json.Unmarshal([]byte(arg), &t); err != nil {
+				return true, fmt.Errorf("choice_answer: {card, generation, option}: %v", err)
+			}
+			switch t.Card {
+			case core.WhichCard:
+				return true, k.WhichTap(t.Generation, t.Option)
+			case core.WaysCard:
+				res, err := k.TakeWay(metishome.ChoiceAnswer{Card: t.Card, Generation: t.Generation, Option: t.Option, Speaker: k.AsksAs()})
+				if err == nil && k.View != nil {
+					k.View.Say("plan", "info", res)
+				}
+				return true, err
+			}
+			return true, fmt.Errorf("choice_answer: no such card on her screens")
 		}
 		if action == "confirm_answer" { // a tap on the card of a question she asked before a held call (core/confirm.go)
 			var t struct{ Card, Choice string }
@@ -1135,6 +1155,8 @@ func (a *App) Start(ctx context.Context) error {
 	a.hooks.setEvent(func(kind string, data map[string]any) { d.Log(kind, data) }) // her screens hear her channels now
 	// the questions she asks before a held call: a card on every screen (yes, no, always), its tap a person's answer
 	k.Cfg.OnConfirmCards = func(cards []metishome.ChoiceCard) { d.Log("confirm", map[string]any{"cards": cards}) }
+	// which one and her plan's ways on her screens: a touch answers them (choice_answer)
+	k.Cfg.OnScreenChoices = func(cards []metishome.ChoiceCard) { d.Log("choices", map[string]any{"cards": cards}) }
 	for _, ch := range a.chans {
 		if w, ok := ch.(core.WhatsAppShows); ok {
 			k.UseWhatsApp(w) // her settings' groups on her screen

@@ -163,7 +163,7 @@ func (p *procs) chatTools() []tasks.Tool {
 // their own turn; else she asks them (her registry of held calls: core/confirm.go) and it goes on their yes.
 func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 	chans := strings.Join(h.Channels(), ", ")
-	return tasks.Tool{Name: "chat_send", Domain: "chat",
+	t := tasks.Tool{Name: "chat_send", Domain: "chat",
 		Description: "Send a message of Nina's own on a messaging channel (" + chans + "): to everybody (one of her groups, " +
 			"by its name) or to a person of one of her groups (by their name as the person said it, or the id she gave for " +
 			"them when several answer to a name). Never to anybody else: not to someone in none of her groups. The person who asked is asked to confirm when they did not ask for exactly this.",
@@ -171,72 +171,104 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 			"channel": map[string]any{"type": "string", "description": "the channel (" + chans + "); leave it out for any"},
 			"to":      map[string]any{"type": "string", "description": "the group's or the person's name, as the person said it; or the id (wa-…) of the one the person chose"},
 			"text":    map[string]any{"type": "string", "description": "the message, as it is to be sent"}}},
-		Call: func(ctx context.Context, a map[string]any) (string, string) {
-			ch, _ := a["channel"].(string)
-			to, _ := a["to"].(string)
-			text, _ := a["text"].(string)
-			text = strings.TrimSpace(text)
-			if text == "" {
-				return "error", "text: the message to send"
+		Call: nil}
+	var call func(ctx context.Context, a map[string]any) (string, string)
+	call = func(ctx context.Context, a map[string]any) (string, string) {
+		ch, _ := a["channel"].(string)
+		to, _ := a["to"].(string)
+		text, _ := a["text"].(string)
+		text = strings.TrimSpace(text)
+		if text == "" {
+			return "error", "text: the message to send"
+		}
+		target, err := h.To(ctx, strings.ToLower(strings.TrimSpace(ch)), to)
+		if sev := (*chat.Several)(nil); errors.As(err, &sev) && p.which != nil { // which one: a card (core/which.go)
+			c := personChoose{What: "which " + strings.TrimSpace(to)}
+			for _, pp := range sev.People {
+				o := struct {
+					ID     string         `json:"id"`
+					Label  string         `json:"label"`
+					Detail string         `json:"detail"`
+					Args   map[string]any `json:"args"`
+				}{ID: pp.ID, Label: firstOf(pp.Name, "someone with no name"), Args: map[string]any{"to": pp.ID, "channel": pp.Channel}}
+				var d []string
+				if pp.Number != "" {
+					d = append(d, pp.Number)
+				}
+				if len(pp.Groups) > 0 {
+					d = append(d, "in "+strings.Join(pp.Groups, ", "))
+				}
+				o.Detail = strings.Join(d, ", ")
+				c.Options = append(c.Options, o)
 			}
-			target, err := h.To(ctx, strings.ToLower(strings.TrimSpace(ch)), to)
-			if errors.Is(err, chat.ErrSeveral) {
-				return "ask", "Not sent: " + err.Error() + ". Ask the person which one they mean, naming them as above."
+			first := context.WithoutCancel(ctx)
+			return offerChoose(p.which, "chat_send", c, a, func(args map[string]any) (string, error) {
+				st, res := call(first, args)
+				if st == "error" || st == "refused" {
+					return "", fmt.Errorf("%s", res)
+				}
+				return res, nil
+			})
+		}
+		if errors.Is(err, chat.ErrSeveral) {
+			return "ask", "Not sent: " + err.Error() + ". Ask the person which one they mean, naming them as above."
+		}
+		if err != nil {
+			return "refused", "Not sent: " + err.Error() + ". She writes only to her groups and to the people in them; say so."
+		}
+		class := "person"
+		if target.Kind == chat.Group {
+			class = "group"
+		}
+		done := func(bool) {}
+		if p.judge != nil {
+			var refusal string
+			if done, refusal = p.judge("chat", "chat_send", "tell", class, forceOf(ctx, a)); refusal != "" {
+				return "refused", refusal
 			}
+		}
+		send := func() (string, error) {
+			err := h.Post(context.WithoutCancel(ctx), target, text)
+			done(err == nil)
 			if err != nil {
-				return "refused", "Not sent: " + err.Error() + ". She writes only to her groups and to the people in them; say so."
+				return "", err
 			}
-			class := "person"
-			if target.Kind == chat.Group {
-				class = "group"
-			}
-			done := func(bool) {}
-			if p.judge != nil {
-				var refusal string
-				if done, refusal = p.judge("chat", "chat_send", "tell", class, forceOf(ctx, a)); refusal != "" {
-					return "refused", refusal
+			return fmt.Sprintf("sent to %s", target.Name), nil
+		}
+		if p.confirm == nil {
+			done(false)
+			return "refused", "Not sent: nothing can confirm it here."
+		}
+		words, mine := "", false
+		if p.turnOf != nil {
+			words, mine = p.turnOf(tasks.TaskOf(ctx))
+		}
+		held := core.Held{ID: fmt.Sprintf("send-%d", time.Now().UnixNano()), Demander: "plugin", Plugin: "chat", Tool: "chat_send",
+			Deed: "tell", Class: class, What: fmt.Sprintf("send %q to %s", firstWords(text, 120), target.Name),
+			Requested: mine && core.NamesDeed(words, "tell"),
+			Answer: func(choice string) (string, error) {
+				if choice == core.ConfirmNo {
+					done(false)
+					return "not sent", nil
 				}
+				return send()
+			}}
+		switch p.confirm(held) {
+		case "released":
+			res, err := send()
+			if err != nil {
+				return "error", "Not sent: " + err.Error()
 			}
-			send := func() (string, error) {
-				err := h.Post(context.WithoutCancel(ctx), target, text)
-				done(err == nil)
-				if err != nil {
-					return "", err
-				}
-				return fmt.Sprintf("sent to %s", target.Name), nil
-			}
-			if p.confirm == nil {
-				done(false)
-				return "refused", "Not sent: nothing can confirm it here."
-			}
-			words, mine := "", false
-			if p.turnOf != nil {
-				words, mine = p.turnOf(tasks.TaskOf(ctx))
-			}
-			held := core.Held{ID: fmt.Sprintf("send-%d", time.Now().UnixNano()), Demander: "plugin", Plugin: "chat", Tool: "chat_send",
-				Deed: "tell", Class: class, What: fmt.Sprintf("send %q to %s", firstWords(text, 120), target.Name),
-				Requested: mine && core.NamesDeed(words, "tell"),
-				Answer: func(choice string) (string, error) {
-					if choice == core.ConfirmNo {
-						done(false)
-						return "not sent", nil
-					}
-					return send()
-				}}
-			switch p.confirm(held) {
-			case "released":
-				res, err := send()
-				if err != nil {
-					return "error", "Not sent: " + err.Error()
-				}
-				return "done", res
-			case "asked":
-				return "pending", "Not sent yet: she asks the person whether to send it; it goes on their yes."
-			default:
-				done(false)
-				return "refused", "Not sent: her rules hold it."
-			}
-		}}
+			return "done", res
+		case "asked":
+			return "pending", "Not sent yet: she asks the person whether to send it; it goes on their yes."
+		default:
+			done(false)
+			return "refused", "Not sent: her rules hold it."
+		}
+	}
+	t.Call = call
+	return t
 }
 
 // firstWords: s cut to n bytes at a word.

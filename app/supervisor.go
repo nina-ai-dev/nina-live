@@ -345,8 +345,8 @@ func (s *plugSup) listTools(ctx context.Context, gen int) {
 		}
 		out = append(out, t)
 	}
-	out = tied(s.name, expand(s.pl.Path), out, p.judge, p.logf)     // by its ontology.yaml: the unnamed hidden, deeds judged
-	out = withPersonAsks(s.name, expand(s.pl.Path), out, p.confirm) // its own check's ask: held for the person's yes (askperson.go)
+	out = tied(s.name, expand(s.pl.Path), out, p.judge, p.logf)              // by its ontology.yaml: the unnamed hidden, deeds judged
+	out = withPersonAsks(s.name, expand(s.pl.Path), out, p.confirm, p.which) // its own check's ask: held for the person's yes; its several: which one (askperson.go)
 	s.mu.Lock()
 	current := s.gen == gen
 	if current {

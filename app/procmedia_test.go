@@ -73,6 +73,11 @@ func fakeMedia(t *testing.T) (*httptest.Server, func() []string) {
 					res = map[string]any{"content": []any{map[string]any{"type": "text", "text": `{"ask_person":{"what":"draft a mail to: zed@example.net (spelled: z e d, at example dot net)","confirm":"zed@example.net"}}`}}}
 					break
 				}
+				if to, _ := q.Params.Args["to"].(string); to == "aaroncooper@example.net" { // askperson_test.go: close to a contact (0.17.0)
+					res = map[string]any{"content": []any{map[string]any{"type": "text", "text": `{"choose":{"what":"whom the mail is for","options":[` +
+						`{"id":"g-1","label":"Erin Cooper","detail":"erin.cooper@example.net","args":{"to":"erin.cooper@example.net"}}]}}`}}}
+					break
+				}
 				res = map[string]any{"content": []any{map[string]any{"type": "text", "text": q.Params.Name + " answered"}}}
 			case "nina_mail_search", "nina_mail_read": // her mail: the provider answers in words
 				res = map[string]any{"content": []any{map[string]any{"type": "text", "text": q.Params.Name + " answered"}}}

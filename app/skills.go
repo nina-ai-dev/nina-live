@@ -287,6 +287,29 @@ func mailTool(m *procSkill) tasks.Tool {
 			}
 			var text string
 			err := m.call(ctx, tool, args, &text)
+			if c, ok := chooseOf(text); err == nil && ok { // close to contacts: which one is the person's (askperson.go)
+				var which func(core.Which) bool
+				if p := m.procs(); p != nil {
+					which = p.which
+				}
+				first := context.WithoutCancel(ctx)
+				var again func(map[string]any) (string, error)
+				again = func(a map[string]any) (string, error) {
+					var res string
+					if err := m.call(first, tool, a, &res); err != nil {
+						return "", err
+					}
+					if c2, more := chooseOf(res); more {
+						st, words := offerChoose(which, tool, c2, a, again)
+						if st == "refused" {
+							return "", fmt.Errorf("%s", words)
+						}
+						return words, nil
+					}
+					return res, nil
+				}
+				return offerChoose(which, tool, c, args, again)
+			}
 			if ask, ok := askOf(text); err == nil && ok { // an address its book does not know: the person's yes first (askperson.go)
 				var confirm func(core.Held) string
 				if p := m.procs(); p != nil {

@@ -74,9 +74,79 @@ func holdAsk(confirm func(core.Held) string, plugin, tool, deed, class string, a
 	return "refused", "Not done: her rules hold it (" + ask.What + ")."
 }
 
-// withPersonAsks: a plugin's tools for her tasks (tied: judged first), each call's confirmed taken away, and an
-// ask_person answer held for the person's yes.
-func withPersonAsks(plugin, dir string, ts []tasks.Tool, confirm func(core.Held) string) []tasks.Tool {
+// A plugin's tool that finds several for what the person said answers instead of acting (core/which.go):
+//
+//	{"choose": {"what": "which address for kit", "options": [{"id": "g-1", "label": "Kit Ora", "detail": "kit.ora@example.org",
+//	   "args": {"emails": "kit.ora@example.org"}}, …]}}
+//
+// and her host opens the card: on the person's choice it calls the tool again with the call's own arguments and that
+// option's args over them. Each option's args are the plugin's, never the model's: the person chooses among what the
+// plugin offered, and the call made again is judged by her rules as the first one was.
+
+// personChoose: a plugin's choose answer.
+type personChoose struct {
+	What    string `json:"what"`
+	Options []struct {
+		ID     string         `json:"id"`
+		Label  string         `json:"label"`
+		Detail string         `json:"detail"`
+		Args   map[string]any `json:"args"`
+	} `json:"options"`
+}
+
+// chooseOf: a tool's answer as a choose one (false: any other answer).
+func chooseOf(text string) (personChoose, bool) {
+	t := strings.TrimSpace(text)
+	if !strings.HasPrefix(t, `{"choose"`) {
+		return personChoose{}, false
+	}
+	var a struct {
+		C *personChoose `json:"choose"`
+	}
+	if json.Unmarshal([]byte(t), &a) != nil || a.C == nil || strings.TrimSpace(a.C.What) == "" || len(a.C.Options) == 0 {
+		return personChoose{}, false
+	}
+	for _, o := range a.C.Options {
+		if o.ID == "" || o.Label == "" || len(o.Args) == 0 {
+			return personChoose{}, false
+		}
+	}
+	return *a.C, true
+}
+
+// offerChoose: a choose answer as a card for the person (which: core.OfferWhich); again(args) makes the call again with
+// the first call's arguments and the chosen option's over them. → the task's status and words.
+func offerChoose(which func(core.Which) bool, tool string, c personChoose, args map[string]any, again func(map[string]any) (string, error)) (string, string) {
+	var opts []core.WhichOption
+	var words []string
+	for _, o := range c.Options {
+		opts = append(opts, core.WhichOption{ID: o.ID, Label: o.Label, Detail: o.Detail, Args: o.Args})
+		w := o.Label
+		if o.Detail != "" {
+			w += " (" + o.Detail + ")"
+		}
+		words = append(words, w)
+	}
+	w := core.Which{What: c.What, Tool: tool, Options: opts, Again: func(chosen map[string]any) (string, error) {
+		merged := make(map[string]any, len(args)+len(chosen))
+		for k, v := range args {
+			merged[k] = v
+		}
+		for k, v := range chosen {
+			merged[k] = v
+		}
+		return again(merged)
+	}}
+	if which == nil || !which(w) {
+		return "refused", "Not done: " + c.What + ": it could be " + strings.Join(words, ", or ") + ". Nothing can show them to the person here: ask which, in words."
+	}
+	return "pending", "Not done yet: " + c.What + "? Her screens show " + strings.Join(words, ", or ") +
+		"; ask the person which one, naming each. It goes only with the one they choose (a touch, or choose with their words); do not call it again for it."
+}
+
+// withPersonAsks: a plugin's tools for her tasks (tied: judged first), each call's confirmed taken away, an
+// ask_person answer held for the person's yes, and a choose answer offered as a card (which).
+func withPersonAsks(plugin, dir string, ts []tasks.Tool, confirm func(core.Held) string, which func(core.Which) bool) []tasks.Tool {
 	ties, _ := readAdapter(dir)
 	out := make([]tasks.Tool, len(ts))
 	for k, t := range ts {
@@ -86,6 +156,21 @@ func withPersonAsks(plugin, dir string, ts []tasks.Tool, confirm func(core.Held)
 				delete(args, confirmedArg)
 			}
 			status, text := call(ctx, args)
+			if c, ok := chooseOf(text); ok {
+				first := context.WithoutCancel(ctx)
+				var again func(map[string]any) (string, error)
+				again = func(a map[string]any) (string, error) {
+					st, res := call(first, a)
+					if c2, more := chooseOf(res); more { // one chosen, another still several: the next card
+						st, res = offerChoose(which, name, c2, a, again)
+					}
+					if st == "error" || st == "refused" {
+						return "", fmt.Errorf("%s", res)
+					}
+					return res, nil
+				}
+				return offerChoose(which, name, c, args, again)
+			}
 			ask, ok := askOf(text)
 			if !ok {
 				return status, text
