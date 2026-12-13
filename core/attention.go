@@ -361,10 +361,12 @@ func (k *Core) itLine() string {
 	if e == nil || now > k.pointing.until {
 		return ""
 	}
-	return fmt.Sprintf("before them: %s (a %s, %s %d s ago). When the person's words name a deed and no one or "+
-		"nothing (\"send the message\", \"invite her\", \"cancel it\"), write \"it\" where it goes, and on her home's "+
-		"tools it: true: the host fills it in, or tells you what to ask first.", e.Name, e.Class, heldBy(k.pointing.how),
-		int(now-k.pointing.at))
+	// its name is not given: a task that knows it writes it in place of "it" (Pascal, 2026-12-13, case 10: the name
+	// to chat_send, so the host's "do you mean …?" after two minutes was never asked); the host names it when it asks
+	return fmt.Sprintf("before them: a %s, %s on her screen %d s ago (her host knows which). When the person's words "+
+		"name a deed and no one or nothing (\"send the message\", \"invite her\", \"cancel it\"), write \"it\" where it "+
+		"goes, and on her home's tools it: true: the host fills it in, or tells you what to ask first. Never look it "+
+		"up or name it yourself.", e.Class, heldBy(k.pointing.how), int(now-k.pointing.at))
 }
 
 // ── w_attend: how much a thing deserves to be before them (ontology/attention's weight port): the person's

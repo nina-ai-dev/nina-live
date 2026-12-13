@@ -182,8 +182,9 @@ func TestABareDeedIsWhatIsBeforeThem(t *testing.T) {
 	if e, ask := r.k.ItFor("tell"); ask != "" || e.Address != "erin.cooper@example.net" {
 		t.Fatalf("a moment after the touch: %+v %q", e, ask)
 	}
-	if !slices.ContainsFunc(r.k.WorldLines(), func(l string) bool { return strings.HasPrefix(l, "before them: Erin Cooper (a person") }) {
-		t.Errorf("her task's world: %v", r.k.WorldLines())
+	if !slices.ContainsFunc(r.k.WorldLines(), func(l string) bool { return strings.HasPrefix(l, "before them: a person, touched") }) ||
+		slices.ContainsFunc(r.k.WorldLines(), func(l string) bool { return strings.Contains(l, "Erin") || strings.Contains(l, "@") }) {
+		t.Errorf("her task's world names what is before them (it is to write it): %v", r.k.WorldLines())
 	}
 	if _, ask := r.k.ItFor("end"); ask == "" {
 		t.Error("CONTROL: a deed that cannot be about a person was filled with one")
