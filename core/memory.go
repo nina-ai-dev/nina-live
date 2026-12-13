@@ -31,6 +31,12 @@ func (k *Core) Earlier(ctx context.Context, words string, before float64) []stri
 	if k.Log == nil {
 		return nil
 	}
+	// a goal's "it" while something is before them is that thing (attention.go): her task's whom is her host's to
+	// fill, and an earlier turn would give it a name instead (Pascal, 2026-12-13: "send it the message" after a touch on
+	// a contact; her task looked up a name said to her minutes before, from these lines)
+	if _, ok := k.Pointing(); ok && bareIt.MatchString(words) {
+		return nil
+	}
 	q := ftsQuery(words)
 	if q == "" {
 		return nil
@@ -59,6 +65,8 @@ func (k *Core) Earlier(ctx context.Context, words string, before float64) []stri
 	}
 	return out
 }
+
+var bareIt = regexp.MustCompile(`(?i)\bit\b`)
 
 var anAddress = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+`)
 

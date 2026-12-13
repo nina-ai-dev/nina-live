@@ -1,6 +1,12 @@
 package core
 
-import "testing"
+import (
+	"context"
+	"path/filepath"
+	"testing"
+
+	nlog "github.com/nina-ai-dev/nina-live/log"
+)
 
 // The person's bare words keep their "it" (Pascal, 2026-12-13): a contact touched, "send her a message" was handed to
 // her task as "send Vlad K. a message" and the touched address was never filled. The name the voice put in is "it"
@@ -43,5 +49,33 @@ func TestAGoalWithItIsHandedOverAsItIs(t *testing.T) {
 	}
 	if _, ask := k.homeIt("timers", map[string]any{"intent": "CANCEL", "it": true}); ask == "" {
 		t.Error("CONTROL: a timer's cancel with it and nothing to fill it was not refused")
+	}
+}
+
+// A goal whose "it" is what is before them gets no earlier turns (Pascal, 2026-12-13: her task took a name said
+// minutes before from them, and looked that up instead of writing it). CONTROLS: nothing before them, or a goal with no
+// "it": her memory as before.
+func TestAGoalsItIsNotTakenFromHerMemory(t *testing.T) {
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	if err := L.RememberFact(900, "send the message to Parul Taiya", "send the message to Parul Taiya"); err != nil {
+		t.Fatal(err)
+	}
+	now := 1000.0
+	k := &Core{Log: L}
+	k.Cfg.Now = func() float64 { return now }
+	ctx := context.Background()
+	if len(k.Earlier(ctx, "send it the message: test", now)) == 0 {
+		t.Fatal("CONTROL: nothing before them, and her memory gave nothing")
+	}
+	k.pointing.entry, k.pointing.at, k.pointing.until = &Entry{Name: "Vlad K."}, now-10, now+100
+	if got := k.Earlier(ctx, "send it the message: test", now); len(got) != 0 {
+		t.Errorf("a goal's it while a contact is before them: %v", got)
+	}
+	if len(k.Earlier(ctx, "send the message to the team", now)) == 0 {
+		t.Error("CONTROL: a goal with no it got no memory")
 	}
 }
