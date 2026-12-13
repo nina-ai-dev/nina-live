@@ -1,6 +1,19 @@
 # A person's touch on her cards (design, nina-controller, 2026-12-13)
 
-**Status: a design for review. Nothing here is built.**
+**Status: accepted by the maintainer 2026-12-13 with the decisions below. The rules are written and traced on their
+own (nina-narratives `ontology/attention`, not composed yet); the host and the cards are not built.**
+
+## Decided (the maintainer, 2026-12-13)
+
+1. **A touched contact is silent.** "Selecting the address and saying send the message. The context already should be
+   clear, and attention on this address. No need to ask aloud for the contacts." A thing touched that has a level to
+   tell (the ventilation, a room's reading) is narrated, and she asks whether it is comfortable.
+2. **The attention rules are accepted**: "It's exactly what we need. We need attention and context for actions. Check
+   where else can we use this." (the section "Where else attention serves").
+3. **A touch on a shared screen is any present person's.**
+4. **A message's text: a text field on the card, dictated by voice.**
+
+Where this section and the text below differ, this section holds.
 
 The maintainer (2026-12-13): when two addresses match she shows a card and the person chooses by touching it; a touch
 on an address in the Contacts card "should wake up Nina, and Nina ask what he want to do with this address"; mail
@@ -93,7 +106,7 @@ a pointing (C).
 A button whose label is a deed on the item (the music card's Stop, a list item's Remove) is the person asking for
 exactly that deed: `asked(D, K)` with the screen as its source, to her rules, no model. This is what the home cards'
 buttons already are; it is listed so that a new card does not route a deed button through the task runner. Text the
-deed needs (the message to send) is asked for by her (C's `say`) or typed in the card's own field.
+deed needs (the message to send) goes in a text field on the card, dictated by voice (decided).
 
 ### C. A pointing: the person touched a thing and asked for nothing
 
@@ -105,11 +118,12 @@ This is the new part.
 2. **Kept.** The semantic world keeps "the person at <device> is pointing at <entry>" with its source (screen) and
    an end (a few minutes, or the next pointing). It is a statement, like what `consider` lifts: it names no deed, so
    her agency has nothing to admit or refuse, and **the agency rules are not touched**.
-3. **Taken up or let be: her rules.** A small reading for the director (proposed: `ontology/attention`, a new
-   member; see "Rules" below): `pointed(class)` with the readings it needs (quiet asked, somebody near, the same
-   entry pointed at a moment ago, whether anything here can be done to that class). It concludes `take_up(class)`
-   or `let_be(class)`. Browsing five contacts is four `let_be` and at most one `take_up`.
-4. **The reading task.** On `take_up` her host starts a task with the force of a question (`tasks.WithReading`: it
+3. **Before them, and told of or not: her rules** (`ontology/attention`, below). `drawn(class, touched)` makes it
+   what is before them (`attend`), or leaves it beside something that rang. A contact, an event, a message: that is
+   all, in silence; the person's next words are about it. A thing with a level to tell (the ventilation, a room's
+   reading) not told of a moment ago: `tell_of(class)`, and agency says now or later. Touching the same thing again,
+   or browsing, tells nothing twice.
+4. **The reading task.** On `tell_of` her host starts a task with the force of a question (`tasks.WithReading`: it
    has every read tool and no tool that does a deed). Its goal is built from structure, not written per card:
    - the entry, as its provider reads it;
    - what can be done to that class here: the deeds that apply to it (`applies(D, K)`) joined with the tools that
@@ -122,7 +136,7 @@ This is the new part.
    | `nothing` | the card stays as it is | none |
    | `show` | lines for the card's detail (the last message from her, "you meet Thursday") | none |
    | `offer` | a choice card of what can be done (Message · Mail · Invite · Nothing): a touch on one is case B | none |
-   | `say` | a line through the view port (`View.Say`): "What would you like to send Erin?" | her voice decides (awake, her floor, do-not-disturb) |
+   | `say` | a line through the view port (`View.Say`): "The ventilation is on low and the air is fresh. Is that comfortable?" | her voice decides (awake, her floor, do-not-disturb) |
 5. **The person answers.** By voice: an ordinary turn, interpreted by Live, bound to the entry by the `pointing`
    context line, judged by the gate and her rules as any request. By touch: case A or B. **A pointing allows
    nothing by itself**: the message goes only by the person's request and, where her rules ask, their yes.
@@ -167,16 +181,54 @@ an id) and which are deed buttons.
 | music | a station or a track | `offer`: Play · More like this |
 | devices | a lamp, the ventilation | its state and why (the levels' causes); `say` only when something is off |
 
-## Rules (what would change in nina-narratives)
+## The rules: `ontology/attention` (nina-narratives; written, traced on its own, not composed)
 
-- **Agency: nothing** (frozen, the maintainer 2026-12-13). A pointing names no deed.
-- **New, proposed: `ontology/attention`**, a small member: the edge `pointed(class)`; readings `quiet`,
-  `nobody_near`, `again(class)` (the same entry within its window), `doable(class)` (some deed applies and a tool
-  here does it); conclusions `take_up(class)`, `let_be(class)`. Its facts say which classes are worth taking up at
-  all. One round, no budget of its own: a gesture's task is short, and if it opens a wish that is a pursuit as
-  today.
-- **provides.yaml**: the `contacts` skill.
-- A sim for each, traces through the usual loop, the image's golden. Unvalidated until then.
+Attention is what a person and she have before them now. It is drawn to a thing in one of five ways, and one thing is
+before them at a time.
+
+| drawn | by | rank |
+|---|---|---|
+| `rang` | the thing itself: a timer rings, a call, an alarm | before everything, until it is over |
+| `touched`, `named` | a person: a touch on a card, a thing named in a turn | before what she did; between the two the later one has it |
+| `told`, `shown` | her: she tells about it (a message read out), she shows it | the later one has it |
+
+What does not get attention waits beside it, and the world brings it back when what was before them is over. Her own
+telling never takes a person's thing from before them.
+
+| the host gives | her rules conclude | the host then |
+|---|---|---|
+| `drawn(K, S)` with `unattended`, or `attending(J)` + `held_by(T)` | `attend(K, S)` or `beside(K, S)` | keeps it in the semantic world; the voice's `pointing` context line |
+| ... `drawn(K, touched)` and `anew(K)` (not told of a moment ago) | `tell_of(K)` when K has a level to tell (a place; what goes on and moves a quality), and agency's `say_now(K)` or `say_later(K)` | a reading task reads the value and what is usual there; she narrates it and asks whether it is right; the answer is pursuit's (`felt`, `toward`) |
+| `bare(D)`: a request whose words name a deed and no thing ("send the message", "stop"), with `attending(K)` and `single` | `asked(D, K)` + `meant(D, K)`, and agency judges it as any request | fills the tool's missing thing from the attended entry |
+| ... with `rivalled` (another of its class stands beside: a touched contact and a message's sender) | `which(D, K)`: nothing is asked for | the choice card of the two (case A) |
+| ... and the deed makes no sense on it, or nothing is before them | `no_thing(D)` | she says she does not know what is meant |
+
+No individuals in the rules: which person, which room, which timer rides beside the atom in the semantic world, as
+everywhere in the ontology. The world also says what the rules cannot test (nothing before them, alone or rivalled,
+not told of lately). Agency is untouched: attention only produces its edges (`asked`, `telling`).
+
+Nineteen traces (`ontology/attention/sim`, three seeds each); loaded together with the ten other members it changes
+neither their answers nor the load time. Not composed into her director yet: that is a rules release with its golden,
+after the host can feed it.
+
+Also for nina-narratives: the `contacts` skill in `ontology/provides.yaml`.
+
+## Where else attention serves
+
+The same reading answers these, each of them handled apart or not at all today:
+
+| today | with attention |
+|---|---|
+| the voice's attended card (`app/cards.go`: `at`, moved by each call) | the attended class: one notion for the voice's card and the person's touch |
+| "stop" while a timer rings and music plays: the voice model picks a tool; a person's cancel ends every timer (`CANCEL_ALL`) | the ringing timer is before them (`rang`): "stop" is that timer |
+| a WhatsApp message she reads out, then "answer: on my way": the name is heard again and looked up | the sender is before them (`told`): the answer goes to that entry; with a touched contact also there she asks which |
+| what her stage shows (a video, photos): "pause", "next", "bigger" | `shown`: the deed is on what is shown |
+| "warmer", "a bit more", "enough" with no quality named: her model supplies the quality | the place or the function before them carries it to pursuit's `toward` |
+| "do it" after an idea she told ("I could air the room") | the idea's class is before them (`told`), and the deed is asked on it |
+| somebody comes in at the office and is greeted: "tell him I'm in a meeting" | the arrival is before them |
+| "again", "the same" (`devices/shared/again.llp`: what may be asked for again, by domain) | the last deed's class is before them |
+
+Each is a host feeding `drawn(..)` at the place where the thing happens; the rules are the same.
 
 ## Guards
 
@@ -200,12 +252,7 @@ an id) and which are deed buttons.
 
 Each step is tested on the harness first (a fake book, invented people), then by claudia on Pascal and the phone.
 
-## Open, for the maintainer
+## Who builds what
 
-1. **How eager is she on a touched address?** Proposed: the touch opens her attention and the task decides; with
-   nothing else known it asks ("What would you like to send Erin?"), and when quiet is asked it offers the card
-   silently instead. The alternative is that she always asks aloud.
-2. **The new `attention` member** in her rules: accepted as the place where "take it up or let it be" is decided?
-3. **A shared screen**: is a touch there any present person's, with a guest's rights unless the owner's phone is
-   near (as a spoken turn is), or the owner's?
-4. **Deed buttons with text** (Message): a text field on the card, or always asked by voice?
+- nina-controller: the rules (`ontology/attention`), their traces, their composition and golden.
+- claudia: the host and the cards, in the steps above, each proven on the harness first.
