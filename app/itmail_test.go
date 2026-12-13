@@ -66,7 +66,10 @@ func TestAMessageToATouchedMailIsADraftToIt(t *testing.T) {
 	if st, text := mail.Call(ctx, map[string]any{"action": "draft", "to": "it", "body": "test from the card"}); st != "done" {
 		t.Fatalf("draft to it: %s %q", st, text)
 	}
-	mail.Call(ctx, map[string]any{"action": "draft", "to": "bo@example.org", "body": "hi"})
+	mail.Call(ctx, map[string]any{"action": "draft", "to": "bo@example.org", "subject": "hi"}) // a subject alone is a draft's text
+	if st, _ := mail.Call(ctx, map[string]any{"action": "draft", "to": "bo@example.org"}); st != "error" {
+		t.Errorf("CONTROL: a draft with no text: %s", st)
+	}
 	ask = "Not done: ask them whom they mean"
 	if st, text := mail.Call(ctx, map[string]any{"action": "draft", "to": "it", "body": "hi"}); st != "refused" || text != ask {
 		t.Errorf("CONTROL: nothing to fill it with: %s %q", st, text)

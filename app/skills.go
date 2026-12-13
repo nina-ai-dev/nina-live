@@ -278,8 +278,9 @@ func mailTool(m *procSkill) tasks.Tool {
 				}
 				tool, args["thread"] = "nina_mail_read", str(a, "thread")
 			case "draft":
-				if str(a, "body") == "" || (str(a, "to") == "" && str(a, "reply_to") == "") {
-					return "error", "a draft needs its text and a recipient (or the message it replies to)"
+				// its text: a body, or a subject alone (Pascal, 2026-12-13: "a mail: case ten" came as the subject)
+				if (str(a, "body") == "" && str(a, "subject") == "") || (str(a, "to") == "" && str(a, "reply_to") == "") {
+					return "error", "a draft needs its text (a body or a subject) and a recipient (or the message it replies to)"
 				}
 				tool = "nina_mail_draft"
 				for _, k := range []string{"to", "subject", "body", "reply_to"} {
@@ -301,7 +302,7 @@ func mailTool(m *procSkill) tasks.Tool {
 					yes["to"] = onYes["to"]
 					first := context.WithoutCancel(ctx)
 					return holdMeant(confirm, m.name, tool, "tell", firstOf(meant.Class, "person"),
-						fmt.Sprintf("draft a mail to %s saying %q", meant.Name, str(a, "body")), ask, yes,
+						fmt.Sprintf("draft a mail to %s saying %q", meant.Name, firstOf(str(a, "body"), str(a, "subject"))), ask, yes,
 						func(a map[string]any) (string, string) {
 							var res string
 							if err := m.call(first, tool, a, &res); err != nil {
