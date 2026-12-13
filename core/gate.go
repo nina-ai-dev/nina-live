@@ -89,12 +89,14 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 			k.carryWait(pr)
 		}
 	}
-	g.L.Considered = func(_ ontolink.Frame, cause string, out []string) { // a stock's edge, told late (stock.go)
+	g.L.Fired = func(_ ontolink.Frame, cause string, fired []ontolink.Fired) { k.loopFired(cause, fired) } // what her rules concluded, in their sentences (loopnarrate.go)
+	g.L.Considered = func(_ ontolink.Frame, cause string, out []string) {                                  // a stock's edge, told late (stock.go)
+		fired := k.takeLateFired(cause)
 		go func() {
 			if said := k.stockConcluded(out); said != "" || len(out) > 0 {
 				k.stockLog(map[string]any{"concluded": out, "why": cause, "note": said})
 			}
-			k.loopConcluded("told late: "+cause, nil, out, loopGot{}, true) // what else it concluded: hers to offer (core/loop.go)
+			k.loopConcluded("told late: "+cause, nil, out, loopGot{fired: fired}, true) // what else it concluded: hers to offer (core/loop.go)
 		}()
 	}
 	g.L.Say = k.loopSay // a suggestion, an alert: said, with its reasons (core/loop.go)

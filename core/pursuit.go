@@ -444,10 +444,17 @@ func (k *Core) pursuitSaid() []string {
 // asked) → their verdict: satisfied, spent, stuck, awaits, go_on (less: it brought nothing, a patience is gone),
 // gone (it stands no longer), owed (they could not be asked); and the budget left.
 func (k *Core) pursuitRound(aim, q, l, gain string) (verdict, left string, less bool) {
+	verdict, left, less, _ = k.pursuitRoundSaid(aim, q, l, gain)
+	return verdict, left, less
+}
+
+// pursuitRoundSaid: pursuitRound, and the verdict in her rules' own sentences: those of the rules that left something
+// of this pursuit's (its verdict, its budget, its patience) in the round (docs/design/narration-in-the-loop.md).
+func (k *Core) pursuitRoundSaid(aim, q, l, gain string) (verdict, left string, less bool, said string) {
 	g := k.gate
 	before, ok := k.pursuitOf(aim, q)
 	if g == nil || !ok || before.l != l {
-		return "gone", "", false
+		return "gone", "", false, ""
 	}
 	a := before.args()
 	atoms := []string{"round(" + a + ")"}
@@ -455,14 +462,21 @@ func (k *Core) pursuitRound(aim, q, l, gain string) (verdict, left string, less 
 		atoms = append(atoms, "gained("+a+","+gain+")")
 	}
 	if atoms = k.knownOnly(atoms); len(atoms) == 0 {
-		return "gone", "", false
+		return "gone", "", false, ""
 	}
 	// a round is told without carrying: what her rules propose is done in the beats that say what is so (lift, a level
 	// read), where it is rendered and said
-	out, _, err := k.loopTold(g, false, nil, atoms...)
+	out, got, err := k.loopTold(g, false, nil, atoms...)
 	if err != nil || out == nil {
-		return "owed", before.budget, false
+		return "owed", before.budget, false, ""
 	}
+	var mine []string // what the round left of this pursuit's: the atoms whose first arguments are its own
+	for _, o := range out {
+		if _, x := atomOf(o); len(x) >= 3 && strings.Join(x[:3], ",") == a {
+			mine = append(mine, o)
+		}
+	}
+	said = strings.Join(lines(leftBy(k.loopNarration(got.fired), mine)), " ")
 	verdict, left = "go_on", before.budget
 	pat := ""
 	for _, o := range out {
@@ -486,8 +500,8 @@ func (k *Core) pursuitRound(aim, q, l, gain string) (verdict, left string, less 
 		}
 	}
 	less = verdict == "go_on" && pat != "" && leftN[pat] < leftN[before.patience]
-	k.loopLog("round", map[string]any{"aim": aim, "quality": q, "level": l, "gain": gain, "verdict": verdict, "left": left, "patience": pat})
-	return verdict, left, less
+	k.loopLog("round", map[string]any{"aim": aim, "quality": q, "level": l, "gain": gain, "verdict": verdict, "left": left, "patience": pat, "said": said})
+	return verdict, left, less, said
 }
 
 // taskRound is the task runner's hook after each step of a task (tasks.Config.Round): a task that is a pursuit's body
@@ -521,27 +535,32 @@ func (k *Core) taskRound(task string, turn int) (words string, stop, mine bool) 
 		gain = "asked"
 	}
 	run.level, run.told, run.acted, run.asked = level, told, acted, asked
-	verdict, left, less := k.pursuitRound(run.aim, run.q, run.l, gain)
+	verdict, left, less, said := k.pursuitRoundSaid(run.aim, run.q, run.l, gain)
 	n := leftN[left]
+	// why: her rules' own sentences for the verdict (pursuit.llp: explained, stuck, spent, asked_a_person, …); what
+	// follows is what her host asks of the task, never a reason of its own
+	why := ""
+	if said != "" {
+		why = "Your home's rules: " + said + " "
+	}
 	switch verdict {
 	case "satisfied", "gone":
 		run.closing = true
-		return "Your home's rules: this is settled now. End here with one line: what you found.", false, true
+		return why + "This is settled now. End here with one line: what you found.", false, true
 	case "spent", "stuck":
 		run.closing = true
-		return "Your home's rules stop this here (" + map[string]string{"spent": "what it was worth is spent", "stuck": "the last steps brought nothing they could use"}[verdict] +
-			"). Call nothing more: end with one line, what you found or that nothing explains it.", false, true
+		return why + "Your home's rules stop this here. Call nothing more: end with one line, what you found or that nothing explains it.", false, true
 	case "awaits":
-		return "Your home's rules: a person was asked, and their answer is awaited. Do not ask again and do not tell them to do it " +
+		return why + "A person was asked, and their answer is awaited. Do not ask again and do not tell them to do it " +
 			"themselves; go on only with what does not depend on it.", false, true
 	case "owed":
 		return "", false, true
 	}
 	if less {
-		return fmt.Sprintf("Your home's rules: that step brought nothing they can use (a finding counts when you tell it with "+
-			"consider). Try another way: %d step(s) left, and they stop sooner if the next bring nothing either.", n), false, true
+		return why + fmt.Sprintf("A finding counts when you tell it with consider. Try another way: %d step(s) left, and they "+
+			"stop sooner if the next bring nothing either.", n), false, true
 	}
-	return fmt.Sprintf("Your home's rules: that brought something. %d step(s) left for this.", n), false, true
+	return why + fmt.Sprintf("%d step(s) left for this.", n), false, true
 }
 
 // herOwnTask: a task's calls are her own ideas (the home's tools ask as FromHerTask: her agency's nina).

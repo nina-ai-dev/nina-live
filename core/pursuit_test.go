@@ -58,7 +58,7 @@ func TestAQuestionIsPursuedUntilACauseIsKnown(t *testing.T) {
 		t.Fatalf("what is left is the world's: %+v", p)
 	}
 	// the base case: a cause is known
-	if got := call(map[string]any{"what": "going", "occurrence": "cooking"}); !strings.Contains(got, "because of the cooking") {
+	if got := call(map[string]any{"what": "going", "occurrence": "cooking"}); !strings.Contains(got, "a cooking is going on here") {
 		t.Fatalf("cooking said: %s", got)
 	}
 	stands("question", "humidity", false)
@@ -88,7 +88,8 @@ func TestOpenWordsReachHerRules(t *testing.T) {
 	}
 	call(map[string]any{"what": "going", "occurrence": "unnamed", "called": "the dog barking"})
 	got := call(map[string]any{"what": "supposed", "occurrence": "unnamed", "called": "the dog barking", "quality": "noise", "level": "high"})
-	if !strings.Contains(got, "because of the dog barking") || !strings.Contains(got, "your own judgement") {
+	// in her rules' own sentence, its slot in the person's words (never the nameless class's name)
+	if !strings.Contains(got, "a dog barking is going on here, by my own judgement") || strings.Contains(got, "unnamed") {
 		t.Fatalf("her model's judgement of a nameless occurrence explains, and is graded: %s", got)
 	}
 	// "that is enough", as her voice says it: no quality, the one wish standing (localhost, 2026-12-11)
@@ -543,6 +544,58 @@ func TestAWishGivenUpIsNewsNotAnIdea(t *testing.T) {
 	for _, i := range r.k.loop.ideas {
 		if strings.Contains(i.words, "not getting further") {
 			t.Fatalf("kept as an open idea: %q", i.words)
+		}
+	}
+}
+
+// A round's verdict is said in her rules' own sentences (pursuit.llp; docs/design/narration-in-the-loop.md): each step
+// of the pursuit's body hears what the rules that judged the round said, then what her host asks of it. Rounds that
+// bring nothing end in the rules' own stop ("I am not getting further with the humidity", or what it was worth
+// spent). CONTROLS: no reason of her host's own ("what it was worth is spent" was its template); no slot unbound.
+func TestARoundsVerdictIsSaidByItsRule(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil || !r.k.knows("pursuing(") {
+		t.Skip("no ontology to read, or one without pursuits")
+	}
+	tool.Call(context.Background(), map[string]any{"what": "is", "quality": "humidity", "level": "high"})
+	for i := 0; i < 100; i++ {
+		if p, ok := r.k.pursuitOf("question", "humidity"); ok && p.budget != "" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	r.k.loop.mu.Lock()
+	if r.k.loop.running == nil {
+		r.k.loop.running = map[string]*pursuitRun{}
+	}
+	r.k.loop.running["t1"] = &pursuitRun{aim: "question", q: "humidity", l: "high", level: r.k.loopLevel("humidity", "here")}
+	r.k.loop.mu.Unlock()
+	var said []string
+	for i := 1; i <= 10; i++ {
+		words, stop, mine := r.k.taskRound("t1", i)
+		if !mine {
+			t.Fatalf("round %d: not hers", i)
+		}
+		t.Logf("round %d: %s", i, words)
+		if stop || words == "" {
+			break
+		}
+		said = append(said, words)
+		if strings.Contains(words, "End here") || strings.Contains(words, "end with one line") {
+			break
+		}
+	}
+	if len(said) < 2 || !strings.HasPrefix(said[0], "Your home's rules: ") {
+		t.Fatalf("the rounds: %q", said)
+	}
+	last := said[len(said)-1]
+	if !strings.Contains(last, "I am not getting further with the humidity") && !strings.Contains(last, "I have spent what this was worth on the humidity") {
+		t.Errorf("the stop, in the rules' own sentence: %s", last)
+	}
+	for _, w := range said {
+		if strings.Contains(w, "what it was worth is spent") || strings.Contains(w, "brought nothing they could use") || strings.Contains(w, "{") {
+			t.Errorf("CONTROL: her host's own reason, or a slot unbound: %s", w)
 		}
 	}
 }

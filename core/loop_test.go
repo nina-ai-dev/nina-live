@@ -43,10 +43,10 @@ func TestWhatIsSaidOfTheWorldGoesThroughHerRules(t *testing.T) {
 	}
 	// cooking is said to go on: the question her rules could not answer is asked again by itself, and has a cause now,
 	// from another unit; asked once more, it is answered the same and no longer open
-	if got := call(map[string]any{"what": "going", "occurrence": "cooking"}); !strings.Contains(got, "because of the cooking") {
+	if got := call(map[string]any{"what": "going", "occurrence": "cooking"}); !strings.Contains(got, "a cooking is going on here") {
 		t.Fatalf("cooking said while a question was open: her rules did not ask themselves again: %s", got)
 	}
-	if got := call(map[string]any{"what": "why", "quality": "humidity"}); !strings.Contains(got, "because of the cooking") {
+	if got := call(map[string]any{"what": "why", "quality": "humidity"}); !strings.Contains(got, "a cooking is going on here") {
 		t.Fatalf("humidity high while cooking: %s", got)
 	}
 	if got := r.k.loopAsks(nil); len(got) != 0 {
@@ -181,25 +181,46 @@ func TestADomainsAdviceIsAnIdeaOfHers(t *testing.T) {
 
 // Each idea of hers is offered with its own reason (localhost, 2026-12-11: "I would like it brighter" while cooking
 // had made the air stale; her rules proposed the lighting and the airing, and the airing was offered "because the
-// light is wanted high"). The wanted end is the reason of the idea that bears on it (because(lighting,light,high)),
-// the cause they found is the other's. CONTROL: the lighting keeps the wanted end.
+// light is wanted high"). An idea's reason is the chain of her rules' own sentences that led to it in the beat
+// (docs/design/narration-in-the-loop.md): the airing's runs through the cooking, the lighting's through the light
+// wanted. CONTROLS: neither has the other's; with no rule behind an idea (its atoms alone), it has no reason at all,
+// never a host's sentence.
 func TestEachIdeaIsOfferedWithItsOwnReason(t *testing.T) {
 	r := newRig(t, tasks.All)
-	asked := []string{"below(light,high)", "why(freshness,low)"}
-	out := []string{"because(cooking,freshness,low)", "because(lighting,light,high)", "cause(freshness,low,cooking,here)",
-		"propose(begin,airing)", "propose(begin,lighting)", "want(draw,freshness,low,cooking,here)"}
-	r.k.loopConcluded("a test", asked, out, loopGot{}, false)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil {
+		t.Skip("no ontology to read, or the ontology is off")
+	}
+	for _, a := range []map[string]any{{"what": "is", "quality": "freshness", "level": "low"}, {"what": "going", "occurrence": "cooking"},
+		{"what": "wanted", "quality": "light", "level": "high"}} {
+		st, text := tool.Call(context.Background(), a)
+		t.Logf("%v → %s: %s", a, st, text)
+	}
 	r.k.loop.mu.Lock()
 	airing, lighting := r.k.loop.ideas["begin,airing"], r.k.loop.ideas["begin,lighting"]
 	r.k.loop.mu.Unlock()
 	if airing == nil || lighting == nil {
 		t.Fatalf("ideas: %v", r.k.loop.ideas)
 	}
-	if strings.Contains(airing.words, "light is wanted") || !strings.Contains(airing.words, "freshness is low here because of the cooking") {
-		t.Errorf("the airing's reason: %s", airing.words)
+	t.Logf("airing: %s\nlighting: %s", airing.words, lighting.words)
+	before := func(w string) string {
+		b, _, _ := strings.Cut(w, ". It is")
+		b, _, _ = strings.Cut(b, ". You did")
+		return b
 	}
-	if !strings.Contains(lighting.words, "because the light is wanted high") {
-		t.Errorf("CONTROL: the lighting's reason: %s", lighting.words)
+	if a := before(airing.words); !strings.Contains(a, "because: ") || !strings.Contains(a, "cooking") || strings.Contains(a, "light") {
+		t.Errorf("the airing's reason: %s", a)
+	}
+	if l := before(lighting.words); !strings.Contains(l, "because: ") || !strings.Contains(l, "light") || strings.Contains(l, "cooking") {
+		t.Errorf("the lighting's reason: %s", l)
+	}
+	r2 := newRig(t, tasks.All)
+	r2.k.loopConcluded("a test", nil, []string{"cause(freshness,low,cooking,here)", "propose(begin,airing)"}, loopGot{}, false)
+	r2.k.loop.mu.Lock()
+	bare := r2.k.loop.ideas["begin,airing"]
+	r2.k.loop.mu.Unlock()
+	if bare == nil || strings.Contains(bare.words, "because") {
+		t.Errorf("CONTROL: an idea with no rule behind it: %+v", bare)
 	}
 }
 

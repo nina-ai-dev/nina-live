@@ -71,12 +71,14 @@ type loopGot struct {
 	did   []loopRoute
 	saids []ontolink.Said
 	carry []ontolink.Proposal // hers, handed to her host to carry out (a member with no runtime of its own in the link)
+	fired []ontolink.Fired    // the rules her director's questions fired, in order: what she says they concluded
 }
 
 type loopState struct {
 	mu        sync.Mutex
 	lifting   int                  // she is considering: what the link would say comes back in the conclusions instead
 	got       loopGot              // what her link did and had to say meanwhile
+	lateFired lateFired            // the rules the last question told outside her loop fired, with its cause (loopnarrate.go)
 	searched  float64              // when a task of hers last went to look for an answer
 	deferred  map[string]bool      // "quality,level": a question's search waiting for searchAgain to pass
 	suspended map[string]string    // "aim,quality" → level: a pursuit's body waiting for her model (pursuit.go)
@@ -1387,97 +1389,38 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called string) (stat
 // idea of hers gets the tool that carries it out; offer: the world changed and nobody asked, so her ideas are said as
 // notes of her own (once, and kept while nobody is there or quiet is asked). → the answer in words.
 func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer bool) string {
-	var lines, reasons, ideas []string
-	wanted, wantedQ := "", ""
-	answered := map[string]bool{} // "quality,level": a cause was found for it
-	for _, a := range asked {
-		if n, x := atomOf(a); n == "below" && len(x) == 2 {
-			wanted, wantedQ = fmt.Sprintf("the %s is wanted %s here", plainWord(x[0]), x[1]), x[0]
-		}
-	}
-	type idea struct{ kind, deed, class string }
+	var ideas []string
+	type idea struct{ kind, deed, class, atom string }
 	var mine []idea
-	judged := judgedIn(out)               // explanations that rest on her model's judgement, no rule of hers (ontology/pursuit)
-	bears := map[string]map[string]bool{} // her rules' because(class, quality, level): what a class bears on
+	judged := judgedIn(out)       // explanations that rest on her model's judgement, no rule of hers (ontology/pursuit)
+	answered := map[string]bool{} // "quality,level": a cause was found for it (never said: whether a pursuit starts)
 	seen := map[string]bool{}
-	lineOn := map[string]string{} // a line about why a quality is at a level: held only while it is (holdOn)
 	for _, a := range out {
 		if seen[a] || slices.Contains(asked, a) && !strings.HasPrefix(a, "why(") {
 			continue
 		}
 		seen[a] = true
-		n, x := atomOf(a)
-		w := make([]string, len(x))
-		for i := range x {
-			w[i] = k.wordFor(x[i]) // the person's own word for it rides along
-		}
-		switch {
-		case n == "cause" && len(x) == 4:
-			line := fmt.Sprintf("the %s is %s here because of the %s going on %s", w[0], w[1], w[2], whereWord(x[3]))
-			switch { // the grade: a rule's knowledge of a read level says nothing; anything less is said
-			case judged[x[0]+","+x[1]+","+x[2]]:
-				line += " (your own judgement, no rule of theirs: say it as what you think, not as known)"
-			case k.levels()[x[0]+",here"] == "":
-				line += " (the level is a person's word, not read)"
-			}
-			lines = append(lines, line)
-			lineOn[line] = x[0] + "," + x[1]
+		switch n, x := atomOf(a); {
+		case n == "cause" && len(x) == 4, n == "carried" && len(x) == 3:
 			answered[x[0]+","+x[1]] = true
-		case n == "carried" && len(x) == 3:
-			line := fmt.Sprintf("the %s is %s %s too, and that comes in here", w[0], w[1], whereWord(x[2]))
-			lines = append(lines, line)
-			lineOn[line] = x[0] + "," + x[1]
-			answered[x[0]+","+x[1]] = true
-		case n == "foreseen" && len(x) == 4:
-			lines = append(lines, fmt.Sprintf("%s is coming: it makes the %s %s, which is bad for the %s going on", w[1], w[2], w[3], w[0]))
-		case n == "threatened" && len(x) == 2:
-			lines = append(lines, fmt.Sprintf("%s is reported: that is bad for the %s", w[1], w[0]))
-		case n == "at_risk" && len(x) == 3:
-			lines = append(lines, fmt.Sprintf("the %s is at risk while the %s is %s", w[0], w[1], w[2]))
-		case n == "doubt" && len(x) == 2:
-			lines = append(lines, fmt.Sprintf("to %s the %s is doubted", w[0], w[1]))
-		case n == "alert":
-			lines = append(lines, "a person must hear of it now: "+strings.Join(w, " "))
-		case n == "because":
-			reasons = append(reasons, strings.Join(w, " "))
-			if len(x) == 3 {
-				if bears[x[0]] == nil {
-					bears[x[0]] = map[string]bool{}
-				}
-				bears[x[0]][x[1]] = true
-			}
 		case (n == "propose" || n == "suggest" || n == "guessed") && len(x) == 2 && a != stockProposal:
-			mine = append(mine, idea{n, x[0], x[1]}) // guessed: a suggest her rules held back, as it rests on a guess
-		case n == "stands" || n == "overruled" || n == "unsure" || n == "next_up" || n == "wanted_for":
-			lines = append(lines, plainWord(n)+": "+strings.Join(w, ", "))
+			mine = append(mine, idea{n, x[0], x[1], a}) // guessed: a suggest her rules held back, as it rests on a guess
 		}
 	}
-	// the end that was wanted is an idea's reason only when the idea bears on its quality, or nothing is said to (her
-	// rules' because): "brighter" is the lighting's reason, not the airing's the cooking calls for (2026-12-11)
-	forWanted := func(class string) bool {
-		if wanted == "" {
-			return false
-		}
-		if bears[class][wantedQ] {
-			return true
-		}
-		for _, qs := range bears {
-			if qs[wantedQ] {
-				return false
-			}
-		}
-		return true
+	// what they concluded, in their own sentences (docs/design/narration-in-the-loop.md): the rules the question
+	// fired, in order; the lines that stand are those of the rules that left a conclusion
+	ts := k.loopNarration(got.fired)
+	var left []string
+	for a := range seen {
+		left = append(left, a)
 	}
+	said := coneLines(ts, left...)
+	held := leftBy(ts, out)
 	for _, m := range mine {
 		key := m.deed + "," + m.class
 		words := fmt.Sprintf("to %s the %s", plainWord(m.deed), plainWord(m.class))
-		switch { // the reason: the end that was wanted, else the cause they found, else their own (what it bears on)
-		case forWanted(m.class):
-			words += ", because " + wanted
-		case len(lines) > 0:
-			words += ", because " + lines[0]
-		case len(reasons) > 0:
-			words += " (it bears on: " + strings.Join(reasons, "; ") + ")"
+		if chain := chainTo(ts, m.atom); len(chain) > 0 { // its reason: the rules that led to it
+			words += ", because: " + strings.TrimRight(strings.Join(chain, " "), ". ")
 		}
 		var by *loopRoute // her link carried it out: by which member's verb
 		for _, d := range got.did {
@@ -1568,20 +1511,31 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 	if k.loop.holdOn == nil {
 		k.loop.holdOn = map[string]string{}
 	}
-	for _, l := range lines {
-		k.loop.holds[l] = now + holdStands
-		if on := lineOn[l]; on != "" {
-			k.loop.holdOn[l] = on
-			if q, _, ok := strings.Cut(on, ","); ok && answered[on] { // a cause of it known: her stopped search's
-				k.dropStuck(q) // line says no longer that nothing explains it (claudia's pass 2)
-			}
+	var kept []told
+	for _, t := range held {
+		if t.rule != "" && k.gate != nil && k.gate.L.Sentence != nil {
+			kept = append(kept, t) // a statement in the world, by her rules (loopnarrate.go), after her loop's lock
+			continue
+		}
+		k.loop.holds[t.line] = now + holdStands
+		if t.q != "" { // true only while its quality here is at its level
+			k.loop.holdOn[t.line] = t.q + "," + t.l
 		}
 	}
+	for on := range answered { // a cause of it known: her stopped search's line says no longer that nothing explains
+		q, _, _ := strings.Cut(on, ",") // it (claudia's pass 2)
+		k.dropStuck(q)
+	}
 	k.loop.mu.Unlock()
+	for _, t := range kept {
+		k.loopConclude(t, holdStands)
+	}
 	k.loopShow()
 	var b []string
-	if len(lines) > 0 {
-		b = append(b, "Your home's rules: "+strings.Join(lines, "; ")+".")
+	if len(said) > 0 {
+		b = append(b, "What your home's rules concluded, in their own words, in the order they came: "+strings.Join(said, " ")+
+			" Say what of it bears on this in your own words; what rests on a person's word or on your own judgement is "+
+			"not known for certain.")
 	}
 	for _, i := range ideas {
 		if strings.Contains(i, "on the person's yes") || strings.Contains(i, "on their yes") {
@@ -1957,6 +1911,9 @@ func (k *Core) loopShow() {
 		}
 		held = append(held, l)
 	}
+	k.loop.mu.Unlock()
+	held = append(held, k.loopConclusions()...) // her rules' conclusions, from the world (loopnarrate.go)
+	k.loop.mu.Lock()
 	for key, i := range k.loop.ideas {
 		switch {
 		case now-i.at >= ideaAgain:
