@@ -80,6 +80,9 @@ module carries no frameworks (no `net/http`, `encoding/json`, `fmt`, `os`). Star
   `skills/home`; copied in its entry there), `module: {wasm, mcp: true, tools: […]}`; the tools' descriptions are what her
   agent reads, so say what each answers, in what units and time zone, and what it does not do. `line:` is what her
   charter says of it.
+  `requires:` the plugins it cannot work without, each a name or a list of alternatives (any one will do):
+  `requires: [google-services, [home-assistant, tuya, prana]]`. Installing it is refused, naming what to install
+  first, until each is installed; nothing is installed for it. The last of a requirement is not uninstalled under it.
 
 ## 4. The adapter
 

@@ -624,3 +624,65 @@ func TestTheListingsPackagePinIsKeptAtInstall(t *testing.T) {
 		t.Errorf("pins kept: kitchen %q, chess %q", in["kitchen"].PackageSHA256, in["chess"].PackageSHA256)
 	}
 }
+
+// A plugin that requires others (the user, 2026-12-13: "if some plugin requirement is not installed, just show message
+// to user, and user can install dependency … and then repeat"; "one of sets should be present": home-assistant, tuya or
+// prana): its install is refused, naming what to install first, until each requirement is installed (a set: any one of
+// it); then it installs. The last of a requirement is not uninstalled under it; another of a set may be.
+// CONTROLS: nothing is fetched for it on its own (no requirement installed for it); a refused one leaves no files.
+func TestAPluginsRequirementsAreToldAndItsInstallRepeated(t *testing.T) {
+	tmp := t.TempDir()
+	mk := filepath.Join(tmp, "m")
+	repo(t, mk, map[string]string{ManifestPath: `{"name": "m", "owner": {"name": "x"}, "plugins": [
+		{"name": "desk", "source": "./plugins/desk"}, {"name": "mailer", "source": "./plugins/mailer"},
+		{"name": "lamps", "source": "./plugins/lamps"}, {"name": "bulbs", "source": "./plugins/bulbs"}]}`,
+		"plugins/desk/plugin.yaml":   "name: desk\nversion: 1.0.0\nrequires: [mailer, [lamps, bulbs]]\n",
+		"plugins/mailer/plugin.yaml": "name: mailer\nversion: 2.0.0\n",
+		"plugins/lamps/plugin.yaml":  "name: lamps\n",
+		"plugins/bulbs/plugin.yaml":  "name: bulbs\n"})
+	s := &Store{Root: filepath.Join(tmp, "state")}
+	if _, err := s.AddMarketplace(mk); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.Install("desk")
+	var re *RequiresError
+	if !errors.As(err, &re) || err.Error() != "desk requires mailer; and one of lamps, bulbs: install that first, then install desk again" {
+		t.Fatalf("desk with nothing it requires: %v", err)
+	}
+	all, _ := s.Installed()
+	if len(all) != 0 {
+		t.Errorf("CONTROL: installed for desk on its own: %+v", all)
+	}
+	if m, _ := filepath.Glob(filepath.Join(s.Root, "cache", "*", "desk*")); len(m) != 0 {
+		t.Errorf("CONTROL: a refused desk's files left: %v", m)
+	}
+	if _, err := s.Install("mailer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Install("desk"); err == nil || err.Error() != "desk requires one of lamps, bulbs: install that first, then install desk again" {
+		t.Errorf("desk with mailer only: %v", err)
+	}
+	for _, n := range []string{"bulbs", "lamps", "desk"} {
+		if _, err := s.Install(n); err != nil {
+			t.Fatalf("%s: %v", n, err)
+		}
+	}
+	if all, _ = s.Installed(); len(all["desk"].Requires) != 2 || all["desk"].Requires[1].String() != "one of lamps, bulbs" {
+		t.Errorf("desk's requirements kept: %+v", all["desk"].Requires)
+	}
+	if err := s.Uninstall("mailer"); err == nil || err.Error() != "mailer is required by desk: uninstall desk first" {
+		t.Errorf("mailer uninstalled under desk: %v", err)
+	}
+	if err := s.Uninstall("lamps"); err != nil {
+		t.Errorf("lamps, bulbs still there: %v", err)
+	}
+	if err := s.Uninstall("bulbs"); err == nil {
+		t.Error("the last of desk's set uninstalled under it")
+	}
+	if err := s.Uninstall("desk"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Uninstall("mailer"); err != nil {
+		t.Errorf("mailer, desk gone: %v", err)
+	}
+}

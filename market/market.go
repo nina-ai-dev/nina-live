@@ -30,6 +30,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -127,6 +128,9 @@ type Installed struct {
 	Installed   string `json:"installed"`
 	// PackageSHA256: its listing's pin of the rules it brings, as it was when installed
 	PackageSHA256 string `json:"package_sha256,omitempty"`
+	// Requires: what it needs installed (its plugin.yaml's requires:), each a plugin or a set of alternatives (any
+	// one of them); while it is installed, the last of a set it needs is not uninstalled
+	Requires []Requirement `json:"requires,omitempty"`
 	// Previous: the version this one replaced, its files kept beside (Path + "@prev") for a rollback
 	Previous *Installed `json:"previous,omitempty"`
 }
@@ -522,6 +526,10 @@ func (s *Store) Install(spec string) (Installed, error) {
 
 // Stage fetches a plugin's version beside what is installed (Path + ".new"), checked as Install checks it; the
 // installed one is untouched until Swap.
+//
+// A plugin that requires others (plugin.yaml requires:) is staged only when each requirement is installed; else
+// nothing of it is, and the error names what to install first (the user, 2026-12-13: "if some plugin requirement is
+// not installed, just show message to user, and user can install dependency … and then repeat").
 func (s *Store) Stage(spec string) (*Staged, error) {
 	g, err := s.stage(spec)
 	if g == nil {
@@ -619,6 +627,7 @@ func (s *Store) stage(spec string) (*Staged, error) {
 		Module struct {
 			Wasm string `yaml:"wasm"`
 		} `yaml:"module"`
+		Requires []Requirement `yaml:"requires"`
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
 	if err == nil {
@@ -646,11 +655,21 @@ func (s *Store) stage(spec string) (*Staged, error) {
 		ref = k.Ref
 	}
 	in := Installed{Name: e.Name, Marketplace: mk, Version: firstOf(man.Version, e.Version), Commit: commit, Ref: ref, Path: final,
-		Installed: s.now(), PackageSHA256: e.PackageSHA256}
+		Installed: s.now(), PackageSHA256: e.PackageSHA256, Requires: man.Requires}
 	all, err := s.Installed()
 	if err != nil {
 		os.RemoveAll(dir)
 		return nil, err
+	}
+	var missing []string
+	for _, r := range man.Requires {
+		if !r.metBy(all, e.Name) {
+			missing = append(missing, r.String())
+		}
+	}
+	if len(missing) > 0 {
+		os.RemoveAll(dir)
+		return nil, &RequiresError{Plugin: e.Name, Missing: missing}
 	}
 	g := &Staged{In: in, s: s, new: dir}
 	if old, ok := all[e.Name]; ok {
@@ -671,6 +690,54 @@ func firstOf(a, b string) string {
 	return b
 }
 
+// Requirement: what a plugin needs installed: one plugin, or a set of alternatives of which any one will do (a home's
+// devices: home-assistant, tuya or prana). In plugin.yaml: requires: [google-services, [home-assistant, tuya, prana]].
+type Requirement []string
+
+// UnmarshalYAML takes a name or a list of names.
+func (r *Requirement) UnmarshalYAML(n *yaml.Node) error {
+	var one string
+	if n.Decode(&one) == nil {
+		*r = Requirement{one}
+		return nil
+	}
+	var any []string
+	if err := n.Decode(&any); err != nil {
+		return fmt.Errorf("requires: a plugin's name, or a list of alternatives: %w", err)
+	}
+	*r = any
+	return nil
+}
+
+// metBy: one of it is installed (self, the plugin requiring it, does not count)
+func (r Requirement) metBy(all map[string]Installed, self string) bool {
+	for _, n := range r {
+		if _, ok := all[n]; ok && n != self {
+			return true
+		}
+	}
+	return false
+}
+
+// String: "google-services", or "one of home-assistant, tuya, prana"
+func (r Requirement) String() string {
+	if len(r) == 1 {
+		return r[0]
+	}
+	return "one of " + strings.Join(r, ", ")
+}
+
+// RequiresError: a plugin not staged for what it requires and is not installed; the person installs that first and
+// tries again.
+type RequiresError struct {
+	Plugin  string
+	Missing []string // each requirement not met, in words (Requirement.String)
+}
+
+func (e *RequiresError) Error() string {
+	return fmt.Sprintf("%s requires %s: install that first, then install %s again", e.Plugin, strings.Join(e.Missing, "; and "), e.Plugin)
+}
+
 // Uninstall removes an installed plugin and its checkout.
 func (s *Store) Uninstall(name string) error {
 	all, err := s.Installed()
@@ -680,6 +747,25 @@ func (s *Store) Uninstall(name string) error {
 	in, ok := all[name]
 	if !ok {
 		return fmt.Errorf("%s is not installed", name)
+	}
+	var by []string // the installed plugins that need it: it is the last of a requirement of theirs
+	rest := map[string]Installed{}
+	for n, o := range all {
+		if n != name {
+			rest[n] = o
+		}
+	}
+	for _, o := range rest {
+		for _, r := range o.Requires {
+			if slices.Contains(r, name) && !r.metBy(rest, o.Name) {
+				by = append(by, o.Name)
+				break
+			}
+		}
+	}
+	if len(by) > 0 {
+		sort.Strings(by)
+		return fmt.Errorf("%s is required by %s: uninstall %s first", name, strings.Join(by, ", "), strings.Join(by, ", "))
 	}
 	delete(all, name)
 	_ = os.RemoveAll(in.Path)
