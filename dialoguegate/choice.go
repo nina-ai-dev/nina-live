@@ -75,6 +75,27 @@ func (b *choiceBook) finish(words string) {
 	}
 }
 
+// optionNamed: the one option of an open card that the words are made of, every word one of its meaning's.
+func (b *choiceBook) optionNamed(words string) (metishome.ChoiceCard, metishome.ChoiceOption, bool) {
+	said := tokens(words)
+	if len(said) == 0 {
+		return metishome.ChoiceCard{}, metishome.ChoiceOption{}, false
+	}
+	var card metishome.ChoiceCard
+	var option metishome.ChoiceOption
+	n := 0
+	for _, c := range b.open {
+		for _, o := range c.Options {
+			meaning := tokens(o.Meaning)
+			if !slices.ContainsFunc(said, func(w string) bool { return !slices.Contains(meaning, w) }) {
+				card, option = c, o
+				n++
+			}
+		}
+	}
+	return card, option, n == 1
+}
+
 func allOptionsSpoken(c metishome.ChoiceCard, words string) bool {
 	speech := " " + strings.Join(tokens(words), " ") + " "
 	for _, option := range c.Options {

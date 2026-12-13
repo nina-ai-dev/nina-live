@@ -2,7 +2,9 @@ package dialoguegate
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
@@ -161,5 +163,37 @@ func TestChoiceWithNoCardNamedIsTheCardOfItsGeneration(t *testing.T) {
 	want := metishome.ChoiceAnswer{Card: "which", Generation: "which-3", Option: "g-1", Speaker: "owner"}
 	if got["gate"] != Committed || !slices.Equal(handed, []metishome.ChoiceAnswer{want}) {
 		t.Fatalf("no card named: %v, handed %v", got, handed)
+	}
+}
+
+// A turn that is, word for word, one option of an open card is the answer to it: a request made of it is refused,
+// and told to choose (Pascal, 2026-12-13: "Vlad K.", the which-one card open, switched the home to its night scene).
+// CONTROLS: other words go as before; words two options share are no one option; with no card open, nothing is read.
+func TestATurnThatIsAnOptionOfAnOpenCardIsItsAnswer(t *testing.T) {
+	g, s, calls := setup(true)
+	f := g.Wrap("home_scenes", tool(calls))
+	night := map[string]any{"intent": "NIGHT", "act": "request"}
+	turn(g, "u1", "Vlad K.", false)
+	call(g, f, night)
+	if last(s) != Committed || *calls != 1 {
+		t.Fatalf("CONTROL: no card open: %v", s.verdicts)
+	}
+	g.SetChoiceCards([]metishome.ChoiceCard{{Generation: "which-3", ChoiceOffer: metishome.ChoiceOffer{ID: "which",
+		Addressees: []string{"owner"}, Options: []metishome.ChoiceOption{
+			{ID: "g-1", Meaning: "Vlad K., vlad.k@example.net"}, {ID: "g-2", Meaning: "Vlad Lee, vlad.lee@example.net"}}}}})
+	turn(g, "u2", "Vlad K.", false)
+	r := call(g, f, night)
+	if last(s) != Clarify || *calls != 1 || !strings.Contains(fmt.Sprint(r), "call choose with card which, generation which-3, option g-1") {
+		t.Fatalf("the card's answer made a scene: %v %v", s.verdicts, r)
+	}
+	turn(g, "u3", "Vlad", false)
+	call(g, f, night)
+	if last(s) != Committed || *calls != 2 {
+		t.Fatalf("CONTROL: words two options share: %v", s.verdicts)
+	}
+	turn(g, "u4", "Good night, Vlad K.", false)
+	call(g, f, night)
+	if last(s) != Committed || *calls != 3 {
+		t.Fatalf("CONTROL: other words too: %v", s.verdicts)
 	}
 }
