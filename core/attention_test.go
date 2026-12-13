@@ -29,6 +29,9 @@ func TestATouchPutsTheEntryBeforeThemInSilence(t *testing.T) {
 	v := &voice{}
 	k := &Core{Log: L, Cfg: Config{Now: func() float64 { return now }}}
 	k.SetVoice(v)
+	if len(v.context) != 1 || !strings.Contains(v.context[0], "ask them whom") { // a bare deed with nothing touched: case 11
+		t.Fatalf("nothing before them yet: %v", v.context)
+	}
 	erin := Item{Skill: "contacts", Class: "person", ID: "wa-1a2b", Part: "whatsapp"}
 	if _, err := k.Point(context.Background(), erin, ViaRoom); err == nil {
 		t.Fatal("CONTROL: a touch with nothing to read it")
@@ -60,16 +63,16 @@ func TestATouchPutsTheEntryBeforeThemInSilence(t *testing.T) {
 			t.Errorf("CONTROL: %+v put before them", bad)
 		}
 	}
-	if got, _ := k.Pointing(); got.ID != "wa-1a2b" || len(v.context) != 1 {
+	if got, _ := k.Pointing(); got.ID != "wa-1a2b" || len(v.context) != 2 { // nothing before them, then the touch
 		t.Errorf("CONTROL: a failed touch changed what is before them: %+v, %d context lines", got, len(v.context))
 	}
 	k.Point(context.Background(), Item{Skill: "contacts", Class: "person", ID: "wa-9z"}, ViaRoom)
 	k.endPointing(1) // the first touch's end: the second stands
-	if got, ok := k.Pointing(); !ok || got.ID != "wa-9z" || v.context[len(v.context)-1] == "" {
+	if got, ok := k.Pointing(); !ok || got.ID != "wa-9z" || v.context[len(v.context)-1] == nothingBeforeLine {
 		t.Errorf("CONTROL: an older touch's end cleared the newer: %+v %v", got, ok)
 	}
 	k.endPointing(2)
-	if _, ok := k.Pointing(); ok || v.context[len(v.context)-1] != "" {
+	if _, ok := k.Pointing(); ok || v.context[len(v.context)-1] != nothingBeforeLine {
 		t.Errorf("its end: still before them, or the voice still told: %q", v.context[len(v.context)-1])
 	}
 	k.Point(context.Background(), erin, ViaRoom)

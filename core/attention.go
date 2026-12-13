@@ -239,6 +239,13 @@ func (k *Core) Pointing() (Entry, bool) {
 	return *k.pointing.entry, true
 }
 
+// nothingBeforeLine: her voice's pointing context while nothing is before them: a bare deed is asked of, never handed
+// on with a name from before (Pascal, 2026-12-13, the controller's case 11: "send the message", nothing touched for
+// ten minutes, went to her task, which drafted to a name from the earlier turns).
+const nothingBeforeLine = "Nothing is before you both now. When the person's words name a deed and no one or nothing " +
+	"(\"send the message\", \"invite her\", \"share it\"), ask them whom or what they mean before anything: do not " +
+	"hand it to your task without it, and never take a name from earlier turns in its place."
+
 // endPointing: the touch n is over (a newer one has replaced it: nothing to do).
 func (k *Core) endPointing(n int) {
 	k.pointing.mu.Lock()
@@ -250,7 +257,7 @@ func (k *Core) endPointing(n int) {
 	k.pointing.entry = nil
 	k.pointing.mu.Unlock()
 	if v := k.Voice(); v != nil {
-		v.Context("pointing", "")
+		v.Context("pointing", nothingBeforeLine)
 	}
 	k.gestureLog("over", it, "", "")
 }

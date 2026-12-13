@@ -1429,6 +1429,9 @@ func (k *Core) SetVoice(v Voice) {
 	k.mu.Lock()
 	k.voice = v
 	k.mu.Unlock()
+	if v != nil {
+		v.Context("pointing", nothingBeforeLine) // nothing is before them yet (attention.go)
+	}
 	k.timersContext()
 	go func() { time.Sleep(5 * time.Second); k.surprisesNow(); k.loadSettings(context.Background()) }() // to her screens
 }
