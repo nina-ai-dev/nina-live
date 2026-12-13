@@ -490,7 +490,7 @@ func joinComma(l []string) string { return strings.Join(l, ", ") }
 // afterSignIn: a sign-in kept (nt): her services checked, or, Nina's own client with no project of the person's yet,
 // once the cloud step has made them.
 func (s *gs) afterSignIn(ctx context.Context, nina bool, nt creds.Token) setup.Result {
-	if nina && nt.QuotaProject == "" && s.needsCloud() {
+	if nina && nt.QuotaProject == "" && s.keysMissing() {
 		// Nina's own client, no project of the person's yet: her Calendar, Tasks and Photos are tried once the cloud
 		// step has made the person's tasks project (their quota there, not on Nina's sign-in project's)
 		d := "signed in"

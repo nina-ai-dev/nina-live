@@ -269,7 +269,10 @@ func googleStatus(ctx context.Context, s *gs) setup.Result {
 	if signedIn && len(s.scopes()) > 0 {
 		t := s.store().Token()
 		switch {
-		case t != nil && t.QuotaProject == "" && s.needsCloud() && (t.ClientID == s.g.ClientID || t.Source == creds.SourcePlay):
+		// her projects not made yet AND keys to make: the cloud step comes next. Keys she already has (an older
+		// install's own, or pasted) need no cloud step, so the services are checked now (Pascal, 2026-12-13: a
+		// re-sign-in for contacts stayed "not set", waiting for projects a step that had nothing to make never made)
+		case t != nil && t.QuotaProject == "" && s.keysMissing() && (t.ClientID == s.g.ClientID || t.Source == creds.SourcePlay):
 			parts = append(parts, "services: checked once her projects are made")
 			ok = false
 		default:

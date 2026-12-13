@@ -800,3 +800,31 @@ func TestContactsAreChosenAndCheckedOnThePeopleAPI(t *testing.T) {
 		t.Fatalf("CONTROL the People API on: %+v", r)
 	}
 }
+
+// A re-sign-in where her keys already work (Pascal, 2026-12-13: YouTube and Gemini chosen, both keys there, no project
+// of the person's) is checked at once, not left waiting for projects a cloud step with nothing to make never makes.
+// CONTROL: a key still to make, the services wait for the cloud step.
+func TestASignInWithHerKeysThereChecksTheServices(t *testing.T) {
+	s, _, _ := machine(t, "")
+	gs := gOf[s].on(s)
+	if err := gs.Choose([]string{"calendar", "youtube", "gemini"}); err != nil {
+		t.Fatal(err)
+	}
+	if !gs.keysMissing() {
+		t.Fatal("CONTROL: a fresh machine has its keys")
+	}
+	if r := gs.afterSignIn(context.Background(), true, creds.Token{}); !strings.Contains(r.Detail, "checked once my projects are made") {
+		t.Fatalf("CONTROL keys to make: %+v", r)
+	}
+	for _, p := range []string{gs.tasksKeyPath(), s.P.Gemini, s.P.YouTube} {
+		if p != "" {
+			os.WriteFile(p, []byte("a-key\n"), 0o600)
+		}
+	}
+	if gs.keysMissing() {
+		t.Fatal("keys written, still missing")
+	}
+	if r := gs.afterSignIn(context.Background(), true, creds.Token{}); strings.Contains(r.Detail, "checked once my projects are made") {
+		t.Fatalf("her keys there, the services still wait for projects: %+v", r)
+	}
+}
