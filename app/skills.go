@@ -161,10 +161,18 @@ func (a *procAgenda) RemoveItem(ctx context.Context, id, item string) error {
 	return a.write(ctx, "nina_agenda_remove", "remove", "entry", map[string]any{"id": id, "item": item}, nil)
 }
 
-// RemoveHerEvent: one of her own events off a calendar (agenda.EventRemover), the provider judging by her mark.
-func (a *procAgenda) RemoveHerEvent(ctx context.Context, id, words, day, mark string) (agenda.Removal, error) {
+// RemoveHerEvent: one of her own events off a calendar (agenda.EventRemover), the provider judging by her mark; a
+// repeating event's scope as the provider's which (this: one occurrence; all: the series).
+func (a *procAgenda) RemoveHerEvent(ctx context.Context, id, words, day, scope, mark string) (agenda.Removal, error) {
 	var r agenda.Removal
-	err := a.write(ctx, "nina_agenda_unevent", "remove", "appointment", map[string]any{"id": id, "words": words, "day": day, "note": mark}, &r)
+	args := map[string]any{"id": id, "words": words, "day": day, "note": mark}
+	switch scope {
+	case agenda.ScopeOne:
+		args["which"] = "this"
+	case agenda.ScopeAll:
+		args["which"] = "all"
+	}
+	err := a.write(ctx, "nina_agenda_unevent", "remove", "appointment", args, &r)
 	return r, err
 }
 

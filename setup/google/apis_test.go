@@ -232,12 +232,70 @@ func TestSheTakesOnlyHerOwnEventOffTheCalendarOnGoogle(t *testing.T) {
 		{"water", "", agenda.LeftUnclear, "Water the plants (2026-12-08 09:00); Water the garden (2026-12-09 09:00)"}, // CONTROL: several
 		{"yoga", "", agenda.LeftUnclear, ""},                                                                          // CONTROL: none
 	} {
-		r, err := c.RemoveHerEvent(context.Background(), "primary", k.words, k.day, "(set by Nina)")
+		r, err := c.RemoveHerEvent(context.Background(), "primary", k.words, k.day, "", "(set by Nina)")
 		if err != nil || r.Left != k.left || r.Event != k.event {
 			t.Errorf("%s %s: %+v %v, want left %q %q", k.words, k.day, r, err, k.left, k.event)
 		}
 	}
 	if strings.Join(deleted, ",") != "e3?sendUpdates=none,e4?sendUpdates=none" {
 		t.Fatalf("deleted %v: only her own two, no one mailed", deleted)
+	}
+}
+
+// The REST remover follows the plugin's rule (google-services 0.15.4): a repeating event is left as repeating unless
+// the person said one (its day) or all (the series, by its own id); the person and a room on an event are no guests;
+// every page is read; a calendar she may only read is left untouched; an event deleted already (410) is done.
+// CONTROLS: the ask, the read-only calendar and the event with a real guest delete nothing.
+func TestTheRESTRemoverTakesRepeatingEventsAsThePersonSaid(t *testing.T) {
+	var deleted []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/token":
+			json.NewEncoder(w).Encode(map[string]any{"access_token": "A", "expires_in": 3600})
+		case r.URL.Path == "/cal/users/me/calendarList/team@group.calendar.google.com":
+			w.Write([]byte(`{"id":"team@group.calendar.google.com","accessRole":"reader"}`))
+		case r.Method == "GET" && r.URL.Path == "/cal/calendars/primary/events" && r.URL.Query().Get("pageToken") == "":
+			w.Write([]byte(`{"items":[
+			 {"id":"y1_a","summary":"Yoga","description":"(set by Nina)","recurringEventId":"y1","start":{"dateTime":"2026-12-08T09:00:00+02:00"}},
+			 {"id":"y1_b","summary":"Yoga","description":"(set by Nina)","recurringEventId":"y1","start":{"dateTime":"2026-12-15T09:00:00+02:00"}},
+			 {"id":"r1","summary":"Read with Ana","description":"(set by Nina)","start":{"dateTime":"2026-12-09T09:00:00+02:00"},
+			  "attendees":[{"email":"me@example.org","self":true},{"email":"room@resource.example.org","resource":true}]},
+			 {"id":"c1","summary":"Call Bo","description":"(set by Nina)","start":{"dateTime":"2026-12-09T11:00:00+02:00"},
+			  "attendees":[{"email":"me@example.org","self":true},{"email":"bo@example.org"}]},
+			 {"id":"g1","summary":"Gone already","description":"(set by Nina)","start":{"dateTime":"2026-12-10T09:00:00+02:00"}}],
+			 "nextPageToken":"p2"}`))
+		case r.Method == "GET" && r.URL.Path == "/cal/calendars/primary/events":
+			w.Write([]byte(`{"items":[{"id":"late","summary":"Pay the rent","description":"(set by Nina)","start":{"dateTime":"2027-01-20T09:00:00+02:00"}}]}`))
+		case r.Method == "DELETE" && r.URL.Path == "/cal/calendars/primary/events/g1":
+			deleted = append(deleted, "g1")
+			http.Error(w, `{"error":{"code":410,"message":"Resource has been deleted"}}`, 410)
+		case r.Method == "DELETE" && strings.HasPrefix(r.URL.Path, "/cal/calendars/primary/events/"):
+			deleted = append(deleted, strings.TrimPrefix(r.URL.Path, "/cal/calendars/primary/events/"))
+			w.WriteHeader(204)
+		default:
+			http.Error(w, "not found", 404)
+		}
+	}))
+	defer srv.Close()
+	c := NewClient(Token{ClientID: "C", ClientSecret: "S", RefreshToken: "R"})
+	c.TokenURL, c.CalendarURL = srv.URL+"/token", srv.URL+"/cal"
+	c.Now = func() time.Time { return time.Date(2026, 12, 6, 8, 0, 0, 0, time.FixedZone("EET", 2*3600)) }
+	for _, k := range []struct{ cal, words, day, scope, left, done string }{
+		{"primary", "yoga", "", "", agenda.LeftRepeating, ""},                          // CONTROL: not said: asked
+		{"primary", "yoga", "2026-12-15", "one", "", agenda.ScopeOne},                  // that one
+		{"primary", "yoga", "", "all", "", agenda.ScopeAll},                            // the series
+		{"primary", "read with ana", "", "", "", ""},                                   // the person and a room: no guests
+		{"primary", "call bo", "", "", agenda.LeftShared, ""},                          // CONTROL: a guest
+		{"primary", "gone already", "", "", "", ""},                                    // 410: done
+		{"primary", "rent", "", "", "", ""},                                            // on the second page
+		{"team@group.calendar.google.com", "standup", "", "", agenda.LeftReadonly, ""}, // CONTROL: read only
+	} {
+		r, err := c.RemoveHerEvent(context.Background(), k.cal, k.words, k.day, k.scope, "(set by Nina)")
+		if err != nil || r.Left != k.left || r.Scope != k.done {
+			t.Errorf("%s %s %s: %+v %v, want left %q scope %q", k.words, k.day, k.scope, r, err, k.left, k.done)
+		}
+	}
+	if got := strings.Join(deleted, ","); got != "y1_b,y1,r1,g1,late" {
+		t.Fatalf("deleted %s, want y1_b,y1,r1,g1,late", got)
 	}
 }

@@ -677,11 +677,13 @@ type herCal struct {
 	removed []string
 }
 
-func (c *herCal) CreateEvent(context.Context, string, string, string, string, string) error { return nil }
-func (c *herCal) AddItem(context.Context, string, string, string, string) error             { return nil }
-func (c *herCal) RemoveItem(context.Context, string, string) error                          { return nil }
-func (c *herCal) Items(context.Context, string) ([]string, error)                           { return nil, agenda.ErrNoItems }
-func (c *herCal) RemoveHerEvent(_ context.Context, _, words, _, _ string) (agenda.Removal, error) {
+func (c *herCal) CreateEvent(context.Context, string, string, string, string, string) error {
+	return nil
+}
+func (c *herCal) AddItem(context.Context, string, string, string, string) error { return nil }
+func (c *herCal) RemoveItem(context.Context, string, string) error              { return nil }
+func (c *herCal) Items(context.Context, string) ([]string, error)               { return nil, agenda.ErrNoItems }
+func (c *herCal) RemoveHerEvent(_ context.Context, _, words, _, _, _ string) (agenda.Removal, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	switch c.answer {
@@ -1087,6 +1089,22 @@ func TestNinaTakesOnlyHerOwnEventsOffACalendar(t *testing.T) {
 	said("team lunch", "", "refused", "has people invited: cancelling it is yours")
 	said("water", "2026-12-09", "done", `I took "Water the garden (2026-12-09 09:00)" off my calendar.`)
 	said("yoga", "", "refused", "I did not find one event by that name on my calendar")
+	// a repeating event, as the person said (nina-controller, 2026-12-13): asked when not said; one; all. CONTROL: a
+	// calendar she may only read is said so
+	said("swim", "", "refused", "That event on my calendar repeats. Just this one, or all of them?")
+	scoped := func(due, scope, words string) {
+		t.Helper()
+		args := map[string]any{"intent": "REMOVE", "summary": "swim", "calendar": "nina", "scope": scope}
+		if due != "" {
+			args["due"] = due
+		}
+		if o := r.k.Call(ctx, "home_agenda", args); o.Status != "done" || !strings.Contains(o.Text, words) {
+			t.Fatalf("swim %s: %s %q, want %q", scope, o.Status, o.Text, words)
+		}
+	}
+	scoped("2026-12-15", "one", `I took "Swim (2026-12-15 07:00)" off my calendar, just that one: the others stay.`)
+	scoped("", "all", `I took every "Swim (2026-12-08 07:00); Swim (2026-12-15 07:00)" off my calendar.`)
+	said("standup", "", "refused", "That calendar is read-only for me, so I can't take it off.")
 	if o := r.k.Home.Call(ctx, "home_agenda", map[string]any{"intent": "REMOVE", "summary": "dentist", "calendar": "my own calendar"}); o.Status != "refused" {
 		t.Fatalf("off the person's own calendar: %s %s", o.Status, o.Text)
 	}
@@ -1095,7 +1113,8 @@ func TestNinaTakesOnlyHerOwnEventsOffACalendar(t *testing.T) {
 	got := strings.Join(cal.asked, "|")
 	cal.mu.Unlock()
 	if want := "calendar.nina Water the plants  (set by Nina)|calendar.nina dentist  (set by Nina)|calendar.nina team lunch  (set by Nina)|" +
-		"calendar.nina water 2026-12-09 (set by Nina)|calendar.nina yoga  (set by Nina)"; got != want {
+		"calendar.nina water 2026-12-09 (set by Nina)|calendar.nina yoga  (set by Nina)|calendar.nina swim  (set by Nina)|" +
+		"calendar.nina swim 2026-12-15 (set by Nina)|calendar.nina swim  (set by Nina)|calendar.nina standup  (set by Nina)"; got != want {
 		t.Fatalf("asked:\n got %q\nwant %q", got, want)
 	}
 }
@@ -1115,18 +1134,27 @@ func TestACalendarThatTakesNothingOffSaysSo(t *testing.T) {
 }
 
 // herCalendar is a calendar backend that takes her own events off (agenda.EventRemover): plants is hers, dentist the
-// person's, team lunch has guests, water is two events unless a day is given.
+// person's, team lunch has guests, water is two events unless a day is given, swim repeats (taken off as the scope
+// says, else left), standup is on a calendar she may only read.
 type herCalendar struct {
 	haAgenda
 	mu    sync.Mutex
 	asked []string
 }
 
-func (c *herCalendar) RemoveHerEvent(_ context.Context, id, words, day, mark string) (agenda.Removal, error) {
+func (c *herCalendar) RemoveHerEvent(_ context.Context, id, words, day, scope, mark string) (agenda.Removal, error) {
 	c.mu.Lock()
 	c.asked = append(c.asked, id+" "+words+" "+day+" "+mark)
 	c.mu.Unlock()
 	switch w := strings.ToLower(words); {
+	case w == "swim" && scope == agenda.ScopeAll:
+		return agenda.Removal{Event: "Swim (2026-12-08 07:00); Swim (2026-12-15 07:00)", Scope: agenda.ScopeAll}, nil
+	case w == "swim" && scope == agenda.ScopeOne && day != "":
+		return agenda.Removal{Event: "Swim (2026-12-15 07:00)", Scope: agenda.ScopeOne}, nil
+	case w == "swim":
+		return agenda.Removal{Left: agenda.LeftRepeating, Event: "Swim (2026-12-08 07:00); Swim (2026-12-15 07:00)"}, nil
+	case w == "standup":
+		return agenda.Removal{Left: agenda.LeftReadonly}, nil
 	case strings.Contains(w, "plants"):
 		return agenda.Removal{Event: "Water the plants (2026-12-08 09:00)"}, nil
 	case w == "dentist":

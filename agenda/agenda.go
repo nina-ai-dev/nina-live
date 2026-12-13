@@ -34,6 +34,7 @@ type Write struct {
 	Start   string `json:"start,omitempty"`
 	End     string `json:"end,omitempty"`
 	Due     string `json:"due,omitempty"`
+	Scope   string `json:"scope,omitempty"` // remove_cal on a repeating event: ScopeOne, ScopeAll (what was done)
 	Err     string `json:"err,omitempty"`
 }
 
@@ -83,6 +84,10 @@ func (h *Host) Told(w Write) (status, text string) {
 		where = w.Target
 	}
 	switch {
+	case w.Err == "" && w.Kind == "remove_cal" && w.Scope == ScopeAll:
+		return "done", fmt.Sprintf("I took every %q off %s.", w.Summary, where)
+	case w.Err == "" && w.Kind == "remove_cal" && w.Scope == ScopeOne:
+		return "done", fmt.Sprintf("I took %q off %s, just that one: the others stay.", w.Summary, where)
 	case w.Err == "" && w.Kind == "remove_cal":
 		return "done", fmt.Sprintf("I took %q off %s.", w.Summary, where)
 	case w.Err == "":
@@ -93,6 +98,10 @@ func (h *Host) Told(w Write) (status, text string) {
 		return "refused", fmt.Sprintf("That event on %s has people invited: cancelling it is yours. I left it.", where)
 	case w.Err == "left: "+LeftUnclear:
 		return "refused", fmt.Sprintf("I did not find one event by that name on %s: there is none, or there are several. Tell me its day.", where)
+	case w.Err == "left: "+LeftRepeating:
+		return "refused", fmt.Sprintf("That event on %s repeats. Just this one, or all of them?", where)
+	case w.Err == "left: "+LeftReadonly:
+		return "refused", "That calendar is read-only for me, so I can't take it off."
 	case strings.HasPrefix(w.Err, `no "`) && strings.HasSuffix(w.Err, `" on it`):
 		return "refused", fmt.Sprintf("There is no %s on %s.", strings.TrimSuffix(strings.TrimPrefix(w.Err, "no "), " on it"), where)
 	}
@@ -213,17 +222,26 @@ func (h *Host) write(kind, target string, p map[string]any) {
 		if t, e := time.ParseInLocation("2006-01-02", day[:min(len(day), 10)], time.Local); e == nil {
 			w.Due = t.Format("2006-01-02")
 		}
+		scope := str(p["scope"]) // the person's word on a repeating event: one or all, else not said
+		if scope != ScopeOne && scope != ScopeAll {
+			scope = ""
+		}
 		var r Removal
 		err = h.do(func(ctx context.Context) (e error) {
-			r, e = er.RemoveHerEvent(ctx, w.Entity, w.Summary, w.Due, Mark)
+			r, e = er.RemoveHerEvent(ctx, w.Entity, w.Summary, w.Due, scope, Mark)
 			return
 		})
 		if r.Event != "" {
 			w.Summary = r.Event
 		}
+		if err == nil && r.Left == "" && (r.Scope == ScopeOne || r.Scope == ScopeAll) {
+			w.Scope = r.Scope
+		}
 		if err == nil && r.Left != "" {
 			why := r.Left
-			if why != LeftTheirs && why != LeftShared {
+			switch why {
+			case LeftTheirs, LeftShared, LeftRepeating, LeftReadonly:
+			default:
 				why = LeftUnclear
 			}
 			w.Err = "left: " + why
