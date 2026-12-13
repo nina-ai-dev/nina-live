@@ -616,3 +616,77 @@ func TestSignInAgainAtOnceAfterARefusal(t *testing.T) {
 		t.Error("CONTROL: a sign-in done, its port still open")
 	}
 }
+
+// "Check all again" puts right what is not ready (the user, 2026-12-13: it checks what is in and makes what is not,
+// for any service the person turns on): signed in with Nina's client, her keys working (an older install's own), no
+// project of the person's, and Contacts refused (the People API off where her calls go). A check of her own changes
+// nothing; the person's makes the tasks project, turns on the chosen services' APIs there and keeps it as her calls'
+// project, and Contacts then answers. A key that works is kept, and no voice project is made for a voice key that
+// works. CONTROL: a second check finds nothing to put right; services that answer are never a reason to make one.
+func TestCheckAllAgainPutsRightWhatIsNotReady(t *testing.T) {
+	scope := strings.Join(append(Scopes, cloudPlatform), " ")
+	s, c, _, _, said := phone(t, scope)
+	people := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/google/peoplemcp" {
+			fmt.Fprint(w, `{}`)
+			return
+		}
+		q := r.Header.Get("x-goog-user-project")
+		c.mu.Lock()
+		on := q != "" && strings.Contains(strings.Join(c.enabled[q], ","), "people.googleapis.com")
+		c.mu.Unlock()
+		if !on {
+			w.WriteHeader(403)
+			fmt.Fprint(w, `{"error":{"code":403,"message":"People API has not been used in project 123456789012 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/people.googleapis.com/overview?project=123456789012 then retry.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"SERVICE_DISABLED"}]}}`)
+			return
+		}
+		fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`)
+	}))
+	defer people.Close()
+	s.E.Google = people.URL + "/google"
+	do(t, s, "setup_add", s.KeysGuide())
+	do(t, s, "setup_next", "")
+	signIn(t, s)
+	for _, p := range []string{s.P.Gemini, s.P.GeminiTasks} {
+		os.WriteFile(p, []byte(goodKey+"\n"), 0o600)
+	}
+	gs := gOf[s].on(s)
+	if err := gs.Choose([]string{"gemini", "voice", "contacts"}); err != nil {
+		t.Fatal(err)
+	}
+	if gs.keysMissing() || gOf[s].Creds().QuotaProject() != "" {
+		t.Fatal("CONTROL: her keys there, no project of the person's")
+	}
+	s.Refresh(context.Background()) // a check of her own
+	c.mu.Lock()
+	n := c.creates
+	c.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("a check of her own made %d projects", n)
+	}
+	do(t, s, "setup_status", "")
+	waitFor(t, "the repair's project kept as her quota", func() bool { return gOf[s].Creds().QuotaProject() != "" })
+	waitFor(t, "the repair said", func() bool { return strings.Contains(said(), "turned on what the services you chose need") })
+	c.mu.Lock()
+	q := gOf[s].Creds().QuotaProject()
+	en, creates := strings.Join(c.enabled[q], ","), c.creates
+	c.mu.Unlock()
+	if creates != 1 || !strings.Contains(en, "people.googleapis.com") {
+		t.Fatalf("the repair: %d made, the project's APIs %s", creates, en)
+	}
+	for _, p := range []string{s.P.Gemini, s.P.GeminiTasks} {
+		if b, _ := os.ReadFile(p); string(b) != goodKey+"\n" {
+			t.Errorf("a working key replaced at %s: %q", p, b)
+		}
+	}
+	if r := gs.googleAPIs(context.Background()); !r.OK {
+		t.Errorf("Contacts after the repair: %+v", r)
+	}
+	do(t, s, "setup_status", "") // CONTROL: everything answers: nothing to put right
+	time.Sleep(50 * time.Millisecond)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.creates != 1 {
+		t.Errorf("a second check made more: %d", c.creates)
+	}
+}

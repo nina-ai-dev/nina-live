@@ -266,6 +266,11 @@ func googleStatus(ctx context.Context, s *gs) setup.Result {
 		parts = append(parts, d)
 		ok = ok && r.OK
 	}
+	if signedIn && setup.Asked(ctx) { // the person's "Check all again": what is not ready put right, then said
+		if d, said := s.repairCloud(ctx); said {
+			return setup.Result{Detail: strings.Join(append(parts, d), "; "), Parts: each}
+		}
+	}
 	if signedIn && len(s.scopes()) > 0 {
 		t := s.store().Token()
 		switch {

@@ -237,21 +237,67 @@ func checkCloud(ctx context.Context, s *gs, _ string) setup.Result {
 	j.running, j.progress, j.result = true, "starting", nil
 	j.mu.Unlock()
 	s.g.bg.Add(1)
-	go func() { defer s.g.bg.Done(); s.runCloud() }()
+	go func() { defer s.g.bg.Done(); s.runCloud(false) }()
 	if !s.wantVoice() {
 		return setup.Result{Detail: "making your project and its key (a minute or two)…"}
 	}
 	return setup.Result{Detail: "making your two projects and their keys (a minute or two)…"}
 }
 
-// runCloud makes her projects and keys, saves them, and tells how it went.
-func (s *gs) runCloud() {
+// repairCloud: on a check the person asked for, what her chosen services need in their Google Cloud project put right
+// when a service refuses or a key is missing: the project made when there is none yet, the APIs of every service
+// chosen turned on, a key still missing made; a key that works is kept (the user, 2026-12-13: "Check all again"
+// checks what is in, and makes what is not ready, the same for any service the person turns on later). Services
+// that answer are left as they are, wherever their calls go. → what to say, and whether it is under way or said.
+func (s *gs) repairCloud(ctx context.Context) (string, bool) {
+	j := &s.g.cloud
+	if running, progress, _ := j.state(); running {
+		return "working: " + progress + "…", true
+	}
+	t := s.store().Token()
+	if t == nil || len(s.workspaceAPIs()) == 0 && !s.keysMissing() {
+		return "", false
+	}
+	need := s.keysMissing() // a missing project alone is no reason: services that answer are left as they are
+	if !need {
+		for _, p := range s.googleAPIs(ctx).Parts {
+			need = need || !p.OK // "still turning on" too: turning on again is harmless, and an API never turned on never comes
+		}
+	}
+	if !need {
+		return "", false
+	}
+	if !contains(t.Scopes, cloudPlatform) {
+		return "some services are not ready, and to turn them on in your Google Cloud project I need Google Cloud's " +
+			"permission: sign in again and allow it", true
+	}
+	j.mu.Lock()
+	j.running, j.progress, j.result = true, "checking your Google Cloud project", nil
+	j.mu.Unlock()
+	s.g.bg.Add(1)
+	go func() { defer s.g.bg.Done(); s.runCloud(true) }()
+	return "checking your Google Cloud project and turning on what is missing (a minute or two)…", true
+}
+
+// workspaceAPIs: the APIs the chosen services need in the person's project.
+func (s *gs) workspaceAPIs() []string {
+	var apis []string
+	for _, id := range s.Chosen() {
+		sv, _ := service(id)
+		apis = append(apis, sv.Workspace...)
+	}
+	return apis
+}
+
+// runCloud makes her projects and keys (repair: only what is missing, a working key kept), saves them, and tells
+// how it went.
+func (s *gs) runCloud(repair bool) {
 	j := &s.g.cloud
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
 	voice := s.wantVoice() // before her keys are written (they decide it after)
 	defer hold("making her projects and keys in your Google account")()
-	r := s.provision(ctx, func(step string) {
+	r := s.provision(ctx, repair, func(step string) {
 		j.mu.Lock()
 		j.progress = step
 		j.mu.Unlock()
@@ -272,6 +318,11 @@ func (s *gs) runCloud() {
 		s.restatus() // her Google row: her keys made, her services checked on her project
 	}
 	s.Notify()
+	if r.OK && repair {
+		s.Narrate("I checked your Google Cloud project and turned on what the services you chose need. " +
+			"Anything Google is still turning on, I check again later.")
+		return
+	}
 	if r.OK {
 		later := laterTitles(r.Parts)
 		switch {
@@ -292,12 +343,24 @@ func (s *gs) runCloud() {
 }
 
 // provision: the projects and keys made (or found), the keys written, the tasks project kept as her calls' quota.
-func (s *gs) provision(ctx context.Context, progress func(string)) setup.Result {
+func (s *gs) provision(ctx context.Context, repair bool, progress func(string)) setup.Result {
 	tok, err := s.store().AccessToken(ctx)
 	if err != nil {
 		return setup.Result{Detail: "no access to Google: " + err.Error(), Hint: "Go back and sign in again."}
 	}
 	voice, gemini := s.wantVoice(), s.wantGemini() // as chosen now (the keys written below change what they say)
+	keep := map[string]bool{}                      // repair: the key files whose key works now, left as they are
+	if repair {
+		paths := map[string]string{"voice_key": s.P.Gemini, "tasks_key": s.P.GeminiTasks, "youtube_key": s.P.YouTube}
+		for _, p := range s.keysWork(ctx).Parts {
+			if p.OK && paths[p.ID] != "" {
+				keep[setup.Expand(paths[p.ID])] = true
+			}
+		}
+		if voice && keep[setup.Expand(s.P.Gemini)] {
+			voice = false // her voice's key works: no voice project to make for it
+		}
+	}
 	var apis []string
 	for _, id := range s.Chosen() {
 		sv, _ := service(id)
@@ -332,7 +395,7 @@ func (s *gs) provision(ctx context.Context, progress func(string)) setup.Result 
 			Hint: "Google refused to make my projects or keys: its reason is above. Press Check to try again."}
 	}
 	write := func(path, key string) error {
-		if path == "" || key == "" {
+		if path == "" || key == "" || keep[setup.Expand(path)] {
 			return nil
 		}
 		return setup.WriteFile(path, []byte(key+"\n"))

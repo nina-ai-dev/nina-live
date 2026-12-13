@@ -174,8 +174,8 @@ func (s *Setup) Action(action, arg string) (bool, error) {
 
 func (s *Setup) act(ctx context.Context, verb, arg string) error {
 	switch verb {
-	case "status": // every integration checked again (what the machine has)
-		s.Refresh(ctx)
+	case "status": // every integration checked again (what the machine has), and what can be put right, put right
+		s.Refresh(WithAsked(ctx))
 		return nil
 	case "add": // an integration's guide, from its first step
 		in, ok := s.find(strings.TrimSpace(arg))
@@ -492,6 +492,16 @@ func (s *Setup) statusOf(ctx context.Context, in *Integration) Result {
 }
 
 // Refresh checks every integration (at the start, and when the settings page asks).
+// askedKey: a check the person asked for (her setup's "Check all again").
+type askedKey struct{}
+
+// WithAsked: ctx of a check the person asked for: an integration's status may then put right what it can (turn on
+// what is off, make what is missing), never on a check of her own (her start, after a step).
+func WithAsked(ctx context.Context) context.Context { return context.WithValue(ctx, askedKey{}, true) }
+
+// Asked: the check is one the person asked for (WithAsked).
+func Asked(ctx context.Context) bool { v, _ := ctx.Value(askedKey{}).(bool); return v }
+
 func (s *Setup) Refresh(ctx context.Context) {
 	var wg sync.WaitGroup
 	out := make([]Result, len(s.List))
