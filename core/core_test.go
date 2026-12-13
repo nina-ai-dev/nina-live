@@ -1283,7 +1283,8 @@ func TestHerMemoryComesBeforeEachRequest(t *testing.T) {
 		}{
 			{now - 3*86400, "fact", "the person asked me to remember: the plumber comes on Fridays"},
 			{now - 86400, "heard", "can the plumber also look at the kitchen tap"},
-			{now - 2, "heard", "when is the plumber coming"}, // the turn itself
+			{now - 3600, "typed", "invite kit.ora@exampel.org to the plumber visit"}, // a misheard address: never recalled
+			{now - 2, "heard", "when is the plumber coming"},                         // the turn itself
 		} {
 			ev, err := r.k.Log.Append(e.at, "dialog", e.kind, "", "", map[string]any{"text": e.text}, 1)
 			if err != nil {
@@ -1319,7 +1320,8 @@ func TestHerMemoryComesBeforeEachRequest(t *testing.T) {
 		}
 		if on && (!strings.Contains(first, "I was asked to keep · the person asked me to remember: the plumber comes on Fridays") ||
 			!strings.Contains(first, "the person said · can the plumber also look at the kitchen tap") ||
-			strings.Contains(first, "when is the plumber coming")) {
+			strings.Contains(first, "when is the plumber coming") ||
+			!strings.Contains(first, "the person wrote · invite <an address> to the plumber visit") || strings.Contains(first, "@")) {
 			t.Fatalf("her memory: %q", first)
 		}
 	}

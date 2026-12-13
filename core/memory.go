@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -41,7 +42,9 @@ func (k *Core) Earlier(ctx context.Context, words string, before float64) []stri
 	var out []string
 	seen := map[string]bool{}
 	for _, e := range eps {
-		t := strings.Join(strings.Fields(e.Text), " ")
+		// an address is never taken from her memory: whom is the task's own words, and the person's book (Pascal,
+		// 2026-12-13: a goal with a contact's exact address was invited at a misheard one found in five earlier turns)
+		t := anAddress.ReplaceAllString(strings.Join(strings.Fields(e.Text), " "), "<an address>")
 		if e.At >= before || t == "" || seen[strings.ToLower(t)] {
 			continue
 		}
@@ -56,6 +59,8 @@ func (k *Core) Earlier(ctx context.Context, words string, before float64) []stri
 	}
 	return out
 }
+
+var anAddress = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+`)
 
 // episodeKind: an episode's stream and kind in her words.
 func episodeKind(k string) string {
