@@ -26,6 +26,8 @@ func (k *Core) JudgeDeedAs(plugin, tool, deed, class, force string) (done func(o
 	if g == nil || k.Home == nil {
 		return func(bool) {}, ""
 	}
+	said := class
+	class = k.classOf(class) // a class of the vocabulary her rules do not compile: judged as the one of hers it reduces to (judged.go)
 	name := strings.Join([]string{"tool", plugin, tool, deed, class}, ":")
 	// its offer beside her domains' (Add refuses a name she has: the same offer, added by an earlier call)
 	_ = g.L.Add(name, &ontolink.Plugin{Bridge: &ontolink.Bridge{Plugin: name, Offers: map[string]ontolink.Offer{tool: {Deed: deed, Class: class}}}})
@@ -40,7 +42,7 @@ func (k *Core) JudgeDeedAs(plugin, tool, deed, class, force string) (done func(o
 	k.Home.Hold(func() { t, o, err = g.L.Ask(role, name, tool, frame) }) // the director asked as in a request of the home's own
 	log := func(status string) {
 		k.Log.Append(k.Cfg.Now(), "ontology", "tool-deed", "", "", map[string]any{"plugin": plugin, "tool": tool,
-			"deed": deed, "class": class, "status": status, "reason": o.Reason, "because": o.Because}, 1)
+			"deed": deed, "class": class, "said": said, "status": status, "reason": o.Reason, "because": o.Because}, 1)
 	}
 	switch {
 	case err != nil:

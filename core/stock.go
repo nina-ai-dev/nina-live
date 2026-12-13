@@ -103,9 +103,10 @@ type stockState struct {
 	kept         []string // her notes of what runs low for what is coming, kept while nobody was there
 }
 
-// within: the class, or one above it (her ontology's is_a).
+// within: the class, or one above it (her ontology's is_a; a class of the united vocabulary as what it is judged as).
 func (k *Core) within(class, other string) bool {
 	g := k.gate
+	class = k.classOf(class) // a class of the vocabulary: as the one of hers it is judged as (judged.go)
 	for c, n := class, 0; c != "" && n < 64; n++ {
 		if c == other {
 			return true

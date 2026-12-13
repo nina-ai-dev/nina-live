@@ -162,6 +162,8 @@ type Config struct {
 }
 
 type Core struct {
+	judged       map[string]string // a class of the united vocabulary → the class of hers it is judged as (judged.go; read once, when first needed)
+	judgedOnce   sync.Once
 	subjectHome  bool                // a subject package served: the world holds the home its providers found (rediscover.go)
 	subjectTakes map[string][]string // a subject package served → the occurrences it takes (its subject.yaml)
 	framedMu     sync.Mutex

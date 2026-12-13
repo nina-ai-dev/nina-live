@@ -94,3 +94,46 @@ func TestRemovingAnAppointmentIsWeighedByHerRules(t *testing.T) {
 		t.Fatalf("CONTROL: open an appointment was let through (%q)", refusal)
 	}
 }
+
+// A plugin may name any class of the united vocabulary (nina-narratives ontology3): her rules are asked with the
+// class of hers it is judged as (the ontology's classes/above.tsv). A luminaire serves lighting, so to set a
+// luminaire is to set lighting: admitted, logged under lighting with the plugin's own word beside it. CONTROLS: a
+// thermostat serves nothing she knows and is judged as a device, which takes no deed as such: refused; a word of no
+// vocabulary is asked as it is, and refused; a class of hers is asked as itself.
+func TestAVocabularyClassIsJudgedAsOneOfHers(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	for said, want := range map[string]string{"luminaire": "lighting", "ceiling_fan": "airing", "bus_stop": "stop",
+		"thermostat": "device", "lighting": "lighting", "lampion": "lampion"} {
+		if got := r.k.classOf(said); got != want {
+			t.Fatalf("%s is judged as %q, want %q", said, got, want)
+		}
+	}
+	done, refusal := r.k.JudgeDeed("lamps", "lamp_set", "set", "luminaire")
+	if refusal != "" || done == nil {
+		t.Fatalf("set a luminaire: refused %q", refusal)
+	}
+	done(true)
+	ev, ok, err := r.k.Log.Latest(context.Background(), "ontology", "tool-deed")
+	if err != nil || !ok {
+		t.Fatalf("no tool-deed in her log: %v", err)
+	}
+	var d map[string]any
+	if err := json.Unmarshal(ev.Data, &d); err != nil {
+		t.Fatal(err)
+	}
+	if d["class"] != "lighting" || d["said"] != "luminaire" {
+		t.Fatalf("logged as %v (said %v), want lighting (said luminaire)", d["class"], d["said"])
+	}
+	if _, refusal := r.k.JudgeDeed("lamps", "thermo_set", "set", "thermostat"); !strings.Contains(refusal, "Not done") {
+		t.Fatalf("CONTROL: set a thermostat (a device as such) was let through (%q)", refusal)
+	}
+	if _, refusal := r.k.JudgeDeed("lamps", "lamp_set", "set", "lampion"); !strings.Contains(refusal, "Not done") {
+		t.Fatalf("CONTROL: a class of no vocabulary was let through (%q)", refusal)
+	}
+	if !r.k.within("luminaire", "function") || r.k.within("thermostat", "function") {
+		t.Fatalf("within: a luminaire is under function as lighting is, a thermostat is not")
+	}
+}
