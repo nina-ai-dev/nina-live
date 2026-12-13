@@ -295,3 +295,63 @@ func (h *Hub) person(ctx context.Context, channel, words string) (Person, error)
 	}
 	return Person{}, &Several{Words: words, People: found}
 }
+
+// GroupEntry is one of her chosen groups as her book names it (the People card's groups).
+type GroupEntry struct {
+	ID      string // the book's id (wa-…), as a person's: no number in it
+	Channel string
+	Chat    string // the channel's id of the group
+	Name    string // its title ("" none seen yet)
+	Members int    // how many of her book are in it
+}
+
+// Groups: her chosen groups on a channel ("" every channel of hers), by title.
+func (h *Hub) Groups(ctx context.Context, channel string) []GroupEntry {
+	n := map[string]int{}
+	for _, p := range h.Book(ctx, channel) {
+		for _, g := range p.Groups {
+			n[p.Channel+"\x00"+g]++
+		}
+	}
+	chans := []string{channel}
+	if channel == "" {
+		chans = h.Channels()
+	}
+	var out []GroupEntry
+	for _, ch := range chans {
+		for _, gid := range h.st.settings(ch).Show {
+			name := ""
+			if c, ok := h.st.chat(ch, gid); ok && c.Name != gid {
+				name = c.Name
+			}
+			out = append(out, GroupEntry{ID: bookID(ch, gid), Channel: ch, Chat: gid, Name: name, Members: n[ch+"\x00"+name]})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out
+}
+
+// Lookup: a person or a group of her book by its id (false: none such now).
+func (h *Hub) Lookup(ctx context.Context, id string) (*Person, *GroupEntry, bool) {
+	for _, p := range h.Book(ctx, "") {
+		if p.ID == id {
+			p := p
+			return &p, nil, true
+		}
+	}
+	for _, g := range h.Groups(ctx, "") {
+		if g.ID == id {
+			g := g
+			return nil, &g, true
+		}
+	}
+	return nil, nil, false
+}
+
+// Plugin: the plugin a channel of hers is ("" none).
+func (h *Hub) Plugin(channel string) string {
+	if c := h.channel(channel); c != nil {
+		return c.plugin
+	}
+	return ""
+}

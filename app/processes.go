@@ -224,6 +224,9 @@ func (p *procs) Action(action, arg string) (bool, error) {
 	if ok, err := p.chatAction(action, arg); ok { // her channels (channels.go): chat_in, chat_state, chat_set
 		return true, err
 	}
+	if ok, err := p.contactsAction(action, arg); ok { // her People card (contacts.go): contacts_find, contacts_read
+		return true, err
+	}
 	if strings.HasPrefix(action, "home_") && p.home != nil { // her home's providers: their readings, lines, presence
 		var a struct {
 			Token string `json:"token"`

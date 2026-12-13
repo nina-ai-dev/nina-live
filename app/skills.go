@@ -34,6 +34,8 @@ type Provides struct {
 	Agenda *AgendaProvides `yaml:"agenda"`
 	Media  []string        `yaml:"media"` // videos, photos
 	Mail   []string        `yaml:"mail"`  // read, draft
+	// Contacts: a book for her contacts facility (contacts.go): find, read (nina_contacts_*; a channel's: her book)
+	Contacts []string `yaml:"contacts"`
 	// News: her news tool (news): the headlines of the feeds the person follows, its tool nina_news_headlines {top}
 	// answering in words (nina-feeds-plugin 0.2.0)
 	News []string `yaml:"news"`
