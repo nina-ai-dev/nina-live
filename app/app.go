@@ -861,6 +861,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		if ok, err := a.procs.Action(action, arg); ok { // her plugins' own processes (processes.go): their calls to her
 			return true, err
 		}
+		if ok, err := notesAction(k.Log, k.Cfg.Now, a.procs.event, action, arg); ok { // her Keep panel (panels.go): her memory's notes
+			return true, err
+		}
 		if action == "task" && c.Tasks.Typed { // a typed goal to her task runner (tasks.typed: a harness's)
 			if k.Tasks == nil {
 				return true, errors.New("task: no task runner (her config's tasks:)")

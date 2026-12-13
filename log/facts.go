@@ -2,6 +2,7 @@ package log
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -142,4 +143,63 @@ func factWords(text string) map[string]bool {
 		}
 	}
 	return words
+}
+
+// Fact: one saved note, as her Keep panel shows it (docs/design/google-panels.md): its event's number, when, its text.
+type Fact struct {
+	Seq  int64
+	At   float64
+	Fact string
+}
+
+// Facts: her saved notes, newest first; words given, only those holding every one of them (case ignored).
+func (l *Log) Facts(words string) ([]Fact, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	rows, err := l.db.Query(`SELECT seq, at, ` + factText + ` FROM events WHERE ` + savedFact + ` AND ` + factText + ` <> '' ORDER BY seq DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	want := strings.Fields(strings.ToLower(words))
+	var out []Fact
+	for rows.Next() {
+		var f Fact
+		if err := rows.Scan(&f.Seq, &f.At, &f.Fact); err != nil {
+			return nil, err
+		}
+		low, all := strings.ToLower(f.Fact), true
+		for _, w := range want {
+			all = all && strings.Contains(low, w)
+		}
+		if all {
+			out = append(out, f)
+		}
+	}
+	return out, rows.Err()
+}
+
+// ForgetFactSeq removes exactly the saved note of that event and its recall entries (her Keep panel's remove: the
+// person chose it, so no matching); its text, or an error when no saved note has that number.
+func (l *Log) ForgetFactSeq(seq int64) (string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	tx, err := l.db.Begin()
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var fact string
+	if err := tx.QueryRow(`SELECT `+factText+` FROM events WHERE `+savedFact+` AND seq = ?`, seq).Scan(&fact); err != nil {
+		return "", fmt.Errorf("no saved note %d", seq)
+	}
+	// the same text kept twice is one note (RememberFact keeps it once): every copy goes, as ForgetFact does
+	const selected = savedFact + ` AND ` + factText + ` = ?`
+	if _, err := tx.Exec(`DELETE FROM episodes WHERE kind = 'memory.fact' AND seq IN (SELECT seq FROM events WHERE `+selected+`)`, fact); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(`UPDATE events SET kind = 'forgotten', data = '{}' WHERE `+selected, fact); err != nil {
+		return "", err
+	}
+	return fact, tx.Commit()
 }
