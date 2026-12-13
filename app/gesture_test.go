@@ -77,6 +77,12 @@ func TestATasksItIsWhatIsBeforeThem(t *testing.T) {
 		return core.Entry{Name: "Erin Cooper", Address: "erin.cooper@example.net"}, ""
 	}
 	ts := tied("google", dir, []tasks.Tool{invite}, judge, it, nil, func(string, ...any) {})
+	if !strings.Contains(ts[0].Description, itNote) {
+		t.Errorf("the tool does not say what \"it\" is: %q", ts[0].Description)
+	}
+	if d := tied("google", dir, []tasks.Tool{invite}, judge, nil, nil, func(string, ...any) {})[0].Description; strings.Contains(d, itNote) {
+		t.Errorf("CONTROL: with nothing to fill it, the tool offers it: %q", d)
+	}
 	ctx := context.Background()
 	if st, _ := ts[0].Call(ctx, map[string]any{"event": "tea", "emails": "it"}); st != "done" || len(got) != 1 ||
 		got[0]["emails"] != "erin.cooper@example.net" || got[0]["event"] != "tea" || len(deeds) != 1 {

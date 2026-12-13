@@ -147,6 +147,10 @@ func parentOf(own map[string]string, class string) string {
 // when admitted; or the refusal to give the task.
 type Judge func(plugin, tool, deed, class, force string) (done func(ok bool), refusal string)
 
+// itNote: what a deed tool says of "it".
+const itNote = "When the person's words named no one or nothing for it (\"share it with her\", \"invite him\") and something is " +
+	"before them, write \"it\" in its place (an address, an id): her host fills it in, or says what to ask first; never look it up."
+
 // tied gives a plugin's tools to her tasks by its adapter: the unnamed hidden, the deeds judged first.
 // it: what a task's "it" is (core.ItFor; gesture.go fillIt); nil: never filled. confirm: her registry of held calls,
 // which holds a call whose "it" is to be asked of first (gesture.go holdMeant); nil: refused with the question.
@@ -167,6 +171,10 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (cor
 			continue
 		}
 		if !tie.Read && judge != nil {
+			if it != nil { // her host fills "it" (gesture.go fillIt): the tool says so where the task reads it (Pascal,
+				// 2026-12-13, case 12: a share to "her" with a contact before them looked "me" up in the contacts)
+				t.Description = strings.TrimSpace(t.Description) + " " + itNote
+			}
 			call, name := t.Call, t.Name
 			t.Call = func(ctx context.Context, args map[string]any) (string, string) {
 				deed, class := tie.deed(args)
