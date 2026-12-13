@@ -161,6 +161,9 @@ type procs struct {
 	ready       func(plugin string) // each generation of a plugin ready (her start, turned on, started again); nil: nobody
 	// observe: a line into her world (the core's Observe)
 	observe func(key, line string)
+	// screen: the same line onto her screens' view (toScreens; nil: none yet, the lines kept for it in shown)
+	screen func(key, line string)
+	shown  map[string]string
 	// her side of the plugins' calls (the app's plugin hooks): a quiet task, an event on her screens, her settings redrawn
 	task     func(ctx context.Context, goal string) (string, error)
 	event    func(kind string, data map[string]any)
@@ -275,7 +278,9 @@ func (p *procs) Action(action, arg string) (bool, error) {
 			// not a nil call (pero, 2026-12-10: tuya's first tick panicked in her process, its readings lost)
 			return true, errNotYet
 		}
-		p.observe("plugin:"+strings.TrimSpace(a.Key), strings.TrimSpace(a.Line))
+		key, line := "plugin:"+strings.TrimSpace(a.Key), strings.TrimSpace(a.Line)
+		p.observe(key, line)
+		p.onScreens(key, line)
 	case "plugin_event":
 		if a.Kind == "" {
 			return true, fmt.Errorf("plugin_event: a kind")
@@ -618,5 +623,34 @@ func (w *remoteWhatsApp) Unlink(ctx context.Context) error {
 func (w *remoteWhatsApp) RefreshGroups(ctx context.Context) {
 	if err := w.p.post(w.name, "/whatsapp/refresh", map[string]any{}, nil); err != nil {
 		w.p.logf("plugin %s: its groups: %v", w.name, err)
+	}
+}
+
+// toScreens: her plugins' lines go onto her screens' view too, the ones told before it first (Pascal, 2026-12-13: the
+// Agenda card was always empty: her calendar's line, "plugin:google_calendar", reached her voice and never her screens,
+// whose view had only the house's lines).
+func (p *procs) toScreens(set func(key, line string)) {
+	p.mu.Lock()
+	p.screen = set
+	kept := p.shown
+	p.mu.Unlock()
+	for k, l := range kept {
+		set(k, l)
+	}
+}
+
+// onScreens: a plugin's line to her screens' view, or kept for it.
+func (p *procs) onScreens(key, line string) {
+	p.mu.Lock()
+	set := p.screen
+	if set == nil {
+		if p.shown == nil {
+			p.shown = map[string]string{}
+		}
+		p.shown[key] = line
+	}
+	p.mu.Unlock()
+	if set != nil {
+		set(key, line)
 	}
 }

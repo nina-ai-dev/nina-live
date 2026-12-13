@@ -1249,6 +1249,9 @@ func (a *App) Start(ctx context.Context) error {
 			return sensorRooms(rs)
 		})
 	}
+	if v != nil && a.procs != nil { // her plugins' lines on her screens too (her calendar's: the Agenda card)
+		a.procs.toScreens(v.set)
+	}
 	if c.Narration.Enabled && k.Explain != nil && k.Explain.Rules != nil {
 		nc := c.Narration
 		if nc.File == "" {
