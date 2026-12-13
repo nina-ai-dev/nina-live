@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/nina-ai-dev/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-live/core"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -281,7 +282,28 @@ func mailTool(m *procSkill) tasks.Tool {
 				return "error", "action: search, read or draft"
 			}
 			var text string
-			if err := m.call(ctx, tool, args, &text); err != nil {
+			err := m.call(ctx, tool, args, &text)
+			if ask, ok := askOf(text); err == nil && ok { // an address its book does not know: the person's yes first (askperson.go)
+				var confirm func(core.Held) string
+				if p := m.procs(); p != nil {
+					confirm = p.confirm
+				}
+				return holdAsk(confirm, m.name, tool, "add", "record", ask, func(confirmed string) (string, error) {
+					again := map[string]any{confirmedArg: confirmed}
+					for k, v := range args {
+						again[k] = v
+					}
+					var res string
+					if err := m.call(context.WithoutCancel(ctx), tool, again, &res); err != nil {
+						return "", err
+					}
+					if _, still := askOf(res); still {
+						return "", fmt.Errorf("%s asked again after the person's yes", tool)
+					}
+					return res, nil
+				})
+			}
+			if err != nil {
 				nlog.ReportDiagnostic(ctx, "mail", tool, err.Error())
 				return "error", "The mail service couldn't complete that request."
 			}
