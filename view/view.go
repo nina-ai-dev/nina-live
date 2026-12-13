@@ -12,7 +12,10 @@
 // the voice and the tasks can be compared from the log.
 package view
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // Sources of a line.
 const (
@@ -119,8 +122,29 @@ func (p *Port) Say(domain, level, text string) {
 // with its sender, a document with its author; nina-controller, 2026-12-13: the task's "From BBC News: …" was said
 // with no publisher). The same for every class.
 func TaskAnswer(text string) string {
-	return "Your task's answer: " + text + " (" + KeepSources + ")"
+	return "Your task's answer: " + unmarked(text) + " (" + KeepSources + ")"
 }
+
+// unmarked: a task's answer without its markdown, for her voice (a reasoning model writes **names**, `addresses` and
+// headings for a screen; her voice reads the marks as words or says them oddly): emphasis and code marks, heading
+// hashes and list bullets at a line's start, and a link as its words. What is written stays: an address with an
+// underscore or a star inside a word is not a mark (only a mark that opens and closes around text is taken).
+func unmarked(s string) string {
+	s = mdCode.ReplaceAllString(s, "$1")
+	s = mdStrong.ReplaceAllString(s, "$2")
+	s = mdEm.ReplaceAllString(s, "$1$2$3")
+	s = mdLink.ReplaceAllString(s, "$1")
+	s = mdLead.ReplaceAllString(s, "")
+	return s
+}
+
+var (
+	mdCode   = regexp.MustCompile("`+([^`\n]+?)`+")
+	mdStrong = regexp.MustCompile(`(\*\*|__)([^*_\n]+?)(\*\*|__)`)
+	mdEm     = regexp.MustCompile(`(^|[\s(])\*([^*\s][^*\n]*?)\*([\s.,;:!?)]|$)`)
+	mdLink   = regexp.MustCompile(`\[([^\]\n]+)\]\([^)\s]+\)`)
+	mdLead   = regexp.MustCompile(`(?m)^[ \t]*(#{1,6}[ \t]+|[-*+][ \t]+)`)
+)
 
 // KeepSources is the framing's instruction to her voice.
 const KeepSources = "Tell the person in your own words, and keep whose each thing is as the answer names it: " +
