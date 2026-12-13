@@ -66,6 +66,7 @@ type pointing struct {
 	how   string  // how it was drawn (touched, rang)
 	until float64
 	told  map[string]float64 // id → when she last told of it (anew: not a moment ago)
+	asked float64            // when her task was told to ask whether they mean it (ask_meant): a call again soon is their yes
 }
 
 // Point: a person at one of her screens touched an item (via: where the touch came from, ViaRoom for her screens). →
@@ -293,16 +294,19 @@ const It = "it"
 // lately: how long a thing drawn is meant without asking (seconds).
 const lately = 120.0
 
+// answered: how long after she asked whether they mean it a call again is their yes (seconds).
+const answered = 60.0
+
 // ItFor: what "it" is for a deed (deed: the ontology's, of the tool called) → the entry to fill it with, or what the
 // task is to ask the person first (refusal non-empty).
 func (k *Core) ItFor(deed string) (Entry, string) {
 	now := k.Cfg.Now()
 	k.pointing.mu.Lock()
 	var e *Entry
-	at, how := 0.0, ""
+	at, how, asked := 0.0, "", 0.0
 	if k.pointing.entry != nil && now <= k.pointing.until {
 		c := *k.pointing.entry
-		e, at, how = &c, k.pointing.at, k.pointing.how
+		e, at, how, asked = &c, k.pointing.at, k.pointing.how, k.pointing.asked
 	}
 	k.pointing.mu.Unlock()
 	outcome := "no_thing"
@@ -311,6 +315,16 @@ func (k *Core) ItFor(deed string) (Entry, string) {
 		if now-at > lately {
 			outcome = "ask_meant"
 		}
+	}
+	// asked a moment ago whether they mean it, and called again: the person said yes (the refusal tells the voice to
+	// call again only on their yes; Pascal, 2026-12-13, case 10: else the same question came back for ever)
+	if e != nil && asked > 0 && asked >= at && now-asked <= answered {
+		outcome = "meant"
+		k.gestureLog("it", e.Item, "", deed+": meant (their yes)")
+		k.pointing.mu.Lock()
+		k.pointing.asked = 0
+		k.pointing.mu.Unlock()
+		return *e, ""
 	}
 	if e != nil && k.gate != nil && k.knows("bare(") && k.gate.L.T.Classes[e.Class] && atomName(e.Class) && atomName(deed) {
 		atoms := []string{fmt.Sprintf("bare(%s)", deed), fmt.Sprintf("attending(%s)", e.Class), fmt.Sprintf("held_by(%s)", heldBy(how)), "single"}
@@ -345,6 +359,9 @@ func (k *Core) ItFor(deed string) (Entry, string) {
 	case "meant":
 		return *e, ""
 	case "ask_meant", "which":
+		k.pointing.mu.Lock()
+		k.pointing.asked = now
+		k.pointing.mu.Unlock()
 		return Entry{}, "Not done: the person's words named no one, and " + e.Name + " was before them a while ago. Ask " +
 			"them first whether they mean " + e.Name + " (escalate it to your voice); on their yes, call again with \"it\"."
 	}
