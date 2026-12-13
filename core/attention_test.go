@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -154,5 +156,90 @@ func TestATouchedRoomReadsAsHerHomeModelHasIt(t *testing.T) {
 	}
 	if _, err := p.k.ReadPlace("garage"); err == nil {
 		t.Error("CONTROL: a room the model has nothing of was read")
+	}
+}
+
+// Words that name a deed and no thing (core.ItFor, with her rules): nothing before them, she is to ask whom or what;
+// a contact touched a moment ago is meant, filled with its address; touched more than two minutes ago she asks first
+// whether they mean it; after ten the line is dropped. Her task's world says what is before them. CONTROL: a deed that
+// cannot be about a person ("end") is not filled with one.
+func TestABareDeedIsWhatIsBeforeThem(t *testing.T) {
+	withOntology(t, ontologyDir(t))
+	r := newRig(t, tasks.All)
+	if !r.k.knows("bare(") {
+		t.Skip("the director has no attention member")
+	}
+	var now atomic.Int64
+	now.Store(1_000_000)
+	r.k.Cfg.Now = func() float64 { return float64(now.Load()) }
+	r.k.Cfg.ReadItem = func(_ context.Context, it Item) (Entry, error) {
+		return Entry{Name: "Erin Cooper", Words: "Erin Cooper: mail erin.cooper@example.net", Address: "erin.cooper@example.net"}, nil
+	}
+	if _, ask := r.k.ItFor("tell"); !strings.Contains(ask, "nothing is before them") {
+		t.Fatalf("nothing touched: %q", ask)
+	}
+	r.k.Point(context.Background(), Item{Skill: "contacts", Class: "person", ID: "g-00000000e1", Part: "mail"}, ViaRoom)
+	if e, ask := r.k.ItFor("tell"); ask != "" || e.Address != "erin.cooper@example.net" {
+		t.Fatalf("a moment after the touch: %+v %q", e, ask)
+	}
+	if !slices.ContainsFunc(r.k.WorldLines(), func(l string) bool { return strings.HasPrefix(l, "before them: Erin Cooper (a person") }) {
+		t.Errorf("her task's world: %v", r.k.WorldLines())
+	}
+	if _, ask := r.k.ItFor("end"); ask == "" {
+		t.Error("CONTROL: a deed that cannot be about a person was filled with one")
+	}
+	now.Add(130)
+	if e, ask := r.k.ItFor("tell"); e.Address != "" || !strings.Contains(ask, "whether they mean Erin Cooper") {
+		t.Fatalf("two minutes on: %+v %q", e, ask)
+	}
+	now.Add(600)
+	if _, ask := r.k.ItFor("tell"); !strings.Contains(ask, "nothing is before them") {
+		t.Errorf("ten minutes on: %q", ask)
+	}
+}
+
+// What holds attention is weighed (w_attend): the person's preferences over each plugin's weight over the base. A
+// place weighed 0 by the person never takes a contact's place before them: it waits beside it, nothing is said of it;
+// weighed back (no preference), a touch on it takes it.
+func TestThePersonsWeightDecidesWhatIsBeforeThem(t *testing.T) {
+	withOntology(t, ontologyDir(t))
+	r := newRig(t, tasks.All)
+	if !r.k.knows("drawn(") || !r.k.knows("contender(") {
+		t.Skip("the director weighs no attention")
+	}
+	r.k.Cfg.ReadItem = func(_ context.Context, it Item) (Entry, error) {
+		if it.Class == "place" {
+			return Entry{Name: "the office", Words: "the office: temperature 27 °C (high)", Address: "office"}, nil
+		}
+		return Entry{Name: "Erin Cooper", Words: "Erin Cooper", Address: "wa-1"}, nil
+	}
+	r.k.Cfg.AttendWeights = func() map[string]float64 { return map[string]float64{"place touched": 0.9} }
+	if _, err := r.k.Action("attention", `{"place touched": 0}`); err != nil {
+		t.Fatal(err)
+	}
+	if w, ok := r.k.attendWeight("place", "touched"); !ok || w != 0 {
+		t.Fatalf("the person's weight over the plugin's: %v %v", w, ok)
+	}
+	if _, err := r.k.Action("attention", `{"place": 2}`); err == nil {
+		t.Error("CONTROL: a malformed weight was taken")
+	}
+	ctx := context.Background()
+	r.k.Point(ctx, Item{Skill: "contacts", Class: "person", ID: "wa-1"}, ViaRoom)
+	for i := 0; i < 5; i++ {
+		r.k.Point(ctx, Item{Skill: "home", Class: "place", ID: "office"}, ViaRoom)
+		if e, _ := r.k.Pointing(); e.ID != "wa-1" {
+			t.Fatalf("a place the person weighed 0 took attention: %+v", e)
+		}
+	}
+	if _, err := r.k.Action("attention", ""); err != nil {
+		t.Fatal(err)
+	}
+	if w, _ := r.k.attendWeight("place", "touched"); w != 0.9 {
+		t.Fatalf("no preference: the plugin's weight: %v", w)
+	}
+	r.k.Cfg.AttendWeights = func() map[string]float64 { return map[string]float64{"place touched": 1, "person touched": 0} }
+	r.k.Point(ctx, Item{Skill: "home", Class: "place", ID: "office"}, ViaRoom)
+	if e, _ := r.k.Pointing(); e.ID != "office" {
+		t.Errorf("weighed over the contact, the place was not taken: %+v", e)
 	}
 }

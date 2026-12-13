@@ -671,7 +671,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"), clock: clockOf(c),
 		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
 		judge:   k.JudgeDeedAs,
-		confirm: k.HoldForConfirmation, turnOf: a.taskTurn, confirmFrom: k.ConfirmFrom, which: k.OfferWhich,
+		confirm: k.HoldForConfirmation, turnOf: a.taskTurn, confirmFrom: k.ConfirmFrom, which: k.OfferWhich, it: k.ItFor,
 		ready:   k.StockReady, // a provider ready: its stock looked at (core/stock.go)
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
 		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }, world: k.World, taste: k.Taste,
@@ -1160,7 +1160,8 @@ func (a *App) Start(ctx context.Context) error {
 	k.Cfg.OnConfirmCards = func(cards []metishome.ChoiceCard) { d.Log("confirm", map[string]any{"cards": cards}) }
 	// which one and her plan's ways on her screens: a touch answers them (choice_answer)
 	k.Cfg.OnScreenChoices = func(cards []metishome.ChoiceCard) { d.Log("choices", map[string]any{"cards": cards}) }
-	k.Cfg.ReadItem = a.readItem // what a person touches on her cards, read again by its id (gesture.go)
+	k.Cfg.AttendWeights = func() map[string]float64 { return a.procs.AttendWeights() } // w_attend: her plugins' weights
+	k.Cfg.ReadItem = a.readItem                                                        // what a person touches on her cards, read again by its id (gesture.go)
 	for _, ch := range a.chans {
 		if w, ok := ch.(core.WhatsAppShows); ok {
 			k.UseWhatsApp(w) // her settings' groups on her screen

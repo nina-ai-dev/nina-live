@@ -50,7 +50,22 @@ func (a *App) readItem(ctx context.Context, it core.Item) (core.Entry, error) {
 	if !ok || c.ID != it.ID {
 		return core.Entry{}, fmt.Errorf("no book has that contact now")
 	}
-	return core.Entry{Name: c.Name, Words: contactWords(c, it.Part)}, nil
+	return core.Entry{Name: c.Name, Words: contactWords(c, it.Part), Address: contactAddress(c, it.Part)}, nil
+}
+
+// contactAddress: what a deed to the contact names, by the part touched: a mail address in full (mail, or a book with
+// no WhatsApp entry), else its WhatsApp entry's id (a person or a group of her book).
+func contactAddress(c Contact, part string) string {
+	if part != "whatsapp" && len(c.Addresses) > 0 {
+		return c.Addresses[0]
+	}
+	if strings.HasPrefix(c.ID, "wa-") {
+		return c.ID
+	}
+	if len(c.Addresses) > 0 {
+		return c.Addresses[0]
+	}
+	return ""
 }
 
 // contactWords: a contact as her voice is to know it while it is before them: its name, where it is, and exactly what
@@ -82,4 +97,36 @@ func contactWords(c Contact, part string) string {
 		return name
 	}
 	return name + ": " + strings.Join(ws, "; ")
+}
+
+// fillIt: a task's call whose arguments hold "it" (core.It: the person's words named no one and nothing): each such
+// argument filled with what is before them, as her rules say for the deed (core.ItFor), or what the task is to ask
+// the person first. A call without "it" is as it was.
+func fillIt(it func(deed string) (core.Entry, string), deed string, args map[string]any) (map[string]any, string) {
+	isIt := func(v any) bool { s, ok := v.(string); return ok && strings.EqualFold(strings.TrimSpace(s), core.It) }
+	has := false
+	for _, v := range args {
+		has = has || isIt(v)
+	}
+	if !has {
+		return args, ""
+	}
+	if it == nil || deed == "" {
+		return nil, "Not done: nothing here can tell what \"it\" is. Ask the person whom or what they mean, then call again with that."
+	}
+	e, ask := it(deed)
+	if ask != "" {
+		return nil, ask
+	}
+	if e.Address == "" {
+		return nil, "Not done: what is before them (" + e.Name + ") has nothing this can name. Ask the person whom or what they mean."
+	}
+	out := make(map[string]any, len(args))
+	for k, v := range args {
+		if isIt(v) {
+			v = e.Address
+		}
+		out[k] = v
+	}
+	return out, ""
 }

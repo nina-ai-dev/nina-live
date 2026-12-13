@@ -92,6 +92,10 @@ type Process struct {
 	SignIn []string `yaml:"signin"`
 	// Provides: what of her skills it provides (plugin.yaml's top-level provides:, skills.go)
 	Provides Provides `yaml:"-"`
+	// Attention: how much each of its kinds of thing deserves to be before a person, by how it was drawn
+	// (plugin.yaml's top-level attention: {"timer rang": 0.95}): its weight for w_attend (core/attention.go), under
+	// the person's preferences
+	Attention map[string]float64 `yaml:"-"`
 }
 
 // pluginProcess reads a plugin's process: and finds its binary for this machine; ok false when it declares none.
@@ -101,16 +105,17 @@ func pluginProcess(root string) (Process, string, bool, error) {
 		return Process{}, "", false, err
 	}
 	var m struct {
-		Process  *Process `yaml:"process"`
-		Module   *Process `yaml:"module"`
-		Provides Provides `yaml:"provides"`
+		Process   *Process           `yaml:"process"`
+		Module    *Process           `yaml:"module"`
+		Provides  Provides           `yaml:"provides"`
+		Attention map[string]float64 `yaml:"attention"`
 	}
 	if err := yaml.Unmarshal(b, &m); err != nil {
 		return Process{}, "", false, err
 	}
 	if m.Module != nil && m.Module.Wasm != "" { // a module in her process
 		p := *m.Module
-		p.Exec, p.Provides = "", m.Provides
+		p.Exec, p.Provides, p.Attention = "", m.Provides, m.Attention
 		p.Provides.Media = providesMedia(p)
 		if strings.ContainsAny(p.Wasm, `/\`) || !strings.HasSuffix(p.Wasm, ".wasm") {
 			return p, "", true, fmt.Errorf("module wasm %q: a file name in its bin/, ending .wasm", p.Wasm)
@@ -125,7 +130,7 @@ func pluginProcess(root string) (Process, string, bool, error) {
 		return Process{}, "", false, nil
 	}
 	p := *m.Process // a plugin process: no longer run (plugin-unification, 2026-12-09): said, its module version to install
-	p.Provides = m.Provides
+	p.Provides, p.Attention = m.Provides, m.Attention
 	return p, "", true, market.ErrProcessPlugin
 }
 
@@ -156,6 +161,8 @@ type procs struct {
 	// which: a tool's several for the person to choose among, a card on her screens and the voice's question
 	// (core.OfferWhich; core/which.go); nil: the several are said in words
 	which func(core.Which) bool
+	// it: what a task's "it" is, what a touch put before them (core.ItFor; gesture.go fillIt); nil: never filled
+	it func(deed string) (core.Entry, string)
 	// confirmFrom: a message's words to her open questions (core.ConfirmFrom), where they came from
 	confirmFrom func(via, words string) bool
 	ready       func(plugin string) // each generation of a plugin ready (her start, turned on, started again); nil: nobody
@@ -653,4 +660,23 @@ func (p *procs) onScreens(key, line string) {
 	if set != nil {
 		set(key, line)
 	}
+}
+
+// AttendWeights: the attention weights of her running plugins (plugin.yaml's attention), for w_attend. Two plugins
+// weighing one kind: the higher stands.
+func (p *procs) AttendWeights() map[string]float64 {
+	out := map[string]float64{}
+	if p == nil {
+		return out
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, s := range p.sups {
+		for k, w := range s.proc.Attention {
+			if f := strings.Fields(k); len(f) == 2 && w >= 0 && w <= 1 && w > out[f[0]+" "+f[1]] {
+				out[f[0]+" "+f[1]] = w
+			}
+		}
+	}
+	return out
 }

@@ -181,35 +181,57 @@ an id) and which are deed buttons.
 | music | a station or a track | `offer`: Play · More like this |
 | devices | a lamp, the ventilation | its state and why (the levels' causes); `say` only when something is off |
 
-## The rules: `ontology/attention` (nina-narratives; written, traced on its own, not composed)
+## The rules: `ontology/attention` (nina-narratives; composed into her director)
 
-Attention is what a person and she have before them now. It is drawn to a thing in one of five ways, and one thing is
-before them at a time.
+Attention is what a person and she have before them now. It is drawn to a thing in one of five ways (`rang`: the thing
+itself, a timer rings; `touched`, `named`: a person; `told`, `shown`: her), and one thing is before them at a time.
 
-| drawn | by | rank |
-|---|---|---|
-| `rang` | the thing itself: a timer rings, a call, an alarm | before everything, until it is over |
-| `touched`, `named` | a person: a touch on a card, a thing named in a turn | before what she did; between the two the later one has it |
-| `told`, `shown` | her: she tells about it (a message read out), she shows it | the later one has it |
+**Which one is a weighted choice, not an order** (the maintainer, 2026-12-13: "generic rules with a weight and a
+weighted port from the plugin, which form the choice in preferences; the probability assigned to the most important
+events"). When a thing is drawn while another is before them, the two contend and the weight port
+`w_attend(class, draw)` prices each. Her host binds it, in this order:
 
-What does not get attention waits beside it, and the world brings it back when what was before them is over. Her own
-telling never takes a person's thing from before them.
+1. the person's preferences: her settings' `attention` action, `{"timer rang": 0.95, "place touched": 0}`;
+2. the plugin's weight: its plugin.yaml's top-level `attention:` with the same keys (two plugins weighing one kind:
+   the higher stands);
+3. the runtime's base (`dagent.AttendBase`: rang 0.9, touched 0.8, named 0.8, told 0.3, shown 0.3; anything else 0.5).
+
+The one not taken waits beside what is before them (`beside`), and the world brings it back when that is over. A
+contest that every weight leaves at zero keeps what was before them.
 
 | the host gives | her rules conclude | the host then |
 |---|---|---|
-| `drawn(K, S)` with `unattended`, or `attending(J)` + `held_by(T)` | `attend(K, S)` or `beside(K, S)` | keeps it in the semantic world; the voice's `pointing` context line |
-| ... `drawn(K, touched)` and `anew(K)` (not told of a moment ago) | `tell_of(K)` when K has a level to tell (a place; what goes on and moves a quality), and agency's `say_now(K)` or `say_later(K)` | a reading task reads the value and what is usual there; she narrates it and asks whether it is right; the answer is pursuit's (`felt`, `toward`) |
-| `bare(D)`: a request whose words name a deed and no thing ("send the message", "stop"), with `attending(K)` and `single` | `asked(D, K)` + `meant(D, K)`, and agency judges it as any request | fills the tool's missing thing from the attended entry |
-| ... with `rivalled` (another of its class stands beside: a touched contact and a message's sender) | `which(D, K)`: nothing is asked for | the choice card of the two (case A) |
-| ... and the deed makes no sense on it, or nothing is before them | `no_thing(D)` | she says she does not know what is meant |
+| `drawn(K, S)` with `unattended`, or `attending(J)` + `held_by(T)` | `attend(K, S)` or `beside(K, S)` (weighed) | keeps it; the voice's `pointing` context line; her task's world line `before them: …` |
+| ... `drawn(K, touched)` and `anew(K)` | `tell_of(K)` when K has a level to tell, and agency's `say_now(K)` or `say_later(K)` | she narrates it and asks whether it is comfortable |
+| `bare(D)`, `attending(K)`, `single`, `lately` (drawn less than **two minutes** ago) | `meant(D, K)` | **fills the target** with the entry's address (below) |
+| ... `long_ago` (two to ten minutes) | `ask_meant(D, K)` | her task asks first, escalated to her voice: "do you mean Erin?" |
+| ... `rivalled` | `which(D, K)` | she asks which |
+| ... nothing before them, or the deed fits nothing there | `no_thing(D)` | she asks whom or what they mean |
 
-No individuals in the rules: which person, which room, which timer rides beside the atom in the semantic world, as
-everywhere in the ontology. The world also says what the rules cannot test (nothing before them, alone or rivalled,
-not told of lately). Agency is untouched: attention only produces its edges (`asked`, `telling`).
+After **ten minutes** the line is dropped: nothing is before them any more. A deed fits a thing when it is done on it
+(`applying`) or reaches it as a party (`reaches`: a record shared with the person before them).
 
-Nineteen traces (`ontology/attention/sim`, three seeds each); loaded together with the ten other members it changes
-neither their answers nor the load time. Not composed into her director yet: that is a rules release with its golden,
-after the host can feed it.
+### The bare deed: her reasoning task, her host fills it
+
+The maintainer, 2026-12-13: "bare request should go to her reasoning task; then reasoning can raise, escalate to her
+voice", and "host fill the target".
+
+1. The voice's `pointing` line tells it: words that name no one or nothing ("send the message", "invite her") go to
+   her task as they were said, with `it` where the thing goes; never a name heard again.
+2. Her task's world has the line `before them: Erin Cooper (a person, touched 40 s ago)` and the same instruction:
+   write `it` in the tool's argument.
+3. Her host (`core.ItFor`, `app.fillIt`), on any tool tied by its plugin's adapter, and on `chat_send`, sees `it`,
+   asks the rules above with the tool's deed, and either fills the argument with the entry's address (a mail address
+   in full, a WhatsApp entry's id, a room's name) before her rules judge the deed, or refuses the call with what the
+   task is to ask the person first.
+4. The address never reaches her voice: it reads, of an address, only what comes before the @, and of a number only
+   its last four digits.
+
+No individuals in the rules: which person, which room, which timer rides beside the atom in the semantic world. Agency
+is untouched: attention only produces its edges. Twenty-two traces (`ontology/attention/sim`, three seeds each; a
+contest records both outcomes).
+
+Still to feed from her host: `rang` (a ringing timer), `told` (a message she read out), `shown`, `named`.
 
 Also for nina-narratives: the `contacts` skill in `ontology/provides.yaml`.
 

@@ -174,6 +174,11 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 		Call: nil}
 	var call func(ctx context.Context, a map[string]any) (string, string)
 	call = func(ctx context.Context, a map[string]any) (string, string) {
+		if filled, ask := fillIt(p.it, "tell", a); ask != "" { // "send the message": to what is before them
+			return "refused", ask
+		} else {
+			a = filled
+		}
 		ch, _ := a["channel"].(string)
 		to, _ := a["to"].(string)
 		text, _ := a["text"].(string)

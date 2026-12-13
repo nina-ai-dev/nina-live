@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
@@ -150,6 +151,8 @@ type Config struct {
 	// ReadItem: an item a person touched on one of her cards, read again by its id from whoever provides it (core/
 	// attention.go); nil: a touch reaches nothing
 	ReadItem func(ctx context.Context, it Item) (Entry, error)
+	// AttendWeights: each plugin's attention weights ({"class draw": weight}: plugin.yaml's attention), for w_attend
+	AttendWeights func() map[string]float64
 	// OnScreenChoices: the choice cards a person can answer by a touch on her screens (core/which.go: which one; a
 	// plan's ways), every screen's; nil: no screen shows them
 	OnScreenChoices func([]metishome.ChoiceCard)
@@ -162,12 +165,13 @@ type Core struct {
 	subjectHome  bool                // a subject package served: the world holds the home its providers found (rediscover.go)
 	subjectTakes map[string][]string // a subject package served → the occurrences it takes (its subject.yaml)
 	framedMu     sync.Mutex
-	framed       map[string][]string // a subject package → its last subject's devices, by handle (pluginhealth.go)
-	rediscoverMu sync.Mutex          // one discovery at a time, hers (an ask while one runs waits for it)
-	ways         ways                // a plan's ways offered to the person (core/ways.go)
-	which        which               // several answered a tool: which one, asked of the person (core/which.go)
-	pointing     pointing            // what a person touched on her screens is before them (core/attention.go)
-	planner      *plan.Planner       // her planner, once its tool is had (core/plan.go)
+	framed       map[string][]string                // a subject package → its last subject's devices, by handle (pluginhealth.go)
+	rediscoverMu sync.Mutex                         // one discovery at a time, hers (an ask while one runs waits for it)
+	ways         ways                               // a plan's ways offered to the person (core/ways.go)
+	which        which                              // several answered a tool: which one, asked of the person (core/which.go)
+	pointing     pointing                           // what a person touched on her screens is before them (core/attention.go)
+	attendPrefs  atomic.Pointer[map[string]float64] // her settings' attention weights (core/attention.go)
+	planner      *plan.Planner                      // her planner, once its tool is had (core/plan.go)
 	// the home's levels for her rules (core/levels.go): the ontology's table of ways in, and what was so at the last look
 	carriers []carrier
 	levelMu  sync.Mutex
@@ -1619,6 +1623,9 @@ func (k *Core) WorldLines() []string {
 	}
 	if k.Timers != nil {
 		out = append(out, k.Timers.Summary())
+	}
+	if l := k.itLine(); l != "" { // what a touch put before them (core/attention.go)
+		out = append(out, l)
 	}
 	return out
 }

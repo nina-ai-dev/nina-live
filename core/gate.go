@@ -67,7 +67,8 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 		g.Owed = func(q metishome.Request, verb string) { k.owed.Store(q.Domain, verb) }
 	}
 	k.gate = g
-	k.loopRoutes(g) // who carries which deed out, for her own ideas (core/loop.go)
+	attendCore.Store(k) // w_attend prices from this core's weights (core/attention.go)
+	k.loopRoutes(g)     // who carries which deed out, for her own ideas (core/loop.go)
 	k.carriers = readCarriers(ontologyOf(k.Cfg))
 	k.senseInit() // the port from the world's settle to her rules, over these carriers (core/sensing.go)
 	k.stockRows = readStockRows(ontologyOf(k.Cfg))

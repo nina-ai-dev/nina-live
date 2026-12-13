@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/tasks"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -46,5 +48,48 @@ func TestATouchedContactIsReadAgainFromItsBook(t *testing.T) {
 	}
 	if e, _ := a.K.Pointing(); e.ID != bo {
 		t.Errorf("CONTROL: a failed touch replaced it: %+v", e)
+	}
+}
+
+// A task's "it" (the person's words named no one: "invite her", a contact touched): her host fills it from what is
+// before them before her rules judge the deed, so the deed is judged and done on the contact's own address; what the
+// task is to ask first comes back as the refusal, nothing called. CONTROLS: a call with no "it" is as it was; with
+// nothing to fill it, refused.
+func TestATasksItIsWhatIsBeforeThem(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "ontology.yaml"), []byte("tools:\n  cal_invite: {deed: invite, class: person}\n"), 0o600)
+	var got []map[string]any
+	invite := tasks.Tool{Name: "cal_invite", Call: func(_ context.Context, a map[string]any) (string, string) {
+		got = append(got, a)
+		return "done", "invited"
+	}}
+	var deeds []string
+	judge := func(_, _, deed, class, _ string) (func(bool), string) {
+		deeds = append(deeds, deed+" "+class)
+		return func(bool) {}, ""
+	}
+	ask := ""
+	it := func(deed string) (core.Entry, string) {
+		if ask != "" {
+			return core.Entry{}, ask
+		}
+		return core.Entry{Name: "Erin Cooper", Address: "erin.cooper@example.net"}, ""
+	}
+	ts := tied("google", dir, []tasks.Tool{invite}, judge, it, func(string, ...any) {})
+	ctx := context.Background()
+	if st, _ := ts[0].Call(ctx, map[string]any{"event": "tea", "emails": "it"}); st != "done" || len(got) != 1 ||
+		got[0]["emails"] != "erin.cooper@example.net" || got[0]["event"] != "tea" || len(deeds) != 1 {
+		t.Fatalf("filled: %s %v %v", st, got, deeds)
+	}
+	ts[0].Call(ctx, map[string]any{"event": "tea", "emails": "bo@example.org"})
+	if got[1]["emails"] != "bo@example.org" {
+		t.Errorf("CONTROL: a call without it: %v", got[1])
+	}
+	ask = "Not done: ask them first whether they mean Erin Cooper"
+	if st, text := ts[0].Call(ctx, map[string]any{"event": "tea", "emails": "It"}); st != "refused" || text != ask || len(got) != 2 {
+		t.Errorf("to ask first: %s %q, called %d", st, text, len(got))
+	}
+	if _, why := fillIt(nil, "invite", map[string]any{"emails": "it"}); why == "" {
+		t.Error("CONTROL: nothing to fill it with, and it went")
 	}
 }

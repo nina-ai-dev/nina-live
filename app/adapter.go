@@ -148,7 +148,8 @@ func parentOf(own map[string]string, class string) string {
 type Judge func(plugin, tool, deed, class, force string) (done func(ok bool), refusal string)
 
 // tied gives a plugin's tools to her tasks by its adapter: the unnamed hidden, the deeds judged first.
-func tied(plugin, dir string, ts []tasks.Tool, judge Judge, logf func(string, ...any)) []tasks.Tool {
+// it: what a task's "it" is (core.ItFor; gesture.go fillIt); nil: never filled.
+func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (core.Entry, string), logf func(string, ...any)) []tasks.Tool {
 	ties, err := readAdapter(dir)
 	if err != nil && len(ts) > 0 {
 		logf("plugin %s: %v: its %d tools are hidden from her tasks", plugin, err, len(ts))
@@ -171,6 +172,11 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, logf func(string, ..
 				if deed == "" {
 					return call(ctx, args)
 				}
+				filled, ask := fillIt(it, deed, args) // the person's words named no thing: what is before them
+				if ask != "" {
+					return "refused", ask
+				}
+				args = filled
 				done, refusal := judge(plugin, name, deed, class, forceOf(ctx, args))
 				if refusal != "" {
 					return "refused", refusal
@@ -208,7 +214,7 @@ func tiedBuiltins(ts []tasks.Tool, builtins map[string]string, judge Judge, logf
 				rest = append(rest, t)
 			}
 		}
-		out = append(rest, tied(plugin, dir, mine, judge, logf)...)
+		out = append(rest, tied(plugin, dir, mine, judge, nil, logf)...)
 	}
 	return out
 }

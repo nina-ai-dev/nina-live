@@ -42,6 +42,9 @@ type Settings struct {
 	// Still: her screens' face does not move while she is asleep (nil: her config's screen.still). A screen's own
 	// setting, not her voice's: the user, 2026-12-08 (pero's Pi 4 runs hot; the screen saver blanks the rest)
 	Still *bool `json:"still,omitempty"`
+	// Attention: how much each kind of thing deserves to be before them, by how it was drawn ({"timer rang": 0.95});
+	// over each plugin's weight (core/attention.go: w_attend)
+	Attention map[string]float64 `json:"attention,omitempty"`
 }
 
 // stillArg reads the still action's argument: on or off, or "" for her config's.
@@ -175,6 +178,12 @@ func (k *Core) Action(action, arg string) (bool, error) {
 			return true, err
 		}
 		st.Still = v
+	case "attention": // {"class draw": weight}: what deserves to be before them (core/attention.go); "": each plugin's
+		m, err := attentionArg(arg)
+		if err != nil {
+			return true, err
+		}
+		st.Attention = m
 	case "dnd_spans": // her do-not-disturb times: a JSON list of {name, from, to, days, off} (core/dnd.go)
 		spans, err := dndSpans(arg)
 		if err != nil {
@@ -210,6 +219,8 @@ func (k *Core) Action(action, arg string) (bool, error) {
 
 // applySettings puts the settings to work and tells her screens.
 func (k *Core) applySettings(st Settings) error {
+	prefs := st.Attention
+	k.attendPrefs.Store(&prefs)
 	if k.mood != nil {
 		c := k.mood.C
 		if st.Persona != "" && st.Persona != "auto" {
