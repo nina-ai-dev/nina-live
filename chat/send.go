@@ -33,12 +33,19 @@ func (h *Hub) To(ctx context.Context, channel, to string) (Target, error) {
 	if channel != "" && h.channel(channel) == nil {
 		return Target{}, fmt.Errorf("no channel %q", channel)
 	}
-	for _, c := range h.st.chats(channel) { // her groups, by title
-		if c.Kind == Group && (strings.EqualFold(strings.TrimSpace(c.Name), want) || c.Chat.Chat == want) && has(h.st.settings(c.channel).Show, c.Chat.Chat) {
+	title := groupWords(want)               // "the Pero Theia group": Pero Theia
+	for _, c := range h.st.chats(channel) { // her groups, by title (or the id she gave for one: a choice card's)
+		if c.Kind == Group && (strings.EqualFold(strings.TrimSpace(c.Name), want) || strings.EqualFold(strings.TrimSpace(c.Name), title) ||
+			c.Chat.Chat == want || bookID(c.channel, c.Chat.Chat) == want) && has(h.st.settings(c.channel).Show, c.Chat.Chat) {
 			return Target{c.channel, c.Chat.Chat, firstOf(c.Name, c.Chat.Chat), Group}, nil
 		}
 	}
 	p, err := h.person(ctx, channel, want)
+	if errors.Is(err, ErrUnknown) { // no name of her book: one close to it (misheard), for the person to say whether they mean it
+		if near := h.Near(ctx, channel, want); len(near) > 0 {
+			return Target{}, &Near{Words: want, Options: near}
+		}
+	}
 	if err != nil {
 		return Target{}, err
 	}

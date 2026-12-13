@@ -166,7 +166,9 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 	t := tasks.Tool{Name: "chat_send", Domain: "chat",
 		Description: "Send a message of Nina's own on a messaging channel (" + chans + "): to everybody (one of her groups, " +
 			"by its name) or to a person of one of her groups (by their name as the person said it, or the id she gave for " +
-			"them when several answer to a name). Never to anybody else: not to someone in none of her groups. The person who asked is asked to confirm when they did not ask for exactly this.",
+			"them when several answer to a name). Never to anybody else: not to someone in none of her groups. The person who asked is asked to confirm when they did not ask for exactly this. " +
+			"Call it with the name as the person said it, even a name that sounds misheard: it finds her groups and the people in them " +
+			"itself, a name close to one of theirs offered to the person to confirm; never look the name up in other contacts first.",
 		Parameters: map[string]any{"type": "object", "required": []string{"to", "text"}, "properties": map[string]any{
 			"channel": map[string]any{"type": "string", "description": "the channel (" + chans + "); leave it out for any"},
 			"to":      map[string]any{"type": "string", "description": "the group's or the person's name, as the person said it; or the id (wa-…) of the one the person chose"},
@@ -214,6 +216,28 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 				}
 				return res, nil
 			})
+		}
+		if near := (*chat.Near)(nil); errors.As(err, &near) && p.which != nil { // a name close to one of her book's: the person says whether they mean it
+			c := personChoose{What: "whom to send to: " + strings.TrimSpace(to)}
+			for _, o := range near.Options {
+				c.Options = append(c.Options, struct {
+					ID     string         `json:"id"`
+					Label  string         `json:"label"`
+					Detail string         `json:"detail"`
+					Args   map[string]any `json:"args"`
+				}{ID: o.ID, Label: o.Name, Detail: o.Detail, Args: map[string]any{"to": o.ID, "channel": o.Channel}})
+			}
+			first := context.WithoutCancel(ctx)
+			return offerChoose(p.which, "chat_send", c, a, func(args map[string]any) (string, error) {
+				st, res := call(first, args)
+				if st == "error" || st == "refused" {
+					return "", fmt.Errorf("%s", res)
+				}
+				return res, nil
+			})
+		}
+		if near := (*chat.Near)(nil); errors.As(err, &near) {
+			return "ask", "Not sent: " + err.Error()
 		}
 		if errors.Is(err, chat.ErrSeveral) {
 			return "ask", "Not sent: " + err.Error() + ". Ask the person which one they mean, naming them as above."

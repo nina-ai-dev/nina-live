@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // Her book of people on a channel (the user, 2026-12-13: she said "cannot send" for a name said shorter than the
@@ -354,4 +355,158 @@ func (h *Hub) Plugin(channel string) string {
 		return c.plugin
 	}
 	return ""
+}
+
+// NearOption is a group or a person of her book whose name is close to words that name nothing in it.
+type NearOption struct {
+	ID      string // the book's id (wa-…): what a choice sends to again
+	Channel string
+	Name    string
+	Kind    string // Group or Direct
+	Detail  string // what tells it apart: "a group", a number's last four and their groups
+}
+
+// Near is ErrUnknown with the names close to the words (speech mishears a name: "Parul Taiya" for the group Pero
+// Theia, Pascal 2026-12-13): never sent to as they are; the person is asked whether they mean one (a choice card).
+type Near struct {
+	Words   string
+	Options []NearOption
+}
+
+func (e *Near) Error() string {
+	var ws []string
+	for _, o := range e.Options {
+		ws = append(ws, o.Name+" ("+o.Detail+") ["+o.ID+"]")
+	}
+	return fmt.Sprintf("%q is not a name of her book; close to it: %s. Ask the person whether they mean one, then send to "+
+		"that one's id; never to a name they did not confirm: %v", strings.TrimSpace(e.Words), strings.Join(ws, "; or "), ErrUnknown)
+}
+
+func (e *Near) Unwrap() error { return ErrUnknown }
+
+// MaxNear: at most this many close names offered
+const MaxNear = 3
+
+// Near: her groups and the people of her book whose names are close to words (none answering them as Find does),
+// the closest first: letters a few off (at most max(2, a third of the name's)), or alike in sound (Soundex's classes,
+// as the Google plugin's book compares addresses: at most one apart). For the person to confirm, never to send to.
+func (h *Hub) Near(ctx context.Context, channel, words string) []NearOption {
+	q := nameKey(groupWords(words))
+	if len([]rune(q)) < 3 {
+		return nil
+	}
+	type scored struct {
+		o    NearOption
+		s, d int
+	}
+	var hits []scored
+	try := func(o NearOption) {
+		if s, d, ok := closeName(q, nameKey(o.Name)); ok {
+			hits = append(hits, scored{o, s, d})
+		}
+	}
+	for _, g := range h.Groups(ctx, channel) {
+		if g.Name != "" {
+			try(NearOption{ID: g.ID, Channel: g.Channel, Name: g.Name, Kind: Group, Detail: "a group"})
+		}
+	}
+	for _, p := range h.Book(ctx, channel) {
+		var d []string
+		if p.Number != "" {
+			d = append(d, p.Number)
+		}
+		if len(p.Groups) > 0 {
+			d = append(d, "in "+strings.Join(p.Groups, ", "))
+		}
+		try(NearOption{ID: p.ID, Channel: p.Channel, Name: p.Name, Kind: Direct, Detail: strings.Join(d, ", ")})
+	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		if hits[i].s != hits[j].s {
+			return hits[i].s < hits[j].s
+		}
+		return hits[i].d < hits[j].d
+	})
+	var out []NearOption
+	for _, x := range hits {
+		if len(out) == MaxNear {
+			break
+		}
+		out = append(out, x.o)
+	}
+	return out
+}
+
+// groupWords: the words without what only says it is a group ("the …", "… group", "… chat")
+func groupWords(w string) string {
+	w = strings.TrimSpace(w)
+	low := strings.ToLower(w)
+	if strings.HasPrefix(low, "the ") {
+		w, low = strings.TrimSpace(w[4:]), low[4:]
+	}
+	for _, suf := range []string{" group", " chat", " group chat"} {
+		if strings.HasSuffix(low, suf) && len(low) > len(suf) {
+			w, low = strings.TrimSpace(w[:len(w)-len(suf)]), low[:len(low)-len(suf)]
+		}
+	}
+	return w
+}
+
+// nameKey: a name's letters and digits only, lower case ("Pero Theia": perotheia)
+func nameKey(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// closeName: q close to a name's key k: its letters at most max(2, a third of k's) apart, or their sound keys at most
+// one apart (k's of three or more, about as long). s: how far in sound, d: in letters (the closest first).
+func closeName(q, k string) (s, d int, ok bool) {
+	if k == "" {
+		return 0, 0, false
+	}
+	d = edits(q, k)
+	sq, sk := soundKey(q), soundKey(k)
+	s = edits(sq, sk)
+	byLetters := d <= max(2, len([]rune(k))/3)
+	bySound := len(sk) >= 3 && s <= 1 && abs(len(sq)-len(sk)) <= 1
+	return s, d, byLetters || bySound
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+// soundKey: a word's sound-alike key: Soundex's classes over every letter (a..z), the vowels and h, w, y dropped,
+// repeats collapsed, digits kept (nina-google-plugin's sound): "Parul Taiya" and "Pero Theia" are a letter apart
+func soundKey(s string) string {
+	const classes = "01230120022455012623010202"
+	var b []byte
+	last := byte(0)
+	for _, r := range s {
+		var code byte
+		switch {
+		case r >= 'a' && r <= 'z':
+			code = classes[r-'a']
+		case r >= '0' && r <= '9':
+			code = byte(r)
+		default:
+			continue
+		}
+		if code == '0' {
+			last = 0
+			continue
+		}
+		if code != last {
+			b = append(b, code)
+		}
+		last = code
+	}
+	return string(b)
 }

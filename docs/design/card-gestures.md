@@ -97,6 +97,9 @@ This is the existing choice port (docs/design/choice-port.md) with one more open
   consent" stays.
 - The contact rule of 2026-12-13 stays: the options are book entries only. An address in no book is refused, never
   offered.
+- A name no entry answers to, but close to some (misheard: "Parul Taiya" for the group Pero Theia, Pascal
+  2026-12-13): the close ones are the options (letters a few off, or alike in sound; at most three), one of them
+  asked as "do you mean …". Her WhatsApp book: chat_send (chat.Near); Google's: google_contacts_find's "close to it".
 
 "Find a contact" asked by the person shows the same list on the People card, with nothing waiting: a touch there is
 a pointing (C).
