@@ -581,6 +581,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		reads = append(reads, ws.Tool())
 	}
 	reads = append(reads, withMail(runtimePlugins, func() *procs { return a.procs })...) // her mail skill (skills.go)
+	reads = append(reads, withNews(runtimePlugins, func() *procs { return a.procs })...) // her news skill: her voice's own read
 	var stageLog func(string, map[string]any)                                            // her screens, once her voice is (the stage's "stage" events)
 	yt := w.Videos                                                                       // her screen's videos: a plugin's (Google's YouTube), nil: none
 	if yt == nil {                                                                       // a plugin's own process (procmedia.go): found at each call
@@ -1352,13 +1353,13 @@ func readTools(o Reader) []tasks.Tool {
 
 // voiceTools are Gemini Live's: the home's cards, the read tools and, with tasks, delegate.
 func voiceTools(k *core.Core, reads []tasks.Tool, cards string, can []string) dialogue.Tools {
-	return escalateCan(voiceToolsOf(k, newsToTasks(reads, can), cards, can), can)
+	return escalateCan(voiceToolsOf(k, newsToTasks(reads, can), cards, can), can, hasNews(reads))
 }
 
 // escalateCan: the escalate card, where it takes delegate's place, hands her tasks a goal: its words say what they can
 // read and do, as delegate's do (tasksCanWords).
-func escalateCan(t dialogue.Tools, can []string) dialogue.Tools {
-	if w := tasksCanWords(can); w != "" {
+func escalateCan(t dialogue.Tools, can []string, news bool) dialogue.Tools {
+	if w := tasksCanWordsOf(can, news); w != "" {
 		for _, g := range t.Decls {
 			for _, d := range g.FunctionDeclarations {
 				if d.Name == "home_escalate" {
@@ -1374,7 +1375,7 @@ func voiceToolsOf(k *core.Core, reads []tasks.Tool, cards string, can []string) 
 	var del *genai.FunctionDeclaration
 	var delFn dialogue.ToolFunc
 	if k.Tasks != nil && !k.Cfg.Escalate { // with tasks.escalate, the escalate card instead
-		del = &genai.FunctionDeclaration{Name: "delegate", Description: delegateWords(can),
+		del = &genai.FunctionDeclaration{Name: "delegate", Description: delegateWordsOf(can, hasNews(reads)),
 			ParametersJsonSchema: map[string]any{"type": "object", "properties": map[string]any{
 				"goal": map[string]any{"type": "string", "description": "the goal, in the person's terms, complete"}},
 				"required": []any{"goal"}}}
