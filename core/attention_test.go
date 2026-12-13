@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // A touch on her cards (core/attention.go): the item is read again by its id, and what its reader says is what is before
@@ -72,5 +74,85 @@ func TestATouchPutsTheEntryBeforeThemInSilence(t *testing.T) {
 	now += pointingFor + 1
 	if _, ok := k.Pointing(); ok {
 		t.Error("after its time: still before them")
+	}
+}
+
+// With her rules (ontology/attention composed in her director): a touched thing with levels (a place) is told of
+// once: her voice is given how it is and asked to ask whether that is comfortable; a touched contact is before them in
+// silence. Touched again a moment later, the place is not told of twice. CONTROLS: a person's touch says nothing; a
+// class her rules do not know is still before them (no rules on it), silent.
+func TestATouchedPlaceIsToldOfAndAContactIsNot(t *testing.T) {
+	withOntology(t, ontologyDir(t))
+	r := newRig(t, tasks.All)
+	if !r.k.knows("drawn(") {
+		t.Skip("the director has no attention member")
+	}
+	r.k.Cfg.ReadItem = func(_ context.Context, it Item) (Entry, error) {
+		switch it.ID {
+		case "office":
+			return Entry{Name: "the office", Words: "the office: temperature 27 °C (high), humidity 41 % (fair)"}, nil
+		case "g-00000000e1":
+			return Entry{Name: "Erin Cooper", Words: "Erin Cooper: mail erin.cooper@example.net"}, nil
+		case "zz":
+			return Entry{Name: "a gizmo", Words: "a gizmo"}, nil
+		}
+		return Entry{}, errors.New("unknown")
+	}
+	toldOf := func() (n int) {
+		r.v.mu.Lock()
+		defer r.v.mu.Unlock()
+		for _, x := range r.v.notes {
+			if strings.Contains(x, "ask whether that is comfortable") {
+				n++
+			}
+		}
+		return n
+	}
+	ctx := context.Background()
+	if _, err := r.k.Point(ctx, Item{Skill: "contacts", Class: "person", ID: "g-00000000e1"}, ViaRoom); err != nil {
+		t.Fatal(err)
+	}
+	if e, ok := r.k.Pointing(); !ok || e.ID != "g-00000000e1" || toldOf() != 0 {
+		t.Fatalf("CONTROL: a contact touched: %+v %v, told of %d", e, ok, toldOf())
+	}
+	if _, err := r.k.Point(ctx, Item{Skill: "home", Class: "place", ID: "office"}, ViaRoom); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 50 && toldOf() == 0; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if toldOf() != 1 {
+		t.Fatalf("the touched office told of %d times: %v", toldOf(), r.v.notes)
+	}
+	if e, _ := r.k.Pointing(); e.ID != "office" {
+		t.Fatalf("a later touch did not take it: %+v", e)
+	}
+	r.k.Point(ctx, Item{Skill: "home", Class: "place", ID: "office"}, ViaRoom)
+	if toldOf() != 1 {
+		t.Errorf("told of twice in a moment: %d", toldOf())
+	}
+	if _, err := r.k.Point(ctx, Item{Skill: "home", Class: "gizmo", ID: "zz"}, ViaRoom); err != nil {
+		t.Fatal(err)
+	}
+	if e, _ := r.k.Pointing(); e.ID != "zz" || toldOf() != 1 {
+		t.Errorf("CONTROL: an unknown class: %+v, told of %d", e, toldOf())
+	}
+}
+
+// A touched room reads as her home's model has it now (home_read's own lines, narrowed to the room), and a room it
+// has nothing of is not read (CONTROL).
+func TestATouchedRoomReadsAsHerHomeModelHasIt(t *testing.T) {
+	d := keptCalls{calls: make(chan string, 16)}
+	rigDevice = d
+	defer func() { rigDevice = nil }()
+	p := newPushRig(t)
+	p.reads(23.5)
+	e, err := p.k.ReadPlace("bedroom")
+	if err != nil || !strings.HasPrefix(e.Words, "the bedroom, now: ") || !strings.Contains(e.Words, "bedroom ventilation: stopped") ||
+		strings.Contains(e.Words, "living room") {
+		t.Fatalf("the bedroom: %+v %v", e, err)
+	}
+	if _, err := p.k.ReadPlace("garage"); err == nil {
+		t.Error("CONTROL: a room the model has nothing of was read")
 	}
 }

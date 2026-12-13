@@ -16,6 +16,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -51,6 +52,7 @@ type pointing struct {
 	n     int
 	entry *Entry
 	until float64
+	told  map[string]float64 // id → when she last told of it (anew: not a moment ago)
 }
 
 // Point: a person at one of her screens touched an item (via: where the touch came from, ViaRoom for her screens). →
@@ -69,6 +71,11 @@ func (k *Core) Point(ctx context.Context, it Item, via string) (Entry, error) {
 	}
 	e.Item = it // what was touched, whatever the reader filled in
 	now := k.Cfg.Now()
+	attend, tell := k.drawnTo(e, "touched")
+	if !attend { // her rules keep what is before them (what rang): this one waits beside it
+		k.gestureLog("beside", it, via, e.Name)
+		return e, nil
+	}
 	k.pointing.mu.Lock()
 	k.pointing.n++
 	n := k.pointing.n
@@ -82,17 +89,88 @@ func (k *Core) Point(ctx context.Context, it Item, via string) (Entry, error) {
 		}
 	}
 	if v := k.Voice(); v != nil {
-		v.Context("pointing", pointingLine(e))
+		v.Context("pointing", pointingLine(e, tell))
 	}
 	k.gestureLog("pointed", it, via, e.Name)
+	if tell { // a thing with levels of its own: how it is, and whether that is right (ontology/attention tell)
+		k.pointing.mu.Lock()
+		if k.pointing.told == nil {
+			k.pointing.told = map[string]float64{}
+		}
+		k.pointing.told[it.ID] = now
+		k.pointing.mu.Unlock()
+		if k.View != nil {
+			k.View.Say("attention", "info", tellOfLine(e))
+		}
+		k.gestureLog("told", it, via, e.Name)
+	}
 	time.AfterFunc(time.Duration(pointingFor)*time.Second, func() { k.endPointing(n) })
 	return e, nil
 }
 
+// drawnTo: her rules asked what becomes of a thing drawn to their attention (ontology/attention): whether it is before
+// them now (attend; false: it waits beside what is), and whether she tells how it is (tell_of, said now: agency tell_now;
+// quiet asked keeps it for later, and later is not built: it is then not said). The readings are her host's: what is
+// before them now and how it was drawn, and whether she told of this one a moment ago. With no rules that know
+// attention (an image without the member) it is before them, and nothing is said.
+func (k *Core) drawnTo(e Entry, how string) (attend, tell bool) {
+	K := e.Class
+	if k.gate == nil || !k.knows("drawn(") || !k.gate.L.T.Classes[K] || !atomName(K) {
+		return true, false
+	}
+	now := k.Cfg.Now()
+	atoms := []string{fmt.Sprintf("drawn(%s,%s)", K, how)}
+	k.pointing.mu.Lock()
+	if p := k.pointing.entry; p != nil && now <= k.pointing.until && k.gate.L.T.Classes[p.Class] && atomName(p.Class) {
+		atoms = append(atoms, fmt.Sprintf("attending(%s)", p.Class), "held_by(touched)")
+	} else {
+		atoms = append(atoms, "unattended")
+	}
+	if at, ok := k.pointing.told[e.ID]; !ok || now-at > pointingFor {
+		atoms = append(atoms, fmt.Sprintf("anew(%s)", K))
+	}
+	k.pointing.mu.Unlock()
+	out, err := k.tellHeld(k.gate, atoms...)
+	if err != nil {
+		if k.Log != nil {
+			k.Log.Diagnostic(now, "core", "attention: her rules on a touch", err.Error())
+		}
+		return true, false
+	}
+	k.gestureLog("rules", e.Item, "", strings.Join(out, " "))
+	attend = concluded(out, fmt.Sprintf("attend(%s,%s)", K, how))
+	tell = concluded(out, fmt.Sprintf("tell_of(%s)", K)) && concluded(out, fmt.Sprintf("say_now(%s)", K))
+	return attend, tell
+}
+
+// concluded: the atom among her rules' conclusions (written with or without spaces).
+func concluded(out []string, atom string) bool {
+	return slices.ContainsFunc(out, func(a string) bool { return strings.ReplaceAll(a, " ", "") == atom })
+}
+
+func atomName(s string) bool {
+	for i, r := range s {
+		if !(r >= 'a' && r <= 'z' || r == '_' || i > 0 && r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return s != ""
+}
+
+// tellOfLine: what her voice is to say of a touched thing with levels: how it is now, as its reader read it, and
+// whether that is right for them (the maintainer, 2026-12-13: "narrate the current value and ask if it's comfortable").
+func tellOfLine(e Entry) string {
+	return "The person touched this on her screen: " + e.Words + ". Tell them in a sentence how it is now, from these " +
+		"readings only, and ask whether that is comfortable for them. Change nothing: the touch asks for nothing."
+}
+
 // pointingLine: the voice's silent context for what is before them.
-func pointingLine(e Entry) string {
-	return "The person touched this on her screen, so it is before you both: " + e.Words + ". Say nothing about it on " +
-		"your own. When the person's next words name no one or nothing (\"send the message\", \"invite her\", \"what " +
+func pointingLine(e Entry, told bool) string {
+	own := "Say nothing about it on your own."
+	if told {
+		own = "You were asked to say how it is, once; nothing more on your own."
+	}
+	return "The person touched this on her screen, so it is before you both: " + e.Words + ". " + own + " When the person's next words name no one or nothing (\"send the message\", \"invite her\", \"what " +
 		"about him\"), they mean this " + e.Class + ": call the tool with its id or its address exactly as written here, " +
 		"never a name heard again. The touch itself asks for nothing."
 }
@@ -132,4 +210,20 @@ func (k *Core) gestureLog(kind string, it Item, via, detail string) {
 		d["detail"] = strings.TrimSpace(detail)
 	}
 	k.Log.Append(k.Cfg.Now(), "gesture", kind, "", "", d, 1)
+}
+
+// ReadPlace: a place her screens show (a room of her home's model, by its name there) as a touch reads it: what her
+// home's model and her rules have of it now, in the words home_read gives. Nothing known of it: an error (a touch on
+// it is not put before them: there is nothing to tell or to act on).
+func (k *Core) ReadPlace(id string) (Entry, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return Entry{}, fmt.Errorf("a place is its name")
+	}
+	text := k.homeRead(id)
+	_, lines, ok := strings.Cut(text, ":\n")
+	if !ok || !strings.HasPrefix(text, "The home now") {
+		return Entry{}, fmt.Errorf("her home's model has nothing of %s now", id)
+	}
+	return Entry{Name: id, Words: "the " + id + ", now: " + strings.ReplaceAll(lines, "\n", "; ")}, nil
 }

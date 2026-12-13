@@ -34,9 +34,12 @@ func (a *App) gesture(arg string) error {
 	return nil
 }
 
-// readItem: an item as its provider reads it now. Contacts: the contacts facility's entry by its id (contacts.go:
+// readItem: an item as its provider reads it now. A place (skill home): her home's model of it (core.ReadPlace). Contacts: the contacts facility's entry by its id (contacts.go:
 // every book of a plugin that provides contacts), read again from its own book.
 func (a *App) readItem(ctx context.Context, it core.Item) (core.Entry, error) {
+	if it.Skill == "home" && it.Class == "place" && a.K != nil { // a room her screens show: her home's model of it now
+		return a.K.ReadPlace(it.ID)
+	}
 	if it.Skill != "contacts" {
 		return core.Entry{}, fmt.Errorf("nothing here reads a %s's %s yet", it.Skill, it.Class)
 	}
