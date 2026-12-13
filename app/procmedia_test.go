@@ -65,7 +65,14 @@ func fakeMedia(t *testing.T) (*httptest.Server, func() []string) {
 				res = text(map[string]any{"left": "theirs", "event": "Dentist (2026-12-07 10:00)"})
 			case "nina_agenda_add", "nina_agenda_remove", "nina_agenda_event":
 				res = text(map[string]any{})
-			case "nina_mail_search", "nina_mail_read", "nina_mail_draft": // her mail: the provider answers in words
+			case "nina_mail_draft":
+				if to, _ := q.Params.Args["to"].(string); strings.Contains(to, "zed@") && q.Params.Args["confirmed"] == nil {
+					// askperson_test.go: an address its book does not know (nina-google-plugin 0.16.0)
+					res = map[string]any{"content": []any{map[string]any{"type": "text", "text": `{"ask_person":{"what":"draft a mail to: zed@example.net (spelled: z e d, at example dot net)","confirm":"zed@example.net"}}`}}}
+					break
+				}
+				res = map[string]any{"content": []any{map[string]any{"type": "text", "text": q.Params.Name + " answered"}}}
+			case "nina_mail_search", "nina_mail_read": // her mail: the provider answers in words
 				res = map[string]any{"content": []any{map[string]any{"type": "text", "text": q.Params.Name + " answered"}}}
 			default:
 				res = map[string]any{"content": []any{map[string]any{"type": "text", "text": "no such tool"}}, "isError": true}
