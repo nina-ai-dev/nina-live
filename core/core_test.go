@@ -1091,7 +1091,7 @@ func TestNinaTakesOnlyHerOwnEventsOffACalendar(t *testing.T) {
 	said("yoga", "", "refused", "I did not find one event by that name on my calendar")
 	// a repeating event, as the person said (nina-controller, 2026-12-13): asked when not said; one; all. CONTROL: a
 	// calendar she may only read is said so
-	said("swim", "", "refused", "That event on my calendar repeats. Just this one, or all of them?")
+	said("swim", "", "refused", "That event on my calendar repeats. Just this one, or all of them? ("+agenda.ScopeAgain+")")
 	scoped := func(due, scope, words string) {
 		t.Helper()
 		args := map[string]any{"intent": "REMOVE", "summary": "swim", "calendar": "nina", "scope": scope}
