@@ -1747,6 +1747,26 @@ func (k *Core) agendaTold(ctx context.Context, o metishome.Outcome, wrote <-chan
 	return o
 }
 
+// AskedAgain: a card's answer that asks the person for something the call left out (refused, with a question or a
+// "tell me": "Which room?", "Tell me its day.", "Just this one, or all of them?") lets her voice call again with what
+// the person already said, for every card and rule (Pascal, 2026-12-13: "remove all of them, every one of them" came
+// with no scope, and she asked the person again; nina-controller: general, not for one slot). A consent question is
+// never refused (held, suggest, ask_person): it is the person's yes, and it is left as it is.
+func AskedAgain(o metishome.Outcome) metishome.Outcome {
+	if o.Status != "refused" || !asksThePerson(o.Text) {
+		return o
+	}
+	o.Text = strings.TrimSpace(o.Text) + " (" + CallAgain + ")"
+	return o
+}
+
+// CallAgain is what her voice is told with such a question.
+const CallAgain = "If the person already said it, call again now with it in the call; ask them only if they have not said it."
+
+func asksThePerson(text string) bool {
+	return strings.Contains(text, "?") || strings.Contains(strings.ToLower(text), "tell me")
+}
+
 // soleIntent: a card with one intent only takes it when the voice leaves it out (Pascal, 2026-12-13: "stop following
 // the BBC News feed" came to home_escalate with a goal and no intent, and failed as "the call needs an intent"); a card
 // of several intents is never guessed for.
@@ -1916,7 +1936,7 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 				if ctx.Value(herOwnTask{}) != nil { // a wish's acting task (pursuit.go): each call is her own idea, and
 					role = FromHerTask // a deed of it done is the round's gain (gate.go rulesAsking.Done)
 				}
-				o := k.Call(metishome.WithRole(c, role), name, args)
+				o := AskedAgain(k.Call(metishome.WithRole(c, role), name, args))
 				return o.Status, o.Text
 			}})
 	}

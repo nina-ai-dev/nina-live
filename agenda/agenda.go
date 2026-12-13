@@ -99,7 +99,7 @@ func (h *Host) Told(w Write) (status, text string) {
 	case w.Err == "left: "+LeftUnclear:
 		return "refused", fmt.Sprintf("I did not find one event by that name on %s: there is none, or there are several. Tell me its day.", where)
 	case w.Err == "left: "+LeftRepeating:
-		return "refused", fmt.Sprintf("That event on %s repeats. Just this one, or all of them? (%s)", where, ScopeAgain)
+		return "refused", fmt.Sprintf("That event on %s repeats. Just this one, or all of them?", where)
 	case w.Err == "left: "+LeftReadonly:
 		return "refused", "That calendar is read-only for me, so I can't take it off."
 	case strings.HasPrefix(w.Err, `no "`) && strings.HasSuffix(w.Err, `" on it`):
@@ -107,12 +107,6 @@ func (h *Host) Told(w Write) (status, text string) {
 	}
 	return "failed", fmt.Sprintf("It did not reach %s, so it is not done.", where)
 }
-
-// ScopeAgain is what her voice is told with a repeating event's question: the person may have said which already
-// (Pascal, 2026-12-13: "remove all of the Nina repeat check events, every one of them" came with no scope, and she
-// asked "just this one, or all of them?" again), so she calls again with it, and asks only when they have not.
-const ScopeAgain = `If the person already said which, call again now with scope "all", or scope "one" and its day in due; ` +
-	`ask them only if they have not said.`
 
 // GoogleDefault are the handles on Google's own services (the agenda on Google by the person's choice, no
 // agenda: map in her config): her calendar and the person's are the account's primary calendar, the tasks

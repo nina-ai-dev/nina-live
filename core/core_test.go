@@ -1091,7 +1091,7 @@ func TestNinaTakesOnlyHerOwnEventsOffACalendar(t *testing.T) {
 	said("yoga", "", "refused", "I did not find one event by that name on my calendar")
 	// a repeating event, as the person said (nina-controller, 2026-12-13): asked when not said; one; all. CONTROL: a
 	// calendar she may only read is said so
-	said("swim", "", "refused", "That event on my calendar repeats. Just this one, or all of them? ("+agenda.ScopeAgain+")")
+	said("swim", "", "refused", "That event on my calendar repeats. Just this one, or all of them?")
 	scoped := func(due, scope, words string) {
 		t.Helper()
 		args := map[string]any{"intent": "REMOVE", "summary": "swim", "calendar": "nina", "scope": scope}
@@ -1360,4 +1360,47 @@ func TestACardOfOneIntentTakesIt(t *testing.T) {
 	if got := r.k.soleIntent("home_agenda", map[string]any{"summary": "Milk"}); got["intent"] != nil {
 		t.Fatalf("CONTROL: an intent guessed for the agenda: %v", got)
 	}
+}
+
+// TestAnAnswerThatAsksLetsHerCallAgain: a card's refusal that asks the person for something the call left out reaches
+// her voice with leave to call again with what the person already said, for every card and rule (nina-controller,
+// 2026-12-13). CONTROL: a refusal that asks nothing, a consent question (never refused) and a done are left as they are.
+func TestAnAnswerThatAsksLetsHerCallAgain(t *testing.T) {
+	for _, c := range []struct {
+		o    metishome.Outcome
+		more bool
+	}{
+		{metishome.Outcome{Status: "refused", Text: "That event on my calendar repeats. Just this one, or all of them?"}, true},
+		{metishome.Outcome{Status: "refused", Text: "I can't tell which light you mean: there is one in the kitchen. Which room?"}, true},
+		{metishome.Outcome{Status: "refused", Text: "I did not find one event by that name on my calendar. Tell me its day."}, true},
+		{metishome.Outcome{Status: "refused", Text: "That event on my calendar is yours, not one I put there: I left it."}, false},
+		{metishome.Outcome{Status: "held", Text: "May I unlock the front door?"}, false},
+		{metishome.Outcome{Status: "done", Text: "Which one did I turn on? The kitchen light."}, false},
+	} {
+		got := AskedAgain(c.o)
+		if want := c.o.Text + " (" + CallAgain + ")"; c.more && got.Text != want || !c.more && got != c.o {
+			t.Errorf("%s %q became %q", c.o.Status, c.o.Text, got.Text)
+		}
+	}
+	// through her card itself: the agenda's question about a repeating event
+	cal := &herCalendar{}
+	rigAgenda = &agenda.Host{Entities: testHandles, Backend: cal}
+	defer func() { rigAgenda = nil }()
+	r := newRig(t, tasks.All)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	for _, tl := range r.k.HomeToolsFrom(FromVoice) {
+		if tl.Name != "home_agenda" {
+			continue
+		}
+		st, text := tl.Call(ctx, map[string]any{"intent": "REMOVE", "summary": "swim", "calendar": "nina"})
+		if st != "refused" || !strings.HasSuffix(text, "all of them? ("+CallAgain+")") {
+			t.Fatalf("the voice's card: %s %q", st, text)
+		}
+		if st, text = tl.Call(ctx, map[string]any{"intent": "REMOVE", "summary": "dentist", "calendar": "nina"}); strings.Contains(text, CallAgain) {
+			t.Fatalf("a refusal that asks nothing: %s %q", st, text)
+		}
+		return
+	}
+	t.Fatal("no home_agenda among her cards")
 }
