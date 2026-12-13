@@ -76,6 +76,9 @@ func (h *Host) Next() (<-chan Write, func()) {
 	}
 }
 
+// NoStart: an event asked for with no day or time said; nothing is put on the calendar (Told: refused, asked when).
+const NoStart = "no start said"
+
 // Told: a write's outcome in her words, for the request that asked for it. status "": it went (said: her rules' own
 // line, or what was taken off); refused: left on the calendar, and why; failed: it did not reach the calendar or list.
 func (h *Host) Told(w Write) (status, text string) {
@@ -102,6 +105,9 @@ func (h *Host) Told(w Write) (status, text string) {
 		return "refused", fmt.Sprintf("That event on %s repeats. Just this one, or all of them?", where)
 	case w.Err == "left: "+LeftReadonly:
 		return "refused", "That calendar is read-only for me, so I can't take it off."
+	case w.Err == NoStart:
+		return "refused", fmt.Sprintf("I put nothing on %s: no day and time was said for %q. Ask the person when it is, "+
+			"unless they did not ask for a new event at all.", where, w.Summary)
 	case strings.HasPrefix(w.Err, `no "`) && strings.HasSuffix(w.Err, `" on it`):
 		return "refused", fmt.Sprintf("There is no %s on %s.", strings.TrimSuffix(strings.TrimPrefix(w.Err, "no "), " on it"), where)
 	}
@@ -173,6 +179,10 @@ func (h *Host) write(kind, target string, p map[string]any) {
 		at := str(p["start"])
 		if at == "" {
 			at = str(p["due"]) // the voice put the time there (pero, 2026-11-26: the event had gone to the next hour)
+		}
+		if strings.TrimSpace(at) == "" { // no time said: asked, never made up (Pascal, 2026-12-13: "invite X to my Y
+			w.Err = NoStart // event" put a Y event at the next hour, its time said by nobody)
+			break
 		}
 		if start, err = parseTime(at, h.now()); err == nil {
 			mins := num(p["minutes"])

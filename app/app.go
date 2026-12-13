@@ -836,6 +836,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		a.Market.dir = func(name string) string { return a.listedPlugin(name).Path }
 		a.Market.procs = func() *procs { return a.procs }
+		a.Market.wired = wiredSkills(runtimePlugins) // her voice's skill tools are made from these (withNews, withMail)
 		a.Market.reload = a.reloadPlugins
 		a.Market.disable, a.Market.enable, a.Market.off = a.DisablePlugin, a.EnablePlugin, a.live.isOff
 		a.Market.test = func(ctx context.Context, name string) (string, error) {

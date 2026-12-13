@@ -204,3 +204,81 @@ func TestAHomeInstalledWhileSheRunsWiresIt(t *testing.T) {
 		t.Fatalf("no restart here: %q", s)
 	}
 }
+
+// A plugin installed or upgraded while she runs that provides of her skills other than at her start (feeds 0.1.1 ->
+// 0.2.0: its news skill new) makes her start again by herself, a few seconds on, and says so: her voice's skill tools
+// (news, mail) are put together at her start (Pascal, 2026-12-13: "what is the news today?" went to a task and was
+// refused until she was started again). CONTROL: a plugin providing nothing, or what it provided at her start,
+// restarts nothing; where she cannot restart herself, the person is told.
+func TestASkillProvidedAnewWhileSheRunsRestartsHer(t *testing.T) {
+	tgz := func(files map[string]string) []byte {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		w := tar.NewWriter(z)
+		for n, c := range files {
+			w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "top/" + n, Mode: 0o644, Size: int64(len(c))})
+			w.Write([]byte(c))
+		}
+		w.Close()
+		z.Close()
+		return b.Bytes()
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-plugins/"):
+			w.Write(tgz(map[string]string{market.ManifestPath: `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
+			  {"name": "feeds", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-feeds-plugin"}},
+			  {"name": "mailer", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-mailer-plugin"}},
+			  {"name": "search", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-search-plugin"}}]}`}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-feeds-plugin/"):
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: feeds\nversion: 0.2.0\nmodule: {wasm: nina-feeds.wasm}\nprovides: {news: [headlines]}\n"}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-mailer-plugin/"):
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: mailer\nversion: 0.3.0\nmodule: {wasm: nina-mailer.wasm}\nprovides: {mail: [read, draft]}\n"}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-search-plugin/"):
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: search\nversion: 0.1.0\nmodule: {wasm: nina-search.wasm}\n"}))
+		case strings.Contains(r.URL.Path, "/releases/download/"): // each one's module (market.Store.Releases)
+			w.Write([]byte("\x00asm\x01\x00\x00\x00"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	was := HomeRestartAfter
+	HomeRestartAfter = 10 * time.Millisecond
+	defer func() { HomeRestartAfter = was }()
+	restarted := make(chan bool, 4)
+	m := newMarket(Config{PluginStore: t.TempDir()}, func() { restarted <- true })
+	m.st.Codeload, m.st.Releases = srv.URL, srv.URL
+	m.reload = func() {}
+	// at her start: feeds 0.1.1 provided nothing, mailer already provided its mail
+	m.wired = map[string]string{"feeds": "", "mailer": skillsKey(Provides{Mail: []string{"read", "draft"}})}
+	restartedSoon := func() bool {
+		select {
+		case <-restarted:
+			return true
+		case <-time.After(300 * time.Millisecond):
+			return false
+		}
+	}
+	for _, name := range []string{"search", "mailer"} {
+		if _, err := m.Action("plugin_install", name); err != nil {
+			t.Fatal(err)
+		}
+		if last := m.View()["last"].(string); strings.Contains(last, "skills") || restartedSoon() {
+			t.Fatalf("%s: its skills as at her start: %q, or she restarted", name, last)
+		}
+	}
+	if _, err := m.Action("plugin_install", "feeds"); err != nil {
+		t.Fatal(err)
+	}
+	if last := m.View()["last"].(string); !strings.Contains(last, "she starts again in a few seconds to take its skills") || !restartedSoon() {
+		t.Fatalf("news provided anew while she runs: %q, or no restart", last)
+	}
+	m.restart = nil
+	if s := m.wireSkills("feeds", Provides{News: []string{"headlines"}}); s != "; its skills are hers at her next start" {
+		t.Fatalf("no restart here: %q", s)
+	}
+	if got := skillsKey(Provides{}); got != "" {
+		t.Fatalf("nothing provided: %q", got)
+	}
+}

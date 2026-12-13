@@ -93,6 +93,7 @@ type Gate struct {
 	cur     *Turn
 	turns   map[string]*Turn
 	once    map[string]Verdict
+	answers map[string]string // a call's once key → its first answer (status: text), what a repeat of it is told
 	tasks   map[string]string // a delegated task's id → the turn that asked for it
 	force   map[string]string // … → the force of that turn: what the task does on its way is said with it
 	quote   map[string]string // a turn's evidence (normalized) → the deed it was first given for
@@ -102,7 +103,7 @@ type Gate struct {
 
 // New: a gate in shadow mode unless enforce.
 func New(enforce bool, rec Recorder) *Gate {
-	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, tasks: map[string]string{}, force: map[string]string{}, quote: map[string]string{}}
+	return &Gate{Enforce: enforce, Record: rec, turns: map[string]*Turn{}, once: map[string]Verdict{}, answers: map[string]string{}, tasks: map[string]string{}, force: map[string]string{}, quote: map[string]string{}}
 }
 
 func (g *Gate) now() float64 {
@@ -300,12 +301,18 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		g.rec("verdict", p.Turn, map[string]any{"tool": name, "outcome": v.Outcome, "reason": v.Reason, "enforced": g.Enforce})
 		RecordToolVerdict(ctx, "dialogue", v.Outcome, v.Reason, g.Enforce)
 		if g.Enforce && v.Outcome != Committed {
-			return refusal(v)
+			r := refusal(v)
+			if a := g.answerOf(p); v.Outcome == Duplicate && a != "" {
+				r["text"] = "Already called in this turn with the same words, and already answered: " + a +
+					" Go by that answer: this call started nothing more."
+			}
+			return r
 		}
 		if p.Kind != "observation" && knownForce(p.Act) {
 			ctx = WithForce(ctx, p.Act)
 		}
 		res := fn(ctx, p.Args)
+		g.answered(p, res)
 		if name == "delegate" && t != nil && !t.Note {
 			if id := str(res["task"]); id != "" {
 				g.mu.Lock()
@@ -316,6 +323,32 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		}
 		return res
 	}
+}
+
+// answered keeps a call's first answer, for a repeat of it in the same turn (Pascal, 2026-12-13: her escalation
+// refused, "nobody asked for it", then the same call again told only "already submitted in this turn", and she
+// promised the person a note that no task would bring).
+func (g *Gate) answered(p Proposal, res map[string]any) {
+	text := strings.TrimSpace(str(res["text"]))
+	if text == "" {
+		return
+	}
+	if st := str(res["status"]); st != "" {
+		text = st + ": " + text
+	}
+	k := onceKey(p)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if _, ok := g.answers[k]; !ok {
+		g.answers[k] = text
+	}
+}
+
+// answerOf: the first answer of the call p repeats ("": none kept).
+func (g *Gate) answerOf(p Proposal) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.answers[onceKey(p)]
 }
 
 // TaskFrom: a task was started for the current turn by the rules (the escalate card), or is steered: what it asks
