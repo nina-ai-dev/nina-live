@@ -18,7 +18,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -58,6 +60,7 @@ type pointing struct {
 	n     int
 	entry *Entry
 	at    float64 // when it was drawn
+	how   string  // how it was drawn (touched, rang)
 	until float64
 	told  map[string]float64 // id → when she last told of it (anew: not a moment ago)
 }
@@ -77,26 +80,34 @@ func (k *Core) Point(ctx context.Context, it Item, via string) (Entry, error) {
 		return Entry{}, err
 	}
 	e.Item = it // what was touched, whatever the reader filled in
+	k.attendTo(e, "touched", via)
+	return e, nil
+}
+
+// attendTo: a thing drawn to their attention (how: touched, rang; via: by whom or what), as her rules say: before
+// them now (false: it waits beside what is), the voice's and her task's context, and told of when it has levels.
+func (k *Core) attendTo(e Entry, how, via string) bool {
+	it := e.Item
 	now := k.Cfg.Now()
-	attend, tell := k.drawnTo(e, "touched")
+	attend, tell := k.drawnTo(e, how)
 	if !attend { // her rules keep what is before them (what rang): this one waits beside it
 		k.gestureLog("beside", it, via, e.Name)
-		return e, nil
+		return false
 	}
 	k.pointing.mu.Lock()
 	k.pointing.n++
 	n := k.pointing.n
-	k.pointing.entry, k.pointing.at, k.pointing.until = &e, now, now+pointingFor
+	k.pointing.entry, k.pointing.at, k.pointing.how, k.pointing.until = &e, now, how, now+pointingFor
 	k.pointing.mu.Unlock()
 	if k.World != nil {
-		ev := semhome.Event{At: now, Kind: "tell", Person: "a person at her screen (" + via + ")", ID: Attention, Var: "before",
+		ev := semhome.Event{At: now, Kind: "tell", Person: drawer(how, via), ID: Attention, Var: "before",
 			Value: it.Class + " " + it.Skill + ":" + it.ID, Until: now + pointingFor}
 		if _, err := k.World.Apply(ev); err != nil && k.Log != nil {
 			k.Log.Diagnostic(now, "core", "attention: what was touched", err.Error())
 		}
 	}
 	if v := k.Voice(); v != nil {
-		v.Context("pointing", pointingLine(e, tell))
+		v.Context("pointing", pointingLine(e, how, tell))
 	}
 	k.gestureLog("pointed", it, via, e.Name)
 	if tell { // a thing with levels of its own: how it is, and whether that is right (ontology/attention tell)
@@ -112,7 +123,15 @@ func (k *Core) Point(ctx context.Context, it Item, via string) (Entry, error) {
 		k.gestureLog("told", it, via, e.Name)
 	}
 	time.AfterFunc(time.Duration(pointingFor)*time.Second, func() { k.endPointing(n) })
-	return e, nil
+	return true
+}
+
+// drawer: who drew the attention, for her world's entry.
+func drawer(how, via string) string {
+	if how == "touched" {
+		return "a person at her screen (" + via + ")"
+	}
+	return via
 }
 
 // drawnTo: her rules asked what becomes of a thing drawn to their attention (ontology/attention): whether it is before
@@ -129,7 +148,7 @@ func (k *Core) drawnTo(e Entry, how string) (attend, tell bool) {
 	atoms := []string{fmt.Sprintf("drawn(%s,%s)", K, how)}
 	k.pointing.mu.Lock()
 	if p := k.pointing.entry; p != nil && now <= k.pointing.until && k.gate.L.T.Classes[p.Class] && atomName(p.Class) {
-		atoms = append(atoms, fmt.Sprintf("attending(%s)", p.Class), "held_by(touched)")
+		atoms = append(atoms, fmt.Sprintf("attending(%s)", p.Class), fmt.Sprintf("held_by(%s)", heldBy(k.pointing.how)))
 	} else {
 		atoms = append(atoms, "unattended")
 	}
@@ -148,6 +167,25 @@ func (k *Core) drawnTo(e Entry, how string) (attend, tell bool) {
 	attend = concluded(out, fmt.Sprintf("attend(%s,%s)", K, how))
 	tell = concluded(out, fmt.Sprintf("tell_of(%s)", K)) && concluded(out, fmt.Sprintf("say_now(%s)", K))
 	return attend, tell
+}
+
+// heldBy: how what is before them was drawn, as her rules name it (a touch, when nothing says).
+func heldBy(how string) string {
+	if how == "" {
+		return "touched"
+	}
+	return how
+}
+
+// Rang: a timer, an alarm or a reminder rang (its slot, what it was for): it draws their attention by itself, so
+// "stop", "cancel it" is about it (ontology/attention: drawn(timer, rang)). Its ring is said by its own note.
+func (k *Core) Rang(slot, subject string) {
+	if subject == "" {
+		subject = "the timer"
+	}
+	e := Entry{Item: Item{Skill: "timers", Class: "timer", ID: slot}, Name: subject,
+		Words: fmt.Sprintf("the timer %q (#%s), which has just rung", subject, strings.TrimPrefix(slot, "k"))}
+	k.attendTo(e, "rang", "the timer itself")
 }
 
 // concluded: the atom among her rules' conclusions (written with or without spaces).
@@ -172,12 +210,16 @@ func tellOfLine(e Entry) string {
 }
 
 // pointingLine: the voice's silent context for what is before them.
-func pointingLine(e Entry, told bool) string {
+func pointingLine(e Entry, how string, told bool) string {
 	own := "Say nothing about it on your own."
 	if told {
 		own = "You were asked to say how it is, once; nothing more on your own."
 	}
-	return "The person touched this on her screen, so it is before you both: " + e.Words + ". " + own + " When the person's next words name no one or nothing (\"send the message\", \"invite her\", \"what " +
+	first := "The person touched this on her screen, so it is before you both: "
+	if how == "rang" {
+		first, own = "This rang by itself, so it is before you both: ", "Its ring is said by its own note."
+	}
+	return first + e.Words + ". " + own + " When the person's next words name no one or nothing (\"send the message\", \"invite her\", \"what " +
 		"about him\"), they mean this " + e.Class + ": hand it to your task as they said it, with \"it\" where the " +
 		e.Class + " goes (\"send it the message: …\"); her host knows what is before them, fills it in or has your task " +
 		"ask first. Never a name heard again in its place. Aloud, say of an address only what comes before the @ and of a number only its last " +
@@ -254,10 +296,10 @@ func (k *Core) ItFor(deed string) (Entry, string) {
 	now := k.Cfg.Now()
 	k.pointing.mu.Lock()
 	var e *Entry
-	at := 0.0
+	at, how := 0.0, ""
 	if k.pointing.entry != nil && now <= k.pointing.until {
 		c := *k.pointing.entry
-		e, at = &c, k.pointing.at
+		e, at, how = &c, k.pointing.at, k.pointing.how
 	}
 	k.pointing.mu.Unlock()
 	outcome := "no_thing"
@@ -268,7 +310,7 @@ func (k *Core) ItFor(deed string) (Entry, string) {
 		}
 	}
 	if e != nil && k.gate != nil && k.knows("bare(") && k.gate.L.T.Classes[e.Class] && atomName(e.Class) && atomName(deed) {
-		atoms := []string{fmt.Sprintf("bare(%s)", deed), fmt.Sprintf("attending(%s)", e.Class), "held_by(touched)", "single"}
+		atoms := []string{fmt.Sprintf("bare(%s)", deed), fmt.Sprintf("attending(%s)", e.Class), fmt.Sprintf("held_by(%s)", heldBy(how)), "single"}
 		if now-at > lately {
 			atoms = append(atoms, "long_ago")
 		} else {
@@ -316,9 +358,10 @@ func (k *Core) itLine() string {
 	if e == nil || now > k.pointing.until {
 		return ""
 	}
-	return fmt.Sprintf("before them: %s (a %s, touched %d s ago). When the person's words name a deed and no one or "+
-		"nothing (\"send the message\", \"invite her\"), write \"it\" where it goes: the host fills it in, or tells you what "+
-		"to ask first.", e.Name, e.Class, int(now-k.pointing.at))
+	return fmt.Sprintf("before them: %s (a %s, %s %d s ago). When the person's words name a deed and no one or "+
+		"nothing (\"send the message\", \"invite her\", \"cancel it\"), write \"it\" where it goes, and on her home's "+
+		"tools it: true: the host fills it in, or tells you what to ask first.", e.Name, e.Class, heldBy(k.pointing.how),
+		int(now-k.pointing.at))
 }
 
 // ── w_attend: how much a thing deserves to be before them (ontology/attention's weight port): the person's
@@ -370,4 +413,72 @@ func attentionArg(arg string) (map[string]float64, error) {
 		}
 	}
 	return m, nil
+}
+
+// homeIt: a home tool's call with it (the person's words named the deed and no thing): its slots filled from what is
+// before them, as her rules say for the verb's deed (the gate's bridge: its offer's deed and class), or what the task
+// is to say or ask instead. A call without it is as it was.
+func (k *Core) homeIt(domain string, args map[string]any) (map[string]any, string) {
+	v, has := args["it"]
+	if !has {
+		return args, ""
+	}
+	args = maps.Clone(args)
+	delete(args, "it")
+	if b, ok := v.(bool); ok && !b {
+		return args, ""
+	}
+	verb, _ := args["intent"].(string)
+	deed := ""
+	if k.gate != nil {
+		if p := k.gate.L.Plugins[domain]; p != nil && p.Bridge != nil {
+			deed = p.Bridge.Offers[verb].Deed
+		}
+	}
+	if deed == "" {
+		return nil, "Not done: " + verb + " is done on no thing here, so it cannot be \"it\". Call it without it."
+	}
+	e, ask := k.ItFor(deed)
+	if ask != "" {
+		return nil, ask
+	}
+	if e.Skill != domain {
+		return nil, "Not done: what is before them (" + e.Name + ") is not one of these. Ask the person what they mean."
+	}
+	slots, ok := k.homeSlots(e)
+	if !ok {
+		return nil, "Not done: " + e.Name + " is over (it rang and nothing of it is set any more): there is nothing of it " +
+			"left to " + strings.ToLower(verb) + ". Tell the person so, in a few words."
+	}
+	for s, x := range slots {
+		args[s] = x
+	}
+	return args, ""
+}
+
+// homeSlots: how a home card's verbs name a thing before them, read now (false: it is no longer there).
+func (k *Core) homeSlots(e Entry) (map[string]any, bool) {
+	switch e.Skill {
+	case "timers":
+		if k.Timers != nil && k.Timers.IsSet(e.ID) {
+			n, err := strconv.Atoi(strings.TrimPrefix(e.ID, "k"))
+			return map[string]any{"number": n}, err == nil
+		}
+	}
+	return nil, false
+}
+
+// withIt: a home tool's parameters with it, for words that name the deed and no thing.
+func withIt(params map[string]any) map[string]any {
+	props, ok := params["properties"].(map[string]any)
+	if !ok {
+		return params
+	}
+	out := maps.Clone(params)
+	p := maps.Clone(props)
+	p["it"] = map[string]any{"type": "boolean", "description": "true when the person's words name the deed and no " +
+		"thing (\"cancel it\", \"stop\"): the host fills in what is before them (a timer that just rang), or tells you " +
+		"what to ask first. Leave the thing's own field empty then."}
+	out["properties"] = p
+	return out
 }

@@ -243,3 +243,54 @@ func TestThePersonsWeightDecidesWhatIsBeforeThem(t *testing.T) {
 		t.Errorf("weighed over the contact, the place was not taken: %+v", e)
 	}
 }
+
+// A timer that rang draws their attention by itself (drawn(timer, rang)): "cancel it" is that one. Her task calls the
+// timers' card with it, and her host fills the number of the alarm that rang; once it is cancelled, it again is said
+// to be over, and the other timer set stays. CONTROLS: with nothing before them she asks what; a verb done on no thing (QUERY) takes no it.
+func TestCancelItIsTheAlarmThatRang(t *testing.T) {
+	withOntology(t, ontologyDir(t))
+	r := newRig(t, tasks.All)
+	if !r.k.knows("bare(") || r.k.Timers == nil {
+		t.Skip("the director has no attention member, or no timers")
+	}
+	var tool tasks.Tool
+	for _, x := range r.k.HomeToolsFrom(FromTask) {
+		if x.Name == "home_timers" {
+			tool = x
+		}
+	}
+	if props, _ := tool.Parameters["properties"].(map[string]any); props["it"] == nil {
+		t.Fatalf("the timers' card takes no it: %v", tool.Parameters)
+	}
+	ctx := context.Background()
+	if st, text := tool.Call(ctx, map[string]any{"intent": "CANCEL", "it": true}); st != "refused" || !strings.Contains(text, "nothing is before them") {
+		t.Fatalf("nothing rang yet: %s %q", st, text)
+	}
+	if st, text := tool.Call(ctx, map[string]any{"intent": "QUERY", "it": true}); st != "refused" || !strings.Contains(text, "done on no thing") {
+		t.Errorf("CONTROL: a read with it: %s %q", st, text)
+	}
+	homeCall(t, r.k, "home_timers", map[string]any{"intent": "SET", "minutes": 30, "subject": "the oven"}) // another, set
+	homeCall(t, r.k, "home_timers", map[string]any{"intent": "REPEAT", "minutes": 0.01, "subject": "stretch"})
+	waitHeard(t, r.v, "stretch")
+	for i := 0; ; i++ {
+		if e, ok := r.k.Pointing(); ok && e.Class == "timer" && e.Name == "stretch" {
+			break
+		}
+		if i > 50 {
+			t.Fatal("the ring drew no attention")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !slices.ContainsFunc(r.k.WorldLines(), func(l string) bool { return strings.HasPrefix(l, "before them: stretch (a timer, rang") }) {
+		t.Errorf("her task's world: %v", r.k.WorldLines())
+	}
+	if st, text := tool.Call(ctx, map[string]any{"intent": "CANCEL", "it": true}); st != "done" {
+		t.Fatalf("cancel it: %s %q", st, text)
+	}
+	if set := r.k.Timers.Set(); len(set) != 1 || !strings.Contains(set[0], "the oven") {
+		t.Fatalf("cancel it left: %v (the oven alone)", set)
+	}
+	if st, text := tool.Call(ctx, map[string]any{"intent": "CANCEL", "it": true}); st != "refused" || !strings.Contains(text, "is over") {
+		t.Errorf("cancelled, it again: %s %q", st, text)
+	}
+}

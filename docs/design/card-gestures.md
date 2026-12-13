@@ -231,7 +231,16 @@ No individuals in the rules: which person, which room, which timer rides beside 
 is untouched: attention only produces its edges. Twenty-two traces (`ontology/attention/sim`, three seeds each; a
 contest records both outcomes).
 
-Still to feed from her host: `rang` (a ringing timer), `told` (a message she read out), `shown`, `named`.
+**Her home's own cards** (timers, …) have typed slots (a timer's `number`), so her task cannot write `it` there:
+every home tool takes `it: true` instead. Her host finds the verb's deed in her gate's bridge (`offers:` in the
+card's bridge.yaml: CANCEL is `end` on a `timer`), asks the rules as above, and fills the card's own slot from what is
+before them, read now (`core.homeSlots`: a timer's number while it is set). A thing that is no longer there (a
+countdown that rang once and is over) is said to be over; nothing is called.
+
+**A ring draws attention by itself** (`core.Rang`, from the timers' host on `rang` / `rang_every`): the timer is
+before them, drawn `rang` (weighed 0.9 by default), so "cancel it" or "stop" right after an alarm is that alarm.
+
+Still to feed from her host: `told` (a message she read out), `shown`, `named`.
 
 Also for nina-narratives: the `contacts` skill in `ontology/provides.yaml`.
 

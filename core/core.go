@@ -338,6 +338,9 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			if e.Kind == "rang" { // a wait of an installed plugin's procedure, over (packages.go)
 				k.waitRang(e.Subject)
 			}
+			if e.Kind == "rang" || e.Kind == "rang_every" { // it draws their attention by itself (core/attention.go)
+				go k.Rang(e.Slot, e.Subject)
+			}
 			if said := e.Said(); said != "" {
 				// a ring is said whether she is talking or asleep (urgent: the next free floor, never
 				// over the person); the rules' own line stays the context's (2026-11-28: as an info
@@ -1944,10 +1947,15 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		if name == "home_air" {
 			description += " Use QUERY to read whether a unit is running and its current speed mode."
 		}
-		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: t.Function.Parameters,
+		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: withIt(t.Function.Parameters),
 			Domain: strings.TrimPrefix(name, "home_"),
 			Bound:  true, // her rules are asked, with the force of the turn (below)
 			Call: func(ctx context.Context, args map[string]any) (string, string) {
+				// "cancel it": what is before them, as her rules say (core/attention.go homeIt)
+				args, itAsk := k.homeIt(strings.TrimPrefix(name, "home_"), args)
+				if itAsk != "" {
+					return "refused", itAsk
+				}
 				// the force of the turn goes with the request: the agency says what becomes of a deed that was only
 				// mentioned (a task's call carries its delegating turn's already, from the gate)
 				if f := dialoguegate.Force(ctx); f != "" {

@@ -451,6 +451,14 @@ func (h *Host) Set() []string {
 	return out
 }
 
+// IsSet: the slot holds a timer, an alarm or a reminder still to come (counting, repeating or waiting).
+func (h *Host) IsSet(slot string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s := h.slots[slot]
+	return s != nil && s.state != ""
+}
+
 // num is a timer's number: its slot's (k2: 2). It stays while the timer is set, so the voice can cancel that one
 // by it (CANCEL number).
 func num(slot string) string { return strings.TrimPrefix(slot, "k") }
