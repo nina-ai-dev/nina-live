@@ -50,3 +50,56 @@ func TestWhatWasOnlyMentionedIsNotDone(t *testing.T) {
 		t.Errorf("a question's read: %s %q", status, text)
 	}
 }
+
+// TestAStepOfItsOwnIsHers: asked to put a guest on an event, the interpreter took the event off and made it again,
+// and said both as the request (claudia on Pascal, 2026-12-13: her event removed, a new one titled with the address).
+// Said as a step of its own (no words of the person's name the deed), her rules take the deed as hers: a lasting one
+// (an entry off a list) is held for the person's yes, never done on the turn's word; a mild one is done.
+// CONTROLS: the same removal said as the request goes to its usual check (weighed, done); with no ontology's mention
+// it is not done either way.
+func TestAStepOfItsOwnIsHers(t *testing.T) {
+	withOntology(t, ontologyDir(t))
+	r := newRig(t, tasks.All)
+	var agenda, timers *tasks.Tool
+	for _, h := range r.k.HomeTools() {
+		switch h.Name {
+		case "home_agenda":
+			agenda = &h
+		case "home_timers":
+			timers = &h
+		}
+	}
+	if agenda == nil || timers == nil {
+		t.Skip("no agenda or timers card")
+	}
+	remove := map[string]any{"intent": "REMOVE", "summary": "Milk", "list": "shopping"}
+	status, text := agenda.Call(dialoguegate.WithForce(context.Background(), "step"), remove)
+	if status == "done" {
+		t.Fatalf("a lasting step done on the turn's word: %s %q", status, text)
+	}
+	var held, weighed bool
+	for _, c := range r.crossings() {
+		if strings.Contains(c.Cause, "REMOVE of agenda") && c.From == "director" {
+			held = held || strings.Contains(c.What, "doubt(remove,entry)")
+			weighed = weighed || strings.Contains(c.What, "weigh(remove,entry)")
+		}
+	}
+	if !held || weighed {
+		t.Fatalf("the step's removal: held for a yes %v, weighed as asked %v (%s %q)", held, weighed, status, text)
+	}
+	if status, text := timers.Call(dialoguegate.WithForce(context.Background(), "step"),
+		map[string]any{"intent": "SET", "minutes": 3, "subject": "tea"}); status != "done" {
+		t.Errorf("a mild step: %s %q", status, text)
+	}
+	// CONTROL: asked for, the removal is weighed as ever
+	agenda.Call(dialoguegate.WithForce(context.Background(), "request"), remove)
+	weighed = false
+	for _, c := range r.crossings() {
+		if strings.Contains(c.Cause, "REMOVE of agenda") && c.From == "director" {
+			weighed = weighed || strings.Contains(c.What, "weigh(remove,entry)")
+		}
+	}
+	if !weighed {
+		t.Error("CONTROL: the removal asked for was not weighed")
+	}
+}

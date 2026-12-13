@@ -8,7 +8,10 @@ import "context"
 // asks; a question, a supposition, a withdrawal, a report and a farewell leave the deed; a condition makes it wait;
 // a statement gives itself to take note of and leaves every other deed). A statement had no word until 2026-12-10:
 // a remark about the weather was then a "request", and music began that nobody asked for.
-var Forces = []string{"request", "question", "supposition", "condition", "withdrawal", "report", "farewell", "statement"}
+// A step is no turn of the person's: the call is the interpreter's own step toward what the person asked, a deed
+// their words do not name (to put a guest on an event it took the event off and made it again: claudia on Pascal,
+// 2026-12-13, both said as the request). Her rules take it as hers: a mild one done, a lasting one held for a yes.
+var Forces = []string{"request", "question", "supposition", "condition", "withdrawal", "report", "farewell", "statement", "step"}
 
 // Request is the one force that asks for a deed.
 const Request = "request"
@@ -55,6 +58,8 @@ func NotAsked(ctx context.Context) string {
 		return "Nothing was changed: the person took something back, and this call undoes nothing. Whatever was done before still stands: never say it was undone."
 	case "report":
 		return "Not done: the person told what somebody else said or wrote. Change nothing on that alone."
+	case "step":
+		return "Not done: the person did not ask for this; it was a step of your own toward what they asked. Do what they asked as they said it, or ask them first, in words."
 	case "farewell":
 		return "Not done: the person only ended the conversation."
 	case "statement":
