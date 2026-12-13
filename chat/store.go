@@ -97,6 +97,15 @@ func (s *store) keep(channel string, m Msg, now time.Time) error {
 	return s.trim(channel, m.Chat, now)
 }
 
+// named: a chat known by its name before any message (a group she made), unless already kept.
+func (s *store) named(channel, chat, name, kind string, now time.Time) error {
+	if _, ok := s.chat(channel, chat); ok {
+		return nil
+	}
+	cb, _ := json.Marshal(Chat{Chat: chat, Name: name, Kind: kind, Last: now.Unix()})
+	return s.sp.Set(chatKey(channel, chat), cb)
+}
+
 // trim: a chat's messages past its last KeepPerChat, or older than KeepFor, removed.
 func (s *store) trim(channel, chat string, now time.Time) error {
 	cut := now.Add(-KeepFor).Unix()

@@ -148,7 +148,7 @@ func (p *procs) chatTools() []tasks.Tool {
 	rt := h.Tool()
 	t := tasks.Tool{Name: rt.Name, Description: rt.Description, Parameters: rt.Parameters, Domain: "chat",
 		Call: func(_ context.Context, a map[string]any) (string, string) { return "done", rt.Call(a) }}
-	out := []tasks.Tool{t, p.chatSend(h)}
+	out := []tasks.Tool{t, p.chatSend(h), p.chatGroupCreate(h)}
 	if p.tool != nil {
 		for i := range out {
 			out[i] = p.tool(out[i])
@@ -271,6 +271,120 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 	return t
 }
 
+// chatGroupCreate: chat_group_create, a group she makes with people of her groups (chat.Hub Members, MakeGroup). A
+// lasting deed (add, group: its members see each other's numbers, and nobody's removal is hers): her rules judge it,
+// and it goes only on the person's yes on her confirm card, never on the words of a request alone (the user and
+// nina-controller, 2026-12-13).
+func (p *procs) chatGroupCreate(h *chat.Hub) tasks.Tool {
+	return tasks.Tool{Name: "chat_group_create", Domain: "chat",
+		Description: "Make a new messaging group (WhatsApp) named as the person said, with people of Nina's groups (by " +
+			"their names as the person said them, or the ids she gave when several answer to a name). Nobody else can be " +
+			"in it. Only when the person asked for a group to be made; they confirm it on her card before it is made.",
+		Parameters: map[string]any{"type": "object", "required": []string{"name", "members"}, "properties": map[string]any{
+			"name":    map[string]any{"type": "string", "description": "the group's name, as the person said it"},
+			"members": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "the people, by name as the person said them, or by id (wa-…)"}}},
+		Call: func(ctx context.Context, a map[string]any) (string, string) {
+			name, _ := a["name"].(string)
+			name = strings.TrimSpace(name)
+			var names []string
+			switch v := a["members"].(type) {
+			case []any:
+				for _, x := range v {
+					if s, ok := x.(string); ok {
+						names = append(names, s)
+					}
+				}
+			case string:
+				names = strings.Split(v, ",")
+			}
+			if name == "" {
+				return "error", "name: the group's name"
+			}
+			people, err := h.Members(ctx, "", names)
+			if errors.Is(err, chat.ErrSeveral) {
+				return "ask", "Not made: " + err.Error() + ". Ask the person which ones they mean, naming them as above."
+			}
+			if err != nil {
+				return "refused", "Not made: " + err.Error() + ". She makes a group only with people of her groups; say so."
+			}
+			done := func(bool) {}
+			if p.judge != nil {
+				var refusal string
+				if done, refusal = p.judge("chat", "chat_group_create", "add", "group", forceOf(ctx, a)); refusal != "" {
+					return "refused", refusal
+				}
+			}
+			if p.confirm == nil {
+				done(false)
+				return "refused", "Not made: nothing can confirm it here."
+			}
+			var who []string
+			for _, x := range people {
+				who = append(who, x.Words())
+			}
+			makeIt := func() (string, error) {
+				made, err := h.MakeGroup(context.WithoutCancel(ctx), name, people)
+				done(err == nil)
+				if err != nil {
+					return "", err
+				}
+				return groupMadeWords(name, made, people), nil
+			}
+			held := core.Held{ID: fmt.Sprintf("group-%d", time.Now().UnixNano()), Demander: "plugin", Plugin: "chat", Tool: "chat_group_create",
+				Deed: "add", Class: "group", What: fmt.Sprintf("make the group %q with %s", name, strings.Join(who, ", ")),
+				Requested: false, // a lasting deed: the person's yes on her card, not their words
+				Answer: func(choice string) (string, error) {
+					if choice == core.ConfirmNo {
+						done(false)
+						return "not made", nil
+					}
+					return makeIt()
+				}}
+			switch p.confirm(held) {
+			case "released":
+				res, err := makeIt()
+				if err != nil {
+					return "error", "Not made: " + err.Error()
+				}
+				return "done", res
+			case "asked":
+				return "pending", "Not made yet: she asks the person to confirm the group and who is in it; it is made on their yes."
+			default:
+				done(false)
+				return "refused", "Not made: her rules hold it."
+			}
+		}}
+}
+
+// groupMadeWords: what she says of a group made: who is in it, who could not be added and its invite link for them,
+// and that she answers there now.
+func groupMadeWords(name string, made chat.GroupMade, people []chat.Person) string {
+	byChat := map[string]string{}
+	for _, x := range people {
+		byChat[x.Chat] = firstOf(x.Name, x.Number)
+	}
+	words := func(ids []string) string {
+		var w []string
+		for _, id := range ids {
+			w = append(w, firstOf(byChat[id], "someone"))
+		}
+		return strings.Join(w, ", ")
+	}
+	s := fmt.Sprintf("The group %q is made", name)
+	if len(made.Added) > 0 {
+		s += " with " + words(made.Added)
+	}
+	s += "."
+	if len(made.Refused) > 0 {
+		s += " " + words(made.Refused) + " couldn't be added (their privacy settings)"
+		if made.Link != "" {
+			s += "; its invite link for them: " + made.Link + " (I can send it to them if the person asks)"
+		}
+		s += "."
+	}
+	return s + " I'll answer there too; you can turn that off in her chats settings."
+}
+
 // firstWords: s cut to n bytes at a word.
 func firstWords(s string, n int) string {
 	if len(s) <= n {
@@ -334,6 +448,27 @@ func (s *chatSender) Members(ctx context.Context, group string) ([]chat.Member, 
 		return nil, err
 	}
 	return out.Members, nil
+}
+
+// GroupCreate: a group made on the channel (its /chat/group-create): its key, to ask after.
+func (s *chatSender) GroupCreate(ctx context.Context, subject string, members []string) (string, error) {
+	var out struct {
+		Key string `json:"key"`
+	}
+	if err := s.p.post(s.name, "/chat/group-create", map[string]any{"subject": subject, "members": members}, &out); err != nil {
+		return "", err
+	}
+	if out.Key == "" {
+		return "", errors.New("no key for the group being made")
+	}
+	return out.Key, nil
+}
+
+// GroupState: the group being made (its /chat/group).
+func (s *chatSender) GroupState(ctx context.Context, key string) (chat.GroupMade, error) {
+	var out chat.GroupMade
+	err := s.p.post(s.name, "/chat/group", map[string]string{"key": key}, &out)
+	return out, err
 }
 
 func (s *chatSender) Typing(ctx context.Context, chat string) {
