@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -118,15 +119,14 @@ func chooseOf(text string) (personChoose, bool) {
 // the first call's arguments and the chosen option's over them. → the task's status and words.
 func offerChoose(which func(core.Which) bool, tool string, c personChoose, args map[string]any, again func(map[string]any) (string, error)) (string, string) {
 	var opts []core.WhichOption
-	var words, labels []string
+	var spoken []string
 	for _, o := range c.Options {
 		opts = append(opts, core.WhichOption{ID: o.ID, Label: o.Label, Detail: o.Detail, Args: o.Args})
 		w := o.Label
-		if o.Detail != "" {
-			w += " (" + o.Detail + ")"
+		if d := spokenDetail(o.Detail); d != "" {
+			w += " (" + d + ")"
 		}
-		words = append(words, w)
-		labels = append(labels, o.Label)
+		spoken = append(spoken, w)
 	}
 	w := core.Which{What: c.What, Tool: tool, Options: opts, Again: func(chosen map[string]any) (string, error) {
 		merged := make(map[string]any, len(args)+len(chosen))
@@ -138,18 +138,45 @@ func offerChoose(which func(core.Which) bool, tool string, c personChoose, args 
 		}
 		return again(merged)
 	}}
+	// what her voice is to say: each by name, with only what tells them apart by ear (the maintainer, 2026-12-13: the
+	// card may not be in view, over headphones with the screen off): of a mail address what comes before the @, of a
+	// number its last four digits; never a whole address or number (read aloud, an address was mangled, Pascal
+	// 2026-12-13). One option is asked as whether they mean it, never an either-or with what they said.
+	ask := "ask the person which one: " + strings.Join(spoken, ", or ") + "?"
+	if len(spoken) == 1 {
+		ask = "ask the person whether they mean " + spoken[0] + "; what they said is not in the book and cannot be used"
+	}
+	const byEar = ". Say each so it can be told apart by ear: of an address only what comes before the @, of a number only its last four digits; never a whole address or number"
 	if which == nil || !which(w) {
-		return "refused", "Not done: " + c.What + ": it could be " + strings.Join(words, ", or ") + ". Nothing can show them to the person here: ask which, in words."
+		return "refused", "Not done: " + c.What + ": nothing can show the choice here; " + ask + byEar + ". Then call it again with the one they choose."
 	}
-	// what her voice is to ask: by name only (the card shows each one's address: read aloud, an address is mangled,
-	// Pascal 2026-12-13), and with one option whether they mean it, never an either-or with what they said
-	ask := "ask the person which one, by name only: " + strings.Join(labels, ", or ") + "?"
-	if len(labels) == 1 {
-		ask = "ask the person whether they mean " + labels[0] + ", by name only; what they said is not in the book and cannot be used"
-	}
-	return "pending", "Not done yet: " + c.What + "? Her screens show the choice; " + ask +
-		". Never read an address or a number aloud. It goes only with the one they choose (a touch, or choose with their words); do not call it again for it."
+	return "pending", "Not done yet: " + c.What + "? Her screens show the choice, but the person may not see it (headphones, the screen off); " +
+		ask + byEar + ". It goes only with the one they choose (a touch, or choose with their words); do not call it again for it."
 }
+
+// spokenDetail: an option's detail as her voice may say it: each mail address by what comes before its @, each number
+// by its last four digits ("ending 1234"); the rest (a group's name) as it is.
+func spokenDetail(d string) string {
+	d = mailAddress.ReplaceAllStringFunc(d, func(m string) string { local, _, _ := strings.Cut(m, "@"); return local })
+	d = phoneNumber.ReplaceAllStringFunc(d, func(m string) string {
+		var digits []rune
+		for _, r := range m {
+			if r >= '0' && r <= '9' {
+				digits = append(digits, r)
+			}
+		}
+		if len(digits) > 4 {
+			digits = digits[len(digits)-4:]
+		}
+		return "ending " + string(digits)
+	})
+	return strings.TrimSpace(d)
+}
+
+var (
+	mailAddress = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+	phoneNumber = regexp.MustCompile(`[+…]?\d[\d ().\-]{2,}\d`)
+)
 
 // withPersonAsks: a plugin's tools for her tasks (tied: judged first), each call's confirmed taken away, an
 // ask_person answer held for the person's yes, and a choose answer offered as a card (which).

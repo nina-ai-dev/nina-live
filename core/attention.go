@@ -172,7 +172,8 @@ func pointingLine(e Entry, told bool) string {
 	}
 	return "The person touched this on her screen, so it is before you both: " + e.Words + ". " + own + " When the person's next words name no one or nothing (\"send the message\", \"invite her\", \"what " +
 		"about him\"), they mean this " + e.Class + ": call the tool with its id or its address exactly as written here, " +
-		"never a name heard again. The touch itself asks for nothing."
+		"never a name heard again. Aloud, say of an address only what comes before the @ and of a number only its last " +
+		"four digits. The touch itself asks for nothing."
 }
 
 // Pointing: what is before them now (false: nothing, or its time is over).
