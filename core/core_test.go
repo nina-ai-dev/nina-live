@@ -1313,3 +1313,23 @@ func TestAMappersRefusalIsAQuestion(t *testing.T) {
 		}
 	}
 }
+
+// TestACardOfOneIntentTakesIt: the escalate card's only intent is taken when the voice leaves it out (Pascal,
+// 2026-12-13: "stop following the BBC News feed" came with a goal and no intent, and failed as "the call needs an
+// intent"). CONTROL: a card of several intents (the agenda's) is never guessed for.
+func TestACardOfOneIntentTakesIt(t *testing.T) {
+	rigEscalate = true
+	defer func() { rigEscalate = false }()
+	r := newRig(t, tasks.All)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if o := r.k.Call(ctx, "home_escalate", map[string]any{"goal": "stop following the test feed"}); o.Status != "done" {
+		t.Fatalf("a goal with no intent: %+v", o)
+	}
+	if o := r.k.Call(ctx, "home_agenda", map[string]any{"summary": "Milk"}); o.Status != "error" || !strings.Contains(o.Text, "") {
+		t.Fatalf("CONTROL: the agenda with no intent: %+v", o)
+	}
+	if got := r.k.soleIntent("home_agenda", map[string]any{"summary": "Milk"}); got["intent"] != nil {
+		t.Fatalf("CONTROL: an intent guessed for the agenda: %v", got)
+	}
+}

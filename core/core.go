@@ -1621,6 +1621,7 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	if k.Home == nil {
 		return metishome.Outcome{Status: "refused", Text: "Home controls are unavailable. See the premises status in Settings."}
 	}
+	args = k.soleIntent(tool, args)
 	if tool == "home_music" && k.Music != nil && !k.Music.HasPlayer() { // no player: said so, not a station named over silence
 		return metishome.Outcome{Status: "refused", Text: music.NoPlayer}
 	}
@@ -1744,6 +1745,43 @@ func (k *Core) agendaTold(ctx context.Context, o metishome.Outcome, wrote <-chan
 	}
 	k.Log.Diagnostic(k.Cfg.Now(), "core", "home_agenda", "no answer from the calendar or list yet: said as asked")
 	return o
+}
+
+// soleIntent: a card with one intent only takes it when the voice leaves it out (Pascal, 2026-12-13: "stop following
+// the BBC News feed" came to home_escalate with a goal and no intent, and failed as "the call needs an intent"); a card
+// of several intents is never guessed for.
+func (k *Core) soleIntent(tool string, args map[string]any) map[string]any {
+	if in, _ := args["intent"].(string); strings.TrimSpace(in) != "" {
+		return args
+	}
+	for _, t := range k.Home.Tools() {
+		if t.Function.Name != tool {
+			continue
+		}
+		props, _ := t.Function.Parameters["properties"].(map[string]any)
+		intent, _ := props["intent"].(map[string]any)
+		var only []string
+		switch e := intent["enum"].(type) {
+		case []string:
+			only = e
+		case []any:
+			for _, v := range e {
+				if s, ok := v.(string); ok {
+					only = append(only, s)
+				}
+			}
+		}
+		if len(only) != 1 {
+			return args
+		}
+		args = maps.Clone(args)
+		if args == nil {
+			args = map[string]any{}
+		}
+		args["intent"] = only[0]
+		return args
+	}
+	return args
 }
 
 // SentNote is for the voice model only: a call that switched a device is asked, not done, until a reading confirms it
