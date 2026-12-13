@@ -32,7 +32,7 @@ const (
 
 // byDefault: the scopes of the services chosen on a fresh setup (Calendar, Tasks, Photos, Drive documents: the
 // first six and the last three of Scopes), what a first sign-in asks for
-var byDefault = append(append([]string(nil), Scopes[:6]...), Scopes[len(Scopes)-3:]...)
+var byDefault = append(append([]string(nil), Scopes[:6]...), Scopes[len(Scopes)-5:]...)
 
 // far is every far end the checks call: Gemini, YouTube, OpenRouter, Home Assistant, SearXNG, Google's
 // token service and its Calendar, Tasks and Photos.
@@ -277,10 +277,10 @@ func TestANewKey(t *testing.T) {
 func TestTheGoogleSignIn(t *testing.T) {
 	s, dir, said := machine(t, strings.Join(byDefault, " "))
 	do(t, s, "setup_add", "google")
-	if r := active(s)["result"].(map[string]any); r["ok"] != true || r["detail"] != "chosen: Calendar, Tasks, Photos, Her voice (Gemini Live), Drive documents" {
+	if r := active(s)["result"].(map[string]any); r["ok"] != true || r["detail"] != "chosen: Calendar, Tasks, Photos, Her voice (Gemini Live), Drive documents, Contacts" {
 		t.Errorf("the services chosen by default: %v", r)
 	}
-	if (*said)[0] != "You chose Calendar, Tasks, Photos, Her voice (Gemini Live) and Drive documents. Press Next to keep it." {
+	if (*said)[0] != "You chose Calendar, Tasks, Photos, Her voice (Gemini Live), Drive documents and Contacts. Press Next to keep it." {
 		t.Errorf("said: %q", *said)
 	}
 	do(t, s, "setup_next", "")
@@ -312,7 +312,7 @@ func TestTheGoogleSignIn(t *testing.T) {
 	if json.Unmarshal(b, &tok); tok["refresh_token"] != "the-refresh" || tok["client_id"] != "nina-id.apps.googleusercontent.com" {
 		t.Errorf("the token: %v", tok)
 	}
-	if r := active(s)["result"].(map[string]any); r["ok"] != true || r["detail"] != "my Google account works: calendar, tasks, photos" {
+	if r := active(s)["result"].(map[string]any); r["ok"] != true || r["detail"] != "my Google account works: calendar, tasks, photos, contacts" {
 		t.Errorf("signed in: %v", r)
 	}
 	do(t, s, "setup_next", "") // no key: neither YouTube nor Gemini chosen
@@ -328,7 +328,7 @@ func TestChoosingServices(t *testing.T) {
 	if _, err := s.Action("setup_services", "calendar,fax"); err == nil || !strings.Contains(err.Error(), "no Google service") {
 		t.Errorf("fax chosen: %v", err)
 	}
-	if got := gOf[s].Chosen(); fmt.Sprint(got) != "[calendar tasks photos voice documents]" {
+	if got := gOf[s].Chosen(); fmt.Sprint(got) != "[calendar tasks photos voice documents contacts]" {
 		t.Errorf("a refused choice changed it: %v", got)
 	}
 	do(t, s, "setup_services", "calendar, youtube,gemini")
@@ -358,7 +358,7 @@ func TestChoosingServices(t *testing.T) {
 			t.Error("gmail not offered")
 		}
 	}
-	if fmt.Sprint(on) != "map[calendar:true documents:false gemini:true gmail:false photos:false tasks:false voice:false youtube:true]" {
+	if fmt.Sprint(on) != "map[calendar:true contacts:false documents:false gemini:true gmail:false photos:false tasks:false voice:false youtube:true]" {
 		t.Errorf("services view: %v", on)
 	}
 }
@@ -744,5 +744,59 @@ func TestGmailsMCPOffIsSaidWithThePageThatTurnsItOn(t *testing.T) {
 				t.Fatalf("CONTROL Gmail's MCP API on: %+v", r)
 			}
 		})
+	}
+}
+
+// Contacts are on from the first setup (the user, 2026-12-13: whom she writes to is found in the person's contacts,
+// never an address misheard): read only, and checked where her searches go, Google's People MCP server on the People
+// API, on the person's project. Its API off is said by name with the page that turns it on there. CONTROL: on, it works.
+func TestContactsAreChosenAndCheckedOnThePeopleAPI(t *testing.T) {
+	sv, ok := service("contacts")
+	if !ok || fmt.Sprint(sv.Scopes) != "[https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/contacts.other.readonly]" ||
+		fmt.Sprint(sv.Workspace) != "[people.googleapis.com]" {
+		t.Fatalf("the Contacts service: %+v", sv)
+	}
+	for _, sc := range sv.Scopes {
+		if !strings.HasSuffix(sc, ".readonly") {
+			t.Errorf("a contacts scope that writes: %s", sc)
+		}
+	}
+	off := true
+	var named []string
+	g := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/google/peoplemcp" {
+			fmt.Fprint(w, `{}`)
+			return
+		}
+		named = append(named, r.Header.Get("x-goog-user-project"))
+		if off {
+			w.WriteHeader(403)
+			fmt.Fprint(w, `{"error":{"code":403,"message":"People API has not been used in project 123456789012 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/people.googleapis.com/overview?project=123456789012 then retry.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"SERVICE_DISABLED"}]}}`)
+			return
+		}
+		fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`)
+	}))
+	defer g.Close()
+	s, dir, _ := machine(t, "")
+	if got := gOf[s].Chosen(); !strings.Contains(fmt.Sprint(got), "contacts") {
+		t.Fatalf("contacts not chosen on a fresh setup: %v", got)
+	}
+	s.E.Google = g.URL + "/google"
+	os.WriteFile(filepath.Join(dir, "google-token.json"), []byte(`{"client_id":"nina-id.apps.googleusercontent.com","client_secret":"nina-sec","refresh_token":"the-refresh","quota_project":"nina-tasks-2bd009"}`), 0o600)
+	gs := gOf[s].on(s)
+	if err := gs.Choose([]string{"contacts"}); err != nil {
+		t.Fatal(err)
+	}
+	want := "https://console.cloud.google.com/apis/library/people.googleapis.com?project=nina-tasks-2bd009"
+	r := gs.googleAPIs(context.Background())
+	if r.OK || !strings.Contains(r.Detail, "People API is off in your Google Cloud project") || !strings.Contains(r.Hint, want) {
+		t.Fatalf("the People API off: %+v", r)
+	}
+	if len(named) == 0 || named[0] != "nina-tasks-2bd009" {
+		t.Fatalf("the People check named the project %q, not the person's", named)
+	}
+	off = false
+	if r := gs.googleAPIs(context.Background()); !r.OK || !strings.Contains(r.Detail, "contacts") {
+		t.Fatalf("CONTROL the People API on: %+v", r)
 	}
 }

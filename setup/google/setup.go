@@ -63,6 +63,12 @@ var Services = []Service{
 	{ID: "documents", Title: "Drive documents", Why: "your documents in Drive: she finds and reads them, writes new ones and changes a Doc when you ask; removes or shares only the ones she made (Google warns that Nina's app is not verified yet)",
 		Scopes:    []string{auth + "drive.readonly", auth + "documents", auth + "drive.file"},
 		Workspace: []string{"drive.googleapis.com", "drivemcp.googleapis.com", "docs.googleapis.com", "docsmcp.googleapis.com"}},
+	// whom to write to: her mail's and invites' people found in the person's contacts by name, never an address taken
+	// from speech unchecked (the user, 2026-12-13: misheard invitees were invited). Google's People MCP server runs on the
+	// People API itself (people.googleapis.com/mcp/v1, search_contacts: contacts.readonly); the people the person wrote
+	// to and never saved are its otherContacts (contacts.other.readonly). Read only: she never changes a contact.
+	{ID: "contacts", Title: "Contacts", Why: "whom to write to: she finds people in your contacts by name, so mail and invitations reach the right address; she never changes your contacts",
+		Scopes: []string{auth + "contacts.readonly", auth + "contacts.other.readonly"}, Workspace: []string{"people.googleapis.com"}},
 }
 
 // Scopes are every service's permissions (nina-google-auth's sign-in: all of them).
@@ -537,11 +543,12 @@ func (s *gs) client() *Client {
 	if e := strings.TrimRight(s.E.Google, "/"); e != "" {
 		g.CalendarURL, g.TasksURL, g.PhotosURL, g.PickerURL = e+"/calendar", e+"/tasks", e+"/photos", e+"/picker"
 		g.GmailMCPURL = e + "/gmailmcp"
+		g.PeopleMCPURL = e + "/peoplemcp"
 	}
 	return g
 }
 
-// googleAPIs: Calendar, Tasks, Photos and Gmail's MCP server called with her credential (what each said), each a cheap
+// googleAPIs: Calendar, Tasks, Photos, Gmail's and People's MCP servers called with her credential (what each said), each a cheap
 // read. Minutes
 // after her projects were made or her sign-in (fresh), a service Google is still turning on (403 SERVICE_DISABLED, 404,
 // her quota project not usable yet) is tried again three times (setup.Settle: 2 s, 5 s, 10 s), and said per service:
@@ -601,6 +608,13 @@ func (s *gs) googleAPIs(ctx context.Context) setup.Result {
 			u = gmailMCPURL
 		}
 		try("gmail", "Gmail", func() error { return g.MCPOn(ctx, u) })
+	}
+	if s.chose("contacts") { // her contacts through Google's People MCP server, on her project
+		u := g.PeopleMCPURL
+		if u == "" {
+			u = peopleMCPURL
+		}
+		try("contacts", "Contacts", func() error { return g.MCPOn(ctx, u) })
 	}
 	if len(bad) > 0 {
 		r := setup.Result{Detail: "works: " + strings.Join(ok, ", ") + "; fails: " + strings.Join(bad, "; "), Parts: parts}

@@ -39,6 +39,8 @@ type Client struct {
 	TokenURL, CalendarURL, TasksURL, PhotosURL, PickerURL string
 	// GmailMCPURL: Google's Gmail MCP server, where her Gmail calls go (the google-services module's; "": Google's)
 	GmailMCPURL string
+	// PeopleMCPURL: Google's People MCP server, where her contacts are searched ("": Google's)
+	PeopleMCPURL string
 	// Calendars: the agenda's calendar ids by name (Google's calendarList needs a wider scope than
 	// calendar.events: the person names them in the config)
 	Calendars map[string]string
@@ -221,6 +223,9 @@ func (c *Client) send(ctx context.Context, method, u string, body []byte, h map[
 
 // gmailMCPURL: Google's Gmail MCP server (the module's GmailURL).
 const gmailMCPURL = "https://gmailmcp.googleapis.com/mcp/v1"
+
+// peopleMCPURL: Google's People MCP server (on the People API's own host: no separate MCP service to enable).
+const peopleMCPURL = "https://people.googleapis.com/mcp/v1"
 
 // MCPOn: Google's MCP server at u takes her calls on her project (x-goog-user-project, as the module names it): a
 // tools/list in the stateless form, the cheapest call it takes. Google refusing it is said (its API off in her project:
