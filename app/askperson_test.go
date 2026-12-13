@@ -124,7 +124,7 @@ func TestAPluginsSeveralAreACardAndTheChoiceCallsAgain(t *testing.T) {
 	ts := withPersonAsks("google", dir, []tasks.Tool{invite}, nil, func(w core.Which) bool { offered = append(offered, w); return true })
 	ctx := context.Background()
 	st, text := ts[0].Call(ctx, map[string]any{"event": "tea", "emails": "kitoraf77b@example.org"})
-	if st != "pending" || len(offered) != 1 || !strings.Contains(text, "Kit Ora (kit.ora@example.org), or Kit Orav") {
+	if st != "pending" || len(offered) != 1 || !strings.Contains(text, "by name only: Kit Ora, or Kit Orav?") || strings.Contains(text, "kit.ora@") {
 		t.Fatalf("several: %s %q %d", st, text, len(offered))
 	}
 	w := offered[0]
@@ -161,9 +161,11 @@ func TestADraftCloseToAContactIsTheirChoice(t *testing.T) {
 	if st != "pending" || len(offered) != 1 || offered[0].Options[0].Label != "Erin Cooper" {
 		t.Fatalf("close to a contact: %s %q %d", st, text, len(offered))
 	}
-	// one: asked whether they meant them, by name, not an either-or with what was said (Pascal, 2026-12-13)
-	if !strings.Contains(text, "whether they meant Erin Cooper, by name") || strings.Contains(text, "which one") {
-		t.Errorf("the one asked of: %q", text)
+	// her voice asks whether they mean the one contact, by name: no either-or with what was misheard, no address to
+	// read aloud (Pascal 2026-12-13: "Vlad K., or <the address spoken without its dots>?")
+	if !strings.Contains(text, "whether they mean Erin Cooper") || strings.Contains(text, "example.net") || strings.Contains(text, "Erin Cooper, or") ||
+		strings.Contains(text, "which one") {
+		t.Errorf("the voice's ask: %q", text)
 	}
 	if res, err := offered[0].Again(offered[0].Options[0].Args); err != nil || res != "nina_mail_draft answered" {
 		t.Fatalf("on the choice: %q %v", res, err)

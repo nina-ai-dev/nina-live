@@ -118,7 +118,7 @@ func chooseOf(text string) (personChoose, bool) {
 // the first call's arguments and the chosen option's over them. → the task's status and words.
 func offerChoose(which func(core.Which) bool, tool string, c personChoose, args map[string]any, again func(map[string]any) (string, error)) (string, string) {
 	var opts []core.WhichOption
-	var words []string
+	var words, labels []string
 	for _, o := range c.Options {
 		opts = append(opts, core.WhichOption{ID: o.ID, Label: o.Label, Detail: o.Detail, Args: o.Args})
 		w := o.Label
@@ -126,6 +126,7 @@ func offerChoose(which func(core.Which) bool, tool string, c personChoose, args 
 			w += " (" + o.Detail + ")"
 		}
 		words = append(words, w)
+		labels = append(labels, o.Label)
 	}
 	w := core.Which{What: c.What, Tool: tool, Options: opts, Again: func(chosen map[string]any) (string, error) {
 		merged := make(map[string]any, len(args)+len(chosen))
@@ -140,13 +141,14 @@ func offerChoose(which func(core.Which) bool, tool string, c personChoose, args 
 	if which == nil || !which(w) {
 		return "refused", "Not done: " + c.What + ": it could be " + strings.Join(words, ", or ") + ". Nothing can show them to the person here: ask which, in words."
 	}
-	ask := "ask the person which one, naming each by name (the details are on the screen)"
-	if len(opts) == 1 { // one: an either-or with what was said invites a choice that is not there (Pascal, 2026-12-13:
-		ask = "ask the person whether they meant " + c.Options[0].Label + ", by name (the details are on the screen); " +
-			"what was said is not one to choose" // "Vlad K., or <the misheard address>?")
+	// what her voice is to ask: by name only (the card shows each one's address: read aloud, an address is mangled,
+	// Pascal 2026-12-13), and with one option whether they mean it, never an either-or with what they said
+	ask := "ask the person which one, by name only: " + strings.Join(labels, ", or ") + "?"
+	if len(labels) == 1 {
+		ask = "ask the person whether they mean " + labels[0] + ", by name only; what they said is not in the book and cannot be used"
 	}
-	return "pending", "Not done yet: " + c.What + "? Her screens show " + strings.Join(words, ", or ") + "; " + ask +
-		". It goes only with the one they choose (a touch, or choose with their words); do not call it again for it."
+	return "pending", "Not done yet: " + c.What + "? Her screens show the choice; " + ask +
+		". Never read an address or a number aloud. It goes only with the one they choose (a touch, or choose with their words); do not call it again for it."
 }
 
 // withPersonAsks: a plugin's tools for her tasks (tied: judged first), each call's confirmed taken away, an

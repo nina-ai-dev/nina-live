@@ -169,7 +169,7 @@ func TestTwoOfOneNameAreACardAndTheChoiceSends(t *testing.T) {
 	send := p.chatSend(h).Call
 	st, text := send(tasks.WithTask(context.Background(), "t1"), map[string]any{"to": "Tomas", "text": "lunch is at one"})
 	if st != "pending" || len(offered) != 1 || len(out.got) != 0 || len(judged) != 0 || !strings.Contains(text, "Her screens show") ||
-		!strings.Contains(text, "which one, naming each by name") { // CONTROL: two, which one
+		!strings.Contains(text, "which one, by name only: Tomas Brand, or Tomas Okafor?") || strings.Contains(text, "…") { // CONTROL: two, which one (no number)
 		t.Fatalf("two of one name: %s %q offered %d sent %v judged %v", st, text, len(offered), out.got, judged)
 	}
 	w := offered[0]
