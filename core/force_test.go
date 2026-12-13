@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -58,7 +60,11 @@ func TestWhatWasOnlyMentionedIsNotDone(t *testing.T) {
 // CONTROLS: the same removal said as the request goes to its usual check (weighed, done); with no ontology's mention
 // it is not done either way.
 func TestAStepOfItsOwnIsHers(t *testing.T) {
-	withOntology(t, ontologyDir(t))
+	dir := ontologyDir(t)
+	if src, err := os.ReadFile(filepath.Join(dir, "agency", "facts.llp")); err != nil || !strings.Contains(string(src), "own_step(step)") {
+		t.Skip("the ontology beside the catalog has no step force (nina-narratives 4ec8030 or later, its image rebuilt)")
+	}
+	withOntology(t, dir)
 	r := newRig(t, tasks.All)
 	var agenda, timers *tasks.Tool
 	for _, h := range r.k.HomeTools() {
