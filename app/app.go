@@ -873,6 +873,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			d.Log("typed_task", map[string]any{"task": t.ID, "goal": goal})
 			return true, nil
 		}
+		if action == "gesture" { // a touch on a thing on one of her cards (gesture.go; core/attention.go)
+			return true, a.gesture(arg)
+		}
 		if action == "choice_answer" { // a tap on a choice card (core/which.go: which one; her plan's ways)
 			var t struct{ Card, Generation, Option string }
 			if err := json.Unmarshal([]byte(arg), &t); err != nil {
@@ -1157,6 +1160,7 @@ func (a *App) Start(ctx context.Context) error {
 	k.Cfg.OnConfirmCards = func(cards []metishome.ChoiceCard) { d.Log("confirm", map[string]any{"cards": cards}) }
 	// which one and her plan's ways on her screens: a touch answers them (choice_answer)
 	k.Cfg.OnScreenChoices = func(cards []metishome.ChoiceCard) { d.Log("choices", map[string]any{"cards": cards}) }
+	k.Cfg.ReadItem = a.readItem // what a person touches on her cards, read again by its id (gesture.go)
 	for _, ch := range a.chans {
 		if w, ok := ch.(core.WhatsAppShows); ok {
 			k.UseWhatsApp(w) // her settings' groups on her screen
