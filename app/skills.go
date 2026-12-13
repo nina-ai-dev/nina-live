@@ -260,7 +260,7 @@ func mailTool(m *procSkill) tasks.Tool {
 			"action":   map[string]any{"type": "string", "enum": []any{"search", "read", "draft"}},
 			"query":    map[string]any{"type": "string", "description": "search: the mail's own search words (e.g. is:unread, from:anna)"},
 			"thread":   map[string]any{"type": "string", "description": "read: the thread's id"},
-			"to":       map[string]any{"type": "string", "description": "draft: the recipients' addresses, comma separated (not for a reply)"},
+			"to":       map[string]any{"type": "string", "description": "draft: the recipients' addresses, comma separated (not for a reply); \"it\": what is before them (her host fills it)"},
 			"subject":  map[string]any{"type": "string", "description": "draft: the subject (not for a reply)"},
 			"body":     map[string]any{"type": "string", "description": "draft: the text, plain"},
 			"reply_to": map[string]any{"type": "string", "description": "draft: a message's id, to reply to it"},
@@ -284,6 +284,17 @@ func mailTool(m *procSkill) tasks.Tool {
 				for _, k := range []string{"to", "subject", "body", "reply_to"} {
 					args[k] = str(a, k)
 				}
+				// "it": what is before them (a contact's mail touched on her People card), filled by her host as the
+				// deed tell (gesture.go fillIt); the task never names it (Pascal, 2026-12-13: case 9)
+				var it func(string) (core.Entry, string)
+				if p := m.procs(); p != nil {
+					it = p.it
+				}
+				filled, ask := fillIt(it, "tell", map[string]any{"to": args["to"]})
+				if ask != "" {
+					return "refused", ask
+				}
+				args["to"] = filled["to"]
 			default:
 				return "error", "action: search, read or draft"
 			}

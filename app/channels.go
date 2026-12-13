@@ -174,10 +174,20 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 		Call: nil}
 	var call func(ctx context.Context, a map[string]any) (string, string)
 	call = func(ctx context.Context, a map[string]any) (string, string) {
+		wasIt := false
+		if v, _ := a["to"].(string); strings.EqualFold(strings.TrimSpace(v), core.It) {
+			wasIt = true
+		}
 		if filled, ask := fillIt(p.it, "tell", a); ask != "" { // "send the message": to what is before them
 			return "refused", ask
 		} else {
 			a = filled
+		}
+		// a mail address touched (the People card's mail): no chat of hers reaches it; a message to it is a draft
+		// (Pascal, 2026-12-13: chat_send was filled with one and refused as no one of her groups)
+		if to, _ := a["to"].(string); wasIt && isMailAddress(to) {
+			return "refused", "Not sent: what is before them is a mail address, not one of her chats. A message to it is a " +
+				"mail draft for the person to send: mail, action draft, to \"it\", with the text."
 		}
 		ch, _ := a["channel"].(string)
 		to, _ := a["to"].(string)
@@ -487,4 +497,11 @@ func (s *chatSender) Typing(ctx context.Context, chat string) {
 	case <-time.After(5 * time.Second):
 	case <-ctx.Done():
 	}
+}
+
+// isMailAddress: an address of mail (a chat's id, someone@s.whatsapp.net or a group@g.us, is not)
+func isMailAddress(s string) bool {
+	s = strings.ToLower(strings.TrimSpace(s))
+	local, domain, ok := strings.Cut(s, "@")
+	return ok && local != "" && strings.Contains(domain, ".") && !strings.HasSuffix(domain, "whatsapp.net") && domain != "g.us"
 }
