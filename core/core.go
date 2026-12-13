@@ -2010,6 +2010,14 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 				if name == "home_escalate" && (ctx.Value(herOwnTask{}) != nil || ctx.Value(loopSearching{}) != nil) {
 					return "refused", "Your own task starts no other: go on with the home's tools, or end with one line, what you found."
 				}
+				if name == "home_escalate" { // the person's bare words keep their "it" (attention.go goalWithIt)
+					if g, _ := args["goal"].(string); g != "" {
+						if w := k.goalWithIt(g, dialoguegate.PersonWords(ctx)); w != g {
+							args = maps.Clone(args)
+							args["goal"] = w
+						}
+					}
+				}
 				c, cancel := context.WithTimeout(ctx, k.Cfg.CallTimeout)
 				defer cancel()
 				role := from

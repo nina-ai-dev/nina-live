@@ -19,12 +19,15 @@ import (
 	"fmt"
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
@@ -481,4 +484,46 @@ func withIt(params map[string]any) map[string]any {
 		"what to ask first. Leave the thing's own field empty then."}
 	out["properties"] = p
 	return out
+}
+
+// goalWithIt: the voice's goal for her task, with "it" back where the voice put the name of what is before them in
+// place of the person's bare words (Pascal, 2026-12-13: "send her a message" after a touch on a contact became "send
+// Vlad K. a message"; her task then took the name to another channel, and the touched address was never filled). Only
+// while something is before them and the person's own words do not name it; their words unknown, the goal stays.
+func (k *Core) goalWithIt(goal, words string) string {
+	e, ok := k.Pointing()
+	words = strings.ToLower(strings.TrimSpace(words))
+	if !ok || words == "" || strings.TrimSpace(e.Name) == "" {
+		return goal
+	}
+	named := func(name string) bool {
+		for _, w := range strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+			if len([]rune(w)) >= 3 && slices.Contains(strings.FieldsFunc(words, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), w) {
+				return true
+			}
+		}
+		return false
+	}
+	if named(e.Name) { // the person said the name: theirs, not the voice's
+		return goal
+	}
+	word := func(name string) *regexp.Regexp { // the name as a whole: a boundary only where it begins or ends a word
+		p := regexp.QuoteMeta(name)
+		if r, _ := utf8.DecodeRuneInString(name); unicode.IsLetter(r) || unicode.IsDigit(r) {
+			p = `\b` + p
+		}
+		if r, _ := utf8.DecodeLastRuneInString(name); unicode.IsLetter(r) || unicode.IsDigit(r) {
+			p += `\b`
+		}
+		return regexp.MustCompile(`(?i)` + p)
+	}
+	re := word(strings.TrimSpace(e.Name))
+	if !re.MatchString(goal) { // the voice put the first name only ("send Vlad a message")
+		first := strings.Fields(strings.TrimSpace(e.Name))[0]
+		if len([]rune(first)) < 3 {
+			return goal
+		}
+		re = word(first)
+	}
+	return re.ReplaceAllLiteralString(goal, It)
 }
