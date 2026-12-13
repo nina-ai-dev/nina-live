@@ -8,6 +8,7 @@ package core
 // card: there is nothing to choose, and a step that needs a yes is asked back by its own tool when it is taken.
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -29,7 +30,14 @@ type ways struct {
 	plans []plan.Found
 	goal  string
 	until float64
+	// what her screens were last sent of the cards a touch answers, and when (publishCards: sent on a change, and
+	// again every screenAgain while one is open, for a screen opened since; never every beat)
+	screen   string
+	screenAt float64
 }
+
+// screenAgain: how often an open card is sent again to her screens (s), for a screen that opened after it.
+const screenAgain = 10.0
 
 // wayLabel: a way as the person hears it, its steps in order ("begin dehumidifying, then end washing").
 func wayLabel(p plan.Found) string {
@@ -83,12 +91,26 @@ func (k *Core) wayCards() []metishome.ChoiceCard {
 	return []metishome.ChoiceCard{c}
 }
 
+// screenDue: the cards are to be sent to her screens now: they changed since last sent, or one is open and was sent
+// screenAgain ago or more.
+func (k *Core) screenDue(cards []metishome.ChoiceCard) bool {
+	b, _ := json.Marshal(cards)
+	now := k.Cfg.Now()
+	k.ways.mu.Lock()
+	defer k.ways.mu.Unlock()
+	if string(b) == k.ways.screen && (len(cards) == 0 || now-k.ways.screenAt < screenAgain) {
+		return false
+	}
+	k.ways.screen, k.ways.screenAt = string(b), now
+	return true
+}
+
 // publishCards: every open card, her director's, her plan's and a tool's which-one, to whoever shows them (the voice,
 // the gate); her plan's and the which-one also to her screens, where a touch answers them.
 func (k *Core) publishCards() {
 	mine := append(k.wayCards(), k.whichCards()...)
-	if k.Cfg.OnScreenChoices != nil {
-		k.Cfg.OnScreenChoices(mine)
+	if k.Cfg.OnScreenChoices != nil && k.screenDue(mine) {
+		k.Cfg.OnScreenChoices(mine) // logged and drawn: on a change, not each beat (Pascal, 2026-12-13: once a second)
 	}
 	if k.Cfg.OnChoiceCards == nil {
 		return

@@ -96,6 +96,8 @@ github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261210211348-2d1e2cdbc490 h1:TNMqiMAH1QMI+gzic3gpMP/6E7ixqsNMxAzVhpETfQ0=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261210211348-2d1e2cdbc490/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261213121554-3c31a037a1f0 h1:Zj/jpBrrBm4DIpDvhtyir7KdsahGO5xfEr5moQoXcpM=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261213121554-3c31a037a1f0/go.mod h1:3WCwLEemRFS3PKcLT03YZ6J4EjR3VgD9lxUWxl4NBmI=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
 github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
