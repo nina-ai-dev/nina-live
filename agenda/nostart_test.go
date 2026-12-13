@@ -33,11 +33,20 @@ func TestAnEventWithNoTimeSaidIsAskedNotMadeUp(t *testing.T) {
 		t.Fatalf("an event with no time said was made: %v", cal.events)
 	}
 	status, text := h.Told(saved[len(saved)-1])
-	if status != "refused" || !strings.Contains(text, "no day and time was said") || !strings.Contains(text, "Zebra review") {
+	if status != "refused" || !strings.Contains(text, "no time was said") || !strings.Contains(text, "Zebra review") {
 		t.Fatalf("no time said: %s %q", status, text)
 	}
 	if len(h.failed) != 0 {
 		t.Fatalf("an unsaid time is not the calendar failing: %v", h.failed)
+	}
+
+	// a day with no time is no time said (Pascal, 2026-12-13: due "2026-12-14" made the event at midnight)
+	h.write("event", "nina_cal", map[string]any{"summary": "Zebra review", "due": "2026-12-14"})
+	if len(cal.events) != 0 {
+		t.Fatalf("an event with a day alone was made: %v", cal.events)
+	}
+	if status, _ := h.Told(saved[len(saved)-1]); status != "refused" {
+		t.Fatalf("a day alone: %s", status)
 	}
 
 	h.write("event", "nina_cal", map[string]any{"summary": "Zebra review", "start": "2026-12-14T20:00"})

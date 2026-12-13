@@ -106,7 +106,7 @@ func (h *Host) Told(w Write) (status, text string) {
 	case w.Err == "left: "+LeftReadonly:
 		return "refused", "That calendar is read-only for me, so I can't take it off."
 	case w.Err == NoStart:
-		return "refused", fmt.Sprintf("I put nothing on %s: no day and time was said for %q. Ask the person when it is, "+
+		return "refused", fmt.Sprintf("I put nothing on %s: no time was said for %q. Ask the person when it is, "+
 			"unless they did not ask for a new event at all.", where, w.Summary)
 	case strings.HasPrefix(w.Err, `no "`) && strings.HasSuffix(w.Err, `" on it`):
 		return "refused", fmt.Sprintf("There is no %s on %s.", strings.TrimSuffix(strings.TrimPrefix(w.Err, "no "), " on it"), where)
@@ -180,8 +180,8 @@ func (h *Host) write(kind, target string, p map[string]any) {
 		if at == "" {
 			at = str(p["due"]) // the voice put the time there (pero, 2026-11-26: the event had gone to the next hour)
 		}
-		if strings.TrimSpace(at) == "" { // no time said: asked, never made up (Pascal, 2026-12-13: "invite X to my Y
-			w.Err = NoStart // event" put a Y event at the next hour, its time said by nobody)
+		if strings.TrimSpace(at) == "" || dateOnly(at) { // no time said: asked, never made up (Pascal, 2026-12-13:
+			w.Err = NoStart // "invite X to my Y event" put a Y event at the next hour, and with a day alone at midnight)
 			break
 		}
 		if start, err = parseTime(at, h.now()); err == nil {
@@ -314,6 +314,12 @@ func (h *Host) do(f func(ctx context.Context) error) error {
 
 // parseTime reads a local date and time: YYYY-MM-DDTHH:MM, with seconds or a zone, or HH:MM
 // (today, or tomorrow when it has passed), or "in N minutes".
+// dateOnly: a day with no time of it ("2026-12-14").
+func dateOnly(s string) bool {
+	_, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(s), time.Local)
+	return err == nil
+}
+
 func parseTime(s string, now time.Time) (time.Time, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
