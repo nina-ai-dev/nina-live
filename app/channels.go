@@ -16,6 +16,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -156,18 +157,19 @@ func (p *procs) chatTools() []tasks.Tool {
 	return out
 }
 
-// chatSend: chat_send, her own message to one of her groups or a person she knows (chat.Hub To). A deed like any
+// chatSend: chat_send, her own message to one of her groups or a person of her groups (chat.Hub To, her book:
+// chat/book.go). A deed like any
 // other (tell a group, tell a person): her rules judge it, and it goes at once only when the person asked for it in
 // their own turn; else she asks them (her registry of held calls: core/confirm.go) and it goes on their yes.
 func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 	chans := strings.Join(h.Channels(), ", ")
 	return tasks.Tool{Name: "chat_send", Domain: "chat",
 		Description: "Send a message of Nina's own on a messaging channel (" + chans + "): to everybody (one of her groups, " +
-			"by its name) or to a person she knows (somebody who wrote to her, or somebody of one of her groups, by their " +
-			"name). Never to anybody else. The person who asked is asked to confirm when they did not ask for exactly this.",
+			"by its name) or to a person of one of her groups (by their name as the person said it, or the id she gave for " +
+			"them when several answer to a name). Never to anybody else: not to someone in none of her groups. The person who asked is asked to confirm when they did not ask for exactly this.",
 		Parameters: map[string]any{"type": "object", "required": []string{"to", "text"}, "properties": map[string]any{
 			"channel": map[string]any{"type": "string", "description": "the channel (" + chans + "); leave it out for any"},
-			"to":      map[string]any{"type": "string", "description": "the group's or the person's name, as the person said it"},
+			"to":      map[string]any{"type": "string", "description": "the group's or the person's name, as the person said it; or the id (wa-…) of the one the person chose"},
 			"text":    map[string]any{"type": "string", "description": "the message, as it is to be sent"}}},
 		Call: func(ctx context.Context, a map[string]any) (string, string) {
 			ch, _ := a["channel"].(string)
@@ -177,9 +179,12 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 			if text == "" {
 				return "error", "text: the message to send"
 			}
-			target, err := h.To(strings.ToLower(strings.TrimSpace(ch)), to)
+			target, err := h.To(ctx, strings.ToLower(strings.TrimSpace(ch)), to)
+			if errors.Is(err, chat.ErrSeveral) {
+				return "ask", "Not sent: " + err.Error() + ". Ask the person which one they mean, naming them as above."
+			}
 			if err != nil {
-				return "refused", "Not sent: " + err.Error() + ". She writes only to her groups and to people she knows; say so."
+				return "refused", "Not sent: " + err.Error() + ". She writes only to her groups and to the people in them; say so."
 			}
 			class := "person"
 			if target.Kind == chat.Group {
@@ -285,6 +290,18 @@ func (s *chatSender) Send(ctx context.Context, chat, text, replyTo string) (stri
 		return "", err
 	}
 	return out.ID, nil
+}
+
+// Members: a group's members as the channel lists them (its /chat/members; a channel without it: an error, and her
+// book takes who wrote there).
+func (s *chatSender) Members(ctx context.Context, group string) ([]chat.Member, error) {
+	var out struct {
+		Members []chat.Member `json:"members"`
+	}
+	if err := s.p.post(s.name, "/chat/members", map[string]string{"group": group}, &out); err != nil {
+		return nil, err
+	}
+	return out.Members, nil
 }
 
 func (s *chatSender) Typing(ctx context.Context, chat string) {

@@ -57,7 +57,7 @@ func TestHerMessageIsATellDeedHeldForAYes(t *testing.T) {
 		return send(tasks.WithTask(context.Background(), task), map[string]any{"to": to, "text": "lunch is at one"})
 	}
 
-	if st, text := call("t1", "Mallory"); st != "refused" || len(judged) != 0 || !strings.Contains(text, "knows") {
+	if st, text := call("t1", "Mallory"); st != "refused" || len(judged) != 0 || !strings.Contains(text, "Mallory isn't in any of my groups") {
 		t.Fatalf("CONTROL: a stranger: %s %q, judged %v", st, text, judged)
 	}
 	if st, text := call("t1", "studio"); st != "done" || len(out.got) != 1 || out.got[0] != "g1|lunch is at one" {
@@ -80,5 +80,50 @@ func TestHerMessageIsATellDeedHeldForAYes(t *testing.T) {
 	refuse = "Not done: barred"
 	if st, _ := call("t1", "studio"); st != "refused" || len(held) != 3 {
 		t.Errorf("CONTROL: a deed her rules refuse was asked: %s, held %d", st, len(held))
+	}
+}
+
+// Two people of her groups answer to the name said (the user, 2026-12-13: she had mixed two people of one name): she
+// sends to neither, and her task is told to ask which, both named with their masked numbers and ids; then the id of
+// the one chosen sends. CONTROL: her rules are not asked before a person is found.
+func TestASendToANameTwoAnswerToAsksWhich(t *testing.T) {
+	out := &sentTo{}
+	h, err := chat.Open(filepath.Join(t.TempDir(), "chat.db"), chat.Hooks{
+		Task: func(context.Context, string) (string, error) { return "", nil }, Logf: t.Logf, Now: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.Close() })
+	if err := h.Attach("whatsapp", "", "whatsapp", out); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Set("whatsapp", chat.Change{Show: map[string]bool{"g1": true}}); err != nil {
+		t.Fatal(err)
+	}
+	for i, who := range []string{`"sender":"491510002222@s.whatsapp.net","from":"Tomas Brand"`, `"sender":"491510003333@s.whatsapp.net","from":"Tomas Okafor"`} {
+		if _, err := h.In("whatsapp", []byte(fmt.Sprintf(`{"chat":"g1","chat_name":"Studio","kind":"group","id":"%d",%s,"text":"hi"}`, i, who))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var judged []string
+	p := &procs{logf: t.Logf,
+		confirm: func(core.Held) string { return "released" },
+		turnOf:  func(string) (string, bool) { return "send Tomas: lunch is at one", true },
+		judge: func(plugin, tool, deed, class, _ string) (func(bool), string) {
+			judged = append(judged, deed+" "+class)
+			return func(bool) {}, ""
+		}}
+	send := p.chatSend(h).Call
+	ctx := tasks.WithTask(context.Background(), "t1")
+	st, text := send(ctx, map[string]any{"to": "Tomas", "text": "lunch is at one"})
+	if st != "ask" || len(out.got) != 0 || len(judged) != 0 || !strings.Contains(text, "Tomas Brand (…2222, in Studio) [wa-") ||
+		!strings.Contains(text, "Tomas Okafor (…3333, in Studio) [wa-") || !strings.Contains(text, "Ask the person which one") {
+		t.Fatalf("two of one name: %s %q sent %v judged %v", st, text, out.got, judged)
+	}
+	id := text[strings.Index(text, "Tomas Okafor"):]
+	id = id[strings.Index(id, "[")+1 : strings.Index(id, "]")]
+	if st, text := send(ctx, map[string]any{"to": id, "text": "lunch is at one"}); st != "done" || len(out.got) != 1 ||
+		out.got[0] != "491510003333@s.whatsapp.net|lunch is at one" {
+		t.Fatalf("the one chosen: %s %q %v", st, text, out.got)
 	}
 }
