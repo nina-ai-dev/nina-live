@@ -47,7 +47,7 @@ a structured turn whose source is a screen, and from there three things can happ
                        ┌────────────────────────── her screens ───────────────────────────┐
                        │  a card's item:  {skill, class, id}   never its text              │
                        └───────────────┬───────────────────────────────────────────────────┘
-                                       │ POST /api/gesture {card, generation?, item, kind}
+                                       │ /api/do gesture {item}     
                                        ▼
         host: which device → which person (as a yes on a card: a person in the room); once; the item is
               read again from its provider by id (the card's own text is never trusted)
@@ -246,7 +246,7 @@ Each is a host feeding `drawn(..)` at the place where the thing happens; the rul
 1. **The choice card for several matches** (case A): the `choose` answer from tools, the card, the re-call with
    the id. Contacts first (Google's "did you mean", chat's several). No rules change.
 2. **The People card** and the `contacts` skill (reads only).
-3. **The gesture port**: `/api/gesture`, the entry re-read, kept in the semantic world, the voice's `pointing`
+3. **The gesture port**: the panel's action `gesture` (`/api/do`, as `choice_answer`), the entry re-read, kept in the semantic world, the voice's `pointing`
    context line. No task yet: already "tell her I'm late" after a touch binds to the right entry.
 4. **The reading task**, `ontology/attention`, the four outcomes. The contact address first, then the sensors card.
 
@@ -254,5 +254,11 @@ Each step is tested on the harness first (a fake book, invented people), then by
 
 ## Who builds what
 
-- nina-controller: the rules (`ontology/attention`), their traces, their composition and golden.
-- claudia: the host and the cards, in the steps above, each proven on the harness first.
+- nina-controller: the rules (`ontology/attention`), their traces, their composition and golden; steps 1, 3 and
+  4's host (the maintainer, 2026-12-13: claudia was busy testing the contacts).
+- plagiator: step 2 (the People card, the contacts facility, `provides: contacts` in the plugins).
+- claudia: the live tests on Pascal and the phone, and the releases.
+
+Built (2026-12-13): step 1 (core/which.go, the kiosk's choices card), step 2 (app/contacts.go,
+nina-people-card.js), step 3 (core/attention.go, app/gesture.go; a card's `nina-gesture` event is posted by her face
+card).
