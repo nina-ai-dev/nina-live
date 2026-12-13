@@ -67,7 +67,7 @@ type Google struct {
 // (the user, 2026-12-10: "cover the permissions in the list on the initial initialization"; asked later, a sign-in
 // lost earlier grants).
 func New() *Google {
-	return &Google{SignInPort: 8765, chosen: []string{"calendar", "tasks", "photos", "voice", "documents", "contacts"},
+	return &Google{SignInPort: 8765, chosen: []string{"calendar", "tasks", "photos", "voice", "contacts"},
 		ClientID: NinaDesktopClientID, ClientFiles: NinaClientFiles}
 }
 

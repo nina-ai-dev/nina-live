@@ -60,7 +60,9 @@ var Services = []Service{
 	// whole Drive, behind the unverified app's warning; the maintainer, 2026-12-09); written, a Doc's text revised
 	// (documents: any Google Doc), removed to the trash or shared only when she made it or the person opened it with her
 	// (drive.file) (the maintainer, 2026-12-10: documents + drive.file, not the whole Drive's writing)
-	{ID: "documents", Title: "Drive documents", Why: "your documents in Drive: she finds and reads them, writes new ones and changes a Doc when you ask; removes or shares only the ones she made (Google warns that Nina's app is not verified yet)",
+	// the person's explicit choice, never on by itself (the user, 2026-12-13: tested, but opening the whole Drive to her is
+	// the person's to decide): its words say so.
+	{ID: "documents", Title: "Drive documents", Why: "your whole Google Drive, only if you choose it: she can find and read every document in it, writes new ones and changes a Doc when you ask; removes or shares only the ones she made (Google warns that Nina's app is not verified yet)",
 		Scopes:    []string{auth + "drive.readonly", auth + "documents", auth + "drive.file"},
 		Workspace: []string{"drive.googleapis.com", "drivemcp.googleapis.com", "docs.googleapis.com", "docsmcp.googleapis.com"}},
 	// whom to write to: her mail's and invites' people found in the person's contacts by name, never an address taken
@@ -544,6 +546,7 @@ func (s *gs) client() *Client {
 		g.CalendarURL, g.TasksURL, g.PhotosURL, g.PickerURL = e+"/calendar", e+"/tasks", e+"/photos", e+"/picker"
 		g.GmailMCPURL = e + "/gmailmcp"
 		g.PeopleMCPURL = e + "/peoplemcp"
+		g.DriveMCPURL = e + "/drivemcp"
 	}
 	return g
 }
@@ -608,6 +611,13 @@ func (s *gs) googleAPIs(ctx context.Context) setup.Result {
 			u = gmailMCPURL
 		}
 		try("gmail", "Gmail", func() error { return g.MCPOn(ctx, u) })
+	}
+	if s.chose("documents") { // her documents through Google's Drive MCP server, on her project
+		u := g.DriveMCPURL
+		if u == "" {
+			u = driveMCPURL
+		}
+		try("documents", "Drive documents", func() error { return g.MCPOn(ctx, u) })
 	}
 	if s.chose("contacts") { // her contacts through Google's People MCP server, on her project
 		u := g.PeopleMCPURL

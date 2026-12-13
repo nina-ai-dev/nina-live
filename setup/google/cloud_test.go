@@ -405,7 +405,7 @@ func TestHerGoogleRowFollows(t *testing.T) {
 		}
 		return nil
 	}
-	if w := row()["why"]; w != "Calendar, Tasks, Photos, Gemini, Her voice (Gemini Live), Drive documents and Contacts" {
+	if w := row()["why"]; w != "Calendar, Tasks, Photos, Gemini, Her voice (Gemini Live) and Contacts" {
 		t.Errorf("the row's line: %v", w)
 	}
 	do(t, s, "setup_next", "")
@@ -489,6 +489,8 @@ func TestTheSpousesNewProjectSettles(t *testing.T) {
 		case strings.HasPrefix(p, "/google/photos/"):
 			calls["photos"]++
 			gerr(403, "PERMISSION_DENIED", "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "Request had insufficient authentication scopes.")
+		case p == "/google/drivemcp", p == "/google/peoplemcp": // Drive's and People's MCP servers: on
+			fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`)
 		case p == "/google/gmailmcp": // Gmail's MCP server, on her new project: on after two refusals, as Calendar
 			if r.Header.Get("x-goog-user-project") == "" {
 				t.Errorf("Gmail's MCP check named no project")

@@ -30,9 +30,9 @@ const (
 	haTok   = "ha-good-token"
 )
 
-// byDefault: the scopes of the services chosen on a fresh setup (Calendar, Tasks, Photos, Drive documents: the
-// first six and the last three of Scopes), what a first sign-in asks for
-var byDefault = append(append([]string(nil), Scopes[:6]...), Scopes[len(Scopes)-5:]...)
+// byDefault: the scopes of the services chosen on a fresh setup (Calendar, Tasks, Photos, Contacts: the first six
+// and the last two of Scopes; Drive documents only by the person's choice), what a first sign-in asks for
+var byDefault = append(append([]string(nil), Scopes[:6]...), Scopes[len(Scopes)-2:]...)
 
 // far is every far end the checks call: Gemini, YouTube, OpenRouter, Home Assistant, SearXNG, Google's
 // token service and its Calendar, Tasks and Photos.
@@ -277,10 +277,10 @@ func TestANewKey(t *testing.T) {
 func TestTheGoogleSignIn(t *testing.T) {
 	s, dir, said := machine(t, strings.Join(byDefault, " "))
 	do(t, s, "setup_add", "google")
-	if r := active(s)["result"].(map[string]any); r["ok"] != true || r["detail"] != "chosen: Calendar, Tasks, Photos, Her voice (Gemini Live), Drive documents, Contacts" {
+	if r := active(s)["result"].(map[string]any); r["ok"] != true || r["detail"] != "chosen: Calendar, Tasks, Photos, Her voice (Gemini Live), Contacts" {
 		t.Errorf("the services chosen by default: %v", r)
 	}
-	if (*said)[0] != "You chose Calendar, Tasks, Photos, Her voice (Gemini Live), Drive documents and Contacts. Press Next to keep it." {
+	if (*said)[0] != "You chose Calendar, Tasks, Photos, Her voice (Gemini Live) and Contacts. Press Next to keep it." {
 		t.Errorf("said: %q", *said)
 	}
 	do(t, s, "setup_next", "")
@@ -328,7 +328,7 @@ func TestChoosingServices(t *testing.T) {
 	if _, err := s.Action("setup_services", "calendar,fax"); err == nil || !strings.Contains(err.Error(), "no Google service") {
 		t.Errorf("fax chosen: %v", err)
 	}
-	if got := gOf[s].Chosen(); fmt.Sprint(got) != "[calendar tasks photos voice documents contacts]" {
+	if got := gOf[s].Chosen(); fmt.Sprint(got) != "[calendar tasks photos voice contacts]" {
 		t.Errorf("a refused choice changed it: %v", got)
 	}
 	do(t, s, "setup_services", "calendar, youtube,gemini")
@@ -653,8 +653,8 @@ func TestTheChoiceIsKeptAcrossARestart(t *testing.T) {
 		return s2
 	}
 
-	if on, _, _ := ticked(restart()); !on["documents"] || !on["calendar"] {
-		t.Fatalf("CONTROL: nothing kept: New's defaults: %v", on)
+	if on, _, _ := ticked(restart()); on["documents"] || !on["calendar"] || !on["contacts"] {
+		t.Fatalf("CONTROL: nothing kept: New's defaults (Drive documents only by the person's choice): %v", on)
 	}
 	do(t, s, "setup_services", "calendar,documents")
 	if _, err := os.Stat(filepath.Join(dir, "google-token-services.json")); err != nil {
@@ -687,7 +687,7 @@ func TestTheChoiceIsKeptAcrossARestart(t *testing.T) {
 		t.Errorf("CONTROL: an unknown entry: %v", on)
 	}
 	os.WriteFile(filepath.Join(dir, "google-token-services.json"), []byte(`not json`), 0o600)
-	if on, _, _ := ticked(restart()); !on["documents"] || !on["calendar"] || !on["tasks"] {
+	if on, _, _ := ticked(restart()); on["documents"] || !on["calendar"] || !on["tasks"] {
 		t.Errorf("CONTROL: an unreadable file: the defaults: %v", on)
 	}
 }
@@ -826,5 +826,45 @@ func TestASignInWithHerKeysThereChecksTheServices(t *testing.T) {
 	}
 	if r := gs.afterSignIn(context.Background(), true, creds.Token{}); strings.Contains(r.Detail, "checked once my projects are made") {
 		t.Fatalf("her keys there, the services still wait for projects: %+v", r)
+	}
+}
+
+// Drive documents opens the person's whole Drive to her: never chosen by itself, its words say it is the person's
+// choice (the user, 2026-12-13), and once chosen it is checked where her document calls go, Google's Drive MCP server.
+// CONTROL: its API off there is said; on, it works.
+func TestDriveDocumentsIsThePersonsChoiceAndChecked(t *testing.T) {
+	s, dir, _ := machine(t, "")
+	if strings.Contains(fmt.Sprint(gOf[s].Chosen()), "documents") {
+		t.Fatalf("Drive documents chosen on a fresh setup: %v", gOf[s].Chosen())
+	}
+	if sv, _ := service("documents"); !strings.Contains(sv.Why, "whole Google Drive, only if you choose it") {
+		t.Errorf("its words do not say what it opens: %q", sv.Why)
+	}
+	off := true
+	g := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/google/drivemcp" {
+			fmt.Fprint(w, `{}`)
+			return
+		}
+		if off {
+			w.WriteHeader(403)
+			fmt.Fprint(w, `{"error":{"code":403,"message":"Google Drive MCP API has not been used in project 123456789012 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/drivemcp.googleapis.com/overview?project=123456789012 then retry.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"SERVICE_DISABLED"}]}}`)
+			return
+		}
+		fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`)
+	}))
+	defer g.Close()
+	s.E.Google = g.URL + "/google"
+	os.WriteFile(filepath.Join(dir, "google-token.json"), []byte(`{"client_id":"nina-id.apps.googleusercontent.com","client_secret":"nina-sec","refresh_token":"the-refresh","quota_project":"nina-tasks-2bd009"}`), 0o600)
+	gs := gOf[s].on(s)
+	if err := gs.Choose([]string{"documents"}); err != nil {
+		t.Fatal(err)
+	}
+	if r := gs.googleAPIs(context.Background()); r.OK || !strings.Contains(r.Hint, "drivemcp.googleapis.com?project=nina-tasks-2bd009") {
+		t.Fatalf("Drive's MCP API off: %+v", r)
+	}
+	off = false
+	if r := gs.googleAPIs(context.Background()); !r.OK || !strings.Contains(r.Detail, "documents") {
+		t.Fatalf("CONTROL Drive's MCP API on: %+v", r)
 	}
 }

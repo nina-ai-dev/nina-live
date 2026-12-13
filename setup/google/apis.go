@@ -41,6 +41,8 @@ type Client struct {
 	GmailMCPURL string
 	// PeopleMCPURL: Google's People MCP server, where her contacts are searched ("": Google's)
 	PeopleMCPURL string
+	// DriveMCPURL: Google's Drive MCP server, where her documents are found and read ("": Google's)
+	DriveMCPURL string
 	// Calendars: the agenda's calendar ids by name (Google's calendarList needs a wider scope than
 	// calendar.events: the person names them in the config)
 	Calendars map[string]string
@@ -226,6 +228,9 @@ const gmailMCPURL = "https://gmailmcp.googleapis.com/mcp/v1"
 
 // peopleMCPURL: Google's People MCP server (on the People API's own host: no separate MCP service to enable).
 const peopleMCPURL = "https://people.googleapis.com/mcp/v1"
+
+// driveMCPURL: Google's Drive MCP server.
+const driveMCPURL = "https://drivemcp.googleapis.com/mcp/v1"
 
 // MCPOn: Google's MCP server at u takes her calls on her project (x-goog-user-project, as the module names it): a
 // tools/list in the stateless form, the cheapest call it takes. Google refusing it is said (its API off in her project:
