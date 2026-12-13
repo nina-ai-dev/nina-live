@@ -1947,7 +1947,11 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		if name == "home_air" {
 			description += " Use QUERY to read whether a unit is running and its current speed mode."
 		}
-		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: withIt(t.Function.Parameters),
+		params := withIt(t.Function.Parameters)
+		if name == "home_escalate" { // its goal's words carry "it" (goalWithIt); the hand-over takes no thing
+			params = t.Function.Parameters
+		}
+		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: params,
 			Domain: strings.TrimPrefix(name, "home_"),
 			Bound:  true, // her rules are asked, with the force of the turn (below)
 			Call: func(ctx context.Context, args map[string]any) (string, string) {

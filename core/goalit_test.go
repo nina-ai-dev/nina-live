@@ -30,3 +30,18 @@ func TestTheVoicesNameForWhatIsBeforeThemIsItAgain(t *testing.T) {
 		t.Errorf("nothing before them: %q", got)
 	}
 }
+
+// A goal handed to her task with "it" (the voice's home_escalate, it: true) is handed over as it is: the "it" stays in
+// its words for her task's own call to fill (Pascal, 2026-12-13: refused as "nothing is before them" though a contact
+// was). CONTROL: a home card's verb with it and nothing to fill it with is still refused.
+func TestAGoalWithItIsHandedOverAsItIs(t *testing.T) {
+	k := &Core{}
+	k.Cfg.Now = func() float64 { return 1000 }
+	args, ask := k.homeIt("escalate", map[string]any{"goal": "send a message to it: hi", "intent": "ESCALATE", "it": true})
+	if ask != "" || args["goal"] != "send a message to it: hi" || args["it"] != nil {
+		t.Errorf("escalate: %v %q", args, ask)
+	}
+	if _, ask := k.homeIt("timers", map[string]any{"intent": "CANCEL", "it": true}); ask == "" {
+		t.Error("CONTROL: a timer's cancel with it and nothing to fill it was not refused")
+	}
+}

@@ -431,6 +431,11 @@ func (k *Core) homeIt(domain string, args map[string]any) (map[string]any, strin
 	if b, ok := v.(bool); ok && !b {
 		return args, ""
 	}
+	if domain == "escalate" { // a goal for her task: its "it" stays in the goal's words, for her task's own call (the
+		// deed's: a message sent, an invitation) to be filled; the hand-over itself is done on no thing (Pascal,
+		// 2026-12-13: "send her a message" after a touch was refused here as "nothing is before them")
+		return args, ""
+	}
 	verb, _ := args["intent"].(string)
 	deed := ""
 	if k.gate != nil {
