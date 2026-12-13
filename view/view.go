@@ -98,7 +98,11 @@ func (p *Port) Deliver(l Line) {
 		}
 		vd = deliverVoice(v, l.Key, l.Text, "context")
 	case Note:
-		vd = deliverVoice(v, "", l.Text, l.Level)
+		text := l.Text
+		if l.Domain == "tasks" { // her task's answer: for her voice, framed (her log and screens keep it as it is)
+			text = TaskAnswer(text)
+		}
+		vd = deliverVoice(v, "", text, l.Level)
 	}
 	if p.Log != nil {
 		p.Log(l, vd, td)
@@ -109,6 +113,18 @@ func (p *Port) Deliver(l Line) {
 func (p *Port) Say(domain, level, text string) {
 	p.Deliver(Line{Source: Note, Domain: domain, Level: level, Text: text})
 }
+
+// TaskAnswer: her task's answer as her voice is given it, to say in her own words: each statement in it keeps whose
+// it is, as the answer names it (the ontology tells a statement with its source: a story with its publisher, a mail
+// with its sender, a document with its author; nina-controller, 2026-12-13: the task's "From BBC News: …" was said
+// with no publisher). The same for every class.
+func TaskAnswer(text string) string {
+	return "Your task's answer: " + text + " (" + KeepSources + ")"
+}
+
+// KeepSources is the framing's instruction to her voice.
+const KeepSources = "Tell the person in your own words, and keep whose each thing is as the answer names it: " +
+	"who published, sent, wrote or said it. Never drop a source the answer gives."
 
 // deliverVoice: context, a note (context when the voice refuses it), or nothing; what was done.
 func deliverVoice(v Voice, key, text, level string) string {

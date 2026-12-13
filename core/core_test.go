@@ -297,7 +297,7 @@ func TestADelegatedSceneIsSteeredWithThePackagesLines(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	r.v.mu.Lock()
 	defer r.v.mu.Unlock()
-	if len(r.v.notes) == 0 || !strings.Contains(r.v.notes[len(r.v.notes)-1], "important: The home is in night mode") {
+	if len(r.v.notes) == 0 || !strings.Contains(r.v.notes[len(r.v.notes)-1], "important: Your task's answer: The home is in night mode") {
 		t.Fatalf("the result to the voice: %v", r.v.notes)
 	}
 }

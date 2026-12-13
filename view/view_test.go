@@ -80,3 +80,24 @@ func TestTheOnePort(t *testing.T) {
 		t.Errorf("without consumers: %q", log)
 	}
 }
+
+// A task's answer reaches her voice framed to keep each statement's source (whose it is: a story's publisher, a mail's
+// sender, a document's author), the same for every class; her log keeps the answer as the task gave it.
+// CONTROL: a note of another domain reaches her voice as it is.
+func TestATasksAnswerKeepsItsSources(t *testing.T) {
+	v := &voice{}
+	var logged []string
+	p := &Port{Voice: func() Voice { return v }, Log: func(l Line, voice, tasks string) { logged = append(logged, l.Text) }}
+	p.Say("tasks", "important", "From BBC News: rallies honour a slain chef.")
+	p.Say("timers", "urgent", "A timer has rung")
+	want := []string{
+		"note important | Your task's answer: From BBC News: rallies honour a slain chef. (" + KeepSources + ")",
+		"note urgent | A timer has rung",
+	}
+	if !reflect.DeepEqual(v.got, want) {
+		t.Errorf("her voice got:\n%q\nwant\n%q", v.got, want)
+	}
+	if !reflect.DeepEqual(logged, []string{"From BBC News: rallies honour a slain chef.", "A timer has rung"}) {
+		t.Errorf("her log: %q", logged)
+	}
+}
