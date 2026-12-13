@@ -65,6 +65,8 @@ func fakeMedia(t *testing.T) (*httptest.Server, func() []string) {
 				res = text(map[string]any{"left": "theirs", "event": "Dentist (2026-12-07 10:00)"})
 			case "nina_agenda_add", "nina_agenda_remove", "nina_agenda_event":
 				res = text(map[string]any{})
+			case "nina_news_headlines": // newsvoice_test.go: her news, in words (nina-feeds-plugin 0.2.0)
+				res = map[string]any{"content": []any{map[string]any{"type": "text", "text": "The headlines of the news feeds the person follows, newest first.\n- Testville Herald: Bridge reopens\n- A Test Blog: Why feeds matter"}}}
 			case "nina_mail_draft":
 				if to, _ := q.Params.Args["to"].(string); strings.Contains(to, "zed@") && q.Params.Args["confirmed"] == nil {
 					// askperson_test.go: an address its book does not know (nina-google-plugin 0.16.0)

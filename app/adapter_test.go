@@ -334,7 +334,7 @@ func TestTheEscalateCardSaysWhatHerTasksCan(t *testing.T) {
 	esc := &genai.FunctionDeclaration{Name: "home_escalate", Description: "Hand a goal to her tasks."}
 	music := &genai.FunctionDeclaration{Name: "home_music", Description: "Music."}
 	tools := escalateCan(dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: []*genai.FunctionDeclaration{esc, music}}}},
-		[]string{"feed: read, add, remove"})
+		[]string{"feed: read, add, remove"}, false)
 	d := tools.Decls[0].FunctionDeclarations
 	if !strings.HasPrefix(d[0].Description, "Hand a goal to her tasks. Her tasks can also read and do") ||
 		!strings.Contains(d[0].Description, `In the person's words: the news ("what's the news"`) {
@@ -343,7 +343,7 @@ func TestTheEscalateCardSaysWhatHerTasksCan(t *testing.T) {
 	if d[1].Description != "Music." {
 		t.Errorf("CONTROL: another card: %q", d[1].Description)
 	}
-	if got := escalateCan(dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: []*genai.FunctionDeclaration{{Name: "home_escalate", Description: "x"}}}}}, nil); got.Decls[0].FunctionDeclarations[0].Description != "x" {
+	if got := escalateCan(dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: []*genai.FunctionDeclaration{{Name: "home_escalate", Description: "x"}}}}}, nil, false); got.Decls[0].FunctionDeclarations[0].Description != "x" {
 		t.Errorf("CONTROL: her tasks can nothing of her plugins': %q", got.Decls[0].FunctionDeclarations[0].Description)
 	}
 }

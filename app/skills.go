@@ -8,6 +8,7 @@ package app
 //	  agenda:    {handles: {nina_cal: primary, my_tasks: "@default"}}   # agenda.Backend, her read tools' lists
 //	  media:     [videos, photos]                                       # her screen's videos, her albums' picker
 //	  mail:      [read, draft]                                          # her mail tool (no send: the person sends)
+//	  news:      [headlines]                                            # her news tool: her voice's own read, no task
 //
 // The old process: media: list is read as provides: media.
 
@@ -33,6 +34,9 @@ type Provides struct {
 	Agenda *AgendaProvides `yaml:"agenda"`
 	Media  []string        `yaml:"media"` // videos, photos
 	Mail   []string        `yaml:"mail"`  // read, draft
+	// News: her news tool (news): the headlines of the feeds the person follows, its tool nina_news_headlines {top}
+	// answering in words (nina-feeds-plugin 0.2.0)
+	News []string `yaml:"news"`
 	// Search: her web search's own engine (nina-searxng): its tool nina_web_search {query, top} answers as
 	// SearXNG's JSON does
 	Search bool `yaml:"search"`
@@ -309,6 +313,51 @@ func mailTool(m *procSkill) tasks.Tool {
 			}
 			return "done", text
 		}}
+}
+
+// newsTool is her news skill, whoever provides it: the headlines of the news sites and blogs the person follows, a
+// read her voice makes itself (the user and nina-controller, 2026-12-13: "what is the news today?" is a question; her
+// rules leave a deed a question names, and handing it to a task is one, so she had no headlines and searched the web).
+// A read passes her gate as it is (gate.go): no task, no rule asked.
+func newsTool(m *procSkill) tasks.Tool {
+	return tasks.Tool{Name: "news", Domain: "news", Bound: true,
+		Description: "The news: the latest headlines of the news sites and blogs the person follows (their feeds, not the " +
+			"web), each with its publisher. For \"what's the news\", \"what is in the news today\", \"any news?\": call this " +
+			"first, and say the headlines as it says, each as its publisher's. When it says no feed is followed, say so; do " +
+			"not search the web for the news instead.",
+		Parameters: map[string]any{"type": "object", "properties": map[string]any{
+			"top": map[string]any{"type": "integer", "description": "how many headlines (default 5, at most 10)"}}},
+		Call: func(ctx context.Context, a map[string]any) (string, string) {
+			args := map[string]any{}
+			if n, ok := a["top"].(float64); ok && n > 0 {
+				args["top"] = int(n)
+			}
+			var text string
+			if err := m.call(ctx, "nina_news_headlines", args, &text); err != nil {
+				nlog.ReportDiagnostic(ctx, "news", "nina_news_headlines", err.Error())
+				return "error", "The news feeds couldn't be read just now."
+			}
+			return "done", text
+		}}
+}
+
+// withNews: her news tool when a plugin provides news.
+func withNews(listed []Plugin, procsOf func() *procs) []tasks.Tool {
+	n, _ := provider(listed, func(p Provides) bool { return len(p.News) > 0 })
+	if n == "" {
+		return nil
+	}
+	return []tasks.Tool{newsTool(&procSkill{name: n, procs: procsOf})}
+}
+
+// hasNews: her news tool is among the tools.
+func hasNews(ts []tasks.Tool) bool {
+	for _, t := range ts {
+		if t.Name == "news" {
+			return true
+		}
+	}
+	return false
 }
 
 // withMail: her mail tool when a plugin provides mail.

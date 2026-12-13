@@ -505,22 +505,46 @@ var askedAs = map[string]string{
 	"feed": `the news ("what's the news": the newest stories of the news sites and blogs the person follows), and following or unfollowing one`,
 }
 
+// feedFollowing: a feed's words when her voice reads the news itself (her news tool, skills.go): only following and
+// unfollowing a feed are her tasks'.
+const feedFollowing = `following or unfollowing one of the news sites or blogs the person follows (the news itself is your news tool's, never a task's)`
+
 // askedWords: the person's words for the classes her tasks can read (a tasksCan line "CLASS: read, …"), where askedAs
 // has them.
-func askedWords(can []string) []string {
+func askedWords(can []string) []string { return askedWordsOf(can, false) }
+
+// askedWordsOf: askedWords, with her news tool or without it.
+func askedWordsOf(can []string, news bool) []string {
 	var out []string
 	for _, l := range can {
 		c, verbs, ok := strings.Cut(l, ": ")
-		if w := askedAs[c]; ok && w != "" && strings.HasPrefix(verbs, "read") {
+		w := askedAs[c]
+		if news && c == "feed" {
+			w = feedFollowing
+		}
+		if ok && w != "" && strings.HasPrefix(verbs, "read") {
 			out = append(out, w)
 		}
 	}
 	return out
 }
 
-// newsToTasks: web_search's words with the person's own news left to her tasks, when her tasks read the feeds they
-// follow (web_search's own words claim news and current events); the other tools as they are.
+// newsToTasks: web_search's words with the person's own news left to her news tool when she has it (skills.go), else
+// to her tasks when they read the feeds the person follows (web_search's own words claim news and current events);
+// the other tools as they are.
 func newsToTasks(reads []tasks.Tool, can []string) []tasks.Tool {
+	if hasNews(reads) {
+		out := make([]tasks.Tool, len(reads))
+		copy(out, reads)
+		for i, t := range out {
+			if t.Name == "web_search" {
+				out[i].Description = t.Description + " The person's own news (\"what's the news\", the sites and blogs they " +
+					"follow) is your news tool's first: search the web for news only for what their feeds do not cover, and " +
+					"never when the news tool says no feed is followed."
+			}
+		}
+		return out
+	}
 	follows := false
 	for _, l := range can {
 		if c, verbs, _ := strings.Cut(l, ": "); c == "feed" && strings.HasPrefix(verbs, "read") {
@@ -542,23 +566,29 @@ func newsToTasks(reads []tasks.Tool, can []string) []tasks.Tool {
 }
 
 // delegateWords: delegate's description, with what her tasks can read and do (tasksCan) when any.
-func delegateWords(can []string) string {
+func delegateWords(can []string) string { return delegateWordsOf(can, false) }
+
+// delegateWordsOf: delegateWords, with her news tool or without it.
+func delegateWordsOf(can []string, news bool) string {
 	return "Hand an open-ended goal to Nina's task runner: something that takes several steps, " +
 		"checking things or doing them in order, or remembering what was said before. It answers at once; " +
-		"the result comes later as a note. Not for a single command a home tool does by itself." + tasksCanWords(can)
+		"the result comes later as a note. Not for a single command a home tool does by itself." + tasksCanWordsOf(can, news)
 }
 
 // tasksCanWords: what her tasks can read and do (tasksCan), for the words of the tool that hands them a goal
 // (delegate, or the escalate card where it takes delegate's place: Pascal, 2026-12-13, her voice hands goals over
 // with home_escalate, whose words had none of it); "" when they can do nothing of her plugins'.
-func tasksCanWords(can []string) string {
+func tasksCanWords(can []string) string { return tasksCanWordsOf(can, false) }
+
+// tasksCanWordsOf: tasksCanWords, with her news tool or without it.
+func tasksCanWordsOf(can []string, news bool) string {
 	d := ""
 	if len(can) > 0 {
 		d += " Her tasks can also read and do what your own tools cannot, by kind of thing (ask a task, as a question " +
 			"when it is one): " + strings.Join(can, "; ") + ". A single question about the person's own things there " +
 			"(their documents, calendar, tasks, records) is a task too: hand it over, never search the web for it, " +
 			"never say you cannot see them."
-		if asked := askedWords(can); len(asked) > 0 {
+		if asked := askedWordsOf(can, news); len(asked) > 0 {
 			d += " In the person's words: " + strings.Join(asked, "; ") + ": a task too, handed over first, never " +
 				"searched on the web first, never said to be beyond you."
 		}
