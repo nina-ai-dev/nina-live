@@ -29,7 +29,8 @@ func TestATouchedContactIsReadAgainFromItsBook(t *testing.T) {
 	if err := a.gesture(`{"item":{"skill":"contacts","class":"person","id":"g-00000000e1","part":"mail"}}`); err != nil {
 		t.Fatal(err)
 	}
-	if e, ok := a.K.Pointing(); !ok || e.Name != "Erin Cooper" || !strings.Contains(e.Words, "mail erin.cooper@example.net (") {
+	if e, ok := a.K.Pointing(); !ok || e.Name != "Erin Cooper" || !strings.Contains(e.Words, "their mail (") ||
+		strings.Contains(e.Words, "@") || e.Address != "erin.cooper@example.net" { // the address: her host's, never her voice's
 		t.Fatalf("a Google contact before them: %+v %v", e, ok)
 	}
 	bo := p.chat.Find(context.Background(), "", "Bo Lind")[0].ID
@@ -37,7 +38,7 @@ func TestATouchedContactIsReadAgainFromItsBook(t *testing.T) {
 		t.Fatal(err)
 	}
 	e, ok := a.K.Pointing()
-	if !ok || e.Name != "Bo Lind" || !strings.Contains(e.Words, "…2222, in Studio") || !strings.Contains(e.Words, "to: "+bo) {
+	if !ok || e.Name != "Bo Lind" || !strings.Contains(e.Words, "…2222, in Studio") || strings.Contains(e.Words, bo) || e.Address != bo {
 		t.Fatalf("a WhatsApp contact before them: %+v %v", e, ok)
 	}
 	for _, bad := range []string{`{"item":{"skill":"contacts","class":"person","id":"g-0000000000"}}`,

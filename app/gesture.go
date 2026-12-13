@@ -68,22 +68,24 @@ func contactAddress(c Contact, part string) string {
 	return ""
 }
 
-// contactWords: a contact as her voice is to know it while it is before them: its name, where it is, and exactly what
-// a deed to it names (an address in full, as the book has it; a WhatsApp entry's id).
+// contactWords: a contact as her voice is to know it while it is before them: its name and where it is, never what a
+// deed to it names (its address, its WhatsApp id, its number in full): her host fills "it" with that (Entry.Address),
+// and asks first when it was a while ago (Pascal, 2026-12-13, the controller's case 10: the voice, given the address
+// in full, wrote it into the task's goal, and the mail went with no "do you mean …?"; nor is an address said aloud).
 func contactWords(c Contact, part string) string {
 	name := firstOf(c.Name, "someone with no name")
 	if c.Class == "group" {
-		return "the group " + name + " on WhatsApp; a message to it is chat_send with to: " + c.ID
+		return "the group " + name + " on WhatsApp; a message to it is to \"it\""
 	}
 	var ws []string
 	if (part == "" || part == "mail") && len(c.Addresses) > 0 {
-		ws = append(ws, "mail "+strings.Join(c.Addresses, ", ")+" (an invitation, a share or a mail to them names exactly this address)")
+		ws = append(ws, "their mail (an invitation, a share or a mail to them is to \"it\")")
 	}
 	if (part == "" || part == "whatsapp") && strings.HasPrefix(c.ID, "wa-") {
 		w := "WhatsApp"
 		var in []string
-		if c.Number != "" {
-			in = append(in, c.Number)
+		if d := digitsOnly(c.Number); len(d) >= 4 {
+			in = append(in, "…"+d[len(d)-4:])
 		}
 		if len(c.Groups) > 0 {
 			in = append(in, "in "+strings.Join(c.Groups, ", "))
@@ -91,12 +93,22 @@ func contactWords(c Contact, part string) string {
 		if len(in) > 0 {
 			w += " (" + strings.Join(in, ", ") + ")"
 		}
-		ws = append(ws, w+"; a message to them is chat_send with to: "+c.ID)
+		ws = append(ws, w+"; a message to them is to \"it\"")
 	}
 	if len(ws) == 0 {
 		return name
 	}
 	return name + ": " + strings.Join(ws, "; ")
+}
+
+func digitsOnly(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // fillIt: a task's call whose arguments hold "it" (core.It: the person's words named no one and nothing): each such

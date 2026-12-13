@@ -102,3 +102,22 @@ func TestDoYouMeanItComesWithWhatItAsksOf(t *testing.T) {
 		t.Errorf("CONTROL: a moment ago, meant: %+v %q", e, ask)
 	}
 }
+
+// An address of what is before them in the voice's goal is her host's to fill: "it" (Pascal, 2026-12-13, case 10:
+// "send Vlad K. at <address> this mail" went with no question). CONTROL: an address the person typed is theirs.
+func TestAnAddressInTheGoalIsItAgain(t *testing.T) {
+	now := 1000.0
+	k := &Core{}
+	k.Cfg.Now = func() float64 { return now }
+	k.pointing.entry, k.pointing.at, k.pointing.until = &Entry{Name: "Vlad K.", Address: "vlad.k@example.org"}, now-150, now+100
+	for _, c := range []struct{ goal, words, want string }{
+		{"send Vlad K. at vlad.k@example.org this mail: case ten", "send her a mail: case ten", "send it this mail: case ten"},
+		{"draft a mail to vlad.k@example.org: hi", "send her a mail: hi", "draft a mail to it: hi"},
+		{"mail Vlad K. (vlad.k@example.org): hi", "mail her: hi", "mail it: hi"},
+		{"mail vlad.k@example.org: hi", "mail vlad.k@example.org: hi", "mail vlad.k@example.org: hi"}, // CONTROL: typed by them
+	} {
+		if got := k.goalWithIt(c.goal, c.words); got != c.want {
+			t.Errorf("%q (%q) → %q, want %q", c.goal, c.words, got, c.want)
+		}
+	}
+}

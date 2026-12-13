@@ -513,6 +513,13 @@ func (k *Core) goalWithIt(goal, words string) string {
 		}
 		return false
 	}
+	// what a deed to it names (its address, its id), in the goal: her host's to fill, so "it" (a voice that knew it
+	// from elsewhere; Pascal, 2026-12-13, case 10: "send Vlad K. at <address> this mail")
+	if a := strings.TrimSpace(e.Address); a != "" && !strings.Contains(words, strings.ToLower(a)) {
+		q := regexp.QuoteMeta(a)
+		goal = regexp.MustCompile(`(?i)\s*(\(\s*`+q+`\s*\)|\b(at|on|via)\s+`+q+`)`).ReplaceAllLiteralString(goal, "")
+		goal = regexp.MustCompile(`(?i)`+q).ReplaceAllLiteralString(goal, It)
+	}
 	if named(e.Name) { // the person said the name: theirs, not the voice's
 		return goal
 	}

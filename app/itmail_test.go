@@ -221,3 +221,23 @@ func TestACallOnWhatWasBeforeThemAWhileAgoWaitsForTheirYes(t *testing.T) {
 		t.Fatalf("chat_send on yes: %v %v", err, out.got)
 	}
 }
+
+// What her voice is told of a touched contact names no address, id or full number: her host fills "it" with those
+// (Pascal, 2026-12-13, case 10). CONTROL: the name, the channel and the number's last four digits are there.
+func TestHerVoiceIsNotGivenATouchedContactsAddress(t *testing.T) {
+	c := Contact{ID: "wa-1a2b", Class: "person", Name: "Erin Cooper", Number: "+49 151 0000 1234", Addresses: []string{"erin.cooper@example.net"}, Groups: []string{"Choir"}}
+	w := contactWords(c, "")
+	for _, no := range []string{"erin.cooper", "@", "wa-1a2b", "0000"} {
+		if strings.Contains(w, no) {
+			t.Errorf("%q names %q", w, no)
+		}
+	}
+	for _, yes := range []string{"Erin Cooper", "mail", "WhatsApp", "…1234", "Choir"} {
+		if !strings.Contains(w, yes) {
+			t.Errorf("CONTROL: %q lacks %q", w, yes)
+		}
+	}
+	if g := contactWords(Contact{ID: "wa-0538", Class: "group", Name: "Pero Theia"}, ""); strings.Contains(g, "wa-0538") || !strings.Contains(g, "Pero Theia") {
+		t.Errorf("a group: %q", g)
+	}
+}
