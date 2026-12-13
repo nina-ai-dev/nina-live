@@ -69,7 +69,7 @@ WebView is not: it shows Google's "no permission"); the calendar is never made p
 ## Notes: a facility she does not have
 
 Google Keep has no API for a personal account (its API is for Workspace domains only), so Keep cannot be her
-provider as Calendar and Tasks are. Where her notes live is the maintainer's decision:
+provider as Calendar and Tasks are. **Decided (the maintainer, 2026-12-13): hers, in her home (1).** The choices were:
 
 1. **Hers, in her home** (recommended): notes kept by her host beside her memory, working with the network down
    (docs: home works offline), said and asked by voice ("note that…", "what did I note about…") and shown in the
@@ -85,7 +85,9 @@ provider as Calendar and Tasks are. Where her notes live is the maintainer's dec
    over the provider's tools, answered as events (as `contacts_find`); kiosk `nina-tasks-card`. (claudia)
 3. The one head for People; the rail: Mail and Drive as links; buttons shown by `provides`. (claudia, with the People
    card's owner)
-4. Notes, once its home is decided. (claudia)
+4. Notes, hers in her home: her host's notes store, the voice's note/ask, the Notes panel. (claudia)
 
+Automatic tests (nina-testing, playwright, plagiator): per panel, the head (label, title, search, ↗, ×), its quick
+action, its list from a fake host's events, a touch sending the panel action named here; CONTROL: no provider, no button.
 Tested on Pascal at each step: the panel open, its list as Google's app shows it, a write from it seen in Google's app,
 and (CONTROL) a facility no plugin provides shows no button.
