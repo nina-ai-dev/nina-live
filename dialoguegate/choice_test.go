@@ -186,6 +186,16 @@ func TestATurnThatIsAnOptionOfAnOpenCardIsItsAnswer(t *testing.T) {
 	if last(s) != Clarify || *calls != 1 || !strings.Contains(fmt.Sprint(r), "call choose with card which, generation which-3, option g-1") {
 		t.Fatalf("the card's answer made a scene: %v %v", s.verdicts, r)
 	}
+	turn(g, "u2b", "Yes, Vlad K.", false) // answer words beside it (Pascal, 2026-12-13: told her as the person's name)
+	if r := call(g, f, night); last(s) != Clarify || *calls != 1 || !strings.Contains(fmt.Sprint(r), "option g-1") {
+		t.Fatalf("yes and the option: %v %v", s.verdicts, r)
+	}
+	turn(g, "u2c", "Yes, please.", false)
+	call(g, f, night)
+	if last(s) != Committed || *calls != 2 {
+		t.Fatalf("CONTROL: answer words alone name no option: %v", s.verdicts)
+	}
+	*calls = 1
 	turn(g, "u3", "Vlad", false)
 	call(g, f, night)
 	if last(s) != Committed || *calls != 2 {
