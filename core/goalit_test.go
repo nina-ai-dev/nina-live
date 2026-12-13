@@ -81,26 +81,24 @@ func TestAGoalsItIsNotTakenFromHerMemory(t *testing.T) {
 	}
 }
 
-// After she asked whether they mean what was before them a while ago (ask_meant), a call again within a minute is the
-// person's yes: filled (Pascal, 2026-12-13, case 10: the same question came back for ever). CONTROLS: past that
-// minute it is asked again; the yes is spent once taken.
-func TestAYesToDoYouMeanItFillsIt(t *testing.T) {
+// What was before them a while ago is asked of first (ask_meant), and the question comes with the entry it asks of:
+// her host holds the call for the person's yes (app/gesture.go holdMeant). CONTROL: a call again is asked again (a
+// yes is the person's, read by her host, never her model's calling again; 282ed1f's window is gone).
+func TestDoYouMeanItComesWithWhatItAsksOf(t *testing.T) {
 	now := 1000.0
 	k := &Core{}
 	k.Cfg.Now = func() float64 { return now }
 	k.pointing.entry, k.pointing.at, k.pointing.until = &Entry{Name: "Vlad K.", Address: "vlad@example.org"}, now-150, now+450
-	if _, ask := k.ItFor("tell"); !strings.Contains(ask, "whether they mean Vlad K.") {
-		t.Fatalf("a while ago: %q", ask)
+	e, ask := k.ItFor("tell")
+	if !strings.Contains(ask, "whether they mean Vlad K.") || e.Address != "vlad@example.org" {
+		t.Fatalf("a while ago: %+v %q", e, ask)
 	}
 	now += 20
+	if _, ask := k.ItFor("tell"); ask == "" {
+		t.Error("CONTROL: called again, filled without the person's yes")
+	}
+	k.pointing.at = now - 10
 	if e, ask := k.ItFor("tell"); ask != "" || e.Address != "vlad@example.org" {
-		t.Fatalf("called again on their yes: %+v %q", e, ask)
-	}
-	if _, ask := k.ItFor("tell"); ask == "" {
-		t.Error("CONTROL: the yes was taken twice")
-	}
-	now += 61
-	if _, ask := k.ItFor("tell"); ask == "" {
-		t.Error("CONTROL: a minute after asking, filled without asking again")
+		t.Errorf("CONTROL: a moment ago, meant: %+v %q", e, ask)
 	}
 }

@@ -148,8 +148,9 @@ func parentOf(own map[string]string, class string) string {
 type Judge func(plugin, tool, deed, class, force string) (done func(ok bool), refusal string)
 
 // tied gives a plugin's tools to her tasks by its adapter: the unnamed hidden, the deeds judged first.
-// it: what a task's "it" is (core.ItFor; gesture.go fillIt); nil: never filled.
-func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (core.Entry, string), logf func(string, ...any)) []tasks.Tool {
+// it: what a task's "it" is (core.ItFor; gesture.go fillIt); nil: never filled. confirm: her registry of held calls,
+// which holds a call whose "it" is to be asked of first (gesture.go holdMeant); nil: refused with the question.
+func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (core.Entry, string), confirm func(core.Held) string, logf func(string, ...any)) []tasks.Tool {
 	ties, err := readAdapter(dir)
 	if err != nil && len(ts) > 0 {
 		logf("plugin %s: %v: its %d tools are hidden from her tasks", plugin, err, len(ts))
@@ -172,20 +173,27 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (cor
 				if deed == "" {
 					return call(ctx, args)
 				}
-				filled, ask := fillIt(it, deed, args) // the person's words named no thing: what is before them
+				run := func(ctx context.Context, args map[string]any) (string, string) {
+					done, refusal := judge(plugin, name, deed, class, forceOf(ctx, args))
+					if refusal != "" {
+						return "refused", refusal
+					}
+					// the deed rides on the call: a provider that asks the person to confirm it is answered by her
+					// registry, which knows the deed (app/confirm.go)
+					status, text := call(withDeed(ctx, heldDeed{plugin: plugin, tool: name, deed: deed, class: class, args: args}), args)
+					done(status != "error" && status != "refused")
+					return status, text
+				}
+				filled, ask, meant, onYes := fillItMeant(it, deed, args) // the person's words named no thing: what is before them
+				if ask != "" && onYes != nil && confirm != nil {         // before them a while ago: held for the person's yes
+					first := context.WithoutCancel(ctx)
+					return holdMeant(confirm, plugin, name, deed, class, fmt.Sprintf("%s for %s", strings.ReplaceAll(name, "_", " "),
+						meant.Name), ask, onYes, func(a map[string]any) (string, string) { return run(first, a) })
+				}
 				if ask != "" {
 					return "refused", ask
 				}
-				args = filled
-				done, refusal := judge(plugin, name, deed, class, forceOf(ctx, args))
-				if refusal != "" {
-					return "refused", refusal
-				}
-				// the deed rides on the call: a provider that asks the person to confirm it is answered by her
-				// registry, which knows the deed (app/confirm.go)
-				status, text := call(withDeed(ctx, heldDeed{plugin: plugin, tool: name, deed: deed, class: class, args: args}), args)
-				done(status != "error" && status != "refused")
-				return status, text
+				return run(ctx, filled)
 			}
 		}
 		t.Bound = tie.Read || judge != nil // it reads, or her rules are asked with the turn's force
@@ -214,7 +222,7 @@ func tiedBuiltins(ts []tasks.Tool, builtins map[string]string, judge Judge, logf
 				rest = append(rest, t)
 			}
 		}
-		out = append(rest, tied(plugin, dir, mine, judge, nil, logf)...)
+		out = append(rest, tied(plugin, dir, mine, judge, nil, nil, logf)...)
 	}
 	return out
 }

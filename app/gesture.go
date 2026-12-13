@@ -103,30 +103,62 @@ func contactWords(c Contact, part string) string {
 // argument filled with what is before them, as her rules say for the deed (core.ItFor), or what the task is to ask
 // the person first. A call without "it" is as it was.
 func fillIt(it func(deed string) (core.Entry, string), deed string, args map[string]any) (map[string]any, string) {
+	out, ask, _, _ := fillItMeant(it, deed, args)
+	return out, ask
+}
+
+// fillItMeant is fillIt, and when what was before them is to be asked of first (ask_meant: a while ago), the entry
+// asked of and the call's arguments filled with it: her host holds the call for the person's yes (holdMeant).
+func fillItMeant(it func(deed string) (core.Entry, string), deed string, args map[string]any) (out map[string]any, ask string, meant core.Entry, onYes map[string]any) {
 	isIt := func(v any) bool { s, ok := v.(string); return ok && strings.EqualFold(strings.TrimSpace(s), core.It) }
 	has := false
 	for _, v := range args {
 		has = has || isIt(v)
 	}
 	if !has {
-		return args, ""
+		return args, "", core.Entry{}, nil
 	}
 	if it == nil || deed == "" {
-		return nil, "Not done: nothing here can tell what \"it\" is. Ask the person whom or what they mean, then call again with that."
+		return nil, "Not done: nothing here can tell what \"it\" is. Ask the person whom or what they mean, then call again with that.", core.Entry{}, nil
+	}
+	fill := func(addr string) map[string]any {
+		o := make(map[string]any, len(args))
+		for k, v := range args {
+			if isIt(v) {
+				v = addr
+			}
+			o[k] = v
+		}
+		return o
 	}
 	e, ask := it(deed)
 	if ask != "" {
-		return nil, ask
+		if e.Address != "" {
+			return nil, ask, e, fill(e.Address)
+		}
+		return nil, ask, core.Entry{}, nil
 	}
 	if e.Address == "" {
-		return nil, "Not done: what is before them (" + e.Name + ") has nothing this can name. Ask the person whom or what they mean."
+		return nil, "Not done: what is before them (" + e.Name + ") has nothing this can name. Ask the person whom or what they mean.", core.Entry{}, nil
 	}
-	out := make(map[string]any, len(args))
-	for k, v := range args {
-		if isIt(v) {
-			v = e.Address
+	return fill(e.Address), "", core.Entry{}, nil
+}
+
+// holdMeant: a call whose "it" was before them a while ago is held for the person's yes (her registry of held calls,
+// core/confirm.go): she asks whether they mean it, the person's answer is read by her host (their turn, the card),
+// never by her model, and on yes the call goes with it filled (Pascal, 2026-12-13, the controller's case 10: a
+// question her voice was to follow up by calling again was never answered: each turn of the person's is a new one).
+// what: the deed in words, naming it ("draft a mail to Vlad K."). No confirm: refused with the question, as before.
+func holdMeant(confirm func(core.Held) string, plugin, tool, deed, class, what, ask string, onYes map[string]any,
+	call func(args map[string]any) (string, string)) (string, string) {
+	if confirm == nil || deed == "" || class == "" {
+		return "refused", ask
+	}
+	return holdAsk(confirm, plugin, tool, deed, class, personAsk{What: what}, func(string) (string, error) {
+		st, text := call(onYes)
+		if st == "error" || st == "refused" {
+			return "", fmt.Errorf("%s", text)
 		}
-		out[k] = v
-	}
-	return out, ""
+		return text, nil
+	})
 }

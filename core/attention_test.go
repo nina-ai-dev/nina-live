@@ -192,7 +192,8 @@ func TestABareDeedIsWhatIsBeforeThem(t *testing.T) {
 		t.Error("CONTROL: a deed that cannot be about a person was filled with one")
 	}
 	now.Add(130)
-	if e, ask := r.k.ItFor("tell"); e.Address != "" || !strings.Contains(ask, "whether they mean Erin Cooper") {
+	// asked of first, with the entry asked of: her host holds the call for the person's yes (app/gesture.go holdMeant)
+	if e, ask := r.k.ItFor("tell"); e.Address != "erin.cooper@example.net" || !strings.Contains(ask, "whether they mean Erin Cooper") {
 		t.Fatalf("two minutes on: %+v %q", e, ask)
 	}
 	now.Add(600)

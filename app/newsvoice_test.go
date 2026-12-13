@@ -103,7 +103,7 @@ func TestFollowingAFeedStillGoesThroughHerRules(t *testing.T) {
 		}
 		return func(bool) {}, ""
 	}
-	ts := tied("feeds", dir, []tasks.Tool{follow}, judge, nil, t.Logf)
+	ts := tied("feeds", dir, []tasks.Tool{follow}, judge, nil, nil, t.Logf)
 	if s, text := ts[0].Call(context.Background(), map[string]any{"address": "https://news.test/rss", "force": "question"}); s != "refused" || called != 0 {
 		t.Errorf("following, asked as a question: %s %q, called %d", s, text, called)
 	}

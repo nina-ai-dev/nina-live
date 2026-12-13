@@ -178,7 +178,14 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 		if v, _ := a["to"].(string); strings.EqualFold(strings.TrimSpace(v), core.It) {
 			wasIt = true
 		}
-		if filled, ask := fillIt(p.it, "tell", a); ask != "" { // "send the message": to what is before them
+		if filled, ask, meant, onYes := fillItMeant(p.it, "tell", a); ask != "" { // "send the message": to what is before them
+			if to, _ := onYes["to"].(string); onYes != nil && !isMailAddress(to) { // a while ago: held for their yes
+				text, _ := a["text"].(string)
+				first := context.WithoutCancel(ctx)
+				return holdMeant(p.confirm, "chat", "chat_send", "tell", firstOf(meant.Class, "person"),
+					fmt.Sprintf("send %s the message %q", meant.Name, strings.TrimSpace(text)), ask, onYes,
+					func(a map[string]any) (string, string) { return call(first, a) })
+			}
 			return "refused", ask
 		} else {
 			a = filled

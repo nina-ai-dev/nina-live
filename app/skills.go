@@ -16,6 +16,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -290,7 +291,25 @@ func mailTool(m *procSkill) tasks.Tool {
 				if p := m.procs(); p != nil {
 					it = p.it
 				}
-				filled, ask := fillIt(it, "tell", map[string]any{"to": args["to"]})
+				filled, ask, meant, onYes := fillItMeant(it, "tell", map[string]any{"to": args["to"]})
+				if ask != "" && onYes != nil { // before them a while ago: held for the person's yes
+					var confirm func(core.Held) string
+					if p := m.procs(); p != nil {
+						confirm = p.confirm
+					}
+					yes := maps.Clone(args)
+					yes["to"] = onYes["to"]
+					first := context.WithoutCancel(ctx)
+					return holdMeant(confirm, m.name, tool, "tell", firstOf(meant.Class, "person"),
+						fmt.Sprintf("draft a mail to %s saying %q", meant.Name, str(a, "body")), ask, yes,
+						func(a map[string]any) (string, string) {
+							var res string
+							if err := m.call(first, tool, a, &res); err != nil {
+								return "error", err.Error()
+							}
+							return "done", res
+						})
+				}
 				if ask != "" {
 					return "refused", ask
 				}

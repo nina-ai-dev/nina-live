@@ -40,7 +40,7 @@ func TestAPluginsToolsByItsAdapter(t *testing.T) {
 		return func(ok bool) { done = append(done, deed) }, ""
 	}
 	logf := func(string, ...any) {}
-	ts := tied("lamp", dir, []tasks.Tool{tool("lamp_list"), tool("lamp_set"), tool("lamp_secret"), tool("lamp_readings")}, judge, nil, logf)
+	ts := tied("lamp", dir, []tasks.Tool{tool("lamp_list"), tool("lamp_set"), tool("lamp_secret"), tool("lamp_readings")}, judge, nil, nil, logf)
 	if len(ts) != 2 || ts[0].Name != "lamp_list" || ts[1].Name != "lamp_set" {
 		t.Fatalf("CONTROL: offered %v (lamp_secret is not named, lamp_readings is her host's)", ts)
 	}
@@ -63,7 +63,7 @@ func TestAPluginsToolsByItsAdapter(t *testing.T) {
 	if st, text := ts[1].Call(ctx, map[string]any{"action": "off"}); st != "refused" || !strings.Contains(text, "doubted") || len(called) != 3 {
 		t.Fatalf("a deed refused: %s %q, called %v", st, text, called)
 	}
-	if got := tied("bare", t.TempDir(), []tasks.Tool{tool("x")}, judge, nil, logf); len(got) != 0 {
+	if got := tied("bare", t.TempDir(), []tasks.Tool{tool("x")}, judge, nil, nil, logf); len(got) != 0 {
 		t.Fatalf("CONTROL: no adapter, offered %v", got)
 	}
 }
@@ -82,7 +82,7 @@ tools:
 		asked = append(asked, deed+" "+class)
 		return func(bool) {}, ""
 	}
-	ts := tied("aroma", dir, []tasks.Tool{{Name: "diffuser", Call: func(context.Context, map[string]any) (string, string) { return "ok", "" }}}, judge, nil, func(string, ...any) {})
+	ts := tied("aroma", dir, []tasks.Tool{{Name: "diffuser", Call: func(context.Context, map[string]any) (string, string) { return "ok", "" }}}, judge, nil, nil, func(string, ...any) {})
 	for _, a := range []string{"on", "mist", "light"} {
 		ts[0].Call(context.Background(), map[string]any{"action": a})
 	}
@@ -274,7 +274,7 @@ provides: {desk: [feed, statement]}
 		asked = append(asked, tl)
 		return func(bool) {}, ""
 	}
-	ts := tied("google", desk, []tasks.Tool{{Name: "docs_find", Call: func(context.Context, map[string]any) (string, string) { return "ok", "" }}}, judge, nil, func(string, ...any) {})
+	ts := tied("google", desk, []tasks.Tool{{Name: "docs_find", Call: func(context.Context, map[string]any) (string, string) { return "ok", "" }}}, judge, nil, nil, func(string, ...any) {})
 	if len(ts) != 1 {
 		t.Fatalf("a {read: CLASS} tool hidden: %v", ts)
 	}
