@@ -133,7 +133,7 @@ type Config struct {
 	Timers          bool              // the timers package (catalog/domains/timers), its host rebuilt from the log (always when Composed: the composition has it)
 	Agenda          *agenda.Host      // the agenda package's host (writes through Home Assistant); nil when Composed: one that writes nothing
 	Map             string            // the home's map (home.map.json; "": Root/world/home.map.json): discovered, or written by hand
-	Persona         string            // Nina's character (prompts/nina.md's text): the explainer's voice
+	Persona         string            // Nina's character (her persona plugin's, personas/nina/persona.md): the explainer's voice
 	Character       string            // the home's character (default Root/character.yaml): the taste's priors, loaded when it changes
 	// Hosts: her plugins' rules' hosts (a package of a plugin's domains with a Go side: Home Assistant's glow, the
 	// bedroom light through Alexa), each registered when the composition has its package; a package without one

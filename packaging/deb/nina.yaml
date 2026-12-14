@@ -11,7 +11,7 @@ home:
   composed: true
 dialogue: @CFG@/dialogue.yaml
 levels: {result: context, event: info, surprise: info, error: context}
-persona: /opt/nina/prompts/nina.md
+persona: /opt/nina/personas/nina   # Nina herself: her persona plugin (character, name, voice)
 voice: /opt/nina/prompts/voice.md
 plugin_store: @DATA@/plugins   # as nina-plugin keeps them
 # background tasks: Gemini with the person's own key (her setup writes it), read at each use; with none yet she

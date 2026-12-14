@@ -1,0 +1,10 @@
+# Nina herself, as every persona is (the user, 2026-12-14: "Nina character and Nina voice should be only in Nina
+# plugin"): her character (persona.md) and who she is (persona.yaml). Shipped with her core (packaging/tree.sh, the
+# app's assets), never installed apart: she is #0, here before any plugin. The voice's protocol (prompts/voice.md) and
+# her premise-free defaults (prompts/premises.md) are every persona's, her core's.
+name: persona-nina
+title: Nina
+version: 1.0.0
+kind: persona
+category: persons
+provides: {persona: nina}

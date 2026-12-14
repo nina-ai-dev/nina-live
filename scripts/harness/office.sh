@@ -127,7 +127,7 @@ prepare)
   # her screens (nina-kiosk's), her prompts
   rm -rf "$DIR/nina-ui"; export_ref nina-kiosk "${KIOSK_REF:-origin/main}" "$DIR/src/nina-kiosk"
   mv "$DIR/src/nina-kiosk/ha-ui/www/nina" "$DIR/nina-ui"; rm -rf "$DIR/src/nina-kiosk"
-  cp "$NINA/prompts/nina.md" "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$DIR/nina/"
+  cp "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$DIR/nina/"; cp "$NINA/personas/nina/persona.md" "$DIR/nina/nina.md" # her character: her persona plugin's
   # her plugins: exported at their refs, each WASM module built with Go (the READMEs: TinyGo or Go), the office's image
   # built with the pinned metisc and checked against its image.golden (she refuses an uncertified one)
   P=$DIR/plugins

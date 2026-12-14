@@ -17,7 +17,7 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 	todayP, _ := os.ReadFile("testdata/charter/today-nina.md")
 	todayV, _ := os.ReadFile("testdata/charter/today-voice.md")
 	today := string(todayP) + "\n\n" + strings.ReplaceAll(string(todayV), "{{home}}", place)
-	persona, voice := filepath.Join("..", "prompts", "nina.md"), filepath.Join("..", "prompts", "voice.md")
+	persona, voice := filepath.Join("..", "personas", "nina", "persona.md"), filepath.Join("..", "prompts", "voice.md")
 	ha := Plugin{Name: "home-assistant", Path: "testdata/skills/home-assistant"}
 	skills, err := skillsCharter([]Plugin{ha}, nil)
 	if err != nil || !strings.Contains(skills, "ha_automation") {
@@ -27,6 +27,13 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// since 2026-12-14 the skills' line is the voice's protocol's (after the cards), not her character's: every
+	// persona's, and only their names in her running charter (skillsLine); the rest is today's, byte for byte
+	if !strings.Contains(today, skills+"\n") {
+		t.Fatal("the skills in today's charter")
+	}
+	before := today
+	today = strings.Replace(strings.Replace(today, skills+"\n", "", 1), "\nActs: every call", skills+"\n\nActs: every call", 1)
 	if house != today {
 		a, b := []rune(house), []rune(today)
 		i := 0
@@ -54,7 +61,7 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 			t.Errorf("with no premises, her charter says %q", w)
 		}
 	}
-	if old, err := charterOf("testdata/charter/today-nina.md", "testdata/charter/today-voice.md", "", "", place, nil); err != nil || old != today {
+	if old, err := charterOf("testdata/charter/today-nina.md", "testdata/charter/today-voice.md", "", "", place, nil); err != nil || old != before {
 		t.Errorf("prompts from before the split ({{home}}): %v", err)
 	}
 	if _, err := assembleCharter([]byte("{{premises.nowhere}}"), []byte(""), nil, nil, "", ""); err == nil {
@@ -68,7 +75,7 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 // The user, 2026-12-14: "There is no TV": the house's charter named home_media (the TV) where her voice was given no
 // home_media, and her voice called it, unasked (TV: play). Her charter names only the tools she has.
 func TestHerCharterNamesOnlyTheToolsSheHas(t *testing.T) {
-	persona, voice := filepath.Join("..", "prompts", "nina.md"), filepath.Join("..", "prompts", "voice.md")
+	persona, voice := filepath.Join("..", "personas", "nina", "persona.md"), filepath.Join("..", "prompts", "voice.md")
 	place := "The home: an office (the person's desk)."
 	all := map[string]bool{}
 	for _, n := range []string{"home_air", "home_lights", "home_media", "home_scenes", "home_comfort", "home_timers", "home_agenda",
@@ -134,7 +141,7 @@ func TestHerTaskModelHasTheSkillsAndHerVoiceTheCharacter(t *testing.T) {
 		t.Errorf("with no skills and no place: %q", bare[:200])
 	}
 	line := skillsLine(named)
-	voice, err := charterOf(filepath.Join("..", "prompts", "nina.md"), filepath.Join("..", "prompts", "voice.md"),
+	voice, err := charterOf(filepath.Join("..", "personas", "nina", "persona.md"), filepath.Join("..", "prompts", "voice.md"),
 		"testdata/charter/house.md", line, place, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -146,9 +153,40 @@ func TestHerTaskModelHasTheSkillsAndHerVoiceTheCharacter(t *testing.T) {
 	if skillsLine(nil) != "" {
 		t.Error("no skills: a line")
 	}
-	persona, _ := os.ReadFile(filepath.Join("..", "prompts", "nina.md"))
+	persona, _ := os.ReadFile(filepath.Join("..", "personas", "nina", "persona.md"))
 	if old := string(persona) + "\n\n# The task runner\n\n" + taskCharter; !strings.Contains(old, "{{premises.intro}}") ||
-		!strings.Contains(old, "{{skills}}") || strings.Contains(old, "ha_automation") {
+		strings.Contains(old, "ha_automation") {
 		t.Error("CONTROL: the task model's prompt as it was")
+	}
+}
+
+// Nina herself is a persona plugin, as every persona is (personas/nina; the user, 2026-12-14: "Nina character and
+// Nina voice should be only in Nina plugin"): read from its folder, from a character file (a phone's assets), and
+// from a config from before that names prompts/nina.md (gone: her plugin beside it). The voice's protocol is every
+// persona's: it names whoever is here ({{name}}). CONTROLS: no plugin beside a missing file is an error; a stand-in's
+// charter does not call it Nina.
+func TestNinaIsAPersonaPluginAndTheProtocolNamesWhoIsHere(t *testing.T) {
+	dir := filepath.Join("..", "personas", "nina")
+	for _, path := range []string{dir, filepath.Join(dir, "persona.md"), filepath.Join("..", "prompts", "nina.md")} {
+		b, err := ninaOf(path)
+		if err != nil || b.Name != "nina" || b.Said != "Nina" || b.StandsIn || b.Voice.Default != "Zephyr" ||
+			!strings.Contains(b.CharacterMD, "## Who you are") {
+			t.Fatalf("Nina from %s: %+v %v", path, b, err)
+		}
+	}
+	if _, err := ninaOf(filepath.Join(t.TempDir(), "prompts", "nina.md")); err == nil {
+		t.Error("CONTROL: no character and no plugin beside it")
+	}
+	voice := filepath.Join("..", "prompts", "voice.md")
+	nina, _ := ninaOf(dir)
+	hers, err := charterWith([]byte(nina.CharacterMD), nina.Said, filepath.Dir(voice), voice, "", "", "", nil)
+	if err != nil || !strings.Contains(hers, "SYSTEM is you, Nina") || !strings.Contains(hers, `("Nina.", "Hey Nina.")`) {
+		t.Errorf("Nina's charter: %v", err)
+	}
+	elio := "# Elio\n\n{{premises.intro}}\n\nYou're covering for Nina today.\n"
+	his, err := charterWith([]byte(elio), "Elio", filepath.Dir(voice), voice, "", "", "", nil)
+	if err != nil || !strings.Contains(his, "SYSTEM is you, Elio") || !strings.Contains(his, `("Elio.", "Hey Elio.")`) ||
+		!strings.Contains(his, "You are Elio.") || strings.Contains(his, "SYSTEM is you, Nina") || strings.Contains(his, "{{") {
+		t.Errorf("a stand-in's charter: %v\n%s", err, his)
 	}
 }

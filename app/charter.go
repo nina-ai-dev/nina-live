@@ -12,7 +12,7 @@ import (
 )
 
 // Her charter, premise-free (subject premises-binding, work 3; design PREMISES-AND-ROLES.md): her core persona and
-// voice (prompts/nina.md, voice.md) say who she is anywhere; where a place makes her someone (a house's housekeeper,
+// voice (personas/nina/persona.md, prompts/voice.md) say who she is anywhere; where a place makes her someone (a house's housekeeper,
 // an office's community organizer) they hold a slot, {{premises.<name>}}, which the active binding's charter fills
 // (binds: charter:, the plugin's file, e.g. Home Assistant's charter/house.md), and with no binding her own defaults
 // (prompts/premises.md). {{premises}} is the place's own line: its rooms, from its map.
@@ -93,19 +93,21 @@ func assembleCharter(persona, voice []byte, binding, defaults map[string]string,
 }
 
 // charterOf builds her charter from the config's persona and voice, the active binding's charter (path "" none) and
-// her defaults beside the persona (premises.md).
+// her defaults beside the voice's protocol (premises.md: her character is her persona plugin's, personas/nina).
 // have is the tools her voice is given (nil: as written): the cards slot names only those (cardsHad).
 func charterOf(personaPath, voicePath, bindingCharter, skills, place string, have map[string]bool) (string, error) {
 	p, err := os.ReadFile(personaPath)
 	if err != nil {
 		return "", err
 	}
-	return charterWith(p, filepath.Dir(personaPath), voicePath, bindingCharter, skills, place, have)
+	return charterWith(p, "Nina", filepath.Dir(voicePath), voicePath, bindingCharter, skills, place, have)
 }
 
-// charterWith is charterOf with the character block given (a persona's persona.md: persona-plugin s-76e348cd); the
-// house's premises (premises.md in premisesDir), the voice's protocol and the binding stay Nina's.
-func charterWith(p []byte, premisesDir, voicePath, bindingCharter, skills, place string, have map[string]bool) (string, error) {
+// charterWith is charterOf with the character block given (a persona's persona.md: persona-plugin s-76e348cd) and who
+// is here (said: {{name}} in the voice's protocol and the slots, "Nina" for her; the user, 2026-12-14: the protocol is
+// every persona's, her character only hers); the house's premises (premises.md in premisesDir), the voice's protocol
+// and the binding stay Nina's.
+func charterWith(p []byte, said, premisesDir, voicePath, bindingCharter, skills, place string, have map[string]bool) (string, error) {
 	personaPath := filepath.Join(premisesDir, "persona")
 	v, err := os.ReadFile(voicePath)
 	if err != nil {
@@ -132,7 +134,11 @@ func charterWith(p []byte, premisesDir, voicePath, bindingCharter, skills, place
 			slots["cards"] = cardsHad(c, have)
 		}
 	}
-	return assembleCharter(p, v, binding, defaults, skills, place)
+	text, err := assembleCharter(p, v, binding, defaults, skills, place)
+	if said == "" {
+		said = "Nina"
+	}
+	return strings.ReplaceAll(text, "{{name}}", said), err
 }
 
 var (

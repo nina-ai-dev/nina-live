@@ -1,0 +1,7 @@
+name: nina
+said: Nina
+stands_in: false          # Nina (#0): the others stand in for her
+names: [Nina]             # her Settings' name, where the person gave one, over this (app/personas.go)
+voice: {default: Zephyr}
+character: persona.md     # her character, before the voice's protocol: her voice's only (her task model is not given it)
+credit: "Claudia by anabology · AI-generated"

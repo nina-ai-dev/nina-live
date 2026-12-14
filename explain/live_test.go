@@ -31,7 +31,7 @@ func TestANarrationOnTheModel(t *testing.T) {
 	L.Append(302, "reasoning", "event", "music", "", map[string]string{"line": "music noticed: Good night: the music fades to a whisper."}, 1)
 	L.Append(301, "tick", "tick-relay", "", "", map[string]any{"what": "goal", "domain": "air", "kind": "scene_air"}, 1)
 	L.Append(303, "reasoning", "result", "air", "", map[string]string{"line": "air refused: I can't put the lab ventilation in night mode yet: it has not confirmed whether it runs."}, 1)
-	persona, _ := os.ReadFile("../prompts/nina.md")
+	persona, _ := os.ReadFile("../personas/nina/persona.md")
 	x := &Explainer{Log: L, Root: "../catalog", Ask: r.Ask, Persona: string(persona), Now: func() float64 { return 400 }}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()

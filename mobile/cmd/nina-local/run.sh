@@ -32,7 +32,7 @@ prepare)
   for old in "$dir"/catalog/domains/build/home.image.v-*; do [ "$old" = "$dir/catalog/domains/build/home.image.$gold" ] || rm -rf "$old"; done
   cp "$mod/home.map.json" "$dir/catalog/world/home.map.json"
   cp "$mod/nina.yaml" "$dir/nina/nina.yaml"
-  cp "$NINA/prompts/nina.md" "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$dir/nina/"
+  cp "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$dir/nina/"; cp "$NINA/personas/nina/persona.md" "$dir/nina/nina.md" # her character: her persona plugin's
   cp -rL "$REPO_ROOT/nina-kiosk/ha-ui/www/nina" "$dir/nina-ui"
   for p in nina-google-plugin nina-ha-plugin; do
     [ -f "$REPO_ROOT/$p/plugin.yaml" ] || continue

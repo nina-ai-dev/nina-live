@@ -1,7 +1,7 @@
 # Nina's character (2026-11-24): the home's own leanings, read as the semantic world's taste priors
 # (semworld.Taste.Prior: log-odds per tag and context). What the home leans to before the person has
 # said anything, and keeps where the person has no opinion; the person's kept and skipped override
-# it wherever they disagree. Her voice is prompts/nina.md.
+# it wherever they disagree. Her voice is personas/nina/persona.md (her persona plugin).
 #
 # A prior's weight is log-odds: 1 a mild lean, 2 a clear one, -1 a mild aversion. A context is a
 # time of day (morning, afternoon, evening, night) and/or a mood (calm, cozy, focus, lively, sleep, wake).

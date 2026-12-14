@@ -68,7 +68,7 @@ func TestWhoIsHere(t *testing.T) {
 	mk := func() (*personaHost, *fakePersonaDialogue) {
 		h := newPersonaHost(reg, L, filepath.Join(root, "personas-web"))
 		f := &fakePersonaDialogue{}
-		h.d, h.charter = f, func(c string) (string, error) { return "CHARTER\n" + c, nil }
+		h.d, h.charter = f, func(c, _ string) (string, error) { return "CHARTER\n" + c, nil }
 		return h, f
 	}
 	h, f := mk()
@@ -141,7 +141,7 @@ func TestWhoCanBeHereIsReadAgain(t *testing.T) {
 	solenne := standIn(t, root, "solenne")
 	h := newPersonaHost(personas.NewRegistry(nina, []string{solenne}), L, filepath.Join(root, "personas-web"))
 	f := &fakePersonaDialogue{}
-	h.d, h.charter = f, func(c string) (string, error) { return "CHARTER\n" + c, nil }
+	h.d, h.charter = f, func(c, _ string) (string, error) { return "CHARTER\n" + c, nil }
 	if _, err := h.Action("persona", "teodor"); err == nil {
 		t.Fatal("teodor chosen before he was installed")
 	}
@@ -173,7 +173,7 @@ func TestEachPersonaKnowsTheOthersNames(t *testing.T) {
 	reg := personas.NewRegistry(nina, []string{standIn(t, root, "solenne"), standIn(t, root, "teodor")})
 	h := newPersonaHost(reg, L, filepath.Join(root, "personas-web"))
 	f := &fakePersonaDialogue{}
-	h.d, h.charter = f, func(c string) (string, error) { return "CHARTER\n" + c, nil }
+	h.d, h.charter = f, func(c, _ string) (string, error) { return "CHARTER\n" + c, nil }
 	if ok, err := h.Action("persona", "Teodor"); !ok || err != nil {
 		t.Fatal(ok, err)
 	}

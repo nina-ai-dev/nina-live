@@ -94,8 +94,10 @@ type Config struct {
 		Overrides string `yaml:"overrides"`
 	} `yaml:"home"`
 	Dialogue string `yaml:"dialogue"`
-	// Persona is Nina's character, put before the voice's protocol and the task runner's charter
-	// (prompts/nina.md); Voice, the voice's protocol (prompts/voice.md): together, the dialogue's charter
+	// Persona is Nina herself: her persona plugin's folder (personas/nina: plugin.yaml, persona.yaml, persona.md, as
+	// every persona's; the user, 2026-12-14), or her character's file (a phone's assets; prompts/nina.md, from before,
+	// is found at ../personas/nina); Voice, the voice's protocol (prompts/voice.md), every persona's: with her
+	// character, the dialogue's charter. Her task model is given neither (taskSystem).
 	// Role: the premises this machine binds her to (house, office): the installed plugin whose binds: names it
 	// (binding.go); "" the only one that binds, or none
 	Role    string            `yaml:"role"`
@@ -535,8 +537,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		mu.KeepAfter, mu.SkipWithin = c.Music.KeepAfter, c.Music.SkipWithin
 	}
 	persona := ""
-	if b, err := os.ReadFile(expand(c.Persona)); err == nil && c.Persona != "" {
-		persona = string(b)
+	nina, ninaErr := ninaOf(c.Persona) // Nina herself: her persona plugin (personas/nina), as every persona is
+	if ninaErr == nil {
+		persona = nina.CharacterMD
+	} else if c.Persona != "" {
+		stdlog.Printf("persona: %v", ninaErr)
 	}
 	cc := core.Config{Still: c.Screen.Still, Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, NoHome: premisesIssue != "", PlanOff: c.Plan.Off, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
 		Device: b.Device, Carrier: b.Carrier, Discovered: b.Discovered, Rediscover: b.Rediscover, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout,
@@ -777,8 +782,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	for name := range tools.Funcs {
 		have[name] = true
 	}
-	var charterFor func(character string) (string, error) // her charter with another character block (personas.go)
-	if c.Persona != "" && c.Voice != "" {                 // the charter: Nina's character, then the voice's protocol, bound to her premises
+	var charterFor func(character, said string) (string, error) // her charter with another character block (personas.go)
+	if nina != nil && c.Voice != "" {                           // the charter: Nina's character, then the voice's protocol, bound to her premises
 		if bound != nil {
 			stdlog.Printf("premises: %s, bound by %s (%s)", bound.Premises, bound.Plugin, firstOf(bound.Role, "no role named"))
 		} else {
@@ -787,13 +792,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		// the place's rooms, from its map (one charter for every place, the user's 2026-11-29 discovery); of the
 		// skills only their names: their text is her task model's (taskSystem)
 		skills := skillsLine(skillNames)
-		ch, err := charterOf(expand(c.Persona), expand(c.Voice), bound.charterPath(), skills, placeLine, have)
+		charterPath := bound.charterPath()
+		charterFor = func(character, said string) (string, error) { // her defaults beside the voice's protocol (premises.md)
+			return charterWith([]byte(character), said, filepath.Dir(expand(c.Voice)), expand(c.Voice), charterPath, skills, placeLine, have)
+		}
+		ch, err := charterFor(nina.CharacterMD, nina.Said)
 		if err != nil {
 			return fail(fmt.Errorf("her charter: %w", err))
-		}
-		charterPath := bound.charterPath()
-		charterFor = func(character string) (string, error) {
-			return charterWith([]byte(character), filepath.Dir(expand(c.Persona)), expand(c.Voice), charterPath, skills, placeLine, have)
 		}
 		path := filepath.Join(filepath.Dir(expand(c.Log)), "charter.md")
 		if os.WriteFile(path, []byte(ch), 0o644) == nil {
@@ -808,7 +813,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// no key yet: a line typed to her is answered with where her setup asks for it
 	d.Unreachable = unreachableWords(voiceKey, func() *setup.Setup { return a.Setup })
 	if charterFor != nil { // who can be here: Nina (#0) and the installed personas; who was here before her start
-		a.personas = startPersonas(c, cc, k, d, L, listed, charterFor, filepath.Join(filepath.Dir(a.live.web), "personas-web"))
+		a.personas = startPersonas(nina, cc, k, d, L, listed, charterFor, filepath.Join(filepath.Dir(a.live.web), "personas-web"))
 	}
 	if choosing || cc.ChoiceHooks != nil {
 		k.Cfg.OnChoiceCards = publishChoices(d, a.gate, choosing)

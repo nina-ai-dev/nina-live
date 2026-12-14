@@ -42,7 +42,7 @@ type personaPrefs struct {
 // personaHost runs the switch for the app.
 type personaHost struct {
 	reg     *personas.Registry
-	charter func(character string) (string, error) // her charter with this character block
+	charter func(character, said string) (string, error) // her charter with this character block, for who is here
 	d       interface {
 		SetPersona(system string, names []string, voice string) error
 		SetVoiceName(voice string) error
@@ -185,7 +185,7 @@ func (h *personaHost) voiceOf(b *personas.Bundle) string {
 // apply makes the dialogue this persona: her charter with its character, its names, its voice; the temperament held
 // as kept for it.
 func (h *personaHost) apply(b *personas.Bundle) error {
-	ch, err := h.charter(b.CharacterMD)
+	ch, err := h.charter(b.CharacterMD, b.Said)
 	if err != nil {
 		return err
 	}
@@ -347,19 +347,18 @@ func contains(xs []string, x string) bool {
 
 // startPersonas builds who can be here (Nina as #0 from her own files: her character, temperament, name and voice;
 // then each installed plugin of kind persona), and makes the dialogue who was here before her start.
-func startPersonas(c Config, cc core.Config, k *core.Core, d *dialogue.Dialogue, L *nlog.Log, listed []Plugin,
-	charter func(string) (string, error), webDir string) *personaHost {
-	md, err := os.ReadFile(expand(c.Persona))
-	if err != nil {
+func startPersonas(nina *personas.Bundle, cc core.Config, k *core.Core, d *dialogue.Dialogue, L *nlog.Log, listed []Plugin,
+	charter func(character, said string) (string, error), webDir string) *personaHost {
+	if nina == nil {
 		return nil
 	}
-	nina := &personas.Bundle{CharacterMD: string(md), TempPath: cc.Temperament, Plugin: "nina", Title: "Nina"}
-	nina.Name, nina.Said, nina.StandsIn = "nina", "Nina", false
-	name := "Nina"
-	if k != nil && k.Cfg.WakeName != "" {
-		name = k.Cfg.WakeName
+	nina = ninaCopy(nina)
+	if nina.TempPath == "" { // her temperament: her rules' (the composition's persona.yaml), unless her plugin has one
+		nina.TempPath = cc.Temperament
 	}
-	nina.Names, nina.Voice.Default, nina.Credit = []string{name}, "Zephyr", "Claudia by anabology · AI-generated"
+	if k != nil && k.Cfg.WakeName != "" { // the name the person gave her (her Settings)
+		nina.Names = []string{k.Cfg.WakeName}
+	}
 	h := newPersonaHost(personas.NewRegistry(nina, personaDirs(listed)), L, webDir)
 	h.d, h.charter = d, charter
 	for _, e := range h.registry().Errors {
@@ -395,4 +394,36 @@ func (h *personaHost) othersThan(b *personas.Bundle) []string {
 		}
 	}
 	return out
+}
+
+// ninaOf is Nina herself (#0): her persona plugin (personas/nina: plugin.yaml, persona.yaml, persona.md), as every
+// persona is (the user, 2026-12-14: "Nina character and Nina voice should be only in Nina plugin"). path is the
+// config's persona: her plugin's folder, or a character file as before (a phone's assets: nina/nina.md); a config
+// from before names prompts/nina.md, gone from there: her plugin beside it (../personas/nina) is read.
+func ninaOf(path string) (*personas.Bundle, error) {
+	p := expand(path)
+	if p == "" {
+		return nil, fmt.Errorf("no persona")
+	}
+	if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+		return personas.Load(p)
+	}
+	md, err := os.ReadFile(p)
+	if err == nil {
+		b := &personas.Bundle{CharacterMD: string(md), Plugin: "persona-nina", Title: "Nina"}
+		b.Name, b.Said, b.Names, b.Voice.Default = "nina", "Nina", []string{"Nina"}, "Zephyr"
+		b.Credit = "Claudia by anabology · AI-generated"
+		return b, nil
+	}
+	if d := filepath.Join(filepath.Dir(filepath.Dir(p)), "personas", "nina"); fileExists(filepath.Join(d, "plugin.yaml")) {
+		return personas.Load(d)
+	}
+	return nil, err
+}
+
+// ninaCopy: her bundle, its lists her own (the host sets her names).
+func ninaCopy(b *personas.Bundle) *personas.Bundle {
+	c := *b
+	c.Names = append([]string(nil), b.Names...)
+	return &c
 }
