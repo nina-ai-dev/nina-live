@@ -140,6 +140,14 @@ func TestWhoCanBeHereIsReadAgain(t *testing.T) {
 	nina.Name, nina.Said, nina.Names, nina.Voice.Default = "nina", "Nina", []string{"Nina"}, "Zephyr"
 	solenne := standIn(t, root, "solenne")
 	h := newPersonaHost(personas.NewRegistry(nina, []string{solenne}), L, filepath.Join(root, "personas-web"))
+	// her panel serves the faces through the folder it opened at her start (fsttm-live web.go staticFiles: an
+	// os.Root): a face installed while she runs is served from that same folder (the NUC, 2026-12-14: Solenne and
+	// Juliette installed at 19:00 showed no face until her restart; the folder was taken away and made anew)
+	panel, err := os.OpenRoot(filepath.Join(root, "personas-web"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer panel.Close()
 	f := &fakePersonaDialogue{}
 	h.d, h.charter = f, func(c, _ string) (string, error) { return "CHARTER\n" + c, nil }
 	if _, err := h.Action("persona", "teodor"); err == nil {
@@ -153,9 +161,18 @@ func TestWhoCanBeHereIsReadAgain(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "personas-web", "teodor", "face", "neutral.webp")); err != nil {
 		t.Error("his face not where her panel serves it")
 	}
+	if _, err := panel.Stat(filepath.Join("teodor", "face", "neutral.webp")); err != nil {
+		t.Errorf("his face not served by her panel, installed while she runs: %v", err)
+	}
 	h.reload([]string{solenne}) // teodor taken away while he is here
 	if b := h.Active(); b.Name != "nina" || f.voice != "Zephyr" || !strings.Contains(f.system, "You are Nina") {
 		t.Fatalf("after he was taken away: %s here, voice %q", b.Name, f.voice)
+	}
+	if _, err := panel.Stat(filepath.Join("teodor", "face", "neutral.webp")); err == nil {
+		t.Error("his face still served after he was taken away")
+	}
+	if _, err := panel.Stat(filepath.Join("solenne", "face", "neutral.webp")); err != nil {
+		t.Errorf("CONTROL: her face not served: %v", err)
 	}
 }
 

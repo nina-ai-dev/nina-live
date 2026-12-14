@@ -142,8 +142,14 @@ func (h *personaHost) faces() {
 	if h.webDir == "" {
 		return
 	}
-	os.RemoveAll(h.webDir)
+	// emptied, never taken away: her panel serves the folder it opened at her start (an os.Root), and a folder made
+	// anew is not that one (the NUC, 2026-12-14: personas installed while she ran showed no face until her restart)
 	os.MkdirAll(h.webDir, 0o755) // there even with no face to serve: her panel mounts /personas/ at her start
+	if old, err := os.ReadDir(h.webDir); err == nil {
+		for _, e := range old {
+			os.RemoveAll(filepath.Join(h.webDir, e.Name()))
+		}
+	}
 	for _, b := range h.registry().List() {
 		if b.FaceDir == "" {
 			continue
