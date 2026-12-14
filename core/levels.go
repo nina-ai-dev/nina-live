@@ -259,13 +259,6 @@ func (k *Core) tellEdges(edges []string) {
 			atoms := []string{e}
 			if _, x := atomOf(e); len(x) == 3 {
 				q, s, l := x[0], x[1], x[2]
-				here := l
-				if s != "here" {
-					here = k.loopLevel(q, "here")
-				}
-				if here == l && l != "fair" {
-					atoms = append(atoms, "why("+q+","+l+")")
-				}
 				switch m := k.loopEnd(q); {
 				case s != "here" || m == "":
 				case m == l:

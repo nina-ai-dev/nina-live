@@ -1562,8 +1562,16 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 		}
 		b = append(b, "Their own idea: "+i+".")
 	}
-	// each question asked: answered, it stands no longer; not answered, it stands and is asked again with what is new
-	for _, a := range asked {
+	// each question asked, or raised by her rules (qualities notice, miss, over: a level amiss is a question):
+	// answered, it stands no longer; not answered, it stands and is asked again with what is new. Step 0, M14
+	// (s-2d98c0b9): which level is a question is her rules' (amiss), not the host's own why on every edge
+	questions := slices.Clone(asked)
+	for _, a := range out {
+		if n, x := atomOf(a); n == "why" && len(x) == 2 && !slices.Contains(questions, a) {
+			questions = append(questions, a)
+		}
+	}
+	for _, a := range questions {
 		n, x := atomOf(a)
 		if n != "why" || len(x) != 2 {
 			continue
