@@ -1935,6 +1935,43 @@ func ontologyOf(c Config) string {
 	return ""
 }
 
+// deviceKinds: a home tool that switches devices of one kind, and that kind in her home's map (the user,
+// 2026-12-14: "home media and lights should enter the context only when such device is discovered from Home
+// Assistant"; Pascal's voice called the TV's tool in a home with none). Its card in her charter goes with it (cardsHad).
+var deviceKinds = map[string]string{"air": "units", "lights": "lights", "glow": "lights", "media": "tvs"}
+
+// undiscovered: the device kinds of deviceKinds her home's map has none of. A map with no room yet (before any
+// discovery, a fresh house: the catalog's empty one) or none at all: nil, every tool kept until there is one.
+func (k *Core) undiscovered() map[string]bool {
+	path := k.Cfg.Map
+	if path == "" {
+		path = filepath.Join(k.Cfg.Root, "world", "home.map.json")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var m map[string]any
+	if json.Unmarshal(b, &m) != nil {
+		return nil
+	}
+	if rooms, _ := m["rooms"].(map[string]any); len(rooms) == 0 {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, kind := range deviceKinds {
+		switch v := m[kind].(type) {
+		case map[string]any:
+			out[kind] = len(v) == 0
+		case []any:
+			out[kind] = len(v) == 0
+		default:
+			out[kind] = true
+		}
+	}
+	return out
+}
+
 // HomeTools are the home's cards as a task's tools.
 func (k *Core) HomeTools() []tasks.Tool { return k.HomeToolsFrom(FromVoice) }
 
@@ -1944,9 +1981,13 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		return nil
 	}
 	var out []tasks.Tool
+	none := k.undiscovered()
 	for _, t := range k.Home.Tools() {
 		name := t.Function.Name
 		if name == "home_escalate" && !k.Cfg.Escalate { // the redesign's step 6, off: the voice keeps delegate
+			continue
+		}
+		if kind, ok := deviceKinds[strings.TrimPrefix(name, "home_")]; ok && none[kind] { // no such device here
 			continue
 		}
 		description := t.Function.Description
