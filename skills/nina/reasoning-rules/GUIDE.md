@@ -166,15 +166,19 @@ its own tests; they merge as one batch, the rules first.
 - Her traces (`ontology/behavior/<unit>/sim/*.repl`) and generated cases (`ontology/gen.py`) are the unit's
   contract: rewrite them with the unit, never around it. Do not change a canonical rule to make a test pass.
 - Certification is `sitl/certify.sh` with the tools the workflow pins (`.github/workflows/catalog.yml`: metis-lang
-  by `METISC`; the plugin checkouts beside the repository at their main). About an hour. A rule change in the
-  ontology changes five image goldens (devices, workspaces live, persona, persona-kitchen, office): rebuild them as
-  step 1 of certify.sh does, on untouched main first if a golden does not match (a mismatch there is your tools).
+  by `METISC`; the plugin checkouts beside the repository at their main). An hour or more. ONLY NINA-CONTROLLER
+  RUNS IT on the shared machine (the maintainer, 2026-12-14: runs of several agents overlap and nothing finishes).
+  An implementer reports with quick checks: the composition builds and its image hashes (a rule change in the
+  ontology changes five goldens: devices, workspaces live, persona, persona-kitchen, office; on untouched main
+  they must match first, or the tools are wrong), the touched unit's own traces, `sitl/ground.py`, the Go tests of
+  the touched package. The controller reviews, merges, certifies when it judges a change needs it, and the
+  corrections follow. GitHub's catalog workflow certifies every push by itself.
 - `evaluation/**` is outside the catalog's CI: an experiment's own tests are run by hand and said so.
 - No release of the app or her core carries such a change before the maintainer says so.
 
 ## 8. Who does what
 
-nina-controller owns the design, reviews and merges, and keeps the lab book. An implementer (plagiator) takes one
+nina-controller owns the design, reviews, merges and certifies, and keeps the lab book. An implementer (plagiator) takes one
 step at a time from the subject, on a branch, with its checks. Tests on her as she runs (localhost, the Android
 emulator) are claudia's: send her the cases (`test-suite/GUIDE.md`). Metis releases and the Fire tablet are
 metis-releaser's. A finding that is a gap in her rules goes into the lab book and the subject, not into a patch of
