@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -311,5 +313,36 @@ func TestHerHostsStepsAreCapped(t *testing.T) {
 	}
 	if got := askedWritten(t, r) - before - 1 - stepCap; got != 1 {
 		t.Errorf("CONTROL: a question that asks for no step was written %d times", got)
+	}
+}
+
+// Her director's declaration (domains/director/keeps.yaml) is used only with rules.keep: a file on disk is not by
+// itself a switch (metishome Options.Keeps; nina-controller, rules-run-on step 3). With the switch on, a wish's
+// pursuing(..) is held after its question (its cause known: it stays open); CONTROL: off, the same file and the same question keep none of it.
+func TestHerDirectorsDeclarationNeedsTheSwitch(t *testing.T) {
+	src, err := filepath.Abs("../catalog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(src, "domains", "build")); err != nil {
+		t.Skip("the composition's image is not built (./build.sh)")
+	}
+	root := filepath.Join(t.TempDir(), "catalog")
+	if out, err := exec.Command("cp", "-rL", src, root).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(root, "domains", "director", "keeps.yaml"), []byte("keeps: [pursuing, going]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := rigRoot
+	rigRoot = root
+	defer func() { rigRoot = old }()
+	for _, on := range []bool{true, false} {
+		r := keptRig(t, filepath.Join(t.TempDir(), "nina.db"), on)
+		tellHer(t, r, "level_is(humidity,here,high)", "at(cooking,here)", "wish(humidity)")
+		if held := holdsAtom(r, "pursuing(wish,humidity,fair)"); held != on {
+			t.Errorf("rules.keep %v: pursuing(wish,humidity,fair) held after its question: %v", on, held)
+		}
+		stopped(r)
 	}
 }
