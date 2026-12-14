@@ -160,7 +160,7 @@ func fillItMeant(it func(deed string) (core.Entry, string), deed string, args ma
 // core/confirm.go): she asks whether they mean it, the person's answer is read by her host (their turn, the card),
 // never by her model, and on yes the call goes with it filled (Pascal, 2026-12-13, the controller's case 10: a
 // question her voice was to follow up by calling again was never answered: each turn of the person's is a new one).
-// what: the deed in words, naming it ("draft a mail to Vlad K."). No confirm: refused with the question, as before.
+// what: the deed in words, naming it ("draft a mail to Mara L."). No confirm: refused with the question, as before.
 func holdMeant(confirm func(core.Held) string, plugin, tool, deed, class, what, ask string, onYes map[string]any,
 	call func(args map[string]any) (string, string)) (string, string) {
 	if confirm == nil || deed == "" || class == "" {

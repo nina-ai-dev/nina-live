@@ -162,7 +162,7 @@ func TestADraftCloseToAContactIsTheirChoice(t *testing.T) {
 		t.Fatalf("close to a contact: %s %q %d", st, text, len(offered))
 	}
 	// her voice asks whether they mean the one contact, by name: no either-or with what was misheard, no address to
-	// read aloud (Pascal 2026-12-13: "Vlad K., or <the address spoken without its dots>?")
+	// read aloud (Pascal 2026-12-13: "Mara L., or <the address spoken without its dots>?")
 	if !strings.Contains(text, "whether they mean Erin Cooper (erin.cooper)") || strings.Contains(text, "example.net") || strings.Contains(text, "Erin Cooper, or") ||
 		strings.Contains(text, "which one") {
 		t.Errorf("the voice's ask: %q", text)

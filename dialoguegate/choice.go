@@ -75,12 +75,12 @@ func (b *choiceBook) finish(words string) {
 	}
 }
 
-// answerWords: words that, beside an option's own, only say it is the answer ("yes, Vlad K.", "I mean that one").
+// answerWords: words that, beside an option's own, only say it is the answer ("yes, Mara L.", "I mean that one").
 var answerWords = []string{"yes", "yeah", "yep", "sure", "ok", "okay", "please", "i", "mean", "meant", "that", "this",
 	"one", "the", "him", "her", "them", "da"}
 
 // optionNamed: the one option of an open card that the words are made of: every word one of its meaning's or an
-// answer word, at least one its meaning's (Pascal, 2026-12-13: "Yes, Vlad K." was told her as the person's name).
+// answer word, at least one its meaning's (Pascal, 2026-12-13: "Yes, Mara L." was told her as the person's name).
 func (b *choiceBook) optionNamed(words string) (metishome.ChoiceCard, metishome.ChoiceOption, bool) {
 	var said []string
 	for _, w := range tokens(words) {

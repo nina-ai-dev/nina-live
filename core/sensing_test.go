@@ -38,7 +38,7 @@ func newPushRig(t *testing.T) *pushRig {
 }
 
 func (p *pushRig) reads(celsius float64) {
-	p.readsAt("sensor.kitchen_vlad_s_echo_dot_temperature", celsius)
+	p.readsAt("sensor.kitchen_echo_dot_temperature", celsius)
 }
 
 func (p *pushRig) readsAt(entity string, celsius float64) {

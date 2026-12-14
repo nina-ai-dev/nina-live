@@ -216,7 +216,7 @@ func (r *rig) ask(intent string, slots map[string]any) {
 	if f["unsound"] || f["unknown"] {
 		return
 	}
-	slots["by"], slots["turn"] = "vlad", "t7"
+	slots["by"], slots["turn"] = "mara", "t7"
 	r.h.OnEvent(rule, nil, slots)
 	time.Sleep(5 * time.Millisecond) // the moment is set in the world
 }
@@ -251,12 +251,12 @@ func TestARoutineFromWordsToItsRun(t *testing.T) {
 	}
 	r.ask("KEEP", map[string]any{})
 	d := r.h.Defs()
-	if len(d) != 1 || !d[0].Armed || d[0].By != "vlad" || d[0].Turn != "t7" || r.entry("m:evening_lights").Cron != "0 22 * * 1-5" {
+	if len(d) != 1 || !d[0].Armed || d[0].By != "mara" || d[0].Turn != "t7" || r.entry("m:evening_lights").Cron != "0 22 * * 1-5" {
 		t.Fatalf("kept: %+v, the schedule %+v", d, r.Entries())
 	}
 	r.h.Due("m:evening_lights")
 	r.settle()
-	if want := []string{"evening_lights#0 home_lights OFF by vlad"}; !reflect.DeepEqual(r.calls, want) {
+	if want := []string{"evening_lights#0 home_lights OFF by mara"}; !reflect.DeepEqual(r.calls, want) {
 		t.Fatalf("calls %v, want %v", r.calls, want)
 	}
 	if e := r.entry("w:r1"); e.At != 1600 || r.state["r1"] != "waiting" {
@@ -269,7 +269,7 @@ func TestARoutineFromWordsToItsRun(t *testing.T) {
 	r.mu.Unlock()
 	r.h.Due("w:r1")
 	r.settle()
-	if len(r.calls) != 2 || r.calls[1] != "evening_lights#2 home_music STOP by vlad" || r.state["r1"] != "" {
+	if len(r.calls) != 2 || r.calls[1] != "evening_lights#2 home_music STOP by mara" || r.state["r1"] != "" {
 		t.Fatalf("calls %v, the slot %q", r.calls, r.state["r1"])
 	}
 	want := []string{"proposed", "armed", "started", "begin", "step:done", "wait", "ignored", "resumed", "begin", "step:done", "ended:finished"}
@@ -364,7 +364,7 @@ func TestARefusedStepAndAPersonsHand(t *testing.T) {
 		return nil
 	}
 	r.mu.Lock()
-	r.vars["lamp.power"].Src, r.vars["lamp.power"].At = sw.Source{Kind: "person", Who: "vlad"}, 900
+	r.vars["lamp.power"].Src, r.vars["lamp.power"].At = sw.Source{Kind: "person", Who: "mara"}, 900
 	r.mu.Unlock()
 	r.ask("PROPOSE", map[string]any{"name": "Night", "minutes": 60,
 		"steps": `[{"card":"home_lights","intent":"OFF"},{"card":"home_music","intent":"STOP"},{"card":"home_air","intent":"OFF"}]`})

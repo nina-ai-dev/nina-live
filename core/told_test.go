@@ -61,7 +61,7 @@ func TestWhatSheIsToldIsKeptByTheWorld(t *testing.T) {
 		t.Fatalf("a statement with no value: %s", status)
 	}
 	// a name the person never said is not theirs (Pascal, 2026-12-13: "send her a mail: case ten" kept as "the person
-	// here is Vlad K."); CONTROL: their own "I'm Ana" was kept above, with no words known
+	// here is Mara L."); CONTROL: their own "I'm Ana" was kept above, with no words known
 	said := func(words string, args map[string]any) string {
 		ctx, cancel := context.WithTimeout(dialoguegate.WithPersonWords(dialoguegate.WithForce(context.Background(), dialoguegate.Request), words), 5*time.Second)
 		defer cancel()
@@ -73,7 +73,7 @@ func TestWhatSheIsToldIsKeptByTheWorld(t *testing.T) {
 		}
 		return ""
 	}
-	if st := said("send her a mail: case ten", map[string]any{"intent": "KEEP", "about": "me", "relation": "named", "value": "Vlad K."}); st != "refused" {
+	if st := said("send her a mail: case ten", map[string]any{"intent": "KEEP", "about": "me", "relation": "named", "value": "Mara L."}); st != "refused" {
 		t.Errorf("a name they never said: %s", st)
 	}
 	if v, _ := told(Here, "named"); v != "Ana" {

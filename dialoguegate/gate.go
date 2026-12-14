@@ -229,7 +229,7 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	// 3a. a turn that is, word for word, one option of an open card is the answer to it, whatever call was made of it
-	// (Pascal, 2026-12-13: "Vlad K.", the which-one card open, made the home's night scene)
+	// (Pascal, 2026-12-13: "Mara L.", the which-one card open, made the home's night scene)
 	if p.Kind == "request" {
 		if c, o, ok := g.choices.optionNamed(t.Words); ok {
 			return Verdict{Clarify, "their answer to the open card: call choose with card " + c.ID + ", generation " +

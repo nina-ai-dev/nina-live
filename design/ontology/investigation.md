@@ -117,9 +117,9 @@ Graphiti is particularly relevant to a personal assistant because it represents 
 For example:
 
 ```text
-Vlad works_on Project_A
-Vlad works_on Project_B
-Vlad no_longer_works_on Project_A
+Mara works_on Project_A
+Mara works_on Project_B
+Mara no_longer_works_on Project_A
 ```
 
 Instead of accumulating contradictory facts, Graphiti tracks the periods during which relationships were valid, when the system learned them and their provenance.

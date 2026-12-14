@@ -2,7 +2,7 @@ package view
 
 import "testing"
 
-// A task's answer reaches her voice without markdown (claudia, Pascal 2026-12-13: "Did you mean **Vlad K.**
+// A task's answer reaches her voice without markdown (claudia, Pascal 2026-12-13: "Did you mean **Mara L.**
 // (`…`)?" was given to the voice as it was written). CONTROLS: an address with underscores, a star inside a
 // word, a lone star and a plain sentence are kept as they are.
 func TestATasksAnswerReachesHerVoiceUnmarked(t *testing.T) {

@@ -72,7 +72,7 @@ func toldAbout(args map[string]any) (id, words string) {
 //
 // words: the person's own words in the turn (empty: not known). A name or a part none of whose words they said is not
 // theirs to keep (Pascal, 2026-12-13: "send her a mail: case ten", a contact before them, was kept as "the person here
-// is Vlad K.").
+// is Mara L.").
 func (k *Core) toldMissing(tool string, args map[string]any, words string) (metishome.Outcome, bool) {
 	which := toldAsked(tool, args)
 	if which == "" || k.World == nil {

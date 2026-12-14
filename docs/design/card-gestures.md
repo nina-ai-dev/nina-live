@@ -75,7 +75,7 @@ a structured turn whose source is a screen, and from there three things can happ
 ```
 
 The voice model gets one thing from a pointing, silently: a context line keyed `pointing` ("The person is pointing at
-Erin Cooper, a contact: mail e…@…, WhatsApp, in OSMI; id g-41c2"). It says nothing by it. It is there so that what
+Erin Cooper, a contact: mail e…@…, WhatsApp, in Elm Choir; id g-41c2"). It says nothing by it. It is there so that what
 the person says next ("tell her I'm late") binds to that entry's id and not to a name heard again.
 
 ## The three cases

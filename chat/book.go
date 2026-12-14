@@ -41,7 +41,7 @@ type Person struct {
 	names   []string // every name they were seen under (found by any; Name the longest)
 }
 
-// Words: a person as she names them: "Vlad Ivanov (…4567, in OSMI)".
+// Words: a person as she names them: "Mara Lind (…4567, in Elm Choir)".
 func (p Person) Words() string {
 	n := p.Name
 	if n == "" {

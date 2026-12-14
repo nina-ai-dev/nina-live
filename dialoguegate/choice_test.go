@@ -141,7 +141,7 @@ func TestChoiceLiveHandsTheAnswerOfThePersonHere(t *testing.T) {
 	}
 }
 
-// The live model leaves the card out of choose, though it is required (Pascal, 2026-12-13: "Vlad, the first one."
+// The live model leaves the card out of choose, though it is required (Pascal, 2026-12-13: "Mara, the first one."
 // refused "stale"): the generation names the open card. CONTROL: a generation no open card has is still stale.
 func TestChoiceWithNoCardNamedIsTheCardOfItsGeneration(t *testing.T) {
 	var handed []metishome.ChoiceAnswer
@@ -149,13 +149,13 @@ func TestChoiceWithNoCardNamedIsTheCardOfItsGeneration(t *testing.T) {
 	g.Here = func() (string, string) { return "owner", "owner" }
 	choose := g.Choose(func(a metishome.ChoiceAnswer) (string, error) { handed = append(handed, a); return "", nil })
 	card := metishome.ChoiceCard{Generation: "which-3", ChoiceOffer: metishome.ChoiceOffer{ID: "which", Addressees: []string{"owner"},
-		Options: []metishome.ChoiceOption{{ID: "g-1", Meaning: "Vlad K."}}}}
+		Options: []metishome.ChoiceOption{{ID: "g-1", Meaning: "Mara L."}}}}
 	other := metishome.ChoiceCard{Generation: "ways-2", ChoiceOffer: metishome.ChoiceOffer{ID: "ways", Addressees: []string{"owner"},
-		Options: []metishome.ChoiceOption{{ID: "g-1", Meaning: "Vlad K."}}}}
+		Options: []metishome.ChoiceOption{{ID: "g-1", Meaning: "Mara L."}}}}
 	g.SetChoiceCards([]metishome.ChoiceCard{card, other})
 	g.Observe(map[string]any{"ev": "turn", "turn": "n1", "note": true, "text": "NOTE " + ChoiceMarker(card)})
-	g.Observe(map[string]any{"ev": "reply_done", "audio": true, "said": "Shall I invite Vlad K.?"})
-	g.Observe(map[string]any{"ev": "turn", "turn": "p2", "text": "Vlad, the first one."})
+	g.Observe(map[string]any{"ev": "reply_done", "audio": true, "said": "Shall I invite Mara L.?"})
+	g.Observe(map[string]any{"ev": "turn", "turn": "p2", "text": "Mara, the first one."})
 	if got := choose(context.Background(), map[string]any{"generation": "which-9", "option": "g-1"}); got["gate"] != Rejected || len(handed) != 0 {
 		t.Fatalf("CONTROL: a generation not open: %v", got)
 	}
@@ -167,26 +167,26 @@ func TestChoiceWithNoCardNamedIsTheCardOfItsGeneration(t *testing.T) {
 }
 
 // A turn that is, word for word, one option of an open card is the answer to it: a request made of it is refused,
-// and told to choose (Pascal, 2026-12-13: "Vlad K.", the which-one card open, switched the home to its night scene).
+// and told to choose (Pascal, 2026-12-13: "Mara L.", the which-one card open, switched the home to its night scene).
 // CONTROLS: other words go as before; words two options share are no one option; with no card open, nothing is read.
 func TestATurnThatIsAnOptionOfAnOpenCardIsItsAnswer(t *testing.T) {
 	g, s, calls := setup(true)
 	f := g.Wrap("home_scenes", tool(calls))
 	night := map[string]any{"intent": "NIGHT", "act": "request"}
-	turn(g, "u1", "Vlad K.", false)
+	turn(g, "u1", "Mara L.", false)
 	call(g, f, night)
 	if last(s) != Committed || *calls != 1 {
 		t.Fatalf("CONTROL: no card open: %v", s.verdicts)
 	}
 	g.SetChoiceCards([]metishome.ChoiceCard{{Generation: "which-3", ChoiceOffer: metishome.ChoiceOffer{ID: "which",
 		Addressees: []string{"owner"}, Options: []metishome.ChoiceOption{
-			{ID: "g-1", Meaning: "Vlad K., vlad.k@example.net"}, {ID: "g-2", Meaning: "Vlad Lee, vlad.lee@example.net"}}}}})
-	turn(g, "u2", "Vlad K.", false)
+			{ID: "g-1", Meaning: "Mara L., mara.k@example.net"}, {ID: "g-2", Meaning: "Mara Lee, mara.lee@example.net"}}}}})
+	turn(g, "u2", "Mara L.", false)
 	r := call(g, f, night)
 	if last(s) != Clarify || *calls != 1 || !strings.Contains(fmt.Sprint(r), "call choose with card which, generation which-3, option g-1") {
 		t.Fatalf("the card's answer made a scene: %v %v", s.verdicts, r)
 	}
-	turn(g, "u2b", "Yes, Vlad K.", false) // answer words beside it (Pascal, 2026-12-13: told her as the person's name)
+	turn(g, "u2b", "Yes, Mara L.", false) // answer words beside it (Pascal, 2026-12-13: told her as the person's name)
 	if r := call(g, f, night); last(s) != Clarify || *calls != 1 || !strings.Contains(fmt.Sprint(r), "option g-1") {
 		t.Fatalf("yes and the option: %v %v", s.verdicts, r)
 	}
@@ -196,12 +196,12 @@ func TestATurnThatIsAnOptionOfAnOpenCardIsItsAnswer(t *testing.T) {
 		t.Fatalf("CONTROL: answer words alone name no option: %v", s.verdicts)
 	}
 	*calls = 1
-	turn(g, "u3", "Vlad", false)
+	turn(g, "u3", "Mara", false)
 	call(g, f, night)
 	if last(s) != Committed || *calls != 2 {
 		t.Fatalf("CONTROL: words two options share: %v", s.verdicts)
 	}
-	turn(g, "u4", "Good night, Vlad K.", false)
+	turn(g, "u4", "Good night, Mara L.", false)
 	call(g, f, night)
 	if last(s) != Committed || *calls != 3 {
 		t.Fatalf("CONTROL: other words too: %v", s.verdicts)

@@ -519,7 +519,7 @@ func withIt(params map[string]any) map[string]any {
 
 // goalWithIt: the voice's goal for her task, with "it" back where the voice put the name of what is before them in
 // place of the person's bare words (Pascal, 2026-12-13: "send her a message" after a touch on a contact became "send
-// Vlad K. a message"; her task then took the name to another channel, and the touched address was never filled). Only
+// Mara L. a message"; her task then took the name to another channel, and the touched address was never filled). Only
 // while something is before them and the person's own words do not name it; their words unknown, the goal stays.
 func (k *Core) goalWithIt(goal, words string) string {
 	e, ok := k.Pointing()
@@ -536,7 +536,7 @@ func (k *Core) goalWithIt(goal, words string) string {
 		return false
 	}
 	// what a deed to it names (its address, its id), in the goal: her host's to fill, so "it" (a voice that knew it
-	// from elsewhere; Pascal, 2026-12-13, case 10: "send Vlad K. at <address> this mail")
+	// from elsewhere; Pascal, 2026-12-13, case 10: "send Mara L. at <address> this mail")
 	if a := strings.TrimSpace(e.Address); a != "" && !strings.Contains(words, strings.ToLower(a)) {
 		q := regexp.QuoteMeta(a)
 		goal = regexp.MustCompile(`(?i)\s*(\(\s*`+q+`\s*\)|\b(at|on|via)\s+`+q+`)`).ReplaceAllLiteralString(goal, "")
@@ -556,7 +556,7 @@ func (k *Core) goalWithIt(goal, words string) string {
 		return regexp.MustCompile(`(?i)` + p)
 	}
 	re := word(strings.TrimSpace(e.Name))
-	if !re.MatchString(goal) { // the voice put the first name only ("send Vlad a message")
+	if !re.MatchString(goal) { // the voice put the first name only ("send Mara a message")
 		first := strings.Fields(strings.TrimSpace(e.Name))[0]
 		if len([]rune(first)) < 3 {
 			return goal

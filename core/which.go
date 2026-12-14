@@ -30,7 +30,7 @@ const (
 type WhichOption struct {
 	ID     string         `json:"id"`
 	Label  string         `json:"label"`  // "Erin Cooper"
-	Detail string         `json:"detail"` // "erin.cooper@example.org" or "…4567, in OSMI"
+	Detail string         `json:"detail"` // "erin.cooper@example.org" or "…4567, in Elm Choir"
 	Args   map[string]any `json:"-"`      // the call again: the tool's own, never the model's
 }
 
