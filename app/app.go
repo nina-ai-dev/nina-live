@@ -1224,6 +1224,7 @@ func (a *App) Start(ctx context.Context) error {
 	k.Cfg.OnScreenChoices = func(cards []metishome.ChoiceCard) { d.Log("choices", map[string]any{"cards": cards}) }
 	k.Cfg.AttendWeights = func() map[string]float64 { return a.procs.AttendWeights() } // w_attend: her plugins' weights
 	k.Cfg.ReadItem = a.readItem                                                        // what a person touches on her cards, read again by its id (gesture.go)
+	k.Cfg.Heed = func() { _ = d.Do("wake", "") }                                       // a touch opens her ear, before it is told of (gesture.go)
 	for _, ch := range a.chans {
 		if w, ok := ch.(core.WhatsAppShows); ok {
 			k.UseWhatsApp(w) // her settings' groups on her screen

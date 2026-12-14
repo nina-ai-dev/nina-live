@@ -152,6 +152,10 @@ type Config struct {
 	// ReadItem: an item a person touched on one of her cards, read again by its id from whoever provides it (core/
 	// attention.go); nil: a touch reaches nothing
 	ReadItem func(ctx context.Context, it Item) (Entry, error)
+	// Heed: a touch opens her ear at that screen as her name does (her voice awake: she listens and says nothing);
+	// called once what was touched is read, before anything of it is told, so what is told reaches her awake (Pascal,
+	// 2026-12-14: woken after it, her voice had dropped a touched room's note as said to her asleep). nil: nothing
+	Heed func()
 	// AttendWeights: each plugin's attention weights ({"class draw": weight}: plugin.yaml's attention), for w_attend
 	AttendWeights func() map[string]float64
 	// OnScreenChoices: the choice cards a person can answer by a touch on her screens (core/which.go: which one; a

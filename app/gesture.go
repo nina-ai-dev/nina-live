@@ -25,13 +25,8 @@ func (a *App) gesture(arg string) error {
 	if a.K == nil {
 		return fmt.Errorf("gesture: she is not running")
 	}
-	if _, err := a.K.Point(context.Background(), g.Item, core.ViaRoom); err != nil {
-		return err
-	}
-	if a.D != nil {
-		_ = a.D.Do("wake", "")
-	}
-	return nil
+	_, err := a.K.Point(context.Background(), g.Item, core.ViaRoom) // her ear opens there (core.Config.Heed)
+	return err
 }
 
 // readItem: an item as its provider reads it now. A place (skill home): her home's model of it (core.ReadPlace). Contacts: the contacts facility's entry by its id (contacts.go:

@@ -144,6 +144,62 @@ func TestATouchedPlaceIsToldOfAndAContactIsNot(t *testing.T) {
 	}
 }
 
+// A touch opens her ear before what her rules tell of it reaches her voice (Pascal, 2026-12-14, the controller's case
+// 7: the room's note came while she slept, her voice dropped it as said to her asleep, and she woke only after, with
+// nothing to say). CONTROL: a touch nothing reads opens nothing.
+func TestATouchWakesHerBeforeItIsToldOf(t *testing.T) {
+	withOntology(t, ontologyDir(t))
+	r := newRig(t, tasks.All)
+	if !r.k.knows("drawn(") {
+		t.Skip("the director has no attention member")
+	}
+	r.k.Cfg.ReadItem = func(_ context.Context, it Item) (Entry, error) {
+		if it.ID == "office" {
+			return Entry{Name: "the office", Words: "the office: temperature 27 °C (high), humidity 41 % (fair)"}, nil
+		}
+		return Entry{}, errors.New("unknown")
+	}
+	const woke = "(her ear opened)"
+	r.k.Cfg.Heed = func() {
+		r.v.mu.Lock()
+		r.v.notes = append(r.v.notes, woke)
+		r.v.mu.Unlock()
+	}
+	order := func() (wake, told int) {
+		r.v.mu.Lock()
+		defer r.v.mu.Unlock()
+		wake, told = -1, -1
+		for i, x := range r.v.notes {
+			if x == woke && wake < 0 {
+				wake = i
+			}
+			if strings.Contains(x, "ask whether that is comfortable") && told < 0 {
+				told = i
+			}
+		}
+		return wake, told
+	}
+	ctx := context.Background()
+	if _, err := r.k.Point(ctx, Item{Skill: "home", Class: "place", ID: "nowhere"}, ViaRoom); err == nil {
+		t.Fatal("CONTROL: a room nothing reads was touched")
+	}
+	if w, _ := order(); w >= 0 {
+		t.Fatal("CONTROL: a touch nothing reads opened her ear")
+	}
+	if _, err := r.k.Point(ctx, Item{Skill: "home", Class: "place", ID: "office"}, ViaRoom); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 50; i++ {
+		if _, told := order(); told >= 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if w, told := order(); w < 0 || told < 0 || w > told {
+		t.Fatalf("her ear opened at %d, the room told of at %d: %q", w, told, r.v.notes)
+	}
+}
+
 // A touched room reads as her home's model has it now (home_read's own lines, narrowed to the room), and a room it
 // has nothing of is not read (CONTROL).
 func TestATouchedRoomReadsAsHerHomeModelHasIt(t *testing.T) {

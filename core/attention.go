@@ -83,6 +83,10 @@ func (k *Core) Point(ctx context.Context, it Item, via string) (Entry, error) {
 		return Entry{}, err
 	}
 	e.Item = it // what was touched, whatever the reader filled in
+	// awake first: what her rules tell of it is said to her awake, not dropped as said to her asleep
+	if k.Cfg.Heed != nil {
+		k.Cfg.Heed()
+	}
 	k.attendTo(e, "touched", via)
 	return e, nil
 }
