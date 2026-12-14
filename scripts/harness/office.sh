@@ -72,6 +72,8 @@
 #                   empty house), so her rooms and devices are only what her home's providers discover: the invented
 #                   home's and the invented unit's, the unit then her air member's first (u1)
 #   KEEP=1          rules.keep on (rules-run-on): what her director keeps is rebuilt from her log at a start
+#   SPANS           rules.spans, how long each span of her deeds is, in minutes (rules-run-on step 3: shows_within),
+#                   e.g. '{moment: 0.1, quarter: 0.33, half_hour: 0.67, hour: 1}' for a test's short ones; none: hers
 #   GOOGLE=1        also her Google plugin's module (nina-google-plugin at GOOGLE_REF, default origin/main) with no
 #                   settings of its own and no Google sign-in, and the YouTube key her setup keeps (YOUTUBE_KEY, a key
 #                   file, default ~/.config/nina/youtube.key; copied 0600 to DIR/.config/nina/youtube.key, where her
@@ -335,7 +337,7 @@ music:
   languages: [english]
   mpd: 127.0.0.1:$MPD_PORT      # her own silent player (office.sh), never the house's
 radar: false
-rules: {keep: $([ "${KEEP:-}" = 1 ] && echo true || echo false)}   # rules-run-on (KEEP=1)
+rules: {keep: $([ "${KEEP:-}" = 1 ] && echo true || echo false)${SPANS:+, spans: $SPANS}}   # rules-run-on (KEEP=1; SPANS: her deeds' spans, minutes)
 narration: {enabled: false}
 plugin_store: none             # her plugins are the ones listed here, nothing installed from a marketplace
 plugins:
