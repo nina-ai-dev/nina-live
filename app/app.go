@@ -716,37 +716,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			return append(base, bound.taskCatalog(a.procs)...)    // a refused tool (binds: tasks: refuse) never among them
 		})
 	}
-	a.loadPackages(runtimePlugins)                        // installed plugins' own rules, before her cards are made (packages.go)
-	a.procs.adopt(b.homeProcs)                            // her home's process, started before her (remotehome.go): its posts and tools hers now
-	var charterFor func(character string) (string, error) // her charter with another character block (personas.go)
-	if c.Persona != "" && c.Voice != "" {                 // the charter: Nina's character, then the voice's protocol, bound to her premises
-		if bound != nil {
-			stdlog.Printf("premises: %s, bound by %s (%s)", bound.Premises, bound.Plugin, firstOf(bound.Role, "no role named"))
-		} else {
-			stdlog.Printf("premises: none (premise-free)")
-		}
-		// the place's rooms, from its map (one charter for every place, the user's 2026-11-29 discovery)
-		skills, err := skillsCharter(runtimePlugins, disabled) // the scoped plugins' skills
-		if err != nil {
-			stdlog.Printf("skills: %v: her charter without them", err)
-		}
-		place := premisesIssue
-		if place == "" {
-			place = homeLine(MapPath(c))
-		}
-		ch, err := charterOf(expand(c.Persona), expand(c.Voice), bound.charterPath(), skills, place)
-		if err != nil {
-			return fail(fmt.Errorf("her charter: %w", err))
-		}
-		charterPath := bound.charterPath()
-		charterFor = func(character string) (string, error) {
-			return charterWith([]byte(character), filepath.Dir(expand(c.Persona)), expand(c.Voice), charterPath, skills, place)
-		}
-		path := filepath.Join(filepath.Dir(expand(c.Log)), "charter.md")
-		if os.WriteFile(path, []byte(ch), 0o644) == nil {
-			dcfg.Charter = path
-		}
-	}
+	a.loadPackages(runtimePlugins) // installed plugins' own rules, before her cards are made (packages.go)
+	a.procs.adopt(b.homeProcs)     // her home's process, started before her (remotehome.go): its posts and tools hers now
 	defaults := dcfg.Prefs
 	L.Read(ctx, 0, func(e nlog.Event) error {
 		p := defaults // the config's: a setting newer than the one saved keeps its default (the phone's noise
@@ -786,6 +757,41 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice), false)
 	}
 	tools = withToolDiagnostics(tools, L, k.Cfg.Now)
+	// her charter, once her voice's tools are known: it names only those (cardsHad; the user, 2026-12-14: "There is no
+	// TV", and her voice called the TV's tool the charter named, given none)
+	have := map[string]bool{}
+	for name := range tools.Funcs {
+		have[name] = true
+	}
+	var charterFor func(character string) (string, error) // her charter with another character block (personas.go)
+	if c.Persona != "" && c.Voice != "" {                 // the charter: Nina's character, then the voice's protocol, bound to her premises
+		if bound != nil {
+			stdlog.Printf("premises: %s, bound by %s (%s)", bound.Premises, bound.Plugin, firstOf(bound.Role, "no role named"))
+		} else {
+			stdlog.Printf("premises: none (premise-free)")
+		}
+		// the place's rooms, from its map (one charter for every place, the user's 2026-11-29 discovery)
+		skills, err := skillsCharter(runtimePlugins, disabled) // the scoped plugins' skills
+		if err != nil {
+			stdlog.Printf("skills: %v: her charter without them", err)
+		}
+		place := premisesIssue
+		if place == "" {
+			place = homeLine(MapPath(c))
+		}
+		ch, err := charterOf(expand(c.Persona), expand(c.Voice), bound.charterPath(), skills, place, have)
+		if err != nil {
+			return fail(fmt.Errorf("her charter: %w", err))
+		}
+		charterPath := bound.charterPath()
+		charterFor = func(character string) (string, error) {
+			return charterWith([]byte(character), filepath.Dir(expand(c.Persona)), expand(c.Voice), charterPath, skills, place, have)
+		}
+		path := filepath.Join(filepath.Dir(expand(c.Log)), "charter.md")
+		if os.WriteFile(path, []byte(ch), 0o644) == nil {
+			dcfg.Charter = path
+		}
+	}
 	d, err := dialogue.New(ctx, dcfg, dialogue.NewEvents(io.Discard), tools)
 	if err != nil {
 		return fail(err)

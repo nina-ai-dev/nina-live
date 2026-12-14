@@ -94,17 +94,18 @@ func assembleCharter(persona, voice []byte, binding, defaults map[string]string,
 
 // charterOf builds her charter from the config's persona and voice, the active binding's charter (path "" none) and
 // her defaults beside the persona (premises.md).
-func charterOf(personaPath, voicePath, bindingCharter, skills, place string) (string, error) {
+// have is the tools her voice is given (nil: as written): the cards slot names only those (cardsHad).
+func charterOf(personaPath, voicePath, bindingCharter, skills, place string, have map[string]bool) (string, error) {
 	p, err := os.ReadFile(personaPath)
 	if err != nil {
 		return "", err
 	}
-	return charterWith(p, filepath.Dir(personaPath), voicePath, bindingCharter, skills, place)
+	return charterWith(p, filepath.Dir(personaPath), voicePath, bindingCharter, skills, place, have)
 }
 
 // charterWith is charterOf with the character block given (a persona's persona.md: persona-plugin s-76e348cd); the
 // house's premises (premises.md in premisesDir), the voice's protocol and the binding stay Nina's.
-func charterWith(p []byte, premisesDir, voicePath, bindingCharter, skills, place string) (string, error) {
+func charterWith(p []byte, premisesDir, voicePath, bindingCharter, skills, place string, have map[string]bool) (string, error) {
 	personaPath := filepath.Join(premisesDir, "persona")
 	v, err := os.ReadFile(voicePath)
 	if err != nil {
@@ -126,7 +127,115 @@ func charterWith(p []byte, premisesDir, voicePath, bindingCharter, skills, place
 			return "", fmt.Errorf("%s: %w", bindingCharter, err)
 		}
 	}
+	for _, slots := range []map[string]string{binding, defaults} {
+		if c, ok := slots["cards"]; ok {
+			slots["cards"] = cardsHad(c, have)
+		}
+	}
 	return assembleCharter(p, v, binding, defaults, skills, place)
+}
+
+var (
+	cardName  = regexp.MustCompile(`^[a-z][a-z0-9]*(?:_[a-z0-9]+)*`)
+	sentences = regexp.MustCompile(`[^.!?]*[.!?]+(?:\s+|$)|[^.!?]+$`)
+)
+
+// cardsHad is the cards slot naming only the tools her voice has (have; nil: the slot as written). The user,
+// 2026-12-14: "There is no TV": the house's charter said home_media (the TV) where no home_media was given, and her
+// voice called it, unasked, for months (TV off, on, louder, play). A bullet lists tools, NAME or NAME (its gloss),
+// comma separated, then what they are (": read only."): those she does not have are left out, the bullet with them
+// when none is left; a sentence of the slot's own text that names one is left out too.
+func cardsHad(slot string, have map[string]bool) string {
+	if have == nil {
+		return slot
+	}
+	lines := strings.Split(slot, "\n")
+	missing := map[string]bool{}
+	var out []string
+	for _, l := range lines {
+		body, ok := strings.CutPrefix(l, "- ")
+		if !ok {
+			out = append(out, l)
+			continue
+		}
+		items, rest := cardItems(body)
+		if items == nil { // not a list of tools: as written
+			out = append(out, l)
+			continue
+		}
+		var kept []string
+		for _, it := range items {
+			if n := cardName.FindString(it); have[n] {
+				kept = append(kept, it)
+			} else {
+				missing[n] = true
+			}
+		}
+		if len(kept) > 0 {
+			out = append(out, "- "+strings.Join(kept, ", ")+rest)
+		}
+	}
+	for i, l := range out { // the slot's own sentences: one naming a tool she has not is not hers
+		if strings.HasPrefix(l, "- ") || len(missing) == 0 {
+			continue
+		}
+		var keep []string
+		for _, s := range sentences.FindAllString(l, -1) {
+			if !namesAny(s, missing) {
+				keep = append(keep, s)
+			}
+		}
+		out[i] = strings.TrimRight(strings.Join(keep, ""), " ")
+	}
+	return strings.Join(out, "\n")
+}
+
+// cardItems splits a bullet into its tools (each NAME, or NAME (its gloss)) and what follows them; nil items: the
+// bullet does not begin with a tool's name.
+func cardItems(b string) (items []string, rest string) {
+	for {
+		n := cardName.FindString(b)
+		if n == "" {
+			return nil, ""
+		}
+		end := len(n)
+		if strings.HasPrefix(b[end:], " (") { // its gloss, to its closing parenthesis
+			depth := 0
+			for i := end + 1; i < len(b); i++ {
+				if b[i] == '(' {
+					depth++
+				} else if b[i] == ')' {
+					if depth--; depth == 0 {
+						end = i + 1
+						break
+					}
+				}
+			}
+			if depth != 0 {
+				return nil, ""
+			}
+		}
+		items = append(items, b[:end])
+		b = b[end:]
+		if next, ok := strings.CutPrefix(b, ", "); ok && cardName.MatchString(next) {
+			b = next
+			continue
+		}
+		if b != "" && !strings.ContainsAny(b[:1], ".:;") { // prose after a word: not a list of tools
+			return nil, ""
+		}
+		return items, b
+	}
+}
+
+// namesAny: the text names one of the tools as a word of its own.
+func namesAny(s string, names map[string]bool) bool {
+	for n := range names {
+		if regexp.MustCompile(`(^|[^a-z0-9_])` + regexp.QuoteMeta(n) + `($|[^a-z0-9_])`).MatchString(s) {
+			return true
+		}
+	}
+	return false
 }
 
 // skillsCharter is her installed plugins' skills' lines for {{skills}}: each listed plugin not turned off, in the

@@ -23,7 +23,7 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 	if err != nil || !strings.Contains(skills, "ha_automation") {
 		t.Fatalf("Home Assistant's skills: %q %v", skills, err)
 	}
-	house, err := charterOf(persona, voice, "testdata/charter/house.md", skills, place)
+	house, err := charterOf(persona, voice, "testdata/charter/house.md", skills, place, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 		}
 		t.Fatalf("a house's charter is not today's: differs at %d: %q vs %q", i, string(a[i:min(len(a), i+80)]), string(b[i:min(len(b), i+80)]))
 	}
-	if noHA, err := charterOf(persona, voice, "testdata/charter/house.md", "", place); err != nil || strings.Contains(noHA, "ha_automation") ||
+	if noHA, err := charterOf(persona, voice, "testdata/charter/house.md", "", place, nil); err != nil || strings.Contains(noHA, "ha_automation") ||
 		strings.Contains(noHA, "{{") || len(noHA) >= len(house) {
 		t.Errorf("a house without Home Assistant: its automations' lines left in (%v)", err)
 	}
@@ -45,7 +45,7 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 	if _, err := skillsCharter([]Plugin{{Name: "comedian", Path: "testdata/skills/comedian"}}, nil); err == nil {
 		t.Error("CONTROL: a skill's charter outside its plugin")
 	}
-	none, err := charterOf(persona, voice, "", "", "")
+	none, err := charterOf(persona, voice, "", "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 			t.Errorf("with no premises, her charter says %q", w)
 		}
 	}
-	if old, err := charterOf("testdata/charter/today-nina.md", "testdata/charter/today-voice.md", "", "", place); err != nil || old != today {
+	if old, err := charterOf("testdata/charter/today-nina.md", "testdata/charter/today-voice.md", "", "", place, nil); err != nil || old != today {
 		t.Errorf("prompts from before the split ({{home}}): %v", err)
 	}
 	if _, err := assembleCharter([]byte("{{premises.nowhere}}"), []byte(""), nil, nil, "", ""); err == nil {
@@ -62,5 +62,47 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 	}
 	if _, err := charterSlots([]byte("<!-- slot: a -->\nx\n<!-- slot: a -->\ny\n")); err == nil {
 		t.Error("CONTROL: a slot twice")
+	}
+}
+
+// The user, 2026-12-14: "There is no TV": the house's charter named home_media (the TV) where her voice was given no
+// home_media, and her voice called it, unasked (TV: play). Her charter names only the tools she has.
+func TestHerCharterNamesOnlyTheToolsSheHas(t *testing.T) {
+	persona, voice := filepath.Join("..", "prompts", "nina.md"), filepath.Join("..", "prompts", "voice.md")
+	place := "The home: an office (the person's desk)."
+	all := map[string]bool{}
+	for _, n := range []string{"home_air", "home_lights", "home_media", "home_scenes", "home_comfort", "home_timers", "home_agenda",
+		"home_music", "home_habits", "lists", "calendar", "weather", "delegate", "explain"} {
+		all[n] = true
+	}
+	asWritten, err := charterOf(persona, voice, "testdata/charter/house.md", "", place, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if every, err := charterOf(persona, voice, "testdata/charter/house.md", "", place, all); err != nil || every != asWritten {
+		t.Fatalf("with every tool it names, the house's charter is not as written (%v)", err)
+	}
+	if !strings.Contains(asWritten, "home_media (the TV)") || !strings.Contains(asWritten, "call home_air") {
+		t.Fatal("CONTROL: the house's charter names the TV's tool and home_air")
+	}
+	some := map[string]bool{}
+	for n := range all {
+		some[n] = n != "home_media" && n != "home_air" && n != "lists" && n != "calendar" && n != "weather"
+	}
+	ch, err := charterOf(persona, voice, "testdata/charter/house.md", "", place, some)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"home_media", "the TV", "home_air", "ventilation units", "read only"} {
+		if strings.Contains(ch, w) {
+			t.Errorf("her charter names %q, a tool she was not given", w)
+		}
+	}
+	for _, w := range []string{"- home_lights, home_scenes (home, night, away), home_comfort (a room's air).",
+		"- home_timers (countdowns, alarms,", "- delegate: an open-ended goal", "- explain: when the person asks",
+		"To know how a device is (on, off, its mode), read HOME", "Never claim something is done unless the tool said so."} {
+		if !strings.Contains(ch, w) {
+			t.Errorf("her charter lost %q", w)
+		}
 	}
 }
