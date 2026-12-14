@@ -331,12 +331,15 @@ func (w *World) snapshot(at float64) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	// the stream is held before her director's part is read: a question answered meanwhile is written either before
+	// it and in the part (Asked updates the part under hmu), or after the snapshot and asked again (claudia's review
+	// of step 1). Lock order: mu, hmu, then the keeper's own.
+	w.hmu.Lock()
+	defer w.hmu.Unlock()
 	d := w.pending // not yet taken up: carried as the log has it, its questions with it
 	if w.keeper != nil {
 		d = w.keeper()
 	}
-	w.hmu.Lock()
-	defer w.hmu.Unlock()
 	if err := w.flushHeld(); err != nil { // before the snapshot's seq: else the prune keeps them, and a rebuild applies them twice
 		return 0, err
 	}
@@ -455,6 +458,11 @@ func (w *World) flushHeld() error {
 func (w *World) write(e nlog.Entry, hold bool) error {
 	w.hmu.Lock()
 	defer w.hmu.Unlock()
+	return w.writeHeld(e, hold)
+}
+
+// writeHeld: write, with hmu held.
+func (w *World) writeHeld(e nlog.Entry, hold bool) error {
 	if hold && w.cfg.HoldMost >= 0 {
 		w.held = append(w.held, e)
 		if e.At-w.held[0].At >= w.cfg.HoldMost {
@@ -472,9 +480,16 @@ func (w *World) write(e nlog.Entry, hold bool) error {
 // Asked writes a question her director answered (rules.keep), before her host acts on what it concluded: held with
 // the readings it came from when one asked it (a power cut loses both, and the providers' readings at the next start
 // ask it again), else at once, as her decisions are. Called under her home's lock: it takes no lock of the world's
-// but the stream's own.
-func (w *World) Asked(a Asked, reading bool) error {
-	return w.write(nlog.Entry{At: a.At, Stream: Stream, Kind: "asked", Data: a, V: 1}, reading)
+// but the stream's own. then (nil: none) runs with the stream still held, after the write: her host's part is
+// updated there, so a snapshot never sees the question written and the part from before it.
+func (w *World) Asked(a Asked, reading bool, then func(err error)) error {
+	w.hmu.Lock()
+	defer w.hmu.Unlock()
+	err := w.writeHeld(nlog.Entry{At: a.At, Stream: Stream, Kind: "asked", Data: a, V: 1}, reading)
+	if then != nil {
+		then(err)
+	}
+	return err
 }
 
 // DirectorPending is what her director kept, and the questions asked of it since, as the log has them (nil: none):

@@ -77,20 +77,25 @@ func (d keptDirector) QuestionFired(atoms ...string) ([]string, []ontolink.Fired
 	if err != nil { // busy or failed: it kept nothing
 		return out, fired, err
 	}
-	// written before her host acts on what it concluded (it returns to the link only after this)
-	werr := k.World.Asked(world.Asked{At: k.Cfg.Now(), Atoms: slices.Clone(atoms), Seed: seed}, fromReading(atoms))
+	// written before her host acts on what it concluded (it returns to the link only after this); what it keeps now
+	// is its part in the same step, the stream held (a snapshot sees both or neither: claudia's review of step 1)
 	kept, key, kerr := k.Home.HeldDirectorKept(k.gate.Owns, ontolink.Keeps)
-	k.keep.mu.Lock()
-	switch {
-	case werr != nil:
-		k.keep.broken = "a question not written: " + werr.Error()
-	case kerr != nil:
-		k.keep.broken = "what it keeps not read: " + kerr.Error()
-	default:
-		k.keep.part = &world.DirectorPart{Kept: kept, Key: key}
-	}
-	broken := k.keep.broken
-	k.keep.mu.Unlock()
+	var werr error
+	var broken string
+	k.World.Asked(world.Asked{At: k.Cfg.Now(), Atoms: slices.Clone(atoms), Seed: seed}, fromReading(atoms), func(err error) {
+		werr = err
+		k.keep.mu.Lock()
+		switch {
+		case werr != nil:
+			k.keep.broken = "a question not written: " + werr.Error()
+		case kerr != nil:
+			k.keep.broken = "what it keeps not read: " + kerr.Error()
+		default:
+			k.keep.part = &world.DirectorPart{Kept: kept, Key: key}
+		}
+		broken = k.keep.broken
+		k.keep.mu.Unlock()
+	})
 	if broken != "" && (werr != nil || kerr != nil) {
 		k.Log.Append(k.Cfg.Now(), "sys", "kept_broken", "", "", map[string]any{"error": broken}, 1)
 	}
@@ -98,8 +103,11 @@ func (d keptDirector) QuestionFired(atoms ...string) ([]string, []ontolink.Fired
 }
 
 // startKeeping: her director's memory back from her log, before she asks it anything; then each question written.
-// A memory of another image or declaration is not restored (her director starts empty, as without it). A question
-// that fails when it is asked again is her start's error: it answered once on the same memory with the same seed.
+// A memory of another image or declaration is not restored (her director starts empty, as without it). A memory that
+// cannot be put back, or a question that fails when it is asked again, does not keep her from starting (nina-
+// controller, 2026-12-14): her director is built again from its image and starts empty, as for a refused key; the
+// failure is a diagnostic and the start's own row says it (outcome "started anew", why, the questions dropped);
+// nothing goes into her world and nobody is told. The kept part is then written anew from there.
 func (k *Core) startKeeping() error {
 	g := k.gate
 	if g == nil || k.Home == nil || k.World == nil {
@@ -110,29 +118,12 @@ func (k *Core) startKeeping() error {
 	rep := map[string]any{}
 	if pend != nil {
 		rep["kept"], rep["pending"] = len(pend.Kept), len(pend.Asked)
-		err := k.Home.DirectorRestore(pend.Kept, pend.Key, g.Owns, ontolink.Keeps)
-		switch {
-		case errors.Is(err, metishome.ErrKeptRefused):
-			rep["refused"] = err.Error()
-		case err != nil:
-			return fmt.Errorf("her director's kept memory: %w (rules.keep: false starts without it)", err)
-		default:
-			t0, n := time.Now(), 0
-			k.Home.Hold(func() {
-				for _, a := range pend.Asked {
-					k.keep.seed = a.Seed
-					if _, err = inner.Question(a.Atoms...); err != nil {
-						break
-					}
-					n++
-				}
-				k.keep.seed = 0
-			})
-			rep["asked"], rep["ms"] = n, time.Since(t0).Milliseconds()
-			if err != nil {
-				return fmt.Errorf("her director's questions since its kept memory, asked again (%d of %d): %w (rules.keep: false starts without it)",
-					n, len(pend.Asked), err)
+		if why, dropped := k.restoreKept(pend, inner, rep); why != "" {
+			if err := k.Home.DirectorAnew(); err != nil {
+				return fmt.Errorf("her director's kept memory: %s; built anew: %w (rules.keep: false starts without it)", why, err)
 			}
+			rep["outcome"], rep["why"], rep["dropped"] = "started anew", why, dropped
+			k.Log.Diagnostic(k.Cfg.Now(), "ontology", "kept", "her director started anew, its kept memory not put back: "+why)
 		}
 	}
 	kept, key, err := k.Home.DirectorKept(g.Owns, ontolink.Keeps)
@@ -149,4 +140,33 @@ func (k *Core) startKeeping() error {
 	rep["holds"] = len(kept)
 	k.Log.Append(k.Cfg.Now(), "ontology", "kept", "", "", rep, 1)
 	return nil
+}
+
+// restoreKept puts the kept memory back and asks the questions since it again; why it could not ("": done, or
+// refused as another's), and how many of the questions were not asked again then.
+func (k *Core) restoreKept(pend *world.DirectorPart, inner ontolink.Director, rep map[string]any) (why string, dropped int) {
+	err := k.Home.DirectorRestore(pend.Kept, pend.Key, k.gate.Owns, ontolink.Keeps)
+	switch {
+	case errors.Is(err, metishome.ErrKeptRefused):
+		rep["refused"] = err.Error()
+		return "", 0
+	case err != nil:
+		return "its memory: " + err.Error(), len(pend.Asked)
+	}
+	t0, n := time.Now(), 0
+	k.Home.Hold(func() {
+		for _, a := range pend.Asked {
+			k.keep.seed = a.Seed
+			if _, err = inner.Question(a.Atoms...); err != nil {
+				break
+			}
+			n++
+		}
+		k.keep.seed = 0
+	})
+	rep["asked"], rep["ms"] = n, time.Since(t0).Milliseconds()
+	if err != nil {
+		return fmt.Sprintf("its questions since, asked again (%d of %d): %v", n, len(pend.Asked), err), len(pend.Asked) - n
+	}
+	return "", 0
 }

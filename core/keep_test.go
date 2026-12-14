@@ -188,13 +188,68 @@ func TestAReadingsQuestionIsWrittenWithTheReadings(t *testing.T) {
 			})
 			return
 		}
-		W.Asked(world.Asked{At: 1, Atoms: []string{"became(humidity,here,high)"}, Seed: 3}, true)
+		W.Asked(world.Asked{At: 1, Atoms: []string{"became(humidity,here,high)"}, Seed: 3}, true, nil)
 		if n := count(); (hold >= 0) != (n == 0) {
 			t.Errorf("hold %v: the reading's question written at once: %d", hold, n)
 		}
-		W.Asked(world.Asked{At: 2, Atoms: []string{"noted(begin,cooking)"}, Seed: 5}, false)
+		W.Asked(world.Asked{At: 2, Atoms: []string{"noted(begin,cooking)"}, Seed: 5}, false, nil)
 		if n := count(); n != 2 {
 			t.Errorf("hold %v: a person's question, and what was held before it: %d written", hold, n)
+		}
+	}
+}
+
+// A replay that fails at a start does not keep her from starting (nina-controller, 2026-12-14): her director is built
+// again and starts empty, as for a refused key; the failure is a diagnostic and her start's row says "started anew",
+// why, and the questions dropped; the kept part is written anew from there (a restart after it restores that). Two
+// ways it fails: a memory that is not put back, and a question that fails when asked again. CONTROL: the same log
+// with no failing step restores and asks again, as after a crash.
+func TestAReplayThatFailsStartsHerDirectorAnew(t *testing.T) {
+	for _, how := range []string{"control", "memory", "question"} {
+		path := filepath.Join(t.TempDir(), "nina.db")
+		r := keptRig(t, path, true)
+		key := r.k.keptNow().Key
+		if how == "memory" { // her key, and an atom that is no memory of her director's
+			r.k.Log.Append(r.k.Cfg.Now(), world.Stream, "kept", "", "", world.DirectorPart{Kept: map[string]int{"noted(begin,cooking)": 1}, Key: key}, 1)
+		}
+		r.k.Log.Append(r.k.Cfg.Now(), world.Stream, "asked", "", "", world.Asked{At: 1, Atoms: []string{"noted(begin,cooking)"}, Seed: 3}, 1)
+		if how == "question" { // a question her rules refuse (an atom that is not her host's to put in)
+			r.k.Log.Append(r.k.Cfg.Now(), world.Stream, "asked", "", "", world.Asked{At: 2, Atoms: []string{"nonsense(x)"}, Seed: 5}, 1)
+		}
+		again := keptRig(t, path, true) // the first never stopped: a crash; this one starts
+		row := keptRow(t, again)
+		diag := false
+		again.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			diag = diag || e.Stream == nlog.DiagnosticStream && strings.Contains(string(e.Data), "started anew")
+			return nil
+		})
+		if how == "control" {
+			if !holdsAtom(again, "going(cooking)") || row["outcome"] != nil || diag {
+				t.Errorf("CONTROL: going(cooking) %v, row %v, diagnostic %v", holdsAtom(again, "going(cooking)"), row, diag)
+			}
+			continue
+		}
+		if holdsAtom(again, "going(cooking)") {
+			t.Errorf("%s: her director was not started anew: it holds going(cooking)", how)
+		}
+		if row["outcome"] != "started anew" || row["why"] == nil || row["dropped"] == nil {
+			t.Errorf("%s: her start's row does not say it: %v", how, row)
+		}
+		if !diag {
+			t.Errorf("%s: no diagnostic", how)
+		}
+		t.Logf("%s: %v (dropped %v)", how, row["why"], row["dropped"])
+		tellHer(t, again, "noted(begin,cooking)") // her director answers, and what it keeps is written anew
+		if !holdsAtom(again, "going(cooking)") {
+			t.Fatalf("%s: started anew, her director does not answer", how)
+		}
+		stopped(again)
+		third := keptRig(t, path, true)
+		if !holdsAtom(third, "going(cooking)") {
+			t.Errorf("%s: the part written anew was not restored at the next start", how)
+		}
+		if row := keptRow(t, third); row["outcome"] != nil {
+			t.Errorf("%s: the next start started anew again: %v", how, row)
 		}
 	}
 }
