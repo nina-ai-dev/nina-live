@@ -955,10 +955,17 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 		list = bound
 	}
 	names := make([]string, 0, len(list))
+	chars, total := map[string]int{}, 0
 	for _, tl := range list {
 		names = append(names, tl.Name)
+		// its declaration's size as the model is given it: name, description, parameters (the user, 2026-12-14: "please
+		// check tokens they occupy"); tokens at about four characters each
+		p, _ := jsonMarshal(tl.Parameters)
+		chars[tl.Name] = len(tl.Name) + len(tl.Description) + len(p)
+		total += chars[tl.Name]
 	}
-	r.log("tools", t.ID, map[string]any{"names": names}) // what this run may call, as it began
+	r.log("tools", t.ID, map[string]any{"names": names, "chars": chars, "tools_chars": total, // what this run may call, as it began
+		"system_chars": len(r.cfg.System), "tokens": (total + len(r.cfg.System) + 3) / 4})
 	var out []agent.AgentTool
 	for _, tl := range list {
 		tl := tl

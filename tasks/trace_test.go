@@ -127,3 +127,44 @@ func TestATaskHerRulesStartedIsNotGivenHerMemory(t *testing.T) {
 		}
 	}
 }
+
+// What a task is given before its goal is logged with its tools: each declaration's size (name, description,
+// parameters), the system prompt's, and their tokens at about four characters each (the user, 2026-12-14: "please
+// check tokens they occupy").
+func TestATasksToolsAreLoggedWithTheirSize(t *testing.T) {
+	f := providers.RegisterFauxProvider(providers.RegisterFauxProviderOptions{Provider: "faux-sizes"})
+	defer f.Unregister()
+	f.SetResponses([]providers.FauxResponseStep{
+		providers.FauxStatic(providers.FauxAssistantMessage(ai.ContentList{providers.FauxText("Done.")}, ai.StopStop)),
+	})
+	key := filepath.Join(t.TempDir(), "faux.key")
+	os.WriteFile(key, []byte("faux"), 0o600)
+	l, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	params := map[string]any{"type": "object"}
+	pj, _ := json.Marshal(params)
+	r, err := New(Config{ModelValue: f.GetModel(), KeyFile: key, System: "a system prompt of forty characters long", Timeout: 5 * time.Second,
+		Log: l, Now: func() float64 { return 1 },
+		Tools: []Tool{{Name: "probe", Description: "reads a room", Parameters: params,
+			Call: func(context.Context, map[string]any) (string, string) { return "done", "lit" }}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := r.Delegate("Light the hall.", Quiet)
+	<-task.Done
+	var got map[string]any
+	l.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Kind == "tools" && e.Key == task.ID {
+			json.Unmarshal(e.Data, &got)
+		}
+		return nil
+	}, Stream)
+	want := len("probe") + len("reads a room") + len(pj)
+	if got == nil || got["chars"].(map[string]any)["probe"] != float64(want) || got["tools_chars"] != float64(want) ||
+		got["system_chars"] != float64(40) || got["tokens"] != float64((want+40+3)/4) {
+		t.Fatalf("its tools event: %v (want probe %d)", got, want)
+	}
+}
