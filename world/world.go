@@ -77,8 +77,13 @@ type World struct {
 	gen     genesis
 	genesis string
 	more    map[string]string // a room's further thermometers' entities → its thermometer's (more.go)
-	held    []semhome.Event   // settles and readings applied, not yet written (flush)
-	taste   atomic.Uint64     // the taste events applied (TasteKinds), live and in a rebuild: TasteRev
+	// hmu orders the world stream's writes: held, written at once and flushed. Taken alone or under mu, never the
+	// other way: a question to her director writes under the home's lock (Asked), where mu may be waited on.
+	hmu     sync.Mutex
+	held    []nlog.Entry  // settles and readings applied, and the questions they asked: not yet written (flush)
+	pending *DirectorPart // what her director kept, as the log has it, until her host takes it (DirectorPending)
+	keeper  func() *DirectorPart
+	taste   atomic.Uint64 // the taste events applied (TasteKinds), live and in a rebuild: TasteRev
 	// OnOut sees every applied event and its outputs (the members' lines, the projection, the
 	// surprises), live and never during the rebuild.
 	OnOut func(ev semhome.Event, out semhome.Out)
@@ -92,17 +97,37 @@ type Report struct {
 	Mismatch []int64 // the seqs of checkpoints the replay did not reach
 	Genesis  bool    // a new genesis was written (the configuration changed)
 	Snapshot int64   // the seq of the snapshot restored (0: none, the stream from its start)
+	Asked    int     // her director's questions to ask again on what it kept (DirectorPending)
 	Refused  string  // why the latest snapshot was not restored ("" restored, or none)
 	Pruned   int64   // world events pruned at this start
 }
 
 // snap is a snapshot event's data.
 type snap struct {
-	Code    string      `json:"code"`
-	MapHash string      `json:"map_hash"`
-	Members []memberRec `json:"members"`
-	Hash    string      `json:"hash"`
-	State   []byte      `json:"state"` // semhome's Snapshot (base64 in the JSON)
+	Code     string        `json:"code"`
+	MapHash  string        `json:"map_hash"`
+	Members  []memberRec   `json:"members"`
+	Hash     string        `json:"hash"`
+	State    []byte        `json:"state"`              // semhome's Snapshot (base64 in the JSON)
+	Director *DirectorPart `json:"director,omitempty"` // what her director keeps (rules.keep: off, none)
+}
+
+// Asked is a question her director answered (kind "asked"), as its host asked it: its atoms, the readings among them,
+// and its seed. What a question keeps is a function of these alone (her director's ticks touch none of it: the
+// rules-run-on step 1 note): a rebuild asks them again, in order, on what was kept before them.
+type Asked struct {
+	At    float64  `json:"at"`
+	Atoms []string `json:"atoms"`
+	Seed  uint64   `json:"seed"`
+}
+
+// DirectorPart is what her director keeps at a point of the log (kind "kept", and in a snapshot), under the key its
+// home gave it (metishome DirectorKept: the image and the declaration), and the questions asked since, not yet asked
+// again (only in a snapshot written before her host took them up: DirectorPending).
+type DirectorPart struct {
+	Kept  map[string]int `json:"kept"`
+	Key   string         `json:"key"`
+	Asked []Asked        `json:"asked,omitempty"`
 }
 
 type genesis struct {
@@ -204,6 +229,7 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 				rep.Refused = err.Error()
 			} else {
 				rep.Snapshot = se.Seq
+				w.pending = x.Director
 			}
 		}
 		if rep.Refused != "" { // the events before it are gone: the world starts empty, but for the taste
@@ -228,6 +254,16 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 				last = x.GenesisH
 			}
 		case "snapshot":
+		case "kept": // her director's kept memory at a start: the questions after it are asked again on it
+			var x DirectorPart
+			if json.Unmarshal(e.Data, &x) == nil {
+				w.pending = &x
+			}
+		case "asked":
+			var x Asked
+			if json.Unmarshal(e.Data, &x) == nil && w.pending != nil { // none: what it was asked on is gone
+				w.pending.Asked = append(w.pending.Asked, x)
+			}
 		case "checkpoint":
 			var x checkpoint
 			if json.Unmarshal(e.Data, &x) == nil && x.Code == c.Code && x.Genesis == g.GenesisH {
@@ -257,6 +293,9 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 			return nil, rep, err
 		}
 		rep.Genesis = true
+	}
+	if w.pending != nil {
+		rep.Asked = len(w.pending.Asked)
 	}
 	pl.live = w.now()
 	w.Home.Live(w.now()) // live time begins: a mood set from now on is new (mood_new), the replayed one is not
@@ -288,15 +327,21 @@ func sameMembers(a, b []memberRec) bool {
 // snapshot writes the world's state and prunes the world stream before it → the events pruned.
 // The caller holds w.mu, or is Open.
 func (w *World) snapshot(at float64) (int64, error) {
-	if err := w.flush(); err != nil { // before the snapshot's seq: else the prune keeps them, and a rebuild applies them twice
-		return 0, err
-	}
 	st, err := w.Home.Snapshot()
 	if err != nil {
 		return 0, err
 	}
+	d := w.pending // not yet taken up: carried as the log has it, its questions with it
+	if w.keeper != nil {
+		d = w.keeper()
+	}
+	w.hmu.Lock()
+	defer w.hmu.Unlock()
+	if err := w.flushHeld(); err != nil { // before the snapshot's seq: else the prune keeps them, and a rebuild applies them twice
+		return 0, err
+	}
 	e, err := w.Log.Append(at, Stream, "snapshot", "", "", snap{Code: w.cfg.Code, MapHash: w.gen.MapHash,
-		Members: w.gen.Members, Hash: w.Home.Hash(), State: st}, 1)
+		Members: w.gen.Members, Hash: w.Home.Hash(), State: st, Director: d}, 1)
 	if err != nil {
 		return 0, err
 	}
@@ -326,20 +371,9 @@ func (w *World) now() float64 {
 func (w *World) Apply(ev semhome.Event) (semhome.Out, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.holds(ev) {
-		w.held = append(w.held, ev) // held as given: a rebuild applies it as Apply did (asRoom, a refusal too)
-		if ev.At-w.held[0].At >= w.cfg.HoldMost {
-			if err := w.flush(); err != nil {
-				return semhome.Out{}, err
-			}
-		}
-	} else {
-		if err := w.flush(); err != nil {
-			return semhome.Out{}, err
-		}
-		if _, err := w.Log.Append(ev.At, Stream, ev.Kind, key(ev), "", ev, 1); err != nil {
-			return semhome.Out{}, err
-		}
+	// held as given: a rebuild applies it as Apply did (asRoom, a refusal too)
+	if err := w.write(nlog.Entry{At: ev.At, Stream: Stream, Kind: ev.Kind, Key: key(ev), Data: ev, V: 1}, w.holds(ev)); err != nil {
+		return semhome.Out{}, err
 	}
 	out, err := w.Home.Apply(asRoom(w.more, ev))
 	w.tasted(ev) // a refused one too: it may have changed the taste before it failed
@@ -349,10 +383,7 @@ func (w *World) Apply(ev semhome.Event) (semhome.Out, error) {
 	if ev.Kind == "settle" {
 		if w.n++; w.n >= w.cfg.Every {
 			w.n = 0
-			if err := w.flush(); err != nil {
-				return out, err
-			}
-			if _, err := w.Log.Append(ev.At, Stream, "checkpoint", "", "", checkpoint{w.cfg.Code, w.genesis, w.Home.Hash()}, 1); err != nil {
+			if err := w.write(nlog.Entry{At: ev.At, Stream: Stream, Kind: "checkpoint", Data: checkpoint{w.cfg.Code, w.genesis, w.Home.Hash()}, V: 1}, false); err != nil {
 				return out, err
 			}
 			if w.cps++; w.cfg.SnapshotEvery > 0 && w.cps >= w.cfg.SnapshotEvery {
@@ -372,11 +403,7 @@ func (w *World) Apply(ev semhome.Event) (semhome.Out, error) {
 func (w *World) Checkpoint(at float64) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if err := w.flush(); err != nil {
-		return err
-	}
-	_, err := w.Log.Append(at, Stream, "checkpoint", "", "", checkpoint{w.cfg.Code, w.genesis, w.Home.Hash()}, 1)
-	return err
+	return w.write(nlog.Entry{At: at, Stream: Stream, Kind: "checkpoint", Data: checkpoint{w.cfg.Code, w.genesis, w.Home.Hash()}, V: 1}, false)
 }
 
 // Flush writes what is held (at a stop that writes no checkpoint).
@@ -404,19 +431,69 @@ func (w *World) holds(ev semhome.Event) bool {
 	return w.cfg.HoldMost >= 0 && (ev.Kind == "settle" || ev.Kind == "ha_state")
 }
 
-// flush requires mu: the held events to the log, in one transaction.
+// flush: the held events to the log, in one transaction.
 func (w *World) flush() error {
+	w.hmu.Lock()
+	defer w.hmu.Unlock()
+	return w.flushHeld()
+}
+
+// flushHeld requires hmu.
+func (w *World) flushHeld() error {
 	if len(w.held) == 0 {
 		return nil
 	}
-	es := make([]nlog.Entry, len(w.held))
-	for i, ev := range w.held {
-		es[i] = nlog.Entry{At: ev.At, Stream: Stream, Kind: ev.Kind, Key: key(ev), Data: ev, V: 1}
-	}
-	if _, err := w.Log.AppendAll(es); err != nil {
+	if _, err := w.Log.AppendAll(w.held); err != nil {
 		return err
 	}
 	w.held = w.held[:0]
+	return nil
+}
+
+// write: one event of the world stream, held (with the next write, or when the oldest held is HoldMost old) or
+// written at once, after what is held.
+func (w *World) write(e nlog.Entry, hold bool) error {
+	w.hmu.Lock()
+	defer w.hmu.Unlock()
+	if hold && w.cfg.HoldMost >= 0 {
+		w.held = append(w.held, e)
+		if e.At-w.held[0].At >= w.cfg.HoldMost {
+			return w.flushHeld()
+		}
+		return nil
+	}
+	if err := w.flushHeld(); err != nil {
+		return err
+	}
+	_, err := w.Log.Append(e.At, e.Stream, e.Kind, e.Key, "", e.Data, e.V)
+	return err
+}
+
+// Asked writes a question her director answered (rules.keep), before her host acts on what it concluded: held with
+// the readings it came from when one asked it (a power cut loses both, and the providers' readings at the next start
+// ask it again), else at once, as her decisions are. Called under her home's lock: it takes no lock of the world's
+// but the stream's own.
+func (w *World) Asked(a Asked, reading bool) error {
+	return w.write(nlog.Entry{At: a.At, Stream: Stream, Kind: "asked", Data: a, V: 1}, reading)
+}
+
+// DirectorPending is what her director kept, and the questions asked of it since, as the log has them (nil: none):
+// her host restores it and asks them again, then writes what it keeps (Kept).
+func (w *World) DirectorPending() *DirectorPart {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.pending
+}
+
+// Kept writes what her director keeps now, as the base of the questions after it (kind "kept", at every start with
+// rules.keep), and from then on each snapshot carries keeper's.
+func (w *World) Kept(at float64, d DirectorPart, keeper func() *DirectorPart) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err := w.write(nlog.Entry{At: at, Stream: Stream, Kind: "kept", Data: d, V: 1}, false); err != nil {
+		return err
+	}
+	w.pending, w.keeper = nil, keeper
 	return nil
 }
 

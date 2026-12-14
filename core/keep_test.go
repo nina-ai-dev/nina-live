@@ -1,0 +1,200 @@
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/world"
+)
+
+// keptRig: a rig with her ontology's gate on the log at path, rules.keep on or off.
+func keptRig(t *testing.T, path string, on bool) *rig {
+	t.Helper()
+	withOntology(t, ontologyDir(t))
+	rigLog, rigConfig = path, func(c *Config) { c.RulesKeep = on }
+	defer func() { rigLog, rigConfig = "", nil }()
+	r := newRig(t, tasks.Mechanisms{})
+	if r.k.gate == nil {
+		t.Skip("no gate")
+	}
+	return r
+}
+
+// tellHer: what her host tells her director of the world (nothing carried out), with the home held.
+func tellHer(t *testing.T, r *rig, atoms ...string) {
+	t.Helper()
+	var err error
+	r.k.Home.Hold(func() { _, err = r.k.gate.L.Consider(ontolink.Frame{}, r.k.knownOnly(atoms)...) })
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func holdsAtom(r *rig, atom string) bool { return slices.Contains(r.k.Home.DirectorHolds(), atom) }
+
+// keptRow: her start's row of what her director kept (stream ontology, kind kept).
+func keptRow(t *testing.T, r *rig) map[string]any {
+	t.Helper()
+	var row map[string]any
+	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Stream == "ontology" && e.Kind == "kept" {
+			row = map[string]any{}
+			json.Unmarshal(e.Data, &row)
+		}
+		return nil
+	})
+	return row
+}
+
+// stopped: the rig's clean stop (a snapshot, the world stream before it pruned).
+func stopped(r *rig) {
+	r.stop()
+	time.Sleep(400 * time.Millisecond)
+}
+
+// What her director keeps outlives a clean restart: cooking going, told before it, is going after it, and nothing is
+// asked again (the stop's snapshot carries it). CONTROL: rules.keep off, it starts empty, as before.
+func TestHerDirectorsMemoryOutlivesARestart(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		path := filepath.Join(t.TempDir(), "nina.db")
+		r := keptRig(t, path, on)
+		tellHer(t, r, "noted(begin,cooking)")
+		if !holdsAtom(r, "going(cooking)") {
+			t.Fatalf("keep %v: told cooking began, her director does not hold it going", on)
+		}
+		stopped(r)
+		again := keptRig(t, path, on)
+		if got := holdsAtom(again, "going(cooking)"); got != on {
+			t.Errorf("keep %v: going(cooking) after the restart: %v", on, got)
+		}
+		row := keptRow(t, again)
+		if !on {
+			if row != nil {
+				t.Errorf("CONTROL: keep off, yet a kept row: %v", row)
+			}
+			continue
+		}
+		if row == nil || row["asked"] != nil && row["asked"] != float64(0) || row["holds"] == float64(0) {
+			t.Errorf("a clean restart: %v (want nothing asked again, something held)", row)
+		}
+	}
+}
+
+// After a crash (no stop, no snapshot of hers) her director's questions since its last kept memory are asked again,
+// in order and with their seeds, and it holds what it held: nothing of them is carried out or said. The row says how
+// many and how long (the numbers the switch waits on).
+func TestAfterACrashHerDirectorsQuestionsAreAskedAgain(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nina.db")
+	r := keptRig(t, path, true)
+	tellHer(t, r, "noted(begin,cooking)")
+	tellHer(t, r, "noted(begin,cooking)", "noted(end,cooking)")
+	tellHer(t, r, "noted(begin,cooking)")
+	want := r.k.keptNow()
+	again := keptRig(t, path, true) // the first never stopped: its start's kept, then its questions
+	row := keptRow(t, again)
+	if n, _ := row["asked"].(float64); n < 3 {
+		t.Fatalf("asked again: %v (want the three questions at least)", row)
+	}
+	if !holdsAtom(again, "going(cooking)") {
+		t.Errorf("going(cooking) not rebuilt")
+	}
+	if got := again.k.keptNow(); got == nil || fmt.Sprint(got.Kept) != fmt.Sprint(want.Kept) {
+		t.Errorf("rebuilt %v, held %v", got, want)
+	}
+	t.Logf("asked again: %v in %v ms", row["asked"], row["ms"])
+	for _, s := range again.v.notes {
+		if strings.Contains(s, "cooking") {
+			t.Errorf("said while asking again: %q", s)
+		}
+	}
+}
+
+// A kept memory of another image (or another declaration) is not restored: her director starts empty, as without it,
+// and her start says why. CONTROL: the restart above restores it.
+func TestAKeptMemoryOfAnotherImageIsNotRestored(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nina.db")
+	r := keptRig(t, path, true)
+	tellHer(t, r, "noted(begin,cooking)")
+	stopped(r)
+	r.k.Log.Append(r.k.Cfg.Now(), world.Stream, "kept", "", "", world.DirectorPart{Kept: map[string]int{"going(cooking)": 1}, Key: "0123456789ab/asker"}, 1)
+	again := keptRig(t, path, true)
+	if holdsAtom(again, "going(cooking)") {
+		t.Errorf("another image's memory was restored")
+	}
+	if row := keptRow(t, again); row == nil || !strings.Contains(fmt.Sprint(row["refused"]), "another's") {
+		t.Errorf("not said why: %v", row)
+	}
+}
+
+// What a package had going ended with her restart, and she says so; with her director's memory back, her director
+// hears it ended too, by its class, so what it holds agrees with what she says. CONTROL: a record without its class
+// (an older one) tells it nothing, and it still holds it going.
+func TestWhatEndedWithHerRestartIsOverForHerDirectorToo(t *testing.T) {
+	for _, class := range []string{"cooking", ""} {
+		path := filepath.Join(t.TempDir(), "nina.db")
+		r := keptRig(t, path, true)
+		tellHer(t, r, "noted(begin,cooking)")
+		r.k.Log.Append(r.k.Cfg.Now(), "packages", "going", "", "", map[string]goingRecord{"p3": {Plugin: "griddle", About: "pancakes", Class: class}}, 1)
+		stopped(r)
+		again := keptRig(t, path, true)
+		if !holdsAtom(again, "going(cooking)") {
+			t.Fatalf("class %q: not restored", class)
+		}
+		if err := again.k.LoadPackage(PluginPackage{Pkg: griddlePackage(t, "griddle")}); err != nil {
+			t.Fatal(err)
+		}
+		rows := again.packageRows("ended-at-restart")
+		if len(rows) != 1 || fmt.Sprint(rows[0]["said"]) != "[the pancakes (griddle)]" {
+			t.Fatalf("class %q: not said: %+v", class, rows)
+		}
+		if got := holdsAtom(again, "going(cooking)"); got != (class == "") {
+			t.Errorf("class %q: going(cooking) after she said it ended: %v (%+v)", class, got, rows[0])
+		}
+	}
+}
+
+// The world: a question a reading asked is held with the readings and written with them; one of a person's is
+// written at once. CONTROL: with nothing held (HoldMost negative) the reading's is written at once too.
+func TestAReadingsQuestionIsWrittenWithTheReadings(t *testing.T) {
+	if !fromReading([]string{"became(humidity,here,high)", "pursuing(humidity)"}) || fromReading([]string{"noted(begin,cooking)"}) {
+		t.Fatal("what a reading's question is")
+	}
+	for _, hold := range []float64{0, -1} {
+		L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer L.Close()
+		root, _ := filepath.Abs("../catalog")
+		W, _, err := world.Open(context.Background(), L, world.Config{Map: filepath.Join(root, "world", "home.map.json"), Code: "test", HoldMost: hold})
+		if err != nil {
+			t.Fatal(err)
+		}
+		count := func() (n int) {
+			L.Read(context.Background(), 0, func(e nlog.Event) error {
+				if e.Kind == "asked" {
+					n++
+				}
+				return nil
+			})
+			return
+		}
+		W.Asked(world.Asked{At: 1, Atoms: []string{"became(humidity,here,high)"}, Seed: 3}, true)
+		if n := count(); (hold >= 0) != (n == 0) {
+			t.Errorf("hold %v: the reading's question written at once: %d", hold, n)
+		}
+		W.Asked(world.Asked{At: 2, Atoms: []string{"noted(begin,cooking)"}, Seed: 5}, false)
+		if n := count(); n != 2 {
+			t.Errorf("hold %v: a person's question, and what was held before it: %d written", hold, n)
+		}
+	}
+}

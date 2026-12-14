@@ -128,13 +128,16 @@ type Config struct {
 	Code            string        // the build, for the world's checkpoints
 	CheckpointEvery int
 	CallTimeout     time.Duration
-	Levels          map[string]string // a rule's reply kind → context | info | important | urgent | drop
-	Tasks           *tasks.Config     // nil: no System 2 (its Tools, World, Log, Note and Now are filled here)
-	Timers          bool              // the timers package (catalog/domains/timers), its host rebuilt from the log (always when Composed: the composition has it)
-	Agenda          *agenda.Host      // the agenda package's host (writes through Home Assistant); nil when Composed: one that writes nothing
-	Map             string            // the home's map (home.map.json; "": Root/world/home.map.json): discovered, or written by hand
-	Persona         string            // Nina's character (her persona plugin's, personas/nina/persona.md): the explainer's voice
-	Character       string            // the home's character (default Root/character.yaml): the taste's priors, loaded when it changes
+	// RulesKeep: what her director keeps is rebuilt from her log at a start (core/keep.go; rules-run-on step 1).
+	// Off: as before, it starts empty.
+	RulesKeep bool
+	Levels    map[string]string // a rule's reply kind → context | info | important | urgent | drop
+	Tasks     *tasks.Config     // nil: no System 2 (its Tools, World, Log, Note and Now are filled here)
+	Timers    bool              // the timers package (catalog/domains/timers), its host rebuilt from the log (always when Composed: the composition has it)
+	Agenda    *agenda.Host      // the agenda package's host (writes through Home Assistant); nil when Composed: one that writes nothing
+	Map       string            // the home's map (home.map.json; "": Root/world/home.map.json): discovered, or written by hand
+	Persona   string            // Nina's character (her persona plugin's, personas/nina/persona.md): the explainer's voice
+	Character string            // the home's character (default Root/character.yaml): the taste's priors, loaded when it changes
 	// Hosts: her plugins' rules' hosts (a package of a plugin's domains with a Go side: Home Assistant's glow, the
 	// bedroom light through Alexa), each registered when the composition has its package; a package without one
 	// reaches nothing
@@ -167,6 +170,7 @@ type Config struct {
 }
 
 type Core struct {
+	keep         keeping           // rules.keep (keep.go)
 	judged       map[string]string // a class of the united vocabulary → the class of hers it is judged as (judged.go; read once, when first needed)
 	judgedOnce   sync.Once
 	subjectHome  bool                // a subject package served: the world holds the home its providers found (rediscover.go)
@@ -656,9 +660,14 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 	k.Home, err = metishome.Open(metishome.Options{GateOf: gateOf, Root: c.Root, Packages: c.Packages, Metisc: c.Metisc,
 		Sem: k.World.Home, Apply: k.World.Apply, Device: c.Device, Carrier: c.Carrier, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
 		OnSurprise:  func(domain string, r map[string]any) { k.surprise(domain, r) },
-		OnReasoning: k.reasoning, OnTick: k.tick, Choices: c.ChoiceHooks})
+		OnReasoning: k.reasoning, OnTick: k.tick, Choices: c.ChoiceHooks, QuestionSeed: k.questionSeed})
 	if err != nil {
 		return err
+	}
+	if c.RulesKeep && k.gate != nil {
+		if err := k.startKeeping(); err != nil {
+			return err
+		}
 	}
 	for _, n := range c.Packages { // the subject packages', for a task whose scene reached them (World.OnOut below)
 		if spec, ok, _ := metishome.ReadSubject(filepath.Join(c.Root, "domains", n)); ok {

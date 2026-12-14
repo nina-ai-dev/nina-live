@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -68,6 +69,7 @@ type packages struct {
 	waits  map[string][2]string // a timer's subject → the procedure and the wait it carries (WaitOver at its ring)
 	going  map[string]string    // an open procedure of a package → its plugin's package (kept in her log: packages going)
 	about  map[string]string    // an open procedure → the person's words for it (its begin's frame: "pasta")
+	class  map[string]string    // an open procedure → its class, as her link began it
 	asking string               // the words of the call being asked now (calls are one at a time: Home.Hold)
 	told   bool                 // what was going before her restart: said once
 	dirs   map[string]string    // each package's folder (its intent.yaml: the card, and the rules that ask, asksOf)
@@ -142,11 +144,14 @@ func (k *Core) endedAtRestart() {
 	if err != nil || !ok || json.Unmarshal(e.Data, &was) != nil || len(was) == 0 {
 		return
 	}
-	var what, procs []string // the person's words; the ids for her log only
+	var what, procs, classes []string // the person's words; the ids for her log only
 	for proc, raw := range was {
 		var g goingRecord
 		if json.Unmarshal(raw, &g) != nil { // an older row: the plugin's name alone
 			json.Unmarshal(raw, &g.Plugin)
+		}
+		if g.Class != "" && !slices.Contains(classes, g.Class) {
+			classes = append(classes, g.Class)
 		}
 		w := g.Plugin
 		if g.About != "" {
@@ -157,7 +162,23 @@ func (k *Core) endedAtRestart() {
 	sort.Strings(what)
 	sort.Strings(procs)
 	k.Log.Append(k.Cfg.Now(), "packages", "going", "", "her restart", map[string]goingRecord{}, 1)
-	k.packageLog("ended-at-restart", map[string]any{"procedures": procs, "said": what})
+	d := map[string]any{"procedures": procs, "said": what}
+	if k.Cfg.RulesKeep && k.gate != nil && len(classes) > 0 {
+		// what her director kept is back (keep.go): it hears these ended with her restart, as she says they did
+		sort.Strings(classes)
+		var told []string
+		for _, c := range classes {
+			told = append(told, "noted(end,"+c+")")
+		}
+		var out []string
+		var err error
+		k.Home.Hold(func() { out, err = k.gate.L.Consider(ontolink.Frame{}, k.knownOnly(told)...) })
+		d["told"], d["concluded"] = told, out
+		if err != nil {
+			d["error"] = err.Error()
+		}
+	}
+	k.packageLog("ended-at-restart", d)
 	if k.View != nil {
 		go k.View.Say("packages", "important", fmt.Sprintf("You were restarted, and what was going ended with it: %s (its steps are "+
 			"not kept across a restart). Tell the person in a few words, when the moment is quiet, so they can start it again.", strings.Join(what, ", ")))
@@ -168,9 +189,10 @@ func (k *Core) endedAtRestart() {
 type goingRecord struct {
 	Plugin string `json:"plugin"`
 	About  string `json:"about,omitempty"` // the words its begin was asked with ("tomato pasta")
+	Class  string `json:"class,omitempty"` // its class, as her link began it (what her director holds going)
 }
 
-var procLine = regexp.MustCompile(`^procedure (\S+)(?: of (\S+))? (begins|is over|did not begin)`)
+var procLine = regexp.MustCompile(`^procedure (\S+)(?: of (\S+))? (begins|is over|did not begin)(?: \((\S+)\))?`)
 
 // packageCrossing: the link's journal line, read for a package's procedures beginning and ending (called inside the
 // link's lock: only the map and a log row).
@@ -194,16 +216,21 @@ func (k *Core) packageCrossing(what string) {
 			k.pk.about = map[string]string{}
 		}
 		k.pk.about[proc] = k.pk.asking
+		if k.pk.class == nil {
+			k.pk.class = map[string]string{}
+		}
+		k.pk.class[proc] = m[4]
 	} else if _, ours := k.pk.going[proc]; ours {
 		delete(k.pk.going, proc)
 		delete(k.pk.about, proc)
+		delete(k.pk.class, proc)
 	} else {
 		return
 	}
 	if k.Log != nil {
 		now := map[string]goingRecord{}
 		for p, n := range k.pk.going {
-			now[p] = goingRecord{Plugin: n, About: k.pk.about[p]}
+			now[p] = goingRecord{Plugin: n, About: k.pk.about[p], Class: k.pk.class[p]}
 		}
 		k.Log.Append(k.Cfg.Now(), "packages", "going", "", what, now, 1)
 	}
