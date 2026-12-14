@@ -34,6 +34,13 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 	}
 	before := today
 	today = strings.Replace(strings.Replace(today, skills+"\n", "", 1), "\nActs: every call", skills+"\n\nActs: every call", 1)
+	// and since that day the acts' shared arguments are told once, in the protocol, not on each tool (gate.go)
+	v, _ := os.ReadFile(voice)
+	vs := string(v)
+	shared := vs[strings.Index(vs, "- step: they asked"):strings.Index(vs, "Name the act the turn was")]
+	shared += vs[strings.Index(vs, "Name the act the turn was") : strings.Index(vs, "Leave the thing's own field empty then.\n")+len("Leave the thing's own field empty then.\n")]
+	today = strings.Replace(today, "- request: they want it, now.\n", "- request: they want it, now (or wish it: \"I would like\", \"I want\").\n", 1)
+	today = strings.Replace(today, "Name the act the turn was, never the one that gets a thing done.\n", shared, 1)
 	if house != today {
 		a, b := []rune(house), []rune(today)
 		i := 0
@@ -188,5 +195,30 @@ func TestNinaIsAPersonaPluginAndTheProtocolNamesWhoIsHere(t *testing.T) {
 	if err != nil || !strings.Contains(his, "SYSTEM is you, Elio") || !strings.Contains(his, `("Elio.", "Hey Elio.")`) ||
 		!strings.Contains(his, "You are Elio.") || strings.Contains(his, "SYSTEM is you, Nina") || strings.Contains(his, "{{") {
 		t.Errorf("a stand-in's charter: %v\n%s", err, his)
+	}
+}
+
+// The arguments every gated tool carries (act, evidence, also, for_minutes, it) are told once, in the voice's protocol
+// and the task runner's charter, not on each of some twenty tools (about 9 000 of her voice's 18 500 tool tokens,
+// Pascal 2026-12-14). CONTROL: what they said is not lost: each meaning is in the protocol.
+func TestTheSharedArgumentsAreToldOnce(t *testing.T) {
+	s := withEvidence(map[string]any{"type": "object", "properties": map[string]any{}}).(map[string]any)
+	for name, arg := range s["properties"].(map[string]any) {
+		if d, _ := arg.(map[string]any)["description"].(string); len(d) > 80 {
+			t.Errorf("%s's description on each tool: %d characters", name, len(d))
+		}
+	}
+	v, err := os.ReadFile(filepath.Join("..", "prompts", "voice.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"- step: they asked for something else", "I would like", "`evidence`", "`also`",
+		"`for_minutes`: only when they asked for it for a limited time", "`it`: true when their words name the deed"} {
+		if !strings.Contains(string(v), w) {
+			t.Errorf("CONTROL: the protocol does not tell %q", w)
+		}
+	}
+	if !strings.Contains(taskCharter, "`it`: true when the person's words name the deed") {
+		t.Error("the task runner is not told what `it` is")
 	}
 }

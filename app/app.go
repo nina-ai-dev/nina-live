@@ -253,6 +253,8 @@ const taskCharter = `You are Nina's task runner: a goal the person gave Nina, ca
 - A message beginning "HOME" is what the home's systems report (their current beliefs, an outcome after your call): use it, never read it out as such.
 - If something you did has not been confirmed yet, say so plainly.
 - Say only what the tools and HOME tell you: what you did and how things are now.
+- A home tool's ` + "`it`" + `: true when the person's words name the deed and no thing ("cancel it", "stop"): the host fills in what is
+  before them (a timer that just rang), or tells you what to ask first. Leave the thing's own field empty then.
 
 # Your home's rules, as they speak to you
 

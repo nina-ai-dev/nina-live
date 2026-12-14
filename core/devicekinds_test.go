@@ -46,3 +46,25 @@ func TestADeviceToolIsHersOnlyWhereSuchADeviceWasDiscovered(t *testing.T) {
 		t.Error("CONTROL: before any discovery (no room yet): home_air taken away")
 	}
 }
+
+// A description several of a tool's arguments share is said once, on the first by name; the others point to it
+// (home_routines repeated one 600-character text on eight arguments). CONTROL: a description of one argument stays.
+func TestASharedDescriptionIsSaidOnce(t *testing.T) {
+	long := "Its moment is ONE of: `at` with `every` (a local clock time HH:MM in 24 hours), `minutes` alone (a period)."
+	in := map[string]any{"type": "object", "properties": map[string]any{
+		"every": map[string]any{"type": "string", "description": long},
+		"at":    map[string]any{"type": "string", "description": long},
+		"name":  map[string]any{"type": "string", "description": long + " and its own name, said apart from the others"},
+	}}
+	out := sharedOnce(in)
+	p := out["properties"].(map[string]any)
+	if p["at"].(map[string]any)["description"] != long || p["every"].(map[string]any)["description"] != "see `at`" {
+		t.Errorf("said once: %v", p)
+	}
+	if d := p["name"].(map[string]any)["description"].(string); d == "see `at`" {
+		t.Error("CONTROL: an argument's own description replaced")
+	}
+	if in["properties"].(map[string]any)["every"].(map[string]any)["description"] != long {
+		t.Error("the package's own declaration changed")
+	}
+}

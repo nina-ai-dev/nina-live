@@ -1972,6 +1972,46 @@ func (k *Core) undiscovered() map[string]bool {
 	return out
 }
 
+// sharedOnce: a description several of a tool's arguments share (a package's slots in one group: routines' moment,
+// at, every, on, to, from, held, minutes, offset) said once, on the first by name; the others point to it. Measured
+// 2026-12-14 (the user: "please check tokens they occupy"): home_routines repeated one 600-character text on eight
+// arguments, about 4 800 characters of her home's tools, on every call of both her minds.
+func sharedOnce(params map[string]any) map[string]any {
+	props, ok := params["properties"].(map[string]any)
+	if !ok {
+		return params
+	}
+	names := slices.Sorted(maps.Keys(props))
+	first := map[string]string{}
+	var p map[string]any
+	for _, n := range names {
+		arg, ok := props[n].(map[string]any)
+		if !ok {
+			continue
+		}
+		d, _ := arg["description"].(string)
+		if len(d) < 80 {
+			continue
+		}
+		if f, ok := first[d]; ok {
+			if p == nil {
+				p = maps.Clone(props)
+			}
+			a := maps.Clone(arg)
+			a["description"] = "see `" + f + "`"
+			p[n] = a
+			continue
+		}
+		first[d] = n
+	}
+	if p == nil {
+		return params
+	}
+	out := maps.Clone(params)
+	out["properties"] = p
+	return out
+}
+
 // HomeTools are the home's cards as a task's tools.
 func (k *Core) HomeTools() []tasks.Tool { return k.HomeToolsFrom(FromVoice) }
 
@@ -1994,9 +2034,9 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 		if name == "home_air" {
 			description += " Use QUERY to read whether a unit is running and its current speed mode."
 		}
-		params := withIt(t.Function.Parameters)
+		params := withIt(sharedOnce(t.Function.Parameters))
 		if name == "home_escalate" { // its goal's words carry "it" (goalWithIt); the hand-over takes no thing
-			params = t.Function.Parameters
+			params = sharedOnce(t.Function.Parameters)
 		}
 		out = append(out, tasks.Tool{Name: name, Description: description, Parameters: params,
 			Domain: strings.TrimPrefix(name, "home_"),
