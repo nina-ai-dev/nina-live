@@ -120,8 +120,36 @@ func (k *Core) UseWhatsApp(w WhatsAppShows) {
 	k.settingsNow()
 }
 
-// WhatsAppChanged: her WhatsApp's device changed by itself (linked, its groups read): her screens told.
-func (k *Core) WhatsAppChanged() { k.settingsNow() }
+// WhatsAppChanged: her WhatsApp's device changed by itself (linked, its groups read), or a plugin's state did: her
+// screens told. The changes that come while her settings are being drawn are one drawing after it, with the last of
+// them in it: at her start every plugin changes several times at once.
+func (k *Core) WhatsAppChanged() {
+	k.redraw.Lock()
+	if k.redrawing {
+		k.redrawAgain = true
+		k.redraw.Unlock()
+		return
+	}
+	k.redrawing = true
+	k.redraw.Unlock()
+	k.settingsNow()
+	if k.redrawnOnce() {
+		go func() { // the changes since: not the caller's to wait for
+			for more := true; more; more = k.redrawnOnce() {
+				k.settingsNow()
+			}
+		}()
+	}
+}
+
+// redrawnOnce: a drawing ended. True: changes came meanwhile, so one more is due.
+func (k *Core) redrawnOnce() bool {
+	k.redraw.Lock()
+	defer k.redraw.Unlock()
+	more := k.redrawAgain
+	k.redrawAgain, k.redrawing = false, more
+	return more
+}
 
 // Action is a panel action of Nina's own (false: not hers).
 func (k *Core) Action(action, arg string) (bool, error) {

@@ -51,8 +51,6 @@ import (
 	"sync"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/nina-ai-dev/nina-live/chat"
 	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/market"
@@ -101,17 +99,13 @@ type Process struct {
 
 // pluginProcess reads a plugin's process: and finds its binary for this machine; ok false when it declares none.
 func pluginProcess(root string) (Process, string, bool, error) {
-	b, err := os.ReadFile(filepath.Join(root, "plugin.yaml"))
-	if err != nil {
-		return Process{}, "", false, err
-	}
 	var m struct {
 		Process   *Process           `yaml:"process"`
 		Module    *Process           `yaml:"module"`
 		Provides  Provides           `yaml:"provides"`
 		Attention map[string]float64 `yaml:"attention"`
 	}
-	if err := yaml.Unmarshal(b, &m); err != nil {
+	if err := market.Manifest(root, &m); err != nil {
 		return Process{}, "", false, err
 	}
 	if m.Module != nil && m.Module.Wasm != "" { // a module in her process

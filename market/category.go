@@ -1,12 +1,8 @@
 package market
 
 import (
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
 // The tree her settings list the plugins in (the maintainer, 2026-12-12: "the category enumeration should stay with
@@ -80,7 +76,7 @@ func CategoryOf(e Entry, dir string) string {
 		Category string `yaml:"category"`
 	}
 	if dir != "" {
-		if b, err := os.ReadFile(filepath.Join(expand(dir), "plugin.yaml")); err == nil && yaml.Unmarshal(b, &m) == nil && validTag(m.Category) {
+		if Manifest(expand(dir), &m) == nil && validTag(m.Category) {
 			return m.Category
 		}
 	}

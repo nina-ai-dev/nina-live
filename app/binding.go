@@ -15,6 +15,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-live/market"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"gopkg.in/yaml.v3"
 )
@@ -268,14 +269,10 @@ func (b *binding) charterPath() string {
 
 // bindsOf reads a plugin's binds: (nil: it binds her to nothing).
 func bindsOf(dir string) (*Binds, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
-	if err != nil {
-		return nil, err
-	}
 	var m struct {
 		Binds *Binds `yaml:"binds"`
 	}
-	if err := yaml.Unmarshal(b, &m); err != nil {
+	if err := market.Manifest(dir, &m); err != nil {
 		return nil, err
 	}
 	if m.Binds != nil && m.Binds.Premises == "" {
@@ -521,14 +518,10 @@ func (p Premises) quietAt(now float64) bool {
 
 // pluginKind: the kind its plugin.yaml says ("" when it cannot be read).
 func pluginKind(root string) string {
-	b, err := os.ReadFile(filepath.Join(root, "plugin.yaml"))
-	if err != nil {
-		return ""
-	}
 	var m struct {
 		Kind string `yaml:"kind"`
 	}
-	if yaml.Unmarshal(b, &m) != nil {
+	if market.Manifest(root, &m) != nil {
 		return ""
 	}
 	return strings.TrimSpace(m.Kind)

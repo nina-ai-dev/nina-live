@@ -204,8 +204,7 @@ func pluginVersion(root string) string {
 	var man struct {
 		Version string `yaml:"version"`
 	}
-	b, err := os.ReadFile(filepath.Join(root, "plugin.yaml"))
-	if err != nil || yaml.Unmarshal(b, &man) != nil {
+	if market.Manifest(root, &man) != nil {
 		return ""
 	}
 	return man.Version

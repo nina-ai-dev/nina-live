@@ -170,7 +170,10 @@ type Config struct {
 }
 
 type Core struct {
-	keep         keeping           // rules.keep (keep.go)
+	keep                   keeping    // rules.keep (keep.go)
+	redraw                 sync.Mutex // her settings' drawing, asked by a plugin's change (WhatsAppChanged)
+	redrawing, redrawAgain bool
+
 	judged       map[string]string // a class of the united vocabulary → the class of hers it is judged as (judged.go; read once, when first needed)
 	judgedOnce   sync.Once
 	subjectHome  bool                // a subject package served: the world holds the home its providers found (rediscover.go)

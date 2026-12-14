@@ -14,6 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/nina-ai-dev/nina-live/market"
 	"github.com/nina-ai-dev/nina-live/mcp"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/setup"
@@ -49,14 +50,10 @@ var configKey = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 // configFields reads a plugin's declared settings from its plugin.yaml (none: no card); a field with a bad key or
 // kind is left out.
 func configFields(dir string) []ConfigField {
-	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
-	if err != nil {
-		return nil
-	}
 	var m struct {
 		Config []ConfigField `yaml:"config"`
 	}
-	if yaml.Unmarshal(b, &m) != nil {
+	if market.Manifest(dir, &m) != nil {
 		return nil
 	}
 	var out []ConfigField
@@ -300,14 +297,10 @@ func withSetupKeys(c Config, list []Plugin, cards []pluginSettings) ([]Plugin, [
 
 // hasTest: its plugin.yaml names a test (test: plugin_test).
 func hasTest(dir string) bool {
-	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
-	if err != nil {
-		return false
-	}
 	var m struct {
 		Test string `yaml:"test"`
 	}
-	return yaml.Unmarshal(b, &m) == nil && m.Test != ""
+	return market.Manifest(dir, &m) == nil && m.Test != ""
 }
 
 // pluginSettings is a plugin's settings card.
