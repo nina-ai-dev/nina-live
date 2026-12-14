@@ -75,7 +75,7 @@ a structured turn whose source is a screen, and from there three things can happ
 ```
 
 The voice model gets one thing from a pointing, silently: a context line keyed `pointing` ("The person is pointing at
-Erin Cooper, a contact: mail e…@…, WhatsApp, in Elm Choir; id g-41c2"). It says nothing by it. It is there so that what
+Erin Cooper, a contact: mail erin.cooper, WhatsApp, in Elm Choir; id g-41c2"). It says nothing by it. It is there so that what
 the person says next ("tell her I'm late") binds to that entry's id and not to a name heard again.
 
 ## The three cases
@@ -163,8 +163,10 @@ contacts.
 - **Nothing is merged silently.** Two entries with the same name from two books are shown together under that name,
   each address with its source's mark; they stay two entries, and a deed names one entry's id. (Merging them is
   how an address gets mixed.)
-- Rows: people (name, mail and WhatsApp marks, a number masked to its last four, their groups), then groups.
-  A search field with the books' own fuzzy find.
+- Rows: people (name, mail and WhatsApp marks, a number masked to its last four, a mail address to what comes
+  before its @, their groups), then groups. A search field with the books' own fuzzy find. Of Google's book the list
+  shows only the person's favourites (starred in Google Contacts), each marked ★; a search still finds anyone in it
+  (the user, 2026-12-14). An entry with no name is named by what comes before its @.
 - A touch on a row opens the person (their addresses); a touch on an address is a pointing at that address (C).
 - The same list is what case A shows when a tool found several.
 

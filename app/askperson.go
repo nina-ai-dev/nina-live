@@ -157,7 +157,7 @@ func offerChoose(which func(core.Which) bool, tool string, c personChoose, args 
 // spokenDetail: an option's detail as her voice may say it: each mail address by what comes before its @, each number
 // by its last four digits ("ending 1234"); the rest (a group's name) as it is.
 func spokenDetail(d string) string {
-	d = mailAddress.ReplaceAllStringFunc(d, func(m string) string { local, _, _ := strings.Cut(m, "@"); return local })
+	d = mailAddress.ReplaceAllStringFunc(d, maskMail) // as her screens show it (contacts.go)
 	d = phoneNumber.ReplaceAllStringFunc(d, func(m string) string {
 		var digits []rune
 		for _, r := range m {

@@ -22,8 +22,11 @@ import (
 //
 // Every entry keeps its provider and its provider's id (g-…, wa-…). Nothing is merged: two entries of one name from
 // two books stay two entries, shown together under that name; a deed names one entry's id. A number is masked but
-// for its last four, as the book does; a mail address is masked on her screens (e…@example.org), its whole kept for
-// her host only (Addresses), never in an event or her log.
+// for its last four, as the book does; a mail address is masked on her screens to what comes before its @ (jane.doe),
+// its whole kept for her host only (Addresses), never in an event or her log; an entry with no name is named by it
+// (the user, 2026-12-14: the tablet's card showed only domains, no names, "we show only end of the phone number, but
+// only mail part before at sign"; the first letter and the domain had told nameless entries apart by nothing).
+// Google's book with no words gives only the person's favourites (starred), each marked (Favourite) on the card.
 
 // Contact is one entry of her contacts facility.
 type Contact struct {
@@ -32,11 +35,13 @@ type Contact struct {
 	Class    string   `json:"class"`    // person or group
 	Name     string   `json:"name"`
 	Number   string   `json:"number,omitempty"` // masked: …1234
-	Mail     []string `json:"mail,omitempty"`   // masked: e…@example.org
+	Mail     []string `json:"mail,omitempty"`   // masked: jane.doe (what comes before the @)
 	Groups   []string `json:"groups,omitempty"` // her groups they are in (a person), by title
 	Members  int      `json:"members,omitempty"`
 	Parts    []string `json:"parts"` // what can be touched: mail, whatsapp
 	Source   string   `json:"source,omitempty"`
+	// Favourite: one of the person's favourites in its book (starred in their Google contacts), marked on the card
+	Favourite bool `json:"favourite,omitempty"`
 	// Addresses: the whole mail addresses, for her host (a deed resolves the id; never sent to her screens)
 	Addresses []string `json:"-"`
 }
@@ -176,14 +181,19 @@ func groupContact(plugin string, g chat.GroupEntry) Contact {
 	return Contact{ID: g.ID, Provider: plugin, Class: "group", Name: g.Name, Members: g.Members, Parts: []string{"whatsapp"}}
 }
 
-// googleEntry: an entry as a plugin's nina_contacts_* tools give it.
+// googleEntry: an entry as a plugin's nina_contacts_* tools give it (favourite: starred, nina-google-plugin 0.18.6).
 type googleEntry struct {
 	ID, Name, Mail, Source string
+	Favourite              bool
 }
 
 func (e googleEntry) contact(plugin string) Contact {
-	return Contact{ID: e.ID, Provider: plugin, Class: "person", Name: e.Name, Mail: []string{maskMail(e.Mail)},
-		Parts: []string{"mail"}, Source: e.Source, Addresses: []string{e.Mail}}
+	name := strings.TrimSpace(e.Name)
+	if name == "" { // no name in the book: what comes before the @ (never "" on her card, never the domain)
+		name = maskMail(e.Mail)
+	}
+	return Contact{ID: e.ID, Provider: plugin, Class: "person", Name: name, Mail: []string{maskMail(e.Mail)},
+		Parts: []string{"mail"}, Source: e.Source, Favourite: e.Favourite, Addresses: []string{e.Mail}}
 }
 
 // fromPlugin: a plugin's book's entries the words answer (its nina_contacts_find).
@@ -203,13 +213,14 @@ func (c *contacts) fromPlugin(ctx context.Context, plugin, words string) ([]Cont
 	return cs, nil
 }
 
-// maskMail: a mail address as her screens show it: its first letter, then its domain (e…@example.org).
+// maskMail: a mail address as her screens show it and her voice says it (askperson.go spokenDetail): only what
+// comes before its @ (jane.doe), never its domain (the user, 2026-12-14).
 func maskMail(a string) string {
-	local, domain, ok := strings.Cut(a, "@")
+	local, _, ok := strings.Cut(strings.TrimSpace(a), "@")
 	if !ok || local == "" {
 		return "…"
 	}
-	return string([]rune(local)[:1]) + "…@" + domain
+	return local
 }
 
 // contactsAction: her People card's contacts_find {words} and contacts_read {id}: the answer as an event (contacts,

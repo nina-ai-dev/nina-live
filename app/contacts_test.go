@@ -14,13 +14,15 @@ import (
 	"github.com/nina-ai-dev/nina-live/chat"
 )
 
-// fakeBook is a plugin providing contacts through its nina_contacts_* tools (nina-google-plugin 0.17.0's shape).
+// fakeBook is a plugin providing contacts through its nina_contacts_* tools (nina-google-plugin 0.18.6's shape: a
+// favourite marked; an entry of no name, as other contacts and sent mail have them).
 func fakeBook(t *testing.T) (*httptest.Server, func() []string) {
 	var mu sync.Mutex
 	var got []string
-	entries := []map[string]string{
+	entries := []map[string]any{
 		{"id": "g-00000000e1", "name": "Erin Cooper", "mail": "erin.cooper@example.net", "source": "contacts"},
-		{"id": "g-00000000a1", "name": "Ana Example", "mail": "ana@example.org", "source": "other contacts"},
+		{"id": "g-00000000a1", "name": "Ana Example", "mail": "ana@example.org", "source": "contacts", "favourite": true},
+		{"id": "g-00000000c1", "name": "", "mail": "kit.ora77b@example.net", "source": "other contacts"},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
@@ -53,9 +55,9 @@ func fakeBook(t *testing.T) (*httptest.Server, func() []string) {
 			id, _ := q.Params.Args["id"].(string)
 			switch q.Params.Name {
 			case "nina_contacts_find":
-				var es []map[string]string
+				var es []map[string]any
 				for _, e := range entries {
-					if words == "" || strings.Contains(strings.ToLower(e["name"]), strings.ToLower(words)) {
+					if words == "" || strings.Contains(strings.ToLower(e["name"].(string)), strings.ToLower(words)) {
 						es = append(es, e)
 					}
 				}
@@ -119,8 +121,10 @@ func contactsRig(t *testing.T) (*procs, *contacts, func() []string) {
 // Her contacts facility (docs/design/card-gestures.md step 2): every book of a plugin that provides contacts, joined
 // and never merged. Two entries of one name from two books stay two, each with its provider and its id; people by
 // name, then her groups; each read again by its id from its own book. A number masked but for its last four, a mail
-// address masked on her screens and whole only for her host. CONTROLS: a plugin that provides no contacts is not
-// asked; an id no book has reads nothing; a stopped provider is not asked.
+// address masked on her screens to what comes before its @ (no domain anywhere in them) and whole only for her host;
+// an entry with no name named by that; a favourite marked (the user, 2026-12-14: the tablet's card showed "only
+// domains, no names"). CONTROLS: a plugin that provides no contacts is not asked; an id no book has reads nothing; a
+// stopped provider is not asked; an entry that is no favourite is not marked.
 func TestHerContactsJoinEveryBookAndMergeNone(t *testing.T) {
 	p, c, calls := contactsRig(t)
 	ctx := context.Background()
@@ -130,13 +134,18 @@ func TestHerContactsJoinEveryBookAndMergeNone(t *testing.T) {
 	all, unread := c.Find(ctx, "")
 	var rows []string
 	for _, e := range all {
-		rows = append(rows, e.Class+" "+e.Name+" "+e.Provider+" "+e.ID[:3]+" "+e.Number+strings.Join(e.Mail, "")+" "+strings.Join(e.Parts, "+"))
+		row := e.Class + " " + e.Name + " " + e.Provider + " " + e.ID[:3] + " " + e.Number + strings.Join(e.Mail, "") + " " + strings.Join(e.Parts, "+")
+		if e.Favourite {
+			row += " favourite"
+		}
+		rows = append(rows, row)
 	}
 	want := []string{
-		"person Ana Example google-services g-0 a…@example.org mail",
+		"person Ana Example google-services g-0 ana mail favourite",
 		"person Bo Lind communication wa- …2222 whatsapp",
 		"person Erin Cooper communication wa- …1111 whatsapp",
-		"person Erin Cooper google-services g-0 e…@example.net mail",
+		"person Erin Cooper google-services g-0 erin.cooper mail",
+		"person kit.ora77b google-services g-0 kit.ora77b mail",
 		"group Studio communication wa-  whatsapp",
 	}
 	if strings.Join(rows, "\n") != strings.Join(want, "\n") || len(unread) != 0 {
@@ -150,25 +159,28 @@ func TestHerContactsJoinEveryBookAndMergeNone(t *testing.T) {
 		t.Errorf("a name in two books: %+v", erins)
 	}
 	g, ok := c.Read(ctx, "g-00000000e1")
-	if !ok || g.Name != "Erin Cooper" || g.Addresses[0] != "erin.cooper@example.net" || g.Mail[0] != "e…@example.net" {
+	if !ok || g.Name != "Erin Cooper" || g.Addresses[0] != "erin.cooper@example.net" || g.Mail[0] != "erin.cooper" || g.Favourite {
 		t.Errorf("read from Google's book: %+v %v", g, ok)
 	}
 	wa, ok := c.Read(ctx, all[2].ID)
 	if !ok || wa.Provider != "communication" || wa.Number != "…1111" || wa.Groups[0] != "Studio" {
 		t.Errorf("read from her WhatsApp book: %+v %v", wa, ok)
 	}
-	if grp, ok := c.Read(ctx, all[4].ID); !ok || grp.Class != "group" || grp.Name != "Studio" || grp.Members != 2 {
+	if grp, ok := c.Read(ctx, all[5].ID); !ok || grp.Class != "group" || grp.Name != "Studio" || grp.Members != 2 {
 		t.Errorf("a group read: %+v %v", grp, ok)
 	}
-	if e, ok := p.Contact(ctx, "g-00000000a1"); !ok || e.Name != "Ana Example" {
+	if e, ok := p.Contact(ctx, "g-00000000a1"); !ok || e.Name != "Ana Example" || !e.Favourite || e.Mail[0] != "ana" {
 		t.Errorf("her host's read in process: %+v %v", e, ok)
 	}
 	if _, ok := c.Read(ctx, "g-ffffffffff"); ok {
 		t.Error("CONTROL: an id no book has")
 	}
 	b, _ := json.Marshal(all)
-	if strings.Contains(string(b), "erin.cooper@") || strings.Contains(string(b), "491510") {
-		t.Errorf("her screens' entries carry a whole address or number: %s", b)
+	if strings.Contains(string(b), "@") || strings.Contains(string(b), "example.") || strings.Contains(string(b), "491510") {
+		t.Errorf("her screens' entries carry an address's domain or a whole number: %s", b)
+	}
+	if strings.Count(string(b), `"favourite":true`) != 1 {
+		t.Errorf("one favourite marked: %s", b)
 	}
 	for _, call := range calls() {
 		if !strings.HasPrefix(call, "nina_contacts_") {
