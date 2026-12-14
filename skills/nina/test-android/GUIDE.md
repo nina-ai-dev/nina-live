@@ -17,8 +17,8 @@ An x86_64 emulator runs the arm64 app through its ARM translation (Berberis). On
 
 ```sh
 cd nina-pocket
-EMULATOR=1 DEBUGGABLE=1 REPO_ROOT=<a folder with nina-live, nina-kiosk and the plugins checked out> ./build.sh arm64
-adb -s emulator-5554 install -r out/nina-pocket-arm64-emulator.apk
+EMULATOR=1 DEBUGGABLE=1 REPO_ROOT=<a folder with nina-live, nina-narratives, nina-kiosk, fsttm-live, perotheia-packages/metis-lang, nina-household-plugin, nina-google-plugin, nina-ha-plugin> ./build.sh arm64
+adb -s emulator-5554 install -r out/nina-pocket-arm64-emulator.apk   # -d too when the installed one has a higher versionCode (commits on HEAD): its data kept
 adb -s emulator-5554 shell monkey -p live.nina.pocket -c android.intent.category.LAUNCHER 1   # then ~35 s to start
 ```
 
