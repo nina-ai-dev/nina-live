@@ -92,6 +92,7 @@ type homeHostCaps struct {
 // remoteHome is one home process: its MCP session, and where its posts go.
 type remoteHome struct {
 	name, url string
+	key       string // its listing as a discovery depends on it (homelast.go)
 
 	mu       sync.Mutex
 	c        *mcp.Client
@@ -112,6 +113,7 @@ type remoteHome struct {
 	found     []homeDevice
 	foundHome json.RawMessage
 	foundOK   bool
+	justFound bool // found behind her start, not yet told her world (homelast.go)
 	// rediscover: a provider asks her to discover its home again (home_rediscover: Home Assistant back after a loss),
 	// or its process started anew; the first's, shared by the others (subject.go)
 	rediscover chan string
@@ -285,7 +287,7 @@ func startRemoteHome(ctx context.Context, c Config, listed []Plugin) (*procs, re
 			stdlog.Printf("home: plugin %s: %v", pl.Name, err)
 			continue
 		}
-		h := &remoteHome{name: pl.Name, url: "http://" + addr + "/mcp"}
+		h := &remoteHome{name: pl.Name, url: "http://" + addr + "/mcp", key: providerKey(pl)}
 		if first != nil { // a further provider: its devices join the first's map
 			h.first = first
 			first.more = append(first.more, h)
@@ -345,9 +347,26 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 		}
 		return &registry.Discovery{Map: d.Map, Report: d.Report, Summary: d.Summary, Notes: d.Notes}, nil
 	}
-	path, err := HomeMap(ctx, c, fetch)
-	if err != nil {
-		return hw, err
+	var path, key string
+	var last bool
+	if c.Home.Discover { // her home as it was last found, when it was found with these settings (homelast.go)
+		path, key = mapTarget(c), h.homeKey(c)
+		if err := os.Rename(nextMap(path), path); err == nil {
+			stdlog.Printf("home: the map found while she last ran is hers now (%s)", path)
+		}
+		last = h.lastHome(c, path, key)
+	}
+	if last {
+		os.Setenv("METIS_HOME_MAP", path)
+		stdlog.Printf("home: as last found (%s); discovered again once she runs", path)
+	} else {
+		var err error
+		if path, err = HomeMap(ctx, c, fetch); err != nil {
+			return hw, err
+		}
+		if c.Home.Discover {
+			h.keepHome(path, key)
+		}
 	}
 	m, err := os.ReadFile(path)
 	if err != nil {
@@ -358,6 +377,15 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 		return hw, err
 	}
 	h.wire(caps, &hw)
+	if last {
+		h.behind(&hw, func(ctx context.Context) error {
+			if err := discoverInto(ctx, c, path, nextMap(path), fetch); err != nil {
+				return err
+			}
+			h.keepHome(path, key)
+			return nil
+		})
+	}
 	if o := owners(m); len(h.more) > 0 || len(o) > 0 { // her rules' commands, each to its device's provider with its
 		// entity: the first's own devices too, when they carry its source (a devices-only provider first: the user,
 		// 2026-12-06, the Prana plugin first with Home Assistant's off, its units' commands came with no prefix)

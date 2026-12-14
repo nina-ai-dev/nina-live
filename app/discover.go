@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	stdlog "log"
 	"os"
@@ -61,6 +62,23 @@ func HomeMap(ctx context.Context, c Config, fetch func(ctx context.Context, prev
 	}
 	path := mapTarget(c)
 	os.Setenv("METIS_HOME_MAP", path)
+	if err := discoverInto(ctx, c, path, path, fetch); err != nil {
+		var none notFound
+		if !errors.As(err, &none) {
+			return path, err
+		}
+		if _, serr := os.Stat(path); serr == nil {
+			stdlog.Printf("discover: %v: the last map stays (%s)", err, path)
+			return path, nil
+		}
+		return path, fmt.Errorf("discover: %w (and no map yet at %s)", err, path)
+	}
+	return path, nil
+}
+
+// discoverInto: a discovery over the map at path, its map written to out: path itself before she starts, or beside it
+// while she runs (homelast.go), and then only one that differs.
+func discoverInto(ctx context.Context, c Config, path, out string, fetch func(ctx context.Context, prev, overrides []byte) (*registry.Discovery, error)) error {
 	prev, err := os.ReadFile(path)
 	if err != nil {
 		prev, _ = os.ReadFile(catalogMap(c))
@@ -68,33 +86,38 @@ func HomeMap(ctx context.Context, c Config, fetch func(ctx context.Context, prev
 	var ov []byte
 	if c.Home.Overrides != "" {
 		if ov, err = os.ReadFile(Expand(c.Home.Overrides)); err != nil && !os.IsNotExist(err) {
-			return path, fmt.Errorf("home.overrides: %w", err)
+			return fmt.Errorf("home.overrides: %w", err)
 		}
 		if ov, err = overridesJSON(ov); err != nil {
-			return path, fmt.Errorf("home.overrides: %w", err)
+			return fmt.Errorf("home.overrides: %w", err)
 		}
 	}
 	d, err := fetch(ctx, prev, ov)
 	if err != nil {
-		if _, serr := os.Stat(path); serr == nil {
-			stdlog.Printf("discover: %v: the last map stays (%s)", err, path)
-			return path, nil
-		}
-		return path, fmt.Errorf("discover: %w (and no map yet at %s)", err, path)
+		return notFound{err}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return path, err
+		return err
 	}
-	if err := writeIfChanged(path, d.Map); err != nil {
-		return path, err
+	if out != path && string(prev) == string(d.Map) {
+		os.Remove(out)
+	} else if err := writeIfChanged(out, d.Map); err != nil {
+		return err
+	} else if out != path {
+		stdlog.Printf("discover: the home changed: its new map is hers at her next start")
 	}
 	_ = os.WriteFile(filepath.Join(filepath.Dir(path), "home.discovery.json"), d.Report, 0o644)
 	stdlog.Printf("discover: %s (%s)", d.Summary, path)
 	for _, n := range d.Notes {
 		stdlog.Printf("discover: %s", n)
 	}
-	return path, nil
+	return nil
 }
+
+// notFound: the home's plugin found nothing (Home Assistant away, not signed in): the last map serves.
+type notFound struct{ error }
+
+func (e notFound) Unwrap() error { return e.error }
 
 // writeIfChanged: the same map is not written again (its time is the world's genesis' witness).
 func writeIfChanged(path string, b []byte) error {

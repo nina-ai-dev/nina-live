@@ -101,6 +101,7 @@ var _ metishome.Carrier = providerCarrier{}
 func providersDiscovered(homes []*remoteHome) func(context.Context, bool) []*semhome.Discovered {
 	return func(ctx context.Context, fresh bool) []*semhome.Discovered {
 		var out []*semhome.Discovered
+		fresh = fresh && !(len(homes) > 0 && homes[0].takeFound())
 		for _, h := range homes {
 			if fresh {
 				h.fetchHome(ctx)
