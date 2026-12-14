@@ -29,6 +29,8 @@ var (
 	told    = map[string]string{} // entity → the state last accepted by her world
 	set     = map[string]string{} // entity → a reading a test put in its place (POST /ui/set {"entity","state"})
 	refused = map[string]string{} // entity → why her world last refused it (logged once)
+	dehumOn bool                  // the kitchen's dehumidifier (fakehome_dehumidifier)
+	dryTo   float64               // while it is on, the kitchen's humidity walks to this, 2 points every 5 s (config dehumidify_to; 0: it does not)
 	ticks   int
 )
 
@@ -150,6 +152,30 @@ func startReadings() {
 			logf("fakehome: " + entity + " starts at " + v)
 		}
 	}
+	if v, err := strconv.ParseFloat(arg(cfg, "dehumidify_to"), 64); err == nil {
+		dryTo = v
+	}
+}
+
+// dry: while the dehumidifier runs, the kitchen's humidity walks down to dryTo, 2 points every 5 s (a sensor's reports)
+func dry() {
+	if !dehumOn || dryTo <= 0 || ticks%5 != 0 {
+		return
+	}
+	now := 78.0
+	if v, ok := set[kHumEntity]; ok {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			now = f
+		}
+	}
+	if now <= dryTo {
+		return
+	}
+	next := now - 2
+	if next < dryTo {
+		next = dryTo
+	}
+	set[kHumEntity] = strconv.FormatFloat(next, 'f', 1, 64)
 }
 
 //go:wasmexport nina_start
@@ -160,7 +186,7 @@ func ninaStart() uint64 {
 }
 
 //go:wasmexport nina_tick
-func ninaTick(now int64) { ticks++; toHome() }
+func ninaTick(now int64) { ticks++; dry(); toHome() }
 
 //go:wasmexport nina_ui
 func ninaUI(n uint32) uint64 {
@@ -223,6 +249,14 @@ func ninaTool(nlen, alen uint32) uint64 {
 	case "nina_home_wire":
 		clear(told)
 		return answer(`{}`)
+	case "fakehome_dehumidifier":
+		op := arg(args, "action")
+		if op != "on" && op != "off" {
+			return answer(`{"ok":false,"error":"action: on or off"}`)
+		}
+		dehumOn = op == "on"
+		logf("fakehome: the kitchen's dehumidifier " + op)
+		return answer(`{"ok":true,"dehumidifier":"` + op + `"}`)
 	case "nina_home_do":
 		entity, op := arg(args, "entity"), arg(args, "op")
 		if entity != lightEntity || (op != "on" && op != "off") {

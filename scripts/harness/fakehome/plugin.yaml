@@ -20,3 +20,10 @@ module:
     - name: nina_home_do
       description: "Nina's own: a rule's command to its light (its entity)"
       input_schema: {type: object, properties: {kind: {type: string}, role: {type: string}, op: {type: string}, entity: {type: string}}}
+    - name: fakehome_dehumidifier
+      description: "Switch the kitchen's dehumidifier on or off. It answers its state after."
+      input_schema:
+        type: object
+        properties:
+          action: {type: string, enum: ["on", "off"]}
+        required: [action]

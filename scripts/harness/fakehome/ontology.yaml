@@ -1,0 +1,7 @@
+# fakehome tied to Nina's ontology: its dehumidifier's switch is a deed on dehumidifying (rules-run-on step 4, case 3:
+# a lasting way her rules ask about; nina-controller, 2026-12-15). Its readings come to her world as a home's do.
+ontology: nina_ontology
+entities:
+  dehumidifier: {class: device}
+tools:
+  fakehome_dehumidifier: {class: dehumidifying, by: action, deeds: {"on": begin, "off": end}}

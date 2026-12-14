@@ -181,7 +181,7 @@ prepare)
   case $HOME_PROVIDER in
   tuya) export_ref nina-tuya-plugin "${TUYA_REF:-origin/main}" "$P/nina-tuya-plugin"; mods="nina-tuya-plugin:nina-tuya $mods" ;;
   ha) export_ref nina-ha-plugin "${HA_REF:-origin/main}" "$P/nina-ha-plugin"; mods="nina-ha-plugin:nina-ha:nina-ha-module $mods" ;;
-  fake) mkdir -p "$P/fakehome/bin"; cp "$here/fakehome/plugin.yaml" "$P/fakehome/"
+  fake) mkdir -p "$P/fakehome/bin"; cp "$here/fakehome/plugin.yaml" "$here/fakehome/ontology.yaml" "$P/fakehome/"
         (cd "$here/fakehome" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o "$P/fakehome/bin/fakehome.wasm" .)
         echo "fakehome (an invented studio, this nina-live)" >> "$DIR/sources.txt"; echo "built $P/fakehome/bin/fakehome.wasm" ;;
   none) ;;
