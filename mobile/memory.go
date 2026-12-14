@@ -8,6 +8,7 @@ import (
 	"runtime/metrics"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -20,6 +21,11 @@ import (
 // plugins and her planner 173 MB, measured 2026-12-14: an eighth, 111 MB, was under what was live, and Go collected
 // without end on all four cores); GOMEMLIMIT in the environment wins. Every ten minutes her log says what is live, Go's total, and the share of CPU spent collecting,
 // so the limit can be read against what she needs.
+//
+// A small device collects sooner (gcPercent): at 125 MB live Go held 211 MB on the Fire 7 (2026-12-15), and Android
+// closed her for want of memory. By a share of what is live, not by a lower limit: a limit near what is live is the
+// collecting without end above, a share goes up with it. And when Android says memory runs low, the app tells her
+// (LowMemory): what Go holds and does not use goes back at once.
 
 const (
 	minLimit = 96 << 20
@@ -41,6 +47,40 @@ const smallBelow = 2 << 30
 
 // small: the device is known to be a small one (an unknown size is not).
 func small(total int64) bool { return total > 0 && total < smallBelow }
+
+// gcPercent: how much Go's heap grows over what is live before it collects (GOGC): 30 on a small device, else Go's 100.
+func gcPercent(total int64) int {
+	if small(total) {
+		return 30
+	}
+	return 100
+}
+
+// lowMemoryEvery: Android repeats its warning; a whole collection each time would only take her CPU.
+const lowMemoryEvery = 20 * time.Second
+
+var lowMemoryAt atomic.Int64 // the last one answered (unix ns)
+
+// lowMemoryDue: whether a warning at now is answered (none was in the last lowMemoryEvery).
+func lowMemoryDue(now time.Time) bool {
+	last := lowMemoryAt.Load()
+	return (last == 0 || now.UnixNano()-last >= int64(lowMemoryEvery)) && lowMemoryAt.CompareAndSwap(last, now.UnixNano())
+}
+
+// LowMemory: Android says the device runs low (the app's onTrimMemory, its level): what Go does not use is given back.
+// It returns when that is done; the app calls it off its main thread.
+func LowMemory(level int) {
+	if !lowMemoryDue(time.Now()) {
+		return
+	}
+	held := func() uint64 {
+		metrics.Read(memSamples2)
+		return (memSamples2[0].Value.Uint64() - memSamples2[1].Value.Uint64()) >> 20
+	}
+	was := held()
+	debug.FreeOSMemory()
+	log.Printf("memory runs low (Android's level %d): Go held %d MB, holds %d MB", level, was, held())
+}
 
 // memTotal reads MemTotal from /proc/meminfo (0 when it cannot).
 func memTotal(path string) int64 {
@@ -69,7 +109,13 @@ func limitMemory() {
 			debug.SetMemoryLimit(l)
 		}
 	}
-	log.Printf("her Go memory: limit %d MB", debug.SetMemoryLimit(-1)>>20)
+	gc := "GOGC"
+	if os.Getenv("GOGC") == "" {
+		p := gcPercent(memTotal("/proc/meminfo"))
+		debug.SetGCPercent(p)
+		gc = strconv.Itoa(p) + "%"
+	}
+	log.Printf("her Go memory: limit %d MB, collected at %s over what is live", debug.SetMemoryLimit(-1)>>20, gc)
 	go func() {
 		time.Sleep(time.Minute)
 		for {
@@ -82,6 +128,8 @@ func limitMemory() {
 var memSamples = []metrics.Sample{{Name: "/gc/heap/live:bytes"}, {Name: "/memory/classes/total:bytes"},
 	{Name: "/memory/classes/heap/released:bytes"}, {Name: "/gc/cycles/total:gc-cycles"},
 	{Name: "/cpu/classes/gc/total:cpu-seconds"}, {Name: "/cpu/classes/total:cpu-seconds"}}
+
+var memSamples2 = []metrics.Sample{{Name: "/memory/classes/total:bytes"}, {Name: "/memory/classes/heap/released:bytes"}} // LowMemory's own
 
 func logMemory() {
 	metrics.Read(memSamples)
