@@ -106,3 +106,49 @@ func TestHerCharterNamesOnlyTheToolsSheHas(t *testing.T) {
 		}
 	}
 }
+
+// Her two minds are given their own parts (the user, 2026-12-14: "flash should have skills trough (pi-core). and live
+// should have tool calling and person character"). Her task model: who it works for, the place, the task runner's
+// charter and her plugins' skills, every slot filled, never the character. Her voice: of the skills only their names,
+// so that a goal for one is delegated. CONTROL: the task model's prompt as it was (her character as written, then the
+// task runner's charter) read "{{premises.intro}}" and "{{skills}}" literally and had no skill.
+func TestHerTaskModelHasTheSkillsAndHerVoiceTheCharacter(t *testing.T) {
+	ha := Plugin{Name: "home-assistant", Path: "testdata/skills/home-assistant"}
+	skills, named, err := skillsOf([]Plugin{ha}, nil)
+	if err != nil || len(named) != 1 || named[0] != "automations (home-assistant)" {
+		t.Fatalf("its skills: %q %v", named, err)
+	}
+	place := "The home has these rooms: the kitchen, the hall."
+	task := taskSystem(taskCharter, place, skills)
+	for _, w := range []string{"You work for Nina", place, "You are Nina's task runner", "# Your skills", "ha_automation"} {
+		if !strings.Contains(task, w) {
+			t.Errorf("her task model is not told %q", w)
+		}
+	}
+	for _, w := range []string{"{{", "## Who you are", "dry sense of humour"} {
+		if strings.Contains(task, w) {
+			t.Errorf("her task model is told %q", w)
+		}
+	}
+	if bare := taskSystem(taskCharter, "", ""); strings.Contains(bare, "# Your skills") || strings.Contains(bare, "{{") {
+		t.Errorf("with no skills and no place: %q", bare[:200])
+	}
+	line := skillsLine(named)
+	voice, err := charterOf(filepath.Join("..", "prompts", "nina.md"), filepath.Join("..", "prompts", "voice.md"),
+		"testdata/charter/house.md", line, place, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(voice, "automations (home-assistant)") || strings.Contains(voice, "ha_automation") ||
+		!strings.Contains(voice, "## Who you are") {
+		t.Errorf("her voice: the skills' names, not their text, and her character")
+	}
+	if skillsLine(nil) != "" {
+		t.Error("no skills: a line")
+	}
+	persona, _ := os.ReadFile(filepath.Join("..", "prompts", "nina.md"))
+	if old := string(persona) + "\n\n# The task runner\n\n" + taskCharter; !strings.Contains(old, "{{premises.intro}}") ||
+		!strings.Contains(old, "{{skills}}") || strings.Contains(old, "ha_automation") {
+		t.Error("CONTROL: the task model's prompt as it was")
+	}
+}

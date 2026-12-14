@@ -475,6 +475,15 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	c.MCP = slices.DeleteFunc(slices.Clone(c.MCP), func(s mcp.Server) bool { return !bound.allowsPlugin(s.Name) })
 	b.Tools = slices.DeleteFunc(slices.Clone(b.Tools), func(t tasks.Tool) bool { return !bound.admitsTool(t) })
 	b.TaskTools = slices.DeleteFunc(slices.Clone(b.TaskTools), func(t tasks.Tool) bool { return !bound.admitsTool(t) })
+	// her plugins' skills (for her task model) and the place (for both minds): charter.go taskSystem, skillsLine
+	skills, skillNames, skillsErr := skillsOf(runtimePlugins, disabled)
+	if skillsErr != nil {
+		stdlog.Printf("skills: %v: her charters without them", skillsErr)
+	}
+	placeLine := premisesIssue
+	if placeLine == "" {
+		placeLine = homeLine(MapPath(c))
+	}
 	active := activePlugins(runtimePlugins, L, stdlog.Printf)
 	for i := range active {
 		pluginEnv(&active[i].Env, c)
@@ -574,9 +583,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 				charter = string(b)
 			}
 		}
-		if b, err := os.ReadFile(expand(c.Persona)); err == nil && c.Persona != "" {
-			charter = string(b) + "\n\n# The task runner\n\n" + charter
-		}
+		charter = taskSystem(charter, placeLine, skills) // never her character: her voice says the answer (charter.go)
 		var fbs []tasks.Fallback
 		for _, f := range c.Tasks.Fallback {
 			fbs = append(fbs, tasks.Fallback{Provider: f.Provider, Model: f.Model, KeyFile: expand(f.Key)})
@@ -777,22 +784,16 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		} else {
 			stdlog.Printf("premises: none (premise-free)")
 		}
-		// the place's rooms, from its map (one charter for every place, the user's 2026-11-29 discovery)
-		skills, err := skillsCharter(runtimePlugins, disabled) // the scoped plugins' skills
-		if err != nil {
-			stdlog.Printf("skills: %v: her charter without them", err)
-		}
-		place := premisesIssue
-		if place == "" {
-			place = homeLine(MapPath(c))
-		}
-		ch, err := charterOf(expand(c.Persona), expand(c.Voice), bound.charterPath(), skills, place, have)
+		// the place's rooms, from its map (one charter for every place, the user's 2026-11-29 discovery); of the
+		// skills only their names: their text is her task model's (taskSystem)
+		skills := skillsLine(skillNames)
+		ch, err := charterOf(expand(c.Persona), expand(c.Voice), bound.charterPath(), skills, placeLine, have)
 		if err != nil {
 			return fail(fmt.Errorf("her charter: %w", err))
 		}
 		charterPath := bound.charterPath()
 		charterFor = func(character string) (string, error) {
-			return charterWith([]byte(character), filepath.Dir(expand(c.Persona)), expand(c.Voice), charterPath, skills, place, have)
+			return charterWith([]byte(character), filepath.Dir(expand(c.Persona)), expand(c.Voice), charterPath, skills, placeLine, have)
 		}
 		path := filepath.Join(filepath.Dir(expand(c.Log)), "charter.md")
 		if os.WriteFile(path, []byte(ch), 0o644) == nil {

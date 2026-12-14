@@ -241,7 +241,13 @@ func namesAny(s string, names map[string]bool) bool {
 // skillsCharter is her installed plugins' skills' lines for {{skills}}: each listed plugin not turned off, in the
 // list's order, its skills by name, each skill's charter file (inside the plugin) as it is; "" none.
 func skillsCharter(listed []Plugin, off map[string]bool) (string, error) {
-	var out []string
+	text, _, err := skillsOf(listed, off)
+	return text, err
+}
+
+// skillsOf: skillsCharter's text, and each skill as "NAME (PLUGIN)" for her voice's line on them (skillsLine).
+func skillsOf(listed []Plugin, off map[string]bool) (string, []string, error) {
+	var out, named []string
 	for _, p := range listed {
 		if p.Path == "" || off[p.Name] {
 			continue
@@ -257,7 +263,7 @@ func skillsCharter(listed []Plugin, off map[string]bool) (string, error) {
 			} `yaml:"skills"`
 		}
 		if err := yaml.Unmarshal(b, &m); err != nil {
-			return "", fmt.Errorf("%s's plugin.yaml: %w", p.Name, err)
+			return "", nil, fmt.Errorf("%s's plugin.yaml: %w", p.Name, err)
 		}
 		names := make([]string, 0, len(m.Skills))
 		for n := range m.Skills {
@@ -270,14 +276,45 @@ func skillsCharter(listed []Plugin, off map[string]bool) (string, error) {
 				continue
 			}
 			if c := filepath.Clean(filepath.FromSlash(f)); filepath.IsAbs(c) || strings.HasPrefix(c, "..") {
-				return "", fmt.Errorf("%s's skill %s: charter %q leaves the plugin", p.Name, n, f)
+				return "", nil, fmt.Errorf("%s's skill %s: charter %q leaves the plugin", p.Name, n, f)
 			}
 			t, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f)))
 			if err != nil {
-				return "", fmt.Errorf("%s's skill %s: %w", p.Name, n, err)
+				return "", nil, fmt.Errorf("%s's skill %s: %w", p.Name, n, err)
 			}
 			out = append(out, strings.TrimRight(string(t), "\n"))
+			named = append(named, n+" ("+p.Name+")")
 		}
 	}
-	return strings.Join(out, "\n"), nil
+	return strings.Join(out, "\n"), named, nil
+}
+
+// The two minds' parts (the user, 2026-12-14: "flash should have skills trough (pi-core). and live should have tool
+// calling and person character"). Her voice (Live) speaks: it is given the character, the voice's protocol, the
+// cards of its own tools, and one line on what her tasks can do (skillsLine); her task model (Flash, pi-core) works
+// with her plugins' tools: it is given the task runner's charter, the place, and the plugins' skills, which teach
+// those tools (taskSystem), never the character (its answer is said by her voice, in her words). Measured on Pascal
+// that day: the task model was given Nina's character as written, its slots unfilled ("{{premises.intro}}",
+// "{{skills}}" read literally), and no skills; her voice was given the skills, and none of their tools.
+
+// taskSystem is her task model's system prompt: who it works for, the place, the task runner's charter, the skills.
+func taskSystem(charter, place, skills string) string {
+	var b strings.Builder
+	b.WriteString("You work for Nina: the person talks with her voice, and she says your answer in her own words.\n")
+	if place = strings.TrimSpace(place); place != "" {
+		b.WriteString(place + "\n")
+	}
+	b.WriteString("\n" + strings.TrimSpace(charter) + "\n")
+	if skills = strings.TrimSpace(skills); skills != "" {
+		b.WriteString("\n# Your skills\n\nWhat her plugins teach you about their tools.\n\n" + skills + "\n")
+	}
+	return b.String()
+}
+
+// skillsLine is her voice's line on her tasks' skills ("" none): their names, so that a goal for one is delegated.
+func skillsLine(named []string) string {
+	if len(named) == 0 {
+		return ""
+	}
+	return "- **Your tasks can do more** (delegate the goal): " + strings.Join(named, ", ") + "."
 }
