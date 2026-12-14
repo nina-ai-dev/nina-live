@@ -61,7 +61,7 @@ fi
 # her panel's address as her settings have it (the line of her web plugin), for nina-ui
 addr=$(sed -n 's/.*web:.*addr: *"\{0,1\}\([0-9.:]*\)"\{0,1\}.*/\1/p' "$CFG/dialogue.yaml" | head -1)
 printf 'http://%s\n' "${addr:-127.0.0.1:$port}" | sed 's|//0\.0\.0\.0:|//127.0.0.1:|' > "$CFG/panel.url"
-cat /opt/nina/prompts/nina.md /opt/nina/prompts/voice.md > "$DATA/charter.md"
+cat /opt/nina/personas/nina/persona.md /opt/nina/prompts/voice.md > "$DATA/charter.md" # her character: her persona plugin's (no prompts/nina.md since the split)
 # Nina's own Google sign-in client (her Desktop OAuth client, from the release's CI secret; an installed app's secret is
 # not truly secret, Google says): the account's copy, where her Google setup looks for it. With it her setup mode's
 # guide is a Google sign-in and she makes her Gemini keys in the person's own projects: no Google project to open, no

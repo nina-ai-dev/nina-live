@@ -27,7 +27,7 @@ The models chosen are the maintainer's: do not filter them by taste (people pick
 ## 2. The dossier
 
 `references/dossier-template.md`: source.md, personality.md (canon in your own words, quotes
-under 15 words; the system-prompt paragraph for prompts/nina.md's "Who you are"), artistic.md
+under 15 words; the system-prompt paragraph for her persona plugin's persona.md "Who you are" (Nina's: personas/nina/persona.md)), artistic.md
 (identity text in claudia.gallery's form, the marks that never change with left/right spelled out,
 wardrobe, palette, the source's own style; the voice; the wake word), refs/ with index.md.
 

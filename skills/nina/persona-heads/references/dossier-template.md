@@ -36,7 +36,7 @@ verbatim only where it is short or legally load-bearing (terms, identity text).
 | Who she is | The site's canon in your own words; quotes under 15 words. Separate **canon** (stated by the source) from **reading** (our interpretation). |
 | Voice and manner | How she speaks and moves per the source (Claudia: "deadpan, clipped … close and dry"; on camera "alive and warm by default"). |
 | Backstory vs. what Nina may claim | Nina's rules forbid invented symptoms, a body or life events. List which canon facts she may use as *character flavour* (taste, quirks, metaphors) and which she must never claim as her own experience. |
-| System prompt | One paragraph, drop-in for the "Who you are" section of nina-live `prompts/nina.md`: temperament, humour, pace, taste, her signature habits; never contradicting the honesty section (a machine, no flattery, the person holds the leash). |
+| System prompt | One paragraph, drop-in for the "Who you are" section of the persona's persona.md (Nina's: nina-live `personas/nina/persona.md`): temperament, humour, pace, taste, her signature habits; never contradicting the honesty section (a machine, no flattery, the person holds the leash). |
 | Moments | Optional: how she meets the domain moments of `claudia-look.md` (asleep, listening, speaking, thinking, asks first, surprise, weather, music, …), one line each. |
 
 ## artistic.md
