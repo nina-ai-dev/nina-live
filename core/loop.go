@@ -1405,7 +1405,6 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 	var ideas []string
 	type idea struct{ kind, deed, class, atom string }
 	var mine []idea
-	judged := judgedIn(out)       // explanations that rest on her model's judgement, no rule of hers (ontology/pursuit)
 	answered := map[string]bool{} // "quality,level": a cause was found for it (never said: whether a pursuit starts)
 	seen := map[string]bool{}
 	for _, a := range out {
@@ -1487,9 +1486,8 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 			}
 		default:
 			asked := ""
-			// the bound on her model's credit is her rules' (ontology/pursuit not_on_a_guess: guessed); an older image
-			// without it: her host's own check, a suggest in a beat that concluded judged
-			guess := m.kind == "guessed" || len(judged) > 0 && m.kind == "suggest"
+			// the bound on her model's credit is her rules' alone (ontology/pursuit not_on_a_guess: guessed)
+			guess := m.kind == "guessed"
 			if m.kind == "suggest" && !guess { // a person's to decide: her one question, with its card
 				asked = k.loopAskPerson(nil, m.deed, m.class, words, !offer)
 			}
@@ -1568,9 +1566,6 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 	for _, i := range ideas {
 		if strings.Contains(i, "on the person's yes") || strings.Contains(i, "on their yes") {
 			i += ". Offer it to the person in a sentence with the reason; do nothing before they say yes"
-		}
-		if strings.Contains(i, "did it themselves") {
-			i += ". Tell the person in one sentence what was done and why"
 		}
 		b = append(b, "Their own idea: "+i+".")
 	}

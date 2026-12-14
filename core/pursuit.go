@@ -656,17 +656,6 @@ func supposedAtom(relation, value string) string {
 	return fmt.Sprintf("supposed(%s,%s,%s)", x[:i], x[i+1:], value)
 }
 
-// judgedIn: the explanations of a beat that rest on her model's judgement ("quality,level,class").
-func judgedIn(out []string) map[string]bool {
-	m := map[string]bool{}
-	for _, a := range out {
-		if n, x := atomOf(a); n == "judged" && len(x) == 3 {
-			m[strings.Join(x, ",")] = true
-		}
-	}
-	return m
-}
-
 // Suspend, don't spend (design/ontology/sensing-and-query.md; the user, 2026-12-11: "imagine that network is down,
 // but rules and automation still have to fire"). A pursuit's body is one of her tasks, and a task needs her model.
 // With the model out of reach (her strain: offline, busy or tired, core/strain.go) the body is not started: the
