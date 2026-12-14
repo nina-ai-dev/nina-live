@@ -27,8 +27,8 @@ concurrency:
 
 env:
   PIN_METIS_LANG: 12c19ce4117647233efa5e8d3dc7538df26f967a
-  PIN_NARRATIVES: 36709e37fda320142e27767e2b4ae7be184da886
-  PIN_UI: 479f090009b1ff8eecbd24eea0ff3a1de16afa73   # nina-kiosk: her screens (ha-ui/www/nina)
+  PIN_NARRATIVES: 7bedee8ba87c17bfd7b271f61d5678a0a692e75c
+  PIN_UI: 95c7bb92a8fc69751c7d28fd54dfb7fcd225d71e   # nina-kiosk: her screens (ha-ui/www/nina)
 # PIN_NARRATIVES and PIN_UI are a tag's; a main build takes their main, as ci.yml tests it (VERSIONS records each)
 
 jobs:
