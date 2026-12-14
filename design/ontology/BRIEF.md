@@ -52,7 +52,7 @@ compile it with metisc and say that.
 ## Working with nina-lead and the bus
 
 - The subject is **s-968cccb5** (nina-ontology); you are its implementer. Report progress with
-  `python3 /home/axadmin/.claude/plugins/cache/aos-plugins/agent-comm/2.2.3/scripts/subj.py note s-968cccb5 "..."`
+  `subj note s-968cccb5 "..."`
   at each step, and when the page is up, `subj.py report s-968cccb5 ...` with its link.
 - Questions to nina-lead: `python3 .../scripts/tip.py @nina-lead "..."`. Questions for the user: ask them directly.
 
