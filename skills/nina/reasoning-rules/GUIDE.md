@@ -115,19 +115,48 @@ choice port binds it (metis-lang spec 17 "runtime choice declarations"; metis-ru
 - Open: "which way" (her offer card) and "whether" (a suggestion) are asked one after the other today; her live
   host asks a suggestion through its own held calls. One card, one mechanism is the aim; neither is joined yet.
 
-## 6. Her models inside the run (recursion in the loop): not built
+## 6. Her models inside the run (recursion in the loop): decided, not built
 
-What is decided, so that work on it starts from the same place:
+The maintainer, 2026-12-14: a fallback, for a task that is not fully defined and for contradictions. Most of the
+work is the rules': they are consistent with her semantic world by design. So the member, not a model, starts it,
+and only on one of three conclusions of her rules:
 
-- A model's step is a source of rounds like the world's answer: it comes back as `round(..)` with `gained(..)`, and
-  the verdict rules judge it. The member, not the model, holds the budget and decides whether there is another.
-- A model is called at a port with a typed request (read this, word this, judge whether this occurrence drives that
-  quality) and answers in the port's vocabulary. Its judgement enters as a graded reading (`supposed`, `guess`):
-  it may explain and may move a mild deed, never a lasting one (`not_on_a_guess`).
-- Not designed: the request port's shape, which requests exist, what the member does while a request is out.
-  Write the design in the experiment first, as section 2.
+| trigger | what her rules concluded | what the model is asked |
+|---|---|---|
+| not defined | her meaning rules cannot place what was said (no aim, quality or deed) | read it: a wish, a direction, a question for the person |
+| nothing known | a pursuit reached its own stop with no way (no cause known, or every way closed) | suppose a cause, or a way, from what it can read |
+| contradiction | two things held cannot both stand: a word against a reading; two open wishes whose ways oppose; a deed whose effect her tables promise and the world twice did not give; a no to the only way | weigh them; what lasts goes to the person |
+
+- The request is typed and answered in the port's vocabulary. The model's step comes back as a round (`round(..)`,
+  `gained(..)`) and the verdict rules judge it; the member holds the budget and decides whether there is another.
+  One request out at a time for a pursuit.
+- Its judgement is a graded reading (`supposed`, `guess`): it may explain and may move a mild deed, never a
+  lasting one (`not_on_a_guess`).
+- A case the rules decide never reaches a model. A trigger that fires often is a gap in the rules: count them.
+- Enabled only when the member is in her director and tested (section 7); until then her agent loop stays as it is.
+- Not designed: the request port's shape, what the member does while a request is out. Experiment first (section 2).
+
+## 6a. Who is handed what (her voice, her rules, her tasks)
+
+Not a decision per tool, and not her voice's judgement where a rule can make it:
+
+| what was said | where it goes |
+|---|---|
+| a command: one named deed | her voice's card → her rules decide → her host acts |
+| a question on a reading her voice has | her voice's read tool |
+| a wish: a state wanted, no deed named | her rules (`consider`): the member runs the ways. Not a task |
+| an errand: steps that depend on each other's results, the person's own things, search, text work | a task (`delegate`) |
+| what must outlast the conversation, or happen at a time | a routine (a task her rules start) |
+
+Reach and time are a property each card declares, not a choice made per turn: a tool that does not answer within a
+turn, or that only her tasks hold, runs as a task whoever asked for it.
 
 ## 7. Carrying a unit into her ontology
+
+First, before new rules: nina-live's Go carries ad hoc fixes for corner cases (word lists, an exception for one
+named thing, guards against saying or asking twice, tie-breaks, sentence patches). Each has a history and a test.
+Move the fix into a rule or a table fact, keep its test as the contract, delete its Go lines in the same change;
+one that needs state the rules do not keep yet moves when they do. The inventory is on subject rules-run-on.
 
 Three things change together, or nothing works: her rules (`ontology/behavior/..`), her director's binding (what
 stays between beats: metis-runtime `ontolink`'s keep, today almost nothing), and her host (nina-live `core/loop.go`,
