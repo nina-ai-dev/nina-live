@@ -1440,7 +1440,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 		// to the task that is its body (taskRound): a question that only passed it (a thing said charges a round of
 		// every pursuit with no body: pursuitSaid) does not say it. Its end (satisfied, given up, awaits) is said.
 		// Localhost, 2026-12-14: "we are about to cook" was answered "That round brought something for the light."
-		if n, _ := atomOf(a); n == "budget_now" || n == "patience_now" || n == "go_on" || n == "brought" || n == "budget" || n == "patience" || n == "pursuing" {
+		if n, _ := atomOf(a); n == "go_on" || n == "brought" || n == "budget" || n == "patience" || n == "pursuing" {
 			continue
 		}
 		left = append(left, a)

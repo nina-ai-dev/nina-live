@@ -274,7 +274,7 @@ Example, a verdict on your step:
 RULES
 - no_progress: "That brought nothing new: I try another way."
 PATH
-1. no_progress[A=wish,Q=light,L=fair,B=eight,C=seven,P=two,R=one]: round(wish,light,fair) budget(wish,light,fair,eight) patience(wish,light,fair,two) -> go_on(wish,light,fair) budget_now(wish,light,fair,seven) patience_now(wish,light,fair,one)
+1. no_progress[A=wish,Q=light,L=fair,B=eight,C=seven,P=two,R=one]: round(wish,light,fair) budget(wish,light,fair,eight) patience(wish,light,fair,two) -> go_on(wish,light,fair) budget(wish,light,fair,seven) patience(wish,light,fair,one)
 Read: your last call brought the wish (the light, fair) no nearer; you may go on, seven steps are left, and one more
 empty step ends it. So change something now: call the tool that does the deed, not another question.
 

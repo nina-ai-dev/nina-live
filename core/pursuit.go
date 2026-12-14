@@ -237,9 +237,11 @@ func (k *Core) pursuitKeep(out []string) {
 	ended := map[string]bool{}
 	for _, a := range out {
 		switch n, x := atomOf(a); {
-		case n == "budget_now" && len(x) == 4:
+		// one token each, counted in place (ontology/pursuit normalised, 2026-12-14: budget_now and patience_now are
+		// gone): what a beat leaves of them is what is left, and a beat that changed neither leaves them as told
+		case n == "budget" && len(x) == 4:
 			up(x).budget = x[3]
-		case n == "patience_now" && len(x) == 4:
+		case n == "patience" && len(x) == 4:
 			up(x).patience = x[3]
 		case n == "satisfied" && len(x) == 3:
 			ended[strings.Join(x, ",")] = true
@@ -266,10 +268,11 @@ func (k *Core) pursuitKeep(out []string) {
 		key := x[0] + "_" + x[1]
 		was, stood := k.pursuitOf(x[0], x[1])
 		stood = stood && was.l == x[2]
-		if u.budget != "" {
+		// only what changed is told the world (a beat that left them as told writes nothing)
+		if u.budget != "" && !(stood && u.budget == was.budget) {
 			k.loopTellAs(herRules, "budget_"+key, u.budget, pursuitStands)
 		}
-		if u.patience != "" {
+		if u.patience != "" && !(stood && u.patience == was.patience) {
 			k.loopTellAs(herRules, "patience_"+key, u.patience, pursuitStands)
 		}
 		if stood {
@@ -497,9 +500,9 @@ func (k *Core) pursuitRoundSaid(aim, q, l, gain, task string) (verdict, left str
 			}
 		case "awaits":
 			verdict = "awaits"
-		case "budget_now":
+		case "budget":
 			left = x[3]
-		case "patience_now":
+		case "patience":
 			pat = x[3]
 		}
 	}
