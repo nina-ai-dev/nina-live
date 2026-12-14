@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/nina-ai-dev/nina-live/habits"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -192,5 +194,55 @@ func TestAgainIsAskedAboutAsWhatItRepeats(t *testing.T) {
 	}
 	if !from || asked() != n+1 {
 		t.Errorf("the repeated request: its origin logged %v, %d asked of the director, want 1", from, asked()-n)
+	}
+}
+
+// A question is no habit: a card's read (its own bridge: own, effects state) is not kept among the person's requests,
+// so "again" after one repeats what was asked before it, also when an older log has it. CONTROL: the request before it is
+// kept; a draft (routines PROPOSE, toward KEEP) and a verb nobody declared are no reads.
+func TestAReadIsNoHabit(t *testing.T) {
+	withOntology(t, ontologyDir(t))
+	rigMusic = &music.Host{Backend: haMusic{Call: func(context.Context, string, string, map[string]any) error { return nil }}, Search: func(_ context.Context, tag, _ string) ([]music.Station, error) {
+		return []music.Station{{Name: tag + " FM", URL: "http://radio/" + tag}}, nil
+	}}
+	defer func() { rigMusic = nil }()
+	r := newRig(t, tasks.Mechanisms{})
+	ctx := context.Background()
+	for _, c := range []struct {
+		tool, verb string
+		want       bool
+	}{
+		{"home_timers", "QUERY", true}, {"home_comfort", "QUERY", true}, {"home_air", "QUERY", true}, {"home_routines", "LIST", true},
+		{"home_routines", "PROPOSE", false}, {"home_music", "PLAY", false}, {"home_air", "ON", false}, {"home_timers", "DANCE", false}, {"home_none", "QUERY", false},
+	} {
+		if got := r.k.onlyReads(c.tool, map[string]any{"intent": c.verb}); got != c.want {
+			t.Errorf("%s %s only reads: %v", c.tool, c.verb, got)
+		}
+	}
+	calls := func() (out []string) {
+		_ = r.k.Log.Read(ctx, 0, func(e nlog.Event) error { out = append(out, e.Kind); return nil }, "call")
+		return out
+	}
+	homeCall(t, r.k, "home_music", map[string]any{"intent": "PLAY", "genre": "jazz", "words": "jazz"})
+	homeCall(t, r.k, "home_timers", map[string]any{"intent": "QUERY"})
+	if got := calls(); !slices.Equal(got, []string{"music"}) {
+		t.Errorf("kept among the requests: %v, want the music alone", got)
+	}
+	r.k.Habits.Add(habits.Call{Tool: "home_timers", Args: map[string]any{"intent": "QUERY"}, At: r.k.Cfg.Now()}) // as an older log has it
+	homeCall(t, r.k, "home_habits", map[string]any{"intent": "AGAIN"})
+	waitHeard(t, r.v, "As before: music: play jazz")
+	again := func() (out []string) {
+		_ = r.k.Log.Read(ctx, 0, func(e nlog.Event) error {
+			if e.Kind == "replayed" || e.Key == "replayed" {
+				out = append(out, e.Kind+" "+e.Key)
+			}
+			return nil
+		}, "habits")
+		return out
+	}
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end) && len(again()) == 0; time.Sleep(50 * time.Millisecond) {
+	}
+	if got := again(); len(got) != 1 || !strings.Contains(got[0], "home_music") {
+		t.Errorf("repeated: %v, want the music", got)
 	}
 }

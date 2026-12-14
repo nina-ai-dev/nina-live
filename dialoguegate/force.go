@@ -67,8 +67,3 @@ func NotAsked(ctx context.Context) string {
 	}
 	return "Not done: nobody asked for it."
 }
-
-// VentilationQuery is the air domain's state read.
-func VentilationQuery(tool string, args map[string]any) bool {
-	return tool == "home_air" && args["intent"] == "QUERY"
-}

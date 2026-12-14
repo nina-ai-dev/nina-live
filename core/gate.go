@@ -131,6 +131,22 @@ func (r rulesAsking) Done(q metishome.Request, v metishome.Verdict, o metishome.
 	return err
 }
 
+// onlyReads: the card's own bridge says this request is no deed of hers (own: {QUERY: {effects: state}}, or a plugin of
+// kind reads), as her director's link takes it (ontolink's Ticket.Read). Not a draft (toward: the deed it leads to), nor a verb that
+// runs a command of its plugin (cmd: the kitchen's NEXT, the recipe a step on).
+func (k *Core) onlyReads(tool string, args map[string]any) bool {
+	if k.gate == nil {
+		return false
+	}
+	p := k.gate.L.Plugins[strings.TrimPrefix(tool, "home_")]
+	if p == nil || p.Bridge == nil {
+		return false
+	}
+	verb, _ := args["intent"].(string)
+	own, mine := p.Bridge.Own[verb]
+	return p.Bridge.Kind == "reads" && p.Bridge.Verbs[verb] || mine && own.Effects == "state" && own.Toward == "" && own.Cmd == ""
+}
+
 // gated are the packages that take requests.
 func (k *Core) gated() (out []string) {
 	for _, d := range k.Cfg.Packages {

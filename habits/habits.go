@@ -74,6 +74,7 @@ type Host struct {
 	// Replay makes a call again (the core's: the same cards as the voice)
 	Replay func(ctx context.Context, tool string, args map[string]any) (status, text string)
 	Now    func() time.Time
+	Skip   func(Call) bool // a call that is never meant (the core's: one that only reads); nil: none
 
 	mu      sync.Mutex
 	calls   []Call
@@ -160,6 +161,9 @@ func (h *Host) find(usual bool, words string) (Call, bool) {
 	ws := strings.Fields(strings.ToLower(words))
 	var cands []Call
 	for _, c := range h.calls {
+		if h.Skip != nil && h.Skip(c) {
+			continue
+		}
 		if len(ws) == 0 || overlap(ws, c.words()) > 0 {
 			cands = append(cands, c)
 		}

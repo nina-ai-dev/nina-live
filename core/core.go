@@ -546,6 +546,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			return o.Status, o.Text
 		}
 		k.Habits = hb
+		hb.Skip = func(c habits.Call) bool { return k.onlyReads(c.Tool, c.Args) } // the log's questions, kept before 2026-12-15
 		if hosts == nil {
 			hosts = map[string]metishome.HostSpec{}
 		}
@@ -1754,7 +1755,7 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		k.Log.Diagnostic(k.Cfg.Now(), "core", tool, o.Text)
 		o.Text = text
 	}
-	if dialoguegate.VentilationQuery(tool, args) {
+	if k.onlyReads(tool, args) { // nothing was sent to the house, and a question is no habit
 		return o
 	}
 	if o.Status == "done" && k.commanded(ctx, from) { // the house was told; a reading confirms it (B01-C02)
