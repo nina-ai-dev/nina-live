@@ -78,7 +78,7 @@ func TestJazzAskedWhileJazzPlaysKeepsTheStationNamed(t *testing.T) {
 	now := time.Date(2026, 12, 8, 19, 37, 0, 0, time.UTC)
 	h, be, mem := fresh(t, &now)
 	h.Tick(nil)
-	h.OnEvent("again[O=jazz]", nil, nil) // her pick: the directory's first jazz station
+	h.OnConcluded("again[O=jazz]", []string{"engage(jazz,last_time)"}, nil) // her pick: the directory's first jazz station
 	waitPlaying(t, h, be, 1)
 	first := nowOn(h)
 	if first == "" || plays(be) != 1 {
@@ -86,7 +86,7 @@ func TestJazzAskedWhileJazzPlaysKeepsTheStationNamed(t *testing.T) {
 	}
 	now = now.Add(24 * time.Second)
 	h.Tick(nil)
-	h.OnEvent("switch[O=jazz]", nil, map[string]any{"genre": "jazz"})
+	h.OnConcluded("switch[O=jazz]", []string{"engage(jazz,asked)"}, map[string]any{"genre": "jazz"})
 	if n, _ := h.Name("jazz"); n != "jazz ("+first+")" { // what her result line says
 		t.Fatalf("she says %q, the station playing is %q", n, first)
 	}
@@ -118,7 +118,7 @@ func TestTheStationNamedIsTheStationPlayed(t *testing.T) {
 	h.Tick(nil)
 	now = now.Add(20 * time.Minute)
 	h.Tick(nil)
-	h.OnEvent("switch[O=jazz]", nil, map[string]any{"genre": "jazz"})
+	h.OnConcluded("switch[O=jazz]", []string{"engage(jazz,asked)"}, map[string]any{"genre": "jazz"})
 	named, _ := h.Name("jazz")
 	waitPlaying(t, h, be, 2)
 	p := nowOn(h)
@@ -151,13 +151,13 @@ func TestEachSkipScoresItsOwnStationWhicheverRuleFiresFirst(t *testing.T) {
 	now := time.Date(2026, 12, 8, 19, 37, 0, 0, time.UTC)
 	h, be, mem := fresh(t, &now)
 	h.Tick(nil)
-	h.OnEvent("again[O=jazz]", nil, nil)
+	h.OnConcluded("again[O=jazz]", []string{"engage(jazz,last_time)"}, nil)
 	waitPlaying(t, h, be, 1)
 	jazz := h.cur.station
 	now = now.Add(20 * time.Second)
 	rock := Station{Name: "Rock FM", URL: "http://rock", Tags: []string{"rock"}}
 	h.Search = func(context.Context, string, string) ([]Station, error) { return []Station{rock}, nil }
-	h.OnEvent("switch[O=rock]", nil, map[string]any{"genre": "rock"})
+	h.OnConcluded("switch[O=rock]", []string{"engage(rock,asked)"}, map[string]any{"genre": "rock"})
 	waitPlaying(t, h, be, 2)
 	now = now.Add(10 * time.Second)
 	out := h.Tick(nil)                 // the beat: the jazz's skip is told her rules ...
@@ -198,14 +198,14 @@ func TestASkipScoresAndNamesTheStationLeft(t *testing.T) {
 	now := time.Date(2026, 12, 8, 19, 37, 0, 0, time.UTC)
 	h, be, mem := fresh(t, &now)
 	h.Tick(nil)
-	h.OnEvent("again[O=jazz]", nil, nil)
+	h.OnConcluded("again[O=jazz]", []string{"engage(jazz,last_time)"}, nil)
 	waitPlaying(t, h, be, 1)
 	left := h.cur.station
 	now = now.Add(20 * time.Second)
 	h.Search = func(context.Context, string, string) ([]Station, error) {
 		return []Station{{Name: "Rock FM", URL: "http://rock", Tags: []string{"rock"}}}, nil
 	}
-	h.OnEvent("switch[O=rock]", nil, map[string]any{"genre": "rock"})
+	h.OnConcluded("switch[O=rock]", []string{"engage(rock,asked)"}, map[string]any{"genre": "rock"})
 	waitPlaying(t, h, be, 2)
 	if out := h.Tick(nil); !slices.Contains(out, "+skipped(jazz)") {
 		t.Fatalf("the person left her jazz within seconds: no skip in %q", out)
@@ -228,7 +228,7 @@ func TestASkipScoresAndNamesTheStationLeft(t *testing.T) {
 		t.Fatalf("CONTROL: not the person's pick: %+v", h.cur)
 	}
 	now = now.Add(10 * time.Second)
-	h.OnEvent("switch[O=jazz]", nil, map[string]any{"genre": "jazz"})
+	h.OnConcluded("switch[O=jazz]", []string{"engage(jazz,asked)"}, map[string]any{"genre": "jazz"})
 	waitPlaying(t, h, be, 3)
 	if out := h.Tick(nil); slices.ContainsFunc(out, func(l string) bool { return strings.HasPrefix(l, "+skipped(") }) {
 		t.Fatalf("the person's own pick left: a skip %q", out)
@@ -238,7 +238,7 @@ func TestASkipScoresAndNamesTheStationLeft(t *testing.T) {
 	now = now.Add(10 * time.Second)
 	h.Moods = map[string][]string{"calm": {"ambient"}}
 	h.Tick(nil)
-	h.OnEvent("mood_switch[M=calm,X=none,O=ambient]", nil, nil)
+	h.OnConcluded("mood_switch[M=calm,X=none,O=ambient]", []string{"engage(ambient,of_mood)", "moody(calm)"}, nil)
 	time.Sleep(50 * time.Millisecond)
 	if out := h.Tick(nil); slices.ContainsFunc(out, func(l string) bool { return strings.HasPrefix(l, "+skipped(") }) {
 		t.Fatalf("her mood's change: a skip %q", out)
@@ -259,7 +259,7 @@ func TestNoLastTimeWithNothingPlayed(t *testing.T) {
 	if !slices.Contains(out, "+first_here(jazz)") {
 		t.Fatalf("no place's pick: %q", out)
 	}
-	h.OnEvent("again_first[O=jazz]", nil, nil)
+	h.OnConcluded("again_first[O=jazz]", []string{"engage(jazz,to_begin)"}, nil)
 	if n, ok := h.Name("jazz"); ok && n != "jazz" {
 		t.Fatalf("a station named before any was found: %q", n)
 	}

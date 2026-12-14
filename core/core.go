@@ -872,8 +872,8 @@ func (k *Core) clock() {
 // talking, music playing ("" for nothing in particular).
 func (k *Core) activity() string {
 	for _, h := range k.moody {
-		if m := h.MoodNow(); m == "sleep" || m == "wake" {
-			return m
+		if m := h.MoodNow(); k.mood != nil && k.mood.C.Activity[m] != "" { // a mood of the home her temperament heeds
+			return m // (catalog/persona.yaml, activity: sleep and wake have a row)
 		}
 	}
 	if k.Music != nil {
@@ -1673,9 +1673,6 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		return metishome.Outcome{Status: "refused", Text: "Home controls are unavailable. See the premises status in Settings."}
 	}
 	args = k.soleIntent(tool, args)
-	if tool == "home_music" && k.Music != nil && !k.Music.HasPlayer() { // no player: said so, not a station named over silence
-		return metishome.Outcome{Status: "refused", Text: music.NoPlayer}
-	}
 	if tool == "home_scenes" && !k.Cfg.Composed && args["except"] != nil && args["except"] != "" {
 		return metishome.Outcome{Status: "refused", Text: "This home cannot apply a scene with an exception. Which individual changes do you want?"}
 	}
@@ -2058,9 +2055,6 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 			continue
 		}
 		description := t.Function.Description
-		if name == "home_air" {
-			description += " Use QUERY to read whether a unit is running and its current speed mode."
-		}
 		params := withIt(sharedOnce(t.Function.Parameters))
 		if name == "home_escalate" { // its goal's words carry "it" (goalWithIt); the hand-over takes no thing
 			params = sharedOnce(t.Function.Parameters)

@@ -101,7 +101,7 @@ func TestHerRadioOnTheHomesPlayerIsPausedNotStopped(t *testing.T) {
 		m.Search = func(context.Context, string, string) ([]music.Station, error) {
 			return []music.Station{{Name: "Jazz FM", URL: "http://jazz"}}, nil
 		}
-		m.OnEvent("play[O=jazz]", nil, map[string]any{})
+		m.OnConcluded("play[O=jazz]", []string{"engage(jazz,asked)"}, map[string]any{})
 		for i := 0; i < 100; i++ {
 			if _, _, _, ok := m.Playing(); ok && strings.Contains(got(), "music play") {
 				break

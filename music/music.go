@@ -382,7 +382,7 @@ func (h *Host) selectKept(kind string, tags []string, c sw.Context, exclude []st
 }
 
 // Tick is one beat's world lines: the taste now, as the lifted rules need it.
-func (h *Host) Tick(map[string]int) []string {
+func (h *Host) Tick(counts map[string]int) []string {
 	go h.follow()
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -515,6 +515,14 @@ func (h *Host) Tick(map[string]int) []string {
 		h.cur.counted = true
 		out = append(out, "+kept("+h.cur.genre+")")
 	}
+	// no player: the card stands silent in place of idle, and refuses in its own words (music.llp); no rule fires for
+	// it, so that nothing is said of it unasked
+	switch {
+	case h.Backend == nil && counts["idle"] > 0:
+		out = append(out, "-idle", "+silent")
+	case h.Backend != nil && counts["silent"] > 0:
+		out = append(out, "-silent", "+idle")
+	}
 	out = append(out, h.pend...)
 	h.pend = nil
 	return out
@@ -555,17 +563,44 @@ func bindings(name string) (string, map[string]string) {
 	return rule, b
 }
 
-// OnEvent takes the rules' fired rules.
-func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
-	rule, b := bindings(name)
-	switch rule {
-	case "mood_play", "mood_switch":
+// conclusion: the first atom of pred among what a rule concluded, its arguments.
+func conclusion(effects []string, pred string) ([]string, bool) {
+	for _, e := range effects {
+		if name, rest, ok := strings.Cut(e, "("); ok && name == pred {
+			args := strings.Split(strings.TrimSuffix(rest, ")"), ",")
+			for i := range args {
+				args[i] = strings.TrimSpace(args[i])
+			}
+			return args, true
+		}
+	}
+	return nil, false
+}
+
+// OnConcluded takes what her rules concluded (metishome.Concluder): engage(O, W) says which offer begins and why it
+// is this one, and that picks the station; the other events are read by their rule.
+func (h *Host) OnConcluded(name string, effects []string, payload map[string]any) {
+	e, ok := conclusion(effects, "engage")
+	if !ok || len(e) != 2 {
+		h.OnEvent(name, nil, payload)
+		return
+	}
+	mood := ""
+	if m, ok := conclusion(effects, "moody"); ok {
+		mood = m[0]
+	}
+	h.engage(e[0], e[1], mood, payload)
+}
+
+// engage: the offer O begins, the one asked for, the favourite, another, the last one's at this time of day, the
+// place's pick to begin with, or the mood's (taste_domain.llp, engaged_as).
+func (h *Host) engage(o, why, mood string, payload map[string]any) {
+	if why == "of_mood" {
 		h.mu.Lock()
 		h.leaving(false) // her own change (the place's mood): no move of the person's
-		m := b["M"]
-		h.Mood = m
-		st := h.moodBind[m]
-		switch m { // the home's character: how loud a mood is
+		h.Mood = mood
+		st := h.moodBind[mood]
+		switch mood { // the home's character: how loud a mood is
 		case "sleep":
 			h.vol, h.off = 0.12, -12
 		case "calm":
@@ -573,40 +608,46 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		case "lively":
 			h.vol, h.off = 0.45, 0
 		}
-		c := h.choose(b["O"], "", st)
+		c := h.choose(o, "", st)
 		h.choice = c.me
 		h.mu.Unlock()
 		go h.tuneChosen(c)
-	case "play", "switch", "something", "something_new", "something_else", "something_new_one", "again",
-		"again_first", "something_first":
-		words, _ := payload["words"].(string)
-		if words == "" {
-			words, _ = payload["genre"].(string)
-		}
-		h.mu.Lock()
-		var st Station
-		switch rule {
-		case "something":
-			st = h.bindFav
-		case "something_else", "something_new_one":
-			st = h.bindAlt
-		case "again", "something_new":
-			st = h.last[taste.Part(h.now())]
-		case "again_first", "something_first":
-			st = h.bindFirst
-		}
-		// the station is chosen now, as the rule fires: its line names it ({O}, Name), and that one is played (the office
-		// harness, 2026-12-08: "I switch to jazz (Classic Vinyl HD)." said, Anon.FM tuned a moment later)
-		c := h.choose(b["O"], strings.TrimSpace(words), st)
-		if h.already(c, rule == "play" || rule == "switch") {
-			// what was asked for plays already: it goes on (no other station of its kind, no skip; the person left nothing)
-			h.mu.Unlock()
-			return
-		}
-		h.leaving(true)
-		h.choice = c.me
+		return
+	}
+	words, _ := payload["words"].(string)
+	if words == "" {
+		words, _ = payload["genre"].(string)
+	}
+	h.mu.Lock()
+	var st Station
+	switch why {
+	case "favoured":
+		st = h.bindFav
+	case "another":
+		st = h.bindAlt
+	case "last_time":
+		st = h.last[taste.Part(h.now())]
+	case "to_begin":
+		st = h.bindFirst
+	}
+	// the station is chosen now, as the rule fires: its line names it ({O}, Name), and that one is played (the office
+	// harness, 2026-12-08: "I switch to jazz (Classic Vinyl HD)." said, Anon.FM tuned a moment later)
+	c := h.choose(o, strings.TrimSpace(words), st)
+	if h.already(c, why == "asked") {
+		// what was asked for plays already: it goes on (no other station of its kind, no skip; the person left nothing)
 		h.mu.Unlock()
-		go h.tuneChosen(c)
+		return
+	}
+	h.leaving(true)
+	h.choice = c.me
+	h.mu.Unlock()
+	go h.tuneChosen(c)
+}
+
+// OnEvent takes the rules' fired rules that begin nothing.
+func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
+	rule, b := bindings(name)
+	switch rule {
 	case "off_none": // her rules had nothing on, but the player may still play (a station from before her restart, 2026-11-29:
 		// "the ■ is there, but it doesn't stop the music"): it stops all the same
 		h.mu.Lock()

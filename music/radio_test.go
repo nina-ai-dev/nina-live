@@ -412,7 +412,7 @@ func TestTheRadiosVolumeIsThePersons(t *testing.T) {
 	if v2 != v {
 		t.Fatalf("not kept: %.2f", v2)
 	}
-	h2.OnEvent("mood_play(M=sleep)", nil, nil) // the mood's level does not override it
+	h2.OnConcluded("mood_play[M=sleep,X=none,O=ambient]", []string{"engage(ambient,of_mood)", "moody(sleep)"}, nil) // the mood's level does not override it
 	time.Sleep(10 * time.Millisecond)
 	h2.mu.Lock()
 	v3 := h2.volume()
