@@ -592,7 +592,7 @@ func delegateWords(can []string) string { return delegateWordsOf(can, false) }
 
 // delegateWordsOf: delegateWords, with her news tool or without it.
 func delegateWordsOf(can []string, news bool) string {
-	return "Hand an open-ended goal to Nina's task runner: something that takes several steps, " +
+	return "Hand an open-ended goal to your task runner: something that takes several steps, " +
 		"checking things or doing them in order, or remembering what was said before. It answers at once; " +
 		"the result comes later as a note. Not for a single command a home tool does by itself." + tasksCanWordsOf(can, news)
 }

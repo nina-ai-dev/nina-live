@@ -306,7 +306,7 @@ func skillsOf(listed []Plugin, off map[string]bool) (string, []string, error) {
 // taskSystem is her task model's system prompt: who it works for, the place, the task runner's charter, the skills.
 func taskSystem(charter, place, skills string) string {
 	var b strings.Builder
-	b.WriteString("You work for Nina: the person talks with her voice, and she says your answer in her own words.\n")
+	b.WriteString("You work for her voice: the person talks with her, and she says your answer in her own words.\n")
 	if place = strings.TrimSpace(place); place != "" {
 		b.WriteString(place + "\n")
 	}

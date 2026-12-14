@@ -229,10 +229,10 @@ func (k *Core) MemoryReadTool() tasks.Tool { return k.memoryTool(true) }
 
 func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 	tool := tasks.Tool{Name: "memory", Domain: "memory",
-		Description: "What Nina remembers of the person's taste and of the music (her semantic world's taste, kept across " +
+		Description: "What you remember of the person's taste and of the music (her semantic world's taste, kept across " +
 			"restarts). LAST: what is playing and what played before, the latest first (\"what was I listening to?\", " +
 			"\"what was that station?\"). LIKES: what the person likes and dislikes, learned from what they kept on, skipped " +
-			"or told her (kind music: stations; kind light: the light colours). TELL: the person says they love (liked " +
+			"or told you (kind music: stations; kind light: the light colours). TELL: the person says they love (liked " +
 			"true) or dislike (liked false) the music playing now (\"I love this station\"). To play the same again, the " +
 			"music card's AGAIN. KEEP: a fact the person asks you to remember (\"remember that my sister's birthday is " +
 			"on March 3rd\", a name, a habit): kept in your memory for recall; not a reminder at a time (timers) nor " +

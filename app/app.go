@@ -248,7 +248,7 @@ func code() string {
 	return rev
 }
 
-const taskCharter = `You are Nina's task runner: a goal the person gave Nina, carried out with the home's tools and her memory, then answered in two or three short sentences the voice will say.
+const taskCharter = `You are the task runner of the voice the person talks with: a goal the person gave her, carried out with the home's tools and her memory, then answered in two or three short sentences the voice will say.
 - The home's tools ask the home's rules; a refusal says why: believe it, and say it.
 - A message beginning "HOME" is what the home's systems report (their current beliefs, an outcome after your call): use it, never read it out as such.
 - If something you did has not been confirmed yet, say so plainly.
@@ -817,6 +817,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	d.Unreachable = unreachableWords(voiceKey, func() *setup.Setup { return a.Setup })
 	if charterFor != nil { // who can be here: Nina (#0) and the installed personas; who was here before her start
 		a.personas = startPersonas(nina, cc, k, d, L, listed, charterFor, filepath.Join(filepath.Dir(a.live.web), "personas-web"))
+		if k != nil {
+			k.SetHere(a.personas.wakeWord) // the name of who is here, in her lines and her words' addresses
+		}
 	}
 	if choosing || cc.ChoiceHooks != nil {
 		k.Cfg.OnChoiceCards = publishChoices(d, a.gate, choosing)

@@ -158,6 +158,9 @@ func TestWhoCanBeHereIsReadAgain(t *testing.T) {
 	if _, err := h.Action("persona", "teodor"); err != nil || f.voice != "Achernar" || h.Active().Name != "teodor" {
 		t.Fatalf("teodor after his install: %v, voice %q", err, f.voice)
 	}
+	if w := h.wakeWord(); !strings.EqualFold(w, "teodor") { // her core's lines and addresses name who is here
+		t.Errorf("who is here, by the name that wakes him: %q", w)
+	}
 	if _, err := os.Stat(filepath.Join(root, "personas-web", "teodor", "face", "neutral.webp")); err != nil {
 		t.Error("his face not where her panel serves it")
 	}

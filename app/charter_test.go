@@ -136,7 +136,7 @@ func TestHerTaskModelHasTheSkillsAndHerVoiceTheCharacter(t *testing.T) {
 	}
 	place := "The home has these rooms: the kitchen, the hall."
 	task := taskSystem(taskCharter, place, skills)
-	for _, w := range []string{"You work for Nina", place, "You are Nina's task runner", "# Your skills", "ha_automation"} {
+	for _, w := range []string{"You work for her voice", place, "You are the task runner of the voice", "# Your skills", "ha_automation"} {
 		if !strings.Contains(task, w) {
 			t.Errorf("her task model is not told %q", w)
 		}

@@ -70,7 +70,22 @@ func (k *Core) stillNow(st Settings) bool {
 	return k.Cfg.Still
 }
 
+// SetHere: who is here now, the name that wakes them (app/personas.go): the name her words and lines use.
+func (k *Core) SetHere(f func() string) {
+	k.mu.Lock()
+	k.here = f
+	k.mu.Unlock()
+}
+
 func (k *Core) wakeName() string {
+	k.mu.Lock()
+	here := k.here
+	k.mu.Unlock()
+	if here != nil {
+		if n := here(); n != "" {
+			return n
+		}
+	}
 	if k.Cfg.WakeName != "" {
 		return k.Cfg.WakeName
 	}
@@ -266,7 +281,7 @@ func (k *Core) applySettings(st Settings) error {
 	}
 	if v := k.Voice(); v != nil {
 		if st.Name != "" && !strings.EqualFold(st.Name, "nina") {
-			v.Context("name", fmt.Sprintf("name: the people here call you %s now; answer to it and use it for yourself (the wake word is still \"Nina\")", st.Name))
+			v.Context("name", fmt.Sprintf("name: the people here call you %s now; answer to it and use it for yourself (the word that wakes you is still %q)", st.Name, k.wakeName()))
 		} else {
 			v.Context("name", "")
 		}

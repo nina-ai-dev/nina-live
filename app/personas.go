@@ -178,6 +178,21 @@ func (h *personaHost) Active() *personas.Bundle {
 	return b
 }
 
+// wakeWord: the name that wakes who is here (Nina's: the one her config gave her), "" before her start.
+func (h *personaHost) wakeWord() string {
+	if h == nil {
+		return ""
+	}
+	b := h.Active()
+	if b == nil {
+		return ""
+	}
+	if len(b.Names) > 0 && b.Names[0] != "" {
+		return b.Names[0]
+	}
+	return b.Said
+}
+
 // voiceOf: the persona's voice: the one kept for it, else its own default.
 func (h *personaHost) voiceOf(b *personas.Bundle) string {
 	h.mu.Lock()

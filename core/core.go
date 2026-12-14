@@ -248,7 +248,10 @@ type Core struct {
 	Character  *taste.Character // the home's character (its moods, its routines)
 	Report     world.Report
 
-	mu    sync.Mutex
+	mu sync.Mutex
+	// here: who is here now, the name that wakes them (app/personas.go, SetHere): a persona standing in is called by
+	// her own name, never "Nina" (the user, 2026-12-14); nil: WakeName, else Nina
+	here  func() string
 	voice Voice
 	port  *port.Port // the world's lines to the voice and the tasks: on a new value or confidence level
 	// Observed: the integration layer's lines now (Home Assistant's weather, lists, calendars: nina-ha-plugin's
@@ -1136,8 +1139,16 @@ func (k *Core) readingFor(act explain.Line) string {
 
 func (k *Core) explanationSubject(question string) string {
 	question = strings.TrimSpace(question)
-	name := k.wakeName()
-	for _, address := range []string{"hey " + name, name} {
+	k.mu.Lock()
+	nick := k.settings.Name // a name the people here gave her, besides the one that wakes who is here
+	k.mu.Unlock()
+	var addresses []string
+	for _, name := range []string{k.wakeName(), nick} {
+		if name != "" {
+			addresses = append(addresses, "hey "+name, name)
+		}
+	}
+	for _, address := range addresses {
 		if len(question) > len(address) && strings.EqualFold(question[:len(address)], address) &&
 			strings.ContainsRune(", ", rune(question[len(address)])) {
 			return strings.TrimLeft(question[len(address):], ", ")
@@ -2134,7 +2145,7 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 
 // Recall is the episodes' search as a task's tool (what was said and done before).
 func (k *Core) Recall() tasks.Tool {
-	return tasks.Tool{Name: "recall", Domain: "memory", Bound: true, Description: "Search what was said and played before (what the person said, what Nina answered, " +
+	return tasks.Tool{Name: "recall", Domain: "memory", Bound: true, Description: "Search what was said and played before (what the person said, what you answered, " +
 		"the stations that played; kept across restarts): the key words to find (a name, a day, a thing: \"Friday\", " +
 		"\"plumber\"), any of them; the most recent first. For the person's taste and the last music, memory.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{"query": map[string]any{"type": "string", "description": "the key words to look for"}},
@@ -2262,7 +2273,7 @@ func (k *Core) ReportTool() *tasks.Tool {
 		return nil
 	}
 	return &tasks.Tool{Name: "keep_in_mind", Domain: "commitments",
-		Description: "Things the person asks Nina to keep in mind and bring up the next time they talk (not at a time: " +
+		Description: "Things the person asks you to keep in mind and bring up the next time they talk (not at a time: " +
 			"for a time, the timers). KEEP: a new thing to remember or to remind them of next time (\"remind me next time to " +
 			"call the plumber\"); AGAIN: something you brought up, to bring up again next time (\"not now, remind me again " +
 			"next time\"); LATER: something you brought up that the person puts off without asking to be reminded (kept, not " +
