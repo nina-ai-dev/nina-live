@@ -1237,17 +1237,13 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		if e := needQ(false); e != "" {
 			return "error", e
 		}
-		// the level is the home's (read, or said and standing), not the asker's: "why is it so humid?" where the
-		// humidity reads fair asks nothing of her rules (localhost, 2026-12-11: why(humidity,high) asked against a read
-		// fair, and a pursuit taken up for it); their own level only where the home knows none
-		if cur := k.loopLevel(q, "here"); cur != "" || !v.level[l] {
-			l = cur
+		// at which level the why is asked is her rules' (qualities why_read, why_fair, why_unread: the home's level, read
+		// or said and standing; theirs only where none is): step 0, M7 (s-2d98c0b9). A level their words do not carry
+		// is no level of theirs: asked as fair, so only the home's can make it a question
+		if !v.level[l] {
+			l = "fair"
 		}
-		if l == "" || l == "fair" {
-			return "done", fmt.Sprintf("Your home reads the %s as %s here, so its rules have nothing to explain. Ask the person "+
-				"what they notice (too high, too low), then call this again with what=is.", plainWord(q), map[bool]string{true: "not known", false: "fair"}[l == ""])
-		}
-		atoms = append(atoms, fmt.Sprintf("why(%s,%s)", q, l))
+		atoms = append(atoms, fmt.Sprintf("asked_why(%s,%s)", q, l))
 	case "wanted":
 		if e := needQ(true); e != "" {
 			return "error", e
@@ -1358,6 +1354,15 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			}
 			k.loop.mu.Unlock()
 		}()
+	}
+	if what == "why" { // her rules made no question of it: it reads fair here, or nothing is read and theirs is fair
+		if !slices.ContainsFunc(out, func(a string) bool { n, x := atomOf(a); return n == "why" && len(x) == 2 && x[0] == q }) {
+			fair := slices.Contains(out, "reads_fair("+q+")")
+			d["concluded"] = out
+			k.loopLog("lift", d)
+			return "done", fmt.Sprintf("Your home reads the %s as %s here, so its rules have nothing to explain. Ask the person "+
+				"what they notice (too high, too low), then call this again with what=is.", plainWord(q), map[bool]string{false: "not known", true: "fair"}[fair])
+		}
 	}
 	if unsaid { // where her rules placed what is coming (influence placed): the world keeps it so
 		for _, a := range out {
