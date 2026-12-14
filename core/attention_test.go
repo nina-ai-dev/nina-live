@@ -148,7 +148,8 @@ func TestATouchedPlaceIsToldOfAndAContactIsNot(t *testing.T) {
 
 // A touch opens her ear before what her rules tell of it reaches her voice (Pascal, 2026-12-14, the controller's case
 // 7: the room's note came while she slept, her voice dropped it as said to her asleep, and she woke only after, with
-// nothing to say). CONTROL: a touch nothing reads opens nothing.
+// nothing to say), and at a level her narration does not keep back (the touch is the person asking). CONTROL: a
+// touch nothing reads opens nothing.
 func TestATouchWakesHerBeforeItIsToldOf(t *testing.T) {
 	withOntology(t, ontologyDir(t))
 	r := newRig(t, tasks.All)
@@ -197,8 +198,17 @@ func TestATouchWakesHerBeforeItIsToldOf(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if w, told := order(); w < 0 || told < 0 || w > told {
+	w, told := order()
+	if w < 0 || told < 0 || w > told {
 		t.Fatalf("her ear opened at %d, the room told of at %d: %q", w, told, r.v.notes)
+	}
+	// the touch is the person asking: told above what her narration level keeps back as hers to bring up (at
+	// "important", Pascal's, an info note was dropped too); quiet is her rules' (say_later: nothing told)
+	r.v.mu.Lock()
+	note := r.v.notes[told]
+	r.v.mu.Unlock()
+	if !strings.HasPrefix(note, "important: ") {
+		t.Errorf("the room told of below her narration level: %q", note)
 	}
 }
 
