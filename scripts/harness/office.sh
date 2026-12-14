@@ -62,6 +62,16 @@
 #                   "turn" event: what was put before, her thinking, calls, tokens, time; a harness is never a house)
 #   PRANA=1         also her Prana ventilation (nina-prana-plugin's module at PRANA_REF, default origin/main); its units
 #                   PRANA_UNITS ("HOST=ROOM, HOST=ROOM": a fake unit on localhost for a test, never needed real ones)
+#   FAKEPRANA=1     PRANA=1 with an invented unit in the kitchen (scripts/harness/fakeprana, on 127.0.0.1:FAKEPRANA_PORT,
+#                   default 18891; started and stopped with her): her air member's airing and heating carried out on it,
+#                   every command kept (curl 127.0.0.1:18891/fake/log). PRANA_EFFECT=ENTITY=STATE: once its fans have run
+#                   PRANA_AFTER seconds (default 20) it sets that reading of the invented home (HOME_PROVIDER=fake), as the
+#                   room's air would answer; none: the room does not answer. Changed between cases with no restart:
+#                   curl -d '{"effect":"…","after":20}' 127.0.0.1:18891/fake/effect
+#   EMPTY_HOUSE=1   with PREMISES=house: her catalog's own map left out (DIR/catalog: its files linked, its world/ an
+#                   empty house), so her rooms and devices are only what her home's providers discover: the invented
+#                   home's and the invented unit's, the unit then her air member's first (u1)
+#   KEEP=1          rules.keep on (rules-run-on): what her director keeps is rebuilt from her log at a start
 #   GOOGLE=1        also her Google plugin's module (nina-google-plugin at GOOGLE_REF, default origin/main) with no
 #                   settings of its own and no Google sign-in, and the YouTube key her setup keeps (YOUTUBE_KEY, a key
 #                   file, default ~/.config/nina/youtube.key; copied 0600 to DIR/.config/nina/youtube.key, where her
@@ -88,6 +98,8 @@ REPO_ROOT=${REPO_ROOT:-$(cd "$NINA/.." && pwd)}
 DIR=${DIR:-$HOME/nina-harness/office}
 PANEL_PORT=${PANEL_PORT:-18871}; MPD_PORT=${MPD_PORT:-6611}; WAKE=${WAKE:-cloud}; HOME_PROVIDER=${HOME_PROVIDER:-tuya}
 PREMISES=${PREMISES:-office}; CATALOG=${CATALOG:-$NINA/catalog}
+FAKEPRANA_PORT=${FAKEPRANA_PORT:-18891}
+if [ "${FAKEPRANA:-}" = 1 ]; then PRANA=1; PRANA_UNITS=${PRANA_UNITS:-127.0.0.1:$FAKEPRANA_PORT=kitchen}; fi
 case $PREMISES in office|house) ;; *) echo "PREMISES: office or house" >&2; exit 2 ;; esac
 case $HOME_PROVIDER in tuya|fake|ha|none) ;; *) echo "HOME_PROVIDER: tuya, fake, ha or none" >&2; exit 2 ;; esac
 TASKS=${TASKS:-cloud}; case $TASKS in cloud|local) ;; *) echo "TASKS: cloud or local" >&2; exit 2 ;; esac
@@ -115,6 +127,20 @@ prepare)
   [ -x "$METISC" ] && [ -f "$ML/runtime/c/metis_rt.h" ] || { echo "no metisc or runtime in $ML" >&2; exit 1; }
   if alive "$DIR/nina.pid"; then echo "she is running: office.sh stop first" >&2; exit 1; fi
   rm -f "$DIR/sources.txt"
+  if [ "${EMPTY_HOUSE:-}" = 1 ] && [ "$PREMISES" = house ]; then # her catalog, but an empty house: only what is discovered
+    rm -rf "$DIR/catalog" "$DIR/.local/share/nina/home.map.json"; mkdir -p "$DIR/catalog/world"
+    for f in "$CATALOG"/*; do [ "$(basename "$f")" = world ] || ln -s "$(cd "$f" && pwd -P 2>/dev/null || readlink -f "$f")" "$DIR/catalog/$(basename "$f")"; done
+    jq '{_doc: "an empty house (office.sh EMPTY_HOUSE=1): its rooms and devices are what her home'"'"'s providers discover",
+      rooms: {}, lights: {}, units: {}, tvs: {}, ir: {}, radar: {}, thermometers: {}, unnamed: {}, sun: .sun, thresholds: .thresholds}' \
+      "$CATALOG/world/home.map.json" > "$DIR/catalog/world/home.map.json"
+    if [ "${FAKEPRANA:-}" = 1 ]; then # its unit as a house's map names one (by its prefix), in the kitchen the invented home has
+      m=$DIR/catalog/world/home.map.json
+      jq '.rooms = {r1: {name: "studio hall", words: ["studio hall"]}, r2: {name: "kitchen", words: ["kitchen"]}}
+        | .units = {u1: {prefix: "prana_fake_kitchen_unit", room: "r2", source: "prana", words: ["kitchen ventilation", "kitchen vent", "kitchen fan", "kitchen recuperator", "ventilation"]}}' \
+        "$m" > "$m.new" && mv "$m.new" "$m"
+    fi
+    CATALOG=$DIR/catalog
+  fi
   echo "nina-live $(git -C "$NINA" rev-parse --short HEAD) (this worktree)" > "$DIR/sources.txt"
   mkdir -p "$DIR/bin" "$DIR/nina" "$DIR/.config/fsttm" "$DIR/.local/share/nina/plugins-data" "$DIR/mpd/music" "$DIR/mpd/playlists"
   chmod 700 "$DIR/.config" "$DIR/.config/fsttm" "$DIR/.local/share/nina/plugins-data"
@@ -136,7 +162,11 @@ prepare)
   export_ref nina-host-plugin "${HOST_REF:-origin/main}" "$P/nina-host-plugin"
   mods="nina-host-plugin:nina-host"
   rm -rf "$P/nina-tuya-plugin" "$P/nina-ha-plugin" "$P/fakehome" "$P/faketravel"
-  rm -rf "$P/fakedesk"
+  rm -rf "$P/fakedesk" "$DIR/bin/fakeprana"
+  if [ "${FAKEPRANA:-}" = 1 ]; then
+    (cd "$NINA" && GOWORK=off go build -o "$DIR/bin/fakeprana" ./scripts/harness/fakeprana)
+    echo "fakeprana (an invented Prana unit in the kitchen, this nina-live)" >> "$DIR/sources.txt"; echo "built $DIR/bin/fakeprana"
+  fi
   if [ "${DESK:-}" = fake ]; then
     [ "${GOOGLE:-}" = 1 ] && { echo "DESK=fake and GOOGLE=1: both are google-services; one of them" >&2; exit 1; }
     mkdir -p "$P/fakedesk/bin"; cp "$here/fakedesk/plugin.yaml" "$here/fakedesk/ontology.yaml" "$P/fakedesk/"
@@ -305,6 +335,7 @@ music:
   languages: [english]
   mpd: 127.0.0.1:$MPD_PORT      # her own silent player (office.sh), never the house's
 radar: false
+rules: {keep: $([ "${KEEP:-}" = 1 ] && echo true || echo false)}   # rules-run-on (KEEP=1)
 narration: {enabled: false}
 plugin_store: none             # her plugins are the ones listed here, nothing installed from a marketplace
 plugins:
@@ -402,6 +433,13 @@ start)
     echo "her player: mpd pid $(cat "$DIR/mpd/mpd.pid") on 127.0.0.1:$MPD_PORT (null output)"
   fi
   if alive "$DIR/nina.pid"; then echo "running: $(cat "$DIR/nina.pid")"; exit 0; fi
+  if [ -x "$DIR/bin/fakeprana" ] && ! alive "$DIR/fakeprana.pid"; then # its invented unit, before her module asks it
+    if ss -ltn "sport = :$FAKEPRANA_PORT" | grep -q LISTEN; then echo "port $FAKEPRANA_PORT is taken by another" >&2; exit 1; fi
+    nohup "$DIR/bin/fakeprana" -addr "127.0.0.1:$FAKEPRANA_PORT" -panel "$panel" -effect "${PRANA_EFFECT:-}" \
+      -after "${PRANA_AFTER:-20}" >> "$DIR/fakeprana.log" 2>&1 < /dev/null &
+    echo $! > "$DIR/fakeprana.pid"
+    echo "fakeprana: pid $(cat "$DIR/fakeprana.pid") on 127.0.0.1:$FAKEPRANA_PORT (effect ${PRANA_EFFECT:-none})"
+  fi
   cd "$DIR"
   offline=()
   [ -n "${OFFLINE:-}" ] && offline=(HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=127.0.0.1,localhost)
@@ -417,7 +455,7 @@ start)
   echo "started: pid $(cat "$DIR/nina.pid"), log $DIR/nina.log, her screen $panel/nina/shell.html"
   ;;
 stop)
-  for pf in "$DIR/nina.pid" "$DIR/mpd/mpd.pid"; do
+  for pf in "$DIR/nina.pid" "$DIR/mpd/mpd.pid" "$DIR/fakeprana.pid"; do
     [ -f "$pf" ] || continue
     pid=$(cat "$pf")
     if kill "$pid" 2>/dev/null; then

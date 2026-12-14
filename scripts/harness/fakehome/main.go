@@ -13,6 +13,7 @@
 package main
 
 import (
+	"os"
 	"strconv"
 	"unsafe"
 )
@@ -27,6 +28,7 @@ var (
 	lightOn bool
 	told    = map[string]string{} // entity → the state last accepted by her world
 	set     = map[string]string{} // entity → a reading a test put in its place (POST /ui/set {"entity","state"})
+	refused = map[string]string{} // entity → why her world last refused it (logged once)
 	ticks   int
 )
 
@@ -85,7 +87,20 @@ func tell(entity, state, unit, class string) bool {
 	a += `}}}}`
 	act := "home_event"
 	n := hostTell(sptr(act), uint32(len(act)), sptr(a), uint32(len(a)), ptr(buf[:]), uint32(len(buf)))
-	return n >= 0
+	if n < 0 {
+		why := ""
+		if m := int(-n); m > 0 && m <= len(buf) {
+			why = string(buf[:m])
+		}
+		if refused[entity] != why { // each new refusal once: a test reads why a reading did not reach her world
+			refused[entity] = why
+			logf("fakehome: her world refused " + entity + "=" + state + ": " + why)
+		}
+		return false
+	}
+	delete(refused, entity)
+	logf("fakehome: her world took " + entity + "=" + state) // a test reads when its reading reached her world
+	return true
 }
 
 func lightState() string {
@@ -123,9 +138,24 @@ func ninaIn(n uint32) uint32 {
 	return ptr(in[:])
 }
 
+// startReadings: a test's readings in place of the fixed ones from the start (its config in nina.yaml, e.g.
+// config: {kitchen_humidity: "45", studio_temperature: "16"}), so that her world's first belief is the test's: a later
+// change far from it is one her world's outlier gate refuses for a while (metis-worlds semworld Gauss.Observe)
+func startReadings() {
+	cfg := []byte(os.Getenv("NINA_PLUGIN_CONFIG"))
+	for key, entity := range map[string]string{"studio_temperature": tempEntity, "studio_humidity": humEntity,
+		"kitchen_temperature": kTempEntity, "kitchen_humidity": kHumEntity} {
+		if v := arg(cfg, key); v != "" {
+			set[entity] = v
+			logf("fakehome: " + entity + " starts at " + v)
+		}
+	}
+}
+
 //go:wasmexport nina_start
 func ninaStart() uint64 {
 	logf("fakehome: an invented studio (a thermometer, a light) and a damp kitchen (a thermometer)")
+	startReadings()
 	return answer("")
 }
 
@@ -167,7 +197,7 @@ func ninaUI(n uint32) uint64 {
 		set[entity] = state
 	}
 	logf("fakehome: a test set " + entity + " to " + state)
-	toHome()
+	delete(told, entity) // told at its next tick
 	return answer("200\n{}")
 }
 
