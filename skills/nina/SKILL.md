@@ -1,6 +1,6 @@
 ---
 name: nina
-description: Work on Nina, the home and office companion (nina-live persona, her Metis rule domains, plugins, Nina Pocket, the Home Assistant integration) and the machines she runs on. Routes to one sub-skill per task — build and test her (her test suite and its queue of cases, the Android emulator), write a benchmark for one of her domains, change her rules, wire her into a deployment, make a persona (dossier, talking head, wake word), install or update a Pi or desktop, a role's configs and dashboards, credentials (Gemini, Google, YouTube, Home Assistant, OpenRouter, WhatsApp), and tuning what she hears (noise floor, echo, barge-in, wake word). Use for any of these; read only the sub-skill the task needs.
+description: Work on Nina, the home and office companion (nina-live persona, her Metis rule domains, plugins, Nina Pocket, the Home Assistant integration) and the machines she runs on. Routes to one sub-skill per task — build and test her (her test suite and its queue of cases, the Android emulator), write a benchmark for one of her domains, change her rules, write her reasoning rules (multi-step members, choice points, recursion in her loop), wire her into a deployment, make a persona (dossier, talking head, wake word), install or update a Pi or desktop, a role's configs and dashboards, credentials (Gemini, Google, YouTube, Home Assistant, OpenRouter, WhatsApp), and tuning what she hears (noise floor, echo, barge-in, wake word). Use for any of these; read only the sub-skill the task needs.
 ---
 
 # Nina
@@ -15,6 +15,7 @@ files it names beside it). Sub-skills are not loaded until you open them.
 | **Her code** | |
 | build, test and pin her (Go binary, composition image, image.golden, fsttm-live pin) | `persona-build/GUIDE.md` |
 | add or change a rule domain (.llp, intent.yaml, domain.yaml, its Go host) | `persona-domains/GUIDE.md` |
+| her reasoning rules: rules that run on over several steps (a member that keeps its state, the tie, budget in place), a person's answer as a choice point, her models inside the run; no Cartesian rules | `reasoning-rules/GUIDE.md` |
 | a new plugin for a new field, ontology first (the field, a provider module, its adapter, into her tasks' agent) | `plugin-writing/GUIDE.md` |
 | how she plugs into a deployment (her two configs, HA client, MCP, panel HTTP/SSE) | `persona-integration/GUIDE.md` |
 | test her silently (wake-cycle, event log, screens, clean-up) | `persona-testing/GUIDE.md` |
