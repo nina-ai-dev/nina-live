@@ -73,7 +73,8 @@ type Config struct {
 	WakeName string // the name declared by the dialogue's wake label
 	// Still: her screens' face does not move while she is asleep, unless her settings say otherwise (nina.yaml
 	// screen.still; a small machine that runs hot)
-	Still bool
+	Still   bool
+	PlanOff bool // her planner is not opened on this machine (a small device: app Config.Plan)
 	// Engage: someone who stepped up to the screen woke her; nobody speaking to her within this long, she sleeps again
 	// (the user, 2026-12-03: "give her 10 seconds to engage in conversation"). 0: she stays awake as her dialogue keeps her
 	Engage time.Duration

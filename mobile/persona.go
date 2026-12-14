@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -52,6 +53,10 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 	var c app.Config
 	if err := app.LoadConfig(raw, &c); err != nil {
 		return nil, fmt.Errorf("her config: %w", err)
+	}
+	if small(memTotal("/proc/meminfo")) && !c.Plan.Off { // a small device: no planner (memory.go smallBelow)
+		c.Plan.Off = true
+		log.Printf("a small device: her planner is not opened here")
 	}
 	android, androidDir := intentsTool(files) // its intents tool (opens things on the device), tied by its ontology.yaml
 	b := app.Backends{Device: app.NoDevice{}, // no home devices until the home-assistant plugin is installed: an empty house (nina/home.map.json)

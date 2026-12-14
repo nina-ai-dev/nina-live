@@ -16,8 +16,9 @@ import (
 // 129 MB of the app's 365 MB. A soft limit makes Go collect sooner as it nears it, its heap's headroom traded for a
 // little CPU; past it Go spends at most about half the CPU collecting (its limiter), never stops her.
 //
-// The limit: an eighth of the device's memory, between 96 MB and 512 MB (Fire 7: 111 MB); GOMEMLIMIT in the
-// environment wins. Every ten minutes her log says what is live, Go's total, and the share of CPU spent collecting,
+// The limit: a quarter of the device's memory, between 96 MB and 512 MB (Fire 7: 222 MB; live there with all its
+// plugins and her planner 173 MB, measured 2026-12-14: an eighth, 111 MB, was under what was live, and Go collected
+// without end on all four cores); GOMEMLIMIT in the environment wins. Every ten minutes her log says what is live, Go's total, and the share of CPU spent collecting,
 // so the limit can be read against what she needs.
 
 const (
@@ -30,8 +31,16 @@ func limitFor(total int64) int64 {
 	if total <= 0 {
 		return 0
 	}
-	return min(max(total/8, minLimit), maxLimit)
+	return min(max(total/4, minLimit), maxLimit)
 }
+
+// smallBelow: a device with less memory than this is a small one (the Fire 7: 912 MB). What is loaded whole at her
+// start and is not needed to answer stays off there (her planner: app Config.Plan); the maintainer, 2026-12-07: the
+// 32-bit tablet stays without anything that slows it.
+const smallBelow = 2 << 30
+
+// small: the device is known to be a small one (an unknown size is not).
+func small(total int64) bool { return total > 0 && total < smallBelow }
 
 // memTotal reads MemTotal from /proc/meminfo (0 when it cannot).
 func memTotal(path string) int64 {

@@ -257,3 +257,29 @@ func TestAReadingStandsAgainstWhatSheSaysOnTheRealSandbox(t *testing.T) {
 		t.Errorf("CONTROL: nothing said: %s", text)
 	}
 }
+
+// Her planner is not opened where it is off (a small device: app Config.Plan, mobile's smallBelow): no plan tool, no
+// planner held, and a wish is taken up without a way looked for (the maintainer's Fire 7, v0.1.107, 2026-12-14: opened
+// at every start it took her memory past its limit). CONTROL: the same rig without it has the tool, where one is built.
+func TestHerPlannerIsNotOpenedWhereItIsOff(t *testing.T) {
+	r := newRig(t, tasks.All)
+	_, with := r.k.PlanTool()
+	if r.k.planner != nil {
+		r.k.planner.Close()
+		r.k.planner = nil
+	}
+	r.k.Cfg.PlanOff = true
+	tool, err := r.k.PlanTool()
+	if err == nil || tool.Name != "" || r.k.planner != nil {
+		t.Fatalf("off, and a plan tool: %q (err %v, planner %v)", tool.Name, err, r.k.planner != nil)
+	}
+	if !strings.Contains(err.Error(), "plan.off") {
+		t.Errorf("why, for her log: %v", err)
+	}
+	if way := r.k.loopPlan("light", "fair", false); way != "" {
+		t.Errorf("a way with no planner: %q", way)
+	}
+	if with != nil {
+		t.Logf("CONTROL skipped: this rig has no planner built (%v)", with)
+	}
+}

@@ -36,6 +36,9 @@ func openPlanner(c Config) (*plan.Planner, error) {
 
 // PlanTool is her planner as a tool, the voice's and the tasks'; false with why when it cannot be had here.
 func (k *Core) PlanTool() (tasks.Tool, error) {
+	if k.Cfg.PlanOff { // a small device: the planner is loaded whole when opened, more than the device has for it
+		return tasks.Tool{}, fmt.Errorf("off on this machine (plan.off)")
+	}
 	pl, err := openPlanner(k.Cfg)
 	if err != nil {
 		return tasks.Tool{}, err
