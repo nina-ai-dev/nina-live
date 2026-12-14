@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -143,5 +144,84 @@ func TestAConclusionStandsInTheWorldAsItsRule(t *testing.T) {
 	k.loopTellAs(thePerson, "level_freshness_here", "fair", levelStands)
 	if got := k.loopConclusions(); len(got) != 0 || stmt() != "" {
 		t.Errorf("CONTROL: it stands after the level moved: %v %q", got, stmt())
+	}
+}
+
+// The path, for her task's model (the maintainer, 2026-12-14): what a question fired is handed to a task as PATH (the
+// rows said, in order: the ground rule, what it took and left) and RULES (each rule as written, its slots unbound).
+// A rule given in a task is not given to it again; another task is given it anew. The person's own word for a
+// nameless class is under WORDS; a row that rests on a person's word is marked. CONTROLS: the routing rule and the
+// stage step are not in the path; a rule given twice in one task; a rule held back from another task.
+func TestATaskIsToldThePathAndEachRuleOnce(t *testing.T) {
+	r := newRig(t, tasks.All)
+	r.k.loopTellAs(thePerson, "called_unnamed_a", "the dog barking", calledStands)
+	r.k.loopTellAs(thePerson, "going_unnamed_a", "here", goingStands)
+	fired := []ontolink.Fired{
+		{Kind: "clause", Rule: "supposed_local[Q=noise,L=high,C=unnamed_a]", Doc: "{Q} is {L} here: a {C} is going on here, by my own judgement.",
+			Consume: []string{"why(noise,high)", "at(unnamed_a,here)"}, Produce: []string{"cause(noise,high,unnamed_a,here)"}},
+		{Kind: "clause", Rule: "route[K=ask_lights]", Doc: "I hand it to the lights.", Produce: []string{"routed(lights)"}},
+		{Kind: "link", Rule: "price_remedy[T=named]", Doc: "The current cause's options are ready to price.",
+			Consume: []string{"cause(noise,high,unnamed_a,here)"}, Produce: []string{"remedy_active(noise)"}},
+		{Kind: "clause", Rule: "own[D=begin,K=water_heater]", Doc: "I {D} the {K}.",
+			Consume: []string{"remedy_active(noise)"}, Produce: []string{"propose(begin,water_heater)"}},
+	}
+	ts := r.k.loopNarration(fired)
+	keep := pathKeep(ts, "propose(begin,water_heater)", "cause(noise,high,unnamed_a,here)")
+	first := r.k.loopPath("t1", ts, keep)
+	t.Logf("first:\n%s", first)
+	for _, want := range []string{"RULES\n", `- supposed_local: "{Q} is {L} here: a {C} is going on here, by my own judgement."`, `- own: "I {D} the {K}."`,
+		"PATH\n1. supposed_local[Q=noise,L=high,C=unnamed_a]: why(noise,high) at(unnamed_a,here) -> cause(noise,high,unnamed_a,here)",
+		"(on a person's word, not read)", "2. own[D=begin,K=water_heater]: remedy_active(noise) -> propose(begin,water_heater)",
+		"WORDS", "unnamed_a = dog barking"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("the first path lacks %q", want)
+		}
+	}
+	if strings.Contains(first, "route[") || strings.Contains(first, "price_remedy") {
+		t.Errorf("CONTROL: a routing rule or a stage step in the path:\n%s", first)
+	}
+	again := r.k.loopPath("t1", ts, keep)
+	t.Logf("again:\n%s", again)
+	if strings.Contains(again, "RULES") || !strings.HasPrefix(again, "PATH\n1. supposed_local[") {
+		t.Errorf("CONTROL: the same task is given its rules again:\n%s", again)
+	}
+	if other := r.k.loopPath("t2", ts, keep); !strings.Contains(other, `- own: "I {D} the {K}."`) {
+		t.Errorf("CONTROL: another task is not given the rule:\n%s", other)
+	}
+	if none := r.k.loopPath("t1", ts, make([]bool, len(ts))); none != "" {
+		t.Errorf("nothing kept, and a path: %q", none)
+	}
+}
+
+// Her voice is told in sentences, her task the path: the same question, asked by the voice and by a task of hers
+// (tasks.TaskOf). And a question that only passed an open pursuit does not say that pursuit's count (localhost,
+// 2026-12-14: "we are about to cook" was answered "That round brought something for the light. I go on.").
+func TestHerVoiceHearsSentencesHerTaskThePath(t *testing.T) {
+	r := newRig(t, tasks.All)
+	tool, ok := r.k.ConsiderTool()
+	if !ok || r.k.gate == nil || !r.k.knows("pursuing(") {
+		t.Skip("no ontology to read, or one without pursuits")
+	}
+	// a wish with no body stands: what is said next is a round of it (pursuitSaid)
+	r.k.loopTellAs(thePerson, "level_light_here", "low", levelStands)
+	if _, _, err := r.k.loopTold(r.k.gate, false, nil, "pursue(wish,light,fair)"); err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := r.k.pursuitOf("wish", "light"); !ok || p.budget == "" {
+		t.Skip("her rules took no wish up")
+	}
+	_, voice := tool.Call(context.Background(), map[string]any{"what": "going", "occurrence": "cooking"})
+	t.Logf("her voice: %s", voice)
+	if strings.Contains(voice, "PATH\n") || strings.Contains(voice, "RULES\n") {
+		t.Errorf("her voice was told a path: %s", voice)
+	}
+	if strings.Contains(voice, "That round brought") || strings.Contains(voice, "I go on") || strings.Contains(voice, "I try another way") {
+		t.Errorf("CONTROL: another pursuit's count said to a question that passed it: %s", voice)
+	}
+	ctx := tasks.WithTask(context.WithValue(context.Background(), loopSearching{}, true), "t9")
+	_, task := tool.Call(ctx, map[string]any{"what": "is", "quality": "freshness", "level": "low"})
+	t.Logf("her task: %s", task)
+	if !strings.Contains(task, "PATH\n1. ") || !strings.Contains(task, "RULES\n- ") || strings.Contains(task, "in their own words") {
+		t.Errorf("her task was not told the path: %s", task)
 	}
 }

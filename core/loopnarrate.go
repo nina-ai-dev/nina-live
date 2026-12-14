@@ -6,7 +6,9 @@ package core
 // rule, bound with the person's own words; her model says it in its next turn, no narrator's call.
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
@@ -16,6 +18,8 @@ import (
 // told is one rule a question fired, as she says it.
 type told struct {
 	line             string // its sentence, its slots in the person's words, how sure and whose word it rests on ("" none)
+	doc              string // its sentence as it is written in its rule, its slots unbound ("" none)
+	word             bool   // it consumed a person's word, not a reading
 	rule             string // ground: name[K=v,…]
 	q, l             string // its quality and level (Q, L), when it binds both: a line true only while Q is at L here
 	link             bool   // a qui rule: it fires when a stage is quiet, the director moving on (its control flow)
@@ -74,7 +78,8 @@ func (k *Core) loopNarration(fired []ontolink.Fired) []told {
 	seen := map[string]bool{}
 	var out []told
 	for _, f := range fired {
-		t := told{rule: f.Rule, link: f.Kind == "link", consume: f.Consume, produce: f.Produce}
+		t := told{rule: f.Rule, link: f.Kind == "link", consume: f.Consume, produce: f.Produce, doc: strings.TrimSpace(f.Doc)}
+		t.word = slices.ContainsFunc(f.Consume, func(a string) bool { return word[a] })
 		b := ruleBindings(f.Rule)
 		if b["Q"] != "" && b["L"] != "" {
 			t.q, t.l = b["Q"], b["L"]
@@ -256,4 +261,114 @@ func leftBy(ts []told, atoms []string) []told {
 		}
 	}
 	return out
+}
+
+// The path, for her task's model (the maintainer, 2026-12-14): a step of her loop hands her task what her rules did
+// as they did it, not retold: PATH, the rows the question fired, in order (the ground rule, what it took and what it
+// left), and RULES, each rule of the path as it is written (its name and its sentence, the slots unbound). A rule is
+// given once in a task: one given in an earlier step of the same task is in its context already and is not sent
+// again (a pursuit's rounds fire the same few rules step after step). How to read the two is in the task runner's
+// charter, with examples (app.go taskCharter). Her voice is told in sentences as before (loopConcluded): it keeps no
+// step's context to look a rule up in.
+
+// pathKeep: the rows of a question that are said (coneLines' rows): in the cone of what it left, with a sentence, a
+// qui rule only when it left one of the atoms itself.
+func pathKeep(ts []told, atoms ...string) []bool {
+	keep := cone(ts, atoms...)
+	for i, t := range ts {
+		if keep[i] && (t.doc == "" || t.link && !slices.ContainsFunc(t.produce, func(a string) bool { return slices.Contains(atoms, a) })) {
+			keep[i] = false
+		}
+	}
+	return keep
+}
+
+// rowsOf: the rows that are among these (leftBy's rows), as a keep mask.
+func rowsOf(ts []told, of []told) []bool {
+	keep := make([]bool, len(ts))
+	for i, t := range ts {
+		keep[i] = t.doc != "" && slices.ContainsFunc(of, func(o told) bool { return o.rule == t.rule })
+	}
+	return keep
+}
+
+// shownRulesMax: how many tasks' given rules are remembered (a task that ended is forgotten by the next ones)
+const shownRulesMax = 32
+
+// loopPath: the kept rows as RULES (those not yet given to this task) and PATH. "" none kept. task "": every rule is
+// given (nothing is remembered).
+func (k *Core) loopPath(task string, ts []told, keep []bool) string {
+	var rules, path []string
+	k.loop.mu.Lock()
+	shown := k.loop.given[task]
+	if shown == nil && task != "" {
+		if k.loop.given == nil {
+			k.loop.given = map[string]map[string]bool{}
+		}
+		if len(k.loop.givenOrder) >= shownRulesMax {
+			delete(k.loop.given, k.loop.givenOrder[0])
+			k.loop.givenOrder = k.loop.givenOrder[1:]
+		}
+		shown = map[string]bool{}
+		k.loop.given[task] = shown
+		k.loop.givenOrder = append(k.loop.givenOrder, task)
+	}
+	given := map[string]bool{}
+	for i, t := range ts {
+		if i >= len(keep) || !keep[i] || t.doc == "" {
+			continue
+		}
+		name, _, _ := strings.Cut(t.rule, "[")
+		if !given[name] && !shown[name] {
+			rules = append(rules, "- "+name+": "+strconv.Quote(t.doc))
+		}
+		given[name] = true
+		row := fmt.Sprintf("%d. %s: %s -> %s", len(path)+1, t.rule, firstNonEmpty(strings.Join(t.consume, " "), "nothing"),
+			firstNonEmpty(strings.Join(t.produce, " "), "nothing"))
+		if t.word {
+			row += "   (on a person's word, not read)"
+		}
+		path = append(path, row)
+	}
+	for name := range given {
+		if shown != nil {
+			shown[name] = true
+		}
+	}
+	k.loop.mu.Unlock()
+	if len(path) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	if len(rules) > 0 {
+		b.WriteString("RULES\n" + strings.Join(rules, "\n") + "\n")
+	}
+	b.WriteString("PATH\n" + strings.Join(path, "\n"))
+	if words := k.pathWords(ts, keep); words != "" {
+		b.WriteString("\nWORDS (the person's own, for what a binding names)\n" + words)
+	}
+	return b.String()
+}
+
+// pathWords: the person's own word for what a kept row binds (wordFor: called_<class>, a nameless class's too), where
+// it is not the class's name: "unnamed_a = the dog barking". "" none.
+func (k *Core) pathWords(ts []told, keep []bool) string {
+	var out []string
+	seen := map[string]bool{}
+	for i, t := range ts {
+		if i >= len(keep) || !keep[i] {
+			continue
+		}
+		for _, v := range ruleBindings(t.rule) {
+			if seen[v] {
+				continue
+			}
+			seen[v] = true
+			if w := k.wordFor(v); w != "" && w != v && w != plainWord(v) {
+				out = append(out, v+" = "+w)
+			}
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, "\n")
 }

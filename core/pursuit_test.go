@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"errors"
 
 	"context"
 	nlog "github.com/nina-ai-dev/nina-live/log"
@@ -548,10 +549,12 @@ func TestAWishGivenUpIsNewsNotAnIdea(t *testing.T) {
 	}
 }
 
-// A round's verdict is said in her rules' own sentences (pursuit.llp; docs/design/narration-in-the-loop.md): each step
-// of the pursuit's body hears what the rules that judged the round said, then what her host asks of it. Rounds that
-// bring nothing end in the rules' own stop ("I am not getting further with the humidity", or what it was worth
-// spent). CONTROLS: no reason of her host's own ("what it was worth is spent" was its template); no slot unbound.
+// A round's verdict reaches the task that is the pursuit's body as her rules did it (pursuit.llp; docs/design/
+// narration-in-the-loop.md, "The path, for her task"): PATH, the rule that judged the round with what it took and
+// left, and RULES, that rule as it is written, given once in the task: the rounds that bring nothing fire no_progress
+// again and again, and its sentence is sent the first time only. Then what her host asks of the task. The rounds end
+// in the rules' own stop (stuck, or spent). CONTROLS: no reason of her host's own ("what it was worth is spent" was
+// its template); a rule given twice; a path line whose rule was never given.
 func TestARoundsVerdictIsSaidByItsRule(t *testing.T) {
 	r := newRig(t, tasks.All)
 	tool, ok := r.k.ConsiderTool()
@@ -586,16 +589,98 @@ func TestARoundsVerdictIsSaidByItsRule(t *testing.T) {
 			break
 		}
 	}
-	if len(said) < 2 || !strings.HasPrefix(said[0], "Your home's rules: ") {
+	if len(said) < 2 || !strings.HasPrefix(said[0], "Your home's rules on your last step:\n") {
 		t.Fatalf("the rounds: %q", said)
 	}
 	last := said[len(said)-1]
-	if !strings.Contains(last, "I am not getting further with the humidity") && !strings.Contains(last, "I have spent what this was worth on the humidity") {
-		t.Errorf("the stop, in the rules' own sentence: %s", last)
+	if !strings.Contains(last, "\n1. stuck[") && !strings.Contains(last, "\n1. spent[") {
+		t.Errorf("the stop, as the rule that gave it: %s", last)
+	}
+	given := map[string]int{} // rule → how often it was given as written
+	for _, w := range said {
+		rules, path, ok := strings.Cut(w, "PATH\n")
+		if !ok {
+			t.Fatalf("no path in a round: %s", w)
+		}
+		for _, l := range strings.Split(rules, "\n") {
+			if name, _, ok := strings.Cut(strings.TrimPrefix(l, "- "), ": "); ok && strings.HasPrefix(l, "- ") {
+				given[name]++
+			}
+		}
+		for _, l := range strings.Split(path, "\n") {
+			if _, rest, ok := strings.Cut(l, ". "); ok && strings.Contains(rest, "[") {
+				if name, _, _ := strings.Cut(rest, "["); given[name] == 0 {
+					t.Errorf("CONTROL: a path line whose rule was never given: %s", l)
+				}
+			}
+		}
+	}
+	for name, n := range given {
+		if n != 1 {
+			t.Errorf("CONTROL: the rule %s given %d times in one task", name, n)
+		}
+	}
+	if given["no_progress"] != 1 || strings.Count(strings.Join(said, "\n"), "no_progress[") < 2 {
+		t.Errorf("no_progress fires in several rounds and is given once: %v", given)
 	}
 	for _, w := range said {
-		if strings.Contains(w, "what it was worth is spent") || strings.Contains(w, "brought nothing they could use") || strings.Contains(w, "{") {
-			t.Errorf("CONTROL: her host's own reason, or a slot unbound: %s", w)
+		if strings.Contains(w, "what it was worth is spent") || strings.Contains(w, "brought nothing they could use") {
+			t.Errorf("CONTROL: her host's own reason: %s", w)
 		}
+	}
+}
+
+// A wish's acting task ended (the maintainer's "she acts"; localhost, 2026-12-14: the light went on and nobody was
+// told; the wish, whose level no sensor reads, stayed open and took rounds from whatever was said next). What came of
+// it reaches the person as news; a wish still open is asked about, and her rules are told a round that asked, so it
+// awaits their word. CONTROLS: a task that failed says nothing; a wish that is closed is not asked about.
+func TestAWishsActingTasksEndReachesThePerson(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil || !r.k.knows("pursue(") {
+		t.Skip("no ontology, or one without pursuits")
+	}
+	r.k.loopTellAs(thePerson, "level_light_here", "low", levelStands)
+	if _, _, err := r.k.loopTold(r.k.gate, false, nil, "pursue(wish,light,fair)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.k.pursuitOf("wish", "light"); !ok {
+		t.Skip("her rules took no wish up")
+	}
+	said := func(part string) string {
+		out := ""
+		r.k.loop.mu.Lock()
+		for _, n := range r.k.loop.kept {
+			if strings.Contains(n.note, part) {
+				out = n.note
+			}
+		}
+		r.k.loop.mu.Unlock()
+		r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if strings.Contains(string(e.Data), part) {
+				out = string(e.Data)
+			}
+			return nil
+		}, "view")
+		return out
+	}
+	r.k.pursuitActed("light", "fair", &tasks.Task{ID: "t1", Err: errors.New("the model is out of reach")})
+	if s := said("what became of a wish"); s != "" {
+		t.Fatalf("CONTROL: a task that failed was said: %s", s)
+	}
+	r.k.pursuitActed("light", "fair", &tasks.Task{ID: "t1", Result: "I switched the studio light on."})
+	s := said("I switched the studio light on")
+	t.Logf("said: %s", s)
+	if s == "" || !strings.Contains(s, "ask whether it is right for them now") || strings.Contains(s, "..") {
+		t.Fatalf("the end of her task for an open wish: %q", s)
+	}
+	p, ok := r.k.pursuitOf("wish", "light")
+	if !ok || !p.awaits {
+		t.Fatalf("the wish awaits the person's word: %+v (stands %v)", p, ok)
+	}
+	// a wish that stands no longer: what was done is said, nobody is asked
+	r.k.pursuitEnd("wish", "light", "fair", "satisfied")
+	r.k.pursuitActed("light", "fair", &tasks.Task{ID: "t2", Result: "I dimmed the hall light."})
+	if s := said("I dimmed the hall light"); s == "" || strings.Contains(s, "ask whether it is right") {
+		t.Fatalf("CONTROL: a closed wish asked about, or its end not said: %q", s)
 	}
 }

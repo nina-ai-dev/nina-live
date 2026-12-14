@@ -283,10 +283,12 @@ tasks:
   enabled: true
 $(if [ "$TASKS" = local ]; then echo "  provider: ollama               # TASKS=local: her tasks on this machine
   model: ${TASK_MODEL:-gpt-oss:20b}"; else echo "  provider: google
-  model: gemini-3.8-flash
+  model: gemini-4-hydrogen       # as a packaged Nina's (packaging/deb/nina.yaml): made for agents, and it answers at once when overloaded, so the next is tried without a 20 s wait
   key: ~/.config/fsttm/gemini-tasks.key
+  thinking: low
   fallback:
     - {provider: google, model: gemini-3.5-flash, key: ~/.config/fsttm/gemini-tasks.key}
+    - {provider: google, model: gemini-3.8-flash, key: ~/.config/fsttm/gemini-tasks.key}
     - {provider: google, model: gemini-3.5-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}
     - {provider: google, model: gemini-3.1-flash-lite, key: ~/.config/fsttm/gemini-tasks.key}"; fi)
   typed: $([ "${TYPED:-}" = 1 ] && echo true || echo false)   # her panel's "task" action (TYPED=1)

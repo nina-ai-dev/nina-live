@@ -72,24 +72,27 @@ type loopGot struct {
 	saids []ontolink.Said
 	carry []ontolink.Proposal // hers, handed to her host to carry out (a member with no runtime of its own in the link)
 	fired []ontolink.Fired    // the rules her director's questions fired, in order: what she says they concluded
+	task  string              // the task of hers that asked (tasks.TaskOf): it is told the path, each rule once ("" her voice: sentences)
 }
 
 type loopState struct {
-	mu        sync.Mutex
-	lifting   int                  // she is considering: what the link would say comes back in the conclusions instead
-	got       loopGot              // what her link did and had to say meanwhile
-	lateFired lateFired            // the rules the last question told outside her loop fired, with its cause (loopnarrate.go)
-	searched  float64              // when a task of hers last went to look for an answer
-	deferred  map[string]bool      // "quality,level": a question's search waiting for searchAgain to pass
-	suspended map[string]string    // "aim,quality" → level: a pursuit's body waiting for her model (pursuit.go)
-	retry     *time.Timer          // the one retry of the bodies waiting for her model
-	resuming  bool                 // pursuitResume runs (single-flight)
-	started   bool                 // the standing pursuits were taken up at her first beat with tasks
-	wishing   map[string]int       // the qualities a wish is being lifted for now: its own question is the wish's (raise)
-	ideas     map[string]*loopIdea // "deed,class": her own idea
-	holds     map[string]float64   // what her rules concluded, in words → until when it is shown
-	holdOn    map[string]string    // a held line that is true only while a quality here is at a level → "quality,level"
-	stuck     map[string]string    // a quality → the held line that her search for its cause stopped (pursuit.go
+	mu         sync.Mutex
+	lifting    int                        // she is considering: what the link would say comes back in the conclusions instead
+	got        loopGot                    // what her link did and had to say meanwhile
+	lateFired  lateFired                  // the rules the last question told outside her loop fired, with its cause (loopnarrate.go)
+	given      map[string]map[string]bool // task → the rules given to it as written (loopPath: each once in a task)
+	givenOrder []string                   // the tasks of given, oldest first
+	searched   float64                    // when a task of hers last went to look for an answer
+	deferred   map[string]bool            // "quality,level": a question's search waiting for searchAgain to pass
+	suspended  map[string]string          // "aim,quality" → level: a pursuit's body waiting for her model (pursuit.go)
+	retry      *time.Timer                // the one retry of the bodies waiting for her model
+	resuming   bool                       // pursuitResume runs (single-flight)
+	started    bool                       // the standing pursuits were taken up at her first beat with tasks
+	wishing    map[string]int             // the qualities a wish is being lifted for now: its own question is the wish's (raise)
+	ideas      map[string]*loopIdea       // "deed,class": her own idea
+	holds      map[string]float64         // what her rules concluded, in words → until when it is shown
+	holdOn     map[string]string          // a held line that is true only while a quality here is at a level → "quality,level"
+	stuck      map[string]string          // a quality → the held line that her search for its cause stopped (pursuit.go
 	//                                 pursuitEnd): taken back when a cause of it is known (dropStuck)
 	alerts      map[string]float64 // an alert's words → when it was said
 	keptDropped int
@@ -1078,20 +1081,20 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 					return "refused", "What is wanted is the person's to say, and it stands as they said it: tell what you find (what=is, going or coming), or ask the rules with plan."
 				}
 			}
-			return k.liftWith(who, str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"), str("direction"), str("called"))
+			return k.liftWith(who, str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"), str("direction"), str("called"), tasks.TaskOf(ctx))
 		}}, true
 }
 
 // lift: one statement from language to her rules, and their answer in words.
 func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
-	return k.liftWith(who, what, q, l, s, c, words, "", "")
+	return k.liftWith(who, what, q, l, s, c, words, "", "", "")
 }
 
 // liftWith: … with the open words (LOOP.md, open words and closed ports): bent, a relative word for what is wanted
 // (more, less, enough: her rules say what it means from what is read, and the world says again what is fair for the
 // person); called, the person's own word for an occurrence, which rides along and is hers to speak with; an
 // occurrence no class covers, bound to a nameless member; and her model's own judgement (what=supposed).
-func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called string) (status, text string) {
+func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string) (status, text string) {
 	g := k.gate
 	k.loop.mu.Lock()
 	v := k.loop.vocab
@@ -1359,6 +1362,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called string) (stat
 			k.loop.mu.Unlock()
 		}()
 	}
+	got.task = task
 	text = k.loopConcluded(map[bool]string{false: "asked: ", true: "her search found: "}[mine]+strings.Join(atoms, " "), atoms, out, got, mine)
 	if mine { // her search asks no person (its goal, loopSearch): it reads on (localhost, 2026-12-11: told to ask the person)
 		text = strings.ReplaceAll(text, "ask the person what is going on, look at your home's lines", "read on, and ask no person")
@@ -1376,6 +1380,15 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called string) (stat
 			return n == "cause" || n == "carried" || n == "propose" || n == "suggest"
 		})
 		k.pursueWish(q, l, k.loopLevel(q, "here"), helped || d["planned"] == true)
+		// taken up: a task of hers acts on it now (pursueAct), so her voice neither asks the person what to do nor does
+		// it a second time itself (localhost, 2026-12-14: "Shall I turn on some lights?" while her task switched one on)
+		if p, ok := k.pursuitOf("wish", q); ok && p.l == l && !mine && k.Tasks != nil {
+			text = strings.ReplaceAll(text, " It is yours to find out (ask the person what is going on, look at your home's lines), and tell "+
+				"them what you find with what=going or what=coming: they ask themselves again then.", "")
+			text += " Your home's rules took the wish up: a task of yours is acting on it now, by the way they found, and what " +
+				"came of it reaches you as a note. Tell the person in one sentence that you are on it. Do not ask them what " +
+				"to do, and call no device for it yourself."
+		}
 	}
 	d["concluded"], d["text"] = out, text
 	k.loopLog("lift", d)
@@ -1412,15 +1425,28 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 	ts := k.loopNarration(got.fired)
 	var left []string
 	for a := range seen {
+		// a pursuit's own count (what a round left of its budget and patience, that it goes on) is its round's to say,
+		// to the task that is its body (taskRound): a question that only passed it (a thing said charges a round of
+		// every pursuit with no body: pursuitSaid) does not say it. Its end (satisfied, given up, awaits) is said.
+		// Localhost, 2026-12-14: "we are about to cook" was answered "That round brought something for the light."
+		if n, _ := atomOf(a); n == "budget_now" || n == "patience_now" || n == "go_on" || n == "brought" || n == "budget" || n == "patience" || n == "pursuing" {
+			continue
+		}
 		left = append(left, a)
 	}
 	said := coneLines(ts, left...)
+	path := ""
+	if got.task != "" { // her task: the path and its rules, each rule once in the task (loopnarrate.go loopPath)
+		path = k.loopPath(got.task, ts, pathKeep(ts, left...))
+	}
 	held := leftBy(ts, out)
 	for _, m := range mine {
 		key := m.deed + "," + m.class
 		words := fmt.Sprintf("to %s the %s", plainWord(m.deed), plainWord(m.class))
-		if chain := chainTo(ts, m.atom); len(chain) > 0 { // its reason: the rules that led to it
+		if chain := chainTo(ts, m.atom); len(chain) > 0 && path == "" { // its reason: the rules that led to it
 			words += ", because: " + strings.TrimRight(strings.Join(chain, " "), ". ")
+		} else if len(chain) > 0 { // her task has the path: the chain to this idea is its lines, not said twice
+			words += " (its reason is the path above)"
 		}
 		var by *loopRoute // her link carried it out: by which member's verb
 		for _, d := range got.did {
@@ -1532,7 +1558,9 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 	}
 	k.loopShow()
 	var b []string
-	if len(said) > 0 {
+	if path != "" {
+		b = append(b, "What your home's rules did with it:\n"+path+"\nWhat rests on a person's word or on your own judgement is not known for certain.\n")
+	} else if len(said) > 0 {
 		b = append(b, "What your home's rules concluded, in their own words, in the order they came: "+strings.Join(said, " ")+
 			" Say what of it bears on this in your own words; what rests on a person's word or on your own judgement is "+
 			"not known for certain.")

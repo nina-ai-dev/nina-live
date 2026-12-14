@@ -71,3 +71,59 @@ func TestEachTurnIsTracedWithWhatWasSent(t *testing.T) {
 		}
 	}
 }
+
+// Her memory before a task's requests (Mech.Recall: EARLIER) is for a task a person asked for. A task her rules started
+// (a search, a wish's acting task: WithReading) gets none: its goal is her host's words, which find her own earlier
+// pursuits, and her rules already steer each of its steps (the maintainer, 2026-12-14). CONTROL: the person's task has it.
+func TestATaskHerRulesStartedIsNotGivenHerMemory(t *testing.T) {
+	for _, reading := range []bool{false, true} {
+		f := providers.RegisterFauxProvider(providers.RegisterFauxProviderOptions{Provider: "faux-recall"})
+		f.SetResponses([]providers.FauxResponseStep{
+			providers.FauxStatic(providers.FauxAssistantMessage(ai.ContentList{providers.FauxText("Done.")}, ai.StopStop)),
+		})
+		key := filepath.Join(t.TempDir(), "faux.key")
+		os.WriteFile(key, []byte("faux"), 0o600)
+		l, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		asked := 0
+		r, err := New(Config{ModelValue: f.GetModel(), KeyFile: key, System: "test", Timeout: 5 * time.Second,
+			Log: l, Now: func() float64 { return 100 }, Trace: true, Mech: Mechanisms{Recall: true},
+			Recall: func(context.Context, string, float64) []string {
+				asked++
+				return []string{"Mon 1 Jan 10:00 · said · the hall was dark"}
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := context.Background()
+		if reading {
+			ctx = WithReading(ctx)
+		}
+		task := r.DelegateContext(ctx, "Light the hall.", Quiet)
+		<-task.Done
+		f.Unregister()
+		earlier := 0
+		l.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == "turn" && e.Key == task.ID {
+				var d map[string]any
+				json.Unmarshal(e.Data, &d)
+				pre, _ := d["sent"].(map[string]any)["pre"].([]any)
+				for _, p := range pre {
+					if s, _ := p.(string); len(s) > 7 && s[:7] == "EARLIER" {
+						earlier++
+					}
+				}
+			}
+			return nil
+		}, Stream)
+		l.Close()
+		if reading && (asked != 0 || earlier != 0) {
+			t.Errorf("a task her rules started: her memory asked %d times, EARLIER put before %d requests", asked, earlier)
+		}
+		if !reading && (asked != 1 || earlier != 1) {
+			t.Errorf("CONTROL: a person's task: her memory asked %d times, EARLIER put before %d requests (want 1, 1)", asked, earlier)
+		}
+	}
+}

@@ -345,7 +345,11 @@ func (r *Runner) DelegateContext(ctx context.Context, goal, level string) *Task 
 	r.mu.Unlock()
 	t.chain = r.chain()
 	t.start = r.pick(t.chain)
-	if r.cfg.Mech.Recall && r.cfg.Recall != nil { // once, when it begins: its goal's words in her memory
+	// once, when it begins: its goal's words in her memory. Not for a task her rules started (a search, a wish's acting
+	// task: Reading): its goal is her host's words, so her memory finds her own earlier pursuits, never what a person
+	// meant, and it stood before each request of a loop that her rules already steer (the maintainer, 2026-12-14:
+	// recall serves a clarification and her voice; it weighs on the task's model)
+	if r.cfg.Mech.Recall && r.cfg.Recall != nil && !t.reading {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		t.earlier = r.cfg.Recall(ctx, goal, r.now()-recallGap)
 		cancel()

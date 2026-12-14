@@ -444,13 +444,14 @@ func (k *Core) pursuitSaid() []string {
 // asked) → their verdict: satisfied, spent, stuck, awaits, go_on (less: it brought nothing, a patience is gone),
 // gone (it stands no longer), owed (they could not be asked); and the budget left.
 func (k *Core) pursuitRound(aim, q, l, gain string) (verdict, left string, less bool) {
-	verdict, left, less, _ = k.pursuitRoundSaid(aim, q, l, gain)
+	verdict, left, less, _ = k.pursuitRoundSaid(aim, q, l, gain, "")
 	return verdict, left, less
 }
 
 // pursuitRoundSaid: pursuitRound, and the verdict in her rules' own sentences: those of the rules that left something
 // of this pursuit's (its verdict, its budget, its patience) in the round (docs/design/narration-in-the-loop.md).
-func (k *Core) pursuitRoundSaid(aim, q, l, gain string) (verdict, left string, less bool, said string) {
+// task: the task that is the pursuit's body is told the round as its path, each rule once (loopPath); "": in sentences.
+func (k *Core) pursuitRoundSaid(aim, q, l, gain, task string) (verdict, left string, less bool, said string) {
 	g := k.gate
 	before, ok := k.pursuitOf(aim, q)
 	if g == nil || !ok || before.l != l {
@@ -476,7 +477,10 @@ func (k *Core) pursuitRoundSaid(aim, q, l, gain string) (verdict, left string, l
 			mine = append(mine, o)
 		}
 	}
-	said = strings.Join(lines(leftBy(k.loopNarration(got.fired), mine)), " ")
+	ts := k.loopNarration(got.fired)
+	by := leftBy(ts, mine)
+	said = strings.Join(lines(by), " ")
+	sentences := said // her log keeps the round in sentences either way
 	verdict, left = "go_on", before.budget
 	pat := ""
 	for _, o := range out {
@@ -500,7 +504,12 @@ func (k *Core) pursuitRoundSaid(aim, q, l, gain string) (verdict, left string, l
 		}
 	}
 	less = verdict == "go_on" && pat != "" && leftN[pat] < leftN[before.patience]
-	k.loopLog("round", map[string]any{"aim": aim, "quality": q, "level": l, "gain": gain, "verdict": verdict, "left": left, "patience": pat, "said": said})
+	if task != "" {
+		if path := k.loopPath(task, ts, rowsOf(ts, by)); path != "" {
+			said = path
+		}
+	}
+	k.loopLog("round", map[string]any{"aim": aim, "quality": q, "level": l, "gain": gain, "verdict": verdict, "left": left, "patience": pat, "said": sentences})
 	return verdict, left, less, said
 }
 
@@ -535,12 +544,14 @@ func (k *Core) taskRound(task string, turn int) (words string, stop, mine bool) 
 		gain = "asked"
 	}
 	run.level, run.told, run.acted, run.asked = level, told, acted, asked
-	verdict, left, less, said := k.pursuitRoundSaid(run.aim, run.q, run.l, gain)
+	verdict, left, less, said := k.pursuitRoundSaid(run.aim, run.q, run.l, gain, task)
 	n := leftN[left]
 	// why: her rules' own sentences for the verdict (pursuit.llp: explained, stuck, spent, asked_a_person, …); what
 	// follows is what her host asks of the task, never a reason of its own
 	why := ""
-	if said != "" {
+	if strings.HasPrefix(said, "RULES\n") || strings.HasPrefix(said, "PATH\n") { // the path (loopPath): read as the charter says
+		why = "Your home's rules on your last step:\n" + said + "\n"
+	} else if said != "" {
 		why = "Your home's rules: " + said + " "
 	}
 	switch verdict {
@@ -587,13 +598,21 @@ func (k *Core) pursueAct(q, l string) {
 	}
 	k.loop.mu.Unlock()
 	cur := firstNonEmpty(k.loopLevel(q, "here"), "not known")
+	// her planner's way, in the goal: the first step can act (localhost, 2026-12-14: told to "ask the rules first: plan,
+	// or consider with what=wanted", its first call was refused and its second, plan, brought nothing new: its patience
+	// was at zero before the first deed)
+	way := "Ask the rules what would help when you see no way: plan. "
+	if w := k.loopPlan(q, l, false); w != "" {
+		way = "Your rules' planner looked ahead already. " + w + " Take that way first; ask the rules again (plan) only when it does not work. "
+	}
 	goal := fmt.Sprintf("A person wants the %s %s here; it is %s now. Bring it there with the home's tools. Each call you make "+
 		"is your own idea, and the home's rules judge it: what is easily taken back is done; what would last is put to the "+
 		"person on their screens (say so in one line, do not call it again, and go on only with what does not depend on "+
-		"it); what is not yours to do is refused (leave it). Ask the rules first what would help: plan, or consider with "+
-		"what=wanted. Tell them what you find with consider. Change nothing else, show nothing, send nothing. They count "+
-		"your steps and say after each what is left. End with one line: what you did, and how the %s is now.",
-		plainWord(q), l, cur, plainWord(q))
+		"it); what is not yours to do is refused (leave it). %sTell the rules what you find with consider (what=is, going "+
+		"or coming; what is wanted is the person's to say, not yours). Change nothing else, show nothing, send nothing. "+
+		"They count your steps and say after each what is left: a step that changes or finds nothing is lost. End with "+
+		"one line: what you did, and how the %s is now, only as a reading says it.",
+		plainWord(q), l, cur, way, plainWord(q))
 	ctx := tasks.WithReading(context.WithValue(context.Background(), herOwnTask{}, true))
 	t := k.Tasks.DelegateContext(ctx, goal, tasks.Quiet)
 	k.pursuitBody(t.ID, "wish", q, l, t.Done)
@@ -606,6 +625,7 @@ func (k *Core) pursueAct(q, l string) {
 		}
 		k.loopLog("acted", d)
 		k.pursuitFailed("wish", q, l, t.Err)
+		k.pursuitActed(q, l, t)
 	}()
 }
 
@@ -762,4 +782,35 @@ func (k *Core) pursuitsAtStart() {
 	}
 	k.loop.mu.Unlock()
 	k.pursuitResume()
+}
+
+// pursuitActed: a wish's acting task ended. What came of it reaches the person who wished it, as news (now, or kept
+// while quiet is asked or nobody is there: loopSayNews' rule): the task ran quiet, and nobody was told the light was
+// switched on (localhost, 2026-12-14). A wish still open then is one whose level no reading shows as wished (no light
+// sensor): the person is asked whether it is right now, and her rules are told a round that asked (pursuit.llp
+// asked_a_person: it awaits them; their "that is enough" ends it: enough). Left open and unasked, it took a round
+// from whatever was said next and was given up later as "I am not getting further with the light".
+func (k *Core) pursuitActed(q, l string, t *tasks.Task) {
+	result := strings.TrimSpace(t.Result)
+	if t.Err != nil || result == "" {
+		return
+	}
+	p, open := k.pursuitOf("wish", q)
+	open = open && p.l == l
+	words := "your task for the " + plainWord(q) + " ended: " + strings.TrimRight(result, ". ")
+	if open {
+		words += fmt.Sprintf(". No reading here shows the %s as %s yet: after telling them, ask whether it is right for them now "+
+			"(their yes is consider with direction=enough)", plainWord(q), l)
+	}
+	note := "Your home's rules tell you what became of a wish (" + plainWord(q) + " " + l + "): " + words + ". Tell the person in " +
+		"one sentence what was done; say how it is now only as a reading says it."
+	if k.newsHeld() {
+		k.keepNote("news wish,"+q, note)
+	} else {
+		k.View.Say("rules", "info", note)
+	}
+	k.loopLog("said", map[string]any{"kind": "acted", "quality": q, "level": l, "open": open, "held": k.newsHeld()})
+	if open {
+		k.pursuitRound("wish", q, l, "asked")
+	}
 }

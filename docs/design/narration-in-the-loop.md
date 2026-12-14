@@ -77,6 +77,36 @@ lossy one, and it happens once, in the lift. Keeping the templates in step with 
    walked back through what each row consumed that an earlier row produced, the beat's own why-cone. It replaces the
    `wanted`/`bears` picker.
 
+## The path, for her task (2026-12-14)
+
+The maintainer, 2026-12-14: her task's model is given what her rules did as they did it, the trace of the director's
+last path and the part of the rules it used, and its system prompt explains how to read them, with examples. The rules
+already in the task's context from an earlier step are not sent again.
+
+- **Who gets what.** Her voice is told in sentences, as above: it keeps no step's context to look a rule up in. A
+  task of hers (the caller of `consider` with a task id, and a pursuit's body after each round) is told:
+  - `RULES`: each rule of the path as it is written, its name and its `%%` sentence with the slots unbound;
+  - `PATH`: the rows said (the same cone, the same rows the sentences came from), in order: the ground rule, what it
+    took and what it left; a row that rests on a person's word is marked;
+  - `WORDS`: the person's own word for a value a row binds (a nameless class's).
+- **Each rule once in a task** (`loopPath`, the task's given rules): a pursuit's rounds fire the same few rules step
+  after step (`no_progress`, `progress`), so from the second time a round is one PATH line. A rule's sentence costs
+  its tokens once; another task is given it anew.
+- **How to read it** is in the task runner's charter (`app.go taskCharter`): what the blocks are, that the lines are
+  one chain, that only what the last lines left is said, and two worked examples taken from localhost traces (a
+  round's verdict; a cause and an idea).
+- **An idea's reason** is not said twice to a task: its chain is the path's lines.
+- **Another pursuit's count is not a question's to say.** A thing a person says is a round of every pursuit with no
+  body (`pursuitSaid`); what that round left of its budget and patience is not in the cone of the question that only
+  passed it. Its end is.
+- **Her memory** (`EARLIER`, tasks.Mechanisms.Recall) is not put before the requests of a task her rules started: its
+  goal is her host's words. A person's task has it as before.
+
+Found by one traced case on localhost (nina-narratives `evaluation/loop/trace.py`), fixed with it:
+- a wish taken up: her voice is told a task of hers acts on it, and neither asks what to do nor does it itself;
+- the acting task's goal gives her planner's way and recommends nothing her rules refuse;
+- its end reaches the person as news; a wish no reading shows as reached is asked about, and awaits their word.
+
 ## What stays in Go (control, not narration)
 
 - **Routing a deed to its tool**, held and asked deeds, the card, carried-out proposals: `loopRoute`, `loopAskPerson`,

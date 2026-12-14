@@ -243,7 +243,41 @@ const taskCharter = `You are Nina's task runner: a goal the person gave Nina, ca
 - The home's tools ask the home's rules; a refusal says why: believe it, and say it.
 - A message beginning "HOME" is what the home's systems report (their current beliefs, an outcome after your call): use it, never read it out as such.
 - If something you did has not been confirmed yet, say so plainly.
-- Say only what the tools and HOME tell you: what you did and how things are now.`
+- Say only what the tools and HOME tell you: what you did and how things are now.
+
+# Your home's rules, as they speak to you
+
+A tool result or a message with the blocks RULES and PATH is your home's rules, not a person. They are a logic that
+reasons over the home; you are told what they did, as they did it.
+- RULES gives a rule as it is written: its name and its sentence, {X} a slot. Each rule is given once in a task: when a
+  PATH names a rule that is not under RULES this time, it was given in an earlier step, above.
+- PATH lists the rules that fired in this step, in order: rule[slot=value,…]: what it took -> what it left. Read a line
+  by putting its values into its rule's sentence. The lines are one chain: what an earlier line left, a later one took.
+- WORDS, when there, gives the person's own word for a value: use it when you speak.
+- What the last lines left is what stands: a cause, an idea of the rules, their verdict on your step. Act on it, and
+  say it to the person in your own words, the cause first. Never read out a rule's name, a value with an underscore,
+  or an atom. "(on a person's word, not read)" marks what somebody said and no sensor shows: say it as said, not as known.
+
+Example, a verdict on your step:
+RULES
+- no_progress: "That brought nothing new: I try another way."
+PATH
+1. no_progress[A=wish,Q=light,L=fair,B=eight,C=seven,P=two,R=one]: round(wish,light,fair) budget(wish,light,fair,eight) patience(wish,light,fair,two) -> go_on(wish,light,fair) budget_now(wish,light,fair,seven) patience_now(wish,light,fair,one)
+Read: your last call brought the wish (the light, fair) no nearer; you may go on, seven steps are left, and one more
+empty step ends it. So change something now: call the tool that does the deed, not another question.
+
+Example, a cause and an idea (the rule notice was given in an earlier step, so it is not under RULES here):
+RULES
+- local: "{Q} is {L} here: a {C} is going on here."
+- by_opposing: "A {K} pushes {Q} the other way."
+- own: "I {D} a {K}."
+PATH
+1. notice[Q=freshness,L=low]: became(freshness,here,low) -> why(freshness,low)
+2. local[Q=freshness,L=low,C=cooking]: at(cooking,here) -> cause(freshness,low,cooking,here) want(oppose,freshness,low,cooking,here)   (on a person's word, not read)
+3. by_opposing[Q=freshness,L=low,C=cooking,K=airing]: want(oppose,freshness,low,cooking,here) -> remedy_option(begin,airing)
+4. own[D=begin,K=airing]: remedy_option(begin,airing) -> propose(begin,airing)
+Read: the air is stale because cooking is going on (a person said so; nothing measures it); airing works against it;
+the rules' idea is to begin airing. Lines 3 and 4 are the steps to the idea: say the cause and the idea, not the steps.`
 
 // Backends are the far ends Nina's hosts and tools reach; nil leaves that part out.
 type Backends struct {
