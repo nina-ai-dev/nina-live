@@ -512,7 +512,7 @@ func withIt(params map[string]any) map[string]any {
 	p := maps.Clone(props)
 	// its meaning told once, in each mind's own prompt (prompts/voice.md, Acts; the task runner's charter), not on
 	// each tool (the user, 2026-12-14: "please check tokens they occupy")
-	p["it"] = map[string]any{"type": "boolean", "description": "true when their words name the deed and no thing: see `it` in your instructions"}
+	p["it"] = map[string]any{"type": "boolean", "description": "true only for a thing before them (a touched card, a ringing timer): see `it` in your instructions"}
 	out["properties"] = p
 	return out
 }

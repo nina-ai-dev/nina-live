@@ -38,7 +38,7 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 	v, _ := os.ReadFile(voice)
 	vs := string(v)
 	shared := vs[strings.Index(vs, "- step: they asked"):strings.Index(vs, "Name the act the turn was")]
-	shared += vs[strings.Index(vs, "Name the act the turn was") : strings.Index(vs, "Leave the thing's own field empty then.\n")+len("Leave the thing's own field empty then.\n")]
+	shared += vs[strings.Index(vs, "Name the act the turn was") : strings.Index(vs, "and leave `it` out.\n")+len("and leave `it` out.\n")]
 	today = strings.Replace(today, "- request: they want it, now.\n", "- request: they want it, now (or wish it: \"I would like\", \"I want\").\n", 1)
 	today = strings.Replace(today, "Name the act the turn was, never the one that gets a thing done.\n", shared, 1)
 	// and "go to sleep" said to her is about her (Pascal, 2026-12-14: it set the home's night scene)
@@ -215,12 +215,13 @@ func TestTheSharedArgumentsAreToldOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, w := range []string{"- step: they asked for something else", "I would like", "`evidence`", "`also`",
-		"`for_minutes`: only when they asked for it for a limited time", "`it`: true when their words name the deed"} {
+		"`for_minutes`: only when they asked for it for a limited time", "`it`: true only when their words name the deed",
+		"name it yourself (its number, as HOME lists it) and leave `it` out"} {
 		if !strings.Contains(string(v), w) {
 			t.Errorf("CONTROL: the protocol does not tell %q", w)
 		}
 	}
-	if !strings.Contains(taskCharter, "`it`: true when the person's words name the deed") {
+	if !strings.Contains(taskCharter, "`it`: true only when the person's words name the deed") {
 		t.Error("the task runner is not told what `it` is")
 	}
 }
