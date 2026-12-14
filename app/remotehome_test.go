@@ -14,6 +14,7 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/nina-ai-dev/nina-live/core"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
@@ -114,9 +115,17 @@ func TestHerHomeIsItsOwnProcess(t *testing.T) {
 		t.Errorf("moody host: %v", ok)
 	}
 	host.OnEvent("glow", []string{"warm"}, nil)
+	if c, ok := host.(metishome.Concluder); !ok {
+		t.Error("a plugin's host is not told what a rule concluded")
+	} else {
+		c.OnConcluded("glow[O=amber]", []string{"engage(amber,asked)", "ok"}, nil)
+		c.OnConcluded("her_off[]", nil, nil)
+	}
 	calls := strings.Join(got(), "\n")
 	for _, w := range []string{`nina_home_do {"kind":"light","op":"on","role":"bedroom","value":1}`, `nina_home_music {"op":"play","url":"http://jazz"}`,
-		`nina_home_host {"args":["warm"],"name":"glow","op":"event","package":"glow","payload":null}`} {
+		`nina_home_host {"args":["warm"],"name":"glow","op":"event","package":"glow","payload":null}`,
+		`nina_home_host {"effects":["engage(amber,asked)","ok"],"name":"glow[O=amber]","op":"event","package":"glow","payload":null}`,
+		`nina_home_host {"effects":[],"name":"her_off[]","op":"event","package":"glow","payload":null}`} {
 		if !strings.Contains(calls, w) {
 			t.Errorf("not asked %s:\n%s", w, calls)
 		}

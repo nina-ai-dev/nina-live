@@ -760,6 +760,19 @@ func (r *remoteHost) OnEvent(name string, args []string, payload map[string]any)
 	}
 }
 
+// OnConcluded: what the fired rule concluded (metishome.Concluder), told in the same event as its name, so a plugin's
+// host need not know a rule by it; a plugin of before reads the name alone.
+func (r *remoteHost) OnConcluded(name string, effects []string, payload map[string]any) {
+	ctx, cancel := callCtx()
+	defer cancel()
+	if effects == nil {
+		effects = []string{} // a rule that concludes nothing: told so
+	}
+	if err := r.h.call(ctx, homeToolPrefix+"host", map[string]any{"package": r.pkg, "op": "event", "name": name, "effects": effects, "payload": payload}, nil); err != nil {
+		stdlog.Printf("home: %v", err)
+	}
+}
+
 func (r *remoteHost) Name(handle string) (string, bool) {
 	ctx, cancel := callCtx()
 	defer cancel()
