@@ -1102,11 +1102,11 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 	if g == nil || v == nil {
 		return "done", "Your home's rules are not here now: decide by what you see, and say what you assumed."
 	}
+	// a coming said of no place: where it is, her rules say (influence placed_outside, placed_here: a phenomenon comes
+	// from outside); told here meanwhile, and as they place it after (step 0, M8, s-2d98c0b9)
+	unsaid := s == "" && what == "coming" && k.knows("ahead_unsaid(")
 	if s == "" {
 		s = "here"
-		if what == "coming" && k.within(c, "phenomenon") {
-			s = "outside"
-		}
 	}
 	if !v.sphere[s] {
 		return "error", "where: one of " + strings.Join(v.ss, ", ")
@@ -1286,7 +1286,11 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			return "error", "occurrence: one of " + strings.Join(v.os, ", ")
 		}
 		k.loopTellAs(who, "coming_"+c, s, comingStands)
-		atoms = append(atoms, fmt.Sprintf("ahead(%s,%s)", c, s))
+		if unsaid {
+			atoms = append(atoms, fmt.Sprintf("ahead_unsaid(%s)", c))
+		} else {
+			atoms = append(atoms, fmt.Sprintf("ahead(%s,%s)", c, s))
+		}
 		noted = fmt.Sprintf("%s is coming %s", k.wordFor(c), whereWord(s))
 	case "over":
 		switch {
@@ -1354,6 +1358,16 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			}
 			k.loop.mu.Unlock()
 		}()
+	}
+	if unsaid { // where her rules placed what is coming (influence placed): the world keeps it so
+		for _, a := range out {
+			if n, x := atomOf(a); n == "placed" && len(x) == 2 && x[0] == c && x[1] != s {
+				s = x[1]
+				k.loopTellAs(who, "coming_"+c, s, comingStands)
+				noted = fmt.Sprintf("%s is coming %s", k.wordFor(c), whereWord(s))
+			}
+		}
+		d["where"] = s
 	}
 	got.task = task
 	text = k.loopConcluded(map[bool]string{false: "asked: ", true: "her search found: "}[mine]+strings.Join(atoms, " "), atoms, out, got, mine)
