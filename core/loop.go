@@ -1183,9 +1183,10 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		}
 		k.loopLog("lift", map[string]any{"who": who, "what": what, "quality": q, "direction": bent, "felt": felt, "beyond": beyond, "words": words})
 		switch {
-		case bent == "enough": // it is right for them as it is: what was felt and wanted stands no longer
+		case bent == "enough": // it is right for them as it is: what was felt stands no longer. The wish's end is her
+			// rules' (pursuit enough: satisfied, which ends it: pursuitEnd); step 0, M3's half (s-2d98c0b9). The level said
+			// goes with the precedence of a level (wave B)
 			k.loopTellAs(who, "level_"+q+"_here", "", 0)
-			k.loopTellAs(who, "wanted_"+q, "", 0)
 			k.loopShow()
 			return "done", fmt.Sprintf("Noted: the %s is right for them as it is now. Nothing more is done for it.", plainWord(q))
 		case beyond != "":
@@ -1194,17 +1195,9 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		case felt != "": // the world says again what is fair for this person: to them it is so, whatever is read
 			k.loopTellAs(who, "level_"+q+"_here", felt, levelStands)
 			k.loopTellAs(who, "shift_"+q, bent, shiftStands)
-		case k.loopLevel(q, "here") == "":
-			// no reading: their word is the only one, and it says how it is for them (her rules' lacks: more says it is
-			// low, less that it is high). Asked back instead, the wish was lost (localhost, 2026-12-11: "too noisy, I
-			// would like it quieter" kept nothing)
-			lacks := map[string]string{"more": "low", "less": "high"}[bent]
-			if lacks == "" {
-				return "done", fmt.Sprintf("Your home has no reading of the %s here: ask what they feel (too high, too low) and call "+
-					"this with what=is.", plainWord(q))
-			}
-			k.loopTellAs(who, "level_"+q+"_here", lacks, levelStands)
 		}
+		// nothing read here: their word says how it is for them, and that is her rules' too (pursuit relative_unread:
+		// felt, above). Step 0, M1 (s-2d98c0b9): the host's own copy of the lacks table is gone
 		l = "fair"
 	}
 	switch what {
