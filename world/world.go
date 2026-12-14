@@ -128,6 +128,9 @@ type DirectorPart struct {
 	Kept  map[string]int `json:"kept"`
 	Key   string         `json:"key"`
 	Asked []Asked        `json:"asked,omitempty"`
+	// Unread: a row of it in the log that did not parse (a kept row, or a question asked after it): what it kept is not
+	// known, so her host starts her director anew as for a memory it cannot take (core startKeeping). Never written.
+	Unread string `json:"-"`
 }
 
 type genesis struct {
@@ -256,12 +259,20 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 		case "snapshot":
 		case "kept": // her director's kept memory at a start: the questions after it are asked again on it
 			var x DirectorPart
-			if json.Unmarshal(e.Data, &x) == nil {
-				w.pending = &x
+			if err := json.Unmarshal(e.Data, &x); err != nil { // not skipped: the questions after it would be asked on an older one
+				x = DirectorPart{Unread: fmt.Sprintf("its kept row %d does not parse: %v", e.Seq, err)}
 			}
+			w.pending = &x
 		case "asked":
 			var x Asked
-			if json.Unmarshal(e.Data, &x) == nil && w.pending != nil { // none: what it was asked on is gone
+			err := json.Unmarshal(e.Data, &x)
+			switch {
+			case w.pending == nil: // none: what it was asked on is gone
+			case err != nil:
+				if w.pending.Unread == "" {
+					w.pending.Unread = fmt.Sprintf("a question asked of it, row %d, does not parse: %v", e.Seq, err)
+				}
+			default:
 				w.pending.Asked = append(w.pending.Asked, x)
 			}
 		case "checkpoint":

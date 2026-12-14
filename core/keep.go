@@ -144,7 +144,11 @@ func (k *Core) startKeeping() error {
 	rep := map[string]any{}
 	if pend != nil {
 		rep["kept"], rep["pending"] = len(pend.Kept), len(pend.Asked)
-		if why, dropped := k.restoreKept(pend, inner, rep); why != "" {
+		why, dropped := "its record: "+pend.Unread, len(pend.Asked)
+		if pend.Unread == "" {
+			why, dropped = k.restoreKept(pend, inner, rep)
+		}
+		if why != "" {
 			if err := k.Home.DirectorAnew(); err != nil {
 				return fmt.Errorf("her director's kept memory: %s; built anew: %w (rules.keep: false starts without it)", why, err)
 			}

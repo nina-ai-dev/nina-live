@@ -207,14 +207,23 @@ func TestAReadingsQuestionIsWrittenWithTheReadings(t *testing.T) {
 // ways it fails: a memory that is not put back, and a question that fails when asked again. CONTROL: the same log
 // with no failing step restores and asks again, as after a crash.
 func TestAReplayThatFailsStartsHerDirectorAnew(t *testing.T) {
-	for _, how := range []string{"control", "memory", "question"} {
+	for _, how := range []string{"control", "memory", "question", "row", "asked row", "atom"} {
 		path := filepath.Join(t.TempDir(), "nina.db")
 		r := keptRig(t, path, true)
 		key := r.k.keptNow().Key
 		if how == "memory" { // her key, and an atom that is no memory of her director's
 			r.k.Log.Append(r.k.Cfg.Now(), world.Stream, "kept", "", "", world.DirectorPart{Kept: map[string]int{"noted(begin,cooking)": 1}, Key: key}, 1)
 		}
+		if how == "row" { // a kept row that is no director part (claudia's case 10, json)
+			r.k.Log.Append(r.k.Cfg.Now(), world.Stream, "kept", "", "", map[string]any{"kept": "not a memory", "key": key}, 1)
+		}
+		if how == "atom" { // a kept atom that does not parse (claudia's case 10, atom)
+			r.k.Log.Append(r.k.Cfg.Now(), world.Stream, "kept", "", "", world.DirectorPart{Kept: map[string]int{"going(cooking": 1}, Key: key}, 1)
+		}
 		r.k.Log.Append(r.k.Cfg.Now(), world.Stream, "asked", "", "", world.Asked{At: 1, Atoms: []string{"noted(begin,cooking)"}, Seed: 3}, 1)
+		if how == "asked row" { // a question whose row does not parse: what was asked after the kept part is not known
+			r.k.Log.Append(r.k.Cfg.Now(), world.Stream, "asked", "", "", map[string]any{"atoms": "not a question"}, 1)
+		}
 		if how == "question" { // a question her rules refuse (an atom that is not her host's to put in)
 			r.k.Log.Append(r.k.Cfg.Now(), world.Stream, "asked", "", "", world.Asked{At: 2, Atoms: []string{"nonsense(x)"}, Seed: 5}, 1)
 		}
