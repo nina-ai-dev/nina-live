@@ -41,6 +41,8 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 	shared += vs[strings.Index(vs, "Name the act the turn was") : strings.Index(vs, "Leave the thing's own field empty then.\n")+len("Leave the thing's own field empty then.\n")]
 	today = strings.Replace(today, "- request: they want it, now.\n", "- request: they want it, now (or wish it: \"I would like\", \"I want\").\n", 1)
 	today = strings.Replace(today, "Name the act the turn was, never the one that gets a thing done.\n", shared, 1)
+	// and "go to sleep" said to her is about her (Pascal, 2026-12-14: it set the home's night scene)
+	today = strings.Replace(today, "a request for the night scene where that card is available.", "a request for the night scene where that card is available; \"go to sleep\" or \"sleep now\" said to you is about you, never the home: it changes nothing.", 1)
 	if house != today {
 		a, b := []rune(house), []rune(today)
 		i := 0
