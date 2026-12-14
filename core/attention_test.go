@@ -103,6 +103,8 @@ func TestATouchedPlaceIsToldOfAndAContactIsNot(t *testing.T) {
 		}
 		return Entry{}, errors.New("unknown")
 	}
+	// the place is weighed over the contact: which of two is taken is a weighted draw, and this is not its test
+	r.k.Cfg.AttendWeights = func() map[string]float64 { return map[string]float64{"place touched": 1, "person touched": 0} }
 	toldOf := func() (n int) {
 		r.v.mu.Lock()
 		defer r.v.mu.Unlock()
