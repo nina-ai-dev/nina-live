@@ -253,3 +253,63 @@ func TestAReplayThatFailsStartsHerDirectorAnew(t *testing.T) {
 		}
 	}
 }
+
+// askedWritten: the questions to her director written to her log (rules.keep).
+func askedWritten(t *testing.T, r *rig) int {
+	t.Helper()
+	n := 0
+	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Stream == world.Stream && e.Kind == "asked" {
+			n++
+		}
+		return nil
+	})
+	return n
+}
+
+// stepsForEver: a director whose every answer asks for another step (a rule that would, a bug).
+type stepsForEver struct{ n *int }
+
+func (d stepsForEver) Question(atoms ...string) ([]string, error) {
+	*d.n++
+	return []string{stepWanted}, nil
+}
+
+// Her host gives next steps at once while her rules ask for them, each written as a question, and at most stepCap
+// after one question: a director that asks for ever is cut there, and the cut is logged; her host never sees the
+// request. CONTROL: a director that asks for none is asked once.
+func TestHerHostsStepsAreCapped(t *testing.T) {
+	r := keptRig(t, filepath.Join(t.TempDir(), "nina.db"), true)
+	before := askedWritten(t, r)
+	var n int
+	d := keptDirector{k: r.k, inner: stepsForEver{&n}}
+	var out []string
+	var err error
+	r.k.Home.Hold(func() { out, _, err = d.QuestionFired("noted(begin,cooking)") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1+stepCap || askedWritten(t, r)-before != 1+stepCap {
+		t.Errorf("asked %d, written %d, want %d", n, askedWritten(t, r)-before, 1+stepCap)
+	}
+	if slices.Contains(out, stepWanted) {
+		t.Errorf("her host was handed the request: %v", out)
+	}
+	capped := false
+	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		capped = capped || e.Stream == "ontology" && e.Kind == "steps_capped"
+		return nil
+	})
+	if !capped {
+		t.Errorf("the cap was not logged")
+	}
+	n = 0
+	plain := keptDirector{k: r.k, inner: r.k.gate.L.D.(keptDirector).inner}
+	r.k.Home.Hold(func() { _, _, err = plain.QuestionFired("noted(begin,cooking)") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := askedWritten(t, r) - before - 1 - stepCap; got != 1 {
+		t.Errorf("CONTROL: a question that asks for no step was written %d times", got)
+	}
+}

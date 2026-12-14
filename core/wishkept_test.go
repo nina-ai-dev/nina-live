@@ -24,7 +24,7 @@ import (
 // stays as it is.
 // NINA_WISH_KEEP_MORE=cause,because keeps those too: the diagnosis that the wipe of the cause is what stops the unit.
 var pursuitKept = []string{"pursuing", "budget", "patience", "awaits", "serves", "waits_on", "doing", "asks", "closed",
-	"answered", "wayless", "unexplained", "opening", "relook", "retrying", "seeking", "blind", "going"}
+	"answered", "wayless", "unexplained", "opening", "relook", "retrying", "seeking", "blind", "looked", "going"}
 
 // wishExtraKept: kept beside the unit's own (a diagnosis: NINA_WISH_KEEP_MORE=cause,because)
 var wishExtraKept []string
@@ -147,8 +147,32 @@ func TestUnderTheWipeASecondWay(t *testing.T) {
 	}
 	_, x := atomOf(first[0])
 	done := "done(" + x[0] + "," + x[1] + ")"
-	out = ask(t, r, append(slices.Clone(read), "at("+x[1]+",here)", done)...)
+	// the done question through her host's own path (nothing carried out), so what her narration makes of the relook
+	// shows: its sentence is one of her lines (her context), never said to the person (the controller, step 3 point 3)
+	notes := len(r.v.notes)
+	var got loopGot
+	var err error
+	out, got, err = r.k.loopTold(r.k.gate, false, nil, r.k.knownOnly(append(slices.Clone(read), "at("+x[1]+",here)", done))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(out)
+	text := r.k.loopConcluded("asked: "+done, nil, out, got, true)
+	relook := ""
+	for _, f := range got.fired {
+		if strings.HasPrefix(f.Rule, "way_again") {
+			relook = r.k.sayRule(f.Doc, f.Rule, f.Consume, nil)
+		}
+	}
 	t.Logf("%s: out %v", done, picked(out, shown...))
+	t.Logf("           the relook's line %q; her answer %q; said %v", relook, text, r.v.notes[notes:])
+	if relook != "" {
+		for _, n := range r.v.notes[notes:] {
+			if strings.Contains(n, relook) || strings.Contains(n, "look again") {
+				t.Errorf("the relook was said to the person: %q", n)
+			}
+		}
+	}
 	t.Logf("           kept %v", kept(r))
 	out = ask(t, r, read...) // a beat with only the readings: her host's next question
 	t.Logf("readings:  out %v", picked(out, shown...))
@@ -180,5 +204,28 @@ func TestUnderTheWipeNoOtherWay(t *testing.T) {
 	}
 	if left := kept(r); len(left) > 0 { // a way closed for this wish, kept after it, is closed for the next one too
 		t.Errorf("the pursuit is over and her director still keeps %v", left)
+	}
+}
+
+// A row of the experiment's matrix that ended in silence: the cause is known (dehumidifying makes the air dry) and her
+// rules pool no way for it. The look asks for a next step; her host gives it at once, in the same question, and her
+// stop is said there. EXPECTED: given_up(wish, humidity, fair, stuck) out of the wish's own question, two questions
+// written (the wish, the step), nothing of the pursuit kept after it.
+func TestUnderTheWipeNoWayPooled(t *testing.T) {
+	r := wishRig(t)
+	out := ask(t, r, "level_is(humidity,here,low)", "at(dehumidifying,here)", "wish(humidity)")
+	t.Logf("wish:      out %v", picked(out, append(shown, "given_up(", "step_wanted", "looked(")...))
+	t.Logf("           kept %v", kept(r))
+	if !slices.Contains(out, "given_up(wish,humidity,fair,stuck)") {
+		t.Errorf("her stop was not said")
+	}
+	if slices.Contains(out, stepWanted) {
+		t.Errorf("her host was handed the step's request: %v", out)
+	}
+	if left := kept(r); len(left) > 0 {
+		t.Errorf("the pursuit is over and her director still keeps %v", left)
+	}
+	if n := askedWritten(t, r); n != 2 {
+		t.Errorf("%d questions written, want 2 (the wish, its step)", n)
 	}
 }

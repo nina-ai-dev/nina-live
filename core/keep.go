@@ -60,7 +60,33 @@ func (d keptDirector) Question(atoms ...string) ([]string, error) {
 	return out, err
 }
 
+// The member's multi-step run (rules-run-on step 3, nina-controller): her rules conclude step_wanted when something
+// is left for after this quiescence (a first look whose way is pooled only by it); her host then gives the edge
+// next_step at once, a question of its own (written and seeded as any, so a replay gives it again), and what it
+// concludes is the first question's too. At most stepCap steps after one question: a rule that asks for steps for
+// ever is a bug, logged when the cap is hit.
+const (
+	stepWanted = "step_wanted"
+	nextStep   = "next_step"
+	stepCap    = 4
+)
+
 func (d keptDirector) QuestionFired(atoms ...string) ([]string, []ontolink.Fired, error) {
+	out, fired, err := d.asked(atoms...)
+	for n := 0; err == nil && slices.Contains(out, stepWanted); n++ {
+		out = slices.DeleteFunc(out, func(a string) bool { return a == stepWanted })
+		if n == stepCap {
+			d.k.Log.Append(d.k.Cfg.Now(), "ontology", "steps_capped", "", "", map[string]any{"asked": atoms, "steps": n}, 1)
+			break
+		}
+		more, mf, e := d.asked(nextStep)
+		out, fired, err = append(out, more...), append(fired, mf...), e
+	}
+	return slices.DeleteFunc(out, func(a string) bool { return a == stepWanted }), fired, err
+}
+
+// asked: one question to her director, written before her host acts on it.
+func (d keptDirector) asked(atoms ...string) ([]string, []ontolink.Fired, error) {
 	k := d.k
 	k.keep.n++
 	seed := (uint64(time.Now().UnixNano()) ^ k.keep.n<<32) | 1
