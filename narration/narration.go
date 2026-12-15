@@ -373,8 +373,11 @@ func rowOf(e nlog.Event) (Row, bool) {
 			r.Text = fmt.Sprintf("question to the director: %.400s", b)
 			return r, true
 		case "tick-held":
-			r.Domain, r.Kind = s("domain"), "held"
-			r.Text = fmt.Sprintf("held: %s's %s waits (%s)", s("domain"), s("rule"), s("why"))
+			// the move by its name as a move, and in the moves block with its meaning (r.Rule), never a bare word the
+			// model takes for the thing ("music's something waits": revisor's narration-heldout.md row 2)
+			r.Domain, r.Kind, r.Rule = s("domain"), "held", s("rule")
+			base, _, _ := strings.Cut(r.Rule, "[")
+			r.Text = fmt.Sprintf("held: %s's move %s waits (%s)", s("domain"), strings.ReplaceAll(base, "_", " "), s("why"))
 			return r, true
 		case "tick-error":
 			r.Domain, r.Kind = s("domain"), "error"

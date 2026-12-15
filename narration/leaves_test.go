@@ -92,8 +92,8 @@ func TestVentilationProposalKeepsItsActualSource(t *testing.T) {
 // intent first, a device that only repeats the domain left out. CONTROL: a device that names a thing stays.
 func TestTheRequestRowSaysTheCallInWords(t *testing.T) {
 	for args, want := range map[string]string{
-		`{"device":"music","intent":"something else"}`:           `request: Nina proposed music: intent "something else" (answered done)`,
-		`{"device":"hall light","intent":"ON"}`:                  `request: Nina proposed lights: intent "ON", device "hall light" (answered done)`,
+		`{"device":"music","intent":"something else"}`:          `request: Nina proposed music: intent "something else" (answered done)`,
+		`{"device":"hall light","intent":"ON"}`:                 `request: Nina proposed lights: intent "ON", device "hall light" (answered done)`,
 		`{"intent":"SET","duration_s":600,"label":"the bread"}`: `request: Nina proposed timers: intent "SET", duration s 600, label "the bread" (answered done)`,
 	} {
 		var a map[string]any
@@ -106,5 +106,24 @@ func TestTheRequestRowSaysTheCallInWords(t *testing.T) {
 		if !strings.HasPrefix(r.Text, want) || strings.ContainsAny(r.Text, "{}") {
 			t.Errorf("%s: %s, want %s", args, r.Text, want)
 		}
+	}
+}
+
+// A held move is named as a move, and it is in the moves block with its meaning, as a fired one is (revisor's
+// narration-heldout.md: `held: music's something waits (no grant: not the holder)` was told back with "something" as
+// the thing). CONTROL: a held row without its rule is not in the block.
+func TestAHeldMoveIsInTheMovesBlock(t *testing.T) {
+	r := row(t, "tick", "tick-held", "", map[string]any{"domain": "music", "rule": "something",
+		"why": "no grant: music does not hold the speaker"})
+	if r.Text != "held: music's move something waits (no grant: music does not hold the speaker)" {
+		t.Errorf("the row: %s", r.Text)
+	}
+	n := &Narrator{Rules: func(string) string { return "- move something: play what the person likes now, no kind named" }}
+	if got := n.rulesOf([]Row{r}); len(got) != 1 || got[0].Entry != "move something: play what the person likes now, no kind named" {
+		t.Errorf("the moves block: %+v", got)
+	}
+	r.Rule = ""
+	if got := n.rulesOf([]Row{r}); len(got) != 0 {
+		t.Errorf("CONTROL: a row with no rule in the block: %+v", got)
 	}
 }

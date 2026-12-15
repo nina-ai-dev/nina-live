@@ -215,7 +215,7 @@ func TestNeverThinned(t *testing.T) {
 	rows := []Row{
 		{Kind: "rule", Domain: "lights", Status: "refused", Rule: "on_already[L=l13]", Text: "lights (result, refused) [noticed] by move on already [L=l13]: the hallway light is already on."},
 		{Kind: "surprise", Domain: "lights", Rule: "watch[L=l13]", Text: "surprise (lights): the hallway light did not answer"},
-		{Kind: "held", Domain: "lights", Rule: "light_on[L=l13]", Text: "held: lights's light_on waits"},
+		{Kind: "held", Domain: "lights", Rule: "light_on[L=l13]", Text: "held: lights's move light on waits"},
 		{Kind: "error", Domain: "lights", Rule: "light_on[L=l13]", Text: "error: mapper"},
 		{Kind: "rule", Domain: "lights", Rule: "sweep_off[L=l13]", Text: "lights (event) [did] by move sweep off [L=l13]: I turn the hallway light off for the scene."},
 		{Kind: "rule", Domain: "lights", Rule: "vacant_off[L=l13]", Text: "lights (event) [noticed] by move vacant off [L=l13]: later."},
