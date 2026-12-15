@@ -1,4 +1,4 @@
-# metis rows — catalog tuya_adapter_port v1; GENERATED, do not edit.
+# metis rows — catalog tuya_port v1; GENERATED, do not edit.
 W 1
 E individuals individual is_a known_as
 E offering offered does fits told_by usual persons filled runs fired_by approved_for by reaches
@@ -19,10 +19,11 @@ T report - open
 T sensor - base
 T skill - base
 T tuya_light individual open
+T tuya_switch individual open
 T tuya_verb offered closed on off brightness
 T tuya_cmd command closed tuya_control
 T tuya_own own closed tuya_devices tuya_sensors
-T tuya_notion notion closed light
+T tuya_notion notion closed light switch thermometer
 T tuya_gauge sensor closed temperature humidity
 H approved_for
 H by
@@ -32,7 +33,9 @@ h on action on
 H does
 h brightness set *tuya_light
 h off end *tuya_light
+h off end *tuya_switch
 h on begin *tuya_light
+h on begin *tuya_switch
 H drafts
 H filled
 H fired_by
@@ -45,7 +48,22 @@ H happened
 H hosted
 H is_a
 h *tuya_light lighting
+h *tuya_switch function
 H known_as
+h *tuya_light dc
+h *tuya_light dd
+h *tuya_light dj
+h *tuya_light fwd
+h *tuya_light gyd
+h *tuya_light tgkg
+h *tuya_light tgq
+h *tuya_light tyndj
+h *tuya_light xdd
+h *tuya_switch cz
+h *tuya_switch dlq
+h *tuya_switch kg
+h *tuya_switch pc
+h *tuya_switch tdq
 H measures
 H notes
 H opens_wait
@@ -73,7 +91,9 @@ h on tuya_control
 H shows
 H signs
 H stands_for
-h light broad lighting
+h light broad device
+h switch broad device
+h thermometer broad device
 H tells
 h humidity
 h temperature

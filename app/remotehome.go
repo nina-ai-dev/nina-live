@@ -110,10 +110,11 @@ type remoteHome struct {
 
 	// found: its devices at its last discovery (foundOK: it was reached), and its home as the semantic world takes it
 	// when it tells that itself (HOME-MODEL.md step 6), for a subject package (subject.go)
-	found     []homeDevice
-	foundHome json.RawMessage
-	foundOK   bool
-	justFound bool // found behind her start, not yet told her world (homelast.go)
+	found      []homeDevice
+	foundKinds []foundKind // its devices by their labels, as its discovery gave them (declareFound)
+	foundHome  json.RawMessage
+	foundOK    bool
+	justFound  bool // found behind her start, not yet told her world (homelast.go)
 	// rediscover: a provider asks her to discover its home again (home_rediscover: Home Assistant back after a loss),
 	// or its process started anew; the first's, shared by the others (subject.go)
 	rediscover chan string
@@ -328,13 +329,12 @@ func (h *remoteHome) wireUp(ctx context.Context, c Config) (registry.HomeWiring,
 			Report  json.RawMessage `json:"report"`
 			Summary string          `json:"summary"`
 			Notes   []string        `json:"notes"`
+			Kinds   []foundKind     `json:"kinds"`
 		}
 		if err := h.call(ctx, homeToolPrefix+"discover", map[string]any{"prev": string(prev), "overrides": string(ov)}, &d); err != nil {
 			return nil, err
 		}
-		h.mu.Lock()
-		h.found, h.foundHome, h.foundOK = d.Devices, d.Home, true
-		h.mu.Unlock()
+		h.setFound(d.Devices, d.Home, d.Kinds)
 		if len(d.Map) == 0 || string(d.Map) == "null" {
 			if d.Devices == nil {
 				return nil, fmt.Errorf("%s discovers no home", h.name)

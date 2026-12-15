@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -103,6 +104,45 @@ func (t *toolTie) UnmarshalYAML(n *yaml.Node) error {
 		return fmt.Errorf("line %d: a class with one deed, or with by and deeds", n.Line)
 	}
 	return nil
+}
+
+// meant: one deed a tool's call can be, on its class, and the value of its argument that says it ("": a tool that is
+// one verb).
+type meant struct{ deed, class, value string }
+
+// meant: every deed a tool's calls can be. A verb over kinds of device (its port's Offer.Kinds) is each kind's deed,
+// each said once, so her plans and her tasks' list know what it does on every kind it reaches, as her link's
+// Offer.meanings does; which one a call is, the called device's kind says (deed).
+func (t toolTie) meant() []meant {
+	if t.Read || t.Host {
+		return nil
+	}
+	var out []meant
+	each := func(d deedTie, value string) {
+		if d.Class == "" {
+			d.Class = t.Class
+		}
+		ds := []deedTie{d}
+		if len(d.Kinds) > 0 {
+			ds = nil
+			for _, k := range slices.Sorted(maps.Keys(d.Kinds)) {
+				ds = append(ds, d.Kinds[k])
+			}
+		}
+		for _, x := range ds {
+			if m := (meant{x.Deed, x.Class, value}); x.Deed != "" && !slices.Contains(out, m) {
+				out = append(out, m)
+			}
+		}
+	}
+	if t.By == "" {
+		each(deedTie{Deed: t.Deed, Class: t.Class, Kinds: t.Kinds}, "")
+		return out
+	}
+	for _, v := range slices.Sorted(maps.Keys(t.Deeds)) {
+		each(t.Deeds[v], v)
+	}
+	return out
 }
 
 // deed: the deed this call is, and its class ("" a read).
@@ -423,19 +463,12 @@ func stepTools(ps []Plugin, disabled map[string]bool, builtins map[string]string
 			return
 		}
 		for tool, t := range ties {
-			if t.Read {
-				continue
-			}
-			if t.Deed != "" {
-				out[t.Deed+" "+t.Class] = append(out[t.Deed+" "+t.Class], tool+" ("+plugin+")")
-				continue
-			}
-			for value, d := range t.Deeds {
-				c := d.Class
-				if c == "" {
-					c = t.Class
+			for _, m := range t.meant() {
+				step := tool + " (" + plugin + ")"
+				if m.value != "" {
+					step = fmt.Sprintf("%s (%s, %s %s)", tool, plugin, t.By, m.value)
 				}
-				out[d.Deed+" "+c] = append(out[d.Deed+" "+c], fmt.Sprintf("%s (%s, %s %s)", tool, plugin, t.By, value))
+				out[m.deed+" "+m.class] = append(out[m.deed+" "+m.class], step)
 			}
 		}
 	}
@@ -487,15 +520,9 @@ func tasksCan(ps []Plugin, disabled map[string]bool) []string {
 				put(t.Reads, "read")
 			case t.Read:
 				bare = true
-			case t.Deed != "":
-				put(t.Class, t.Deed)
 			default:
-				for _, d := range t.Deeds {
-					c := d.Class
-					if c == "" {
-						c = t.Class
-					}
-					put(c, d.Deed)
+				for _, m := range t.meant() {
+					put(m.class, m.deed)
 				}
 			}
 		}

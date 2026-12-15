@@ -147,6 +147,7 @@ func (h *remoteHome) fetchHome(ctx context.Context) {
 	var d struct {
 		Devices []homeDevice    `json:"devices"`
 		Home    json.RawMessage `json:"home"`
+		Kinds   []foundKind     `json:"kinds"`
 	}
 	if err := h.call(ctx, homeToolPrefix+"discover", map[string]any{}, &d); err != nil {
 		stdlog.Printf("home: %s: its discovery again: %v", h.name, err)
@@ -155,9 +156,16 @@ func (h *remoteHome) fetchHome(ctx context.Context) {
 		h.mu.Unlock()
 		return
 	}
+	h.setFound(d.Devices, d.Home, d.Kinds)
+}
+
+// setFound: what its discovery found, kept for her home and her world, and its devices' kinds declared by their
+// labels (adapterport.go declareFound): a deed of its tools that depends on a device's kind is then that kind's.
+func (h *remoteHome) setFound(devices []homeDevice, home json.RawMessage, kinds []foundKind) {
 	h.mu.Lock()
-	h.found, h.foundHome, h.foundOK = d.Devices, d.Home, true
+	h.found, h.foundHome, h.foundKinds, h.foundOK = devices, home, kinds, true
 	h.mu.Unlock()
+	declareFound(h.name, kinds, stdlog.Printf)
 }
 
 // rediscoveries: the channel its providers' asks come on (the first's; a further provider's go to it).

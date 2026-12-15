@@ -10,6 +10,7 @@ package app
 // is the one her ontology states for the plugin's device type (its is_a): no class is named in Go.
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -92,7 +93,7 @@ func adapterFromRows(plugin, rows string) (adapter, error) {
 			if err := reach(tool, o.Reaches); err != nil {
 				return adapter{}, err
 			}
-			t.Deed, t.Class, t.Kinds, t.devices, t.Reaches = o.Deed, o.Class, kindsOf(o.Kinds), devs, o.Reaches
+			t.Deed, t.Class, t.Kinds, t.devices, t.Reaches = o.Deed, o.Class, kindsOf(o), devs, o.Reaches
 			ties[tool] = t
 			continue
 		}
@@ -104,7 +105,7 @@ func adapterFromRows(plugin, rows string) (adapter, error) {
 			if t.Deeds == nil {
 				t.Deeds = map[string]deedTie{}
 			}
-			t.By, t.Deeds[value] = slot, deedTie{Deed: o.Deed, Class: o.Class, Kinds: kindsOf(o.Kinds)}
+			t.By, t.Deeds[value] = slot, deedTie{Deed: o.Deed, Class: o.Class, Kinds: kindsOf(o)}
 		}
 		t.devices = devs
 		if err := reach(tool, o.Reaches); err != nil {
@@ -116,8 +117,14 @@ func adapterFromRows(plugin, rows string) (adapter, error) {
 	return adapter{ties: ties, provides: b.Provides}, nil
 }
 
-// kindsOf: a verb's deed for each kind of device (Offer.Kinds), as ties; nil for a verb with one meaning.
-func kindsOf(k map[string]ontolink.DeedOn) map[string]deedTie {
+// kindsOf: a verb's deed for each kind of device (Offer.Kinds), as ties: a verb on one kind of device (Offer.Device)
+// is that kind's deed alone, so a call on a device of another kind is declined, never taken for it (a switch's
+// brightness is no light's); nil for a verb on no device.
+func kindsOf(o ontolink.Offer) map[string]deedTie {
+	k := o.Kinds
+	if len(k) == 0 && o.Device != "" {
+		k = map[string]ontolink.DeedOn{o.Device: {Deed: o.Deed, Class: o.Class}}
+	}
 	if len(k) == 0 {
 		return nil
 	}
@@ -135,6 +142,9 @@ type devices struct {
 	parent  map[string]string // a type of the port's → the type above it
 	knownAs map[string]string // the plugin's own label for a kind (its discovery's) → that type (known_as)
 	of      map[string]string // a device's name (as the person and the plugin say it, case aside) → its type
+	// labels: a device's name → the label its plugin's discovery gave it (declareDeviceAs), its kind whatever its
+	// port's known_as says it is, the port read before or after
+	labels map[string]string
 }
 
 var pluginDevices = struct {
@@ -158,22 +168,53 @@ func devicesOf(plugin string, types, knownAs map[string]string) *devices {
 }
 
 // declareDeviceAs: her host declares a device by the label the plugin's discovery gives it (a tuya category, a Home
-// Assistant domain), the kind its port says that label names (known_as). A label its port has not is refused: the
-// device stays undeclared, and a deed that depends on its kind is declined, never guessed.
+// Assistant domain), the kind its port says that label names (known_as). A plugin whose port is not read yet keeps the
+// label until it is. A label its port has not is refused: the device stays undeclared, and a deed that depends on its
+// kind is declined, never guessed. label "" forgets the device.
 func declareDeviceAs(plugin, name, label string) error {
 	pluginDevices.Lock()
 	d := pluginDevices.of[plugin]
-	pluginDevices.Unlock()
-	if d == nil {
-		return fmt.Errorf("device %s: plugin %s has no port read", name, plugin)
+	if d == nil { // its port not read yet: the label waits for it
+		d = &devices{of: map[string]string{}}
+		pluginDevices.of[plugin] = d
 	}
-	d.mu.RLock()
-	typ := d.knownAs[label]
-	d.mu.RUnlock()
-	if typ == "" {
+	pluginDevices.Unlock()
+	key := strings.ToLower(strings.TrimSpace(name))
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.of, key)
+	if label == "" {
+		delete(d.labels, key)
+		return nil
+	}
+	if d.labels == nil {
+		d.labels = map[string]string{}
+	}
+	d.labels[key] = label
+	if d.knownAs != nil && d.knownAs[label] == "" {
 		return fmt.Errorf("device %s: %s's port knows no kind as %q", name, plugin, label)
 	}
-	return declareDevice(plugin, name, typ)
+	return nil
+}
+
+// foundKind: one of a provider's devices by its own label, under every name its tools take it by (its discovery's
+// kinds: nina-tuya-plugin nina_home_discover).
+type foundKind struct {
+	Label string   `json:"label"`
+	Names []string `json:"names"`
+}
+
+// declareFound: a provider's discovered devices declared by their labels (declareDeviceAs), each under each of its
+// names; what its port knows no kind of is said, and stays undeclared.
+func declareFound(plugin string, kinds []foundKind, logf func(string, ...any)) {
+	for _, k := range kinds {
+		for _, n := range k.Names {
+			if err := declareDeviceAs(plugin, n, k.Label); err != nil {
+				logf("plugin %s: %v", plugin, err)
+				break
+			}
+		}
+	}
 }
 
 // declareDevice: her host says what one of a plugin's devices is, by a type of its port (ontolink.Link.Device's
@@ -191,6 +232,7 @@ func declareDevice(plugin, name, typ string) error {
 	defer d.mu.Unlock()
 	if typ == "" {
 		delete(d.of, key)
+		delete(d.labels, key)
 		return nil
 	}
 	if _, ok := d.parent[typ]; !ok {
@@ -216,7 +258,11 @@ func (d *devices) kind(t deedTie, args map[string]any) (deedTie, string) {
 	}
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	typ := d.of[strings.ToLower(strings.TrimSpace(name))]
+	key := strings.ToLower(strings.TrimSpace(name))
+	typ := d.of[key]
+	if typ == "" {
+		typ = d.knownAs[d.labels[key]] // declared by its label: the kind its port names
+	}
 	if typ == "" {
 		return deedTie{}, fmt.Sprintf("what %s is was never said to her, so she cannot tell what this does to it", name)
 	}
@@ -226,5 +272,5 @@ func (d *devices) kind(t deedTie, args map[string]any) (deedTie, string) {
 			return k, ""
 		}
 	}
-	return deedTie{}, fmt.Sprintf("%s is a %s, which this does nothing to", name, d.of[strings.ToLower(strings.TrimSpace(name))])
+	return deedTie{}, fmt.Sprintf("%s is a %s, which this does nothing to", name, cmp.Or(d.of[key], d.knownAs[d.labels[key]]))
 }

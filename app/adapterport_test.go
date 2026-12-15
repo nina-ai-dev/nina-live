@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,6 +42,40 @@ func reachView(parts []string) string {
 		return ""
 	}
 	return " reaches " + strings.Join(slices.Sorted(slices.Values(parts)), ",")
+}
+
+// meantView: every deed a plugin's tools can be (toolTie.meant), "tool by=value: deed class"; with classes false, the
+// deeds alone, for a port whose deeds are each kind's against its YAML's one class.
+func meantView(ties map[string]toolTie, classes bool) []string {
+	var out []string
+	for name, t := range ties {
+		for _, m := range t.meant() {
+			line := name
+			if m.value != "" {
+				line += " " + t.By + "=" + m.value
+			}
+			line += ": " + m.deed
+			if classes {
+				line += " " + m.class
+			}
+			if !slices.Contains(out, line) {
+				out = append(out, line)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// perKind: a plugin whose port says each kind's deed where its YAML said one class for all (the exception to the
+// table test): what its port's deeds are on each kind, what her tasks can then do, and the steps her plans have.
+var perKind = map[string]struct{ deeds, can, steps []string }{
+	"tuya": { // a light's on, off and brightness are lighting; a switch's on and off a function of the home
+		deeds: []string{"tuya_control action=brightness: set lighting", "tuya_control action=off: end function",
+			"tuya_control action=off: end lighting", "tuya_control action=on: begin function", "tuya_control action=on: begin lighting"},
+		can:   []string{"function: begin, end", "lighting: begin, end, set"},
+		steps: []string{"begin function", "begin lighting", "end function", "end lighting", "set lighting"},
+	},
 }
 
 // providedSets: each skill's classes as a set (sorted): rows come sorted, a YAML list as written.
@@ -89,18 +124,33 @@ func TestAnAdapterReadAsItsPortIsItsYAML(t *testing.T) {
 			if err != nil {
 				t.Fatalf("its ontology.yaml: %v", err)
 			}
-			if a, b := tieView(fromRows.ties), tieView(fromYAML.ties); !slices.Equal(a, b) {
-				t.Errorf("ties from its port %v, from its YAML %v", a, b)
+			byRows, byYAML := []Plugin{{Name: plugin, Path: rows}}, []Plugin{{Name: plugin, Path: yml}}
+			if want, ok := perKind[plugin]; ok { // its deeds are each kind's: the same deeds, each on its kind's class
+				if a, b := meantView(fromRows.ties, false), meantView(fromYAML.ties, false); !slices.Equal(a, b) {
+					t.Errorf("deeds from its port %v, from its YAML %v", a, b)
+				}
+				if a := meantView(fromRows.ties, true); !slices.Equal(a, want.deeds) {
+					t.Errorf("each kind's deeds from its port %v, want %v", a, want.deeds)
+				}
+				if a := tasksCan(byRows, nil); !slices.Equal(a, want.can) {
+					t.Errorf("what her tasks can do, from its port %v, want %v", a, want.can)
+				}
+				if a := slices.Sorted(maps.Keys(stepTools(byRows, nil, nil))); !slices.Equal(a, want.steps) {
+					t.Errorf("plan steps from its port %v, want %v", a, want.steps)
+				}
+			} else {
+				if a, b := tieView(fromRows.ties), tieView(fromYAML.ties); !slices.Equal(a, b) {
+					t.Errorf("ties from its port %v, from its YAML %v", a, b)
+				}
+				if a, b := tasksCan(byRows, nil), tasksCan(byYAML, nil); !slices.Equal(a, b) {
+					t.Errorf("what her tasks can do, from its port %v, from its YAML %v", a, b)
+				}
+				if a, b := fmt.Sprint(stepTools(byRows, nil, nil)), fmt.Sprint(stepTools(byYAML, nil, nil)); a != b {
+					t.Errorf("plan steps from its port %s, from its YAML %s", a, b)
+				}
 			}
 			if a, b := providedSets(fromRows.provides), providedSets(fromYAML.provides); a != b { // a set of classes
 				t.Errorf("provides from its port %s, from its YAML %s", a, b)
-			}
-			byRows, byYAML := []Plugin{{Name: plugin, Path: rows}}, []Plugin{{Name: plugin, Path: yml}}
-			if a, b := tasksCan(byRows, nil), tasksCan(byYAML, nil); !slices.Equal(a, b) {
-				t.Errorf("what her tasks can do, from its port %v, from its YAML %v", a, b)
-			}
-			if a, b := fmt.Sprint(stepTools(byRows, nil, nil)), fmt.Sprint(stepTools(byYAML, nil, nil)); a != b {
-				t.Errorf("plan steps from its port %s, from its YAML %s", a, b)
 			}
 		})
 	}
@@ -190,7 +240,7 @@ func TestAnAdapterReadAsItsPortIsItsYAML(t *testing.T) {
 	})
 }
 
-// A PORT'S TOOLS ARE TIED BY ITS ROWS (O4 step B): tuya_control with action=on is begin on lighting, the class her
+// A PORT'S TOOLS ARE TIED BY ITS ROWS (O4 step B): tuya_control with action=on on a light is begin on lighting, the class her
 // ontology states for a tuya light (is_a), never a class written in Go; an action with no row is a read, as with
 // its YAML. CONTROLS: a tool its port does not name is hidden from her tasks; a port whose device type has no class
 // of hers (its is_a row gone) does not read, and every tool of the plugin is hidden, with the reason.
@@ -200,9 +250,12 @@ func TestAPortsToolsAreTiedByItsRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := declareDeviceAs("tuya", "hall light", "dj"); err != nil {
+		t.Fatal(err)
+	}
 	tie := a.ties["tuya_control"]
-	if d, c := tie.deed(map[string]any{"action": "on"}); d != "begin" || c != "lighting" {
-		t.Errorf("action=on is %s %s, want begin lighting", d, c)
+	if d, c := tie.deed(map[string]any{"action": "on", "device": "hall light"}); d != "begin" || c != "lighting" {
+		t.Errorf("action=on on a light is %s %s, want begin lighting", d, c)
 	}
 	if d, _ := tie.deed(map[string]any{"action": "toggle"}); d != "" {
 		t.Errorf("an action with no row is %s, want a read", d)
@@ -374,5 +427,55 @@ func TestADeedReachesThePartsItsPortSays(t *testing.T) {
 	})
 	if _, err := adapterOf(split); err == nil || !strings.Contains(err.Error(), "different parts") {
 		t.Errorf("CONTROL: a tool reaching mail by one verb and any part by another: %v", err)
+	}
+}
+
+// A PROVIDER'S DEVICES ARE DECLARED FROM ITS DISCOVERY (O4, tuya as a port): its discover answer gives each device by
+// its own label (a Tuya category) under every name its tools take it by; her host declares each, the port read before
+// or after. tuya_control on is then begin lighting on its light (dj) and begin function on its plug (kg), two kinds
+// of one tool, and brightness on the plug is nothing it does. CONTROL: a category its port names no kind of (kt, an
+// air conditioner) is declined before anything is done, her rules never asked, no deed guessed.
+func TestAProvidersDevicesAreDeclaredFromItsDiscovery(t *testing.T) {
+	var said []string
+	logf := func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) }
+	found := []foundKind{{Label: "dj", Names: []string{"aaaa0000light", "Porch light", "porch"}},
+		{Label: "kg", Names: []string{"aaaa0000plug", "Kettle plug"}}, {Label: "kt", Names: []string{"aaaa0000cool", "Cooler"}}}
+	pluginDevices.Lock()
+	delete(pluginDevices.of, "tuya") // a fresh host: its discovery before its port is read
+	pluginDevices.Unlock()
+	declareFound("tuya", found, logf)
+	dir := onlyThe(t, "tuya", "port.rows", nil)
+	var asked []string
+	judge := func(plugin, tool, deed, class, force string) (func(bool), string) {
+		asked = append(asked, deed+" "+class)
+		return func(bool) {}, ""
+	}
+	ran := 0
+	ctl := tasks.Tool{Name: "tuya_control", Call: func(context.Context, map[string]any) (string, string) { ran++; return "done", "" }}
+	got := tied("tuya", dir, []tasks.Tool{ctl}, judge, nil, nil, t.Logf)
+	if len(got) != 1 {
+		t.Fatalf("tools given: %d", len(got))
+	}
+	call := func(device, action string) string {
+		status, _ := got[0].Call(context.Background(), map[string]any{"device": device, "action": action})
+		return status
+	}
+	for _, c := range []struct{ device, action, want string }{{"porch", "on", "begin lighting"},
+		{"Porch light", "brightness", "set lighting"}, {"kettle plug", "on", "begin function"}, {"aaaa0000plug", "off", "end function"}} {
+		asked = nil
+		if status := call(c.device, c.action); status != "done" || !slices.Equal(asked, []string{c.want}) {
+			t.Errorf("%s %s: %s, her rules asked %v, want %s", c.action, c.device, status, asked, c.want)
+		}
+	}
+	asked, ran = nil, 0
+	if status := call("kettle plug", "brightness"); status != "refused" || len(asked) != 0 || ran != 0 {
+		t.Errorf("brightness on the plug: %s, asked %v, ran %d", status, asked, ran)
+	}
+	if status := call("cooler", "on"); status != "refused" || len(asked) != 0 || ran != 0 {
+		t.Errorf("CONTROL: an air conditioner, a category its port names no kind of: %s, asked %v, ran %d", status, asked, ran)
+	}
+	declareFound("tuya", found, logf) // again, its port now read: the unknown category is said
+	if !slices.ContainsFunc(said, func(s string) bool { return strings.Contains(s, `"kt"`) }) {
+		t.Errorf("CONTROL: the unknown category not said: %v", said)
 	}
 }
