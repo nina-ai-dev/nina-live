@@ -53,8 +53,9 @@ type memberHost struct {
 	held    map[string]bool              // "doing,D,K" / "asks,D,K": concluded, waiting (quiet; nobody present)
 	carried map[string]metishome.Outcome // "D,K" → what the last carrying of it gave (a yes waits for it)
 	spans   map[string]map[string]string // class → quality → span (her ontology's shows_within)
-	edges   int                          // edge questions told and not yet answered (the done waits for them)
-	edgesC  *sync.Cond
+	// edgeMu: a reading's edges and a done are told one after the other, never together (finding 2): her sensing
+	// takes what its port holds and tells it under it, and so does a done, after what the port holds then
+	edgeMu sync.Mutex
 }
 
 // member: her host runs her pursuit unit's way (rules.keep, and an ontology whose unit takes wish(Q)).
@@ -475,7 +476,16 @@ func (k *Core) memberDue(h memberHolds) {
 		return
 	}
 	sort.Strings(due)
-	k.edgesWait()
+	k.mbr.edgeMu.Lock()
+	defer k.mbr.edgeMu.Unlock()
+	standing := k.receipts() // told meanwhile (a beat that waited for the lock): not again
+	k.memberDone(slices.DeleteFunc(due, func(key string) bool { _, ok := standing[key]; return !ok }))
+}
+
+// memberDone: the deeds told done, each in a question of its own, after the readings that moved and are not told
+// yet (her sensing's port, then the levels read now). Under k.mbr.edgeMu.
+func (k *Core) memberDone(due []string) {
+	k.tellEdgesNow(k.senseTake())
 	k.tellEdgesNow(k.levelEdges(k.levels(), nil))
 	for _, key := range due {
 		d, c, _ := strings.Cut(key, ",")
@@ -531,33 +541,6 @@ func (k *Core) memberSpans() map[string]map[string]string {
 		}
 	}
 	return k.mbr.spans
-}
-
-// edgesBegin, edgesEnd, edgesWait: the edge questions told and not yet answered, so a done is told after them.
-func (k *Core) edgesBegin() {
-	k.mbr.mu.Lock()
-	k.mbr.edges++
-	k.mbr.mu.Unlock()
-}
-
-func (k *Core) edgesEnd() {
-	k.mbr.mu.Lock()
-	k.mbr.edges--
-	if k.mbr.edgesC != nil {
-		k.mbr.edgesC.Broadcast()
-	}
-	k.mbr.mu.Unlock()
-}
-
-func (k *Core) edgesWait() {
-	k.mbr.mu.Lock()
-	defer k.mbr.mu.Unlock()
-	if k.mbr.edgesC == nil {
-		k.mbr.edgesC = sync.NewCond(&k.mbr.mu)
-	}
-	for k.mbr.edges > 0 {
-		k.mbr.edgesC.Wait()
-	}
 }
 
 func mapWords(xs []string) []string {

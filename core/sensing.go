@@ -140,19 +140,30 @@ func (k *Core) senseRun(ctx context.Context) {
 			return
 		case <-k.sense.signal:
 		}
-		k.sense.mu.Lock()
-		now := k.sense.pending
-		k.sense.pending = map[string]string{}
-		k.sense.mu.Unlock()
-		keys := make([]string, 0, len(now))
-		for key := range now {
-			keys = append(keys, key)
+		if k.member() { // under rules.keep a reading and a done are told in one order (member.go memberDue)
+			k.mbr.edgeMu.Lock()
+			k.tellEdgesNow(k.senseTake())
+			k.mbr.edgeMu.Unlock()
+			continue
 		}
-		sort.Strings(keys)
-		edges := k.levelEdges(now, keys)
-		k.sense.mu.Lock()
-		k.sense.told += len(edges)
-		k.sense.mu.Unlock()
-		k.tellEdges(edges)
+		k.tellEdges(k.senseTake())
 	}
+}
+
+// senseTake: the edges of what the port holds now, taken from it.
+func (k *Core) senseTake() []string {
+	k.sense.mu.Lock()
+	now := k.sense.pending
+	k.sense.pending = map[string]string{}
+	k.sense.mu.Unlock()
+	keys := make([]string, 0, len(now))
+	for key := range now {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	edges := k.levelEdges(now, keys)
+	k.sense.mu.Lock()
+	k.sense.told += len(edges)
+	k.sense.mu.Unlock()
+	return edges
 }

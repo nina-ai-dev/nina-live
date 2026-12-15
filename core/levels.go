@@ -251,14 +251,10 @@ func (k *Core) tellEdges(edges []string) {
 	for _, e := range edges {
 		frames[e] = k.edgeFrameOf(e)
 	}
-	k.edgesBegin() // a done waits for them (member.go: a reading goes first)
-	go func() {    // her rules' beat is not this one's to wait for; each edge told with the home held (stock.go: considerHeld)
-		defer k.edgesEnd()
-		k.tellFramed(edges, frames)
-	}()
+	go k.tellFramed(edges, frames) // her rules' beat is not this one's to wait for; each edge told with the home held (stock.go: considerHeld)
 }
 
-// tellEdgesNow: tellEdges, answered before it returns (a done after them: member.go memberDue).
+// tellEdgesNow: tellEdges, answered before it returns (under rules.keep, in one order with a done: member.go).
 func (k *Core) tellEdgesNow(edges []string) {
 	if k.gate == nil || len(edges) == 0 {
 		return

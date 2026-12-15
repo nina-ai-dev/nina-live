@@ -235,13 +235,19 @@ func TestADoneAndAReadingAreTwoQuestionsTheReadingFirst(t *testing.T) {
 	r.k.lift(thePerson, "wanted", "temperature", "fair", "here", "", "")
 	h.heaterOn(t)
 	waitFor(t, "the heating carried for the wish", func() bool { return slices.Contains(carried(r, "begin", "heating"), "done") })
-	r.k.mbr.beat.Lock() // her beat waits while the two arrive together
+	// the two arrive together: the bedroom warms and the heating's hour is over while a done is being told (her
+	// sensing waits for it, holding what it read); the done's step (memberDone) runs then
+	r.k.mbr.edgeMu.Lock()
 	h.clock.pass(61)
 	h.reads(t, r, "sensor.test_bedroom_temperature", 21)
 	h.reads(t, r, "sensor.test_bedroom_temperature", 22)
-	r.k.mbr.beat.Unlock()
-	r.k.memberBeat()
+	r.k.memberDone([]string{"begin,heating"})
+	r.k.mbr.edgeMu.Unlock()
 	waitFor(t, "done(begin,heating) told", func() bool { return len(toldHer(r, "done(begin,heating)")) == 1 })
+	time.Sleep(300 * time.Millisecond) // her sensing and her beat after it: nothing more is told
+	if n := len(toldHer(r, "done(begin,heating)")); n != 1 {
+		t.Errorf("done told %d times", n)
+	}
 	var order []string
 	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
 		if e.Stream != "ontology" || e.Kind != "tick-question" {
@@ -251,7 +257,7 @@ func TestADoneAndAReadingAreTwoQuestionsTheReadingFirst(t *testing.T) {
 		json.Unmarshal(e.Data, &q)
 		edge, done := false, false
 		for _, a := range q.Atoms {
-			edge = edge || strings.HasPrefix(a, "became(temperature,here,")
+			edge = edge || a == "became(temperature,here,fair)" // the bedroom warmed: the reading that came with the done
 			done = done || strings.HasPrefix(a, "done(")
 		}
 		switch {
@@ -264,8 +270,8 @@ func TestADoneAndAReadingAreTwoQuestionsTheReadingFirst(t *testing.T) {
 		}
 		return nil
 	})
-	if i := slices.Index(order, "done"); i < 1 || order[i-1] != "reading" {
-		t.Errorf("questions in the order %v (want the reading's before the done's)", order)
+	if !slices.Equal(order, []string{"reading", "done"}) {
+		t.Errorf("questions in the order %v (want the reading's, then the done's)", order)
 	}
 }
 
