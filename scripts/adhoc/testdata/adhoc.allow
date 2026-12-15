@@ -391,9 +391,9 @@ X1	cognition/cognition.go | World.fired | switch | switch w.C.command(rule)
 X1	cognition/cognition.go | World.fired | test | member == "commitments"
 X1	cognition/cognition.go | World.fired | test | rule == "close"
 X2	core/again.go | - | list | regexp.MustCompile(`again_after\((\w+), *(\w+)\)`)
-X2	core/again.go | againRelation | test | strings.TrimPrefix(key, "alert ")
-X3	core/again.go | Core.againStep | test | n == "alerted"
-X2	core/again.go | Core.againStep | test | strings.TrimPrefix(key, "alert ")
+X2	core/again.go | - | list | {pred: "alerted", edge: "again_alert", span: "alerts", stamp: "alert", order: []int{1, 2, 0}}
+X2	core/again.go | - | list | {pred: "idea_offered", edge: "again_offer", span: "ideas", stamp: "offered", order: []int{0, 1}}
+X2	core/again.go | - | list | {pred: "idea_carried", edge: "again_carried", span: "ideas", stamp: "carried", order: []int{0, 1}}
 X8	core/attention.go | - | limit | 2 * time.Second
 MECH1	core/attention.go | drawer | test | how == "touched"
 MECH1	core/attention.go | Core.Rang | test | strings.TrimPrefix(slot, "k")
