@@ -719,3 +719,39 @@ func TestAPluginToolDeclaredNeverCalledIsARoute(t *testing.T) {
 		t.Errorf("the receipt %v (want: written at the call's time)", at)
 	}
 }
+
+// A1 (rules-run-on step 4, claudia's case 11 ON; nina-controller's steps/step4-answers.md): HER VOICE IS NEVER TOLD A
+// DEED IS DONE THAT DID NOT GO OUT. The damp's way, begin dehumidifying, has no route here (unreachable). What her
+// voice's consider call gets back neither says nor implies that the dehumidifier was begun: her rules' sentence for
+// doing(D, K) is an intention, and when the member has answered before the result returns (here: unreachable), the
+// result says what became of the deed, not "you are on it". CONTROL (today): "I begin the dehumidifying. … Tell the
+// person in one sentence that you are on it.", with unreachable already told. Skipped until the fix; NINA_A1=1 runs it.
+func TestHerVoiceIsNotToldAnUnreachableDeedIsDone(t *testing.T) {
+	if os.Getenv("NINA_A1") == "" {
+		t.Skip("A1: consider's result says an unreachable deed as begun (doing's sentence, and the result built before the member's answer); NINA_A1=1 runs this contract")
+	}
+	h := newMemberHome(t)
+	r := h.open(t)
+	for _, v := range []float64{55, 70, 80, 82} {
+		h.reads(t, r, "sensor.test_bedroom_humidity", v)
+	}
+	waitFor(t, "the humidity read high here", func() bool { return r.k.loopLevel("humidity", "here") == "high" })
+	r.k.lift(thePerson, "is", "humidity", "high", "outside", "", "")
+	_, text := r.k.lift(thePerson, "wanted", "humidity", "fair", "here", "", "") // her voice's consider call
+	low := strings.ToLower(text)
+	for _, done := range []string{"i begin the dehumidifying", "i begin a dehumidifying", "i began", "begun", "is on now",
+		"turned on", "switched on", "you are on it"} {
+		if strings.Contains(low, done) {
+			t.Errorf("consider's result says or implies it was done (%q): %s", done, text)
+		}
+	}
+	if told := unreachableFor(r, "begin", "dehumidifying"); len(told) > 0 { // the member answered before the result came back
+		said := false
+		for _, w := range []string{"unreachable", "nothing in this home can", "nothing here can", "cannot", "can't", "could not", "no way"} {
+			said = said || strings.Contains(low, w)
+		}
+		if !said {
+			t.Errorf("the deed was unreachable before the result returned (%v), and the result does not say so: %s", told, text)
+		}
+	}
+}
