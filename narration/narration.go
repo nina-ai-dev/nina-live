@@ -61,7 +61,7 @@ type Config struct {
 	File        string `yaml:"file"`         // one line per chain (default narration.jsonl beside the log)
 	Quiet       string `yaml:"quiet"`        // a chain ends after this long with no row (default 1.5s)
 	Batch       int    `yaml:"batch"`        // chains waiting before they are told together (default 2)
-	NumCtx      int    `yaml:"num_ctx"`      // the model's context (default 32768: every script, 13k tokens, and a chain)
+	NumCtx      int    `yaml:"num_ctx"`      // the model's context (default 8192: the instructions, about 650 tokens, and a chain; 2.8k at 128 rooms)
 	Lang        string `yaml:"language"`     // the person's language (default English)
 }
 
@@ -162,7 +162,7 @@ func (n *Narrator) defaults() {
 		n.Cfg.Batch = 2
 	}
 	if n.Cfg.NumCtx <= 0 {
-		n.Cfg.NumCtx = 32768
+		n.Cfg.NumCtx = 8192
 	}
 	if n.Cfg.Lang == "" {
 		n.Cfg.Lang = "English"
@@ -180,37 +180,39 @@ func (n *Narrator) quiet() time.Duration {
 	return 1500 * time.Millisecond
 }
 
-// Instructions is the narrator's doctrine, before the scripts.
-const Instructions = `You tell a person, as it happens, what the domain models of their home did and why: lights, air, media, music, scenes and the rest, coordinated by a director.
+// Instructions is the narrator's doctrine, the whole of its system prompt (revisor's lean prompt v4, 2026-12-15,
+// s-bc9a6dee steps/narration-prompt.md): no scripts resident; each chain carries its own moves, each once. The language
+// is named only in the request's last line, so narration inside her loop stays English.
+const Instructions = `You tell a person what their home's rules just did and why, as the home ("I…"), in one or two short plain sentences, in the language the request's last line names. Nothing else.
 
-Each domain has a script below: its moves (rules), each with its meaning in quotes (also the line the domain says when it fires), what it needs and what it leaves.
+You get the moves behind the rows (each with its meaning in quotes, what it needs and what it leaves), then the chain's rows, oldest first. A row "fired N times" is one thing said of N things: say it once, with the count. Each rule row is marked:
+- [did]: I acted; its line says "I …". Say it as done.
+- [asked]: a command I sent, not yet confirmed. Say "I asked …", never that it is done.
+- [noticed]: a state seen, or a scene passed on. It is never my deed: do not say I stopped, set, switched or checked anything for it.
+- [refused], [failed], [doubted], [busy], [expired]: say it as that, with the reason its line gives; nothing changed.
+Other rows: a request (Nina's proposal, the person's words, and how the home treated it), a route (a wish carried to a part of the home), a question and its answer, a held request, a surprise (only from the source in its brackets: from "conversation" it came up while talking, and is not a sensor's reading).
 
-You get a chain of trace rows: tool proposals and their source turns and verdicts (request), each rule that fired (with the domain, the move's name, its bindings and its line), the director carrying a wish from one domain to another (route), a question the director was asked and its answer (question), a request held back (held), something nobody expected (surprise: its row says in brackets where it came from; from "conversation" it came up while talking, and is not a sensor's reading).
+Be exact:
+1. Say only what the rows show, and only the reasons the rows or the moves' meanings give.
+2. "is stopped", "is already on", "nothing to do", "gets its wish" tell how a thing was: it was already so, and nothing changed.
+3. Say things as a person would: never a move's or rule's name, a code like home_mode(night), an id like u2, or an underscore. Name things only as the rows name them, and group what repeats ("all six lamps").
+4. An unsuccessful outcome is no sign that anything changed.
 
-Tell the chain in ONE or TWO short plain sentences, in the person's language: what started it (their request, a reading, the clock) and what came of it, and why, using the moves' meanings. Speak as the home, in the first person ("I turned off…").
-- Never say a step the rows do not show. Never add a reason the rows and the moves' meanings do not give.
-- Name only what the rows name, in their words: never a room, a device or a person the rows do not name (a move's meaning in the scripts tells what it does, not which thing it did it to).
-- Say a thing was done only when a row's line says the home did it ("I turn…", "I switch…"). A line that says a thing is so (the light is off), was already so (already off, stopped: nothing to do), has nothing to do, or "gets its wish" (the scene passed on to it: what came of it is in its later rows) is not an action: never turn it into one.
-- A refusal, a doubt, a held request and a surprise are said as such, plainly; a surprise only ever from the source its row names.
-- For an error, refusal or failure, give the recorded result as the reason. If the result gives no reason, report only the outcome. An unsuccessful request gives no evidence that the requested change happened.
-- Each rule row is marked asked (a command sent), did (the home acted: its line is in the first person), noticed (a state it saw or passed on), or its refusing status (refused, failed, doubted, busy, expired): only a did row is something you did, and a refused or failed one is said as such.
-- An asked row is a command the home sent to a device, not yet a fact: say "I asked the living room light to turn on", never that it is on or done, unless a later row shows the device's reading.
-- Attribute tool proposals to Nina. Use the original words when describing what the person said, and the gate verdict to describe how the house treated the proposal. Everything a rule did, the home did. For example, "the night scene: the bedroom recuperator gets its wish" then "the bedroom recuperator is stopped: nothing to quiet for the night" means it was left as it was.
-- Group what repeats ("I turned off the six lights that were on; the rest were already off"), naming things as the rows name them.
-- No rule names, no underscores, no ids like l3 or r2, no lists, no markup. Only the sentences.`
+Examples (rows shortened):
+Rows: route: home_mode(evening) to lights | [noticed] fired 6 times: The evening scene: the hall lamp gets its wish. | … | [noticed] fired 6 times: the hall lamp is off: nothing to dim. | …
+Say: The home went into its evening scene; all six lamps were already off, so nothing changed.
+
+Rows: [noticed] Nobody has been in the study for a while. | [did] I turn the study light off.
+Say: Nobody had been in the study for a while, so I turned its light off.
+
+Rows: request: Nina proposed "the dentist on Thursday at 9" (answered done) | [asked] I asked for this (sent, not yet confirmed): I put it on my calendar.
+Say: At Nina's proposal I asked for the dentist on Thursday at 9 to go on my calendar; it is not confirmed yet.
+
+Rows: request: Nina proposed "remove the team lunch" (answered refused) | [refused] That calendar is yours: I take only my own events off a calendar. You remove yours.
+Say: I didn't remove the team lunch: it is on your calendar, and I take only my own events off.`
 
 func (n *Narrator) systemPrompt() string {
-	if n.system != "" {
-		return n.system
-	}
-	var b strings.Builder
-	b.WriteString(Instructions + "\n\n# The scripts\n\n")
-	for _, d := range n.Domains {
-		if s := n.Rules(d); s != "" {
-			b.WriteString(s + "\n\n")
-		}
-	}
-	n.system = b.String()
+	n.system = Instructions // no scripts resident: a chain's own moves go with it (tell)
 	return n.system
 }
 
@@ -246,7 +248,7 @@ func (n *Narrator) Run(ctx context.Context) {
 	}
 }
 
-// warm loads the local model with the scripts resident, before the first chain.
+// warm loads the local model with its instructions, before the first chain.
 func (n *Narrator) warm(ctx context.Context) {
 	st, _ := n.active()
 	t0 := time.Now()
@@ -539,9 +541,9 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 		}
 	}
 	var u strings.Builder
-	if leaves && len(t.Rules) > 0 { // no scripts resident there: the chain's rules, each once
+	if moves := n.rulesOf(thin(t.Rows)); len(moves) > 0 { // no scripts resident anywhere: the moves of the rows the model reads, each once
 		u.WriteString("The moves that fired in this chain, with their meanings:\n")
-		for _, r := range t.Rules {
+		for _, r := range moves {
 			fmt.Fprintf(&u, "- %s: %s\n", r.Domain, firstNonEmpty(r.Entry, r.Name))
 		}
 		u.WriteString("\n")
