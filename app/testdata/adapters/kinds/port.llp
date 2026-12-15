@@ -8,6 +8,9 @@ type kinds_lamp < kinds_device open.
 type kinds_dehumidifier < kinds_device open.
 is_a(X, lighting) :- X : kinds_lamp.
 is_a(X, dehumidifying) :- X : kinds_dehumidifier.
+type kinds_label < label {light dryer}.          % its discovery's words for each kind
+known_as(X, light) :- X : kinds_lamp.
+known_as(X, dryer) :- X : kinds_dehumidifier.
 
 type kinds_verb < offered {on off}.
 does(on, begin, X) :- X : kinds_device.

@@ -1,6 +1,6 @@
 # metis rows — catalog kinds_adapter_port v1; GENERATED, do not edit.
 W 1
-E individuals individual is_a
+E individuals individual is_a known_as
 E offering offered does fits told_by usual persons filled runs fired_by approved_for by reaches
 E owning own passes drafts runs reads hosted
 E replaying replayed replays
@@ -47,6 +47,9 @@ H hosted
 H is_a
 h *kinds_dehumidifier dehumidifying
 h *kinds_lamp lighting
+H known_as
+h *kinds_dehumidifier dryer
+h *kinds_lamp light
 H measures
 H notes
 H opens_wait

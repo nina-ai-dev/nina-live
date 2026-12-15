@@ -1,0 +1,9 @@
+% a chat provider's send tool (as her own app/ontology.yaml says it: chat_send, tell a person, reaches whatsapp).
+catalog chat_port 1.
+include "ontology/port/terms.llp".
+
+type chat_verb < offered {chat_send}.
+does(chat_send, tell, person).
+type chat_command < command {chat_send}.
+runs(chat_send, chat_send).
+reaches(chat_send, whatsapp).

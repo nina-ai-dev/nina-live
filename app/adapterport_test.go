@@ -226,3 +226,71 @@ func TestAPortedPluginsWatchIsInItsHostYAML(t *testing.T) {
 		t.Errorf("CONTROL: left out without naming host.yaml: %v", said)
 	}
 }
+
+// A DEVICE IS DECLARED BY ITS PLUGIN'S OWN LABEL (O4 step D, known_as): her host declares a device its plugin's
+// discovery calls a "light" or a "dryer" by the kind the port says each label names, and the deed over kinds is then
+// that kind's (on the lamp begin lighting, on the dehumidifier begin dehumidifying). CONTROL: a label the port does not
+// know is refused, the device stays undeclared, and a call on it is refused, never guessed.
+func TestADeviceIsDeclaredByItsPluginsLabel(t *testing.T) {
+	dir := onlyThe(t, "kinds", "port.rows", nil)
+	if _, err := adapterOf(dir); err != nil {
+		t.Fatal(err)
+	}
+	for name, label := range map[string]string{"hall light": "light", "cellar": "dryer"} {
+		if err := declareDeviceAs("kinds", name, label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var asked []string
+	judge := func(plugin, tool, deed, class, force string) (func(bool), string) {
+		asked = append(asked, deed+" "+class)
+		return func(bool) {}, ""
+	}
+	sw := tasks.Tool{Name: "kinds_switch", Call: func(context.Context, map[string]any) (string, string) { return "done", "" }}
+	got := tied("kinds", dir, []tasks.Tool{sw}, judge, nil, nil, t.Logf)
+	for _, d := range []string{"hall light", "cellar"} {
+		got[0].Call(context.Background(), map[string]any{"device": d, "action": "on"})
+	}
+	if !slices.Equal(asked, []string{"begin lighting", "begin dehumidifying"}) {
+		t.Errorf("her rules were asked %v", asked)
+	}
+	if err := declareDeviceAs("kinds", "attic fan", "fan"); err == nil {
+		t.Errorf("CONTROL: a label its port does not know declared a device")
+	}
+	asked = nil
+	if status, _ := got[0].Call(context.Background(), map[string]any{"device": "attic fan", "action": "on"}); status != "refused" || len(asked) != 0 {
+		t.Errorf("CONTROL: the undeclared fan: %s, her rules asked %v", status, asked)
+	}
+}
+
+// A DEED REACHES THE PARTS ITS PORT SAYS (reaches, O4 C): two unrelated providers as ports, a mail draft reaching a
+// contact's mail and a chat send their WhatsApp, as app/ontology.yaml's reaches: says for her own chat_send.
+// CONTROLS: a port without the row reaches any part; a tool whose verbs reach different parts does not read.
+func TestADeedReachesThePartsItsPortSays(t *testing.T) {
+	for _, c := range []struct{ plugin, tool, part, not string }{{"mail", "mail", "mail", "whatsapp"}, {"chat", "chat_send", "whatsapp", "mail"}} {
+		a, err := adapterOf(onlyThe(t, c.plugin, "port.rows", nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tie := a.ties[c.tool]
+		if !tie.reaches(c.part) || tie.reaches(c.not) {
+			t.Errorf("%s reaches %v: want %s, not %s", c.tool, tie.Reaches, c.part, c.not)
+		}
+	}
+	if own["chat_send"].Reaches == nil || !slices.Equal(own["chat_send"].Reaches, []string{"whatsapp"}) {
+		t.Errorf("her own chat_send (YAML) reaches %v", own["chat_send"].Reaches)
+	}
+	a, _ := adapterOf(onlyThe(t, "tuya", "port.rows", nil))
+	if !a.ties["tuya_control"].reaches("mail") {
+		t.Errorf("CONTROL: a port without reaches does not reach any part")
+	}
+	split := onlyThe(t, "mail", "port.rows", func(s string) string {
+		s = strings.Replace(s, "T mail_verb offered closed draft\n", "T mail_verb offered closed draft note\n", 1)
+		s = strings.Replace(s, "H does\nh draft tell person\n", "H does\nh draft tell person\nh note tell person\n", 1)
+		s = strings.Replace(s, "H runs\nh draft mail\n", "H runs\nh draft mail\nh note mail\n", 1)
+		return strings.Replace(s, "H by\nh draft action draft\n", "H by\nh draft action draft\nh note action note\n", 1)
+	})
+	if _, err := adapterOf(split); err == nil || !strings.Contains(err.Error(), "different parts") {
+		t.Errorf("CONTROL: a tool reaching mail by one verb and any part by another: %v", err)
+	}
+}

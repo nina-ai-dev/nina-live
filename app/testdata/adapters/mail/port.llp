@@ -1,0 +1,14 @@
+% a mail provider's draft tool (as her own app/ontology.yaml says it: mail, by action, draft: tell a person, reaches mail).
+catalog mail_port 1.
+include "ontology/port/terms.llp".
+
+type mail_verb < offered {draft}.
+does(draft, tell, person).
+type mail_command < command {mail}.
+runs(draft, mail).
+type mail_slot < slot {action}.
+type mail_setting < setting {draft}.
+by(draft, action, draft).
+reaches(draft, mail).
+
+type mail_own < own {search read}.
