@@ -1,10 +1,46 @@
 package log
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
+	"strconv"
 	"strings"
 )
+
+// ToolArgsWords is a call's arguments as words for a model to read, never their JSON (revisor's narration-heldout.md:
+// `Nina proposed music {"device":"music","intent":"something else"}` was told back as "Nina asked for something else
+// music"): `intent "something else"` first, then each other argument by its name, in order; a device that only repeats
+// the domain is left out, and so is an empty one. "" when nothing is left.
+func ToolArgsWords(domain string, a map[string]any) string {
+	keys := slices.Sorted(maps.Keys(a))
+	if i := slices.Index(keys, "intent"); i > 0 {
+		keys = append([]string{"intent"}, slices.Delete(keys, i, i+1)...)
+	}
+	var out []string
+	for _, k := range keys {
+		var v string
+		switch x := a[k].(type) {
+		case nil:
+			continue
+		case string:
+			if x == "" || k == "device" && strings.EqualFold(x, domain) {
+				continue
+			}
+			v = `"` + x + `"`
+		case float64:
+			v = strconv.FormatFloat(x, 'f', -1, 64)
+		case bool:
+			v = strconv.FormatBool(x)
+		default:
+			b, _ := json.Marshal(x)
+			v = string(b)
+		}
+		out = append(out, strings.ReplaceAll(k, "_", " ")+" "+v)
+	}
+	return strings.Join(out, ", ")
+}
 
 // ToolProposal decodes the card call, including an attended card resolved by the host.
 func ToolProposal(event map[string]any) (string, map[string]any) {

@@ -86,3 +86,25 @@ func TestVentilationProposalKeepsItsActualSource(t *testing.T) {
 		}
 	}
 }
+
+// The request row names the call's arguments in words, never as JSON (revisor's narration-heldout.md: `Nina proposed
+// music {"device":"music","intent":"something else"}` was told back as "Nina asked for something else music"): the
+// intent first, a device that only repeats the domain left out. CONTROL: a device that names a thing stays.
+func TestTheRequestRowSaysTheCallInWords(t *testing.T) {
+	for args, want := range map[string]string{
+		`{"device":"music","intent":"something else"}`:           `request: Nina proposed music: intent "something else" (answered done)`,
+		`{"device":"hall light","intent":"ON"}`:                  `request: Nina proposed lights: intent "ON", device "hall light" (answered done)`,
+		`{"intent":"SET","duration_s":600,"label":"the bread"}`: `request: Nina proposed timers: intent "SET", duration s 600, label "the bread" (answered done)`,
+	} {
+		var a map[string]any
+		json.Unmarshal([]byte(args), &a)
+		name := map[bool]string{true: "home_music", false: "home_lights"}[strings.Contains(args, "music")]
+		if strings.Contains(args, "SET") {
+			name = "home_timers"
+		}
+		r := row(t, "dialog", "tool", "", map[string]any{"name": name, "args": a, "ms": 10.0, "result": map[string]any{"status": "done"}})
+		if !strings.HasPrefix(r.Text, want) || strings.ContainsAny(r.Text, "{}") {
+			t.Errorf("%s: %s, want %s", args, r.Text, want)
+		}
+	}
+}

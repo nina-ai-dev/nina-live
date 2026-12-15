@@ -125,7 +125,7 @@ func TestGoogleTellsWhatIsNotThought(t *testing.T) {
 		if strings.Contains(sent, fakeKey) || strings.Contains(sent, "ORIGINAL SOURCE WORDS") {
 			t.Errorf("%s: the key or source words are in the body", what)
 		}
-		for _, want := range []string{"hall light", "turn the hall light on.", "the SECRET cake", "request: Nina proposed timers", `\"intent\":\"SET\"`, `"thinkingLevel":"minimal"`, `"maxOutputTokens":512`} {
+		for _, want := range []string{"hall light", "turn the hall light on.", "the SECRET cake", "request: Nina proposed timers: intent \\\"SET\\\"", `"thinkingLevel":"minimal"`, `"maxOutputTokens":512`} {
 			if want == "home_timers" {
 				want = "timers SET"
 			}

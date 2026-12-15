@@ -142,13 +142,16 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 			if name == "" {
 				return nil
 			}
-			args, _ := json.Marshal(a)
 			ms, _ := d["ms"].(float64)
 			res, _ := d["result"].(map[string]any)
 			st, _ := res["status"].(string)
 			dom := strings.TrimPrefix(name, "home_")
 			doms[dom] = true
-			proposal := fmt.Sprintf("call: Nina proposed %s %s (answered %s)", name, args, st)
+			proposal := "call: Nina proposed " + name
+			if words := nlog.ToolArgsWords(dom, a); words != "" {
+				proposal += ": " + words
+			}
+			proposal += " (answered " + st + ")"
 			out = append(out, Line{At: e.At - ms/1000, Domain: dom, Text: proposal + nlog.ToolTraceText(d, true), Act: true, Seq: e.Seq, Call: true,
 				end: e.At, what: callKey(name, a), safeText: proposal + nlog.ToolTraceText(d, false), subjects: callSubjectValues(a)})
 			if st == "pending" {

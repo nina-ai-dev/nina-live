@@ -6,7 +6,7 @@ Script of lights (lights): lighting
 
 # The trace
 
-02:01:39 call: the person asked home_lights {"device":"living room ceiling light","intent":"ON"} (answered done)
+02:01:39 call: the person asked home_lights: intent "ON", device "living room ceiling light" (answered done)
 02:01:40 director (event, by move route home): director noticed: I carry the wish.
 02:01:40 lights (result, by move light on): lights done: I turn the living room ceiling light on.
 

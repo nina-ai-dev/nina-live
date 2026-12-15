@@ -326,8 +326,8 @@ func rowOf(e nlog.Event) (Row, bool) {
 			}
 		}
 		proposal := r.Domain
-		if len(args) > 0 {
-			proposal += " " + string(args)
+		if words := nlog.ToolArgsWords(r.Domain, a); len(args) > 0 && words != "" {
+			proposal += ": " + words
 		}
 		r.Text = fmt.Sprintf("request: Nina proposed %s (answered %s)%s", proposal, st, r.localTrace)
 		if words := nlog.ToolSourceWords(d); words != "" {
