@@ -1084,7 +1084,8 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 			"say: give it in words, it is recorded). It answers with the cause the rules know, what stands against " +
 			"what, and the one deed that would help with the tool that does it: offer that to the person with its " +
 			"reason, and do it on their yes. What you tell it stands for a while and is weighed in what is asked later. " +
-			"Not for a plain request that names its device or deed: ask that directly.",
+			"Not for a plain request that names its device or deed: ask that directly. Call it once for each thing " +
+			"said: \"It's damp in here; I'd like it drier\" is two calls, what=is and then what=wanted.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"what": enum([]string{"is", "wanted", "why", "going", "coming", "over", "supposed", "other"}, "what kind of statement it is. supposed: "+
 				"YOUR OWN judgement that an occurrence drives a quality to a level (the dog barking makes the noise high), when the rules "+
@@ -1115,9 +1116,24 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 					return "refused", "What is wanted is the person's to say, and it stands as they said it: tell what you find (what=is, going or coming), or ask the rules with plan."
 				}
 			}
-			return k.liftWith(who, str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"), str("direction"), str("called"), tasks.TaskOf(ctx))
+			status, text := k.liftWith(who, str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"), str("direction"), str("called"), tasks.TaskOf(ctx))
+			// one call for each thing said: a statement whose words also want something has a wish left to say (finding
+			// 6, step4-answers.md: "It's damp in here; I'd like it drier" was lifted as the statement alone). A nudge in
+			// the answer, not a parse that decides: the voice calls again
+			if w := str("what"); who == thePerson && status == "done" && (w == "is" || w == "going" || w == "coming") {
+				if form := wantingForm(str("words") + " " + dialoguegate.PersonWords(ctx)); form != "" {
+					text += fmt.Sprintf(" The person's words also want something (%q): call consider again for it, "+
+						"what=wanted, one call for each thing said.", form)
+				}
+			}
+			return status, text
 		}}, true
 }
+
+var wanting = regexp.MustCompile(`(?i)\b(i'?d like|i would like|i want|i'?d prefer|i would prefer|i wish|make it|could you make|can you make)\b`)
+
+// wantingForm: the wanting form in the person's words ("I'd like", "make it", "I want"), "" none.
+func wantingForm(words string) string { return wanting.FindString(words) }
 
 // lift: one statement from language to her rules, and their answer in words.
 func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
