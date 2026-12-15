@@ -61,7 +61,7 @@ type Config struct {
 	File        string `yaml:"file"`         // one line per chain (default narration.jsonl beside the log)
 	Quiet       string `yaml:"quiet"`        // a chain ends after this long with no row (default 1.5s)
 	Batch       int    `yaml:"batch"`        // chains waiting before they are told together (default 2)
-	NumCtx      int    `yaml:"num_ctx"`      // the model's context (default 8192: the instructions, about 650 tokens, and a chain; 2.8k at 128 rooms)
+	NumCtx      int    `yaml:"num_ctx"`      // the model's context (default 8192: the instructions, about 650 tokens, and a chain; 2.8k at 128 rooms). Past it Ollama cuts the prompt to about half without a word: speak tells the chain by its rows then
 	Lang        string `yaml:"language"`     // the person's language (default English)
 }
 
@@ -833,6 +833,10 @@ func (n *Narrator) diagnostic(operation, message string) {
 
 // speak is one turn on Ollama's chat: the resident scripts as the system message (the same prefix every
 // time: Ollama keeps its cache), the chain as the user's; kept loaded.
+// cutBytes: the most bytes a token of her rows takes (measured 4.7 on qwen3:4b; English runs 3.5-5): a prompt that
+// evaluated to fewer tokens than its bytes over this was cut.
+const cutBytes = 6
+
 func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 	if !loopback(n.Cfg.URL) { // local means this machine: no other host gets the trace
 		n.diagnostic("ollama address", n.Cfg.URL)
@@ -873,7 +877,7 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 		return "", fmt.Errorf("ollama: HTTP %d", resp.StatusCode)
 	}
 	var out strings.Builder
-	done, reason := false, ""
+	done, reason, kept := false, "", 0
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for sc.Scan() {
@@ -884,6 +888,7 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 			Done       bool   `json:"done"`
 			DoneReason string `json:"done_reason"`
 			Error      string `json:"error"`
+			PromptEval int    `json:"prompt_eval_count"`
 		}
 		if json.Unmarshal(sc.Bytes(), &ch) != nil {
 			continue
@@ -894,7 +899,7 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 		}
 		out.WriteString(ch.Message.Content)
 		if ch.Done {
-			done, reason = true, ch.DoneReason
+			done, reason, kept = true, ch.DoneReason, ch.PromptEval
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -907,6 +912,14 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 	}
 	if reason == "length" {
 		return "", fmt.Errorf("ollama: the answer reached its token limit")
+	}
+	// a prompt longer than num_ctx is cut by Ollama without a word: it keeps about half of the context (0.40.14:
+	// 4098 of 8192, 514 of 1024) and answers from what is left, so every answer is wrong. The tokens it evaluated
+	// (cached ones too) are what it kept; English rows run 4-5 bytes a token, so fewer than one a 6 bytes of what was
+	// sent means it got less than all of it: the chain is told by its rows, and the cut is logged
+	if sent := len(n.system) + len(user); kept > 0 && kept*cutBytes < sent {
+		n.diagnostic("ollama prompt cut", fmt.Sprintf("kept %d tokens of a %d-byte prompt (num_ctx %d)", kept, sent, n.Cfg.NumCtx))
+		return "", fmt.Errorf("ollama: the prompt was cut to %d tokens (num_ctx %d): told by its rows", kept, n.Cfg.NumCtx)
 	}
 	return stripThink(out.String()), nil
 }

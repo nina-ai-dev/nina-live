@@ -747,3 +747,29 @@ func TestUnconfirmed(t *testing.T) {
 		t.Fatalf("card row %q", rows[1].Text)
 	}
 }
+
+// TestACutPromptIsToldByItsRows: Ollama cuts a prompt past num_ctx to about half without a word (0.40.14: 4098 of
+// 8192 kept), and answers from what is left. The tokens it evaluated, against the bytes sent, show it: the chain is
+// then not told from a model's answer. A whole prompt's answer is told. CONTROL: with the guard removed
+// the cut prompt's answer is told as if whole.
+func TestACutPromptIsToldByItsRows(t *testing.T) {
+	user := strings.Repeat("row the kitchen ventilation began ", 1200) // 40.8 kB: about 8,700 tokens
+	for name, c := range map[string]struct {
+		kept int
+		cut  bool
+	}{"cut": {4098, true}, "whole": {8700, false}, "not reported": {0, false}} {
+		body := `{"message":{"content":"I started the ventilation."}}` + "\n" +
+			fmt.Sprintf(`{"done":true,"done_reason":"stop","prompt_eval_count":%d,"message":{"content":""}}`, c.kept)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(body + "\n")) }))
+		n := &Narrator{Cfg: Config{URL: srv.URL}}
+		n.defaults()
+		text, err := n.speak(context.Background(), user)
+		srv.Close()
+		if c.cut != (err != nil) || c.cut == (text != "") {
+			t.Errorf("%s (kept %d): %q %v", name, c.kept, text, err)
+		}
+		if c.cut && !strings.Contains(err.Error(), "cut") {
+			t.Errorf("%s: the error does not say it was cut: %v", name, err)
+		}
+	}
+}
