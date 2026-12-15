@@ -20,8 +20,8 @@ import (
 
 // PackageDecl is a module's own rules, as its plugin.yaml declares them.
 type PackageDecl struct {
-	Name  string `yaml:"name"`  // its domain: the name in its image and its bridge
-	Dir   string `yaml:"dir"`   // its bridge.yaml and intent.yaml, in its install
+	Name  string `yaml:"name"`  // its domain: the name in its image
+	Dir   string `yaml:"dir"`   // its port.rows and intent.yaml (and host.yaml), in its install
 	Image string `yaml:"image"` // its image (image.json, tools.json, members/<name>/), in its install
 }
 

@@ -2,9 +2,9 @@ package core
 
 // An installed plugin's own rules (docs/design/module-hosts.md, accepted 2026-12-10): a marketplace plugin cannot add
 // itself to her compiled composition, so one with rules of its own (the kitchen) brings its certified package (its
-// image, bridge.yaml and intent.yaml), and it runs on a runtime of its own beside hers (ontolink.Load). Its card is
+// image, port.rows and intent.yaml), and it runs on a runtime of its own beside hers (ontolink.Load). Its card is
 // its intent.yaml's; each call is asked of her director, carried out on its runtime and told to her director
-// (ontolink's Person). What its rules read of the world comes from its module, as the bridge declares (readings:
+// (ontolink's Person). What its rules read of the world comes from its module, as its host.yaml declares (readings:
 // its tool, asked with the verb and the frame; the answer checked by ReadAnswer). A wait it begins is carried by her
 // timers, and its ring is told back (WaitOver).
 
@@ -12,8 +12,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -31,7 +29,7 @@ import (
 type PluginPackage struct {
 	Plugin string           // the installed plugin that brings it
 	Pkg    ontolink.Package // its files, and the SHA-256 its marketplace listing pins (never the plugin's own word)
-	// Read calls a tool of the plugin's module (its bridge's readings: tool) with args → its answer's text
+	// Read calls a tool of the plugin's module (its host.yaml's readings: tool) with args → its answer's text
 	Read func(ctx context.Context, tool string, args map[string]any) (string, error)
 }
 
@@ -89,15 +87,11 @@ func (k *Core) LoadPackage(pp PluginPackage) error {
 	if already {
 		return nil
 	}
-	speaks, err := ontologySpeaks(k.Cfg.Ontology)
-	if err != nil {
-		return fmt.Errorf("%s: %w", name, err)
-	}
 	card, err := metishome.ToolForDir(pp.Pkg.Dir, name)
 	if err != nil {
 		return fmt.Errorf("%s: its card: %w", name, err)
 	}
-	p, err := ontolink.Load(k.gate.L.T, pp.Pkg, speaks)
+	p, err := ontolink.Load(k.gate.L.T, pp.Pkg)
 	if err != nil {
 		return err
 	}
@@ -292,7 +286,7 @@ func (k *Core) UnloadPackage(plugin string) error {
 	return err
 }
 
-// readingsOf: what its rules read for an act of a verb its bridge declares readings for, from its module.
+// readingsOf: what its rules read for an act of a verb its host.yaml declares readings for, from its module.
 func (k *Core) readingsOf(name string, b *ontolink.Bridge, read func(context.Context, string, map[string]any) (string, error), own *ownRules) func(string, ontolink.Frame) []string {
 	return func(verb string, f ontolink.Frame) []string {
 		if b.Readings == nil || len(b.Readings.Verbs[verb]) == 0 {
@@ -324,7 +318,7 @@ func (k *Core) readingsOf(name string, b *ontolink.Bridge, read func(context.Con
 	}
 }
 
-// toldOf: what its rules did with each act, told to its module's told tool (the bridge's told:), so that the module
+// toldOf: what its rules did with each act, told to its module's told tool (host.yaml's told:), so that the module
 // keeps its state (a recipe's step) by what was decided. Inside the link's lock: bounded as readings are; a failure is
 // logged (the module's state may then be behind: its next readings say what it has).
 func (k *Core) toldOf(name string, b *ontolink.Bridge, read func(context.Context, string, map[string]any) (string, error)) func(string, ontolink.Act) {
@@ -517,19 +511,4 @@ func (k *Core) packageLog(kind string, d map[string]any) {
 	if k.Log != nil {
 		k.Log.Append(k.Cfg.Now(), "ontology", "package-"+kind, "", "", d, 1)
 	}
-}
-
-var catalogLine = regexp.MustCompile(`(?m)^catalog\s+(\S+)\s+(\S+)\.`)
-
-// ontologySpeaks: the ontology she speaks, as its ontology.llp names it ("catalog nina_ontology 2." → "nina_ontology 2").
-func ontologySpeaks(dir string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "ontology.llp"))
-	if err != nil {
-		return "", fmt.Errorf("her ontology: %w", err)
-	}
-	m := catalogLine.FindSubmatch(b)
-	if m == nil {
-		return "", fmt.Errorf("her ontology.llp names no catalog")
-	}
-	return string(m[1]) + " " + string(m[2]), nil
 }

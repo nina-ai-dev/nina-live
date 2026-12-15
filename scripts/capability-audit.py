@@ -6,12 +6,15 @@ from pathlib import Path
 
 import yaml
 
+root = Path(os.environ["REPO_ROOT"])
+sys.path.insert(0, str(root / "nina-narratives/ontology"))
+import ports  # noqa: E402
+
 
 def load(path):
     return yaml.safe_load(path.read_text())
 
 
-root = Path(os.environ["REPO_ROOT"])
 out = csv.writer(sys.stdout)
 out.writerow(("surface", "callback", "variant", "effect", "target", "receipt"))
 for plugin, path in (("google", "ontology.yaml"), ("ha", "ontology/services.yaml")):
@@ -28,8 +31,7 @@ devices = root / "nina-narratives/devices"
 for path in sorted(devices.glob("*/intent.yaml")):
     # Preserve ON and OFF as verb names.
     spec = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
-    bridge = path.with_name("bridge.yaml")
-    meanings = yaml.load(bridge.read_text(), Loader=yaml.BaseLoader) if bridge.exists() else {}
+    meanings = ports.read(path.parent) if path.with_name("port.rows").exists() else {}
     for verb in spec["verbs"]:
         name = verb["verb"]
         offer = (meanings.get("offers") or {}).get(name, {})

@@ -63,18 +63,22 @@ stage serve {
 }
 #init idle 1
 `,
-	"bridge.yaml": `plugin: griddle
-domain: griddle
-ontology: nina_ontology 2
-concepts:
-  dish: {match: broad, class: cooking, labels: {en: {pref: dish}}}
-offers:
-  GO: {deed: begin, class: cooking, cmd: go, about: dish}
-own:
-  NEXT: {cmd: next, effects: state}
-reports:
-  went: {noted: [begin, cooking]}
-readings:
+	"port.llp": `% griddle: what it is in her terms.
+catalog griddle_port 1.
+include "ontology/port/terms.llp".
+
+type griddle_verb < offered {go}.
+does(go, begin, cooking).
+type griddle_own < own {next}.
+passes(next).
+type griddle_command < command {go next}.
+runs(go, go).   runs(next, next).
+type griddle_notion < notion {dish}.
+stands_for(dish, broad, cooking).
+type griddle_report < report {went}.
+happened(went, begin, cooking).
+`,
+	"host.yaml": `readings:
   tool: fake_readings
   verbs:
     GO: [[ready]]
@@ -113,6 +117,15 @@ func griddlePackage(t *testing.T, name string) ontolink.Package {
 	if m == nil {
 		t.Fatalf("no image:\n%s", out)
 	}
+	rows := exec.Command(metisc, "--rows", filepath.Join(src, "port.llp"))
+	rows.Env = c.Env
+	var why strings.Builder
+	rows.Stderr = &why
+	said, err := rows.Output()
+	if err != nil {
+		t.Fatalf("its port: %v\n%s", err, why.String())
+	}
+	os.WriteFile(filepath.Join(src, "port.rows"), said, 0o644)
 	install := t.TempDir() // the plugin's install: its package's files, the image without its lock
 	pkg := ontolink.Package{Name: name, Dir: filepath.Join(install, "rules"), Image: filepath.Join(install, "image")}
 	if err := os.CopyFS(pkg.Image, os.DirFS(filepath.Join(src, "build", string(m[1])))); err != nil {
@@ -120,11 +133,10 @@ func griddlePackage(t *testing.T, name string) ontolink.Package {
 	}
 	os.Remove(filepath.Join(pkg.Image, "image.lock"))
 	os.MkdirAll(pkg.Dir, 0o755)
-	for _, f := range []string{"bridge.yaml", "intent.yaml"} {
+	for _, f := range []string{"port.rows", "host.yaml", "intent.yaml"} {
 		b, _ := os.ReadFile(filepath.Join(src, f))
 		os.WriteFile(filepath.Join(pkg.Dir, f), b, 0o644)
 	}
-	var err error
 	if pkg.SHA256, err = ontolink.Digest(pkg); err != nil {
 		t.Fatal(err)
 	}
