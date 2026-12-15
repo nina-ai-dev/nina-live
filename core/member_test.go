@@ -295,6 +295,7 @@ func (h *memberHome) noisy(t *testing.T, r *rig) {
 // its moment first, where they passed it first).
 func (h *memberHome) toTheEnd(t *testing.T, r *rig, what string, there func() bool) {
 	t.Helper()
+	toolRoute(r, "fakehome_washer", "end", "washing", "done") // the end has a route: a question is asked of it
 	r.k.lift(thePerson, "is", "noise", "high", "here", "", "")
 	r.k.lift(thePerson, "going", "", "", "here", "washing", "")
 	r.k.lift(thePerson, "wanted", "noise", "fair", "here", "", "")
@@ -315,11 +316,12 @@ func TestALastingWayIsOneQuestionAndTheirYesSendsItOut(t *testing.T) {
 	if a := r.k.Asking(); len(a) != 1 {
 		t.Errorf("questions open: %v (want the wish's one)", a)
 	}
+	r.faux.SetResponses([]providers.FauxResponseStep{call("fakehome_washer", map[string]any{"on": false}), providers.FauxStatic(say("It stopped."))})
 	if err := r.k.ConfirmTap(ConfirmCard+wishAsk+"end,washing", ConfirmYes); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "chosen told", func() bool { return len(toldHer(r, "chosen(end,washing,noise,high)")) == 1 })
-	waitFor(t, "the deed sent out on the yes", func() bool { return len(carried(r, "end", "washing")) == 1 })
+	waitFor(t, "the deed sent out on the yes", func() bool { return slices.Equal(carried(r, "end", "washing"), []string{"done"}) })
 	if got := keptOf(r, "asks("); len(got) > 0 {
 		t.Errorf("her director still holds the question: %v", got)
 	}
@@ -605,18 +607,23 @@ func TestADeedNothingCarriesIsUnreachable(t *testing.T) {
 	}
 }
 
-// toolDeed: a plugin's task tool that begins the dehumidifier (as fakehome's does, claudia's step 4 case), known to
-// her as that deed (loopOffers: what JudgeDeed adds when a tool's deed is judged); the calls made to it.
-func toolDeed(r *rig, status string) *atomic.Int32 {
+// toolRoute: a plugin's task tool that does the deed on the class (as fakehome's dehumidifier does, claudia's step 4
+// case), known to her as that deed (loopOffers: what JudgeDeed adds when a tool's deed is judged); the calls made to
+// it. The rig's home has no member's verb for such a deed: without a route it is unreachable.
+func toolRoute(r *rig, tool, deed, class, status string) *atomic.Int32 {
 	var n atomic.Int32
-	r.k.loopOffers("fakehome", "fakehome_dehumidifier", "begin", "dehumidifying")
-	r.k.Tasks.AddTool(tasks.Tool{Name: "fakehome_dehumidifier", Bound: true, Description: "Turn the dehumidifier on or off.",
+	r.k.loopOffers("fakehome", tool, deed, class)
+	r.k.Tasks.AddTool(tasks.Tool{Name: tool, Bound: true, Description: "Do it (" + deed + " the " + class + ").",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{"on": map[string]any{"type": "boolean"}}},
 		Call: func(ctx context.Context, args map[string]any) (string, string) {
 			n.Add(1)
-			return status, "the dehumidifier: " + status
+			return status, tool + ": " + status
 		}})
 	return &n
+}
+
+func toolDeed(r *rig, status string) *atomic.Int32 {
+	return toolRoute(r, "fakehome_dehumidifier", "begin", "dehumidifying", status)
 }
 
 // A PLUGIN TOOL'S DEED, CARRIED: the dehumidifier's only route is a plugin's task tool. One of her tasks is bounded to

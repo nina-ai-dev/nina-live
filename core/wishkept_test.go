@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"github.com/sky-valley/pi/ai/providers"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -194,6 +195,8 @@ var shown = []string{"doing(", "asks(", "propose(", "suggest(", "idea(", "given_
 // other out. EXPECTED by the experiment (kept everything): a second deed goes out.
 func TestUnderTheWipeASecondWay(t *testing.T) {
 	r := wishRig(t)
+	toolDeed(r, "done") // the rig has no member's verb for a dehumidifier: a plugin's tool carries it, or it is unreachable
+	r.faux.SetResponses([]providers.FauxResponseStep{call("fakehome_dehumidifier", map[string]any{"on": true}), providers.FauxStatic(say("It runs."))})
 	read := []string{"level_is(humidity,here,high)", "level_is(humidity,outside,fair)", "at(cooking,here)"}
 	out := ask(t, r, append(slices.Clone(read), "wish(humidity)")...)
 	t.Logf("wish:      out %v", picked(out, shown...))
