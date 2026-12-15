@@ -25,7 +25,6 @@ var (
 	out [16 << 10]byte
 	buf [4 << 10]byte
 
-	lightOn bool
 	told    = map[string]string{} // entity → the state last accepted by her world
 	set     = map[string]string{} // entity → a reading a test put in its place (POST /ui/set {"entity","state"})
 	refused = map[string]string{} // entity → why her world last refused it (logged once)
@@ -34,9 +33,14 @@ var (
 	ticks   int
 )
 
+// lights: entity → on; the studio light starts off, the kitchen's two on
+var lights = map[string]bool{kLight1: true, kLight2: true}
+
 const (
 	room        = "studio hall"
 	lightEntity = "light.fake_studio_light"
+	kLight1     = "light.fake_kitchen_ceiling_light" // the kitchen has two lights: "the kitchen lights" are both (a scene's exception)
+	kLight2     = "light.fake_kitchen_counter_light"
 	tempEntity  = "sensor.fake_studio_temperature"
 	humEntity   = "sensor.fake_studio_humidity"
 	kitchen     = "kitchen"
@@ -105,8 +109,8 @@ func tell(entity, state, unit, class string) bool {
 	return true
 }
 
-func lightState() string {
-	if lightOn {
+func lightState(entity string) string {
+	if lights[entity] {
 		return "on"
 	}
 	return "off"
@@ -118,7 +122,7 @@ func toHome() {
 	if ticks%1800 == 0 {
 		clear(told)
 	}
-	for _, s := range [][4]string{{lightEntity, lightState(), "", ""}, {tempEntity, "22.5", "°C", "temperature"}, {humEntity, "41", "%", "humidity"},
+	for _, s := range [][4]string{{lightEntity, lightState(lightEntity), "", ""}, {kLight1, lightState(kLight1), "", ""}, {kLight2, lightState(kLight2), "", ""}, {tempEntity, "22.5", "°C", "temperature"}, {humEntity, "41", "%", "humidity"},
 		{kTempEntity, "23", "°C", "temperature"}, {kHumEntity, "78", "%", "humidity"}} {
 		if v, ok := set[s[0]]; ok {
 			s[1] = v
@@ -180,7 +184,7 @@ func dry() {
 
 //go:wasmexport nina_start
 func ninaStart() uint64 {
-	logf("fakehome: an invented studio (a thermometer, a light) and a damp kitchen (a thermometer)")
+	logf("fakehome: an invented studio (a thermometer, a light) and a damp kitchen (a thermometer, two lights)")
 	startReadings()
 	return answer("")
 }
@@ -244,8 +248,10 @@ func ninaTool(nlen, alen uint32) uint64 {
 		return answer(`{"devices":[` +
 			`{"kind":"light","name":"studio light","room":"` + room + `","entity":"` + lightEntity + `"},` +
 			`{"kind":"thermometer","name":"studio","room":"` + room + `","temperature":"` + tempEntity + `","humidity":"` + humEntity + `"},` +
-			`{"kind":"thermometer","name":"kitchen","room":"` + kitchen + `","temperature":"` + kTempEntity + `","humidity":"` + kHumEntity + `"}` +
-			`],"summary":"3 invented devices, 3 with a room"}`)
+			`{"kind":"thermometer","name":"kitchen","room":"` + kitchen + `","temperature":"` + kTempEntity + `","humidity":"` + kHumEntity + `"},` +
+			`{"kind":"light","name":"kitchen ceiling light","room":"` + kitchen + `","entity":"` + kLight1 + `"},` +
+			`{"kind":"light","name":"kitchen counter light","room":"` + kitchen + `","entity":"` + kLight2 + `"}` +
+			`],"summary":"5 invented devices, 5 with a room"}`)
 	case "nina_home_wire":
 		clear(told)
 		return answer(`{}`)
@@ -259,11 +265,11 @@ func ninaTool(nlen, alen uint32) uint64 {
 		return answer(`{"ok":true,"dehumidifier":"` + op + `"}`)
 	case "nina_home_do":
 		entity, op := arg(args, "entity"), arg(args, "op")
-		if entity != lightEntity || (op != "on" && op != "off") {
+		if entity != lightEntity && entity != kLight1 && entity != kLight2 || (op != "on" && op != "off") {
 			return answer(`{"ok":false}`)
 		}
-		lightOn = op == "on"
-		logf("fakehome: her rules turned the studio light " + op)
+		lights[entity] = op == "on"
+		logf("fakehome: her rules turned " + entity + " " + op)
 		toHome()
 		return answer(`{"ok":true}`)
 	}
