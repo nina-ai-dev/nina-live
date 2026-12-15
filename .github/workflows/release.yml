@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PIN_METIS_LANG: b78280308dc0b3e31192f88f6b3eb7e8ade957f8
+  PIN_METIS_LANG: d1cdc30ec81d69882fe7cabac2f1c402a7ec67a9
   PIN_NARRATIVES: 7bedee8ba87c17bfd7b271f61d5678a0a692e75c
   PIN_UI: 95c7bb92a8fc69751c7d28fd54dfb7fcd225d71e   # nina-kiosk: her screens (ha-ui/www/nina)
 # PIN_NARRATIVES and PIN_UI are a tag's; a main build takes their main, as ci.yml tests it (VERSIONS records each)
