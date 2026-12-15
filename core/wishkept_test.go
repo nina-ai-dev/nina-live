@@ -21,7 +21,7 @@ import (
 // main they are the contract, run on her catalog as it is built. NINA_WISH_NARRATIVES=<checkout>: on that checkout's
 // devices and ontology instead (copied and built in the test).
 // NINA_WISH_KEEP_MORE=cause,because keeps those too: the diagnosis that the wipe of the cause is what stops the unit.
-var pursuitKept = []string{"pursuing", "budget", "patience", "awaits", "serves", "waits_on", "doing", "asks", "closed",
+var pursuitKept = []string{"pursuing", "budget", "patience", "awaits", "serves", "waits_on", "doing", "asks", "asked_for", "closed",
 	"answered", "wayless", "unexplained", "opening", "relook", "retrying", "seeking", "blind", "looked", "going"}
 
 // wishExtraKept: kept beside the unit's own (a diagnosis: NINA_WISH_KEEP_MORE=cause,because)
@@ -80,12 +80,26 @@ func wishCatalog(t *testing.T, facts ...string) wishPlace {
 			}
 			ontology = filepath.Join(root, "ontology")
 		}
-		f, err := os.OpenFile(filepath.Join(ontology, "behavior", "remedy", "facts.llp"), os.O_APPEND|os.O_WRONLY, 0)
+		at := filepath.Join(ontology, "behavior", "remedy", "facts.llp")
+		was, err := os.ReadFile(at)
 		if err != nil {
 			t.Fatal(err)
 		}
-		fmt.Fprintf(f, "\n%% A TEST'S FIXTURE (nina-live core), not her knowledge.\n%s\n", strings.Join(facts, "\n"))
-		f.Close()
+		text, added := string(was), []string{}
+		for _, f := range facts {
+			if out, ok := strings.CutPrefix(f, "-"); ok { // taken out of the copy (a chain the fixture's deed joins)
+				if !strings.Contains(text, out) {
+					t.Fatalf("the fixture takes out %q, which her remedy facts do not have", out)
+				}
+				text = strings.Replace(text, out, "", 1)
+				continue
+			}
+			added = append(added, f)
+		}
+		text += fmt.Sprintf("\n%% A TEST'S FIXTURE (nina-live core), not her knowledge.\n%s\n", strings.Join(added, "\n"))
+		if err := os.WriteFile(at, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		os.RemoveAll(filepath.Join(root, "domains", "build"))
 		b := exec.Command(os.Getenv("METISC"), "build", ".")
 		b.Dir = filepath.Join(root, "domains")

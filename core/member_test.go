@@ -276,55 +276,65 @@ func TestADoneAndAReadingAreTwoQuestionsTheReadingFirst(t *testing.T) {
 }
 
 // lasting: a fixture after the experiment's (fixture-lasting: ending a procedure eases what it makes; lasting(end,
-// procedure) is hers already), so a wish reaches a person's yes. NOT her knowledge. For the damp, not the noise: a
-// cause pools ONE easing way per look (by_easing takes its remedy_work), and the washing's pause eases the noise too,
-// so the end was pooled on some looks only (the finding of this step's report); ending the cooking is the damp's only
-// easing way, beside her opposing one (the dehumidifying, which no verb in this home does: it has its time at once).
-var lasting = []string{"eases(end, procedure, humidity)."}
+// procedure) is hers already), so a wish reaches a person's yes. NOT her knowledge. The washing's noise has two easing
+// ways then, its pause (mild) and its end (lasting): her rules pool both every look (remedy's walk), so the end is
+// on the walk's chain of easing deeds too (after the pause, which is no longer the last).
+var lasting = []string{"eases(end, procedure, noise).", "-easer_last(pause).", "easer_next(pause, end).", "easer_last(end)."}
 
-// damp: it is damp here while cooking (no reading outside: nothing to draw on); a person wants it right. Her rules
-// come to ask whether to end the cooking: one question, the wish's, and no card of her offer beside it.
-func damp(t *testing.T, r *rig) {
+// noisy: it is noisy here while the washing goes on; a person wants it right. Her rules come to ask whether to end the
+// washing: one question, the wish's, and no card of her offer beside it. Where they pass the pause first, it has its
+// moment (two minutes) and brings nothing (no reading here): that way is closed and the end is asked.
+func (h *memberHome) noisy(t *testing.T, r *rig) {
 	t.Helper()
-	r.k.lift(thePerson, "is", "humidity", "high", "here", "", "")
-	r.k.lift(thePerson, "going", "", "", "here", "cooking", "")
-	r.k.lift(thePerson, "wanted", "humidity", "fair", "here", "", "")
+	h.toTheEnd(t, r, "the wish's question", func() bool { return asked(r, wishAsk+"end,washing") })
+}
+
+// toTheEnd: the noise wished away while the washing goes on, until her rules come to its end (there: the pause had
+// its moment first, where they passed it first).
+func (h *memberHome) toTheEnd(t *testing.T, r *rig, what string, there func() bool) {
+	t.Helper()
+	r.k.lift(thePerson, "is", "noise", "high", "here", "", "")
+	r.k.lift(thePerson, "going", "", "", "here", "washing", "")
+	r.k.lift(thePerson, "wanted", "noise", "fair", "here", "", "")
+	waitFor(t, what+", or the pause first", func() bool { return there() || len(carried(r, "pause", "washing")) > 0 })
+	if !there() {
+		h.clock.pass(3)
+		waitFor(t, what+" after the pause", there)
+	}
 }
 
 func asked(r *rig, id string) bool { return slices.Contains(r.k.Asking(), id) }
 
-// A LASTING WAY, a yes: ONE question (asks), their yes is chosen(end, cooking, humidity, high), and the deed goes out.
+// A LASTING WAY, a yes: ONE question (asks), their yes is chosen(end, washing, noise, high), and the deed goes out.
 func TestALastingWayIsOneQuestionAndTheirYesSendsItOut(t *testing.T) {
 	h := newMemberHome(t, lasting...)
 	r := h.open(t)
-	damp(t, r)
-	waitFor(t, "the wish's question", func() bool { return asked(r, wishAsk+"end,cooking") })
+	h.noisy(t, r)
 	if a := r.k.Asking(); len(a) != 1 {
 		t.Errorf("questions open: %v (want the wish's one)", a)
 	}
-	if err := r.k.ConfirmTap(ConfirmCard+wishAsk+"end,cooking", ConfirmYes); err != nil {
+	if err := r.k.ConfirmTap(ConfirmCard+wishAsk+"end,washing", ConfirmYes); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "chosen told", func() bool { return len(toldHer(r, "chosen(end,cooking,humidity,high)")) == 1 })
-	waitFor(t, "the deed sent out on the yes", func() bool { return len(carried(r, "end", "cooking")) == 1 })
+	waitFor(t, "chosen told", func() bool { return len(toldHer(r, "chosen(end,washing,noise,high)")) == 1 })
+	waitFor(t, "the deed sent out on the yes", func() bool { return len(carried(r, "end", "washing")) == 1 })
 	if got := keptOf(r, "asks("); len(got) > 0 {
 		t.Errorf("her director still holds the question: %v", got)
 	}
 }
 
-// A LASTING WAY, a no: declined(end, cooking); the way is closed for the wish, no other is left, and she stops. Nothing
+// A LASTING WAY, a no: declined(end, washing); the way is closed for the wish, no other is left, and she stops. Nothing
 // goes out.
 func TestALastingWayTheirNoClosesIt(t *testing.T) {
 	h := newMemberHome(t, lasting...)
 	r := h.open(t)
-	damp(t, r)
-	waitFor(t, "the wish's question", func() bool { return asked(r, wishAsk+"end,cooking") })
-	if err := r.k.ConfirmTap(ConfirmCard+wishAsk+"end,cooking", ConfirmNo); err != nil {
+	h.noisy(t, r)
+	if err := r.k.ConfirmTap(ConfirmCard+wishAsk+"end,washing", ConfirmNo); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "declined told", func() bool { return len(toldHer(r, "declined(end,cooking)")) == 1 })
-	waitFor(t, "her stop", func() bool { return ended(r, "wish", "humidity") == "stuck" })
-	if c := carried(r, "end", "cooking"); len(c) > 0 {
+	waitFor(t, "declined told", func() bool { return len(toldHer(r, "declined(end,washing)")) == 1 })
+	waitFor(t, "her stop", func() bool { return ended(r, "wish", "noise") == "stuck" })
+	if c := carried(r, "end", "washing"); len(c) > 0 {
 		t.Errorf("sent out on a no: %v", c)
 	}
 }
@@ -334,13 +344,12 @@ func TestALastingWayTheirNoClosesIt(t *testing.T) {
 func TestAWishWithdrawnTakesItsQuestionAway(t *testing.T) {
 	h := newMemberHome(t, lasting...)
 	r := h.open(t)
-	damp(t, r)
-	waitFor(t, "the wish's question", func() bool { return asked(r, wishAsk+"end,cooking") })
-	r.k.liftWith(thePerson, "wanted", "humidity", "", "here", "", "that is enough", "enough", "", "")
-	waitFor(t, "the wish over", func() bool { return ended(r, "wish", "humidity") == "satisfied" })
-	waitFor(t, "its question withdrawn", func() bool { return !asked(r, wishAsk+"end,cooking") })
+	h.noisy(t, r)
+	r.k.liftWith(thePerson, "wanted", "noise", "", "here", "", "that is enough", "enough", "", "")
+	waitFor(t, "the wish over", func() bool { return ended(r, "wish", "noise") == "satisfied" })
+	waitFor(t, "its question withdrawn", func() bool { return !asked(r, wishAsk+"end,washing") })
 	waitFor(t, "nothing of it kept", func() bool { return len(keptOf(r, "asks(", "waits_on(", "pursuing(wish")) == 0 })
-	if c := carried(r, "end", "cooking"); len(c) > 0 {
+	if c := carried(r, "end", "washing"); len(c) > 0 {
 		t.Errorf("sent out after the wish was withdrawn: %v", c)
 	}
 }
@@ -351,20 +360,19 @@ func TestAWishsQuestionWaitsForSomeoneThere(t *testing.T) {
 	h := newMemberHome(t, lasting...)
 	r := h.open(t)
 	r.k.Presence(Presence{Present: false})
-	damp(t, r)
-	waitFor(t, "the question held", func() bool {
+	h.toTheEnd(t, r, "the question held", func() bool {
 		for _, row := range rows(r, "member") {
-			if row["how"] == "held: nobody is present" && row["deed"] == "end" && row["class"] == "cooking" {
+			if row["how"] == "held: nobody is present" && row["deed"] == "end" && row["class"] == "washing" {
 				return true
 			}
 		}
 		return false
 	})
-	if asked(r, wishAsk+"end,cooking") {
+	if asked(r, wishAsk+"end,washing") {
 		t.Fatalf("asked into an empty room")
 	}
 	r.k.Presence(Presence{Present: true, Distance: 2})
-	waitFor(t, "asked when someone is there", func() bool { return asked(r, wishAsk+"end,cooking") })
+	waitFor(t, "asked when someone is there", func() bool { return asked(r, wishAsk+"end,washing") })
 }
 
 // TWO WISHES AT ONCE: the bedroom is damp while cooking, dry air outside, and the air is stale. The damp's wish sends
