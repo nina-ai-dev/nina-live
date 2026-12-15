@@ -1,0 +1,63 @@
+package core
+
+import (
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+// Under rules.keep, an alert is said once in its span by her rules (wave B R3: behavior/again), not by her host's map:
+// a warning is said and kept as said (alerted); the same warning while it is kept is not said again; her host stamps
+// the token when it first sees it, and after the span (again_after(alerts, ten_minutes)) tells again_alert, which ends
+// it, and the next warning is said. A token found with no stamp (her host's stamp lost: an upgrade) is stamped then:
+// its guard lengthens, never shortens. CONTROL, on rules without the again unit: the test fails at the first kept
+// token (her host's map would still say it once, but nothing of it would be her rules').
+func TestAnAlertIsSaidOnceInItsSpanByHerRules(t *testing.T) {
+	r := keptRig(t, filepath.Join(t.TempDir(), "nina.db"), true)
+	var now atomic.Int64
+	now.Store(1_000_000)
+	r.k.Cfg.Now = func() float64 { return float64(now.Load()) }
+	if !r.k.againRules() {
+		t.Fatal("rules.keep on, and her director keeps no alerted(..): the again unit is not in her rules")
+	}
+	const warn, kept = "warning(cooking,presence,low)", "alerted(cooking,presence,low)"
+	said := func() int {
+		r.v.mu.Lock()
+		defer r.v.mu.Unlock()
+		n := 0
+		for _, x := range r.v.notes {
+			if strings.Contains(x, "raise an alert") {
+				n++
+			}
+		}
+		return n
+	}
+	tellHer(t, r, warn)
+	if said() != 1 || !holdsAtom(r, kept) {
+		t.Fatalf("a first warning: said %d times, kept %v", said(), holdsAtom(r, kept))
+	}
+	r.k.againBeat() // stamped at 1,000,000
+	tellHer(t, r, warn)
+	if said() != 1 {
+		t.Fatalf("the same warning within its span was said again (%d)", said())
+	}
+	// her host's stamp lost (an upgrade): stamped again when next seen, five minutes on
+	r.k.loopTellAs(herRules, againRelation("alert cooking,presence,low"), "", 0)
+	now.Add(5 * 60)
+	r.k.againBeat()
+	now.Add(6 * 60) // eleven minutes after it was said, six after the new stamp: not over
+	r.k.againBeat()
+	if !holdsAtom(r, kept) {
+		t.Fatal("a token stamped late was ended by the first stamp's time: the guard shortened")
+	}
+	now.Add(5 * 60)
+	r.k.againBeat()
+	if holdsAtom(r, kept) {
+		t.Fatal("its span over, her host did not end the token")
+	}
+	tellHer(t, r, warn)
+	if said() != 2 || !holdsAtom(r, kept) {
+		t.Fatalf("after its span, the warning: said %d times, kept %v", said(), holdsAtom(r, kept))
+	}
+}
