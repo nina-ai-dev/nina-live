@@ -15,6 +15,8 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/sky-valley/pi/ai/providers"
 )
 
 // Step 3's contract (rules-run-on, steps/step3-design.md "Tests"): her host under rules.keep, with her real director
@@ -536,4 +538,136 @@ func dumpIfFailed(t *testing.T, r *rig) {
 		return nil
 	})
 	t.Logf("kept %v", kept(r))
+}
+
+// damp: the bedroom reads damp and so is it outside, and a person wants it fair here: nothing her rules know explains
+// it and the airing would draw no drier air in, so the way is against the level: to begin a dehumidifier.
+func (h *memberHome) damp(t *testing.T, r *rig) {
+	t.Helper()
+	for _, v := range []float64{55, 70, 80, 82} {
+		h.reads(t, r, "sensor.test_bedroom_humidity", v)
+	}
+	waitFor(t, "the humidity read high here", func() bool { return r.k.loopLevel("humidity", "here") == "high" })
+	r.k.lift(thePerson, "is", "humidity", "high", "outside", "", "")
+	r.k.lift(thePerson, "wanted", "humidity", "fair", "here", "", "")
+}
+
+// concludedHer: what the member rows' questions concluded, of the atoms with that prefix.
+func concludedHer(r *rig, prefix string) []string {
+	var out []string
+	for _, row := range rows(r, "member") {
+		if xs, ok := row["concluded"].([]any); ok {
+			for _, x := range xs {
+				if s := fmt.Sprint(x); strings.HasPrefix(s, prefix) {
+					out = append(out, s)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// unreachableFor: the member rows that told her rules a deed was unreachable, with why.
+func unreachableFor(r *rig, d, c string) []string {
+	var out []string
+	for _, row := range rows(r, "member") {
+		if row["how"] == "unreachable" && row["deed"] == d && row["class"] == c {
+			out = append(out, fmt.Sprint(row["why"]))
+		}
+	}
+	return out
+}
+
+// A DEED NOTHING CARRIES: the damp's way is to begin a dehumidifier, and no member's verb nor plugin's tool does it.
+// Nothing goes out: her rules are told unreachable(begin, dehumidifying), the way closes for the wish as unreachable
+// (no round spent), no receipt is written and no done is told (CONTROL: before, its receipt was written at 0, done
+// was told at once and the way closed as no_effect, a lesson of a deed that never went out).
+func TestADeedNothingCarriesIsUnreachable(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	h.damp(t, r)
+	waitFor(t, "the dehumidifier told unreachable", func() bool { return len(toldHer(r, "unreachable(begin,dehumidifying)")) > 0 })
+	waitFor(t, "the way closed as unreachable", func() bool {
+		return len(concludedHer(r, "closed(begin,dehumidifying,humidity,unreachable)")) > 0
+	})
+	if got := concludedHer(r, "closed(begin,dehumidifying,humidity,no_effect)"); len(got) > 0 {
+		t.Errorf("closed as no_effect: %v", got)
+	}
+	// no other way is left: the wish stops there, and no round was spent on it
+	waitFor(t, "the wish stopped", func() bool { return ended(r, "wish", "humidity") == "stuck" })
+	if at, ok := r.k.receipts()["begin,dehumidifying"]; ok {
+		t.Errorf("a receipt written (%v)", at)
+	}
+	h.clock.pass(61)
+	time.Sleep(300 * time.Millisecond)
+	if n := len(toldHer(r, "done(begin,dehumidifying)")); n != 0 {
+		t.Errorf("done told %d times for a deed that never went out", n)
+	}
+}
+
+// toolDeed: a plugin's task tool that begins the dehumidifier (as fakehome's does, claudia's step 4 case), known to
+// her as that deed (loopOffers: what JudgeDeed adds when a tool's deed is judged); the calls made to it.
+func toolDeed(r *rig, status string) *atomic.Int32 {
+	var n atomic.Int32
+	r.k.loopOffers("fakehome", "fakehome_dehumidifier", "begin", "dehumidifying")
+	r.k.Tasks.AddTool(tasks.Tool{Name: "fakehome_dehumidifier", Bound: true, Description: "Turn the dehumidifier on or off.",
+		Parameters: map[string]any{"type": "object", "properties": map[string]any{"on": map[string]any{"type": "boolean"}}},
+		Call: func(ctx context.Context, args map[string]any) (string, string) {
+			n.Add(1)
+			return status, "the dehumidifier: " + status
+		}})
+	return &n
+}
+
+// A PLUGIN TOOL'S DEED, CARRIED: the dehumidifier's only route is a plugin's task tool. One of her tasks is bounded to
+// it, makes the call, and the tool answers: its receipt is written at the call's time, nothing is told done before
+// the dehumidifier's span (an hour), and done follows after it. The person hears it as done, once (CONTROL: before,
+// no verb carried it, its receipt was written at 0 and done was told at once).
+func TestAPluginToolsDeedIsCarriedByOneTask(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	calls := toolDeed(r, "done")
+	r.faux.SetResponses([]providers.FauxResponseStep{call("fakehome_dehumidifier", map[string]any{"on": true}), providers.FauxStatic(say("It runs."))})
+	h.damp(t, r)
+	waitFor(t, "the dehumidifier carried by a task", func() bool { return slices.Contains(carried(r, "begin", "dehumidifying"), "done") })
+	if n := calls.Load(); n != 1 {
+		t.Errorf("the tool was called %d times (want once)", n)
+	}
+	if at := r.k.receipts()["begin,dehumidifying"]; at == 0 {
+		t.Errorf("the receipt %v (want: written at the call's time)", at)
+	}
+	if got := unreachableFor(r, "begin", "dehumidifying"); len(got) > 0 {
+		t.Errorf("told unreachable: %v", got)
+	}
+	h.clock.pass(58)
+	time.Sleep(300 * time.Millisecond)
+	if n := len(toldHer(r, "done(begin,dehumidifying)")); n != 0 {
+		t.Errorf("done told %d times before the dehumidifier's span", n)
+	}
+	h.clock.pass(3)
+	waitFor(t, "done(begin,dehumidifying) after its span", func() bool { return len(toldHer(r, "done(begin,dehumidifying)")) == 1 })
+}
+
+// A PLUGIN TOOL'S DEED NOT CARRIED: the task bounded to the dehumidifier's tool made no call (its model only wrote
+// that it would). Nothing went out: her rules are told unreachable, the way closes as such, and no done is told
+// (CONTROL for the one above: the same route, a task with no call).
+func TestAPluginToolsTaskThatMadeNoCallIsUnreachable(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	calls := toolDeed(r, "done")
+	r.faux.SetResponses([]providers.FauxResponseStep{providers.FauxStatic(say("I turned the dehumidifier on."))})
+	h.damp(t, r)
+	waitFor(t, "the dehumidifier told unreachable", func() bool { return len(unreachableFor(r, "begin", "dehumidifying")) > 0 })
+	waitFor(t, "the way closed as unreachable", func() bool {
+		return len(concludedHer(r, "closed(begin,dehumidifying,humidity,unreachable)")) > 0
+	})
+	if n := calls.Load(); n != 0 {
+		t.Errorf("the tool was called %d times", n)
+	}
+	if at, ok := r.k.receipts()["begin,dehumidifying"]; ok {
+		t.Errorf("a receipt written (%v)", at)
+	}
+	if n := len(toldHer(r, "done(begin,dehumidifying)")); n != 0 {
+		t.Errorf("done told %d times", n)
+	}
 }
