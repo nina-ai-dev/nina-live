@@ -1512,8 +1512,13 @@ func voiceToolsOf(k *core.Core, reads []tasks.Tool, cards string, can []string) 
 	}
 	// (the Live API's own google_search beside them was tried, 2026-11-25: on a key without billing the
 	// session's setup itself is refused, "exceeded your current quota": her voice would not start)
-	return dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: decls}}, Funcs: funcs}
+	return dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: decls}}, Funcs: funcs, Ordered: voiceOrdered}
 }
+
+// voiceOrdered: the voice's tools whose calls in one message run one after another, in the model's order: consider,
+// whose wish is weighed against the level a statement before it told ("the air is stale; I'd like it fresh" is two
+// calls in one message: run at once, the wish was read before the statement landed: claudia, rules-run-on step 5).
+var voiceOrdered = map[string]bool{"consider": true}
 
 // musicWords: the voice gives the person's words alone ("calm") to PLAY: they are the kind asked for
 // (intent.yaml: genre is a known kind or what the person said); the mapper wants one. PLAY with neither names no
