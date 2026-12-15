@@ -141,7 +141,7 @@ func (n *Narrator) askGoogle(ctx context.Context, model, system, user string) (t
 		n.mu.Lock()
 		n.refused, n.refusedWhy = key, fmt.Sprintf("Google refused it (HTTP %d): check the Gemini key, then save these settings again", resp.StatusCode)
 		n.mu.Unlock()
-		go n.check(context.Background()) // her screens say so
+		n.check(context.Background()) // her screens say so, before its caller looks (a goroutine raced tell: the chain went untold)
 		return "", true, false, 0, fmt.Errorf("google: HTTP %d", resp.StatusCode)
 	case resp.StatusCode != http.StatusOK:
 		return "", true, true, 0, fmt.Errorf("google: HTTP %d", resp.StatusCode)

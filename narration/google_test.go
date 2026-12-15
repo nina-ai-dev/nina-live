@@ -547,3 +547,23 @@ func TestGoogleUnavailableIsToldHere(t *testing.T) {
 		t.Errorf("without a local model: %+v", got)
 	}
 }
+
+// Switched off, or away from Google, while Google answers: the late answer is not shown. CONTROL: with no switch, it
+// is. A refusal of the call itself (HTTP 401) is no switch: that chain is told, as its rows
+// (TestGoogleWithNoAnswerTellsTheRows; a goroutine's check made it untold on a loaded runner).
+func TestGoogleSwitchedOffWhileItAnswers(t *testing.T) {
+	for _, change := range []string{`{"on":false}`, `{"provider":"local"}`, ""} {
+		var n *Narrator
+		answer := saying(`{"text":"Told."}`)
+		n, f, _ := googled(t, func(w http.ResponseWriter, r *http.Request) {
+			if change != "" {
+				n.Action(change)
+			}
+			answer(w, r)
+		})
+		n.tell(context.Background(), [][]Row{chainOf(t)})
+		if want := map[bool]int{true: 1, false: 0}[change == ""]; f.calls() != 1 || len(n.history) != want {
+			t.Errorf("%q: %d calls, %d told, want 1 call and %d told (with none: the control)", change, f.calls(), len(n.history), want)
+		}
+	}
+}
