@@ -1426,6 +1426,10 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 	// a question is no ground to act; anything else said of the place is: what her rules propose then, they do
 	// (her search's finding is weighed as the world's own change is: she acts on it by herself unless quiet is asked)
 	mine := who != thePerson
+	since := int64(0) // what her log holds before the question: the member answers after it (memberSince)
+	if k.Log != nil {
+		since = k.Log.Last()
+	}
 	out, got, err := k.loopTold(g, what != "why" && (!mine || k.loopMay()), nil, atoms...)
 	if err != nil {
 		d["error"] = err.Error()
@@ -1508,6 +1512,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 				"to do, and call no device for it yourself."
 		}
 	}
+	text += k.memberSince(since, out) // what the member answered of its deeds meanwhile, last (A1)
 	d["concluded"], d["text"] = out, text
 	k.loopLog("lift", d)
 	if noted != "" {

@@ -21,6 +21,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -36,6 +37,7 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/strain"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -57,6 +59,7 @@ type memberHost struct {
 	held    map[string]bool              // "doing,D,K" / "asks,D,K": concluded, waiting (quiet; nobody present)
 	carried map[string]metishome.Outcome // "D,K" → what the last carrying of it gave (a yes waits for it)
 	tasks   map[string]string            // "D,K" → the task of hers that carries it now (a plugin tool's deed)
+	unsent  map[string]loopRoute         // "D,K" → a cannot's route: nothing went out, it waits for the person's word
 	spans   map[string]map[string]string // class → quality → span (her ontology's shows_within)
 	named   map[string]string            // quality → the room the person named in their wish for it (O2)
 	// edgeMu: a reading's edges and a done are told one after the other, never together (finding 2): her sensing
@@ -254,6 +257,13 @@ func (k *Core) memberDo(d, c string) {
 	if already {
 		cannot = "" // so already: nothing is missing
 	}
+	k.mbr.mu.Lock()
+	if k.mbr.carried == nil {
+		k.mbr.carried = map[string]metishome.Outcome{}
+	}
+	k.mbr.carried[key] = o // a yes that waits for it reads it (memberAnswer), whatever became of it
+	delete(k.mbr.unsent, key)
+	k.mbr.mu.Unlock()
 	switch {
 	case o.Status == "done":
 		k.loop.mu.Lock()
@@ -263,15 +273,18 @@ func (k *Core) memberDo(d, c string) {
 		how = "carried: already so"
 	case cannot != "": // offered for the person's word (below): the way has its span, for their word to carry it through
 		how = "carried: cannot"
-	default:
-		at = 0 // nothing will show: done at the next beat
+		k.mbr.mu.Lock()
+		if k.mbr.unsent == nil {
+			k.mbr.unsent = map[string]loopRoute{}
+		}
+		k.mbr.unsent[key] = r // its span ending with nothing carried is no round of the world's (memberDone)
+		k.mbr.mu.Unlock()
+	default: // refused by the device, not so already: it never went out, so it taught nothing (A2, step 4: no_effect
+		// is only for a deed that went out; a receipt at 0 was told done at the next beat, and closed it as no_effect)
+		k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "refused", "plugin": r.plugin, "verb": r.verb, "status": o.Status, "text": o.Text})
+		k.memberUnreachable(d, c, "refused: "+firstNonEmpty(o.Text, o.Status))
+		return
 	}
-	k.mbr.mu.Lock()
-	if k.mbr.carried == nil {
-		k.mbr.carried = map[string]metishome.Outcome{}
-	}
-	k.mbr.carried[key] = o
-	k.mbr.mu.Unlock()
 	k.loopTellAs(herRules, "receipt_"+d+"_"+c, strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
 	k.loopLog("member", map[string]any{"deed": d, "class": c, "how": how, "plugin": r.plugin, "verb": r.verb, "status": o.Status, "text": o.Text})
 	words := fmt.Sprintf("to %s the %s, for what the person wished", plainWord(d), plainWord(c))
@@ -761,14 +774,23 @@ func (k *Core) memberDue(h memberHolds) {
 func (k *Core) memberDone(due []string) {
 	k.tellEdgesNow(k.senseTake())
 	k.tellEdgesNow(k.levelEdges(k.levels(), nil))
+	since := k.receipts()
 	h := k.memberHeld()
 	for _, key := range due {
 		d, c, _ := strings.Cut(key, ",")
+		k.mbr.mu.Lock()
+		r, unsent := k.mbr.unsent[key]
+		delete(k.mbr.unsent, key)
+		k.mbr.mu.Unlock()
+		k.loopTellAs(herRules, "receipt_"+d+"_"+c, "", 0)
+		if unsent && !k.calledSince(r, since[key]) { // a cannot whose span ended and the person's word carried nothing
+			k.memberUnreachable(d, c, "it could not be done here, and nobody's word carried it in its time")
+			continue
+		}
 		unread := k.memberUnread(h, key)
 		for _, p := range unread { // their word for how it was stands no longer: it is asked again (below)
 			k.loopTellAs(thePerson, "level_"+p.q+"_here", "", 0)
 		}
-		k.loopTellAs(herRules, "receipt_"+d+"_"+c, "", 0)
 		k.memberTold("done(" + key + ")")
 		for _, p := range unread {
 			k.memberAskRight(p, d, c)
@@ -808,6 +830,29 @@ func (k *Core) memberAskRight(p pursuit, d, c string) {
 		k.View.Say("rules", "info", note)
 	}
 	k.loopLog("said", map[string]any{"kind": "asked right", "quality": p.q, "level": p.l, "deed": d, "class": c, "held": k.newsHeld()})
+}
+
+// calledSince: a call of the route's member and verb went through at or after at (her log's call rows: every done call
+// of a device, the person's word carried through by her voice included).
+func (k *Core) calledSince(r loopRoute, at float64) bool {
+	if k.Log == nil {
+		return false
+	}
+	found := false
+	k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if found || e.At < at || e.Kind != r.plugin {
+			return nil
+		}
+		var hc struct {
+			Args map[string]any `json:"args"`
+		}
+		if json.Unmarshal(e.Data, &hc) == nil {
+			in, _ := hc.Args["intent"].(string)
+			found = strings.EqualFold(strings.TrimSpace(in), r.verb)
+		}
+		return nil
+	}, "call")
+	return found
 }
 
 // spanOf: how long the deed takes to show, in seconds, for the wishes that wait on it (the longest); none waits: 0.
@@ -865,4 +910,70 @@ func mapWords(xs []string) []string {
 		out[i] = plainWord(x)
 	}
 	return out
+}
+
+// memberSince: what the member answered of the deeds a question concluded (doing, asks), after seq from: the latest
+// answer of each, in words for her voice. consider's result ends with it, so it speaks from the latest answer and not
+// from the question's conclusions alone (rules-run-on step 4, A1: "I turned on the dehumidifier" when it was
+// unreachable, its answer logged before the result returned). "" when none answered yet.
+func (k *Core) memberSince(from int64, out []string) string {
+	deeds := map[string]bool{}
+	for _, a := range out {
+		if n, x := atomOf(a); (n == "doing" || n == "asks") && len(x) == 2 {
+			deeds[x[0]+","+x[1]] = true
+		}
+	}
+	if len(deeds) == 0 || k.Log == nil {
+		return ""
+	}
+	latest := map[string]map[string]any{}
+	var order []string
+	k.Log.Read(context.Background(), from, func(e nlog.Event) error {
+		if e.Kind != "member" {
+			return nil
+		}
+		row := map[string]any{}
+		if json.Unmarshal(e.Data, &row) != nil {
+			return nil
+		}
+		d, _ := row["deed"].(string)
+		c, _ := row["class"].(string)
+		if key := d + "," + c; deeds[key] {
+			if latest[key] == nil {
+				order = append(order, key)
+			}
+			latest[key] = row
+		}
+		return nil
+	}, "ontology")
+	var says []string
+	for _, key := range order {
+		row := latest[key]
+		d, c, _ := strings.Cut(key, ",")
+		deed := fmt.Sprintf("to %s the %s", plainWord(d), plainWord(c))
+		how, _ := row["how"].(string)
+		why, _ := row["why"].(string)
+		status, _ := row["status"].(string)
+		switch {
+		case how == "unreachable":
+			says = append(says, fmt.Sprintf("%s was not done: %s", deed, why))
+		case how == "refused":
+			says = append(says, deed+" was not done: it was refused")
+		case how == "carried: already so":
+			says = append(says, deed+" was not needed: it was so already")
+		case how == "carried: cannot" || strings.HasPrefix(how, "cannot"):
+			says = append(says, deed+" was not done: it waits for the person's word")
+		case how == "carried" && status == "done":
+			says = append(says, deed+" was done")
+		case strings.HasPrefix(how, "asked"):
+			says = append(says, deed+" was not done: the person is asked first")
+		case strings.HasPrefix(how, "held"), how == "a task carries it":
+			says = append(says, deed+" is not done yet")
+		}
+	}
+	if len(says) == 0 {
+		return ""
+	}
+	return " Since it was asked, what came of it: " + strings.Join(says, "; ") + ". Say only that; never that it was done " +
+		"unless it says so here."
 }
