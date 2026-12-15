@@ -23,7 +23,7 @@ func tieView(ties map[string]toolTie) []string {
 		case t.Read:
 			out = append(out, name+": read "+t.Reads)
 		case t.Deed != "":
-			out = append(out, fmt.Sprintf("%s: %s %s", name, t.Deed, t.Class))
+			out = append(out, fmt.Sprintf("%s: %s %s%s", name, t.Deed, t.Class, reachView(t.Reaches)))
 		default:
 			for v := range t.Deeds {
 				d, c := t.deed(map[string]any{t.By: v})
@@ -33,6 +33,14 @@ func tieView(ties map[string]toolTie) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// reachView: the parts of a thing a deed reaches, as told ("" none said: any).
+func reachView(parts []string) string {
+	if len(parts) == 0 {
+		return ""
+	}
+	return " reaches " + strings.Join(slices.Sorted(slices.Values(parts)), ",")
 }
 
 // providedSets: each skill's classes as a set (sorted): rows come sorted, a YAML list as written.
@@ -66,10 +74,11 @@ func onlyThe(t *testing.T, plugin, file string, change func(string) string) stri
 // for plans and for what her tasks can do, as from the YAML it replaces. Two unrelated plugins: tuya (a device plugin
 // whose one tool is three deeds by its action, their class its light's is_a) and travel (reads, notions, a skill);
 // and host, prana, feeds and search, migrated after them (a read and a sign; reads and signs; reads, deeds on a record
-// and two skills; a skill alone).
+// and two skills; a skill alone); google (nine reads, nine deeds on her records and people, five skills) and
+// communication (notions and two skills, no tools), each a copy of its plugin's port and of the ontology.yaml it retires.
 // CONTROL: a port that says one thing otherwise (brightness as begin) is told apart, so the comparison has teeth.
 func TestAnAdapterReadAsItsPortIsItsYAML(t *testing.T) {
-	for _, plugin := range []string{"tuya", "travel", "host", "prana", "feeds", "search"} {
+	for _, plugin := range []string{"tuya", "travel", "host", "prana", "feeds", "search", "google", "communication"} {
 		t.Run(plugin, func(t *testing.T) {
 			rows, yml := onlyThe(t, plugin, "port.rows", nil), onlyThe(t, plugin, "ontology.yaml", nil)
 			fromRows, err := adapterOf(rows)
@@ -119,6 +128,64 @@ func TestAnAdapterReadAsItsPortIsItsYAML(t *testing.T) {
 		b, _ := adapterOf(onlyThe(t, "tuya", "ontology.yaml", nil))
 		if slices.Equal(tieView(a.ties), tieView(b.ties)) {
 			t.Errorf("told the same: %v", tieView(a.ties))
+		}
+	})
+	// the two adapters migrated with nina-google-plugin's and nina-communication-plugin's ports (claudia): a share said as
+	// an add, and a contact book without its groups, are told apart from their YAML too
+	t.Run("CONTROL: google's port says a share is an add", func(t *testing.T) {
+		a, err := adapterOf(onlyThe(t, "google", "port.rows", func(s string) string {
+			return strings.Replace(s, "h google_doc_share publish record", "h google_doc_share add record", 1)
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := adapterOf(onlyThe(t, "google", "ontology.yaml", nil))
+		if slices.Equal(tieView(a.ties), tieView(b.ties)) {
+			t.Errorf("told the same: %v", tieView(a.ties))
+		}
+	})
+	// google's invite and share reach a contact at mail only (reaches rows, runtime 80c4ad2): offered for a contact
+	// known by mail, never one known only by WhatsApp; a deed that says no reach is offered for any. CONTROL: its port
+	// without the reaches rows is told apart from its YAML, which says reaches: [mail].
+	t.Run("google's invite and share reach mail only", func(t *testing.T) {
+		a, err := adapterOf(onlyThe(t, "google", "port.rows", nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tool := range []string{"google_calendar_invite", "google_doc_share"} {
+			if tie := a.ties[tool]; !tie.reaches("mail") || tie.reaches("whatsapp") {
+				t.Errorf("%s reaches %v: want mail only", tool, tie.Reaches)
+			}
+		}
+		if tie := a.ties["google_calendar_add"]; !tie.reaches("whatsapp") {
+			t.Errorf("google_calendar_add says no reach, so any: %v", tie.Reaches)
+		}
+	})
+	t.Run("CONTROL: google's port without its reaches rows", func(t *testing.T) {
+		a, err := adapterOf(onlyThe(t, "google", "port.rows", func(s string) string {
+			return strings.NewReplacer("h google_calendar_invite mail\n", "", "h google_doc_share mail\n", "").Replace(s)
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.ties["google_doc_share"].reaches("whatsapp") == false {
+			t.Fatalf("the rows were not changed: %v", a.ties["google_doc_share"].Reaches)
+		}
+		b, _ := adapterOf(onlyThe(t, "google", "ontology.yaml", nil))
+		if slices.Equal(tieView(a.ties), tieView(b.ties)) {
+			t.Errorf("told the same: %v", tieView(a.ties))
+		}
+	})
+	t.Run("CONTROL: communication's port drops the groups from its contacts", func(t *testing.T) {
+		a, err := adapterOf(onlyThe(t, "communication", "port.rows", func(s string) string {
+			return strings.Replace(s, "h contacts group\n", "", 1)
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := adapterOf(onlyThe(t, "communication", "ontology.yaml", nil))
+		if providedSets(a.provides) == providedSets(b.provides) {
+			t.Errorf("told the same: %s", providedSets(a.provides))
 		}
 	})
 }
