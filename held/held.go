@@ -605,23 +605,21 @@ func (h *Host) changed(c sw.Changed) {
 	ev := Event{Kind: "fired", ID: cp.ID, Words: cp.Words, Who: cp.Who}
 	if h.Tell != nil {
 		edge, _ := Edge(cp.Spec.Edge)
-		now := "coming(" + cp.Spec.Class + ")"
+		class := cp.Spec.Class
+		now := "coming(" + class + ")"
 		if h.Now() >= cp.At {
-			g := cp.Spec.Going
-			if g == "" {
-				g = cp.Spec.Class
+			if g := cp.Spec.Going; g != "" {
+				class = g
 			}
-			now = "going(" + g + ")"
+			now = "going(" + class + ")"
 		}
 		out, err := h.Tell(edge, now)
 		if err != nil {
 			ev.Error = err.Error()
 		}
-		for _, a := range out {
-			if strings.HasPrefix(a, "threatened(") {
-				ev.Said = true
-			}
-		}
+		// whether the person is told now is her agency's (adhoc-to-rules A13): a threat is warned(C), told as harm
+		// is, telling(urgent, C) and so say_now(C), quiet or not; no prefix of a conclusion is read here
+		ev.Said = slices.Contains(out, "say_now("+class+")")
 	}
 	h.mu.Lock()
 	h.record(ev)

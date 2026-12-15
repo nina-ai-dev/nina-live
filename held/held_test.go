@@ -119,7 +119,15 @@ func TestAJourneyHeldIsReadWatchedToldAndDropped(t *testing.T) {
 	if len(r.said) != 0 || strings.Join(r.told[0], " ") != "ahead(disruption,outside) coming(journey)" {
 		t.Fatalf("CONTROL: told %v, said %v", r.told, r.said)
 	}
+	// CONTROL (A13): a threat her agency does not say now (no say_now) is not said: no prefix of a conclusion decides
 	r.conclude = []string{"coming(journey)", "threatened(journey,disruption)"}
+	r.h.Replan = func(string, string) string { t.Error("CONTROL: replanned what was not said"); return "" }
+	r.h.changed(sw.Changed{Watch: sw.Watch{Owner: Owner, Slot: id}, Was: "no", Is: "yes"})
+	if len(r.said) != 0 {
+		t.Fatalf("CONTROL: said with no say_now: %v", r.said)
+	}
+	// as her rules now conclude
+	r.conclude = []string{"coming(journey)", "threatened(journey,disruption)", "say_now(journey)"}
 	var replanned []string // her planner is asked what to do about it, and its answer is part of what she is told
 	r.h.Replan = func(class, by string) string { replanned = append(replanned, class+" "+by); return " A WAY." }
 	r.h.changed(sw.Changed{Watch: sw.Watch{Owner: Owner, Slot: id}, Was: "no", Is: "yes"})
@@ -135,7 +143,7 @@ func TestAJourneyHeldIsReadWatchedToldAndDropped(t *testing.T) {
 	// while it goes: going(leg)
 	r.now = leaves + 60
 	r.h.changed(sw.Changed{Watch: sw.Watch{Owner: Owner, Slot: id}, Was: "no", Is: "yes"})
-	if got := strings.Join(r.told[2], " "); got != "ahead(disruption,outside) going(leg)" {
+	if got := strings.Join(r.told[len(r.told)-1], " "); got != "ahead(disruption,outside) going(leg)" {
 		t.Fatalf("under way: %s", got)
 	}
 	// a restart: rebuilt from the log; the world's schedule and watches made to agree
@@ -192,7 +200,7 @@ func TestAFirstYesFiresAndAReleaseDrops(t *testing.T) {
 	r.h.Read = func(context.Context, string, string, map[string]any) (json.RawMessage, error) {
 		return json.RawMessage(bad), nil
 	}
-	r.conclude = []string{"threatened(journey,disruption)"}
+	r.conclude = []string{"threatened(journey,disruption)", "say_now(journey)"}
 	r.now = leaves - 3600
 	r.h.due(id)
 	if len(r.said) != 1 || !strings.Contains(r.said[0], "says of the journey held: TX 597") {
@@ -236,7 +244,7 @@ func TestAThingHeldInsideItsLastWindowIsReadAgainBeforeAndAtItsTime(t *testing.T
 	if e := r.s.m[id]; e.At != leaves {
 		t.Fatalf("then at its time: %v", e.At)
 	}
-	r.now, r.answer, r.conclude = leaves, bad, []string{"threatened(journey,disruption)"}
+	r.now, r.answer, r.conclude = leaves, bad, []string{"threatened(leg,disruption)", "say_now(leg)"} // under way: going(leg)
 	r.h.due(id)
 	if e := r.applied[len(r.applied)-1]; e.Value != "yes" || e.Ref != "TX 597 from Altstadt Hbf is cancelled" {
 		t.Fatalf("its disruption at its time not read: %+v", e)
