@@ -30,6 +30,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/metis-lang-dev/metis-runtime/pkg/plan"
@@ -838,7 +839,7 @@ func (k *Core) loopCarry(got *loopGot) {
 		k.loopLog("carried", map[string]any{"plugin": t.Plugin, "verb": t.Verb, "deed": t.Deed, "class": t.Class, "status": o.Status, "text": o.Text})
 		if o.Status == "done" {
 			did = append(did, loopRoute{plugin: t.Plugin, verb: t.Verb, deed: t.Deed, class: t.Class})
-		} else if slot, ok := neededSlot(o.Text); ok {
+		} else if slot, ok := neededSlot(o); ok {
 			got.saids = append(got.saids, ontolink.Said{Kind: "cannot", Deed: t.Deed, Class: t.Class, Why: "no " + slot})
 		}
 	}
@@ -895,14 +896,12 @@ func (k *Core) inRooms(plugin, rooms string, args map[string]any) (out []map[str
 	return out, strings.Join(nones, "; ")
 }
 
-// neededSlot: a call refused for want of a slot (unplacedText's "it needs a device") → the slot.
-func neededSlot(text string) (string, bool) {
-	_, rest, ok := strings.Cut(text, "Nothing was done: it needs a ")
-	if !ok {
-		return "", false
+// neededSlot: a call refused for want of a slot (the card's Unplaced, not given) → the slot, in words.
+func neededSlot(o metishome.Outcome) (string, bool) {
+	if u := o.Unplaced; u != nil && u.Why == dagent.NotGiven {
+		return strings.ReplaceAll(u.Slot, "_", " "), true
 	}
-	slot, _, ok := strings.Cut(rest, ".")
-	return slot, ok && slot != ""
+	return "", false
 }
 
 // loopHand: a proposal of hers the link hands her host while her director is told (Link.Carry): kept to be carried

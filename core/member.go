@@ -221,7 +221,7 @@ func (k *Core) memberDo(d, c string) {
 		}
 		if len(calls) == 0 {
 			cannot = none // no room where it was read has one device of it (inRooms)
-		} else if slot, ok := neededSlot(o.Text); ok && o.Status != "done" {
+		} else if slot, ok := neededSlot(o); ok && o.Status != "done" {
 			cannot = "no " + slot // which one is meant: the person's to say
 		}
 	}

@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1751,7 +1752,7 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		if u := o.Unplaced; tool == "home_scenes" && u != nil && u.Why == dagent.NoneThere && u.Slot == "except" {
 			return metishome.Outcome{Status: "refused", Text: "I can't find that exception in this home. Which room or light should I leave as it is?", Unplaced: u}
 		}
-		if q := unplacedText(o.Unplaced); q != "" { // what was not placed goes with it, for her own deeds' callers
+		if q := k.unplacedText(tool, args, o.Unplaced); q != "" { // what was not placed goes with it, for her own deeds' callers
 			return metishome.Outcome{Status: "refused", Text: q, Unplaced: o.Unplaced}
 		}
 		// The runtime uses this status for protocol and mapper errors. The
@@ -2403,13 +2404,26 @@ func (k *Core) lastSaid(ctx context.Context) string {
 	return said
 }
 
+// fewHandles: past this many, a card's handles of a type are not read out to the person.
+const fewHandles = 6
+
 // unplacedText: what she does with an argument the card could not place (metishome's Outcome.Unplaced), in words
 // she may say. Not given, or not one of the type's values: a question for the person (localhost, 2026-12-11: "it is
 // humid in here" called home_comfort QUERY with no room, and she heard only that the request failed). A word the
-// card takes with nothing of the card's there (no room for room 'loft': a room with no such thing in it): a fact,
-// said as a refusal; asking "which room?" again would invite the same answer (claudia, adhoc-to-rules step 2).
-// "": none.
-func unplacedText(u *dagent.Unplaced) string {
+// card takes with nothing of the card's there (no room for room 'loft'): never "which room?" again, which invites the
+// same answer (claudia, adhoc-to-rules step 2), but what there is, from the card's own handles of the type
+// (Home.Handles): the only one, offered as the question; a few, named in it ("which mood: calm, cozy, ...?"); none,
+// or past a handful, the fact. "": none.
+func (k *Core) unplacedText(tool string, args map[string]any, u *dagent.Unplaced) string {
+	var there func(typ string) []string
+	if k.Home != nil {
+		there = func(typ string) []string { return k.Home.Handles(strings.TrimPrefix(tool, "home_"), typ) }
+	}
+	return unplacedSaid(u, args, there)
+}
+
+// unplacedSaid is unplacedText's words, the card's handles of a type given by there (nil: none known).
+func unplacedSaid(u *dagent.Unplaced, args map[string]any, there func(typ string) []string) string {
 	if u == nil {
 		return ""
 	}
@@ -2418,12 +2432,37 @@ func unplacedText(u *dagent.Unplaced) string {
 	case dagent.NotGiven:
 		return "Nothing was done: it needs a " + slot + ". Ask the person which " + slot + " they mean, then call it again with it."
 	case dagent.NotAValue:
-		return "Nothing was done: " + u.Text() + ". Ask the person which " + slot + " they mean."
+		return "Nothing was done: " + slot + " " + saidWord(u.Word) + " is not a " + strings.ReplaceAll(u.Type, "_", " ") +
+			" here. Ask the person which " + slot + " they mean."
 	case dagent.NoneThere:
-		return "Nothing was done: this home has nothing of this kind for " + slot + " '" + u.Word +
-			"'. Say plainly that it is not there; do not ask the person for another " + slot + "."
+		word := u.Word
+		if tag, ok := args["tag_id"]; ok { // the mapper's word carries the tag's number after it: not the person's
+			word = strings.TrimSuffix(word, " "+fmt.Sprint(tag))
+		}
+		var others []string
+		if there != nil {
+			others = slices.DeleteFunc(there(u.Type), func(h string) bool { return strings.EqualFold(h, word) })
+		}
+		switch n := len(others); {
+		case n == 1:
+			return "Nothing was done: there is no " + slot + " " + saidWord(word) + " for this here; the only one is '" + others[0] +
+				"'. Ask the person whether they mean it."
+		case n > 1 && n <= fewHandles:
+			return "Nothing was done: there is no " + slot + " " + saidWord(word) + " for this here. Ask the person which they " +
+				"mean: '" + strings.Join(others, "', '") + "'."
+		}
+		return "Nothing was done: this home has nothing of this kind for " + slot + " " + saidWord(word) +
+			". Say plainly that it is not there; do not ask the person for another " + slot + "."
 	}
 	return ""
+}
+
+// saidWord: the person's word as she quotes it: a number as it is (mode 3), a word in quotes ('loft').
+func saidWord(w string) string {
+	if _, err := strconv.ParseFloat(w, 64); err == nil {
+		return w
+	}
+	return "'" + w + "'"
 }
 
 // subjectTakesMode: whether a subject package she serves takes the mode a scene call sets as an occurrence (a dark
