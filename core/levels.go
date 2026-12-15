@@ -242,6 +242,25 @@ func (k *Core) levelEdges(now map[string]string, keys []string) []string {
 	return slices.Compact(edges)
 }
 
+// levelSeed is her start's look: the levels the world already knows (put back from her log at a restart) are her last
+// known ones, and tell nothing. The world sends a do-line only when a level changes, so without it the first change
+// after a restart was her first look and was not told (step 5 case 21: the kitchen dried after her restart, and her
+// rules were never told; the said "high" stood). A look already taken is kept: this one never replaces it.
+func (k *Core) levelSeed() {
+	now := k.levels()
+	k.levelMu.Lock()
+	defer k.levelMu.Unlock()
+	if k.levelWas != nil {
+		return
+	}
+	k.levelWas = map[string]string{}
+	for key, l := range now {
+		if l != "" {
+			k.levelWas[key] = l
+		}
+	}
+}
+
 // tellEdges: each edge told to her rules, with the question the loop asks of every change.
 func (k *Core) tellEdges(edges []string) {
 	g := k.gate

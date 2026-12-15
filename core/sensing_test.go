@@ -542,3 +542,82 @@ func TestHerOwnDeedActsInTheRoomWhoseReadingMoved(t *testing.T) {
 	}, "ontology")
 	t.Fatalf("no heating begun in the bedroom; the device was asked: %v; her rules:\n%s", got, strings.Join(seen, "\n"))
 }
+
+// A level that moves after her restart is an edge, as before it (step 5 case 21: after a restart the kitchen dried
+// from 78 to 58 % a point every 2 s, the world refused a reading as an outlier and took the room again, and her rules
+// were never told; the said "high" stood and the drying was closed no_effect). As there: rules.keep on, the humidity,
+// a quick drying. CONTROL: a reading that leaves the level where it was tells nothing after the restart.
+func TestALevelThatMovesAfterARestartIsAnEdge(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "catalog", "world", "home.map.json"))
+	if err != nil {
+		t.Skip("no world map in this catalog")
+	}
+	var m map[string]any
+	json.Unmarshal(b, &m)
+	m["thermometers"] = map[string]any{"r4": map[string]any{"temperature": "sensor.kitchen_echo_dot_temperature",
+		"humidity": "sensor.kitchen_echo_dot_humidity"}}
+	b, _ = json.Marshal(m)
+	old := rigMap
+	rigMap = filepath.Join(t.TempDir(), "home.map.json")
+	t.Cleanup(func() { rigMap = old })
+	if err := os.WriteFile(rigMap, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("METIS_HOME_MAP", rigMap)
+	rigLog, rigConfig = filepath.Join(t.TempDir(), "nina.db"), func(c *Config) { c.RulesKeep = true }
+	t.Cleanup(func() { rigLog, rigConfig = "", nil })
+	const rh = "sensor.kitchen_echo_dot_humidity"
+	read := func(p *pushRig, pct float64) { // a reading every 2 s, settled each second
+		for _, e := range []semhome.Event{{At: p.at + 1, Kind: "settle"},
+			{At: p.at + 2, Kind: "ha_state", HA: &semhome.HAState{EntityID: rh, State: strconv.FormatFloat(pct, 'f', 1, 64)}},
+			{At: p.at + 2, Kind: "settle"}} {
+			if _, err := p.k.World.Apply(e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		p.at += 2
+	}
+	p := newPushRig(t)
+	read(p, 41)
+	for pct := 41.0; pct <= 78; pct++ { // damp, slowly
+		p.at += 600
+		read(p, pct)
+	}
+	if got := p.edges(1, 10*time.Second); len(got) != 1 || got[0] != "became(humidity,here,high)" {
+		t.Fatalf("before the restart: %v", got)
+	}
+	at := p.at
+	p.stop() // her clean stop: a snapshot
+	time.Sleep(200 * time.Millisecond)
+	p.k.World.Flush()
+	p.k.Log.Close()
+
+	q := newPushRig(t) // her restart, on the same log
+	q.at = at
+	if got := q.k.levels()["humidity,here"]; got != "high" {
+		t.Fatalf("the world put back: humidity here %q, want high", got)
+	}
+	q.k.levelMu.Lock()
+	was := q.k.levelWas["humidity,here"]
+	q.k.levelMu.Unlock()
+	if was != "high" { // the world put back tells no do-line for a level that did not change: her start looks once
+		t.Fatalf("after her start, before any reading, her last known humidity here is %q, want high", was)
+	}
+	read(q, 78) // CONTROL: a reading that leaves the level where it was
+	time.Sleep(300 * time.Millisecond)
+	if got := q.edges(2, 0); len(got) != 1 {
+		t.Fatalf("CONTROL: a level that did not move was told after the restart: %v", got)
+	}
+	for pct := 77.0; pct >= 58; pct-- { // the dehumidifier: a point every 2 s
+		read(q, pct)
+	}
+	for i := 0; i < 20; i++ { // then the sensor holds 58 and says nothing more
+		q.at++
+		q.k.World.Apply(semhome.Event{At: q.at, Kind: "settle"})
+	}
+	got := q.edges(2, 10*time.Second)
+	if len(got) != 2 || got[1] != "became(humidity,here,fair)" {
+		t.Fatalf("after the restart her rules were told %v, want the drying as became(humidity,here,fair); the world reads %q (the port: %d settles, %d edges)",
+			got, q.k.levels()["humidity,here"], q.k.sense.settles, q.k.sense.told)
+	}
+}
