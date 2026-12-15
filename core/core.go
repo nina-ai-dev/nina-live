@@ -1942,6 +1942,10 @@ func (k *Core) commanded(ctx context.Context, from int64) bool {
 	return found
 }
 
+// OntologyOf: her ontology's source folder for the catalog at root, as she finds it with no ontology configured
+// (ontologyOf); "": none. A bound premises' composition is built and checked against it (app binding.go).
+func OntologyOf(root string) string { return ontologyOf(Config{Root: root}) }
+
 // ontologyOf finds the ontology's source folder: the config's own; else the one in the catalog's domains (a bound
 // premises' workspace carries its own); else the one beside the catalog's domains (nina-narratives' ontology/,
 // the catalog's domains being its devices/). "": none.
