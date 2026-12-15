@@ -177,6 +177,7 @@ type Config struct {
 type Core struct {
 	keep                   keeping    // rules.keep (keep.go)
 	mbr                    memberHost // her host under rules.keep (member.go)
+	again                  againHost  // her again-guards under rules.keep (again.go)
 	redraw                 sync.Mutex // her settings' drawing, asked by a plugin's change (WhatsAppChanged)
 	redrawing, redrawAgain bool
 
@@ -1516,6 +1517,7 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 			k.confirmLapse() // a question nobody answered in time (confirm.go)
 			k.homeBeat()
 			go k.memberBeat() // under rules.keep: what waits, and the deeds that have had their time (member.go); off this
+			go k.againBeat()  // under rules.keep: what her rules said once, its span over (again.go)
 			// goroutine: a deed it carries is a call her home answers in a beat
 			k.clock()
 			k.dndSync(false)

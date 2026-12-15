@@ -25,6 +25,10 @@ import (
 var pursuitKept = []string{"pursuing", "budget", "patience", "awaits", "serves", "waits_on", "doing", "asks", "asked_for", "closed",
 	"answered", "wayless", "unexplained", "opening", "relook", "retrying", "seeking", "blind", "looked", "going"}
 
+// againKept: what the again unit keeps (behavior/again, wave B: an alert said, until her host tells its span over),
+// declared after the pursuit unit's.
+var againKept = []string{"alerted"}
+
 // wishExtraKept: kept beside the unit's own (a diagnosis: NINA_WISH_KEEP_MORE=cause,because)
 var wishExtraKept []string
 
@@ -113,11 +117,11 @@ func wishCatalog(t *testing.T, facts ...string) wishPlace {
 	if err != nil {
 		t.Fatalf("her director declares no keeps.yaml: %v", err)
 	}
-	if want := "keeps: [" + strings.Join(pursuitKept, ", ") + "]"; !strings.Contains(string(b), want) {
+	if want := "keeps: [" + strings.Join(append(slices.Clone(pursuitKept), againKept...), ", ") + "]"; !strings.Contains(string(b), want) {
 		t.Fatalf("her director's keeps.yaml is not the pursuit unit's (%s): %s", want, b)
 	}
 	if len(wishExtraKept) > 0 {
-		keeps := "keeps: [" + strings.Join(append(slices.Clone(pursuitKept), wishExtraKept...), ", ") + "]\n"
+		keeps := "keeps: [" + strings.Join(append(append(slices.Clone(pursuitKept), againKept...), wishExtraKept...), ", ") + "]\n"
 		if err := os.WriteFile(declared, []byte(keeps), 0o644); err != nil {
 			t.Fatal(err)
 		}

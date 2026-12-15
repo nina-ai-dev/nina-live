@@ -1856,6 +1856,9 @@ func (k *Core) loopSay(s ontolink.Said) {
 func (k *Core) loopAlert(because []string) string {
 	words := plainWord(strings.Join(because, " "))
 	now := k.Cfg.Now()
+	if k.againRules() { // said once in its span: her rules' (again.go), so said whenever they conclude it
+		return k.loopAlertSay(words)
+	}
 	k.loop.mu.Lock()
 	if k.loop.alerts == nil {
 		k.loop.alerts = map[string]float64{}
@@ -1866,6 +1869,10 @@ func (k *Core) loopAlert(because []string) string {
 	}
 	k.loop.alerts[words] = now
 	k.loop.mu.Unlock()
+	return k.loopAlertSay(words)
+}
+
+func (k *Core) loopAlertSay(words string) string {
 	if k.View == nil {
 		return "no voice"
 	}
