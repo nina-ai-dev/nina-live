@@ -160,5 +160,5 @@ func twoCards(k *core.Core, reads []tasks.Tool, delegate *genai.FunctionDeclarat
 		decls = append(decls, delegate)
 		funcs[delegate.Name] = delegateFn
 	}
-	return dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: decls}}, Funcs: funcs}
+	return dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: decls}}, Funcs: funcs, Ordered: voiceOrdered}
 }
