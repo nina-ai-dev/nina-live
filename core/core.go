@@ -1688,6 +1688,9 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		return metishome.Outcome{Status: "refused", Text: "Home controls are unavailable. See the premises status in Settings."}
 	}
 	args = k.soleIntent(tool, args)
+	if out, split := k.byKinds(ctx, tool, args); split { // a deed over kinds: asked for each class it names (kinds.go)
+		return out
+	}
 	if tool == "home_routines" && k.Routines != nil { // what its words name, before the rules answer from it
 		if in, _ := args["intent"].(string); strings.EqualFold(strings.TrimSpace(in), "KEEP") && args["by"] == nil {
 			args = maps.Clone(args) // whose yes it is, and the words it was said in: kept with the routine
