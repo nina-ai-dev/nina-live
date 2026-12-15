@@ -583,7 +583,12 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 		n.call = nil
 		n.mu.Unlock()
 		cancel()
-		if _, on := n.active(); !on { // switched off meanwhile: a late answer is not shown
+		// switched off meanwhile, or away from Google: a late answer is not shown. The person's switch only: a refusal
+		// of this very call makes Google unavailable (check), and this chain is still told, as its rows
+		n.mu.Lock()
+		off := !n.set.On || n.set.Provider != Google
+		n.mu.Unlock()
+		if off {
 			return
 		}
 	default:
