@@ -4,6 +4,17 @@ How a new field reaches Nina: the field in her ontology, then a provider plugin,
 from the first plugin made this way, travel (`nina-travel-plugin`, 2026-12-09). The design is nina-narratives
 `methodology/ONTOLOGY-FIRST.md`; the worked example is `methodology/TRAVEL-PROTOTYPE.md`.
 
+**The strategy (the maintainer, 2026-12-15): rules are written once, in the ontology, over her classes; a plugin says
+what it is in her terms and gets them all.** There is no bridge any more, and no rule of hers is copied into a plugin.
+So before any code, ask of each thing the plugin should do: is this about my device or service, or about its class?
+
+| what it is about | where it goes |
+|---|---|
+| the class (any lighting, any journey), consent, whose a thing is, quiet hours, a command that brought nothing | a rule in nina-narratives `ontology/`, once (step 2) |
+| a fact about the class (a disruption is bad for a journey) | a row of a table in `ontology/`: the rules over that table are there already |
+| what only this plugin knows: its commands, modes, its device's own limits | the plugin's own rules, if it has a domain (step 4b) |
+| which of its verbs, notions, reports and sensors are what to her | its port (step 4b) or its adapter (step 4a) |
+
 Two kinds of plugin, one path:
 
 - an **interface plugin** gives her a port she already has (a home provider, her agenda, her mail);
@@ -17,7 +28,8 @@ Two kinds of plugin, one path:
 | 1. Read the sources | a scratch folder | you can name the field's entities, their fields and links, and what each operation is |
 | 2. The field | nina-narratives `ontology/`, a branch | `check.py` says CONSISTENT, alignment 0 findings, traces pass |
 | 3. The provider | a new repo `nina-<field>-plugin` | its tests pass in her module host |
-| 4. The adapter | the plugin's `ontology.yaml` | `ontology/providers.py --strict <plugin dir>` says tied |
+| 4a. The adapter: its tools | the plugin's `ontology.yaml` | `ontology/providers.py --strict <plugin dir>` says tied |
+| 4b. The port: each rule domain it brings (none: skip) | `port.llp`, `port.rows` in the domain's folder | `ontology/ports.py --check <folder>` passes, its `joint.yaml` passes |
 | 5. In her | a local marketplace, then the real one | "N tools for her tasks" in her log, a call answers |
 | 6. Listed | nina-plugins | the marketplace check passes with `--ontology` |
 
@@ -50,6 +62,20 @@ reference; the rules below are the ones that bit.
   `flaw_mark`: a class may not inherit both mild and lasting for one deed.
 - **Relations between occurrences** go in `influence/`: a quality at a level (`pushes`, `minds`), or one
   occurrence bad for another (`spoils(disruption, journey)` gives `threatened(..)`).
+- **A rule is generic.** It names variables, joined by a table, never your device, plugin or service. The tables inherit
+  through `above`, so one row reaches every class below. The rule behind the line above is in `influence.llp`:
+
+  ```
+  bwd spoiling(class, class).
+  spoiling(D, C) :- above(D, I), above(C, J), spoils(I, J).
+  spoil [dyn] : ahead(D, S) * $coming(C) * spoiling(D, C) -o threatened(C, D) * warned(C).
+  ```
+
+  Travel needed no rule of its own there, only its row in `spoils`. If your rule names a class where a table could
+  stand, make it a table and a row. Never join nothing to nothing (`reasoning-rules/GUIDE.md` section 3).
+- **Things that come and go are members of an open type**, not numbered slots. Write `type timer open.`, then
+  `pred counting(timer)`; the host names each member as it comes (metis-lang `spec/21-types-and-rules.md`). `r1..r8`
+  in an older file is what this replaces: do not copy it.
 - **Outside names** (`meaning/align.yaml`): every new term needs an IRI that answers 200, or `nina_only` with a
   reason.
 - **The entity model** (`fields/<field>.yaml`): each entity with its class, fields, links, and which source names it
@@ -81,7 +107,7 @@ module carries no frameworks (no `net/http`, `encoding/json`, `fmt`, `os`). Star
   agent reads, so say what each answers, in what units and time zone, and what it does not do. `line:` is what her
   charter says of it.
 
-## 4. The adapter
+## 4a. The adapter: the tools of its module
 
 `ontology.yaml` beside `plugin.yaml`:
 
@@ -95,6 +121,39 @@ provides: {travel: [journey, stop]}
 
 Every tool is named: Nina hides a tool its adapter does not name, and asks her rules before a deed
 (`app/adapter.go`, `core.JudgeDeed`). `nina_*` tools are her own and are not listed.
+
+## 4b. The port: a rule domain the plugin brings
+
+Only for a plugin with rules of its own (a folder with a `.llp`, `domain.yaml`, `intent.yaml`), as the Home Assistant,
+Google and office plugins have. The guide is nina-narratives `ontology/PORTING.md`; every row is explained in
+`ontology/port/port.llp`. `bridge.yaml` is gone: a folder that has only one is refused.
+
+```
+catalog ventilation_port 1.
+include "ontology/port/terms.llp".          % the one include
+
+type ventilation_verb < offered {on off}.   % verbs that are deeds of hers: exactly one `does` each
+does(on, begin, airing).
+does(off, end, airing).
+type ventilation_own < own {query}.         % a question: she does not weigh it
+type ventilation_notion < notion {fan}.
+stands_for(fan, broad, airing).
+type ventilation_sensor < sensor {co2}.
+measures(co2, freshness, here, low).        % a true reading means: freshness here is low
+```
+
+With these rows her rules about airing, consent and stale air hold for the fan, and nobody wrote one for it.
+
+1. Write `port.llp`. A class or deed you miss is step 2's work, not a nearest guess here.
+2. `METISC=… python ontology/ports.py --write <folder>` from nina-narratives; commit `port.rows` with it. The compiler
+   checks each word against her ontology and names the row that is wrong.
+3. `host.yaml` only where its rules read something from the plugin's own tools (`readings:`, `told:`).
+4. `joint.yaml`: short plays against her rules (`ontology/joint.py`), with a control that must do nothing.
+5. Write in the domain only what the table at the top leaves to it. If two plugins would write the same rule, it belongs
+   in `ontology/`.
+
+A type of the plugin's own cannot yet stand under one of her classes (`type fan < airing`): her classes are one closed
+type. The notion in the port is the tie.
 
 ## 5. In her
 

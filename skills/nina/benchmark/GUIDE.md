@@ -28,7 +28,7 @@ A case usually belongs at the desk and in SITL; a scenario alone never shows tha
 ## Steps
 
 1. **Read the domain first.** Its package (`devices/<pkg>/`: the `.llp`, `domain.yaml` `commands:`, `intent.yaml`
-   verbs and slots, `bridge.yaml` offers), its world contract (`cognition/interfaces/world/<family>.yaml`), its Go
+   verbs and slots, `port.llp`: what they are to her), its world contract (`cognition/interfaces/world/<family>.yaml`), its Go
    host (nina-live `<pkg>/`), the ontology's classes it offers (`ontology/`), and `CATALOG.md`'s gap list. Then the
    established benchmarks: `established/README.md` (HomeBench by type label, PersonalHomeBench, SMH-Bench). Use an
    established case wherever one fits the domain; author only what they leave out.
@@ -111,7 +111,7 @@ A case usually belongs at the desk and in SITL; a scenario alone never shows tha
   trigger. Say so in `SITL.md`.
 - **A rule's device is not always its first argument** (`vacant_off(R, L)`); the loop takes the argument its role
   map knows.
-- **Her gate refuses a bridge offer with no concept of its class** (nina-live core: "it offers a deed on door, and
+- **Her gate refuses a port's offer with no notion of its class** (nina-live core: "it offers a deed on door, and
   none of its concepts is that class"), and two offers of one deed on one class with nothing to tell them apart.
   Check with nina-live's core tests against the catalog, not only the ontology's.
 - **The full regression takes over 50 minutes**: run it in the background, or only the new scenarios, and say which.

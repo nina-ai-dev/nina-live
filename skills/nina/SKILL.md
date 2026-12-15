@@ -16,7 +16,7 @@ files it names beside it). Sub-skills are not loaded until you open them.
 | build, test and pin her (Go binary, composition image, image.golden, fsttm-live pin) | `persona-build/GUIDE.md` |
 | add or change a rule domain (.llp, intent.yaml, domain.yaml, its Go host) | `persona-domains/GUIDE.md` |
 | her reasoning rules: rules that run on over several steps (a member that keeps its state, the tie, budget in place), a person's answer as a choice point, her models inside the run; no Cartesian rules | `reasoning-rules/GUIDE.md` |
-| a new plugin for a new field, ontology first (the field, a provider module, its adapter, into her tasks' agent) | `plugin-writing/GUIDE.md` |
+| a new plugin for a new field, ontology first: generic rules over her classes, a provider module, its adapter, its port (no bridges), into her tasks' agent | `plugin-writing/GUIDE.md` |
 | how she plugs into a deployment (her two configs, HA client, MCP, panel HTTP/SSE) | `persona-integration/GUIDE.md` |
 | test her silently (wake-cycle, event log, screens, clean-up) | `persona-testing/GUIDE.md` |
 | **Testing** (claudia's: peers send cases to the queue) | |

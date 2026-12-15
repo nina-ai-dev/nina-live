@@ -19,10 +19,14 @@ Each domain is a Metis package in `catalog/domains/<pkg>/`, served as one compos
 | `<pkg>.llp` | types, facts (`bwd`), preds, rules: `name [dyn] : premises -o conclusions.` with a `%%` sentence (what she says) above each |
 | `intent.yaml` | `verbs` (what can be asked), `slots`, `guidance`, `examples`, `map` (verb → command atom), `handles` (spoken names of each target) |
 | `domain.yaml` | `line:` (the tool description), `commands:` (rules the host acts on), `program`, `intent` |
+| `port.llp`, `port.rows` | what its verbs, notions, reports and sensors are in her ontology's terms (`plugin-writing/GUIDE.md` step 4b) |
 | host (Go) | `nina-live/<pkg>/` (agenda, timers, music…): `OnEvent(rule, args, payload)` performs the effect |
 
 The rules decide *whether*; the host does *what* (a Home Assistant call) with the payload the voice
 sent. A host failure asserts `failed(T)` and a rule says it ("It did not reach your tasks").
+
+**Before you write a rule here, ask whether it is about this device or about its class.** A rule about the class goes
+into nina-narratives `ontology/`, once, over the class; the domain gets it by its port.
 
 ## Recipe: a new verb (e.g. REMOVE on lists, ALARM on timers)
 
@@ -32,6 +36,8 @@ sent. A host failure asserts `failed(T)` and a rule says it ("It did not reach y
 3. **intent.yaml**: the verb's `meaning`, any new slot, `guidance`, 2–3 `examples` in the person's
    words, and `map` lines — the slot form first, then the default:
    `{verb: REMOVE, atom: "cmd_remove({list:target})"}`, `{verb: REMOVE, atom: "cmd_remove(my_tasks)"}`.
+   Then its port: the verb under `offered` with its one `does(verb, deed, class)`, or under `own` when it is only a
+   question; `python ontology/ports.py --write devices/<pkg>` and commit the rows.
 4. **host**: handle the rule name in `OnEvent`; validate the payload (an empty summary is an error,
    not a default item).
 5. **image**: `./build.sh`; a meant hash change → `image.golden` (see nina/persona-build).
