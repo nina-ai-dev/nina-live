@@ -147,6 +147,12 @@ func (h *remoteHome) rewire(ctx context.Context) {
 	h.asked(h.name) // its home as it finds it now (subject.go)
 }
 
+// toolSaid: a tool's own answer that it did not do it (MCP isError): its provider was asked, and answered. Any other
+// error of a call is one it could not be asked (not running, the session lost twice, a timeout).
+type toolSaid struct{ text string }
+
+func (e *toolSaid) Error() string { return e.text }
+
 // call: one of its nina_home_ tools, its JSON answer into out (nil: none wanted). A session lost (the process started
 // again) is opened again once.
 func (h *remoteHome) call(ctx context.Context, tool string, args map[string]any, out any) error {
@@ -167,7 +173,7 @@ func (h *remoteHome) call(ctx context.Context, tool string, args map[string]any,
 		if err == nil {
 			text, isErr, err = c.Call(ctx, tool, args)
 			if err == nil && isErr {
-				return fmt.Errorf("%s %s: %s", h.name, tool, text)
+				return &toolSaid{fmt.Sprintf("%s %s: %s", h.name, tool, text)}
 			}
 		}
 		if err != nil {

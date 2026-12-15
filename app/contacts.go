@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -115,6 +116,15 @@ func (c *contacts) Find(ctx context.Context, words string) (out []Contact, unrea
 
 // Read: one entry by its id, read again from its book (false: no book has it now).
 func (c *contacts) Read(ctx context.Context, id string) (Contact, bool) {
+	e, ok, _ := c.read(ctx, id)
+	return e, ok
+}
+
+// read is Read, and whether every book asked answered: an id none of them has is no longer there only then. A book
+// that could not be asked (not running yet, restarting, its call failed: offline) cannot say it is gone (claudia,
+// adhoc-to-rules T6's review: a touched contact ended whenever the contacts provider was out of reach).
+func (c *contacts) read(ctx context.Context, id string) (Contact, bool, bool) {
+	answered := true
 	names, channel := c.providers()
 	for _, n := range names {
 		if channel[n] {
@@ -123,6 +133,7 @@ func (c *contacts) Read(ctx context.Context, id string) (Contact, bool) {
 			}
 			h := c.hub()
 			if h == nil {
+				answered = false
 				continue
 			}
 			p, g, ok := h.Lookup(ctx, id)
@@ -130,20 +141,24 @@ func (c *contacts) Read(ctx context.Context, id string) (Contact, bool) {
 			case !ok:
 				continue
 			case p != nil && h.Plugin(p.Channel) == n:
-				return personContact(n, *p), true
+				return personContact(n, *p), true, true
 			case g != nil && h.Plugin(g.Channel) == n:
-				return groupContact(n, *g), true
+				return groupContact(n, *g), true, true
 			}
 			continue
 		}
 		var out struct {
 			Entry googleEntry `json:"entry"`
 		}
-		if err := (&procSkill{name: n, procs: c.procs}).call(ctx, "nina_contacts_read", map[string]any{"id": id}, &out); err == nil && out.Entry.ID == id {
-			return out.Entry.contact(n), true
+		err := (&procSkill{name: n, procs: c.procs}).call(ctx, "nina_contacts_read", map[string]any{"id": id}, &out)
+		if err == nil && out.Entry.ID == id {
+			return out.Entry.contact(n), true, true
+		}
+		if ts := (*toolSaid)(nil); err != nil && !errors.As(err, &ts) {
+			answered = false
 		}
 	}
-	return Contact{}, false
+	return Contact{}, false, answered
 }
 
 // fromHub: her WhatsApp book's people the words answer (all, with none), and her groups (those the words name, all
@@ -265,6 +280,11 @@ func (p *procs) contactsAction(action, arg string) (bool, error) {
 // item a card sent: docs/design/card-gestures.md). Addresses holds the whole mail addresses.
 func (p *procs) Contact(ctx context.Context, id string) (Contact, bool) {
 	return (&contacts{procs: func() *procs { return p }}).Read(ctx, id)
+}
+
+// contactNow: Contact, and whether every book asked answered (contacts.read): false, a book could not be asked.
+func (p *procs) contactNow(ctx context.Context, id string) (Contact, bool, bool) {
+	return (&contacts{procs: func() *procs { return p }}).read(ctx, id)
 }
 
 // Contacts: every book's entries the words answer (all with none), for her host in process.
