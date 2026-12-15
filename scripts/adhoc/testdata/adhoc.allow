@@ -1,0 +1,1390 @@
+# The ad hoc decisions still in nina-live's Go (scripts/adhoc, TestAdhocRatchet): a ratchet that only shrinks.
+# "ROW<tab>path | func | shape | expression": ROW is the ledger row that moves the site to her rules
+# (s-30d5fdc4 ledger.md). A new site fails until it has a row; a row moved takes its entries out.
+X6	agenda/agenda.go | Host.Told | test | w.Kind == "remove_cal"
+X6	agenda/agenda.go | Host.Told | test | w.Kind == "remove_cal"
+X6	agenda/agenda.go | Host.Told | test | w.Kind == "remove_cal"
+X6	agenda/agenda.go | Host.Told | test | strings.HasPrefix(w.Err, `no "`)
+X6	agenda/agenda.go | Host.Told | test | strings.HasSuffix(w.Err, `" on it`)
+X6	agenda/agenda.go | Host.Told | test | strings.TrimSuffix(strings.TrimPrefix(w.Err, "no "), " on it")
+X6	agenda/agenda.go | Host.Told | test | strings.TrimPrefix(w.Err, "no ")
+MECH	agenda/agenda.go | - | list | map[string]string{ "nina_cal": "primary", "person_cal": "primary", "my_tasks": "@default", "shopping": "Shopping list", }
+MECH	agenda/agenda.go | - | list | map[string]string{"nina_cal": "my calendar", "nina_local": "the local test calendar", "person_cal": "your calendar", "my_tasks": "your tasks", "nina_todo": "my …
+X1	agenda/agenda.go | Host.OnEvent | test | rule != "event"
+X1	agenda/agenda.go | Host.OnEvent | test | rule != "todo"
+X1	agenda/agenda.go | Host.OnEvent | test | rule != "remove"
+X1	agenda/agenda.go | Host.OnEvent | test | rule != "remove_cal"
+MECH	agenda/agenda.go | Host.write | test | kind == "event"
+H10	agenda/agenda.go | Host.write | test | kind == "event"
+MECH	agenda/agenda.go | Host.write | test | kind == "todo"
+MECH	agenda/agenda.go | Host.write | test | kind == "remove"
+X8	agenda/agenda.go | Host.write | limit | 15 * time.Second
+MECH	agenda/agenda.go | Host.write | test | kind == "remove_cal"
+NAR	agenda/agenda.go | Host.write | edit | "left: " + why
+X8	agenda/agenda.go | Host.do | limit | 15 * time.Second
+X5	agenda/agenda.go | parseTime | test | day == "today"
+X5	agenda/agenda.go | parseTime | test | day == "tomorrow"
+X5	agenda/agenda.go | parseTime | test | day == "tomorrow"
+X5	agenda/agenda.go | parseTime | limit | len(f) >= 2
+X5	agenda/agenda.go | parseTime | test | f[0] == "in"
+MECH	app/adapter.go | toolTie.UnmarshalYAML | test | n.Value != "read"
+MECH	app/adapter.go | toolTie.UnmarshalYAML | test | n.Value != "own"
+MECH	app/adapter.go | toolTie.UnmarshalYAML | test | n.Value != "host"
+MECH	app/adapter.go | toolTie.UnmarshalYAML | test | n.Value != "host"
+MECH	app/adapter.go | toolTie.UnmarshalYAML | test | n.Value == "host"
+MECH	app/adapter.go | toolTie.UnmarshalYAML | test | n.Content[0].Value == "read"
+MECH	app/adapter.go | parentOf | limit | i < 8
+MECH	app/adapter.go | tied | test | status != "error"
+MECH	app/adapter.go | tied | test | status != "refused"
+MECH	app/adapter.go | tasksCan | test | v != "read"
+X4	app/adapter.go | askedWordsOf | test | c == "feed"
+MECH	app/adapter.go | askedWordsOf | test | strings.HasPrefix(verbs, "read")
+X4	app/adapter.go | newsToTasks | test | t.Name == "web_search"
+X4	app/adapter.go | newsToTasks | test | c == "feed"
+MECH	app/adapter.go | newsToTasks | test | strings.HasPrefix(verbs, "read")
+X4	app/adapter.go | newsToTasks | test | t.Name == "web_search"
+MECH	app/app.go | code | test | s.Key == "vcs.revision"
+MECH	app/app.go | code | test | strings.HasSuffix(d.Path, "semantic-world/go")
+MECH	app/app.go | New | test | bound.Map != "discover"
+MECH	app/app.go | New | test | c.Home.Route == "director"
+MECH	app/app.go | New | test | e.Kind == "set"
+MECH	app/app.go | New | limit | 4 * time.Second
+MECH	app/app.go | New | test | action == "task"
+MECH	app/app.go | New | test | action == "gesture"
+MECH	app/app.go | New | test | action == "choice_answer"
+MECH	app/app.go | New | test | action == "confirm_answer"
+MECH	app/app.go | New | test | action == "presence"
+MECH	app/app.go | New | test | action == "dnd"
+MECH	app/app.go | New | test | v != "on"
+MECH	app/app.go | New | test | v != "off"
+MECH	app/app.go | New | test | v == "on"
+MECH	app/app.go | New | test | action == "seen"
+MECH	app/app.go | New | test | action == "narration"
+MECH	app/app.go | New | test | action == "routine"
+MECH	app/app.go | New | test | action == "music"
+MECH	app/app.go | New | test | action == "music_play"
+MECH	app/app.go | New | test | action == "music"
+MECH	app/app.go | New | test | action == "music_play"
+MECH	app/app.go | New | test | action == "music"
+MECH	app/app.go | New | switch | switch verb
+MECH	app/app.go | New | switch | switch verb
+MECH	app/app.go | New | test | verb == "LOUDER"
+MECH	app/app.go | New | test | verb == "MUTE"
+MECH	app/app.go | New | switch | switch verb
+MECH	app/app.go | New | limit | 20 * time.Second
+MECH	app/app.go | New | test | o.Status == "error"
+MECH	app/app.go | New | test | action == "music_search"
+MECH	app/app.go | New | test | action == "music_play_id"
+MECH	app/app.go | New | test | action == "music_play_id"
+MECH	app/app.go | New | limit | 20 * time.Second
+MECH	app/app.go | New | test | action == "music_fav"
+MECH	app/app.go | New | test | on != "on"
+MECH	app/app.go | New | test | on != "off"
+MECH	app/app.go | New | test | on == "on"
+MECH	app/app.go | New | test | on == "on"
+MECH	app/app.go | New | test | action == "music_play"
+MECH	app/app.go | New | limit | 20 * time.Second
+MECH	app/app.go | New | test | o.Status == "error"
+MECH	app/app.go | New | test | action == "weather_series"
+MECH	app/app.go | New | limit | 20 * time.Second
+MECH	app/app.go | New | test | action == "backup_now"
+MECH	app/app.go | New | test | action == "backup_restore"
+MECH	app/app.go | New | test | action == "backup_restore"
+MECH	app/app.go | New | test | action == "stage_audio"
+MECH	app/app.go | New | test | action == "album_photos"
+MECH	app/app.go | New | limit | 30 * time.Second
+MECH	app/app.go | New | test | action == "pick_photos_cancel"
+MECH	app/app.go | New | test | action == "pick_photos"
+MECH	app/app.go | New | limit | 20 * time.Second
+MECH	app/app.go | New | test | st == "error"
+MECH	app/app.go | App.Start | limit | 3 * time.Second
+MECH	app/app.go | App.Start | limit | 3 * time.Second
+MECH	app/app.go | App.Start | test | c.Tasks.Provider == "openrouter"
+MECH	app/app.go | App.Start | test | f.Provider == "openrouter"
+MECH	app/app.go | readTools | list | {Name: "lists", Domain: "lists", Description: "Read the person's to-do and shopping lists: their open items (whatever keeps them: Google Tasks, Home Assistant).…
+MECH	app/app.go | readTools | list | {Name: "calendar", Domain: "calendar", Description: "Read the calendars' coming events (whatever keeps them: Google Calendar, Home Assistant).", Parameters: obj…
+MECH	app/app.go | readTools | list | {Name: "weather", Domain: "weather", Description: "The weather forecast: the next days, or the next hours.", Parameters: obj(map[string]any{"hourly": map[string…
+X4	app/app.go | escalateCan | test | d.Name == "home_escalate"
+MECH	app/app.go | voiceToolsOf | test | cards == "two"
+X4	app/app.go | musicWords | test | tool == "home_music"
+MECH	app/app.go | musicWords | test | args["intent"] == "PLAY"
+MECH	app/app.go | voiceStrain | switch | switch kind
+MECH	app/app.go | logDialogue | test | kind == "prefs"
+MECH	app/app.go | logDialogue | test | kind == "turn"
+MECH	app/app.go | logDialogue | test | kind == "floor"
+MECH	app/app.go | logDialogue | switch | switch kind
+MECH	app/app.go | logDialogue | test | kind == "interim"
+MECH	app/app.go | logDialogue | test | kind == "said"
+MECH	app/app.go | logDialogue | test | kind == "setup_say"
+MECH	app/app.go | logDialogue | test | kind == "view"
+MECH	app/app.go | logDialogue | test | kind == "weather_series"
+MECH	app/app.go | logDialogue | test | kind == "narration"
+MECH	app/app.go | logDialogue | test | kind == "contacts"
+MECH	app/app.go | logDialogue | test | kind == "contact"
+MECH	app/app.go | logDialogue | test | kind == "wa_status"
+MECH	app/app.go | logDialogue | test | kind == "photos_pick"
+MECH	app/app.go | logDialogue | test | kind == "album_photos"
+MECH	app/app.go | logDialogue | test | k != "png"
+MECH	app/app.go | logDialogue | test | k != "photos"
+MECH	app/app.go | logDialogue | switch | switch kind
+MECH	app/askperson.go | askOf | test | strings.HasPrefix(t, `{"ask_person"`)
+D10	app/askperson.go | holdAsk | switch | switch confirm(h)
+MECH	app/askperson.go | chooseOf | test | strings.HasPrefix(t, `{"choose"`)
+MECH	app/askperson.go | spokenDetail | limit | len(digits) > 4
+X5	app/askperson.go | - | list | regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+X5	app/askperson.go | - | list | regexp.MustCompile(`[+…]?\d[\d ().\-]{2,}\d`)
+MECH	app/askperson.go | withPersonAsks | test | st == "error"
+MECH	app/askperson.go | withPersonAsks | test | st == "refused"
+MECH	app/askperson.go | withPersonAsks | test | st == "error"
+MECH	app/askperson.go | withPersonAsks | test | st == "refused"
+MECH	app/backup.go | - | limit | 24 * time.Hour
+MECH	app/backup.go | listBackups | test | strings.HasPrefix(n, "nina-")
+MECH	app/backup.go | listBackups | test | strings.HasSuffix(n, ".db")
+MECH	app/binding.go | binding.configureHome | test | filepath.Base(path) != "composition.yaml"
+MECH	app/binding.go | binding.configureHome | test | filepath.Base(domains) != "domains"
+MECH	app/binding.go | binding.configureHome | test | b.Map == "discover"
+MECH	app/binding.go | ontologyKeys | test | strings.LastIndex(inc.Path, "/ontology/")
+MECH	app/binding.go | sameOntology | limit | len(differ) > 4
+MECH	app/binding.go | compositionOnHome | test | slices.Contains(c.Interfaces, "iface/home.llp")
+MECH	app/binding.go | activeBinding | test | pluginKind(expand(p.Path)) == "persona"
+MECH	app/binding.go | premisesOf | switch | switch s
+MECH	app/cards.go | newCards | test | strings.TrimPrefix(t.Name, "home_")
+MECH	app/cards.go | twoCards | list | []any{"route", "status", "help"}
+MECH	app/cards.go | twoCards | switch | switch verb
+MECH	app/channels.go | procs.chatHub | test | kind == "chat"
+MECH	app/channels.go | procs.chatSend | test | st == "error"
+MECH	app/channels.go | procs.chatSend | test | st == "refused"
+MECH	app/channels.go | procs.chatSend | list | core.Held{ID: fmt.Sprintf("send-%d", time.Now().UnixNano()), Demander: "plugin", Plugin: "chat", Tool: "chat_send", Deed: deed, Class: class, What: fmt.Sprintf(…
+MECH	app/channels.go | procs.chatSend | switch | switch p.confirm(held)
+MECH	app/channels.go | procs.chatGroupCreate | list | core.Held{ID: fmt.Sprintf("group-%d", time.Now().UnixNano()), Demander: "plugin", Plugin: "chat", Tool: "chat_group_create", Deed: "add", Class: "group", What: …
+MECH	app/channels.go | procs.chatGroupCreate | switch | switch p.confirm(held)
+NAR	app/channels.go | groupMadeWords | edit | " with " + words(made.Added)
+MECH	app/channels.go | procs.chatAction | switch | switch action
+MECH	app/channels.go | chatSender.Typing | limit | 5 * time.Second
+X5	app/charter.go | - | list | regexp.MustCompile(`\{\{premises\.([a-z_]+)\}\}`)
+MECH	app/charter.go | assembleCharter | test | strings.ReplaceAll(string(voice), "{{premises}}", place)
+MECH	app/charter.go | assembleCharter | test | strings.ReplaceAll(v, "{{home}}", place)
+NAR	app/charter.go | assembleCharter | edit | strings.ReplaceAll(text, "\n{{skills}}\n", "\n")
+NAR	app/charter.go | assembleCharter | edit | strings.ReplaceAll(text, "{{skills}}", skills)
+NAR	app/charter.go | charterWith | edit | strings.ReplaceAll(text, "{{name}}", said)
+X5	app/charter.go | - | list | regexp.MustCompile(`^[a-z][a-z0-9]*(?:_[a-z0-9]+)*`)
+X5	app/charter.go | - | list | regexp.MustCompile(`[^.!?]*[.!?]+(?:\s+|$)|[^.!?]+$`)
+X5	app/charter.go | namesAny | list | regexp.MustCompile(`(^|[^a-z0-9_])` + regexp.QuoteMeta(n) + `($|[^a-z0-9_])`)
+X2	app/choice.go | remedyChoices | test | strings.HasPrefix(atom, "offered(")
+X2	app/choice.go | remedyChoices | test | strings.TrimPrefix(atom, "offered(")
+MECH	app/choice.go | addChoiceTool | list | []string{"card", "generation", "option", "evidence"}
+MECH	app/confirm.go | procs.confirmFor | switch | switch p.confirm(h)
+MECH	app/confirm.go | callWords | test | k == "evidence"
+MECH	app/confirm.go | callWords | test | k == "force"
+MECH	app/contacts.go | contacts.providers | test | s.status().State != "stopped"
+MECH	app/contacts.go | contacts.read | test | strings.HasPrefix(id, "wa-")
+MECH	app/contacts.go | procs.contactsAction | test | action != "contacts_find"
+MECH	app/contacts.go | procs.contactsAction | test | action != "contacts_read"
+MECH	app/contacts.go | procs.contactsAction | limit | 20 * time.Second
+MECH	app/contacts.go | procs.contactsAction | test | action == "contacts_read"
+MECH	app/devicesalt.go | deviceSalt | limit | len(strings.TrimSpace(string(b))) >= 32
+X4	app/gate.go | withPersonWords | test | strings.HasPrefix(name, "home_")
+MECH	app/gate.go | withPersonWords | test | name == "attended"
+MECH	app/gate.go | newGate | switch | switch strings.TrimSpace(mode)
+MECH	app/gate.go | newGate | test | mode != "shadow"
+MECH	app/gesture.go | App.readItem | test | it.Skill == "home"
+MECH	app/gesture.go | App.readItem | test | it.Class == "place"
+MECH	app/gesture.go | App.readItem | test | it.Skill != "contacts"
+MECH	app/gesture.go | contactAddress | test | part != "whatsapp"
+MECH	app/gesture.go | contactAddress | test | strings.HasPrefix(c.ID, "wa-")
+T10	app/gesture.go | contactWords | test | c.Class == "group"
+T10	app/gesture.go | contactWords | test | part == "mail"
+T10	app/gesture.go | contactWords | test | part == "whatsapp"
+T10	app/gesture.go | contactWords | test | strings.HasPrefix(c.ID, "wa-")
+T10	app/gesture.go | contactWords | limit | len(d) >= 4
+T11	app/gesture.go | holdMeant | test | st == "error"
+T11	app/gesture.go | holdMeant | test | st == "refused"
+MECH	app/home.go | homeLine | test | strings.TrimLeft(id, "abcdefghijklmnopqrstuvwxyz")
+NAR	app/home.go | homeLine | edit | said[i] += " (also called " + strings.Join(r.other, ", ") + ")"
+NAR	app/home.go | homeLine | edit | "The home has " + said[0]
+MECH	app/homelast.go | - | limit | 3 * time.Second
+MECH	app/homelast.go | remoteHome.behind | limit | 100 * time.Millisecond
+MECH	app/homes.go | mergeHome | test | d.Kind == "light"
+MECH	app/homes.go | mergeHome | test | d.Kind == "unit"
+MECH	app/homes.go | mergeHome | test | d.Kind == "thermometer"
+MECH	app/homes.go | homeRouter.Do | test | kind == "light"
+MECH	app/homes.go | homeRouter.Do | test | kind == "unit"
+X7	app/homes.go | homeRooms | limit | p >= 0.6
+X7	app/homes.go | homeRooms | limit | pp >= 0.6
+MECH	app/homes.go | procs.askHome | switch | switch verb
+MECH	app/hooks.go | pluginHooks.useCore | test | tr.Via == "direct"
+MECH	app/keys.go | geminiRefs | test | c.Tasks.Provider == "google"
+MECH	app/keys.go | geminiRefs | test | c.Tasks.Fallback[i].Provider == "google"
+MECH	app/livereg.go | App.reloadPlugins | test | st.State != "stopped"
+MECH	app/livereg.go | App.reloadPlugins | test | s.status().State != "stopped"
+MECH	app/livereg.go | storeOf | test | c.PluginStore == "none"
+MECH	app/livereg.go | App.EnablePlugin | test | a.procs.sup(name).status().State == "stopped"
+NAR	app/livereg.go | App.tellTasksCan | edit | "what your tasks can read and do now, by kind of thing (delegate it; a question as a question): " + line
+NAR	app/livereg.go | App.tellTasksCan | edit | said += ". In the person's words: " + strings.Join(asked, "; ") + ": delegate it, before any web search"
+MECH	app/market.go | newMarket | test | c.PluginStore == "none"
+MECH	app/market.go | newMarket | limit | 90 * time.Second
+MECH	app/market.go | marketUI.Action | test | strings.HasPrefix(action, "plugin_")
+MECH	app/market.go | marketUI.Action | switch | switch action
+MECH	app/market.go | marketUI.Action | test | strings.Contains(place, "she starts again")
+MECH	app/market.go | marketUI.Action | edit | said += ": restart to let it go"
+MECH	app/market.go | marketUI.Action | test | action == "plugin_enable"
+MECH	app/market.go | marketUI.Action | test | action == "plugin_enable"
+MECH	app/market.go | marketUI.Action | test | action == "plugin_enable"
+MECH	app/market.go | marketUI.Action | test | action == "plugin_disable"
+MECH	app/market.go | marketUI.Action | limit | 30 * time.Second
+MECH	app/market.go | marketUI.configured | test | now.State == "stopped"
+MECH	app/market.go | marketUI.install | edit | said + ": restart to load it"
+MECH	app/market.go | marketUI.install | edit | said += "; its rules take effect at her next start"
+MECH	app/market.go | - | limit | 4 * time.Second
+MECH	app/market.go | marketUI.View | test | e.Source.Kind == "builtin"
+MECH	app/market.go | marketUI.View | test | e.Source.Kind == "builtin"
+MECH	app/market.go | shortCommit | limit | len(c) > 7
+MECH	app/modules.go | plugSup.runModule | test | k == "NINA_PLUGIN_TOKEN"
+MECH	app/modules.go | plugSup.runModule | test | k == "NINA_PLUGIN_LISTEN"
+MECH	app/modules.go | plugSup.runModule | test | k == "NINA_PLUGIN_DATA"
+MECH	app/modules.go | plugSup.runModule | test | strings.HasPrefix(k, "NINA_PLUGIN_")
+MECH	app/modules.go | plugSup.runModule | test | strings.Trim(ch, "abcdefghijklmnopqrstuvwxyz0123456789-")
+MECH	app/panels.go | procs.tasksProvider | test | s.status().State != "stopped"
+MECH	app/panels.go | procs.tasksAction | test | action != "tasks_read"
+MECH	app/panels.go | procs.tasksAction | test | action != "task_add"
+MECH	app/panels.go | procs.tasksAction | test | action != "task_done"
+MECH	app/panels.go | procs.tasksAction | limit | 20 * time.Second
+MECH	app/panels.go | procs.tasksAction | switch | switch action
+MECH	app/panels.go | notesAction | test | action != "notes_read"
+MECH	app/panels.go | notesAction | test | action != "note_add"
+MECH	app/panels.go | notesAction | test | action != "note_remove"
+MECH	app/panels.go | notesAction | switch | switch action
+MECH	app/personas.go | newPersonaHost | switch | switch e.Kind
+MECH	app/personas.go | personaHost.reload | edit | reg.Nina.Said + " is here now"
+MECH	app/personas.go | personaHost.Action | switch | switch action
+MECH	app/personas.go | personaHost.Action | test | action == "persona_voice"
+MECH	app/personas.go | personaHost.Action | test | action == "persona_voice"
+MECH	app/photos.go | - | limit | 5 * time.Second
+MECH	app/photos.go | waitPicking | limit | 30 * time.Minute
+MECH	app/photos.go | waitPicking | limit | 30 * time.Minute
+MECH	app/photos.go | waitPicking | limit | 20 * time.Second
+MECH	app/photos.go | waitPicking | limit | 30 * time.Minute
+X5	app/pluginconfig.go | - | list | regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+MECH	app/pluginconfig.go | configFields | test | f.Kind != "url"
+MECH	app/pluginconfig.go | configFields | test | f.Kind != "text"
+MECH	app/pluginconfig.go | configFields | test | f.Kind != "secret"
+X5	app/pluginconfig.go | - | list | regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+MECH	app/pluginconfig.go | savePluginConfig | test | f.Kind == "url"
+MECH	app/pluginconfig.go | savePluginConfig | test | f.Kind == "secret"
+MECH	app/pluginconfig.go | savePluginConfig | switch | switch f.Kind
+MECH	app/pluginconfig.go | savePluginConfig | test | u.Scheme != "http"
+MECH	app/pluginconfig.go | savePluginConfig | test | u.Scheme != "https"
+MECH	app/pluginconfig.go | savePluginConfig | test | f.Kind != "secret"
+MECH	app/pluginconfig.go | withSetupKeys | test | f.Kind != "secret"
+MECH	app/pluginconfig.go | settingsView | test | f.Kind == "secret"
+MECH	app/pluginconfig.go | testProcess | limit | 30 * time.Second
+MECH	app/plugins.go | withInstalled | test | store == "none"
+MECH	app/plugins.go | withLegacy | test | p.Name == "communication"
+MECH	app/plugins.go | legacyConfig | test | name == "communication"
+MECH	app/plugins.go | legacyConfig | test | name != "google-services"
+MECH	app/processes.go | pluginProcess | test | strings.HasSuffix(p.Wasm, ".wasm")
+MECH	app/processes.go | procs.Action | test | action == "plugin_call"
+MECH	app/processes.go | procs.Action | test | action == "sim_clock"
+MECH	app/processes.go | procs.Action | test | strings.HasPrefix(action, "home_")
+MECH	app/processes.go | procs.Action | switch | switch action
+MECH	app/processes.go | procs.Action | switch | switch action
+MECH	app/processes.go | procs.Action | switch | switch a.Link
+MECH	app/processes.go | procs.Action | test | a.Link != "well"
+MECH	app/processes.go | procs.call | test | strings.HasPrefix(clean, "/ui/")
+MECH	app/processes.go | procs.answer | limit | 5 * time.Minute
+MECH	app/processes.go | - | limit | 30 * time.Second
+MECH	app/processes.go | procs.adopt | test | s.state == "ready"
+MECH	app/processes.go | procs.adopt | test | m == "failed"
+MECH	app/processes.go | procs.dial | limit | i < 60
+MECH	app/processes.go | procs.dial | limit | 10 * time.Second
+MECH	app/processes.go | procs.dial | limit | 2 * time.Second
+MECH	app/processes.go | lineLog.Write | limit | len(l.buf) > 4096
+MECH	app/program.go | - | limit | 75 * time.Second
+MECH	app/program.go | programs.Action | test | f[1] != "on"
+MECH	app/program.go | programs.Action | test | f[1] != "off"
+MECH	app/program.go | programs.Action | test | f[1] == "on"
+MECH	app/program.go | programs.Every | limit | 15 * time.Second
+MECH	app/remotehome.go | remoteHome.ready | limit | 5 * time.Second
+MECH	app/remotehome.go | callCtx | limit | 20 * time.Second
+MECH	app/remotehome.go | remoteHome.wireUp | test | string(d.Map) == "null"
+MECH	app/remotehome.go | remoteHome.posted | switch | switch action
+MECH	app/remotehome.go | remotePausingMusic.Pause | test | s.State != "playing"
+MECH	app/remotehome.go | remotePausingMusic.Resume | test | s.State != "paused"
+MECH	app/remotehome.go | remoteHush.do | limit | 15 * time.Second
+MECH	app/services.go | Direct | test | om == "off"
+MECH	app/services.go | Direct | test | strings.HasPrefix(key, "weather.")
+MECH	app/services.go | observer.Lines | test | strings.HasPrefix(l, "weather (")
+MECH	app/services.go | observer.Run | limit | 5 * time.Minute
+MECH	app/services.go | observer.Run | limit | 20 * time.Second
+MECH	app/setup.go | openRouterFile | test | c.Tasks.Provider == "openrouter"
+MECH	app/setup.go | openRouterFile | test | f.Provider == "openrouter"
+MECH	app/setup.go | geminiFile | test | c.Tasks.Provider == "google"
+MECH	app/setup.go | newSetup | test | in.ID == "openrouter"
+MECH	app/skills.go | procs.provider | test | s.status().State != "stopped"
+MECH	app/skills.go | procAgenda.names | limit | 5 * time.Second
+MECH	app/skills.go | mailTool | list | []any{"search", "read", "draft"}
+MECH	app/skills.go | mailTool | switch | switch str(a, "action")
+MECH	app/skills.go | mailTool | list | []string{"to", "subject", "body", "reply_to"}
+MECH	app/skills.go | mailTool | test | st == "refused"
+X4	app/skills.go | hasNews | test | t.Name == "news"
+MECH	app/subject.go | discoveredOf | test | x.Kind == "light"
+MECH	app/subject.go | discoveredOf | test | x.Kind == "thermometer"
+MECH	app/subject.go | toldHome | test | string(home) == "null"
+MECH	app/supervisor.go | - | limit | 60 * time.Second
+MECH	app/supervisor.go | - | limit | 5 * time.Second
+MECH	app/supervisor.go | procs.launch | test | proc.Channel == "whatsapp"
+MECH	app/supervisor.go | plugSup.set | test | m == "failed"
+MECH	app/supervisor.go | - | list | map[string]string{"starting": "starting", "restarting": "starting", "ready": "running", "failed": "failed", "stopping": "stopped", "stopped": "stopped"}
+MECH	app/supervisor.go | plugSup.awaitReady | limit | 3 * time.Second
+MECH	app/supervisor.go | plugSup.awaitReady | limit | 200 * time.Millisecond
+MECH	app/supervisor.go | plugSup.listTools | test | state != "ready"
+MECH	app/supervisor.go | procs.toolsFor | test | s.state == "ready"
+MECH	app/supervisor.go | procs.StartPlugin | test | st != "stopped"
+MECH	app/view.go | view.watchRoutines | limit | 2 * time.Second
+MECH	app/view.go | view.watchRadio | limit | 250 * time.Millisecond
+MECH	app/view.go | roomsLine | test | r.Ventilation.Preset != "normal"
+MECH	app/view.go | view.watchRooms | limit | 2 * time.Second
+MECH	app/view.go | view.watchTimers | limit | 500 * time.Millisecond
+MECH	app/view.go | newView | limit | 300 * time.Millisecond
+X5	chat/book.go | masked | test | server != "s.whatsapp.net"
+X5	chat/book.go | masked | test | server != "c.us"
+X5	chat/book.go | masked | limit | len(digits) < 6
+X5	chat/book.go | nameMatch | limit | len(digits) >= 4
+X5	chat/book.go | wordsMatch | limit | len(w) >= 2
+X5	chat/book.go | wordsMatch | limit | len([]rune(w)) >= 5
+MECH	chat/chat.go | idOK | limit | s[i] < 0x20
+MECH	chat/chat.go | idOK | limit | s[i] == 0x7f
+MECH	chat/chat.go | namesRe | list | regexp.MustCompile(`(^|[^\pL\pN_])(` + strings.Join(q, "|") + `)($|[^\pL\pN_])`)
+MECH	chat/chat.go | Goal | switch | switch m.Type
+NAR	chat/chat.go | Goal | edit | said += fmt.Sprintf(" with the caption %q", m.Text)
+MECH	chat/chat.go | Line | test | m.Type != "text"
+X8	chat/group.go | - | limit | 30 * time.Second
+MECH	chat/group.go | - | limit | 300 * time.Millisecond
+MECH	chat/group.go | Hub.MakeGroup | switch | switch made.State
+X8	chat/hub.go | - | limit | 100 * time.Second
+X8	chat/hub.go | - | limit | 20 * time.Second
+MECH	chat/hub.go | nameOK | limit | len(s) > 32
+MECH	chat/hub.go | nameOK | test | strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789-")
+MECH	chat/hub.go | Hub.In | switch | switch h.via(name, m, set.Show)
+D12	chat/hub.go | - | limit | 10 * time.Minute
+NAR	chat/hub.go | Hub.ask | edit | "throttled (" + why
+NAR	chat/hub.go | Hub.ask | edit | "throttled (" + why
+X8	chat/hub.go | Hub.ask | limit | 20 * time.Second
+MECH	chat/hub.go | Hub.State | limit | i == 50
+X7	chat/hub.go | Hub.Set | limit | *ch.MinGap > 3600
+X7	chat/hub.go | Hub.Set | limit | *ch.PerHour > 600
+X8	chat/hub.go | Hub.Read | limit | -24 * time.Hour
+MECH	chat/hub.go | Hub.Read | limit | i == 10
+MECH	chat/hub.go | Hub.Action | test | action != "chat_state"
+MECH	chat/hub.go | Hub.Action | test | action != "chat_set"
+MECH	chat/hub.go | Hub.Action | test | action == "chat_state"
+MECH	chat/store.go | firstWords | limit | s[cut]&0xc0 == 0x80
+MECH	cognition/cognition.go | - | list | []string{"situations", "commitments", "attention", "social", "curiosity", "self_model", "persona"}
+MECH	cognition/cognition.go | - | list | []string{"k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8"}
+MECH	cognition/cognition.go | Contracts.Atom | test | k != "kind"
+MECH	cognition/cognition.go | World.Event | test | lt == "beat"
+MECH	cognition/cognition.go | World.Report | test | verb == "KEEP"
+X1	cognition/cognition.go | World.fired | switch | switch w.C.command(rule)
+X1	cognition/cognition.go | World.fired | test | member == "commitments"
+X1	cognition/cognition.go | World.fired | test | rule == "close"
+X2	core/again.go | - | list | regexp.MustCompile(`again_after\((\w+), *(\w+)\)`)
+X2	core/again.go | againRelation | test | strings.TrimPrefix(key, "alert ")
+X3	core/again.go | Core.againStep | test | n == "alerted"
+X2	core/again.go | Core.againStep | test | strings.TrimPrefix(key, "alert ")
+X8	core/attention.go | - | limit | 2 * time.Second
+MECH	core/attention.go | drawer | test | how == "touched"
+MECH	core/attention.go | Core.Rang | test | strings.TrimPrefix(slot, "k")
+NAR	core/attention.go | tellOfLine | edit | "The person touched this on her screen: " + e.Words
+MECH	core/attention.go | pointingLine | test | how == "rang"
+X6	core/attention.go | Core.ReadPlace | test | strings.HasPrefix(text, "The home now")
+MECH	core/attention.go | Core.ItFor | switch | switch outcome
+MECH	core/attention.go | Core.slotValue | switch | switch typ
+T3	core/attention.go | Core.goalWithIt | limit | len([]rune(w)) >= 3
+T3	core/attention.go | Core.goalWithIt | list | regexp.MustCompile(`(?i)\s*(\(\s*` + q + `\s*\)|\b(at|on|via)\s+` + q + `)`)
+T3	core/attention.go | Core.goalWithIt | list | regexp.MustCompile(`(?i)` + q)
+T3	core/attention.go | Core.goalWithIt | list | regexp.MustCompile(`(?i)` + p)
+T3	core/attention.go | Core.goalWithIt | limit | len([]rune(first)) < 3
+MECH	core/coming.go | Core.comingArgs | switch | switch str
+MECH	core/coming.go | plannedOn | limit | len(rs) > 80
+X3	core/confirm.go | Core.HoldForConfirmation | test | h.Demander == "rules"
+MECH	core/confirm.go | Core.answerConfirm | list | map[string]string{ConfirmYes: "confirm_given", ConfirmAlways: "confirm_always", ConfirmNo: "confirm_refused"}
+D1	core/confirm.go | answerIn | limit | len(w) > 6
+A1,D1	core/confirm.go | - | list | regexp.MustCompile(`[^\p{L}\p{N}']+`)
+A1	core/confirm.go | - | list | {"remove", "delete", "trash", "bin", "erase", "throw away", "get rid of", "șterge", "sterge"}
+A1	core/confirm.go | - | list | {"share", "publish", "post", "give access", "send it", "send them", "trimite"}
+A1	core/confirm.go | - | list | {"add", "create", "make", "write", "put", "schedule", "book"}
+A1	core/confirm.go | - | list | {"change", "edit", "update", "revise", "rename", "fix", "correct"}
+A1	core/confirm.go | - | list | {"set", "change", "move", "update"}
+A1	core/confirm.go | - | list | {"tell", "send", "message", "write to"}
+A2	core/confirm.go | NamesDeed | test | deed == "tell"
+A2	core/confirm.go | NamesDeed | test | want[0] == "tell"
+A2	core/confirm.go | NamesDeed | test | tokens[i+1] == "me"
+A2	core/confirm.go | NamesDeed | test | tokens[i+1] == "us"
+A2	core/confirm.go | doForm | test | strings.HasSuffix(t, "ing")
+A2	core/confirm.go | doForm | test | strings.TrimSuffix(t, "ing")
+X8	core/core.go | Open | limit | 6 * time.Second
+MECH	core/core.go | Open | list | map[string]string{"result": "context", "event": "info", "surprise": "info", "error": "context"}
+MECH	core/core.go | Open | test | e.Kind == "rang"
+MECH	core/core.go | Open | test | e.Kind == "rang"
+MECH	core/core.go | Open | test | e.Kind == "rang_every"
+MECH	core/core.go | Open | test | slices.Contains(c.Packages, "timers")
+X4	core/core.go | Open | test | strings.TrimPrefix(card, "home_")
+X4	core/core.go | Open | test | strings.HasPrefix(card, "home_")
+MECH	core/core.go | Open | test | slices.Contains(c.Packages, "routines")
+MECH	core/core.go | Open | test | slices.Contains(c.Packages, "told")
+MECH	core/core.go | Open | test | strings.EqualFold(strings.TrimSpace(ch), "none")
+MECH	core/core.go | Open | test | slices.Contains(c.Packages, "escalate")
+MECH	core/core.go | Open | test | slices.Contains(c.Packages, "agenda")
+MECH	core/core.go | Open | test | e.Kind == "tuned"
+MECH	core/core.go | Open | test | slices.Contains(c.Packages, "music")
+MECH	core/core.go | Open | test | slices.Contains(c.Packages, "habits")
+MECH	core/core.go | Open | test | slices.Contains(c.Packages, "temperament")
+MECH	core/core.go | Core.openHome | test | e.Kind == "focus"
+MECH	core/core.go | Core.openHome | test | e.Kind == "set"
+MECH	core/core.go | Core.openHome | test | e.ID == "home"
+MECH	core/core.go | Core.openHome | test | e.Var == "mode"
+MECH	core/core.go | Core.openHome | test | e.Kind == "settle"
+X7	core/core.go | Core.surpriseSaid | limit | now-k.lastSurprise >= 1800
+X8	core/core.go | Core.temperament | limit | 30 * time.Second
+MECH	core/core.go | Core.RoutineButton | list | map[string]string{"on": "KEEP", "off": "OFF", "forget": "FORGET"}
+X8	core/core.go | Core.RoutineButton | limit | 20 * time.Second
+MECH	core/core.go | Core.RoutineButton | test | o.Status != "done"
+X4	core/core.go | Core.deedOf | test | strings.TrimPrefix(card, "home_")
+NAR	core/core.go | Core.routinesContext | edit | text += "\nA routine can start on, or test, one of these (the world's variables and their readings): " + strings.Join(keys, "; ")
+MECH	core/core.go | Core.ExplainTool | list | tasks.Tool{Name: "narrate", Domain: "explain", Bound: true, Description: "Narrate yourself from the home's trace and its rules' comments (Metis's narrate). inte…
+MECH	core/core.go | Core.Floor | test | to == "USER"
+MECH	core/core.go | Core.Floor | test | to == "SYSTEM"
+MECH	core/core.go | Core.Presence | test | kind == "left"
+MECH	core/core.go | Core.Presence | test | p.Trend != "departing"
+MECH	core/core.go | Core.wake | test | e["ev"] == "attention"
+MECH	core/core.go | Core.wake | switch | switch e["ev"]
+X8	core/core.go | Core.SetVoice | limit | 5 * time.Second
+MECH	core/core.go | Core.reasoning | test | r.Kind == "error"
+MECH	core/core.go | Core.reasoning | test | r.Kind != "error"
+MECH	core/core.go | Core.reasoning | test | r.Kind == "error"
+MECH	core/core.go | Core.tick | switch | switch kind
+MECH	core/core.go | Core.tick | test | kind == "tick-relay"
+MECH	core/core.go | Core.tick | test | f["what"] == "goal"
+MECH	core/core.go | - | list | regexp.MustCompile(`just now|\d+ (min|h|d) ago`)
+X7	core/core.go | ageWord | limit | s < 90
+X7	core/core.go | ageWord | limit | s < 600
+X7	core/core.go | ageWord | limit | s < 3600
+X7	core/core.go | ageWord | limit | s < 86400
+MECH	core/core.go | Core.project | test | l.Stream == "env"
+MECH	core/core.go | Core.WorldLines | test | l.Stream == "env"
+H6	core/core.go | Core.Call | test | tool == "home_routines"
+H6	core/core.go | Core.Call | test | strings.EqualFold(strings.TrimSpace(in), "KEEP")
+H6	core/core.go | Core.Call | test | out.Status == "refused"
+H6	core/core.go | Core.Call | test | out.Status == "done"
+H7	core/core.go | Core.Call | test | strings.EqualFold(in, "REPEAT")
+H9	core/core.go | Core.Call | test | tool == "home_agenda"
+H9	core/core.go | Core.Call | test | o.Status == "done"
+MECH	core/core.go | Core.Call | test | o.Status == "refused"
+MECH	core/core.go | Core.Call | test | o.Status == "failed"
+X4	core/core.go | Core.Call | test | strings.TrimPrefix(tool, "home_")
+MECH	core/core.go | Core.Call | test | o.Status == "done"
+MECH	core/core.go | Core.Call | test | args["manner"] == "while"
+MECH	core/core.go | Core.Call | test | o.Status == "done"
+MECH	core/core.go | Core.Call | test | o.Status == "error"
+MECH	core/core.go | Core.Call | test | o.Status == "done"
+H12	core/core.go | Core.Call | test | o.Status == "done"
+H12	core/core.go | Core.Call | test | tool != "home_habits"
+H12	core/core.go | Core.Call | test | strings.TrimPrefix(tool, "home_")
+H9	core/core.go | - | limit | 32 * time.Second
+H9	core/core.go | - | limit | 3 * time.Second
+D8	core/core.go | Core.askedAgain | test | o.Status != "refused"
+D8	core/core.go | Core.askedAgain | limit | 100 * time.Millisecond
+MECH	core/core.go | Core.commanded | test | e.Kind == "command"
+MECH	core/core.go | Core.commanded | test | e.Kind == "act"
+MECH	core/core.go | - | list | map[string]string{"air": "units", "lights": "lights", "glow": "lights", "media": "tvs"}
+MECH	core/core.go | sharedOnce | limit | len(d) < 80
+A8	core/core.go | Core.HomeToolsFrom | test | name == "home_escalate"
+A8	core/core.go | Core.HomeToolsFrom | test | strings.TrimPrefix(name, "home_")
+X4	core/core.go | Core.HomeToolsFrom | test | name == "home_escalate"
+X4	core/core.go | Core.HomeToolsFrom | test | strings.TrimPrefix(name, "home_")
+X4	core/core.go | Core.HomeToolsFrom | test | strings.TrimPrefix(name, "home_")
+P11	core/core.go | Core.HomeToolsFrom | test | name == "home_escalate"
+P11	core/core.go | Core.HomeToolsFrom | test | name == "home_escalate"
+X4	core/core.go | Core.HomeToolsFrom | test | name == "home_agenda"
+X4	core/core.go | Core.HomeToolsFrom | test | strings.TrimPrefix(name, "home_")
+X7	core/core.go | Core.Recall | limit | n == 6
+X7	core/core.go | Core.Recall | limit | k.Cfg.Now()-e.At < 120
+MECH	core/core.go | Core.openCognition | test | e.Kind == "release"
+MECH	core/core.go | Core.ReportTool | list | []any{"KEEP", "LATER", "AGAIN", "DONE"}
+MECH	core/core.go | Core.ReportTool | test | strings.EqualFold(strings.TrimSpace(verb), "KEEP")
+MECH	core/core.go | Core.ReportTool | test | strings.EqualFold(strings.TrimSpace(who), "others")
+MECH	core/core.go | Core.ReportTool | switch | switch strings.ToUpper(verb)
+MECH	core/core.go | Core.talkedWithin | test | e.Kind == "turn"
+MECH	core/core.go | Core.lastSaid | test | e.Kind == "turn"
+X4	core/core.go | Core.unplacedText | test | strings.TrimPrefix(tool, "home_")
+X4	core/core.go | Core.slotCalls | test | strings.TrimPrefix(tool, "home_")
+MECH	core/deed.go | Core.judgeDeed | test | o.Status != "admitted"
+X7	core/dnd.go | DNDSpan.check | limit | d > 6
+X5	core/dnd.go | Core.DNDFrom | test | strings.HasPrefix(ref, "phone")
+X6	core/gate.go | Core.gateOf | test | strings.CutPrefix(c.What, "her own: ")
+MECH	core/gate.go | Core.gateOf | test | c.From == "link"
+MECH	core/gate.go | Core.gateOf | test | c.To != "nobody"
+MECH	core/gate.go | Core.gateOf | test | c.From == "director"
+MECH	core/gate.go | rulesAsking.Done | test | o.Status == "done"
+X4	core/gate.go | Core.NoDeed | test | strings.TrimPrefix(tool, "home_")
+MECH	core/gate.go | Core.NoDeed | test | p.Bridge.Kind == "reads"
+MECH	core/gate.go | Core.NoDeed | test | own.Effects == "state"
+H11	core/goal.go | goalAsked | test | tool != "home_comfort"
+H11	core/goal.go | goalAsked | test | in == "AIM"
+H11	core/goal.go | goalAsked | test | in == "UNAIM"
+MECH	core/goal.go | goalMissing | test | goalAsked(tool, args) != "AIM"
+X2	core/goal.go | Core.keepGoal | test | strings.CutPrefix(b, "R=")
+MECH	core/goal.go | Core.keepGoal | test | which == "AIM"
+X3	core/greet.go | Core.greet | test | slices.Contains(out, "say_now(arrival)")
+X3	core/greet.go | Core.lingerAfter | test | slices.Contains(out, "say_now(lingering)")
+MECH	core/held.go | Core.HoldTools | list | []any{"provider", "thing", "args"}
+MECH	core/judged.go | readJudged | limit | len(f) < 2
+X2	core/keep.go | fromReading | test | strings.HasPrefix(a, "became(")
+NAR	core/keep.go | Core.startKeeping | edit | "her director started anew, its kept memory not put back: " + why
+X3	core/levels.go | roomsAt | test | level != "fair"
+X3	core/levels.go | Core.edgeFrameOf | test | x[1] != "here"
+M10	core/levels.go | Core.levels | test | l == "high"
+M10	core/levels.go | Core.levels | test | was == "fair"
+X3	core/levels.go | Core.tellFramed | test | s != "here"
+X3	core/levels.go | Core.tellFramed | test | l == "fair"
+X3	core/levels.go | Core.tellFramed | test | x[1] == "here"
+X2	core/levels.go | Core.tellFramed | test | strings.Replace(e, "became(", "the ", 1)
+X2	core/loop.go | - | list | regexp.MustCompile(`(?:sub_class|is_a)\((\w+), *(\w+)\)`)
+X2	core/loop.go | - | list | regexp.MustCompile(`^(\w+)\(([^()]*)\)$`)
+X2	core/loop.go | readVocab | list | regexp.MustCompile(`(?m)^type ` + name + ` \{([^}]*)\}`)
+X7	core/loop.go | readVocab | limit | n < 64
+MECH	core/loop.go | readVocab | test | x == "occurrence"
+MECH	core/loop.go | whereWord | switch | switch s
+X4	core/loop.go | Core.loopBest | test | strings.HasPrefix(r.plugin, "tool:")
+R1	core/loop.go | Core.loopBest | test | strings.HasPrefix(rs[best].plugin, "tool:")
+X4	core/loop.go | Core.loopRoute | test | strings.CutPrefix(r.plugin, "tool:")
+M9	core/loop.go | Core.loopWorld | test | n == "level_is"
+M9	core/loop.go | Core.loopWorld | test | n == "level_is"
+M9	core/loop.go | Core.loopWorld | test | r != "fair"
+X3	core/loop.go | Core.loopGoingRead | test | n == "going"
+M9	core/loop.go | Core.loopLevel | test | read != "fair"
+M9	core/loop.go | Core.loopLevel | test | n == "level_is"
+MECH	core/loop.go | Core.loopStanding | switch | switch kind
+X3	core/loop.go | Core.loopGoing | test | n == "going"
+X3	core/loop.go | Core.loopGoing | test | n == "at"
+X3	core/loop.go | Core.loopAdvice | test | n == "propose"
+X3	core/loop.go | Core.loopAdvice | test | n == "suggest"
+X3	core/loop.go | Core.loopAdvice | test | kind != "suggest"
+X3	core/loop.go | Core.loopAdvice | test | kind == "suggest"
+X3	core/loop.go | Core.loopAdvice | test | kind == "propose"
+MECH	core/loop.go | Core.loopCarry | test | key != "plugin"
+MECH	core/loop.go | Core.loopCarry | test | key != "force"
+MECH	core/loop.go | Core.loopCarry | test | key != "consent"
+MECH	core/loop.go | Core.loopCarry | test | key != "room"
+X8	core/loop.go | Core.loopCarry | limit | 10 * time.Second
+MECH	core/loop.go | Core.loopCarry | test | o.Status != "done"
+MECH	core/loop.go | Core.loopCarry | test | o.Status != "done"
+MECH	core/loop.go | Core.loopCarry | test | o.Status == "done"
+R5	core/loop.go | Core.inRooms | switch | switch plugin
+R8	core/loop.go | Core.loopHand | test | p.Ticket.Deed == "begin"
+R8	core/loop.go | Core.loopHand | test | p.Ticket.Class == "timer"
+NAR	core/loop.go | Core.loopSayDone | edit | "Your home's rules did something themselves (" + why
+NAR	core/loop.go | Core.loopSayNews | edit | "Your home's rules tell you what became of it (" + why
+A7	core/loop.go | Core.loopAskPerson | test | strings.HasPrefix(by.plugin, "tool:")
+A7	core/loop.go | Core.loopAskPerson | edit | strings.TrimPrefix(words, "to ")
+A7	core/loop.go | Core.loopAskPerson | test | o.Status != "done"
+MECH	core/loop.go | Core.ConsiderTool | list | []string{"is", "wanted", "why", "going", "coming", "over", "supposed", "other"}
+MECH	core/loop.go | Core.ConsiderTool | list | []string{"more", "less", "enough"}
+P12	core/loop.go | Core.ConsiderTool | test | str("what") == "wanted"
+MECH	core/loop.go | Core.ConsiderTool | test | str("what") == "wanted"
+MECH	core/loop.go | Core.ConsiderTool | test | status == "done"
+MECH	core/loop.go | Core.ConsiderTool | test | w == "is"
+X3	core/loop.go | Core.ConsiderTool | test | w == "going"
+X3	core/loop.go | Core.ConsiderTool | test | w == "coming"
+NAR	core/loop.go | Core.ConsiderTool | edit | text += fmt.Sprintf(" The person's words also want something (%q): call consider again for it, "+ "what=wanted, one call for each thing said.", form)
+X5	core/loop.go | - | list | regexp.MustCompile(`(?i)\b(i'?d like|i would like|i want|i'?d prefer|i would prefer|i wish|make it|could you make|can you make)\b`)
+X3	core/loop.go | Core.liftWith | test | what == "coming"
+P13	core/loop.go | Core.liftWith | test | what == "going"
+P13	core/loop.go | Core.liftWith | test | what == "coming"
+P13	core/loop.go | Core.liftWith | test | what == "supposed"
+P13	core/loop.go | Core.liftWith | test | what == "over"
+P13	core/loop.go | Core.liftWith | test | what == "going"
+P13	core/loop.go | Core.liftWith | test | what == "coming"
+P13	core/loop.go | Core.liftWith | test | c == "unnamed"
+P13	core/loop.go | Core.liftWith | test | c == "unnamed"
+MECH	core/loop.go | Core.liftWith | test | what != "over"
+MECH	core/loop.go | Core.liftWith | test | c == "unnamed"
+M5	core/loop.go | Core.liftWith | test | what == "supposed"
+M2	core/loop.go | Core.liftWith | test | what == "wanted"
+P9	core/loop.go | Core.liftWith | test | what == "wanted"
+MECH	core/loop.go | Core.liftWith | test | bent == "more"
+MECH	core/loop.go | Core.liftWith | test | bent == "less"
+X3	core/loop.go | Core.liftWith | test | l == "high"
+X3	core/loop.go | Core.liftWith | test | l == "low"
+X3	core/loop.go | Core.liftWith | test | cur == "fair"
+P14	core/loop.go | Core.liftWith | test | what == "wanted"
+M2	core/loop.go | Core.liftWith | test | bent == "enough"
+X3	core/loop.go | Core.liftWith | test | n == "felt"
+MECH	core/loop.go | Core.liftWith | test | n == "beyond"
+M3	core/loop.go | Core.liftWith | test | bent == "enough"
+MECH	core/loop.go | Core.liftWith | switch | switch what
+X3	core/loop.go | Core.liftWith | test | l != "fair"
+M6	core/loop.go | Core.liftWith | test | read != "fair"
+X3	core/loop.go | Core.liftWith | test | l != "fair"
+X3	core/loop.go | Core.liftWith | test | s == "here"
+X3	core/loop.go | Core.liftWith | test | cur != "fair"
+X3	core/loop.go | Core.liftWith | test | s == "here"
+X3	core/loop.go | Core.liftWith | test | where == "here"
+X2	core/loop.go | Core.liftWith | test | strings.HasPrefix(c, "unnamed_")
+MECH	core/loop.go | Core.liftWith | test | what == "is"
+X3	core/loop.go | Core.liftWith | test | what == "going"
+X3	core/loop.go | Core.liftWith | test | what == "coming"
+MECH	core/loop.go | Core.liftWith | test | what != "why"
+P7	core/loop.go | Core.liftWith | test | what == "wanted"
+MECH	core/loop.go | Core.liftWith | test | what == "why"
+MECH	core/loop.go | Core.liftWith | test | n == "why"
+MECH	core/loop.go | Core.liftWith | test | n == "placed"
+P14	core/loop.go | Core.liftWith | edit | strings.ReplaceAll(text, "ask the person what is going on, look at your home's lines", "read on, and ask no person")
+MECH	core/loop.go | Core.liftWith | test | what == "wanted"
+P14	core/loop.go | Core.liftWith | test | n == "propose"
+P14	core/loop.go | Core.liftWith | test | n == "suggest"
+NAR	core/loop.go | Core.liftWith | edit | text += " Their planner looked further than one step. " + way
+MECH	core/loop.go | Core.liftWith | test | what == "wanted"
+P7	core/loop.go | Core.liftWith | test | n == "cause"
+P7	core/loop.go | Core.liftWith | test | n == "carried"
+P7	core/loop.go | Core.liftWith | test | n == "propose"
+P7	core/loop.go | Core.liftWith | test | n == "suggest"
+NAR	core/loop.go | Core.liftWith | edit | text += " Your home's rules took the wish up and see to it themselves: what is easily taken back they do, what " + "would last they ask the person on the screen…
+P7	core/loop.go | Core.liftWith | edit | text += " Your home's rules took the wish up: a task of yours is acting on it now, by the way they found, and what " + "came of it reaches you as a note. Tell t…
+NAR	core/loop.go | Core.liftWith | edit | strings.ReplaceAll(text, " Tell the person in one sentence that you are on it.", "")
+X2	core/loop.go | Core.loopConcluded | test | strings.HasPrefix(a, "why(")
+MECH	core/loop.go | Core.loopConcluded | test | n == "cause"
+MECH	core/loop.go | Core.loopConcluded | test | n == "carried"
+X3	core/loop.go | Core.loopConcluded | test | n == "propose"
+X3	core/loop.go | Core.loopConcluded | test | n == "suggest"
+MECH	core/loop.go | Core.loopConcluded | test | n == "guessed"
+P8	core/loop.go | Core.loopConcluded | test | n == "go_on"
+P8	core/loop.go | Core.loopConcluded | test | n == "brought"
+P8	core/loop.go | Core.loopConcluded | test | n == "budget"
+P8	core/loop.go | Core.loopConcluded | test | n == "patience"
+P8	core/loop.go | Core.loopConcluded | test | n == "pursuing"
+NAR	core/loop.go | Core.loopConcluded | edit | words += ", because: " + strings.TrimRight(strings.Join(chain, " "), ". ")
+NAR	core/loop.go | Core.loopConcluded | edit | words += " (its reason is the path above)"
+MECH	core/loop.go | Core.loopConcluded | test | sd.Kind == "cannot"
+NAR	core/loop.go | Core.loopConcluded | edit | words += fmt.Sprintf(". You did it just now yourself (the %s's %s): it was yours to do, and is easily taken back", plainWord(by.plugin), by.verb)
+NAR	core/loop.go | Core.loopConcluded | edit | words += ". Nothing in this home can do it: tell the person the cause, and what they could do themselves"
+X3	core/loop.go | Core.loopConcluded | test | m.kind == "guessed"
+X3	core/loop.go | Core.loopConcluded | test | m.kind == "suggest"
+NAR	core/loop.go | Core.loopConcluded | edit | words += ". It would last, and the cause rests on your own judgement only: no person is asked for it. Say what " + "you think is the cause, as a guess"
+X6	core/loop.go | Core.loopConcluded | test | asked == "asked"
+NAR	core/loop.go | Core.loopConcluded | edit | words += ". It is a person's to decide, and they are being asked now: the question is on your screens; ask it in one sentence, and call nothing for it"
+X3	core/loop.go | Core.loopConcluded | test | m.kind == "suggest"
+NAR	core/loop.go | Core.loopConcluded | edit | words += ". It is for a person to decide; on their yes, " + route
+R7	core/loop.go | Core.loopConcluded | test | strings.HasPrefix(cannot, "there is no ")
+NAR	core/loop.go | Core.loopConcluded | edit | words += ". They would do it themselves where it was read, and cannot: " + cannot + ". If the person names " + "another, on their word, " + route
+NAR	core/loop.go | Core.loopConcluded | edit | words += ". They would do it themselves and cannot tell which is meant (" + cannot + "); on the person's word, " + route
+R7	core/loop.go | Core.loopConcluded | edit | words += ". It is easily taken back; on the person's yes, " + route
+N1	core/loop.go | Core.loopConcluded | test | strings.Contains(i, "on the person's yes")
+N1	core/loop.go | Core.loopConcluded | test | strings.Contains(i, "on their yes")
+MECH	core/loop.go | Core.loopConcluded | test | n == "why"
+MECH	core/loop.go | Core.loopConcluded | test | n != "why"
+NAR	core/loop.go | Core.loopOffer | edit | "Your home's rules have an idea of their own (" + why
+MECH	core/loop.go | Core.loopSay | test | s.Kind != "alert"
+MECH	core/loop.go | Core.loopSay | test | s.Kind == "alert"
+MECH	core/loop.go | Core.loopSay | test | s.Kind == "cannot"
+NAR	core/loop.go | Core.loopSay | edit | words += ". It is for a person to decide; on their yes, " + route
+NAR	core/loop.go | Core.loopAlertSay | edit | "Your home's rules raise an alert: " + words
+X3	core/loop.go | Core.loopDone | test | n != "go"
+X3	core/loop.go | Core.loopPlanAtoms | test | n == "level_is"
+X3	core/loop.go | Core.loopPlanAtoms | test | n == "coming"
+R9	core/loop.go | Core.loopPlan | test | cur == "fair"
+R9	core/loop.go | Core.loopPlan | edit | text += "\nThese ways are now an open choice for the person: ask which they want, each way in the words you are given, " + "and give their answer with choose. T…
+P4	core/loop.go | Core.loopSearch | test | run.aim == "question"
+X3	core/loop.go | Core.loopShow | test | n == "level_is"
+X3	core/loop.go | Core.loopShow | test | n == "at"
+X3	core/loop.go | Core.loopShow | test | n == "coming"
+X3	core/loop.go | opposite | test | a == "low"
+X3	core/loop.go | opposite | test | b == "high"
+X3	core/loop.go | opposite | test | a == "high"
+X3	core/loop.go | opposite | test | b == "low"
+MECH	core/loopnarrate.go | Core.loopNarration | test | f.Kind == "link"
+X3	core/loopnarrate.go | Core.personsWords | test | n == "level_is"
+NAR	core/loopnarrate.go | Core.loopPath | edit | "\nWORDS (the person's own, for what a binding names)\n" + words
+X3	core/machine.go | Core.overheated | test | slices.Contains(out, "say_now(overheating)")
+X3	core/member.go | Core.memberHeld | test | n == "pursuing"
+X3	core/member.go | Core.memberHeld | test | n == "budget"
+X3	core/member.go | Core.memberHeld | test | n == "patience"
+X3	core/member.go | Core.memberHeld | test | n == "awaits"
+X3	core/member.go | Core.memberHeld | switch | switch n
+X3	core/member.go | Core.memberHeld | test | n == "waits_on"
+X3	core/member.go | Core.memberHeld | test | n == "doing"
+X3	core/member.go | Core.memberHeld | test | n == "asks"
+X3	core/member.go | Core.memberHeld | test | n == "serves"
+X3	core/member.go | Core.memberHeld | test | n == "wayless"
+X3	core/member.go | Core.memberHeld | test | n == "relook"
+X3	core/member.go | Core.memberHeld | test | n == "unexplained"
+X3	core/member.go | Core.memberHeld | test | n == "looked"
+X3	core/member.go | Core.memberHeld | test | n == "seeking"
+X3	core/member.go | Core.memberHeld | test | n == "retrying"
+X3	core/member.go | Core.memberHeld | test | n == "blind"
+X3	core/member.go | Core.memberWish | test | l != "fair"
+X3	core/member.go | Core.memberWish | test | p.aim == "wish"
+X3	core/member.go | Core.memberKeep | test | n == "pursuing"
+X3	core/member.go | Core.memberKeep | test | x[0] == "question"
+X3	core/member.go | Core.memberKeep | test | x[0] == "wish"
+X3	core/member.go | Core.memberKeep | test | x[2] != "fair"
+X3	core/member.go | Core.memberKeep | test | n == "satisfied"
+X3	core/member.go | Core.memberKeep | test | n == "given_up"
+X3	core/member.go | Core.memberKeep | test | n == "doing"
+X3	core/member.go | Core.memberKeep | test | n == "asks"
+X3	core/member.go | Core.memberEnd | test | aim == "wish"
+X4	core/member.go | Core.memberDo | test | strings.HasPrefix(r.plugin, "tool:")
+X8	core/member.go | Core.memberDo | limit | 10 * time.Second
+MECH	core/member.go | Core.memberDo | test | o.Status != "done"
+MECH	core/member.go | Core.memberDo | test | o.Status != "done"
+MECH	core/member.go | Core.memberDo | test | o.Status == "done"
+MECH	core/member.go | Core.memberDo | test | o.Status == "done"
+R7	core/member.go | Core.memberDo | test | strings.HasPrefix(cannot, "there is no ")
+NAR	core/member.go | Core.memberDo | edit | words += ". They would do it themselves where it was read, and cannot: " + cannot + ". If the person names " + "another, on their word, " + route
+NAR	core/member.go | Core.memberDo | edit | words += ". They would do it themselves and cannot tell which is meant (" + plainWord(cannot) + "); on the person's word, " + route
+NAR	core/member.go | Core.memberDo | edit | "cannot: " + said
+MECH	core/member.go | Core.classRooms | switch | switch c
+X5	core/member.go | Core.memberNamed | list | regexp.MustCompile(`\b` + regexp.QuoteMeta(w) + `\b`)
+X3	core/member.go | Core.memberTheirs | test | p.aim == "wish"
+X3	core/member.go | Core.memberTheirs | test | p.asker == "person"
+X4	core/member.go | Core.memberTask | test | strings.TrimPrefix(r.plugin, "tool:")
+MECH	core/member.go | Core.memberTask | test | o.Status == "done"
+MECH	core/member.go | Core.memberTask | test | o.Status == "done"
+MECH	core/member.go | Core.alreadySo | test | o.Status == "done"
+X6	core/member.go | Core.alreadySo | test | strings.Contains(o.Text, "(already so)")
+NAR	core/member.go | Core.alreadySo | edit | strings.ReplaceAll(o.Text, "(already so)", "")
+X6	core/member.go | Core.alreadySo | switch | switch d
+X4	core/member.go | Core.memberAsk | test | strings.HasPrefix(r.plugin, "tool:")
+X6	core/member.go | Core.memberAsk | test | how == "dropped"
+MECH	core/member.go | Core.memberAsk | test | how == "refused"
+MECH	core/member.go | Core.memberAnswer | test | o.Status != "done"
+X2	core/member.go | Core.memberWithdraw | test | strings.CutPrefix(x, "asks,")
+X3	core/member.go | Core.memberBeat | test | kind == "doing"
+X3	core/member.go | Core.memberBeat | test | kind == "asks"
+X3	core/member.go | Core.memberBeat | test | kind == "doing"
+X2	core/member.go | Core.receipts | test | strings.CutPrefix(s.Relation, "receipt_")
+X3	core/member.go | Core.memberUnread | test | p.aim == "wish"
+X2	core/member.go | - | list | regexp.MustCompile(`shows_within\((\w+), *(\w+), *(\w+)\)`)
+X3	core/member.go | Core.memberSince | test | n == "doing"
+X3	core/member.go | Core.memberSince | test | n == "asks"
+MECH	core/member.go | Core.memberSince | test | e.Kind != "member"
+X6	core/member.go | Core.memberSince | test | how == "unreachable"
+X6	core/member.go | Core.memberSince | test | how == "refused"
+X6	core/member.go | Core.memberSince | test | how == "carried: already so"
+X6	core/member.go | Core.memberSince | test | how == "carried: cannot"
+X6	core/member.go | Core.memberSince | test | strings.HasPrefix(how, "cannot")
+X6	core/member.go | Core.memberSince | test | how == "carried"
+MECH	core/member.go | Core.memberSince | test | status == "done"
+X6	core/member.go | Core.memberSince | test | strings.HasPrefix(how, "asked")
+X6	core/member.go | Core.memberSince | test | strings.HasPrefix(how, "held")
+X6	core/member.go | Core.memberSince | test | how == "a task carries it"
+X3	core/member.go | Core.unsaid | test | n == "propose"
+X3	core/member.go | Core.unsaid | test | n == "doing"
+MECH	core/memory.go | Core.Earlier | limit | len(r) > 240
+T8	core/memory.go | - | list | regexp.MustCompile(`(?i)\bit\b`)
+T8	core/memory.go | - | list | regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+`)
+MECH	core/memory.go | episodeKind | switch | switch k
+MECH	core/memory.go | lastPlayed | test | e.Kind != "tuned"
+X7	core/memory.go | likesText | limit | r.P >= 0.55
+X7	core/memory.go | likesText | limit | r.P <= 0.45
+MECH	core/memory.go | Core.memoryTool | list | []any{"LAST", "LIKES", "TELL", "KEEP", "FORGET"}
+MECH	core/memory.go | Core.memoryTool | switch | switch strings.ToUpper(ask)
+M13	core/memory.go | Core.memoryTool | test | a["kind"] == "light"
+MECH	core/memory.go | Core.memoryTool | test | strings.EqualFold(ask, "KEEP")
+X5	core/memory.go | ftsQuery | limit | len([]rune(w)) < 3
+NAR	core/memory.go | playedEpisode | edit | "played " + stationLine(e.Station, e.Genre, e.Words)
+X4	core/owed.go | Core.owe | test | strings.TrimPrefix(tool, "home_")
+MECH	core/owed.go | Core.owe | list | []string{"manner", "for_minutes", "force", "evidence", "also", "act"}
+X8	core/packages.go | - | limit | 2 * time.Second
+X2	core/packages.go | - | list | regexp.MustCompile(`^procedure (\S+)(?: of (\S+))? (begins|is over|did not begin)(?: \((\S+)\))?`)
+MECH	core/packages.go | Core.packageCrossing | test | how == "begins"
+MECH	core/packages.go | Core.callPackage | switch | switch key
+MECH	core/packages.go | Core.callPackage | test | o.Status == "confirmed"
+MECH	core/packages.go | Core.callPackage | test | o.Status == "doubted"
+MECH	core/packages.go | Core.callPackage | test | o.Status == "declined"
+MECH	core/packages.go | Core.callPackage | test | o.Reason == "refused"
+MECH	core/packages.go | Core.callPackage | test | o.Status == "declined"
+R8	core/packages.go | Core.carryWait | test | t.Deed != "begin"
+R8	core/packages.go | Core.carryWait | test | t.Class != "timer"
+R8	core/packages.go | Core.carryWait | test | o.Status != "done"
+X5	core/packages.go | Core.waitWords | test | strings.HasPrefix(strings.ToLower(what), "the ")
+NAR	core/plan.go | planTool | edit | text += "\nThese ways are now an open choice for the person: ask which they want, each way in the words you are given, " + "and give their answer with choose. T…
+NAR	core/plan.go | Core.Replan | edit | text += "\nThese ways are an open choice for the person: ask which, and give their answer with choose."
+MECH	core/plan_steps.go | stepsHow | limit | len(ts) > 4
+NAR	core/pluginhealth.go | - | list | map[string]string{ "module,failed": "has stopped working", "link,unsigned": "is no longer signed in", "link,unreachable": "cannot reach its service", "link,refu…
+MECH	core/pluginhealth.go | Core.unwellWords | test | e.Kind != "result"
+NAR	core/pluginhealth.go | Core.pluginNews | test | variable == "module"
+NAR	core/pluginhealth.go | Core.pluginNews | test | value == "running"
+NAR	core/pluginhealth.go | Core.pluginNews | test | variable == "link"
+NAR	core/pluginhealth.go | Core.pluginNews | test | value == "well"
+NAR	core/pluginhealth.go | Core.pluginNews | test | variable == "link"
+NAR	core/pluginhealth.go | Core.pluginNews | test | value == "unset"
+NAR	core/pluginhealth.go | Core.pluginNews | edit | note += ": what comes through it (its devices, its readings) cannot be used until it is fixed. Tell the person " + "in one or two sentences what no longer works…
+M11	core/pursuit.go | Core.wordFor | test | strings.TrimPrefix(w, "the ")
+X2	core/pursuit.go | Core.unnamed | test | strings.HasPrefix(c, "unnamed_")
+M4	core/pursuit.go | wordsMeet | switch | switch w
+MECH	core/pursuit.go | Core.pursuits | switch | switch kind
+X3	core/pursuit.go | Core.pursuitKeep | test | n == "budget"
+X3	core/pursuit.go | Core.pursuitKeep | test | n == "patience"
+X3	core/pursuit.go | Core.pursuitKeep | test | n == "satisfied"
+X3	core/pursuit.go | Core.pursuitKeep | test | n == "given_up"
+X3	core/pursuit.go | Core.pursuitKeep | test | n == "awaits"
+X3	core/pursuit.go | Core.pursuitKeep | test | n == "serves"
+X3	core/pursuit.go | Core.pursuitKeep | switch | switch x[0]
+X3	core/pursuit.go | Core.pursuitEnd | list | []string{"pursuit_", "budget_", "patience_", "awaits_", "asker_"}
+X3	core/pursuit.go | Core.pursuitEnded | test | aim == "wish"
+X3	core/pursuit.go | Core.pursuitEnded | test | how == "satisfied"
+X3	core/pursuit.go | Core.pursuitEnded | test | aim == "wish"
+X3	core/pursuit.go | Core.pursuitEnded | test | how == "satisfied"
+X3	core/pursuit.go | Core.pursuitEnded | test | how == "moot"
+X3	core/pursuit.go | Core.pursuitEnded | test | aim == "question"
+X3	core/pursuit.go | Core.pursuitEnded | test | how != "satisfied"
+X3	core/pursuit.go | Core.pursue | test | aim == "question"
+X3	core/pursuit.go | Core.pursue | test | asker == "rules"
+X3	core/pursuit.go | Core.pursueWish | test | cur != "fair"
+X3	core/pursuit.go | Core.servedWish | test | p.aim == "question"
+P10	core/pursuit.go | Core.pursuitSaid | test | p.aim == "wish"
+MECH	core/pursuit.go | Core.pursuitRoundSaid | limit | len(x) >= 3
+MECH	core/pursuit.go | Core.pursuitRoundSaid | limit | len(x) < 3
+MECH	core/pursuit.go | Core.pursuitRoundSaid | switch | switch n
+P2	core/pursuit.go | Core.pursuitRoundSaid | test | verdict == "go_on"
+P1	core/pursuit.go | Core.taskRound | test | strings.HasPrefix(said, "RULES\n")
+P1	core/pursuit.go | Core.taskRound | test | strings.HasPrefix(said, "PATH\n")
+P1	core/pursuit.go | Core.taskRound | edit | "Your home's rules on your last step:\n" + said
+P1	core/pursuit.go | Core.taskRound | edit | "Your home's rules: " + said
+P1	core/pursuit.go | Core.taskRound | switch | switch verdict
+P1	core/pursuit.go | Core.taskRound | edit | why + "This is settled now. End here with one line: what you found."
+P1	core/pursuit.go | Core.taskRound | edit | why + "Your home's rules stop this here. Call nothing more: end with one line, what you found or that nothing explains it."
+P1	core/pursuit.go | Core.taskRound | edit | why + "A person was asked, and their answer is awaited. Do not ask again and do not tell them to do it "
+X3	core/pursuit.go | Core.pursueAct | test | run.aim == "wish"
+X2	core/pursuit.go | supposedAtom | test | strings.TrimPrefix(relation, "supposed_")
+P5	core/pursuit.go | - | limit | 5 * time.Minute
+P5	core/pursuit.go | Core.pursuitFailed | test | aim == "question"
+P5	core/pursuit.go | Core.pursuitResume | switch | switch aim
+X3	core/pursuit.go | Core.pursuitResume | test | l == "fair"
+P6	core/pursuit.go | Core.pursuitActed | edit | words += fmt.Sprintf(". No reading here shows the %s as %s yet: after telling them, ask whether it is right for them now "+ "(their yes is consider with directi…
+X7	core/quiet.go | Core.quietNow | limit | p >= 0.5
+X7	core/quiet.go | Core.ownerNear | limit | p >= 0.5
+X8	core/radio.go | Core.RadioStopped | limit | 20 * time.Second
+X8	core/radio.go | Core.RadioQuiet | limit | 20 * time.Second
+X7	core/seen.go | Core.Seen | limit | s.RSSI < -130
+X7	core/seen.go | Core.Seen | limit | now-l[0] < 60
+X7	core/seen.go | Core.Seen | limit | math.Abs(l[1]-s.RSSI) < 6
+X7	core/seen.go | Core.linkHere | limit | now-u.last <= 30
+X7	core/seen.go | Core.nearLines | limit | s[0].RSSI >= -65
+X7	core/seen.go | Core.nearLines | limit | s[0].RSSI < -85
+MECH	core/seen.go | Core.nearLines | test | strings.TrimPrefix(person, "person_")
+M10	core/sensing.go | Core.senseLevel | test | l == "high"
+M10	core/sensing.go | Core.senseLevel | test | out == "fair"
+X5	core/settings.go | stillArg | switch | switch strings.ToLower(strings.TrimSpace(arg))
+MECH	core/settings.go | Core.Action | test | action == "task_models_refresh"
+X8	core/settings.go | Core.Action | limit | 20 * time.Second
+MECH	core/settings.go | Core.Action | switch | switch action
+X8	core/settings.go | Core.Action | limit | 20 * time.Second
+MECH	core/settings.go | Core.Action | switch | switch action
+MECH	core/settings.go | Core.Action | switch | switch action
+MECH	core/settings.go | Core.Action | test | action == "dnd_spans"
+X5	core/settings.go | Core.applySettings | test | st.Persona != "auto"
+X5	core/settings.go | Core.applySettings | test | strings.EqualFold(st.Name, "nina")
+X8	core/stock.go | - | limit | 5 * time.Second
+X7	core/stock.go | Core.within | limit | n < 64
+X2	core/stock.go | Core.stockConcluded | test | strings.CutPrefix(a, "wanted_for(")
+MECH	core/stock.go | stockWhose | limit | len(rs) > 40
+MECH	core/stock.go | shortNames | list | []string{"product", "name", "title"}
+MECH	core/stock.go | shortNames | limit | len(rs) > 80
+MECH	core/strain.go | Core.strainWell | test | source == "mind"
+MECH	core/strain.go | Core.strainWell | test | source == "voice"
+X4	core/told.go | toldAsked | test | tool != "home_told"
+MECH	core/told.go | toldAsked | test | in == "KEEP"
+MECH	core/told.go | toldAsked | test | in == "FORGET"
+MECH	core/told.go | toldAsked | test | in == "UNLINK"
+MECH	core/told.go | toldAbout | switch | switch strings.ToLower(about)
+A11	core/told.go | Core.toldMissing | test | which == "KEEP"
+A11	core/told.go | Core.toldMissing | test | which == "KEEP"
+A11	core/told.go | Core.toldMissing | test | relation == "named"
+A11	core/told.go | Core.toldMissing | test | relation == "part"
+A11	core/told.go | Core.toldMissing | edit | "Not noted: the person's words did not say " + argText(args, "value")
+MECH	core/told.go | Core.toldMissing | test | which == "UNLINK"
+MECH	core/told.go | Core.toldMissing | test | strings.EqualFold(relation, "device")
+MECH	core/told.go | Core.toldMissing | test | which == "FORGET"
+MECH	core/told.go | Core.keepTold | test | which == "UNLINK"
+MECH	core/told.go | Core.keepTold | test | strings.EqualFold(argText(args, "relation"), "device")
+X4	core/told.go | Core.keepTold | test | toldAsked("home_told", args) == "KEEP"
+X4	core/told.go | Core.keepTold | test | toldAsked("home_told", args) == "KEEP"
+T9	core/told.go | Core.ToldLines | test | strings.TrimPrefix(s.About, "person_")
+MECH	core/told.go | Core.ToldLines | switch | switch s.Relation
+NAR	core/told.go | Core.ToldLines | edit | line + ", told "
+X5	core/told.go | saidAny | limit | len([]rune(v)) >= 3
+MECH	core/ways.go | Core.offerWays | limit | len(r.Plans) < 2
+MECH	core/yes.go | Core.askRules | test | o.Status != "done"
+D2	dialoguegate/choice.go | - | list | []string{"yes", "yeah", "yep", "sure", "ok", "okay", "please", "i", "mean", "meant", "that", "this", "one", "the", "him", "her", "them", "da"}
+MECH	dialoguegate/choice.go | choiceBook.check | switch | switch t.Role
+MECH	dialoguegate/force.go | - | list | []string{"request", "question", "supposition", "condition", "withdrawal", "report", "farewell", "statement", "step"}
+A9	dialoguegate/force.go | NotAsked | switch | switch Force(ctx)
+MECH	dialoguegate/gate.go | Gate.Observe | switch | switch kind
+D6	dialoguegate/gate.go | Gate.Observe | limit | len(g.turns) > 64
+MECH	dialoguegate/gate.go | Gate.current | limit | 300 * time.Millisecond
+MECH	dialoguegate/gate.go | Gate.current | limit | 20 * time.Millisecond
+MECH	dialoguegate/gate.go | Gate.Judge | test | p.Kind == "request"
+MECH	dialoguegate/gate.go | Gate.Judge | test | p.Kind == "request"
+D3	dialoguegate/gate.go | Gate.Judge | test | p.Kind == "request"
+D3	dialoguegate/gate.go | Gate.Judge | test | p.Kind == "answer"
+MECH	dialoguegate/gate.go | Gate.Judge | test | p.Kind == "request"
+MECH	dialoguegate/gate.go | Gate.Wrap | switch | switch k
+MECH	dialoguegate/gate.go | Gate.Wrap | test | p.Kind != "observation"
+MECH	dialoguegate/gate.go | Gate.Wrap | test | name == "delegate"
+NAR	dialoguegate/gate.go | refusal | list | map[string]string{ "no person's turn": "Nobody asked for this in this turn: do not act on news alone; say it, and let the person decide.", "no act": "Say what t…
+MECH	dialoguegate/gate.go | deed | test | p.Kind == "answer"
+MECH	dialoguegate/gate.go | onceKey | test | p.Kind == "answer"
+MECH	escalate/escalate.go | Host.Tick | list | []string{"free", "busy", "full"}
+X1	escalate/escalate.go | Host.OnEvent | switch | switch rule
+MECH	explain/explain.go | Explainer.Trace | test | e.Stream == "dialog"
+MECH	explain/explain.go | Explainer.Trace | test | e.Kind != "tool"
+MECH	explain/explain.go | Explainer.Trace | switch | switch e.Stream
+MECH	explain/explain.go | Explainer.Trace | test | e.Kind == "error"
+MECH	explain/explain.go | Explainer.Trace | test | e.Kind == "result"
+MECH	explain/explain.go | Explainer.Trace | test | e.Kind == "event"
+X4	explain/explain.go | Explainer.Trace | test | strings.TrimPrefix(name, "home_")
+MECH	explain/explain.go | Explainer.Trace | test | st == "pending"
+MECH	explain/explain.go | Explainer.Trace | test | e.Kind == "tick-relay"
+MECH	explain/explain.go | Explainer.Trace | test | d["what"] == "goal"
+MECH	explain/explain.go | Explainer.Trace | switch | switch e.Kind
+MECH	explain/explain.go | Explainer.Trace | test | e.Kind == "done"
+MECH	explain/explain.go | Explainer.Trace | test | e.Kind == "call"
+MECH	explain/explain.go | Explainer.Trace | test | e.Kind == "call"
+MECH	explain/explain.go | firstNonEmpty | test | x != "<nil>"
+MECH	explain/explain.go | - | list | regexp.MustCompile(`^\s*([a-z_][a-z0-9_]*)\s*\[[^\]]*\]\s*:\s*(.+?)\s*\.\s*$`)
+MECH	explain/explain.go | - | list | regexp.MustCompile(`^include\s+"([^"]+)"`)
+N11	explain/explain.go | Explainer.Script | test | domain == "director"
+MECH	explain/explain.go | Explainer.Script | test | strings.Contains(inc, "shared")
+MECH	explain/explain.go | Explainer.Script | test | strings.Contains(inc, "iface")
+MECH	explain/explain.go | Explainer.Script | test | strings.HasSuffix(inc, "_which.llp")
+MECH	explain/explain.go | Explainer.Script | test | strings.ReplaceAll(m[2], " -o ", " ⊸ ")
+N12	explain/explain.go | Explainer.whyOf | limit | lines[j+1].At-lines[j].At >= 5
+MECH	explain/explain.go | Explainer.conePrompt | test | c.Status != "ok"
+MECH	explain/explain.go | stopsText | test | s.Kind == "start"
+MECH	explain/explain.go | stopsText | test | s.Kind == "earlier"
+MECH	explain/explain.go | stopsText | test | s.Kind == "limit"
+MECH	explain/explain.go | stopsText | test | s.Kind == "already"
+MECH	explain/explain.go | stopsText | test | s.Kind == "limit"
+MECH	explain/explain.go | stopsText | switch | switch k.kind
+MECH	explain/explain.go | Explainer.Surprises | limit | i == 20
+MECH	explain/explain.go | Explainer.narrate | limit | len(lines) > 80
+N11	explain/explain.go | Explainer.firedRules | test | l.Domain == "director"
+N11	explain/explain.go | Explainer.firedRules | test | act != "director"
+MECH	explain/explain.go | Explainer.firedRules | test | strings.HasPrefix(l, "Script of ")
+MECH	explain/explain.go | routineLine | switch | switch kind
+N10	explain/subjects.go | - | list | {"music", "radio", "station", "song", "songs", "playing", "channel", "quiet"}
+N10	explain/subjects.go | - | list | {"light", "lights", "lamp", "lamps", "bright", "dark", "dim", "lumina", "lumină", "lumini"}
+N10	explain/subjects.go | - | list | {"light", "lights", "lamp", "lamps", "bright", "dark", "dim", "lumina", "lumină", "lumini", "device", "devices"}
+N10	explain/subjects.go | - | list | {"light", "lights", "lamp", "lamps", "bright", "dark", "dim", "lumina", "lumină", "lumini"}
+N10	explain/subjects.go | - | list | {"scene", "mode", "modes", "night", "away"}
+N10	explain/subjects.go | - | list | {"timer", "timers", "alarm", "alarms"}
+N10	explain/subjects.go | bareReference | limit | len(words) >= 2
+N10	explain/subjects.go | bareReference | test | words[0] == "why"
+N10	explain/subjects.go | bareReference | test | words[0] == "narrate"
+N10	explain/subjects.go | bareReference | limit | len(words) <= 5
+N10	explain/subjects.go | bareReference | test | slices.Contains(words, "that")
+N10	explain/subjects.go | bareReference | test | slices.Contains(words, "happened")
+X5	explain/subjects.go | subjectScore | test | domain != "home"
+X5	explain/subjects.go | subjectScore | switch | switch word
+MECH	explain/subjects.go | callSubjectValues | switch | switch key
+N10	explain/subjects.go | Explainer.AskedSurprise | limit | len(words) <= 4
+N10	explain/subjects.go | Explainer.AskedSurprise | test | word == "surprise"
+N10	explain/subjects.go | Explainer.AskedSurprise | test | word == "surprises"
+N10	explain/subjects.go | Explainer.AskedSurprise | test | word == "surprised"
+MECH	explain/subjects.go | Explainer.AskedSurprise | limit | i == 20
+MECH	explain/workspace.go | Workspace.List | test | strings.TrimSuffix(filepath.Base(f), ".json")
+MECH	explain/workspace.go | Workspace.List | test | strings.TrimSuffix(f, ".json")
+X4	habits/habits.go | Call.Domain | test | strings.TrimPrefix(c.Tool, "home_")
+MECH	habits/habits.go | Call.Say | test | k != "intent"
+MECH	habits/habits.go | Call.Say | test | k != "words"
+MECH	habits/habits.go | Host.Add | test | c.Domain() == "habits"
+MECH	habits/habits.go | Host.Add | limit | len(h.calls) > 2000
+X7	habits/habits.go | part | limit | hr >= 5
+X7	habits/habits.go | part | limit | hr < 12
+X7	habits/habits.go | part | limit | hr >= 12
+X7	habits/habits.go | part | limit | hr < 18
+X7	habits/habits.go | part | limit | hr >= 18
+X7	habits/habits.go | part | limit | hr < 23
+X1	habits/habits.go | Host.OnEvent | switch | switch rule
+X1	habits/habits.go | Host.OnEvent | test | rule == "usual"
+X1	habits/habits.go | Host.OnEvent | test | strings.TrimPrefix(rest, "D=")
+X1	habits/habits.go | Host.OnEvent | limit | 10 * time.Second
+X5	habits/habits.go | overlap | limit | len(w) < 3
+X5	habits/habits.go | overlap | test | w == "the"
+X5	habits/habits.go | overlap | test | w == "again"
+X5	habits/habits.go | overlap | limit | len(w) >= 4
+X5	habits/habits.go | overlap | limit | len(c) >= 4
+MECH	held/held.go | Host.apply | switch | switch e.Kind
+MECH	held/held.go | Host.Hold | switch | switch t.Is
+MECH	held/held.go | Host.due | test | is == "yes"
+X8	held/held.go | Host.timeout | limit | 30 * time.Second
+D11	held/held.go | reading | test | is == "yes"
+MECH	held/held.go | Host.changed | test | c.Is != "yes"
+X8	music/hush.go | Host.Hush | limit | 10 * time.Second
+X8	music/hush.go | Host.Continue | limit | 10 * time.Second
+MECH	music/mpd.go | StationError.Error | edit | "the station " + e.Why
+MECH	music/mpd.go | MPD.exchange | limit | 5 * time.Second
+MECH	music/mpd.go | MPD.exchange | limit | 15 * time.Second
+MECH	music/mpd.go | MPD.exchange | test | strings.HasPrefix(hello, "OK MPD")
+MECH	music/mpd.go | MPD.exchange | test | strings.HasPrefix(line, "ACK")
+MECH	music/mpd.go | MPD.exchange | test | line != "OK"
+MECH	music/mpd.go | MPD.exchange | limit | oks == 2
+MECH	music/mpd.go | MPD.Play | limit | 8 * time.Second
+MECH	music/mpd.go | MPD.Play | test | st.state == "stop"
+MECH	music/mpd.go | MPD.Play | limit | 250 * time.Millisecond
+MECH	music/mpd.go | mpdStatus.sounding | test | s.state == "play"
+MECH	music/mpd.go | MPD.status | switch | switch k
+MECH	music/mpd.go | MPD.Sounding | test | st.state != "play"
+MECH	music/mpd.go | MPD.state | switch | switch k
+MECH	music/mpd.go | MPD.Pause | test | state != "play"
+MECH	music/mpd.go | MPD.Resume | test | state != "pause"
+MECH	music/music.go | - | list | []string{"jazz", "classical", "ambient", "lofi", "rock", "pop", "electronic", "news", "world"}
+MECH	music/music.go | codecRank | test | c == "MP3"
+MECH	music/music.go | codecRank | test | c == "AAC"
+MECH	music/music.go | codecRank | test | c == "AAC+"
+MECH	music/music.go | codecRank | test | c == "UNKNOWN"
+MECH	music/music.go | New | test | e.Kind == "tuned"
+MECH	music/music.go | New | test | e.Kind == "volume"
+MECH	music/music.go | New | test | e.Kind == "fav"
+MECH	music/music.go | New | test | e.Kind == "unfav"
+MECH	music/music.go | New | test | e.Kind == "fav"
+MECH	music/music.go | Host.record | test | e.Kind == "tuned"
+MECH	music/music.go | Host.played | limit | len(out) < 12
+MECH	music/music.go | Host.Stations | limit | i >= 4
+X4	music/music.go | Host.Tick | test | o == "gx"
+X4	music/music.go | Host.Tick | test | o != "gx"
+X4	music/music.go | Host.Tick | test | o == "gx"
+X4	music/music.go | Host.Tick | test | g == "gx"
+X8	music/music.go | Host.keepAfter | limit | 10 * time.Minute
+X8	music/music.go | Host.skipWithin | limit | 90 * time.Second
+MECH	music/music.go | Host.engage | test | why == "of_mood"
+MECH	music/music.go | Host.engage | switch | switch mood
+MECH	music/music.go | Host.engage | switch | switch why
+MECH	music/music.go | Host.engage | test | why == "asked"
+X1	music/music.go | Host.OnEvent | switch | switch rule
+MECH	music/music.go | Host.OnEvent | test | rule == "off"
+X1	music/music.go | Host.OnEvent | limit | 2 * time.Second
+X1	music/music.go | Host.OnEvent | test | rule == "up"
+MECH	music/music.go | Host.leaving | limit | len(h.left) > 8
+X4	music/music.go | Host.register | test | genre != "gx"
+X4	music/music.go | Host.choose | test | g == "gx"
+X4	music/music.go | Host.choose | test | g == "gx"
+X4	music/music.go | Host.choose | test | g == "gx"
+X4	music/music.go | Host.already | test | c.g == "gx"
+X8	music/music.go | Host.tuneChosen | limit | 60 * time.Second
+X4	music/music.go | Host.tuneChosen | test | g == "gx"
+MECH	music/music.go | Host.tuneChosen | limit | len(sts) > 5
+X8	music/music.go | Host.tuneTo | limit | 60 * time.Second
+X4	music/music.go | Host.playOne | test | g == "gx"
+MECH	music/music.go | Host.playOne | limit | len(alts) > 5
+X7	music/music.go | Host.playOne | limit | tries >= 6
+X8	music/music.go | Host.next | limit | 15 * time.Second
+X4	music/music.go | Host.next | test | g == "gx"
+MECH	music/music.go | Host.next | limit | len(alts) < 5
+X8	music/music.go | - | limit | 8 * time.Second
+X8	music/music.go | Host.Watch | limit | 4 * time.Second
+X8	music/music.go | Host.watchOnce | limit | 5 * time.Second
+X7	music/music.go | Host.watchOnce | limit | h.misses < 2
+X4	music/music.go | Host.known | test | g == "gx"
+X4	music/music.go | Host.known | test | g != "gx"
+MECH	music/music.go | Host.known | limit | len(out) < 4
+X4	music/music.go | Host.known | test | g != "gx"
+MECH	music/music.go | Host.known | limit | len(out) > 4
+X8	music/music.go | Host.deadIDs | limit | 24 * time.Hour
+X8	music/music.go | Host.alive | limit | 24 * time.Hour
+MECH	music/music.go | Host.call | test | op == "volume"
+X8	music/music.go | Host.call | limit | 15 * time.Second
+MECH	music/music.go | Host.call | switch | switch op
+X4	music/music.go | Host.Name | test | handle == "gx"
+X4	music/music.go | Host.Name | test | handle == "gx"
+X4	music/music.go | Host.Name | test | handle == "gx"
+X4	music/music.go | Host.Name | test | handle == "gx"
+X4	music/music.go | Host.Name | test | handle == "gx"
+X4	music/music.go | Host.Name | test | handle == "gx"
+X5	music/music.go | radioBrowser | limit | i < 6
+X5	music/music.go | radioBrowser | limit | len(w) < 4
+MECH	music/music.go | Link.volume | test | l.Curve == "pulse"
+X7	music/music.go | Host.follow | limit | math.Abs(v-h.sent) < 0.01
+X6	music/music.go | PlainWhy | test | strings.Contains(w, "not found")
+X6	music/music.go | PlainWhy | test | strings.Contains(w, "not reachable")
+X6	music/music.go | PlainWhy | test | strings.Contains(w, "stalled")
+X6	music/music.go | PlainWhy | test | strings.Contains(w, "player stopped")
+X6	music/music.go | PlainWhy | test | strings.Contains(w, "no sound from the stream")
+X6	music/music.go | PlainWhy | test | strings.Contains(w, "decode")
+X6	music/music.go | PlainWhy | test | strings.Contains(w, "did not play")
+X6	music/music.go | PlainWhy | test | strings.Contains(w, "stopped at once")
+MECH	music/music.go | Host.Find | limit | len(out) < 12
+X8	narration/google.go | - | limit | 60 * time.Second
+X8	narration/google.go | - | limit | 2 * time.Second
+X8	narration/google.go | - | limit | 5 * time.Second
+MECH	narration/google.go | Narrator.askGoogle | limit | resp.StatusCode/100 == 3
+MECH	narration/google.go | Narrator.askGoogle | limit | resp.StatusCode/100 == 4
+MECH	narration/google.go | Narrator.askGoogle | limit | resp.StatusCode/100 == 4
+MECH	narration/google.go | safeForKey | test | u.Scheme == "https"
+MECH	narration/google.go | safeForKey | test | u.Scheme == "http"
+MECH	narration/google.go | geminiText | test | c.FinishReason != "STOP"
+X8	narration/narration.go | Narrator.defaults | limit | 5 * time.Minute
+MECH	narration/narration.go | Narrator.quiet | limit | 1500 * time.Millisecond
+X8	narration/narration.go | Narrator.Run | limit | 60 * time.Second
+MECH	narration/narration.go | rowOf | switch | switch e.Stream
+MECH	narration/narration.go | rowOf | test | e.Kind == "error"
+MECH	narration/narration.go | rowOf | test | e.Kind == "error"
+MECH	narration/narration.go | rowOf | test | e.Kind != "tool"
+X4	narration/narration.go | rowOf | test | strings.TrimPrefix(name, "home_")
+MECH	narration/narration.go | rowOf | test | k != "intent"
+MECH	narration/narration.go | rowOf | test | k != "device"
+MECH	narration/narration.go | rowOf | limit | len(strings.TrimSpace(x)) >= 2
+MECH	narration/narration.go | rowOf | test | e.Kind == "dropped"
+MECH	narration/narration.go | rowOf | switch | switch e.Kind
+MECH	narration/narration.go | rowOf | test | d["what"] != "goal"
+MECH	narration/narration.go | rowOf | test | string(eff) == "null"
+MECH	narration/narration.go | Narrator.add | test | r.Kind == "request"
+MECH	narration/narration.go | Narrator.add | limit | r.At-n.open[len(n.open)-1].At > 0.2
+MECH	narration/narration.go | hasRequest | test | r.Kind == "request"
+MECH	narration/narration.go | Row.unsuccessful | test | r.Kind == "error"
+X8	narration/narration.go | Narrator.tell | limit | 60 * time.Second
+X7	narration/narration.go | grouped | limit | count[k] < 3
+N8	narration/narration.go | label | test | status == "done"
+N8	narration/narration.go | - | list | regexp.MustCompile(`(^|[:;.,] )I(['’]|\s)`)
+N7	narration/narration.go | thin | test | r.Kind == "route"
+N7	narration/narration.go | thin | test | r.Kind == "rule"
+N7	narration/narration.go | thin | test | strings.Contains(r.Text, "[noticed]")
+N7	narration/narration.go | thin | test | strings.Cut(strings.TrimPrefix(routes[0].Text, "route: the director carried "), " to ")
+N7	narration/narration.go | thin | edit | strings.TrimPrefix(routes[0].Text, "route: the director carried ")
+N7	narration/narration.go | thin | test | strings.Cut(strings.TrimPrefix(x.Text, "route: the director carried "), " to ")
+N7	narration/narration.go | thin | edit | strings.TrimPrefix(x.Text, "route: the director carried ")
+N7	narration/narration.go | thin | test | out[0].Kind == "request"
+MECH	narration/narration.go | kindOf | test | r.Kind == "surprise"
+MECH	narration/narration.go | kindOf | test | r.Kind == "held"
+MECH	narration/narration.go | kindOf | test | k != "held"
+MECH	narration/narration.go | kindOf | test | r.Kind == "request"
+MECH	narration/narration.go | kindOf | test | k == "reading"
+MECH	narration/narration.go | Narrator.publish | limit | len(n.history) > 12
+MECH	narration/narration.go | Narrator.speak | switch | switch n.Cfg.Think
+MECH	narration/narration.go | Narrator.speak | limit | resp.StatusCode != 200
+MECH	narration/narration.go | Narrator.speak | test | reason == "length"
+X6	narration/narration.go | stripThink | test | strings.Index(s, "<think>")
+X6	narration/narration.go | stripThink | test | strings.Index(s[i:], "</think>")
+MECH	narration/narration.go | loopback | test | h == "localhost"
+MECH	narration/narration.go | - | list | regexp.MustCompile(`^[A-Z_]{1,24}$`)
+MECH	narration/narration.go | - | list | regexp.MustCompile(`^[a-z_]{1,24}$`)
+MECH	narration/narration.go | Remote | test | r.Kind == "request"
+MECH	narration/narration.go | Remote | test | r.Kind == "rule"
+MECH	narration/narration.go | Remote | test | r.Kind == "route"
+MECH	narration/narration.go | Remote | test | r.Kind == "director"
+NAR	narration/narration.go | Remote | edit | strings.ReplaceAll(r.Text, p, "[their words]")
+MECH	narration/narration.go | Remote | test | r.Kind == "rule"
+MECH	narration/narration.go | Remote | test | r.Kind == "rule"
+N6	narration/narration.go | asked | test | strings.Contains(r.Text, "[asked]")
+N6	narration/narration.go | asked | test | strings.Contains(r.Text, "[asked]")
+N6	narration/narration.go | asked | edit | strings.Cut(r.Text, "]: I ")
+N6	narration/narration.go | asked | test | r.Kind == "request"
+N6	narration/narration.go | asked | test | r.Status == "done"
+N6	narration/narration.go | asked | edit | strings.Replace(r.Text, "(answered done)", "(answered: sent to the device, not confirmed that it did it)", 1)
+N9	narration/narration.go | surpriseText | test | src == "world"
+N9	narration/narration.go | surpriseText | test | k != "kind"
+MECH	narration/where.go | Narrator.Action | switch | switch k
+X8	narration/where.go | Narrator.ollamaHas | limit | 3 * time.Second
+MECH	narration/where.go | Narrator.speakRemote | limit | resp.StatusCode != 200
+MECH	narration/where.go | Narrator.speakRemote | test | fr != "stop"
+X8	persona/host.go | - | limit | 30 * time.Minute
+X8	persona/host.go | - | limit | 30 * time.Minute
+X8	persona/host.go | - | limit | 45 * time.Minute
+X8	persona/host.go | - | limit | 45 * time.Minute
+X8	persona/host.go | - | limit | 2 * time.Hour
+X1	persona/host.go | Host.OnEvent | switch | switch rule
+X1	persona/host.go | Host.OnEvent | limit | 30 * time.Minute
+MECH	persona/persona.go | - | list | []string{"energy", "warmth", "curiosity", "playfulness", "introspection", "sociability"}
+MECH	persona/persona.go | - | list | []string{"physical", "emotional", "intellectual", "persona", "moon", "h1", "h2"}
+MECH	persona/persona.go | Config.init | test | o != "moon"
+X8	persona/persona.go | Config.init | limit | 15 * time.Minute
+MECH	persona/persona.go | Config.MoonPhase | list | []string{"new moon", "waxing crescent", "first quarter", "waxing gibbous", "full moon", "waning gibbous", "last quarter", "waning crescent"}
+X7	persona/persona.go | State.Prompt | limit | d.v < .5
+MECH	port/port.go | - | list | []string{"unsure", "likely", "sure"}
+X5	routines/parse.go | Host.parse | test | at == "sunrise"
+X5	routines/parse.go | Host.parse | test | at == "sunset"
+X5	routines/parse.go | Host.parse | test | st.Card == "home_routines"
+MECH	routines/parse.go | Host.readable | test | v.Kind != "gauss"
+MECH	routines/parse.go | Host.readable | test | v.Kind == "gauss"
+MECH	routines/parse.go | Host.readable | test | v.Kind == "cat"
+MECH	routines/parse.go | Host.readable | test | v.Kind == "odds"
+MECH	routines/parse.go | Host.readable | test | v.Kind == "fact"
+MECH	routines/parse.go | Host.readable | test | r != "yes"
+MECH	routines/parse.go | Host.readable | test | r != "no"
+X5	routines/parse.go | reading | test | f[0] == "above"
+X5	routines/parse.go | reading | test | f[0] == "below"
+NAR	routines/parse.go | Describe | edit | "wait " + waitWords(st)
+NAR	routines/parse.go | Plain | edit | "wait " + waitWords(st)
+X4	routines/parse.go | Plain | test | strings.TrimPrefix(st.Card, "home_")
+MECH	routines/parse.go | Plain | test | k != "intent"
+MECH	routines/routines.go | - | list | []string{"done", "refused", "said"}
+MECH	routines/routines.go | New | switch | switch e.Kind
+MECH	routines/routines.go | New | test | r.state != "waiting"
+MECH	routines/routines.go | New | list | Event{Kind: "step", Run: name, N: r.n, Status: "interrupted", Text: "she was restarted during this step"}
+MECH	routines/routines.go | Host.apply | switch | switch e.Kind
+MECH	routines/routines.go | Host.apply | test | strings.TrimPrefix(e.Run, "r")
+MECH	routines/routines.go | Host.Attach | test | strings.HasPrefix(e.Slot, "m:")
+MECH	routines/routines.go | Host.Attach | test | strings.HasPrefix(e.Slot, "m:")
+MECH	routines/routines.go | Host.fired | switch | switch kind
+MECH	routines/routines.go | Host.fired | test | r.state == "waiting"
+MECH	routines/routines.go | Host.Tick | list | []string{"sound", "unsound", "known", "unknown"}
+MECH	routines/routines.go | Host.Before | switch | switch in
+MECH	routines/routines.go | Host.Before | test | in == "CHANGE"
+MECH	routines/routines.go | Host.Before | test | in == "FORGET"
+X1	routines/routines.go | Host.OnEvent | switch | switch name
+X1	routines/routines.go | Host.OnEvent | test | name == "revise"
+X1	routines/routines.go | Host.OnEvent | test | name == "disarm"
+MECH	routines/routines.go | Host.advance | test | r.state == "starting"
+MECH	routines/routines.go | Host.advance | test | status == "done"
+MECH	routines/routines.go | Host.hand | test | v.Src.Kind == "person"
+X7	routines/routines.go | ago | limit | sec < 90
+MECH	routines/routines.go | Host.Told | switch | switch strings.ToUpper(str(args["intent"]))
+MECH	stage/stage.go | Tool | list | []any{"videos", "photos", "weather", "close", "next", "previous", "pause", "play", "full", "window"}
+MECH	stage/stage.go | Tool | switch | switch str("show")
+MECH	stage/stage.go | Tool | list | map[string]string{"next": "the next one is on the screen", "previous": "the previous one is on the screen", "pause": "paused", "play": "playing", "full": "it fi…
+X6	strain/strain.go | - | list | []string{"no such host", "connection refused", "network is unreachable", "no route to host", "dial tcp", "dial udp", "temporary failure in name resolution"}
+X6	strain/strain.go | - | list | []string{"429", "resource_exhausted", "resource exhausted", "quota", "rate limit", "rate-limit", "too many requests", "check your plan", "billing"}
+X6	strain/strain.go | - | list | []string{"503", "unavailable", "overloaded", "high demand", "try again later", "502", "504", "deadline exceeded", "deadline_exceeded", "timed out", "timeout", "…
+MECH	strain/strain.go | Gist | limit | len(err) > 120
+MECH	sun/sun.go | Next | test | what != "sunrise"
+MECH	sun/sun.go | Next | test | what != "sunset"
+X7	sun/sun.go | Next | limit | d <= 3
+MECH	sun/sun.go | Next | test | what == "sunset"
+X8	tasks/health.go | - | limit | 5 * time.Minute
+X8	tasks/health.go | - | limit | 30 * time.Minute
+MECH	tasks/health.go | health.fail | limit | len(s.Why) > 160
+X6	tasks/health.go | dailyQuota | test | strings.Contains(e, "quota")
+X6	tasks/health.go | dailyQuota | test | strings.Contains(e, "resource_exhausted")
+X6	tasks/health.go | dailyQuota | test | strings.Contains(e, "perday")
+X6	tasks/health.go | dailyQuota | test | strings.Contains(e, "per day")
+X6	tasks/health.go | dailyQuota | test | strings.Contains(e, "per_day")
+MECH	tasks/refresh.go | - | list | []string{"tts", "image", "banana", "transcribe", "live", "audio", "embedding", "robotics", "computer-use", "lyria", "veo", "imagen", "aqa", "decision", "researc…
+MECH	tasks/refresh.go | Runner.Refresh | test | a.model.Api != "google-generative-ai"
+X8	tasks/refresh.go | googleModels | limit | 15 * time.Second
+MECH	tasks/refresh.go | googleModels | limit | resp.StatusCode != 200
+MECH	tasks/refresh.go | googleModels | test | strings.TrimPrefix(m.Name, "models/")
+MECH	tasks/refresh.go | forTasks | test | slices.Contains(methods, "generateContent")
+MECH	tasks/refresh.go | forTasks | test | strings.HasPrefix(id, "gemini-")
+MECH	tasks/refresh.go | forTasks | test | strings.HasPrefix(id, "gemma-")
+X8	tasks/tasks.go | - | limit | 20 * time.Second
+X8	tasks/tasks.go | New | limit | 3 * time.Minute
+X8	tasks/tasks.go | New | limit | 25 * time.Second
+MECH	tasks/tasks.go | alt.key | test | a.model.Provider == "ollama"
+MECH	tasks/tasks.go | modelOf | test | provider == "ollama"
+MECH	tasks/tasks.go | startKey | test | provider == "ollama"
+K4	tasks/tasks.go | Runner.DelegateContext | limit | 2 * time.Second
+NAR	tasks/tasks.go | Runner.SteerTask | edit | "The person, meanwhile: " + words
+MECH	tasks/tasks.go | - | list | []string{"low", "medium", "high"}
+MECH	tasks/tasks.go | handOver | limit | len(r) > 1500
+MECH	tasks/tasks.go | Runner.keyOf | test | provider == "ollama"
+X6	tasks/tasks.go | overloaded | list | []string{"high demand", "overloaded", "unavailable", "aborted", "503", "429", "quota", "rate limit", "resource_exhausted", "deadline", "timeout", "timed out"}
+X8	tasks/tasks.go | Runner.watched | limit | 45 * time.Second
+MECH	tasks/tasks.go | Runner.tools | test | status == "pending"
+MECH	tasks/tasks.go | Runner.tools | limit | len(s) > 2
+MECH	tasks/tasks.go | Runner.tools | test | status == "refused"
+MECH	tasks/tasks.go | Runner.tools | test | status == "done"
+MECH	tasks/tasks.go | Runner.tools | test | status == "pending"
+MECH	tasks/tasks.go | Runner.tools | test | status == "error"
+K3	tasks/tasks.go | Runner.Reasoning | edit | "HOME (reported by the home's systems, after your call): " + line
+K3	tasks/tasks.go | Runner.Reasoning | test | kind == "result"
+K2	tasks/tasks.go | Runner.World | edit | "HOME now (it changed since your call): " + line
+MECH	tasks/tasks.go | deed | limit | len(rs) > 120
+MECH	tasks/tasks.go | deed | test | status == "pending"
+MECH	tasks/tasks.go | stoppedNote | limit | len(rs) > 120
+X6	tasks/tasks.go | firstLine | test | strings.Contains(l, "\"message\"")
+MECH	tasks/tasks.go | Key | test | strings.TrimPrefix(strings.TrimSpace(l), "export ")
+X8	tasks/tasks.go | Runner.ask1 | limit | 300 * time.Second
+X7	taste/taste.go | Part | limit | hr >= 5
+X7	taste/taste.go | Part | limit | hr < 12
+X7	taste/taste.go | Part | limit | hr >= 12
+X7	taste/taste.go | Part | limit | hr < 18
+X7	taste/taste.go | Part | limit | hr >= 18
+X7	taste/taste.go | Part | limit | hr < 23
+MECH	timers/timers.go | - | list | []string{"done", "refused", "said"}
+MECH	timers/timers.go | Host.Attach | test | x.state == "counting"
+MECH	timers/timers.go | Host.Attach | test | x.state == "repeating"
+MECH	timers/timers.go | Host.Attach | test | x.state != "counting"
+MECH	timers/timers.go | Host.Attach | test | x.state != "repeating"
+MECH	timers/timers.go | Host.Find | test | kind != "timer"
+MECH	timers/timers.go | Host.apply | switch | switch e.Kind
+MECH	timers/timers.go | Host.Tick | list | []string{"home", "night", "away"}
+MECH	timers/timers.go | Host.Tick | switch | switch s.state
+MECH	timers/timers.go | Host.Tick | test | s.state == "counting"
+MECH	timers/timers.go | Host.Tick | test | s.state == "repeating"
+MECH	timers/timers.go | countFact | switch | switch count
+X1	timers/timers.go | Host.OnEvent | test | name == "cancel_all"
+X1	timers/timers.go | Host.OnEvent | test | a == "home"
+X1	timers/timers.go | Host.OnEvent | test | a == "night"
+X1	timers/timers.go | Host.OnEvent | test | a == "away"
+X1	timers/timers.go | Host.OnEvent | switch | switch name
+MECH	timers/timers.go | Host.Name | switch | switch s.state
+X7	timers/timers.go | Host.Name | limit | left > 30
+MECH	timers/timers.go | Event.Said | test | e.Kind == "rang"
+MECH	timers/timers.go | Event.Said | test | e.Kind == "rang"
+MECH	timers/timers.go | Event.Said | test | e.Kind == "rang_every"
+MECH	timers/timers.go | - | list | map[string]string{"away": "you leave", "night": "you go to bed", "home": "you are back"}
+MECH	timers/timers.go | Host.Set | switch | switch s.state
+MECH	timers/timers.go | num | test | strings.TrimPrefix(slot, "k")
+MECH	timers/timers.go | Host.Items | switch | switch s.state
+X7	timers/timers.go | left | limit | sec >= 180
+X7	timers/timers.go | minutes | limit | m < 120
+X5	timers/timers.go | clockTime | test | half == "pm"
+X5	timers/timers.go | clockTime | limit | h < 12
+X5	timers/timers.go | clockTime | test | half == "am"
+X5	timers/timers.go | clockTime | limit | h == 12
+X5	timers/timers.go | clockTime | switch | switch day
+H8	timers/timers.go | - | list | map[string]string{"tomorrow": "tomorrow", "today": "today", "tonight": "today"}
+H8	timers/timers.go | - | list | map[string]string{"am": "am", "a.m.": "am", "morning": "am", "pm": "pm", "p.m.": "pm", "afternoon": "pm", "evening": "pm", "tonight": "pm", "night": "pm"}
+X5	timers/timers.go | spokenTime | limit | len(w) > 2
+X5	timers/timers.go | spokenTime | test | w == "half"
+X5	timers/timers.go | spokenTime | test | w == "quarter"
+X5	timers/timers.go | spokenTime | test | w == "past"
+X5	timers/timers.go | spokenTime | test | w == "after"
+X5	timers/timers.go | spokenTime | test | w == "to"
+X5	timers/timers.go | spokenTime | test | w == "before"
+X5	timers/timers.go | spokenTime | test | w == "noon"
+X5	timers/timers.go | spokenTime | limit | r[0] < 60
+X5	timers/timers.go | spokenTime | limit | r[1] < 10
+X5	timers/timers.go | spokenTime | limit | h > 23
+X5	timers/timers.go | spokenTime | limit | m > 59
+X5	timers/timers.go | spokenTime | limit | h > 12
+MECH	timers/timers.go | slot.when | list | map[string]string{"*": "every day", "1-5": "every weekday", "0,6": "at weekends"}
+X7	timers/timers.go | slot.when | limit | n <= 7
+H8	timers/timers.go | CronOf | switch | switch e
+H8	timers/timers.go | CronOf | test | w == "and"
+H8	timers/timers.go | CronOf | test | w == "on"
+H8	timers/timers.go | CronOf | test | w == "every"
+MECH	timers/timers.go | CronOf | test | strings.TrimSuffix(w, "s")
+MECH	timers/timers.go | CronOf | limit | len(d) > 3
+X4	timers/timers.go | checkAt | test | tool != "home_timers"
+MECH	timers/timers.go | checkAt | switch | switch in
+H7	timers/timers.go | Suggest | test | strings.Index(rest, " at ")
+MECH	view/view.go | Port.Deliver | test | l.Domain == "tasks"
+MECH	view/view.go | - | list | regexp.MustCompile("`+([^`\n]+?)`+")
+MECH	view/view.go | - | list | regexp.MustCompile(`(\*\*|__)([^*_\n]+?)(\*\*|__)`)
+MECH	view/view.go | - | list | regexp.MustCompile(`(^|[\s(])\*([^*\s][^*\n]*?)\*([\s.,;:!?)]|$)`)
+MECH	view/view.go | - | list | regexp.MustCompile(`\[([^\]\n]+)\]\([^)\s]+\)`)
+MECH	view/view.go | - | list | regexp.MustCompile(`(?m)^[ \t]*(#{1,6}[ \t]+|[-*+][ \t]+)`)
+MECH	view/view.go | deliverVoice | switch | switch strings.TrimSpace(level)
+X8	websearch/websearch.go | New | limit | 25 * time.Second
+MECH	websearch/websearch.go | New | test | e.Kind == "searched"
+MECH	websearch/websearch.go | New | test | strings.Count(string(e.Data), `"q:`)
+X8	websearch/websearch.go | Searcher.Search | limit | 20 * time.Second
+MECH	websearch/websearch.go | Searcher.Search | limit | len(sources) < 4
+NAR	websearch/websearch.go | Searcher.Search | edit | text += "\n(Sources: " + strings.Join(sources, "; ") + ")"
+X8	websearch/websearch.go | Searcher.searx | limit | 15 * time.Second
+MECH	websearch/websearch.go | Searcher.searx | limit | resp.StatusCode != 200
+MECH	websearch/websearch.go | Searcher.results | test | strings.TrimPrefix(u.Host, "www.")
+MECH	websearch/websearch.go | Searcher.results | limit | len(r.Published) >= 10
+X3	world/place.go | - | list | map[string]string{"present": "home", "absent": "away", "quiet": "night"}
+MECH	world/place.go | place.offer | test | v.Src.Kind != "prior"
+MECH	world/place.go | place.offer | test | v.Src.Kind != "prior"
+MECH	world/place.go | place.offer | test | v.Src.Kind != "prior"
+MECH	world/world.go | Open | switch | switch e.Kind
+X7	world/world.go | Open | limit | n > 10000
+MECH	world/world.go | World.Apply | test | ev.Kind == "settle"
+MECH	world/world.go | World.holds | test | ev.Kind == "settle"
+MECH	world/world.go | World.holds | test | ev.Kind == "ha_state"
+MECH	world/world.go | key | switch | switch ev.Kind
