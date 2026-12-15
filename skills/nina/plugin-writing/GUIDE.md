@@ -297,7 +297,7 @@ port, checked by the compiler, and read by the link (metis-runtime `ontolink.Rea
 
 `watch`, `stock` and `coming` stay in the YAML: they are her host's settings over a tool's fields, not casts.
 `reads`, `hosted`, `by`, `reads_as`, `signs` and `provides` are declared in her `ontology/port/port.llp` (claudia).
-Until nina-live reads an adapter's port in place of its YAML (nina-controller), write both.
+Until nina-live reads an adapter's port in place of its YAML (plagiator, s-bc9a6dee O4), and until her host calls `Link.Device` as it learns devices (the same work), write both.
 
 ## 5. In her
 
