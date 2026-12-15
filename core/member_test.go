@@ -1,0 +1,448 @@
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	nlog "github.com/nina-ai-dev/nina-live/log"
+)
+
+// Step 3's contract (rules-run-on, steps/step3-design.md "Tests"): her host under rules.keep, with her real director
+// keeping the pursuit unit's state (member.go). A wish is wish(Q); her host carries doing(D, K), asks asks(D, K) once,
+// tells done(D, K) when the deed has had its time, and the person's answer as chosen or declined.
+
+// rigClock: her clock in a member rig: the real one, moved on by the test (a deed's span passes at once).
+type rigClock struct{ off atomic.Int64 } // milliseconds
+
+func (c *rigClock) now() float64 { return float64(time.Now().UnixMilli()+c.off.Load()) / 1e3 }
+
+func (c *rigClock) pass(minutes float64) { c.off.Add(int64(minutes * 60e3)) }
+
+func withClock(c *rigClock) func(*Config) { return func(cfg *Config) { cfg.Now = c.now } }
+
+// memberHome: where a member rig lives: her catalog's copy (with a fixture's facts), a home map whose bedroom (r1)
+// has a thermometer, and the calls her home's devices were given.
+type memberHome struct {
+	place wishPlace
+	mapAt string
+	calls keptCalls
+	clock *rigClock
+}
+
+func newMemberHome(t *testing.T, facts ...string) *memberHome {
+	t.Helper()
+	b, err := os.ReadFile("../catalog/world/home.map.json")
+	if err != nil {
+		t.Skip("no home map beside the catalog")
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	m["thermometers"] = map[string]any{"r1": map[string]any{"temperature": "sensor.test_bedroom_temperature", "humidity": "sensor.test_bedroom_humidity"}}
+	h := &memberHome{place: wishCatalog(t, facts...), mapAt: filepath.Join(t.TempDir(), "home.map.json"),
+		calls: keptCalls{calls: make(chan string, 256)}, clock: &rigClock{}}
+	b, _ = json.Marshal(m)
+	if err := os.WriteFile(h.mapAt, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("METIS_HOME_MAP", h.mapAt)
+	return h
+}
+
+// open: her rig on it (a second open on the same home is her restart).
+func (h *memberHome) open(t *testing.T) *rig {
+	t.Helper()
+	rigMap, rigDevice = h.mapAt, h.calls
+	defer func() { rigMap, rigDevice = "", nil }()
+	r := wishOpen(t, h.place, withClock(h.clock))
+	r.k.ConsiderTool()
+	t.Cleanup(func() { dumpIfFailed(t, r) })
+	return r
+}
+
+// reads: the bedroom's sensor reads v, a minute later.
+func (h *memberHome) reads(t *testing.T, r *rig, entity string, v float64) {
+	t.Helper()
+	h.clock.pass(1)
+	at := h.clock.now()
+	for _, ev := range []semhome.Event{{At: at, Kind: "ha_state", HA: &semhome.HAState{EntityID: entity, State: strconv.FormatFloat(v, 'f', 1, 64)}},
+		{At: at + 1, Kind: "settle"}} {
+		if _, err := r.k.World.Apply(ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// cold: the bedroom reads cold, and her rules know it; its unit runs, so its heater may be begun.
+func (h *memberHome) cold(t *testing.T, r *rig) {
+	t.Helper()
+	for _, f := range []string{"supply", "extract"} {
+		r.k.World.Apply(semhome.Event{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.bedroom_badriom_" + f + "_fan", State: "on"}})
+	}
+	for c := 21.0; c >= 15; c -= 1 {
+		h.reads(t, r, "sensor.test_bedroom_temperature", c)
+	}
+	waitFor(t, "the temperature read low here", func() bool { return r.k.loopLevel("temperature", "here") == "low" })
+}
+
+// heaterOn: the bedroom unit's heater was begun, as her own deed (waits for the call).
+func (h *memberHome) heaterOn(t *testing.T) {
+	t.Helper()
+	for deadline := time.After(10 * time.Second); ; {
+		select {
+		case c := <-h.calls.calls:
+			if strings.HasPrefix(c, "unit u1 ") && strings.Contains(c, "heat") {
+				return
+			}
+		case <-deadline:
+			t.Fatalf("the bedroom's heater was not begun")
+		}
+	}
+}
+
+// rows: her log's rows of a kind in stream ontology.
+func rows(r *rig, kind string) []map[string]any {
+	var out []map[string]any
+	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Stream == "ontology" && e.Kind == kind {
+			row := map[string]any{}
+			json.Unmarshal(e.Data, &row)
+			out = append(out, row)
+		}
+		return nil
+	})
+	return out
+}
+
+// toldHer: the member rows that told her director an atom with that prefix.
+func toldHer(r *rig, prefix string) []string {
+	var out []string
+	for _, row := range rows(r, "member") {
+		if xs, ok := row["told"].([]any); ok {
+			for _, x := range xs {
+				if s := fmt.Sprint(x); strings.HasPrefix(s, prefix) {
+					out = append(out, s)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// ended: how her pursuit of that aim and quality ended ("" not yet).
+func ended(r *rig, aim, q string) string {
+	how := ""
+	for _, row := range rows(r, "pursuit") {
+		if row["aim"] == aim && row["quality"] == q && row["how"] != "taken up" && row["how"] != "suspended" && row["how"] != "resumed" {
+			how = fmt.Sprint(row["how"])
+		}
+	}
+	return how
+}
+
+// carried: the member rows that carried the deed out, with their status.
+func carried(r *rig, d, c string) []string {
+	var out []string
+	for _, row := range rows(r, "member") {
+		if row["how"] == "carried" && row["deed"] == d && row["class"] == c {
+			out = append(out, fmt.Sprint(row["status"]))
+		}
+	}
+	return out
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("waited 10 s for %s", what)
+}
+
+func keptOf(r *rig, prefixes ...string) []string { return picked(kept(r), prefixes...) }
+
+// THE AIR, the world answers: a person wants it right in a cold bedroom; nothing her rules know explains the cold, so
+// the way against it goes out: her host begins the bedroom unit's heater as her own deed (no task of hers acts), and
+// writes its receipt. The bedroom warms before the heating's span is over: the wish is reached by her rules' own base
+// case, nothing is told done before it, and when it is over her director keeps nothing of the wish.
+func TestAWishsDeedIsCarriedAndTheWorldAnswers(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	h.cold(t, r)
+	r.k.lift(thePerson, "wanted", "temperature", "fair", "here", "", "")
+	h.heaterOn(t)
+	waitFor(t, "the heating carried for the wish", func() bool { return slices.Contains(carried(r, "begin", "heating"), "done") })
+	if got := keptOf(r, "doing(", "waits_on("); !slices.Contains(got, "doing(begin,heating)") || !slices.Contains(got, "waits_on(temperature,begin,heating)") {
+		t.Fatalf("her director keeps %v (want the deed out and the wish waiting on it)", got)
+	}
+	if _, ok := r.k.receipts()["begin,heating"]; !ok {
+		t.Fatalf("no receipt for the heating")
+	}
+	if n := len(r.k.loop.running); n > 0 {
+		t.Errorf("%d task(s) of hers act on the wish: its ways are her rules'", n)
+	}
+	for c := 16.0; c <= 21; c++ {
+		h.reads(t, r, "sensor.test_bedroom_temperature", c)
+	}
+	waitFor(t, "the wish reached", func() bool { return ended(r, "wish", "temperature") == "satisfied" })
+	if d := toldHer(r, "done("); len(d) > 0 {
+		t.Errorf("a done was told before the deed had its time: %v", d)
+	}
+	waitFor(t, "nothing of the wish kept", func() bool { return len(keptOf(r, "doing(", "waits_on(", "pursuing(wish", "asks(")) == 0 })
+}
+
+// THE AIR, the world does not answer: the heating had its time (an hour) and the bedroom is still cold. Her host
+// tells done(begin, heating), her rules close that way for the wish, find no other, and stop, saying so.
+func TestAWishsDeedThatBringsNothingIsHerStop(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	h.cold(t, r)
+	r.k.lift(thePerson, "wanted", "temperature", "fair", "here", "", "")
+	h.heaterOn(t)
+	waitFor(t, "the heating carried for the wish", func() bool { return slices.Contains(carried(r, "begin", "heating"), "done") })
+	h.clock.pass(30)
+	r.k.memberBeat()
+	if d := toldHer(r, "done("); len(d) > 0 {
+		t.Fatalf("done told after half its span: %v", d)
+	}
+	h.clock.pass(31)
+	waitFor(t, "done(begin,heating) told", func() bool { return len(toldHer(r, "done(begin,heating)")) == 1 })
+	waitFor(t, "her stop", func() bool { return ended(r, "wish", "temperature") == "stuck" })
+	if len(keptOf(r, "doing(", "waits_on(", "pursuing(wish", "closed(")) > 0 {
+		t.Errorf("her director still keeps %v", keptOf(r, "doing(", "waits_on(", "pursuing(wish", "closed("))
+	}
+}
+
+// Finding 2: a done is told in a question of its own, never with a reading edge, and a reading that moved at the same
+// moment goes first. The heating had its time just as the bedroom warmed: the reading's question, then the done's.
+func TestADoneAndAReadingAreTwoQuestionsTheReadingFirst(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	h.cold(t, r)
+	r.k.lift(thePerson, "wanted", "temperature", "fair", "here", "", "")
+	h.heaterOn(t)
+	waitFor(t, "the heating carried for the wish", func() bool { return slices.Contains(carried(r, "begin", "heating"), "done") })
+	r.k.mbr.beat.Lock() // her beat waits while the two arrive together
+	h.clock.pass(61)
+	h.reads(t, r, "sensor.test_bedroom_temperature", 21)
+	h.reads(t, r, "sensor.test_bedroom_temperature", 22)
+	r.k.mbr.beat.Unlock()
+	r.k.memberBeat()
+	waitFor(t, "done(begin,heating) told", func() bool { return len(toldHer(r, "done(begin,heating)")) == 1 })
+	var order []string
+	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Stream != "ontology" || e.Kind != "tick-question" {
+			return nil
+		}
+		var q struct{ Atoms []string }
+		json.Unmarshal(e.Data, &q)
+		edge, done := false, false
+		for _, a := range q.Atoms {
+			edge = edge || strings.HasPrefix(a, "became(temperature,here,")
+			done = done || strings.HasPrefix(a, "done(")
+		}
+		switch {
+		case edge && done:
+			t.Errorf("a done told with a reading edge: %v", q.Atoms)
+		case edge:
+			order = append(order, "reading")
+		case done:
+			order = append(order, "done")
+		}
+		return nil
+	})
+	if i := slices.Index(order, "done"); i < 1 || order[i-1] != "reading" {
+		t.Errorf("questions in the order %v (want the reading's before the done's)", order)
+	}
+}
+
+// lasting: a fixture after the experiment's (fixture-lasting: ending a procedure eases what it makes; lasting(end,
+// procedure) is hers already), so a wish reaches a person's yes. NOT her knowledge. For the damp, not the noise: a
+// cause pools ONE easing way per look (by_easing takes its remedy_work), and the washing's pause eases the noise too,
+// so the end was pooled on some looks only (the finding of this step's report); ending the cooking is the damp's only
+// easing way, beside her opposing one (the dehumidifying, which no verb in this home does: it has its time at once).
+var lasting = []string{"eases(end, procedure, humidity)."}
+
+// damp: it is damp here while cooking (no reading outside: nothing to draw on); a person wants it right. Her rules
+// come to ask whether to end the cooking: one question, the wish's, and no card of her offer beside it.
+func damp(t *testing.T, r *rig) {
+	t.Helper()
+	r.k.lift(thePerson, "is", "humidity", "high", "here", "", "")
+	r.k.lift(thePerson, "going", "", "", "here", "cooking", "")
+	r.k.lift(thePerson, "wanted", "humidity", "fair", "here", "", "")
+}
+
+func asked(r *rig, id string) bool { return slices.Contains(r.k.Asking(), id) }
+
+// A LASTING WAY, a yes: ONE question (asks), their yes is chosen(end, cooking, humidity, high), and the deed goes out.
+func TestALastingWayIsOneQuestionAndTheirYesSendsItOut(t *testing.T) {
+	h := newMemberHome(t, lasting...)
+	r := h.open(t)
+	damp(t, r)
+	waitFor(t, "the wish's question", func() bool { return asked(r, wishAsk+"end,cooking") })
+	if a := r.k.Asking(); len(a) != 1 {
+		t.Errorf("questions open: %v (want the wish's one)", a)
+	}
+	if err := r.k.ConfirmTap(ConfirmCard+wishAsk+"end,cooking", ConfirmYes); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "chosen told", func() bool { return len(toldHer(r, "chosen(end,cooking,humidity,high)")) == 1 })
+	waitFor(t, "the deed sent out on the yes", func() bool { return len(carried(r, "end", "cooking")) == 1 })
+	if got := keptOf(r, "asks("); len(got) > 0 {
+		t.Errorf("her director still holds the question: %v", got)
+	}
+}
+
+// A LASTING WAY, a no: declined(end, cooking); the way is closed for the wish, no other is left, and she stops. Nothing
+// goes out.
+func TestALastingWayTheirNoClosesIt(t *testing.T) {
+	h := newMemberHome(t, lasting...)
+	r := h.open(t)
+	damp(t, r)
+	waitFor(t, "the wish's question", func() bool { return asked(r, wishAsk+"end,cooking") })
+	if err := r.k.ConfirmTap(ConfirmCard+wishAsk+"end,cooking", ConfirmNo); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "declined told", func() bool { return len(toldHer(r, "declined(end,cooking)")) == 1 })
+	waitFor(t, "her stop", func() bool { return ended(r, "wish", "humidity") == "stuck" })
+	if c := carried(r, "end", "cooking"); len(c) > 0 {
+		t.Errorf("sent out on a no: %v", c)
+	}
+}
+
+// A WISH WITHDRAWN: their question is open and they say it is enough: the wish is over, its question is taken off her
+// screens, and her director holds no question for nobody's wish.
+func TestAWishWithdrawnTakesItsQuestionAway(t *testing.T) {
+	h := newMemberHome(t, lasting...)
+	r := h.open(t)
+	damp(t, r)
+	waitFor(t, "the wish's question", func() bool { return asked(r, wishAsk+"end,cooking") })
+	r.k.liftWith(thePerson, "wanted", "humidity", "", "here", "", "that is enough", "enough", "", "")
+	waitFor(t, "the wish over", func() bool { return ended(r, "wish", "humidity") == "satisfied" })
+	waitFor(t, "its question withdrawn", func() bool { return !asked(r, wishAsk+"end,cooking") })
+	waitFor(t, "nothing of it kept", func() bool { return len(keptOf(r, "asks(", "waits_on(", "pursuing(wish")) == 0 })
+	if c := carried(r, "end", "cooking"); len(c) > 0 {
+		t.Errorf("sent out after the wish was withdrawn: %v", c)
+	}
+}
+
+// THE EMPTY ROOM: with a presence sensor that sees nobody, the wish's question is held (not asked into an empty room,
+// so it cannot lapse there); someone comes in and it is asked.
+func TestAWishsQuestionWaitsForSomeoneThere(t *testing.T) {
+	h := newMemberHome(t, lasting...)
+	r := h.open(t)
+	r.k.Presence(Presence{Present: false})
+	damp(t, r)
+	waitFor(t, "the question held", func() bool {
+		for _, row := range rows(r, "member") {
+			if row["how"] == "held: nobody is present" && row["deed"] == "end" && row["class"] == "cooking" {
+				return true
+			}
+		}
+		return false
+	})
+	if asked(r, wishAsk+"end,cooking") {
+		t.Fatalf("asked into an empty room")
+	}
+	r.k.Presence(Presence{Present: true, Distance: 2})
+	waitFor(t, "asked when someone is there", func() bool { return asked(r, wishAsk+"end,cooking") })
+}
+
+// TWO WISHES AT ONCE: the bedroom is damp while cooking, dry air outside, and the air is stale. The damp's wish sends
+// the airing out in the bedroom (after the dehumidifying, which no verb here does, if her rules draw it first); then
+// the stale air's wish: a deed out for one wish is the other's too (way_wait_out): nothing more goes out, and both
+// wait on the airing.
+func TestTwoWishesShareTheDeedOutForOne(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	for _, v := range []float64{55, 70, 80, 82} {
+		h.reads(t, r, "sensor.test_bedroom_humidity", v)
+	}
+	waitFor(t, "the humidity read high here", func() bool { return r.k.loopLevel("humidity", "here") == "high" })
+	r.k.lift(thePerson, "is", "humidity", "fair", "outside", "", "")
+	r.k.lift(thePerson, "going", "", "", "here", "cooking", "")
+	r.k.lift(thePerson, "wanted", "humidity", "fair", "here", "", "")
+	waitFor(t, "the airing out for the damp", func() bool { return slices.Contains(carried(r, "begin", "airing"), "done") })
+	r.k.lift(thePerson, "is", "freshness", "low", "here", "", "")
+	r.k.lift(thePerson, "wanted", "freshness", "fair", "here", "", "")
+	waitFor(t, "both wishes waiting on the airing", func() bool {
+		w := keptOf(r, "waits_on(")
+		return slices.Contains(w, "waits_on(freshness,begin,airing)") && slices.Contains(w, "waits_on(humidity,begin,airing)")
+	})
+	time.Sleep(300 * time.Millisecond)
+	if c := carried(r, "begin", "airing"); len(c) != 1 {
+		t.Errorf("the airing carried %v (want once)", c)
+	}
+}
+
+// A RESTART IN THE MIDDLE: the heating is out for the wish when she stops. Her director's memory comes back (keep.go),
+// the receipt is her world's: nothing is carried again, and when the heating has had its time she tells it done and
+// her rules go on from there.
+func TestARestartInTheMiddleOfAWish(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	h.cold(t, r)
+	r.k.lift(thePerson, "wanted", "temperature", "fair", "here", "", "")
+	h.heaterOn(t)
+	waitFor(t, "the heating carried for the wish", func() bool { return slices.Contains(carried(r, "begin", "heating"), "done") })
+	stopped(r)
+	again := h.open(t)
+	if got := keptOf(again, "doing(", "waits_on(", "pursuing(wish"); !slices.Contains(got, "doing(begin,heating)") || !slices.Contains(got, "pursuing(wish,temperature,fair)") {
+		t.Fatalf("after the restart her director keeps %v", got)
+	}
+	time.Sleep(300 * time.Millisecond) // her first beats after the start
+	if c := carried(again, "begin", "heating"); len(c) != 1 {
+		t.Errorf("carried %v in all (want once: the receipt stood)", c)
+	}
+	h.clock.pass(61)
+	waitFor(t, "done(begin,heating) told after the restart", func() bool { return len(toldHer(again, "done(begin,heating)")) == 1 })
+	waitFor(t, "her stop", func() bool { return ended(again, "wish", "temperature") == "stuck" })
+}
+
+// SWITCH OFF: a wish is pursued as before: pursue(wish, Q, L) and its state told to her world; nothing of member.go.
+func TestWithTheSwitchOffAWishIsAsBefore(t *testing.T) {
+	r := wishOpen(t, wishCatalog(t), func(c *Config) { c.RulesKeep = false })
+	r.k.ConsiderTool()
+	t.Cleanup(func() { dumpIfFailed(t, r) })
+	if r.k.member() {
+		t.Fatalf("rules.keep off, yet her host is the member's")
+	}
+	r.k.lift(thePerson, "is", "freshness", "low", "here", "", "")
+	r.k.lift(thePerson, "going", "", "", "here", "cooking", "")
+	r.k.lift(thePerson, "wanted", "freshness", "fair", "here", "", "")
+	if r.k.placeSaid("pursuit_wish_freshness") != "fair" {
+		t.Errorf("the wish's state is not her world's: %q", r.k.placeSaid("pursuit_wish_freshness"))
+	}
+	if len(rows(r, "member")) > 0 {
+		t.Errorf("member rows with the switch off: %v", rows(r, "member"))
+	}
+}
+
+// dumpIfFailed: what her host did, for a test that failed.
+func dumpIfFailed(t *testing.T, r *rig) {
+	if !t.Failed() {
+		return
+	}
+	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+		switch {
+		case e.Stream == "ontology" && (e.Kind == "member" || e.Kind == "pursuit" || e.Kind == "lift" || e.Kind == "tick-question"),
+			e.Stream == "confirm":
+			t.Logf("%s/%s %.6000s", e.Stream, e.Kind, e.Data)
+		}
+		return nil
+	})
+	t.Logf("kept %v", kept(r))
+}

@@ -146,8 +146,11 @@ func wordsMeet(a, b string) bool {
 	return true
 }
 
-// pursuits: what she pursues now, read from the world.
+// pursuits: what she pursues now, read from the world (under rules.keep: from what her director keeps, member.go).
 func (k *Core) pursuits() []pursuit {
+	if k.member() {
+		return k.memberHeld().pursuits
+	}
 	if k.World == nil {
 		return nil
 	}
@@ -208,6 +211,9 @@ func (k *Core) pursuitOf(aim, q string) (pursuit, bool) {
 // pursuitAtoms: what stands of her pursuits, as her rules read it in every beat of the loop (inert but for the base
 // case: a wish read as wanted, a question a cause is found for).
 func (k *Core) pursuitAtoms() []string {
+	if k.member() { // her director keeps them: told again, they would be counted twice
+		return nil
+	}
 	var atoms []string
 	for _, p := range k.pursuits() {
 		a := p.args()
@@ -225,6 +231,10 @@ func (k *Core) pursuitAtoms() []string {
 // pursuitKeep: what a beat concluded of her pursuits, kept in the world: one taken up (its budget and patience, and
 // for a question its body: one of her tasks looks), what is left after a round, one that ended, one that waits.
 func (k *Core) pursuitKeep(out []string) {
+	if k.member() {
+		k.memberKeep(out)
+		return
+	}
 	type upd struct{ budget, patience string }
 	ups := map[string]*upd{}
 	up := func(x []string) *upd {
@@ -301,6 +311,13 @@ func (k *Core) pursuitEnd(aim, q, l, how string) {
 	if !stood {
 		return
 	}
+	k.pursuitEnded(p, l, how)
+}
+
+// pursuitEnded: what a pursuit that ended leaves her: her log's row, her context's line, and for a wish given up its
+// news to the person.
+func (k *Core) pursuitEnded(p pursuit, l, how string) {
+	aim, q := p.aim, p.q
 	k.loopLog("pursuit", map[string]any{"aim": aim, "quality": q, "level": l, "how": how, "budget": p.budget, "patience": p.patience, "asker": p.asker})
 	why := map[string]string{"spent": "what it was worth is spent", "stuck": "nothing more brought it nearer"}[how]
 	words := ""
@@ -404,6 +421,9 @@ func (k *Core) pursueWish(q, l, cur string, helped bool) {
 // pursuitEdge: a level read anew here is a round of the wish for that quality (what it brought is in the level her
 // rules read in the same beat: as wanted, the base case).
 func (k *Core) pursuitEdge(q string) []string {
+	if k.member() { // the member counts its own rounds: the world's answer to a deed out for it (world_round)
+		return nil
+	}
 	p, ok := k.pursuitOf("wish", q)
 	if !ok || p.budget == "" {
 		return nil
@@ -416,6 +436,14 @@ func (k *Core) pursuitEdge(q string) []string {
 
 // servedWish: a question her rules raised for the wish for q is open (serves_<question>: the wish's quality).
 func (k *Core) servedWish(q string) bool {
+	if k.member() {
+		for _, w := range k.memberHeld().serves {
+			if w == q {
+				return true
+			}
+		}
+		return false
+	}
 	for _, p := range k.pursuits() {
 		if p.aim == "question" && k.placeSaid("serves_"+p.q) == q {
 			return true
@@ -753,6 +781,9 @@ func (k *Core) pursuitResume() {
 		case "question":
 			go k.loopSearch(q, l)
 		case "wish":
+			if k.member() && l == "fair" { // the unit's own: its ways are her rules', no task acts on it
+				continue
+			}
 			go k.pursueAct(q, l)
 		}
 	}

@@ -1,0 +1,569 @@
+package core
+
+// Her host under rules.keep (rules-run-on step 3, nina-controller's steps/step3-design.md): her pursuit unit keeps a
+// wish's state in her director, and her host stops carrying its recursion. With the switch on, and only then:
+//
+//   - A wish a person says (a level wanted right here) is given as the edge wish(Q); the unit finds the ways itself.
+//     Her acting task is not started for it (it stays the fallback: a wish for a level that is not "fair", which the
+//     unit's wish(Q) does not say, is pursued as before, its state kept by her director).
+//   - Her host tells no pursuit's state again (pursuing, budget, patience, awaits, serves: her director keeps them,
+//     devices/director/keeps.yaml); it reads them from what her director holds. pursue(question, Q, L) is an edge, and
+//     a question taken up (by her rules, or raised for a wish: serves) starts her search.
+//   - It acts on two conclusions and gives edges back:
+//     doing(D, K): the deed carried out by the member's verb, as her own; its receipt is written to her world, and
+//     when the deed has had its time (shows_within(K, Q, span) of each wish that waits on it, the span's minutes
+//     from rules.spans) it tells done(D, K), in a question of its own, after any reading that moved (finding 2);
+//     asks(D, K): one held question to the person (her confirm protocol); their yes is chosen(D, K, Q, L) for each
+//     wish that waits on it, their no or its lapse declined(D, K). Held only while someone is present (with no
+//     presence sensor she asks as before): it waits for a presence edge, and its lapse starts when it is asked.
+//   - A restart keeps all of it: her director's memory comes back (keep.go), the receipts are her world's, a deed
+//     concluded and not carried is carried, a question concluded and not open is asked.
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+)
+
+// DefaultSpans: the minutes of each span her rules name (behavior/pursuit facts.llp shows_within), when rules.spans
+// gives none (nina-controller, step3-rules-answers.md).
+var DefaultSpans = map[string]float64{"moment": 2, "quarter": 15, "half_hour": 30, "hour": 60}
+
+const (
+	receiptStands = 7 * 24 * 3600.0 // a receipt stands until its done is told, a week at most
+	wishAsk       = "wish-"         // a held question's ID for a deed a wish waits on
+)
+
+// memberHost: what her host keeps of its own under the switch (nothing of her rules').
+type memberHost struct {
+	beat    sync.Mutex // one memberBeat at a time (her beat, and a test's)
+	mu      sync.Mutex
+	started bool
+	held    map[string]bool              // "doing,D,K" / "asks,D,K": concluded, waiting (quiet; nobody present)
+	carried map[string]metishome.Outcome // "D,K" → what the last carrying of it gave (a yes waits for it)
+	spans   map[string]map[string]string // class → quality → span (her ontology's shows_within)
+	edges   int                          // edge questions told and not yet answered (the done waits for them)
+	edgesC  *sync.Cond
+}
+
+// member: her host runs her pursuit unit's way (rules.keep, and an ontology whose unit takes wish(Q)).
+func (k *Core) member() bool { return k.Cfg.RulesKeep && k.knows("wish(") }
+
+// memberHolds: what her director keeps of her pursuits now.
+type memberHolds struct {
+	pursuits []pursuit
+	waits    map[string][]string // "D,K" → the wishes' qualities that wait on it
+	doing    map[string]bool     // "D,K"
+	asks     map[string]bool
+	serves   map[string]string // a question's quality → the wish's quality it serves
+	opened   map[string]bool   // a wish's quality: it has looked (wayless, a tie, or a look's mark)
+}
+
+func (k *Core) memberHeld() memberHolds {
+	h := memberHolds{waits: map[string][]string{}, doing: map[string]bool{}, asks: map[string]bool{}, serves: map[string]string{}, opened: map[string]bool{}}
+	if k.Home == nil {
+		return h
+	}
+	by := map[string]*pursuit{}
+	var order []string
+	for _, a := range k.Home.DirectorHolds() {
+		n, x := atomOf(a)
+		switch {
+		case n == "pursuing" && len(x) == 3:
+			key := x[0] + "," + x[1]
+			if by[key] == nil {
+				by[key] = &pursuit{}
+				order = append(order, key)
+			}
+			by[key].aim, by[key].q, by[key].l = x[0], x[1], x[2]
+		case (n == "budget" || n == "patience") && len(x) == 4, n == "awaits" && len(x) == 3:
+			key := x[0] + "," + x[1]
+			if by[key] == nil {
+				by[key] = &pursuit{}
+				order = append(order, key)
+			}
+			switch n {
+			case "budget":
+				by[key].budget = x[3]
+			case "patience":
+				by[key].patience = x[3]
+			default:
+				by[key].awaits = true
+			}
+		case n == "waits_on" && len(x) == 3:
+			d := x[1] + "," + x[2]
+			h.waits[d] = append(h.waits[d], x[0])
+			h.opened[x[0]] = true
+		case n == "doing" && len(x) == 2:
+			h.doing[x[0]+","+x[1]] = true
+		case n == "asks" && len(x) == 2:
+			h.asks[x[0]+","+x[1]] = true
+		case n == "serves" && len(x) == 4:
+			h.serves[x[0]] = x[2]
+		case (n == "wayless" || n == "relook") && len(x) == 1, (n == "unexplained" || n == "looked" || n == "seeking" || n == "retrying" || n == "blind") && len(x) == 2:
+			h.opened[x[0]] = true
+		}
+	}
+	sort.Strings(order)
+	for _, key := range order {
+		if p := by[key]; p.l != "" {
+			p.asker = k.placeSaid("asker_" + p.aim + "_" + p.q)
+			h.pursuits = append(h.pursuits, *p)
+		}
+	}
+	return h
+}
+
+// memberWish: the atoms that take a person's wish for q at l up under the switch: wish(Q) for a level wanted right;
+// opening(Q) for a wish her rules took up already from a relative word (relative_read: pursue(wish, Q, fair), which
+// does not look for the ways); nil: not the unit's to take (another level: the fallback, pursueWish).
+func (k *Core) memberWish(q, l string) []string {
+	if l != "fair" {
+		return nil
+	}
+	h := k.memberHeld()
+	for _, p := range h.pursuits {
+		if p.aim == "wish" && p.q == q {
+			if h.opened[q] {
+				return []string{} // pursued and looking: nothing to tell
+			}
+			return k.knownOnly([]string{"opening(" + q + ")"})
+		}
+	}
+	return []string{"wish(" + q + ")"}
+}
+
+// memberKeep: what a question to her director concluded of her pursuits, acted on (pursuitKeep under the switch).
+// Nothing of their state is told to the world.
+func (k *Core) memberKeep(out []string) {
+	var doing, asks [][]string
+	ended := false
+	for _, a := range out {
+		switch n, x := atomOf(a); {
+		case n == "pursuing" && len(x) == 3:
+			k.loopLog("pursuit", map[string]any{"aim": x[0], "quality": x[1], "level": x[2], "how": "taken up", "kept": "her director"})
+			switch {
+			case x[0] == "question": // its body: her search, reading only (raised for a wish too: serves)
+				go k.loopSearch(x[1], x[2])
+			case x[0] == "wish" && x[2] != "fair": // not the unit's: her acting task, as before
+				go k.pursueAct(x[1], x[2])
+			}
+		case n == "satisfied" && len(x) == 3:
+			ended = true
+			k.memberEnd(x[0], x[1], x[2], "satisfied")
+		case n == "given_up" && len(x) == 4:
+			ended = true
+			k.memberEnd(x[0], x[1], x[2], x[3])
+		case n == "doing" && len(x) == 2:
+			doing = append(doing, x)
+		case n == "asks" && len(x) == 2:
+			asks = append(asks, x)
+		}
+	}
+	for _, x := range doing {
+		k.memberDo(x[0], x[1])
+	}
+	for _, x := range asks {
+		k.memberAsk(x[0], x[1])
+	}
+	if ended {
+		k.memberWithdraw()
+	}
+}
+
+// memberEnd: a pursuit her rules ended (her director took it already: nothing of it is read back).
+func (k *Core) memberEnd(aim, q, l, how string) {
+	p := pursuit{aim: aim, q: q, l: l, asker: k.placeSaid("asker_" + aim + "_" + q)}
+	k.loopTellAs(herRules, "asker_"+aim+"_"+q, "", 0)
+	k.pursuitEnded(p, l, how)
+}
+
+// memberDo: a deed her rules sent out for a wish, carried out now by the member's verb, as her own (loopCarry's way),
+// and its receipt written; held while quiet is asked. A deed no single verb carries, or whose call did not go, has
+// had its time at once: the world will not answer it (its receipt is written expired).
+func (k *Core) memberDo(d, c string) {
+	key := d + "," + c
+	if !k.loopMay() {
+		k.memberHold("doing", key)
+		return
+	}
+	k.memberUnhold("doing", key)
+	o := metishome.Outcome{Status: "refused", Text: "no single verb of a member does it"}
+	r, ties, ok := k.loopBest(d, c)
+	if ok && len(ties) == 0 && !strings.HasPrefix(r.plugin, "tool:") {
+		// where the wishes it is for read as they do now: the room's one device there (inRooms: never a guess)
+		var rooms []string
+		for _, q := range k.memberHeld().waits[key] {
+			rooms = append(rooms, k.levelRooms(q, "here", k.loopLevel(q, "here"))...)
+		}
+		sort.Strings(rooms)
+		calls, none := k.inRooms(r.plugin, strings.Join(slices.Compact(rooms), ","), map[string]any{"intent": r.verb})
+		o = metishome.Outcome{Status: "refused", Text: "Nothing was done: " + none + "."}
+		for _, a := range calls {
+			ctx, cancel := context.WithTimeout(metishome.WithRole(context.Background(), FromHer), max(k.Cfg.CallTimeout, 10*time.Second))
+			if x := k.Call(ctx, "home_"+r.plugin, a); o.Status != "done" { // done in one room is done
+				o = x
+			}
+			cancel()
+		}
+	}
+	at := k.Cfg.Now()
+	if o.Status != "done" {
+		at = 0 // nothing will show: done at the next beat
+	} else {
+		k.loop.mu.Lock()
+		k.loop.actedN++
+		k.loop.mu.Unlock()
+	}
+	k.mbr.mu.Lock()
+	if k.mbr.carried == nil {
+		k.mbr.carried = map[string]metishome.Outcome{}
+	}
+	k.mbr.carried[key] = o
+	k.mbr.mu.Unlock()
+	k.loopTellAs(herRules, "receipt_"+d+"_"+c, strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
+	k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "carried", "plugin": r.plugin, "verb": r.verb, "status": o.Status, "text": o.Text})
+	if o.Status == "done" {
+		k.loopSayDone(r.plugin+","+r.verb+","+key, fmt.Sprintf("to %s the %s, for what the person wished", plainWord(d), plainWord(c)), "a wish of the person's")
+	}
+}
+
+// memberAsk: a deed a wish waits on that is a person's to decide: ONE held question (her confirm protocol). Held while
+// nobody is present (a presence sensor says so); asked when someone is.
+func (k *Core) memberAsk(d, c string) {
+	key := d + "," + c
+	if slices.Contains(k.Asking(), wishAsk+key) {
+		k.memberUnhold("asks", key)
+		return
+	}
+	k.mu.Lock()
+	nobody := k.presenceSeen && !k.presence.Present
+	k.mu.Unlock()
+	if nobody {
+		k.memberHold("asks", key)
+		k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "held: nobody is present"})
+		return
+	}
+	k.memberUnhold("asks", key)
+	tool, plugin := "home", ""
+	if r, ties, ok := k.loopBest(d, c); ok && len(ties) == 0 && !strings.HasPrefix(r.plugin, "tool:") {
+		tool, plugin = "home_"+r.plugin+" "+r.verb, r.plugin
+	}
+	qs := k.memberHeld().waits[key]
+	what := fmt.Sprintf("%s the %s", plainWord(d), plainWord(c))
+	if len(qs) > 0 {
+		what += " (for the " + strings.Join(mapWords(qs), " and ") + " they want right)"
+	}
+	how := k.HoldForConfirmation(Held{ID: wishAsk + key, Demander: "rules", Plugin: plugin, Tool: tool, Deed: d, Class: c, What: what,
+		Answer: func(choice string) (string, error) { return k.memberAnswer(d, c, choice) }})
+	k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "asked: " + how})
+	if how == "dropped" || how == "refused" { // nobody may be asked for it: their no
+		k.memberTold("declined(" + key + ")")
+	}
+}
+
+// memberAnswer: a person's answer to a wish's question, told to her rules: yes (or always; the owner near) is
+// chosen(D, K, Q, L) for each wish that waits on the deed, at the level read here now; no, or nobody answered, is
+// declined(D, K). → what the yes carried out.
+func (k *Core) memberAnswer(d, c, choice string) (string, error) {
+	key := d + "," + c
+	if choice == ConfirmNo { // told apart: a lapse is settled in her beat, and what follows may be a deed to carry
+		k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "declined"})
+		go k.memberTold("declined(" + key + ")")
+		return "", nil
+	}
+	var atoms []string
+	for _, q := range k.memberHeld().waits[key] {
+		if l := k.loopLevel(q, "here"); l != "" {
+			atoms = append(atoms, fmt.Sprintf("chosen(%s,%s,%s,%s)", d, c, q, l))
+		}
+	}
+	k.mbr.mu.Lock()
+	delete(k.mbr.carried, key)
+	k.mbr.mu.Unlock()
+	if len(atoms) > 0 {
+		k.memberTold(atoms...)
+	}
+	k.mbr.mu.Lock()
+	o, carried := k.mbr.carried[key]
+	k.mbr.mu.Unlock()
+	k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "chosen", "chosen": atoms, "carried": carried, "status": o.Status})
+	switch {
+	case !carried:
+		return "", fmt.Errorf("her rules sent nothing out on it: the level it was for is no longer read")
+	case o.Status != "done":
+		return o.Text, fmt.Errorf("%s", firstNonEmpty(o.Text, o.Status))
+	}
+	return o.Text, nil
+}
+
+// memberTold: an edge of hers told to her director in a question of its own.
+func (k *Core) memberTold(atoms ...string) []string {
+	g := k.gate
+	if g == nil {
+		return nil
+	}
+	atoms = k.knownOnly(atoms)
+	if len(atoms) == 0 {
+		return nil
+	}
+	out, got, err := k.loopTold(g, k.loopMay(), nil, atoms...)
+	var fired []string
+	for _, f := range got.fired {
+		fired = append(fired, f.Rule)
+	}
+	d := map[string]any{"told": atoms, "concluded": out, "fired": fired}
+	if err != nil {
+		d["error"] = err.Error()
+	}
+	k.loopLog("member", d)
+	return out
+}
+
+// memberWithdraw: a wish's question whose deed no open wish waits on any longer (the wish was reached, given up, or
+// withdrawn) is taken off her screens, and told as their no, so her director holds no question for nobody's wish.
+func (k *Core) memberWithdraw() {
+	h := k.memberHeld()
+	k.confirm.mu.Lock()
+	var gone []*asking
+	for _, a := range k.confirm.open {
+		if key, ok := strings.CutPrefix(a.ID, wishAsk); ok && len(h.waits[key]) == 0 {
+			gone = append(gone, a)
+		}
+	}
+	k.confirm.mu.Unlock()
+	for _, a := range gone {
+		k.close(a)
+		k.confirmLog("withdrawn", a.Held, map[string]any{"why": "no wish waits on it"})
+	}
+	k.mbr.mu.Lock()
+	var held []string
+	for x := range k.mbr.held {
+		if key, ok := strings.CutPrefix(x, "asks,"); ok && len(h.waits[key]) == 0 {
+			held = append(held, key)
+			delete(k.mbr.held, x)
+		}
+	}
+	k.mbr.mu.Unlock()
+	for _, a := range gone {
+		held = append(held, a.Deed+","+a.Class)
+	}
+	sort.Strings(held)
+	for _, key := range slices.Compact(held) {
+		if h.asks[key] {
+			k.memberTold("declined(" + key + ")")
+		}
+	}
+}
+
+func (k *Core) memberHold(kind, key string) {
+	k.mbr.mu.Lock()
+	defer k.mbr.mu.Unlock()
+	if k.mbr.held == nil {
+		k.mbr.held = map[string]bool{}
+	}
+	k.mbr.held[kind+","+key] = true
+}
+
+func (k *Core) memberUnhold(kind, key string) {
+	k.mbr.mu.Lock()
+	defer k.mbr.mu.Unlock()
+	delete(k.mbr.held, kind+","+key)
+}
+
+// memberBeat: each beat under the switch, apart from her beat (a deed it carries is a call her home answers in a
+// beat), one at a time. At the first: what her director kept and her host did not finish (a
+// restart) is taken up again. Then what was held is tried again, and the deeds that have had their time are told done.
+func (k *Core) memberBeat() {
+	if !k.member() || k.Home == nil || !k.mbr.beat.TryLock() {
+		return
+	}
+	defer k.mbr.beat.Unlock()
+	k.mbr.mu.Lock()
+	first := !k.mbr.started
+	k.mbr.started = true
+	k.mbr.mu.Unlock()
+	h := k.memberHeld()
+	if first {
+		receipts := k.receipts()
+		for _, key := range slices.Sorted(maps.Keys(h.doing)) {
+			if _, ok := receipts[key]; !ok { // concluded, not carried before the restart
+				k.memberHold("doing", key)
+			}
+		}
+		for _, key := range slices.Sorted(maps.Keys(h.asks)) {
+			if !slices.Contains(k.Asking(), wishAsk+key) { // its question went with the restart: asked again
+				k.memberHold("asks", key)
+			}
+		}
+	}
+	k.mbr.mu.Lock()
+	held := slices.Sorted(maps.Keys(k.mbr.held))
+	k.mbr.mu.Unlock()
+	for _, x := range held {
+		kind, key, _ := strings.Cut(x, ",")
+		d, c, _ := strings.Cut(key, ",")
+		switch {
+		case kind == "doing" && !h.doing[key], kind == "asks" && !h.asks[key]:
+			k.memberUnhold(kind, key) // her rules took it meanwhile
+		case kind == "doing":
+			k.memberDo(d, c)
+		case len(h.waits[key]) == 0: // a question for no wish
+			k.memberUnhold(kind, key)
+			k.memberTold("declined(" + key + ")")
+		default:
+			k.memberAsk(d, c)
+		}
+	}
+	k.memberDue(h)
+}
+
+// receipts: the deeds her host carried for a wish and has not told done yet: "D,K" → when (0: it did not go).
+func (k *Core) receipts() map[string]float64 {
+	out := map[string]float64{}
+	if k.World == nil {
+		return out
+	}
+	now := k.Cfg.Now()
+	w := k.World.Home
+	w.W.Lock()
+	defer w.W.Unlock()
+	for _, s := range w.W.Tolds(now) {
+		rest, ok := strings.CutPrefix(s.Relation, "receipt_")
+		if s.About != Place || !ok || s.Value == "" {
+			continue
+		}
+		d, c, ok := strings.Cut(rest, "_")
+		at, err := strconv.ParseFloat(s.Value, 64)
+		if ok && err == nil {
+			out[d+","+c] = at
+		}
+	}
+	return out
+}
+
+// memberDue: each deed whose receipt's span is over is told done(D, K), in a question of its own (finding 2: never
+// with a reading edge; a reading that moved meanwhile goes first, in its own question). The span is the longest of
+// the wishes that wait on it (shows_within); a deed no wish waits on any longer has had its time; a way with no row
+// is never told done (check.py keeps every way with one).
+func (k *Core) memberDue(h memberHolds) {
+	var due []string
+	now := k.Cfg.Now()
+	for key, at := range k.receipts() {
+		if !h.doing[key] { // told done before (or her director has it no longer)
+			d, c, _ := strings.Cut(key, ",")
+			k.loopTellAs(herRules, "receipt_"+d+"_"+c, "", 0)
+			continue
+		}
+		span, ok := k.spanOf(key, h.waits[key])
+		if ok && now-at >= span {
+			due = append(due, key)
+		}
+	}
+	if len(due) == 0 {
+		return
+	}
+	sort.Strings(due)
+	k.edgesWait()
+	k.tellEdgesNow(k.levelEdges(k.levels(), nil))
+	for _, key := range due {
+		d, c, _ := strings.Cut(key, ",")
+		k.loopTellAs(herRules, "receipt_"+d+"_"+c, "", 0)
+		k.memberTold("done(" + key + ")")
+	}
+}
+
+// spanOf: how long the deed takes to show, in seconds, for the wishes that wait on it (the longest); none waits: 0.
+// false: a wish waits on it and no row of her ontology says how long.
+func (k *Core) spanOf(key string, qs []string) (float64, bool) {
+	if len(qs) == 0 {
+		return 0, true
+	}
+	_, c, _ := strings.Cut(key, ",")
+	spans := k.memberSpans()
+	best, found := 0.0, false
+	for _, q := range qs {
+		word := spans[c][q]
+		m, ok := k.Cfg.Spans[word]
+		if !ok {
+			m, ok = DefaultSpans[word]
+		}
+		if word == "" || !ok {
+			continue
+		}
+		found = true
+		best = max(best, m*60)
+	}
+	if !found {
+		k.loopLog("member", map[string]any{"deed_class": key, "wishes": qs, "how": "no span: never told done"})
+	}
+	return best, found
+}
+
+var showsWithin = regexp.MustCompile(`shows_within\((\w+), *(\w+), *(\w+)\)`)
+
+// memberSpans: her ontology's shows_within rows (behavior/pursuit facts.llp), read once.
+func (k *Core) memberSpans() map[string]map[string]string {
+	k.mbr.mu.Lock()
+	defer k.mbr.mu.Unlock()
+	if k.mbr.spans != nil {
+		return k.mbr.spans
+	}
+	k.mbr.spans = map[string]map[string]string{}
+	if o := ontologyOf(k.Cfg); o != "" {
+		b, _ := os.ReadFile(filepath.Join(unitDir(o, "pursuit"), "facts.llp"))
+		for _, m := range showsWithin.FindAllStringSubmatch(string(b), -1) {
+			if k.mbr.spans[m[1]] == nil {
+				k.mbr.spans[m[1]] = map[string]string{}
+			}
+			k.mbr.spans[m[1]][m[2]] = m[3]
+		}
+	}
+	return k.mbr.spans
+}
+
+// edgesBegin, edgesEnd, edgesWait: the edge questions told and not yet answered, so a done is told after them.
+func (k *Core) edgesBegin() {
+	k.mbr.mu.Lock()
+	k.mbr.edges++
+	k.mbr.mu.Unlock()
+}
+
+func (k *Core) edgesEnd() {
+	k.mbr.mu.Lock()
+	k.mbr.edges--
+	if k.mbr.edgesC != nil {
+		k.mbr.edgesC.Broadcast()
+	}
+	k.mbr.mu.Unlock()
+}
+
+func (k *Core) edgesWait() {
+	k.mbr.mu.Lock()
+	defer k.mbr.mu.Unlock()
+	if k.mbr.edgesC == nil {
+		k.mbr.edgesC = sync.NewCond(&k.mbr.mu)
+	}
+	for k.mbr.edges > 0 {
+		k.mbr.edgesC.Wait()
+	}
+}
+
+func mapWords(xs []string) []string {
+	out := make([]string, len(xs))
+	for i, x := range xs {
+		out[i] = plainWord(x)
+	}
+	return out
+}

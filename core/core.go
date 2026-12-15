@@ -131,6 +131,9 @@ type Config struct {
 	// RulesKeep: what her director keeps is rebuilt from her log at a start (core/keep.go; rules-run-on step 1).
 	// Off: as before, it starts empty.
 	RulesKeep bool
+	// Spans: the minutes of each span her rules name for how long a deed takes to show (rules.spans; nil or a span left
+	// out: DefaultSpans, core/member.go). A test harness gives fractions of a minute.
+	Spans     map[string]float64
 	Levels    map[string]string // a rule's reply kind → context | info | important | urgent | drop
 	Tasks     *tasks.Config     // nil: no System 2 (its Tools, World, Log, Note and Now are filled here)
 	Timers    bool              // the timers package (catalog/domains/timers), its host rebuilt from the log (always when Composed: the composition has it)
@@ -171,6 +174,7 @@ type Config struct {
 
 type Core struct {
 	keep                   keeping    // rules.keep (keep.go)
+	mbr                    memberHost // her host under rules.keep (member.go)
 	redraw                 sync.Mutex // her settings' drawing, asked by a plugin's change (WhatsAppChanged)
 	redrawing, redrawAgain bool
 
@@ -1506,6 +1510,8 @@ func (k *Core) Run(ctx context.Context, beat time.Duration) {
 		case <-tk.C:
 			k.confirmLapse() // a question nobody answered in time (confirm.go)
 			k.homeBeat()
+			go k.memberBeat() // under rules.keep: what waits, and the deeds that have had their time (member.go); off this
+			// goroutine: a deed it carries is a call her home answers in a beat
 			k.clock()
 			k.dndSync(false)
 			k.temperament()

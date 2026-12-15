@@ -65,8 +65,11 @@ type Config struct {
 		Off bool `yaml:"off"`
 	} `yaml:"plan"`
 	// Rules: keep: what her director keeps is rebuilt from her log at a start (rules-run-on step 1; off by default)
+	// spans: the minutes of the spans her rules name for how long a deed takes to show (moment, quarter, half_hour,
+	// hour; core.DefaultSpans for one left out)
 	Rules struct {
-		Keep bool `yaml:"keep"`
+		Keep  bool               `yaml:"keep"`
+		Spans map[string]float64 `yaml:"spans"`
 	} `yaml:"rules"`
 	Home struct {
 		Root            string        `yaml:"root"`
@@ -551,7 +554,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		stdlog.Printf("persona: %v", ninaErr)
 	}
 	cc := core.Config{Still: c.Screen.Still, Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, NoHome: premisesIssue != "", PlanOff: c.Plan.Off, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
-		Device: b.Device, Carrier: b.Carrier, Discovered: b.Discovered, Rediscover: b.Rediscover, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout, RulesKeep: c.Rules.Keep,
+		Device: b.Device, Carrier: b.Carrier, Discovered: b.Discovered, Rediscover: b.Rediscover, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout, RulesKeep: c.Rules.Keep, Spans: c.Rules.Spans,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Everybody: place.Everybody, Trusted: place.Trusted, GreetAfter: place.GreetAfter, SmallTalkAfter: place.SmallTalkAfter, DeviceSalt: deviceSalt(filepath.Dir(expand(c.Log))), Quiet: func() bool { return place.quietAt(now()) }, Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
 	if clock := clockOf(c); clock != nil { // a harness's simulated clock: her world's time is the desk's world's
 		cc.Now = clock.unix

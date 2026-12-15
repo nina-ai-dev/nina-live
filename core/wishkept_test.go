@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,15 +14,12 @@ import (
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
-// Step 3's question (rules-run-on, steps/step3-design.md, CHECK "the unit under a wipe"): her real director keeps
-// only the pursuit unit's own predicates (and going); everything else a question leaves is taken away after it, and
-// the readings (levels, what goes on) are given again with each question, as her host gives them.
-//
-// These two tests are the CHECK's evidence, not yet a contract: on her rules as they are (nina-narratives dfa0b67)
-// both FAIL, and that is the finding (steps/step3-check.md). With NINA_WISH_NARRATIVES set to a nina-narratives
-// checkout that carries the proposed rules they pass (its devices and ontology are copied and built in the test).
-// They run only when asked (NINA_WISH_CHECK=1, or NINA_WISH_NARRATIVES): until the rules are accepted, the suite
-// stays as it is.
+// Step 3 (rules-run-on, steps/step3-design.md): her real director keeps only the pursuit unit's own predicates (and
+// going), as her director declares them (nina-narratives devices/director/keeps.yaml); everything else a question
+// leaves is taken away after it, and the readings (levels, what goes on) are given again with each question, as her
+// host gives them. These were the CHECK's evidence ("the unit under a wipe", steps/step3-check.md); with her rules on
+// main they are the contract, run on her catalog as it is built. NINA_WISH_NARRATIVES=<checkout>: on that checkout's
+// devices and ontology instead (copied and built in the test).
 // NINA_WISH_KEEP_MORE=cause,because keeps those too: the diagnosis that the wipe of the cause is what stops the unit.
 var pursuitKept = []string{"pursuing", "budget", "patience", "awaits", "serves", "waits_on", "doing", "asks", "closed",
 	"answered", "wayless", "unexplained", "opening", "relook", "retrying", "seeking", "blind", "looked", "going"}
@@ -35,12 +33,19 @@ func init() {
 	}
 }
 
-// wishRig: a rig on a copy of her catalog whose director declares pursuitKept (keeps.yaml), rules.keep on.
-func wishRig(t *testing.T) *rig {
+// wishRig: a rig on a copy of her catalog, rules.keep on; her director declares what it keeps (keeps.yaml: pursuitKept).
+func wishRig(t *testing.T, cfg ...func(*Config)) *rig {
 	t.Helper()
-	if os.Getenv("NINA_WISH_CHECK") == "" && os.Getenv("NINA_WISH_NARRATIVES") == "" {
-		t.Skip("step 3's CHECK evidence: NINA_WISH_CHECK=1 (her rules as they are: fails) or NINA_WISH_NARRATIVES=<checkout>")
-	}
+	return wishOpen(t, wishCatalog(t), cfg...)
+}
+
+// wishPlace: a copy of her catalog, its ontology, and her log: a second rig on it is her restart.
+type wishPlace struct{ root, ontology, log string }
+
+// wishCatalog: the copy; facts: a fixture's facts, NOT her knowledge, added to the copy's ontology and built (the
+// experiment's fixture-lasting: a lasting way, which her tables do not give).
+func wishCatalog(t *testing.T, facts ...string) wishPlace {
+	t.Helper()
 	src, err := filepath.Abs("../catalog")
 	if err != nil {
 		t.Fatal(err)
@@ -68,18 +73,59 @@ func wishRig(t *testing.T) *rig {
 		}
 		ontology = filepath.Join(root, "ontology")
 	}
-	keeps := "keeps: [" + strings.Join(append(slices.Clone(pursuitKept), wishExtraKept...), ", ") + "]\n"
-	if err := os.WriteFile(filepath.Join(root, "domains", "director", "keeps.yaml"), []byte(keeps), 0o644); err != nil {
-		t.Fatal(err)
+	if len(facts) > 0 {
+		if ontology == "" {
+			if out, err := exec.Command("cp", "-rL", ontologyDir(t), filepath.Join(root, "ontology")).CombinedOutput(); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			ontology = filepath.Join(root, "ontology")
+		}
+		f, err := os.OpenFile(filepath.Join(ontology, "behavior", "remedy", "facts.llp"), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(f, "\n%% A TEST'S FIXTURE (nina-live core), not her knowledge.\n%s\n", strings.Join(facts, "\n"))
+		f.Close()
+		os.RemoveAll(filepath.Join(root, "domains", "build"))
+		b := exec.Command(os.Getenv("METISC"), "build", ".")
+		b.Dir = filepath.Join(root, "domains")
+		if out, err := b.CombinedOutput(); err != nil {
+			t.Fatalf("metisc build with %v: %v: %s", facts, err, out)
+		}
 	}
-	old := rigRoot
-	rigRoot = root
-	defer func() { rigRoot = old }()
+	declared := filepath.Join(root, "domains", "director", "keeps.yaml")
+	b, err := os.ReadFile(declared)
+	if err != nil {
+		t.Fatalf("her director declares no keeps.yaml: %v", err)
+	}
+	if want := "keeps: [" + strings.Join(pursuitKept, ", ") + "]"; !strings.Contains(string(b), want) {
+		t.Fatalf("her director's keeps.yaml is not the pursuit unit's (%s): %s", want, b)
+	}
+	if len(wishExtraKept) > 0 {
+		keeps := "keeps: [" + strings.Join(append(slices.Clone(pursuitKept), wishExtraKept...), ", ") + "]\n"
+		if err := os.WriteFile(declared, []byte(keeps), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if ontology == "" {
 		ontology = ontologyDir(t)
 	}
-	withOntology(t, ontology)
-	rigLog, rigConfig = filepath.Join(t.TempDir(), "nina.db"), func(c *Config) { c.RulesKeep = true }
+	return wishPlace{root: root, ontology: ontology, log: filepath.Join(t.TempDir(), "nina.db")}
+}
+
+// wishOpen: her rig on that place, rules.keep on.
+func wishOpen(t *testing.T, w wishPlace, cfg ...func(*Config)) *rig {
+	t.Helper()
+	old := rigRoot
+	rigRoot = w.root
+	defer func() { rigRoot = old }()
+	withOntology(t, w.ontology)
+	rigLog, rigConfig = w.log, func(c *Config) {
+		c.RulesKeep = true
+		for _, f := range cfg {
+			f(c)
+		}
+	}
 	defer func() { rigLog, rigConfig = "", nil }()
 	r := newRig(t, tasks.Mechanisms{})
 	if r.k.gate == nil {

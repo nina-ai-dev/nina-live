@@ -634,7 +634,9 @@ func (k *Core) loopOccurring() map[string]string {
 
 // loopReached: the level a person wanted here is read now: the end stands no longer, and her context says so.
 func (k *Core) loopReached(q, l string) {
-	k.pursuitEnd("wish", q, l, "satisfied") // her rules' base case, seen by her host first: the same end
+	if !k.member() { // under rules.keep her rules' own reached ends it, in the edge's question (member.go)
+		k.pursuitEnd("wish", q, l, "satisfied") // her rules' base case, seen by her host first: the same end
+	}
 	k.loopTell("wanted_"+q, "", 0)
 	k.loop.mu.Lock()
 	if k.loop.holds == nil {
@@ -1251,6 +1253,8 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		k.loopTellAs(who, "wanted_"+q, l, endStands)
 		noted = fmt.Sprintf("the %s is wanted %s here", plainWord(q), l)
 		switch cur := k.loopLevel(q, "here"); {
+		case k.member() && k.memberWish(q, l) != nil && cur != l: // the unit takes it up and finds its ways (member.go)
+			atoms = append(atoms, k.memberWish(q, l)...)
 		case cur == l:
 			k.loopShow()
 			return "done", fmt.Sprintf("By what your home reads, the %s is %s here already. It stays wanted so: if the person "+
@@ -1391,10 +1395,19 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			n, _ := atomOf(a)
 			return n == "cause" || n == "carried" || n == "propose" || n == "suggest"
 		})
-		k.pursueWish(q, l, k.loopLevel(q, "here"), helped || d["planned"] == true)
+		unit := k.member() && k.memberWish(q, l) != nil
+		if !unit {
+			k.pursueWish(q, l, k.loopLevel(q, "here"), helped || d["planned"] == true)
+		}
 		// taken up: a task of hers acts on it now (pursueAct), so her voice neither asks the person what to do nor does
 		// it a second time itself (localhost, 2026-12-14: "Shall I turn on some lights?" while her task switched one on)
-		if p, ok := k.pursuitOf("wish", q); ok && p.l == l && !mine && k.Tasks != nil {
+		if p, ok := k.pursuitOf("wish", q); unit && ok && p.l == l && !mine {
+			text = strings.ReplaceAll(text, " It is yours to find out (ask the person what is going on, look at your home's lines), and tell "+
+				"them what you find with what=going or what=coming: they ask themselves again then.", "")
+			text += " Your home's rules took the wish up and see to it themselves: what is easily taken back they do, what " +
+				"would last they ask the person on the screen, and what came of it reaches you as a note. Tell the person in one " +
+				"sentence that you are on it. Do not ask them what to do, and call no device for it yourself."
+		} else if ok && p.l == l && !mine && k.Tasks != nil {
 			text = strings.ReplaceAll(text, " It is yours to find out (ask the person what is going on, look at your home's lines), and tell "+
 				"them what you find with what=going or what=coming: they ask themselves again then.", "")
 			text += " Your home's rules took the wish up: a task of yours is acting on it now, by the way they found, and what " +

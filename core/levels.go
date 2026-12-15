@@ -251,49 +251,69 @@ func (k *Core) tellEdges(edges []string) {
 	for _, e := range edges {
 		frames[e] = k.edgeFrameOf(e)
 	}
-	go func() { // her rules' beat is not this one's to wait for; each edge told with the home held (stock.go: considerHeld)
-		for _, e := range edges {
-			// The edge, and with it the question the loop asks of every change (core/loop.go): why is it so here, when
-			// it is not fair here; and the end a person wanted for it, when it is not reached. What her rules conclude
-			// is hers to offer: nothing of hers is carried out before a yes.
-			atoms := []string{e}
-			if _, x := atomOf(e); len(x) == 3 {
-				q, s, l := x[0], x[1], x[2]
-				switch m := k.loopEnd(q); {
-				case s != "here" || m == "":
-				case m == l:
-					k.loopReached(q, l) // the level a person wanted is read here now
-				case l == "fair":
-					atoms = append(atoms, "below("+q+","+m+")")
-				}
-			}
-			if _, x := atomOf(e); len(x) == 3 && x[1] == "here" { // a level read anew here: a round of the wish for it
-				atoms = append(atoms, k.pursuitEdge(x[0])...)
-			}
-			atoms = k.knownOnly(k.loopAsks(atoms))
-			fr := frames[e]
-			var f ontolink.Frame // where the reading moved: her own deed acts there (loopCarry)
-			if len(fr.rooms) > 0 {
-				f = ontolink.Frame{"room": strings.Join(fr.rooms, ",")}
-			}
-			out, got, err := k.loopTold(g, k.loopMay(), f, atoms...)
-			d := map[string]any{"edge": e, "asked": atoms, "concluded": out}
-			if f != nil {
-				d["room"], d["words"] = f["room"], fr.words
-			}
-			if err != nil {
-				d["error"] = err.Error()
-			}
-			k.Log.Append(k.Cfg.Now(), "ontology", "level", "", "", d, 1)
-			if err == nil && out != nil {
-				why := strings.TrimSuffix(strings.Replace(strings.Replace(e, "became(", "the ", 1), ",", " ", -1), ")") + " now"
-				if len(fr.words) > 0 { // the world's words, as it worded the reading (read, not said)
-					why = "the home read: " + strings.Join(fr.words, "; ")
-				}
-				k.loopConcluded(why, atoms, out, got, true)
+	k.edgesBegin() // a done waits for them (member.go: a reading goes first)
+	go func() {    // her rules' beat is not this one's to wait for; each edge told with the home held (stock.go: considerHeld)
+		defer k.edgesEnd()
+		k.tellFramed(edges, frames)
+	}()
+}
+
+// tellEdgesNow: tellEdges, answered before it returns (a done after them: member.go memberDue).
+func (k *Core) tellEdgesNow(edges []string) {
+	if k.gate == nil || len(edges) == 0 {
+		return
+	}
+	frames := map[string]edgeFrame{}
+	for _, e := range edges {
+		frames[e] = k.edgeFrameOf(e)
+	}
+	k.tellFramed(edges, frames)
+}
+
+// tellFramed: each edge told with its frame, in order.
+func (k *Core) tellFramed(edges []string, frames map[string]edgeFrame) {
+	g := k.gate
+	for _, e := range edges {
+		// The edge, and with it the question the loop asks of every change (core/loop.go): why is it so here, when
+		// it is not fair here; and the end a person wanted for it, when it is not reached. What her rules conclude
+		// is hers to offer: nothing of hers is carried out before a yes.
+		atoms := []string{e}
+		if _, x := atomOf(e); len(x) == 3 {
+			q, s, l := x[0], x[1], x[2]
+			switch m := k.loopEnd(q); {
+			case s != "here" || m == "":
+			case m == l:
+				k.loopReached(q, l) // the level a person wanted is read here now
+			case l == "fair":
+				atoms = append(atoms, "below("+q+","+m+")")
 			}
 		}
-	}()
+		if _, x := atomOf(e); len(x) == 3 && x[1] == "here" { // a level read anew here: a round of the wish for it
+			atoms = append(atoms, k.pursuitEdge(x[0])...)
+		}
+		atoms = k.knownOnly(k.loopAsks(atoms))
+		fr := frames[e]
+		var f ontolink.Frame // where the reading moved: her own deed acts there (loopCarry)
+		if len(fr.rooms) > 0 {
+			f = ontolink.Frame{"room": strings.Join(fr.rooms, ",")}
+		}
+		out, got, err := k.loopTold(g, k.loopMay(), f, atoms...)
+		d := map[string]any{"edge": e, "asked": atoms, "concluded": out}
+		if f != nil {
+			d["room"], d["words"] = f["room"], fr.words
+		}
+		if err != nil {
+			d["error"] = err.Error()
+		}
+		k.Log.Append(k.Cfg.Now(), "ontology", "level", "", "", d, 1)
+		if err == nil && out != nil {
+			why := strings.TrimSuffix(strings.Replace(strings.Replace(e, "became(", "the ", 1), ",", " ", -1), ")") + " now"
+			if len(fr.words) > 0 { // the world's words, as it worded the reading (read, not said)
+				why = "the home read: " + strings.Join(fr.words, "; ")
+			}
+			k.loopConcluded(why, atoms, out, got, true)
+		}
+	}
 }
 
 // planWorld: what her planner plans from: what her director holds, the home's levels, the supplies' stock and what is
