@@ -684,11 +684,8 @@ func TestAPluginToolsTaskThatMadeNoCallIsUnreachable(t *testing.T) {
 // to her as the app gives it (Config.StepTools, from the adapters at start: "tool (plugin)") and to her tasks (bound),
 // with no call of it made yet: the damp's way is that deed, and it is carried by one task bounded to the tool, not
 // told unreachable. CONTROL: today a tool is a route only after a call of it went through JudgeDeed (loopOffers), so
-// the same home says unreachable(begin,dehumidifying). Skipped until the fix lands; NINA_R12=1 runs it.
+// the same home says unreachable(begin,dehumidifying) (stepRoutes, core/loop.go).
 func TestAPluginToolDeclaredNeverCalledIsARoute(t *testing.T) {
-	if os.Getenv("NINA_R12") == "" {
-		t.Skip("R12: a plugin tool is a route for her deeds only after its first call (core/deed.go loopOffers); the fix gives routes from the adapters at start. NINA_R12=1 runs this contract")
-	}
 	h := newMemberHome(t)
 	rigMap, rigDevice = h.mapAt, h.calls
 	r := wishOpen(t, h.place, withClock(h.clock), func(c *Config) {
