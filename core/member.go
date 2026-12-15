@@ -62,7 +62,7 @@ type memberHost struct {
 	tasks   map[string]string            // "D,K" → the task of hers that carries it now (a plugin tool's deed)
 	unsent  map[string]unsentCarry       // "D,K" → a cannot: nothing went out, it waits for the person's word
 	spans   map[string]map[string]string // class → quality → span (her ontology's shows_within)
-	named   map[string]string            // quality → the room the person named in their wish for it (O2)
+	named   map[string]namedRoom         // quality → the room the person named for it, and of which sphere (O2)
 	// edgeMu: a reading's edges and a done are told one after the other, never together (finding 2): her sensing
 	// takes what its port holds and tells it under it, and so does a done, after what the port holds then
 	edgeMu sync.Mutex
@@ -305,17 +305,18 @@ func (k *Core) memberDo(d, c string) {
 	}
 }
 
-// memberRooms: where a deed for the wish for q is done. Where it is read: the rooms that read it as it is now. Nothing
-// reads q here (no light sensor; step5-answers.md, O2): the room the person named in their wish; else the one room
-// where somebody is (presence); else the one room a device of the deed's class is in. Never a guess among several:
-// none, and which one is the person's to say (B).
+// memberRooms: where a deed for the wish for q is done (step5-answers.md, O2.1): the room the person named for it
+// first (flip blocker 17: "too dark in the studio", then "more light there", went where it was read, or nowhere);
+// else where it is read, the rooms that read it as it is now; else (nothing reads q here: no light sensor) the one
+// room where somebody is (presence); else the one room a device of the deed's class is in. Never a guess among
+// several: none, and which one is the person's to say (B).
 func (k *Core) memberRooms(q, c string) []string {
-	if k.levels()[q+",here"] != "" {
+	k.mbr.mu.Lock()
+	named := k.mbr.named[q].room
+	k.mbr.mu.Unlock()
+	if named == "" && k.levels()[q+",here"] != "" {
 		return k.levelRooms(q, "here", k.loopLevel(q, "here"))
 	}
-	k.mbr.mu.Lock()
-	named := k.mbr.named[q]
-	k.mbr.mu.Unlock()
 	from, rooms := "", []string(nil)
 	switch present, devices := k.levelRooms("presence", "here", "high"), k.classRooms(c); {
 	case named != "":
@@ -326,7 +327,7 @@ func (k *Core) memberRooms(q, c string) []string {
 		from, rooms = "the one room with a device of it", devices
 	}
 	if from != "" {
-		k.loopLog("member", map[string]any{"quality": q, "class": c, "rooms": rooms, "how": "nothing reads it: " + from})
+		k.loopLog("member", map[string]any{"quality": q, "class": c, "rooms": rooms, "how": "the room: " + from})
 	}
 	return rooms
 }
@@ -353,12 +354,18 @@ func (k *Core) classRooms(c string) []string {
 	return slices.Compact(out)
 }
 
-// memberNamed: the room the person's words name for their wish for q (one of her home map's rooms, by its name or
-// its words; several named: none), kept for memberRooms while the wish stands.
-func (k *Core) memberNamed(q, words string) {
-	if k.World == nil || k.World.Home == nil || k.World.Home.M == nil || strings.TrimSpace(words) == "" {
+// namedRoom: a room the person named for a quality, and the sphere their words were of (here, beside).
+type namedRoom struct{ room, sphere string }
+
+// memberNamed: the room the person's words name for q (one of her home map's rooms, by its name or its words; several
+// named: none), kept with the sphere they said it of, for memberRooms while their wish stands. A statement names it
+// as well as a wish ("too dark in the studio", then "more light there": flip blocker 17). Words that name no room
+// keep a room named of the same sphere ("there" is still the studio), and drop one of another ("more light here").
+func (k *Core) memberNamed(q, sphere, words string) {
+	if k.World == nil || k.World.Home == nil || k.World.Home.M == nil || q == "" {
 		return
 	}
+	sphere = sphereOf(sphere)
 	low := " " + strings.ToLower(words) + " "
 	var hit []string
 	for id, r := range k.World.Home.M.Rooms {
@@ -369,15 +376,17 @@ func (k *Core) memberNamed(q, words string) {
 			}
 		}
 	}
-	if len(hit) != 1 {
-		return
-	}
 	k.mbr.mu.Lock()
+	defer k.mbr.mu.Unlock()
 	if k.mbr.named == nil {
-		k.mbr.named = map[string]string{}
+		k.mbr.named = map[string]namedRoom{}
 	}
-	k.mbr.named[q] = hit[0]
-	k.mbr.mu.Unlock()
+	switch was := k.mbr.named[q]; {
+	case len(hit) == 1:
+		k.mbr.named[q] = namedRoom{hit[0], sphere}
+	case len(hit) == 0 && was.sphere != sphere:
+		delete(k.mbr.named, q)
+	}
 }
 
 // memberTheirs: a wish a person asked for waits on the deed (its asker: the person). Quiet (her narration lowered or
