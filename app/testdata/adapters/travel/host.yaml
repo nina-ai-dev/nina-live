@@ -1,4 +1,8 @@
-# nina-travel-plugin's host settings (00b6584's ontology.yaml watch:): her host's, over its tools' fields.
+# Her host's settings over nina-travel-plugin's tools' fields (nina-live app/adapter.go hostSettings); its port is
+# port.llp.
+# A journey the person settled on, held for them (nina-narratives ontology/fields/travel.yaml watch:; nina-live held/):
+# read again before it leaves and at each change, its disruption her world's statement of the carrier's, the edge
+# ahead(disruption, outside) for her rules when it turns from no to yes.
 watch:
   journey:
     hold: "from_id, to_id: its stops' ids; at: its planned leaving time (the journey's planned); trips: its legs' trip ids (each ride's trip), from an earlier travel_journeys answer"

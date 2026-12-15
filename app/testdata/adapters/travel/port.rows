@@ -1,4 +1,4 @@
-# metis rows — catalog travel_adapter_port v1; GENERATED, do not edit.
+# metis rows — catalog travel_port v1; GENERATED, do not edit.
 W 1
 E individuals individual is_a
 E offering offered does fits told_by usual persons filled runs fired_by approved_for by reaches
@@ -60,7 +60,7 @@ H runs
 H shows
 H signs
 H stands_for
-h carrier exact service_agent
+h carrier broad service_agent
 h departure exact departure
 h disruption exact disruption
 h journey exact journey
