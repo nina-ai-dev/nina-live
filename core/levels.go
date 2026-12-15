@@ -230,6 +230,10 @@ func (k *Core) levelEdges(now map[string]string, keys []string) []string {
 		}
 		if !first && w != "" && w != l { // known before and other now: a level that only became known has not changed
 			edges = append(edges, "became("+key+","+l+")")
+			if k.levelMoved == nil {
+				k.levelMoved = map[string]float64{}
+			}
+			k.levelMoved[key] = k.Cfg.Now()
 		}
 		k.levelWas[key] = l
 	}
@@ -326,4 +330,11 @@ func (k *Core) planWorld() []string {
 		}
 	}
 	return world
+}
+
+// levelMovedSince: the read level of "quality,sphere" changed after at (a person's word said then is older than it).
+func (k *Core) levelMovedSince(key string, at float64) bool {
+	k.levelMu.Lock()
+	defer k.levelMu.Unlock()
+	return k.levelMoved[key] > at
 }

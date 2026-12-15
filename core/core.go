@@ -197,11 +197,12 @@ type Core struct {
 	attendPrefs  atomic.Pointer[map[string]float64] // her settings' attention weights (core/attention.go)
 	planner      *plan.Planner                      // her planner, once its tool is had (core/plan.go)
 	// the home's levels for her rules (core/levels.go): the ontology's table of ways in, and what was so at the last look
-	carriers []carrier
-	levelMu  sync.Mutex
-	levelWas map[string]string
-	health   pluginHealth // her plugins' states, as last applied and told (pluginhealth.go)
-	sense    sensing      // the world's settle → her rules (core/sensing.go)
+	carriers   []carrier
+	levelMu    sync.Mutex
+	levelWas   map[string]string
+	levelMoved map[string]float64 // "quality,sphere" → when its read level last changed (a person's word said before it no longer stands)
+	health     pluginHealth       // her plugins' states, as last applied and told (pluginhealth.go)
+	sense      sensing            // the world's settle → her rules (core/sensing.go)
 	// a supply's stock, read through its providers' tools (stock.go): the ontology's stocks: rows, and what was read
 	stockRows []stockRow
 	planRows  []planRow

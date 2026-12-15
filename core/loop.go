@@ -526,7 +526,10 @@ func (k *Core) loopStanding() (atoms []string, ends map[string]string) {
 		}
 		switch kind, x, _ := strings.Cut(s.Relation, "_"); kind {
 		case "level":
-			if i := strings.LastIndex(x, "_"); i > 0 {
+			// a person's word about a level stands until a sensor's reading of it changes after it: the reading is
+			// then the newer (step 5 case 3, 2026-12-15: "it's damp" stood over the kitchen read dry again, and the
+			// dehumidifier that dried it was judged to have done nothing)
+			if i := strings.LastIndex(x, "_"); i > 0 && !k.levelMovedSince(x[:i]+","+x[i+1:], s.At) {
 				atoms = append(atoms, fmt.Sprintf("level_is(%s,%s,%s)", x[:i], x[i+1:], s.Value))
 			}
 		case "going":
