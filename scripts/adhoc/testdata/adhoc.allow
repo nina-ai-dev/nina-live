@@ -30,6 +30,7 @@ X5	agenda/agenda.go | parseTime | test | day == "tomorrow"
 X5	agenda/agenda.go | parseTime | test | day == "tomorrow"
 X5	agenda/agenda.go | parseTime | limit | len(f) >= 2
 X5	agenda/agenda.go | parseTime | test | f[0] == "in"
+X3	agenda/agenda.go | - | list | []string{"done", "refused", "failed"}
 MECH1	app/adapter.go | toolTie.UnmarshalYAML | test | n.Value != "read"
 MECH1	app/adapter.go | toolTie.UnmarshalYAML | test | n.Value != "own"
 MECH1	app/adapter.go | toolTie.UnmarshalYAML | test | n.Value != "host"
