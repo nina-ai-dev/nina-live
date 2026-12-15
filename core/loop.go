@@ -1345,6 +1345,9 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		switch cur := k.loopLevel(q, "here"); {
 		case k.member() && k.memberWish(q, l) != nil && cur != l: // the unit takes it up and finds its ways (member.go)
 			atoms = append(atoms, k.memberWish(q, l)...)
+			if who == thePerson { // the person's own wish: carried while quiet, its news held (O6, memberTheirs)
+				k.loopTellAs(herRules, "asker_wish_"+q, "person", pursuitStands)
+			}
 		case cur == l:
 			k.loopShow()
 			return "done", fmt.Sprintf("By what your home reads, the %s is %s here already. It stays wanted so: if the person "+

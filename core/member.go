@@ -207,7 +207,7 @@ func (k *Core) memberEnd(aim, q, l, how string) {
 // A deed whose call did not go has had its time at once: the world will not answer it (its receipt is written expired).
 func (k *Core) memberDo(d, c string) {
 	key := d + "," + c
-	if !k.loopMay() {
+	if !k.loopMay() && !k.memberTheirs(key) { // quiet holds what her rules take up on their own (O6)
 		k.memberHold("doing", key)
 		return
 	}
@@ -366,6 +366,22 @@ func (k *Core) memberNamed(q, words string) {
 	k.mbr.mu.Unlock()
 }
 
+// memberTheirs: a wish a person asked for waits on the deed (its asker: the person). Quiet (her narration lowered or
+// off, do-not-disturb, the premises' quiet hours) means "do not disturb me": doing what the person has just asked for
+// does not disturb them, so it is carried while quiet, and only its news is held (newsHeld). What her rules take up on
+// their own, nobody asking, is held, deed and news (step5-answers.md, O6).
+func (k *Core) memberTheirs(key string) bool {
+	h := k.memberHeld()
+	for _, q := range h.waits[key] {
+		for _, p := range h.pursuits {
+			if p.aim == "wish" && p.q == q && p.asker == "person" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // memberUnreachable: a deed her host has no way to carry. Her rules are told unreachable(D, K) in a question of its
 // own: the way closes for each wish that waits on it, no round is spent, and the walk goes on. No receipt is written
 // and no done is told (rules-run-on step 4, nina-controller's step4-tool-answers.md: a receipt at 0 was done at once,
@@ -507,6 +523,11 @@ func (k *Core) memberAsk(d, c string) {
 	if nobody {
 		k.memberHold("asks", key)
 		k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "held: nobody is present"})
+		return
+	}
+	if !k.loopMay() && !k.memberTheirs(key) { // quiet holds what her rules take up on their own (O6)
+		k.memberHold("asks", key)
+		k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "held: quiet is asked"})
 		return
 	}
 	k.memberUnhold("asks", key)
