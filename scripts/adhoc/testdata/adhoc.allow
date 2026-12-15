@@ -594,7 +594,6 @@ A7	core/loop.go | Core.loopAskPerson | test | o.Status != "done"
 MECH2	core/loop.go | Core.ConsiderTool | list | []string{"is", "wanted", "why", "going", "coming", "over", "supposed", "other"}
 MECH2	core/loop.go | Core.ConsiderTool | list | []string{"more", "less", "enough"}
 P12	core/loop.go | Core.ConsiderTool | test | str("what") == "wanted"
-MECH2	core/loop.go | Core.ConsiderTool | test | str("what") == "wanted"
 MECH2	core/loop.go | Core.ConsiderTool | test | status == "done"
 MECH2	core/loop.go | Core.ConsiderTool | test | w == "is"
 X3	core/loop.go | Core.ConsiderTool | test | w == "going"
