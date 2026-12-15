@@ -289,6 +289,10 @@ func (k *Core) loopBest(deed, class string) (r loopRoute, ties []string, ok bool
 		switch {
 		case r.class == class:
 			s = 6
+		case strings.HasPrefix(r.plugin, "tool:") && k.within(class, r.class):
+			// a plugin tool declared on a class above the deed's is no route for it: its arguments are a model's to
+			// fill, and it would choose the device (Tuya's tuya_control on function was a route for every way of hers
+			// with no card: claudia, rules-run-on step 5 O4-a). A card's verb on a broader class keeps it
 		case k.within(class, r.class):
 			s = 4
 		case k.within(r.class, class):
