@@ -25,12 +25,13 @@ var (
 	out [16 << 10]byte
 	buf [4 << 10]byte
 
-	told    = map[string]string{} // entity → the state last accepted by her world
-	set     = map[string]string{} // entity → a reading a test put in its place (POST /ui/set {"entity","state"})
-	refused = map[string]string{} // entity → why her world last refused it (logged once)
-	dehumOn bool                  // the kitchen's dehumidifier (fakehome_dehumidifier)
-	dryTo   float64               // while it is on, the kitchen's humidity walks to this, 2 points every 5 s (config dehumidify_to; 0: it does not)
-	ticks   int
+	told     = map[string]string{} // entity → the state last accepted by her world
+	set      = map[string]string{} // entity → a reading a test put in its place (POST /ui/set {"entity","state"})
+	refused  = map[string]string{} // entity → why her world last refused it (logged once)
+	dehumOn  bool                  // the kitchen's dehumidifier (fakehome_dehumidifier)
+	dryTo    float64               // the kitchen's humidity walks to this while it runs (config dehumidify_to; 0: it does not)
+	dryEvery = 10                  // seconds a point takes (config dehumidify_every): 2 points in 5 s read as a weird reading
+	ticks    int
 )
 
 // lights: entity → on; the studio light starts off, the kitchen's two on
@@ -159,11 +160,15 @@ func startReadings() {
 	if v, err := strconv.ParseFloat(arg(cfg, "dehumidify_to"), 64); err == nil {
 		dryTo = v
 	}
+	if v, err := strconv.Atoi(arg(cfg, "dehumidify_every")); err == nil && v > 0 {
+		dryEvery = v
+	}
 }
 
-// dry: while the dehumidifier runs, the kitchen's humidity walks down to dryTo, 2 points every 5 s (a sensor's reports)
+// dry: while the dehumidifier runs, the kitchen's humidity walks down to dryTo, a point every dryEvery seconds (a
+// sensor's reports)
 func dry() {
-	if !dehumOn || dryTo <= 0 || ticks%5 != 0 {
+	if !dehumOn || dryTo <= 0 || ticks%dryEvery != 0 {
 		return
 	}
 	now := 78.0
@@ -175,7 +180,7 @@ func dry() {
 	if now <= dryTo {
 		return
 	}
-	next := now - 2
+	next := now - 1
 	if next < dryTo {
 		next = dryTo
 	}
