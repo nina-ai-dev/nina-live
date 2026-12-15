@@ -155,7 +155,7 @@ func ended(r *rig, aim, q string) string {
 func carried(r *rig, d, c string) []string {
 	var out []string
 	for _, row := range rows(r, "member") {
-		if row["how"] == "carried" && row["deed"] == d && row["class"] == c {
+		if strings.HasPrefix(fmt.Sprint(row["how"]), "carried") && row["deed"] == d && row["class"] == c {
 			out = append(out, fmt.Sprint(row["status"]))
 		}
 	}
@@ -391,6 +391,71 @@ func TestTwoWishesShareTheDeedOutForOne(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if c := carried(r, "begin", "airing"); len(c) != 1 {
 		t.Errorf("the airing carried %v (want once)", c)
+	}
+}
+
+// A DEED BY WORD THAT NEEDS A DEVICE: the stale air is said, not read, so no room is known and the airing cannot be
+// given its unit (inRooms: never a guess). Her rules' way is not carried: the person hears that she cannot tell which
+// unit is meant, and that on their word it is done (as loopAnswer says a cannot of her link's).
+func TestAWishsDeedThatNeedsADeviceIsACannotForTheirWord(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	r.k.lift(thePerson, "is", "freshness", "fair", "outside", "", "")
+	r.k.lift(thePerson, "is", "freshness", "low", "here", "", "")
+	r.k.lift(thePerson, "wanted", "freshness", "fair", "here", "", "")
+	waitFor(t, "the airing tried for the wish", func() bool { return len(carried(r, "begin", "airing")) > 0 })
+	var why string
+	for _, row := range rows(r, "member") {
+		if strings.HasPrefix(fmt.Sprint(row["how"]), "cannot: ") && row["deed"] == "begin" && row["class"] == "airing" {
+			why = fmt.Sprint(row["why"])
+		}
+	}
+	if why != "no device" {
+		t.Fatalf("the cannot said for %q (want: no device)", why)
+	}
+	r.k.loop.mu.Lock()
+	var heard []string
+	for key, i := range r.k.loop.ideas {
+		heard = append(heard, key+": "+i.words)
+	}
+	r.k.loop.mu.Unlock()
+	if !slices.ContainsFunc(heard, func(w string) bool {
+		return strings.Contains(w, "to begin the airing") && strings.Contains(w, "cannot tell which is meant (no device); on the person's word, it is done by the tool home_air")
+	}) {
+		t.Errorf("what the person hears: %q", heard)
+	}
+	if c := carried(r, "begin", "airing"); slices.Contains(c, "done") {
+		t.Errorf("carried %v (want: not done)", c)
+	}
+}
+
+// A DEED THAT IS SO ALREADY: the bedroom's unit runs (its fans are on) when the damp's way is to begin the airing, and
+// the unit says it runs already. That is no refusal of the way: the receipt is written now, the world answers within
+// the airing's span, and the way is not closed at once.
+func TestAWishsDeedThatIsSoAlreadyIsCarried(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	for _, f := range []string{"supply", "extract"} {
+		r.k.World.Apply(semhome.Event{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.bedroom_badriom_" + f + "_fan", State: "on"}})
+	}
+	for _, v := range []float64{55, 70, 80, 82} {
+		h.reads(t, r, "sensor.test_bedroom_humidity", v)
+	}
+	waitFor(t, "the humidity read high here", func() bool { return r.k.loopLevel("humidity", "here") == "high" })
+	r.k.lift(thePerson, "is", "humidity", "fair", "outside", "", "")
+	r.k.lift(thePerson, "going", "", "", "here", "cooking", "")
+	r.k.lift(thePerson, "wanted", "humidity", "fair", "here", "", "")
+	waitFor(t, "the airing carried", func() bool { return len(carried(r, "begin", "airing")) > 0 })
+	if at := r.k.receipts()["begin,airing"]; at == 0 {
+		t.Errorf("the receipt %v (want: written at now)", at)
+	}
+	h.clock.pass(1)
+	time.Sleep(300 * time.Millisecond) // her beats: the airing has its time
+	if n := len(toldHer(r, "done(begin,airing)")); n != 0 {
+		t.Errorf("done told %d times before the airing's span", n)
+	}
+	if got := keptOf(r, "closed(begin,airing,"); len(got) > 0 {
+		t.Errorf("the way closed at once: %v", got)
 	}
 }
 

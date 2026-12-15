@@ -201,6 +201,7 @@ func (k *Core) memberDo(d, c string) {
 	}
 	k.memberUnhold("doing", key)
 	o := metishome.Outcome{Status: "refused", Text: "no single verb of a member does it"}
+	cannot := "" // refused for want of a device: what is missing, said for the person's word
 	r, ties, ok := k.loopBest(d, c)
 	if ok && len(ties) == 0 && !strings.HasPrefix(r.plugin, "tool:") {
 		// where the wishes it is for read as they do now: the room's one device there (inRooms: never a guess)
@@ -218,14 +219,26 @@ func (k *Core) memberDo(d, c string) {
 			}
 			cancel()
 		}
+		if len(calls) == 0 {
+			cannot = none // no room where it was read has one device of it (inRooms)
+		} else if slot, ok := neededSlot(o.Text); ok && o.Status != "done" {
+			cannot = "no " + slot // which one is meant: the person's to say
+		}
 	}
-	at := k.Cfg.Now()
-	if o.Status != "done" {
-		at = 0 // nothing will show: done at the next beat
-	} else {
+	at, how := k.Cfg.Now(), "carried"
+	already := k.alreadySo(d, c, o)
+	if already {
+		cannot = "" // so already: nothing is missing
+	}
+	switch {
+	case o.Status == "done":
 		k.loop.mu.Lock()
 		k.loop.actedN++
 		k.loop.mu.Unlock()
+	case already: // the world has it already: it answers within the span, as for a deed carried now
+		how = "carried: already so"
+	default:
+		at = 0 // nothing will show: done at the next beat
 	}
 	k.mbr.mu.Lock()
 	if k.mbr.carried == nil {
@@ -234,10 +247,45 @@ func (k *Core) memberDo(d, c string) {
 	k.mbr.carried[key] = o
 	k.mbr.mu.Unlock()
 	k.loopTellAs(herRules, "receipt_"+d+"_"+c, strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
-	k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "carried", "plugin": r.plugin, "verb": r.verb, "status": o.Status, "text": o.Text})
-	if o.Status == "done" {
-		k.loopSayDone(r.plugin+","+r.verb+","+key, fmt.Sprintf("to %s the %s, for what the person wished", plainWord(d), plainWord(c)), "a wish of the person's")
+	k.loopLog("member", map[string]any{"deed": d, "class": c, "how": how, "plugin": r.plugin, "verb": r.verb, "status": o.Status, "text": o.Text})
+	words := fmt.Sprintf("to %s the %s, for what the person wished", plainWord(d), plainWord(c))
+	switch {
+	case o.Status == "done":
+		k.loopSayDone(r.plugin+","+r.verb+","+key, words, "a wish of the person's")
+	case cannot != "": // as loopAnswer says a cannot of her link's: the person hears which one is missing
+		route := k.loopRoute(d, c)
+		if strings.HasPrefix(cannot, "there is no ") {
+			words += ". They would do it themselves where it was read, and cannot: " + cannot + ". If the person names " +
+				"another, on their word, " + route
+		} else {
+			words += ". They would do it themselves and cannot tell which is meant (" + plainWord(cannot) + "); on the person's word, " + route
+		}
+		said := k.loopOffer(r.plugin+","+r.verb+","+key, words, "a wish of the person's")
+		k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "cannot: " + said, "why": cannot})
 	}
+}
+
+// alreadySo: a deed refused because what it would bring is so already: an occurrence that goes on here (begin,
+// resume) or does not (end), as her rules read it (loop.going, what was said of the place); a subject package's deed
+// whose every order was left as already so.
+func (k *Core) alreadySo(d, c string, o metishome.Outcome) bool {
+	if o.Status == "done" {
+		return false
+	}
+	if strings.Contains(o.Text, "(already so)") && !strings.Contains(strings.ReplaceAll(o.Text, "(already so)", ""), "(") {
+		return true
+	}
+	k.loop.mu.Lock()
+	_, going := k.loop.going[c]
+	k.loop.mu.Unlock()
+	going = going || k.goingOn(c)
+	switch d {
+	case "begin", "resume":
+		return going
+	case "end":
+		return !going
+	}
+	return false
 }
 
 // memberAsk: a deed a wish waits on that is a person's to decide: ONE held question (her confirm protocol). Held while
