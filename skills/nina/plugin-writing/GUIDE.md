@@ -158,7 +158,7 @@ With these rows her rules about airing, consent and stale air hold for the fan, 
 A plugin names its own types of thing and puts each under one class of hers, once. Its verbs, and its notions if it
 likes, are then said over those types, and the language does the cast. No row names a class beside a verb any more,
 and no table outside the language (`classes/above.tsv`) judges its classes. The language is metis-lang spec 21 §3–4
-(open types, instance rows, interfaces); her side is `individual` and `is_a` in `ontology/classes/classes.llp`, under
+(open types, instance rows, interfaces); her side is `individual` and `is_a` in `ontology/port/port.llp` (only ports include it; her own programs keep a closed `class`), under
 her interface `individuals`, which asks for exactly one `is_a`.
 
 The worked example is one plugin, on two unrelated types: nina-ha-plugin's air (a recuperator, with a heater in it) and
