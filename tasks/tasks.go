@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -143,9 +144,10 @@ type Config struct {
 
 // Runner holds the running tasks.
 type Runner struct {
-	cfg   Config
-	model *ai.Model
-	alts  []alt // the fallbacks: Ask's, and a task's when its model is overloaded
+	noArgShim bool // a test's CONTROL: a call's arguments checked exactly as the model wrote them
+	cfg       Config
+	model     *ai.Model
+	alts      []alt // the fallbacks: Ask's, and a task's when its model is overloaded
 	// active: the chain in use, set from her screens (SetChain: a subset of the configured models, in
 	// an order); nil: the configured one (the model, then the fallbacks)
 	cmu     sync.Mutex
@@ -990,7 +992,8 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 			sch.UnmarshalJSON(b)
 		}
 		out = append(out, agent.AgentTool{Name: tl.Name, Description: tl.Description, Parameters: &sch,
-			ExecutionMode: agent.ToolSequential, // a batch of acting calls in order, as the tick takes them
+			PrepareArguments: r.argShim(tl.Parameters),
+			ExecutionMode:    agent.ToolSequential, // a batch of acting calls in order, as the tick takes them
 			Execute: func(ctx context.Context, id string, params map[string]any, _ agent.ToolUpdateFunc) (agent.AgentToolResult, error) {
 				r.mu.Lock()
 				t.Calls++
@@ -1443,4 +1446,66 @@ func (r *Runner) traceTurn(t *Task, m agent.AgentMessage) {
 		f["error"] = a.ErrorMessage
 	}
 	r.log("turn", t.ID, f)
+}
+
+// argShim: emptyOptional, unless a test turned it off (its CONTROL)
+func (r *Runner) argShim(params map[string]any) func(map[string]any) map[string]any {
+	if r.noArgShim {
+		return nil
+	}
+	return emptyOptional(params)
+}
+
+// emptyOptional: a call's optional argument given as "" where its parameter is one of a list that has no "" is left
+// out, as not given, before the call is checked against the tool's parameters. A local model writes "" for an
+// argument it means to leave out; checked as it came, the whole call was refused ("direction: expected one of
+// [more less enough]"), and her search learned nothing from it (rules-run-on step 5 reruns, 2026-12-15: 5 of 33
+// calls of her tasks). A required argument, or one whose list has "", is left as it came. nil: nothing to leave out.
+func emptyOptional(params map[string]any) func(map[string]any) map[string]any {
+	props, _ := params["properties"].(map[string]any)
+	required := map[string]bool{}
+	switch r := params["required"].(type) {
+	case []string:
+		for _, n := range r {
+			required[n] = true
+		}
+	case []any:
+		for _, n := range r {
+			if s, ok := n.(string); ok {
+				required[s] = true
+			}
+		}
+	}
+	listed := map[string]bool{} // optional, one of a list that has no ""
+	for name, p := range props {
+		m, _ := p.(map[string]any)
+		var enum []any
+		switch e := m["enum"].(type) {
+		case []any:
+			enum = e
+		case []string:
+			for _, v := range e {
+				enum = append(enum, v)
+			}
+		}
+		if len(enum) == 0 || required[name] || slices.Contains(enum, any("")) {
+			continue
+		}
+		listed[name] = true
+	}
+	if len(listed) == 0 {
+		return nil
+	}
+	return func(raw map[string]any) map[string]any {
+		var out map[string]any
+		for name := range listed {
+			if v, ok := raw[name].(string); ok && v == "" {
+				if out == nil {
+					out = maps.Clone(raw)
+				}
+				delete(out, name)
+			}
+		}
+		return out
+	}
 }
