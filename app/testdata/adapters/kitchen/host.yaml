@@ -1,0 +1,8 @@
+# Her host's settings over nina-kitchen-plugin's tools' fields (nina-live app/adapter.go hostSettings); its port is
+# port.llp.
+stock:                           # a supply's stock Nina reads (her host, nina-live core/stock.go; provides.yaml stocks:)
+  food: {read: kitchen_stock, short: short}   # Grocy's products under their minimum. Grocy does not say which are food: a household supply kept there is read as food too
+coming:                          # what is planned, so coming today (nina-live core/coming.go; provides.yaml plans:)
+  cooking: {read: kitchen_week, list: meals, day: date, title: name, args: {from: $today, days: 1}}   # Mealie's meal plan: today's meals; name: the recipe's, else the entry's title
+readings: {tool: kitchen_readings}   # its package's readings (domains/kitchen/bridge.yaml readings:): Nina's call, never a task's
+told: {tool: kitchen_told}           # its package's told: what the rules did with each act

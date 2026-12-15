@@ -1,0 +1,28 @@
+# The kitchen's providers (Mealie, Grocy) tied to Nina's ontology (nina-narratives methodology/ONTOLOGY-FIRST.md; checked by ontology/providers.py).
+# The field's entities and operations: nina-narratives ontology/fields/provisioning.yaml.
+ontology: nina_ontology
+entities:
+  list: {class: record}
+  item: {class: entry}
+  recipe: {class: recipe}
+  ingredient: {class: food}
+  week_plan: {class: plan}
+  product: {class: supply}       # Grocy's: a thing kept in stock (food or a household supply)
+tools:                           # the field's operations
+  kitchen_lists: read         # list_lists
+  kitchen_items: read         # list_items
+  kitchen_add: {deed: add, class: entry}            # add_item
+  kitchen_remove: {deed: remove, class: entry}      # remove_item (checked off)
+  kitchen_recipes: read       # find_recipes
+  kitchen_recipe: read        # read_recipe
+  kitchen_recipe_to_list: {deed: add, class: entry} # recipe_to_list
+  kitchen_week: read          # read_week_plan
+  kitchen_plan: {deed: set, class: plan}            # plan_meal
+  kitchen_stock: read         # what is in stock and what runs short (Grocy reads a pantry)
+  kitchen_readings: host      # its package's readings (domains/kitchen/bridge.yaml readings:): Nina's call, never a task's
+  kitchen_told: host          # its package's told: what the rules did with each act
+provides: {provisioning: [entry, recipe, food, plan]}
+stock:                           # a supply's stock Nina reads (her host, nina-live core/stock.go; provides.yaml stocks:)
+  food: {read: kitchen_stock, short: short}   # Grocy's products under their minimum. Grocy does not say which are food: a household supply kept there is read as food too
+coming:                          # what is planned, so coming today (nina-live core/coming.go; provides.yaml plans:)
+  cooking: {read: kitchen_week, list: meals, day: date, title: name, args: {from: $today, days: 1}}   # Mealie's meal plan: today's meals; name: the recipe's, else the entry's title

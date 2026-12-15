@@ -110,10 +110,11 @@ func onlyThe(t *testing.T, plugin, file string, change func(string) string) stri
 // whose one tool is three deeds by its action, their class its light's is_a) and travel (reads, notions, a skill);
 // and host, prana, feeds and search, migrated after them (a read and a sign; reads and signs; reads, deeds on a record
 // and two skills; a skill alone); google (nine reads, nine deeds on her records and people, five skills) and
-// communication (notions and two skills, no tools), each a copy of its plugin's port and of the ontology.yaml it retires.
+// communication (notions and two skills, no tools), each a copy of its plugin's port and of the ontology.yaml it retires;
+// kitchen (six reads, four deeds on her entries and plans, two of her host's tools, a skill).
 // CONTROL: a port that says one thing otherwise (brightness as begin) is told apart, so the comparison has teeth.
 func TestAnAdapterReadAsItsPortIsItsYAML(t *testing.T) {
-	for _, plugin := range []string{"tuya", "travel", "host", "prana", "feeds", "search", "google", "communication"} {
+	for _, plugin := range []string{"tuya", "travel", "host", "prana", "feeds", "search", "google", "communication", "kitchen"} {
 		t.Run(plugin, func(t *testing.T) {
 			rows, yml := onlyThe(t, plugin, "port.rows", nil), onlyThe(t, plugin, "ontology.yaml", nil)
 			fromRows, err := adapterOf(rows)
@@ -154,6 +155,32 @@ func TestAnAdapterReadAsItsPortIsItsYAML(t *testing.T) {
 			}
 		})
 	}
+	// kitchen's stock and coming (her host's settings over its tools' fields) are its host.yaml's beside its port, as
+	// its ontology.yaml's were. CONTROL: a host.yaml without them reads no stock and nothing coming.
+	t.Run("kitchen: its stock and what is coming", func(t *testing.T) {
+		withHost := func(host string) string {
+			dir := onlyThe(t, "kitchen", "port.rows", nil)
+			os.WriteFile(filepath.Join(dir, "host.yaml"), []byte(host), 0o600)
+			return dir
+		}
+		b, err := os.ReadFile("testdata/adapters/kitchen/host.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		byRows := []Plugin{{Name: "kitchen", Path: withHost(string(b))}}
+		byYAML := []Plugin{{Name: "kitchen", Path: onlyThe(t, "kitchen", "ontology.yaml", nil)}}
+		on := func(string) bool { return false }
+		if a, b := fmt.Sprint(stocksOf(byRows, on, t.Logf)), fmt.Sprint(stocksOf(byYAML, on, t.Logf)); a != b || !strings.Contains(a, "kitchen_stock") {
+			t.Errorf("its stock from its host.yaml %s, from its YAML %s", a, b)
+		}
+		if a, b := fmt.Sprint(comingsOf(byRows, on, t.Logf)), fmt.Sprint(comingsOf(byYAML, on, t.Logf)); a != b || !strings.Contains(a, "kitchen_week") {
+			t.Errorf("what is coming from its host.yaml %s, from its YAML %s", a, b)
+		}
+		none := []Plugin{{Name: "kitchen", Path: withHost("readings: {tool: kitchen_readings}\ntold: {tool: kitchen_told}\n")}}
+		if s, c := stocksOf(none, on, nil), comingsOf(none, on, nil); len(s) != 0 || len(c) != 0 {
+			t.Errorf("CONTROL: a host.yaml without stock or coming read %v and %v", s, c)
+		}
+	})
 	t.Run("CONTROL: a port that says following a feed is removing one", func(t *testing.T) {
 		other := onlyThe(t, "feeds", "port.rows", func(s string) string {
 			return strings.Replace(s, "h feeds_follow add feed", "h feeds_follow remove feed", 1)

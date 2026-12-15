@@ -480,6 +480,9 @@ func stepTools(ps []Plugin, disabled map[string]bool, builtins map[string]string
 	for plugin, dir := range builtins {
 		add(plugin, dir)
 	}
+	for _, tools := range out { // the same each time: a deed's tools in their names' order, not the maps'
+		sort.Strings(tools)
+	}
 	return out
 }
 
