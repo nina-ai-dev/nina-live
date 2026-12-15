@@ -102,14 +102,15 @@ func TestConsidersResultEndsWithWhatTheMemberAnswered(t *testing.T) {
 }
 
 // CONTROL for A1's taking back (unsaid): a deed that went out keeps her rules' sentences for it in consider's result
-// (the cold bedroom's heater: agency's "I begin a heating.", the way's "I will begin the heating."), with what came of
+// (the cold bedroom's heater: agency's "I begin a heating: none goes on here.", the way's "I will begin the
+// heating."), with what came of
 // it after them. Only a deed the member answered as not done loses them (TestHerVoiceIsNotToldAnUnreachableDeedIsDone).
 func TestADeedThatWentOutKeepsItsRulesSentences(t *testing.T) {
 	h := newMemberHome(t)
 	r := h.open(t)
 	h.cold(t, r)
 	_, text := r.k.lift(thePerson, "wanted", "temperature", "fair", "here", "", "")
-	for _, s := range []string{"I begin a heating.", "I will begin the heating.", "to begin the heating was done"} {
+	for _, s := range []string{"I begin a heating: none goes on here.", "I will begin the heating.", "to begin the heating was done"} {
 		if !strings.Contains(text, s) {
 			t.Errorf("consider's result lost %q: %s", s, text)
 		}

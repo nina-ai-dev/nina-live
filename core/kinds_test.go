@@ -10,8 +10,10 @@ import (
 	"time"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -19,16 +21,17 @@ import (
 // kindsHome: a provider's home of a kitchen with a counter lamp, a dehumidifier (its device class said) and a
 // humidifier with none, and a garage with a blind and a garage door; the orders it was given, by entity.
 type kindsHome struct {
-	mu   sync.Mutex
-	sent []string
-	core *Core // its states read back into her world a moment after an order, as Home Assistant reports them
+	mu    sync.Mutex
+	sent  []string
+	extra []semhome.DDevice // more of the home's things (a window's contact)
+	core  *Core             // its states read back into her world a moment after an order, as Home Assistant reports them
 }
 
 func (h *kindsHome) Discovered(context.Context, bool) []*semhome.Discovered {
 	onoff := map[string]map[string]string{"power": {"off": "off", "*": "on"}}
 	openshut := map[string]map[string]string{"motion": {"open": "open", "closed": "shut"}}
 	power, motion := []string{"power"}, []string{"motion"}
-	return []*semhome.Discovered{{Source: "rig", Rooms: []semhome.DRoom{{UID: "k1", Name: "Kitchen"}, {UID: "g1", Name: "Garage"}},
+	d := []*semhome.Discovered{{Source: "rig", Rooms: []semhome.DRoom{{UID: "k1", Name: "Kitchen"}, {UID: "g1", Name: "Garage"}},
 		Devices: []semhome.DDevice{
 			{UID: "lamp", Name: "Counter lamp", Room: "k1", Kind: "light", Entity: "light.counter", Can: power, Read: onoff},
 			{UID: "dry", Name: "Dryer", Room: "k1", Kind: "dehumidifier", Entity: "humidifier.dryer", Class: "dehumidifier",
@@ -39,7 +42,14 @@ func (h *kindsHome) Discovered(context.Context, bool) []*semhome.Discovered {
 			{UID: "door", Name: "Garage door", Room: "g1", Kind: "door", Entity: "cover.garage_door", Class: "garage",
 				Can: motion, Read: openshut},
 		}}}
+	d[0].Devices = append(d[0].Devices, h.extra...)
+	return d
 }
+
+// kitchenWindow: the kitchen window's contact, a binary_sensor of device class window: on while it is open.
+var kitchenWindow = semhome.DDevice{UID: "win", Name: "Kitchen window", Room: "k1", Kind: "sensor", Entity: "binary_sensor.kitchen_window",
+	Class: "window", Modes: map[string]semhome.Options{"window_open": {Options: []string{"on", "off"}}},
+	Read: map[string]map[string]string{"window_open": {"on": "on", "off": "off"}}}
 
 func (h *kindsHome) Carry(o semhome.Order) error {
 	h.mu.Lock()
@@ -61,9 +71,9 @@ func (h *kindsHome) orders() []string {
 	return slices.Clone(h.sent)
 }
 
-// kindsRig: a core over kindsHome, everybody asking as everybody ("": the owner).
-func kindsRig(t *testing.T, everybody string) (*Core, *kindsHome) {
-	home := &kindsHome{}
+// kindsRig: a core over kindsHome (and EXTRA things of it), everybody asking as everybody ("": the owner).
+func kindsRig(t *testing.T, everybody string, extra ...semhome.DDevice) (*Core, *kindsHome) {
+	home := &kindsHome{extra: extra}
 	rigConfig = func(c *Config) { c.Discovered, c.Carrier, c.Everybody = home.Discovered, home, everybody }
 	t.Cleanup(func() { rigConfig = nil })
 	r := newRig(t, tasks.All)
@@ -77,9 +87,11 @@ func kindsRig(t *testing.T, everybody string) (*Core, *kindsHome) {
 // THE DEVICES CARD'S DEEDS ARE EACH DEVICE'S KIND'S (s-bc9a6dee, the devices card over kinds): the card's verbs are over
 // Home Assistant's kinds (nina-narratives devices/devices/port.llp), each device's kind declared by its label (its
 // entity's domain and device class: ha.llp known_as). ON on the dryer alone is begin dehumidifying, never lighting.
-// "Everything off in the kitchen" is asked once for each class among its devices: the lamp's end lighting and the
-// dryer's end dehumidifying both go, and the reply says each. CONTROL: the mister, a humidifier with no device class,
-// has no label, so its kind is never declared: it is not done, never guessed, and it blocks neither of the others.
+// "Everything off in the kitchen" is one question to her rules (abstract rooms: asked_all over function, the class
+// above both, and her sweep asks each kind that goes on there): the lamp's end lighting and the dryer's end
+// dehumidifying both go, each device's call on its pass with no second question, and the reply says each. CONTROL: the
+// mister, a humidifier with no device class, has no label, so its kind is never declared: it is not done, never
+// guessed, and it blocks neither of the others.
 func TestEverythingOffIsAskedForEachKind(t *testing.T) {
 	k, home := kindsRig(t, "")
 	for _, e := range []string{"light.counter", "humidifier.dryer", "humidifier.mister"} {
@@ -106,19 +118,42 @@ func TestEverythingOffIsAskedForEachKind(t *testing.T) {
 		k.Log.Read(ctx, from, func(e nlog.Event) error {
 			var c struct{ To, What string }
 			if e.Kind == "crossing" && json.Unmarshal(e.Data, &c) == nil && c.To == "director" {
-				deeds = append(deeds, strings.Fields(c.What)[0])
+				for _, a := range strings.Fields(c.What) {
+					if strings.HasPrefix(a, "asked") {
+						deeds = append(deeds, a)
+					}
+				}
 			}
 			return nil
 		})
 		return deeds
 	}
-	if a := asked(from); len(a) != 2 || !slices.Contains(a, "asked(end,lighting)") || !slices.Contains(a, "asked(end,dehumidifying)") {
-		t.Errorf("her director was asked %v, want end lighting and end dehumidifying, once each", a)
+	if a := asked(from); !slices.Equal(a, []string{"asked_all(end,function,here)"}) {
+		t.Errorf("her director was asked %v, want everything function there, once", a)
 	}
 	from = k.Log.Last()
 	out = k.Call(ctx, "home_devices", map[string]any{"intent": "ON", "device": "dryer"})
 	if a := asked(from); out.Status != "done" || !slices.Equal(a, []string{"asked(begin,dehumidifying)"}) {
 		t.Errorf("on the dryer: %s %q, her director asked %v, want begin dehumidifying (never lighting)", out.Status, out.Text, a)
+	}
+}
+
+// EVERYTHING OFF ASKS ONLY WHAT GOES ON (abstract rooms: the world's family going_on | still): the lamp is off and the
+// dryer on. "Everything off in the kitchen" is one question; her sweep asks the dryer's end dehumidifying, which goes,
+// and not the lamp's: nothing of lighting goes on there, and the reply says so. Only the dryer is ordered off. CONTROL:
+// with the lamp on as well, both go (TestEverythingOffIsAskedForEachKind).
+func TestEverythingOffAsksOnlyWhatGoesOn(t *testing.T) {
+	k, home := kindsRig(t, "")
+	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.counter", State: "off"}})
+	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "humidifier.dryer", State: "on"}})
+	out := k.Call(context.Background(), "home_devices", map[string]any{"intent": "OFF", "room": "kitchen"})
+	t.Logf("%s: %s", out.Status, out.Text)
+	if out.Status != "done" || !strings.Contains(out.Text, "kitchen_dryer (dehumidifying)") ||
+		!strings.Contains(out.Text, "kitchen_counter_lamp (lighting: Not asked") {
+		t.Errorf("everything off, the lamp off already: %s %q, want the dryer done and the lamp not asked", out.Status, out.Text)
+	}
+	if sent := home.orders(); !slices.Equal(sent, []string{"turn_off humidifier.dryer"}) {
+		t.Errorf("orders %v, want only the dryer turned off", sent)
 	}
 }
 
@@ -174,5 +209,75 @@ func TestHerOwnDeedInARoomIsItsClasssDevicesOnly(t *testing.T) {
 	}
 	if out, sent := on("heating"); out.Status != "refused" || len(sent) != 0 {
 		t.Errorf("CONTROL: her begin heating in a kitchen with no heater: %s %q, orders %v", out.Status, out.Text, sent)
+	}
+}
+
+// HER BEGIN OF AIRING IN A ROOM WITH NO FAN IS PROPOSED (nina-controller, s-bc9a6dee: not going on is a fact of the
+// place, device or not): the kitchen has no fan, so the world says still(airing, here) there, and her own idea to begin
+// the airing is proposed (the carriers decide: one that asks the person to open a window, or none, and her rules say
+// it is unreachable). CONTROL: the kitchen window's contact reads open; it signs airing (the devices port: signs), so
+// the airing goes on there, and no begin follows.
+func TestHerBeginOfAiringInARoomWithNoFanIsProposed(t *testing.T) {
+	k, _ := kindsRig(t, "", kitchenWindow)
+	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "binary_sensor.kitchen_window", State: "off"}})
+	kitchen := ""
+	k.World.Home.W.Lock()
+	for id, e := range k.World.Home.W.Entries {
+		if e.Name == "Kitchen" && e.Kind == sw.KPlace {
+			kitchen = id
+		}
+	}
+	k.World.Home.W.Unlock()
+	idea := func() (out []string) {
+		var err error
+		k.Home.Hold(func() { out, err = k.gate.L.Consider(ontolink.Frame{"room": kitchen}, "idea(begin,airing)") })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if out := idea(); !slices.Contains(out, "propose(begin,airing)") || !slices.Contains(out, "still(airing,here)") {
+		t.Errorf("her idea to begin the airing in the kitchen (%s), with no fan: %v, want it proposed, the airing still", kitchen, out)
+	}
+	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "binary_sensor.kitchen_window", State: "on"}})
+	if out := idea(); slices.Contains(out, "propose(begin,airing)") || !slices.Contains(out, "going_on(airing,here)") {
+		t.Errorf("CONTROL: the kitchen window open: %v, want the airing going on and nothing proposed", out)
+	}
+}
+
+// A VENTILATION UNIT KEEPS ITS AIRING AND ITS HEATING (the home map's unit: a recuperator by its label, air port
+// known_as; its heater a sensor that signs heating): in the bedroom (r1, as a question's frame names it), with the
+// unit stopped and its heater off, both are still; the unit running is airing going on; its heater on is heating going
+// on. CONTROL: the living room's unit (r2) is not the bedroom's.
+func TestAVentilationUnitKeepsItsAiringAndItsHeating(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	rows := func(room string) map[string]bool {
+		out := map[string]bool{}
+		for _, g := range r.k.goingRows(ontolink.Frame{"room": room}) {
+			if g.Class == "airing" || g.Class == "heating" {
+				out[g.Class] = g.On
+			}
+		}
+		return out
+	}
+	state := func(e, s string) {
+		r.k.World.Apply(semhome.Event{At: r.k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: s}})
+	}
+	if got := rows("r1"); len(got) != 2 || got["airing"] || got["heating"] {
+		t.Errorf("the bedroom's unit stopped, its heater off: %v, want both still", got)
+	}
+	for _, f := range []string{"supply", "extract"} {
+		state("fan.bedroom_badriom_"+f+"_fan", "on")
+	}
+	if got := rows("r1"); !got["airing"] || got["heating"] {
+		t.Errorf("the bedroom's unit running: %v, want airing going on, heating still", got)
+	}
+	state("switch.bedroom_badriom_heater", "on")
+	if got := rows("r1"); !got["airing"] || !got["heating"] {
+		t.Errorf("its heater on: %v, want both going on", got)
+	}
+	if got := rows("r2"); got["airing"] || got["heating"] {
+		t.Errorf("CONTROL: the living room's unit is not the bedroom's: %v", got)
 	}
 }

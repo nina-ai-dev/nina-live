@@ -244,7 +244,13 @@ func TestHerDirectorHasTheEdgeNotAReading(t *testing.T) {
 		t.Error("CONTROL: within")
 	}
 	for _, d := range r.stockRows() {
-		if d["edge"] == "short(food)" && fmt.Sprint(d["concluded"]) != "[short(food)]" {
+		var concluded []string // what the beat left, less the world's family (going.go), a reading like at(..)
+		for _, x := range strings.Fields(strings.Trim(fmt.Sprint(d["concluded"]), "[]")) {
+			if !strings.HasPrefix(x, "still(") && !strings.HasPrefix(x, "going_on(") {
+				concluded = append(concluded, x)
+			}
+		}
+		if d["edge"] == "short(food)" && fmt.Sprint(concluded) != "[short(food)]" {
 			t.Errorf("the edge alone concluded %v", d["concluded"])
 		}
 	}

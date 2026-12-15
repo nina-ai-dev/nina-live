@@ -55,9 +55,10 @@ func (k *Core) gateOf(d metishome.DirectorImage) (metishome.DirectorGate, error)
 		if k.ownerNear() { // a reading: the owner's paired phone is near her (quiet.go)
 			world = append(world, "owner_near")
 		}
-		world = append(world, k.levelAtoms()...)  // the home's levels (core/levels.go)
-		world = append(world, k.comingAtoms()...) // what is planned for today (core/coming.go)
-		world = k.loopWorld(world)                // what was said and stands, laid over what is read (core/loop.go)
+		world = append(world, k.levelAtoms()...)             // the home's levels (core/levels.go)
+		world = append(world, k.comingAtoms()...)            // what is planned for today (core/coming.go)
+		world = k.loopWorld(world)                           // what was said and stands, laid over what is read (core/loop.go)
+		world = append(world, goingAtoms(k.goingRows(f))...) // what goes on in the frame's place, the world's family (core/going.go)
 		if standing && ok && f["routine"] != "" {
 			world = append(world, fmt.Sprintf("consented(%s,%s)", deed, class))
 		}
