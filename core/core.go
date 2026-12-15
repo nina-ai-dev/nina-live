@@ -184,6 +184,8 @@ type Core struct {
 	judgedOnce   sync.Once
 	subjectHome  bool                // a subject package served: the world holds the home its providers found (rediscover.go)
 	subjectTakes map[string][]string // a subject package served → the occurrences it takes (its subject.yaml)
+	slotsMu      sync.Mutex
+	slots        map[string]map[string]dagent.SlotCalls // a package's card's calls slots (cardSlots), read once
 	framedMu     sync.Mutex
 	framed       map[string][]string                // a subject package → its last subject's devices, by handle (pluginhealth.go)
 	rediscoverMu sync.Mutex                         // one discovery at a time, hers (an ask while one runs waits for it)
@@ -1682,9 +1684,6 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		return metishome.Outcome{Status: "refused", Text: "Home controls are unavailable. See the premises status in Settings."}
 	}
 	args = k.soleIntent(tool, args)
-	if tool == "home_scenes" && !k.Cfg.Composed && args["except"] != nil && args["except"] != "" {
-		return metishome.Outcome{Status: "refused", Text: "This home cannot apply a scene with an exception. Which individual changes do you want?"}
-	}
 	if tool == "home_routines" && k.Routines != nil { // what its words name, before the rules answer from it
 		if in, _ := args["intent"].(string); strings.EqualFold(strings.TrimSpace(in), "KEEP") && args["by"] == nil {
 			args = maps.Clone(args) // whose yes it is, and the words it was said in: kept with the routine
@@ -1749,9 +1748,6 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	}
 	if o.Status == "error" {
 		k.Log.Diagnostic(k.Cfg.Now(), "core", tool, o.Text)
-		if u := o.Unplaced; tool == "home_scenes" && u != nil && u.Why == dagent.NoneThere && u.Slot == "except" {
-			return metishome.Outcome{Status: "refused", Text: "I can't find that exception in this home. Which room or light should I leave as it is?", Unplaced: u}
-		}
 		if q := k.unplacedText(tool, args, o.Unplaced); q != "" { // what was not placed goes with it, for her own deeds' callers
 			return metishome.Outcome{Status: "refused", Text: q, Unplaced: o.Unplaced}
 		}
@@ -2092,31 +2088,13 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 					delete(args, "for_minutes")
 					delete(args, "manner") // the manner is never the model's to name
 				}
-				check, msg := "scene scope", ""
-				if name == "home_scenes" && k.subjectTakesMode(args) {
-					// its lights are a subject package's, through the world: the exception is checked against the home
-					// the world found, and passed on in the person's words (HOME-MODEL.md §10 step 7)
-					except, refusal := dialoguegate.CheckSceneSweepIn(ctx, args, k.World.Home.Called)
-					check, msg = "scene scope", refusal
-					if ex, _ := args["except"].(string); refusal == "" && except != ex {
-						args = maps.Clone(args)
-						if except == "" {
-							delete(args, "except")
-						} else {
-							args["except"] = except
-						}
-					}
-				} else if name == "home_scenes" {
-					var home *semhome.Map
-					if k.World != nil && k.World.Home != nil {
-						home = k.World.Home.M
-					}
-					role, refusal := dialoguegate.CheckSceneSweep(ctx, args, home)
-					check, msg = "scene scope", refusal
-					if role != "" {
-						args = maps.Clone(args)
-						args["except"] = role
-					}
+				// a slot whose words call things of the home (its card's {calls: home}): each part one thing, or all
+				// one plural calls, else the card's question; on a verb it does not go with, it is dropped
+				check, msg := "slot calls", ""
+				if a, refusal := k.slotCalls(name, args); refusal != "" {
+					msg = refusal
+				} else {
+					args = a
 				}
 				if msg != "" {
 					dialoguegate.RecordToolVerdict(ctx, check, dialoguegate.Clarify, msg, true)
@@ -2465,20 +2443,102 @@ func saidWord(w string) string {
 	return "'" + w + "'"
 }
 
-// subjectTakesMode: whether a subject package she serves takes the mode a scene call sets as an occurrence (a dark
-// mode: the lights' occurrence on the home, less the exception: HOME-MODEL.md §10 step 7).
-func (k *Core) subjectTakesMode(args map[string]any) bool {
-	mode, _ := args["intent"].(string)
-	mode = strings.ToLower(strings.TrimSpace(mode))
-	if mode == "" || k.World == nil || k.World.Home == nil {
-		return false
+// slotCalls: a call's slots that call things of the home, as its card declares them (intent.yaml's
+// {calls: home, many, verbs, ask}: dagent.Spec.Slots, adhoc-to-rules H3), checked against the home the world found
+// (Home.Calls). Each part (comma-separated when many) must call one room or device, or be one plural that calls all
+// it names; otherwise the card's question, since the world would leave none of them out. On a verb the slot does not
+// go with, it is dropped. The words are passed on as the person said them (the world reads its articles and plurals).
+// args: the call's, a copy when a slot changed; refusal: the question.
+func (k *Core) slotCalls(tool string, args map[string]any) (map[string]any, string) {
+	slots := k.cardSlots(strings.TrimPrefix(tool, "home_"))
+	if len(slots) == 0 {
+		return args, ""
 	}
-	for _, takes := range k.subjectTakes {
-		if slices.Contains(takes, mode) {
-			return true
+	var calls func(string) ([]string, bool)
+	if k.World != nil && k.World.Home != nil {
+		calls = k.World.Home.Calls
+	}
+	return checkSlotCalls(slots, args, calls)
+}
+
+// checkSlotCalls is slotCalls' check, the home's Calls given (nil: no home found, nothing can be checked).
+func checkSlotCalls(slots map[string]dagent.SlotCalls, args map[string]any, calls func(string) ([]string, bool)) (map[string]any, string) {
+	verb, _ := args["intent"].(string)
+	out, copied := args, false
+	set := func(k string, v any) {
+		if !copied {
+			out, copied = maps.Clone(args), true
+		}
+		if v == nil {
+			delete(out, k)
+		} else {
+			out[k] = v
 		}
 	}
-	return false
+	names := slices.Sorted(maps.Keys(slots))
+	for _, slot := range names {
+		sc := slots[slot]
+		v, has := args[slot]
+		if !has || v == nil {
+			continue
+		}
+		if !sc.For(strings.ToUpper(strings.TrimSpace(verb))) {
+			set(slot, nil)
+			continue
+		}
+		ask := sc.Ask
+		if ask == "" {
+			ask = "Which " + strings.ReplaceAll(slot, "_", " ") + " do you mean?"
+		}
+		words, isStr := v.(string)
+		if !isStr {
+			return args, ask
+		}
+		parts := []string{words}
+		if sc.Many {
+			parts = strings.Split(words, ",")
+		}
+		var kept []string
+		for _, part := range parts {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			if calls == nil {
+				return args, ask
+			}
+			if hs, all := calls(part); len(hs) == 0 || len(hs) > 1 && !all {
+				return args, ask
+			}
+			kept = append(kept, part)
+		}
+		if joined := strings.Join(kept, ", "); joined != words {
+			if joined == "" {
+				set(slot, nil)
+			} else {
+				set(slot, joined)
+			}
+		}
+	}
+	return out, ""
+}
+
+// cardSlots: package pkg's card's slots that call things of the home (dagent.Spec.Slots), read once.
+func (k *Core) cardSlots(pkg string) map[string]dagent.SlotCalls {
+	k.slotsMu.Lock()
+	defer k.slotsMu.Unlock()
+	if s, ok := k.slots[pkg]; ok {
+		return s
+	}
+	var out map[string]dagent.SlotCalls
+	if spec, err := dagent.LoadSpec(filepath.Join(k.Cfg.Root, "domains", pkg, "intent.yaml")); err == nil {
+		out = spec.Slots
+	}
+	if k.slots == nil {
+		k.slots = map[string]map[string]dagent.SlotCalls{}
+	}
+	k.slots[pkg] = out
+	return out
 }
 
 // subjectPackages: whether a package she serves is a subject package (a subject.yaml beside its program: its rules

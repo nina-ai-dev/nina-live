@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/habits"
@@ -65,6 +66,8 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 		{"a light", "AWAY", "reading lamp", "", []string{"l1", "l2"}, false},
 		{"a light by another of its names", "AWAY", "floor lamp", "", []string{"l2", "l3"}, false},
 		{"a name two lights share needs a question", "AWAY", "shared lamp", "", nil, true},
+		{"a room with its article", "NIGHT", "the living room", "", []string{"l2"}, false},
+		{"a room's lights, both of them (one plural)", "NIGHT", "the living room lights", "", []string{"l2"}, false},
 		{"night through habits", "NIGHT", "", "", []string{"l1", "l2", "l3"}, false},
 		{"unknown exception", "NIGHT", "patio", "", nil, true},
 	} {
@@ -157,5 +160,55 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 				t.Fatalf("home mode applied %q, want %q", appliedMode, wantMode)
 			}
 		})
+	}
+}
+
+// A slot whose words call things of the home (the scenes card's except: {calls: home, many, verbs, ask}) is checked
+// against the home the world found, by the card's declaration and no tool's or verb's name in Go (adhoc-to-rules H3;
+// the table of dialoguegate's TestASweepsExceptionIsAPlaceOfTheHome, moved): each part calls one thing, or is one
+// plural that calls all it names; else the card's question. On a verb the slot does not go with it is dropped; the
+// words go on as said. CONTROL: no home found asks, and the call's own args are never changed.
+func TestASlotThatCallsTheHomeIsChecked(t *testing.T) {
+	ask := "Which room or light should I leave as it is when I apply the scene?"
+	slots := map[string]dagent.SlotCalls{"except": {Calls: "home", Many: true, Verbs: []string{"NIGHT", "AWAY"}, Ask: ask}}
+	home := map[string][]string{"living room": {"r2"}, "the bedroom": {"r1"}, "shared lamp": {"l1", "l3"}, "kitchen lights": {"k1", "k2"}}
+	calls := func(w string) ([]string, bool) { return home[w], strings.HasSuffix(w, "lights") }
+	for _, c := range []struct {
+		intent, except string
+		want           any // the except passed on (nil: none)
+		asked          bool
+	}{
+		{"NIGHT", "", "", false},
+		{"NIGHT", "living room", "living room", false},
+		{"AWAY", "the bedroom", "the bedroom", false},
+		{"NIGHT", "the patio", nil, true},
+		{"AWAY", "shared lamp", nil, true},                   // two things, one name: which?
+		{"NIGHT", "kitchen lights", "kitchen lights", false}, // two things, one plural: both
+		{"NIGHT", "living room, the bedroom", "living room, the bedroom", false},
+		{"NIGHT", " living room ,  ", "living room", false},
+		{"NIGHT", "living room, the patio", nil, true},
+		{"MOOD", "the patio", nil, false}, // not its verb: dropped, not asked
+		{"", "the patio", nil, false},
+	} {
+		args := map[string]any{"intent": c.intent, "except": c.except}
+		got, q := checkSlotCalls(slots, args, calls)
+		if (q != "") != c.asked || c.asked && q != ask {
+			t.Errorf("%s %q: question %q", c.intent, c.except, q)
+			continue
+		}
+		if args["except"] != c.except {
+			t.Errorf("%s %q: the call's own args changed to %v", c.intent, c.except, args["except"])
+		}
+		if !c.asked {
+			if v, has := got["except"]; c.want == nil && has || c.want != nil && v != c.want {
+				t.Errorf("%s %q: except passed on as %v (%v), want %v", c.intent, c.except, v, has, c.want)
+			}
+		}
+	}
+	if _, q := checkSlotCalls(slots, map[string]any{"intent": "NIGHT", "except": "living room"}, nil); q != ask {
+		t.Errorf("CONTROL: no home found: %q", q)
+	}
+	if _, q := checkSlotCalls(map[string]dagent.SlotCalls{"except": {Calls: "home"}}, map[string]any{"intent": "NIGHT", "except": "the patio"}, calls); q != "Which except do you mean?" {
+		t.Errorf("a card without its ask: %q", q)
 	}
 }
