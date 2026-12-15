@@ -1,0 +1,14 @@
+% nina-travel-plugin's adapter as a port (nina-live skills/nina/plugin-writing 4d): three reads, six notions, one skill.
+catalog travel_adapter_port 1.
+include "ontology/port/terms.llp".
+
+type travel_own < own {travel_stops travel_journeys travel_departures}.
+
+type travel_notion < notion {stop journey leg departure disruption carrier}.
+stands_for(stop, exact, stop). stands_for(journey, exact, journey). stands_for(leg, exact, leg).
+stands_for(departure, exact, departure). stands_for(disruption, exact, disruption).
+stands_for(carrier, exact, service_agent).
+
+type travel_skill < skill {travel}.
+provides(travel, journey). provides(travel, leg). provides(travel, stop). provides(travel, departure).
+provides(travel, disruption).

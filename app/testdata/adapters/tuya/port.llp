@@ -1,0 +1,26 @@
+% Tuya's adapter as a port (nina-live skills/nina/plugin-writing 4d), for what migrates now: its light. Its switch
+% and its thermometer wait for her ontology's alignment with Home Assistant's device classes.
+catalog tuya_adapter_port 1.
+include "ontology/port/terms.llp".
+
+type tuya_light < individual open.
+is_a(X, lighting) :- X : tuya_light.
+
+type tuya_verb < offered {on off brightness}.
+does(on, begin, X) :- X : tuya_light.
+does(off, end, X) :- X : tuya_light.
+does(brightness, set, X) :- X : tuya_light.
+type tuya_cmd < command {tuya_control}.
+runs(on, tuya_control). runs(off, tuya_control). runs(brightness, tuya_control).
+type tuya_slot < slot {action}.
+type tuya_setting < setting {on off brightness}.
+by(on, action, on). by(off, action, off). by(brightness, action, brightness).
+
+type tuya_own < own {tuya_devices tuya_sensors}.
+
+type tuya_notion < notion {light}.
+stands_for(light, broad, lighting).
+
+type tuya_gauge < sensor {temperature humidity}.
+reads_as(temperature, temperature, here).
+reads_as(humidity, humidity, here).

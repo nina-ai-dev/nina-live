@@ -112,14 +112,11 @@ func (t toolTie) deed(args map[string]any) (string, string) {
 	return d.Deed, d.Class
 }
 
-// readAdapter reads a plugin folder's ontology.yaml → its tools' ties (nil: no file, or one that does not read: every
-// tool hidden, and why).
+// readAdapter reads a plugin folder's adapter → its tools' ties (adapterport.go: its port.rows, else its
+// ontology.yaml; nil: none, or one that does not read: every tool hidden, and why).
 func readAdapter(dir string) (map[string]toolTie, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "ontology.yaml"))
-	if err != nil {
-		return nil, fmt.Errorf("no ontology.yaml")
-	}
-	return parseAdapter(b)
+	a, err := adapterOf(dir)
+	return a.ties, err
 }
 
 // parseAdapter: an ontology.yaml's tools' ties.
@@ -519,19 +516,10 @@ func manifestLine(dir string) string {
 	return strings.TrimSpace(m.Line)
 }
 
-// providesOf: an adapter's provides: (its skills and the classes each is provided for).
+// providesOf: an adapter's provides (its skills and the classes each is provided for): adapterport.go.
 func providesOf(dir string) map[string][]string {
-	b, err := os.ReadFile(filepath.Join(dir, "ontology.yaml"))
-	if err != nil {
-		return nil
-	}
-	var a struct {
-		Provides map[string][]string `yaml:"provides"`
-	}
-	if yaml.Unmarshal(b, &a) != nil {
-		return nil
-	}
-	return a.Provides
+	a, _ := adapterOf(dir)
+	return a.provides
 }
 
 // askedAs: a class of hers in the person's own words for it, where theirs are not the ontology's (the user,

@@ -1,0 +1,15 @@
+# nina-travel-plugin's adapter (00b6584), its watch left out: watch, stock and coming are her host's settings
+# (host.yaml), not casts. The port beside it says the same.
+ontology: nina_ontology
+entities:
+  stop: {class: stop}
+  journey: {class: journey}
+  leg: {class: leg}
+  departure: {class: departure}
+  disruption: {class: disruption}
+  carrier: {class: service_agent}
+tools:
+  travel_stops: read
+  travel_journeys: read
+  travel_departures: read
+provides: {travel: [journey, leg, stop, departure, disruption]}

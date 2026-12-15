@@ -1,0 +1,13 @@
+# Tuya's adapter as YAML, for what migrates now (its light; its switch and thermometer wait for her ontology's
+# alignment with Home Assistant's device classes: never a nearest class). The port beside it says the same.
+ontology: nina_ontology
+classes: {tuya_light: lighting}
+entities:
+  light: {class: lighting}
+tools:
+  tuya_devices: read
+  tuya_sensors: read
+  tuya_control: {class: tuya_light, by: action, deeds: {"on": begin, "off": end, brightness: set}}
+readings:
+  temperature: {quality: temperature, sphere: here}
+  humidity: {quality: humidity, sphere: here}
