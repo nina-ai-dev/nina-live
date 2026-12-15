@@ -1217,6 +1217,27 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			l, bent = "fair", ""
 		}
 	}
+	// under the member (step5-answers.md, O1 / O9): a level on the same side as the reading, or a relative word past
+	// fair, is the person's own request, carried by her voice on the device's card as they ask it: no pursuit, and no
+	// wish of her rules'. A level where nothing reads takes the word's side (O1): her rules' relative_unread, through the
+	// direction it says
+	if what == "wanted" && v.quality[q] && k.member() && (bent == "more" || bent == "less" || l == "high" || l == "low") {
+		side := map[string]string{"more": "high", "less": "low"}[bent]
+		if side == "" {
+			side = l
+		}
+		switch cur := k.loopLevel(q, "here"); {
+		case cur == "" && bent == "":
+			bent, l = map[string]string{"high": "more", "low": "less"}[l], ""
+		case cur == "fair" || cur == side:
+			k.loopLog("lift", map[string]any{"who": who, "what": what, "quality": q, "level": l, "direction": bent, "read": cur,
+				"request": "the person's own, on the device's card", "words": words})
+			return "done", fmt.Sprintf("By what your home reads, the %s is %s here already: what they ask goes past that, so "+
+				"it is their own request, not your home's wish, and nothing of your home's rules takes it up. Do it on the "+
+				"device as they ask, with that device's own tool, and say it is done only when the tool has done it.",
+				plainWord(q), cur)
+		}
+	}
 	// a relative word: a direction, never a level. Her rules say what it means from what is read here
 	if what == "wanted" && bent != "" {
 		if bent == "enough" && !v.quality[q] { // "that is enough": the one wish standing (localhost, 2026-12-11: refused for no quality)
