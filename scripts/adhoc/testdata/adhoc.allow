@@ -545,6 +545,10 @@ MECH1	core/held.go | Core.HoldTools | list | []any{"provider", "thing", "args"}
 MECH1	core/judged.go | readJudged | limit | len(f) < 2
 X2	core/keep.go | fromReading | test | strings.HasPrefix(a, "became(")
 NAR	core/keep.go | Core.startKeeping | edit | "her director started anew, its kept memory not put back: " + why
+X4	core/kinds.go | Core.byKinds | test | strings.TrimPrefix(tool, "home_")
+MECH2	core/kinds.go | Core.byKinds | test | r.Status == "done"
+MECH2	core/kinds.go | Core.byKinds | test | r.Status == "auto"
+NAR	core/kinds.go | Core.byKinds | edit | out.Text += " Not done: " + strings.Join(not, "; ") + ". Say which went and which did not, and why."
 X3	core/levels.go | roomsAt | test | level != "fair"
 X3	core/levels.go | Core.edgeFrameOf | test | x[1] != "here"
 M10	core/levels.go | Core.levels | test | l == "high"
