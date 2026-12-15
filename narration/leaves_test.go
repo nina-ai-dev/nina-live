@@ -86,3 +86,19 @@ func TestVentilationProposalKeepsItsActualSource(t *testing.T) {
 		}
 	}
 }
+
+// A host's failure told by a rule after the call was answered is an event of her reasoning that carries the outcome
+// (metis-runtime: an outcome no request asked for is still that outcome): its row says failed, never noticed; what
+// the host left says refused (revisor's narration-heldout.md: write_failed was told as [noticed]). CONTROL: the same
+// row without its status is noticed.
+func TestAFailureToldAfterTheCallIsNeverNoticed(t *testing.T) {
+	line := "It did not reach the shopping list, so it is not done."
+	for status, want := range map[string]string{"failed": "[failed] by move write failed", "refused": "[refused] by move write failed",
+		"": "[noticed] by move write failed"} {
+		r := row(t, "reasoning", "event", "agenda", map[string]any{"rule": "write_failed[C=shopping]", "status": status,
+			"reason": "It did not reach the shopping list, so it is not done", "text": line, "line": "agenda " + status + ": " + line})
+		if !strings.Contains(r.Text, want) {
+			t.Errorf("status %q: %s, want %s", status, r.Text, want)
+		}
+	}
+}

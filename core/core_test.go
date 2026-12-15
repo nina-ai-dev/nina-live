@@ -735,6 +735,32 @@ func TestTheAgendaSaysWhatTheCalendarAnswered(t *testing.T) {
 		o.Text != "It did not reach my calendar, so it is not done." {
 		t.Fatalf("the calendar failing: %s %q", o.Status, o.Text)
 	}
+	// the rules that tell what the host left or failed give the act's outcome, as the call's answer did: a row of
+	// her reasoning that whatever tells what she did reads as not done, never as a state she noticed (revisor's
+	// narration-heldout.md: write_failed was told as [noticed]). CONTROL: with the rules' outcome () again, no status.
+	ruled := func(rule string) (status string) {
+		deadline := time.Now().Add(5 * time.Second)
+		for status == "" && time.Now().Before(deadline) {
+			r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+				var d struct{ Rule, Status string }
+				json.Unmarshal(e.Data, &d)
+				if strings.HasPrefix(d.Rule, rule+"[") && d.Status != "" {
+					status = d.Status
+				}
+				return nil
+			}, "reasoning")
+			if status == "" {
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
+		return status
+	}
+	if got := ruled("write_failed"); got != "failed" {
+		t.Errorf("the rule that tells the failed write: status %q, want failed", got)
+	}
+	if got := ruled("left_theirs"); got != "refused" {
+		t.Errorf("the rule that tells what the host left: status %q, want refused", got)
+	}
 	cal.mu.Lock()
 	defer cal.mu.Unlock()
 	if len(cal.removed) != 1 {

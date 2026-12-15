@@ -3,7 +3,7 @@
 // (Google Calendar and Google Tasks: the phone sees them; Local Calendar and Local To-do for tests).
 // The rules decide where Nina may write; the host turns an accepted command and its payload (the
 // summary, the start, the duration, the due date) into calendar.create_event or todo.add_item, and
-// asserts failed(T) when Home Assistant refuses it.
+// asserts unwritten(T) when Home Assistant refuses it (her rule then gives the outcome failed).
 //
 // Every write is recorded (stream "agenda", through Save), so an item that comes back from the
 // phone is known as Nina's own; each also carries a mark in its description.
