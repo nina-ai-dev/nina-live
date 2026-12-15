@@ -1,0 +1,5 @@
+# Nina's own web search tied to her ontology (nina-narratives methodology/ONTOLOGY-FIRST.md; checked by
+# ontology/providers.py). It only reads: a search changes nothing in the world, hers or anyone's. Its one tool,
+# nina_web_search, is Nina's own (her web_search calls it; never offered to her tasks), so it is not listed here.
+ontology: nina_ontology
+provides: {search: [statement]}   # what the web says, each result a statement with its source (a page, a site)

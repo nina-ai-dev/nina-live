@@ -64,10 +64,12 @@ func onlyThe(t *testing.T, plugin, file string, change func(string) string) stri
 // AN ADAPTER READ AS ITS PORT IS THE SAME TO HER HOST AS ITS ONTOLOGY.YAML (s-bc9a6dee O4, step B; skills/nina/
 // plugin-writing 4d): a plugin that ships port.rows has its tools tied by them, its skills provided, its deeds listed
 // for plans and for what her tasks can do, as from the YAML it replaces. Two unrelated plugins: tuya (a device plugin
-// whose one tool is three deeds by its action, their class its light's is_a) and travel (reads, notions, a skill).
+// whose one tool is three deeds by its action, their class its light's is_a) and travel (reads, notions, a skill);
+// and host, prana, feeds and search, migrated after them (a read and a sign; reads and signs; reads, deeds on a record
+// and two skills; a skill alone).
 // CONTROL: a port that says one thing otherwise (brightness as begin) is told apart, so the comparison has teeth.
 func TestAnAdapterReadAsItsPortIsItsYAML(t *testing.T) {
-	for _, plugin := range []string{"tuya", "travel"} {
+	for _, plugin := range []string{"tuya", "travel", "host", "prana", "feeds", "search"} {
 		t.Run(plugin, func(t *testing.T) {
 			rows, yml := onlyThe(t, plugin, "port.rows", nil), onlyThe(t, plugin, "ontology.yaml", nil)
 			fromRows, err := adapterOf(rows)
@@ -93,6 +95,19 @@ func TestAnAdapterReadAsItsPortIsItsYAML(t *testing.T) {
 			}
 		})
 	}
+	t.Run("CONTROL: a port that says following a feed is removing one", func(t *testing.T) {
+		other := onlyThe(t, "feeds", "port.rows", func(s string) string {
+			return strings.Replace(s, "h feeds_follow add feed", "h feeds_follow remove feed", 1)
+		})
+		a, err := adapterOf(other)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := adapterOf(onlyThe(t, "feeds", "ontology.yaml", nil))
+		if slices.Equal(tieView(a.ties), tieView(b.ties)) {
+			t.Errorf("told the same: %v", tieView(a.ties))
+		}
+	})
 	t.Run("CONTROL: a port that says brightness is begin", func(t *testing.T) {
 		other := onlyThe(t, "tuya", "port.rows", func(s string) string {
 			return strings.Replace(s, "h brightness set *tuya_light", "h brightness begin *tuya_light", 1)
