@@ -73,11 +73,11 @@ func unsentVerb(t *testing.T, r *rig, key string) string {
 	t.Helper()
 	r.k.mbr.mu.Lock()
 	defer r.k.mbr.mu.Unlock()
-	rt, ok := r.k.mbr.unsent[key]
+	u, ok := r.k.mbr.unsent[key]
 	if !ok {
 		t.Fatalf("no cannot waits on %s", key)
 	}
-	return rt.verb
+	return u.route.verb
 }
 
 // WHAT HER VOICE IS TOLD IS THE LATEST (A1, rules-run-on step 4): the damp is wished away and the dehumidifier is
@@ -95,7 +95,7 @@ func TestConsidersResultEndsWithWhatTheMemberAnswered(t *testing.T) {
 		}
 	}
 	if !slices.ContainsFunc(texts, func(s string) bool {
-		return strings.Contains(s, "Since it was asked, what came of it: to begin the dehumidifying was not done")
+		return strings.Contains(s, "Since it was asked, what came of it: to begin the dehumidifying cannot be done here, so it was not done")
 	}) {
 		t.Errorf("the wish's result: %q", texts)
 	}

@@ -729,11 +729,8 @@ func TestAPluginToolDeclaredNeverCalledIsARoute(t *testing.T) {
 // voice's consider call gets back neither says nor implies that the dehumidifier was begun: her rules' sentence for
 // doing(D, K) is an intention, and when the member has answered before the result returns (here: unreachable), the
 // result says what became of the deed, not "you are on it". CONTROL (today): "I begin the dehumidifying. … Tell the
-// person in one sentence that you are on it.", with unreachable already told. Skipped until the fix; NINA_A1=1 runs it.
+// person in one sentence that you are on it.", with unreachable already told.
 func TestHerVoiceIsNotToldAnUnreachableDeedIsDone(t *testing.T) {
-	if os.Getenv("NINA_A1") == "" {
-		t.Skip("A1: consider's result says an unreachable deed as begun (doing's sentence, and the result built before the member's answer); NINA_A1=1 runs this contract")
-	}
 	h := newMemberHome(t)
 	r := h.open(t)
 	for _, v := range []float64{55, 70, 80, 82} {

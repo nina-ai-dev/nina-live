@@ -1512,7 +1512,13 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 				"to do, and call no device for it yourself."
 		}
 	}
-	text += k.memberSince(since, out) // what the member answered of its deeds meanwhile, last (A1)
+	// what the member answered of its deeds meanwhile, last (A1); a deed not done takes back "you are on it"
+	if after, notDone := k.memberSince(since, out); after != "" {
+		if notDone {
+			text = strings.ReplaceAll(text, " Tell the person in one sentence that you are on it.", "")
+		}
+		text += after
+	}
 	d["concluded"], d["text"] = out, text
 	k.loopLog("lift", d)
 	if noted != "" {
