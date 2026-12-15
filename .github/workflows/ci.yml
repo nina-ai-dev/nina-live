@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PIN_METIS_LANG: 9472496ddf9791c3badad3a0d92cc82547af2745   # metisc and libmetis_rt (as the catalog's certification)
+  PIN_METIS_LANG: d108108a55064133c5500dc7ed259cdecccfc9bf   # metisc and libmetis_rt (as the catalog's certification)
 
 jobs:
   test:
