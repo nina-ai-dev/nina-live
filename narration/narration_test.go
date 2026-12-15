@@ -773,3 +773,48 @@ func TestACutPromptIsToldByItsRows(t *testing.T) {
 		}
 	}
 }
+
+// TestTheCardIsToldInThePersonsLanguage: her telling is English (her voice's "why?" and the record read it: the user,
+// 2026-12-15, Nina is English inside); her screens' card, which reaches the person with no voice between, gets the
+// line rendered in the config's language. None set (English): one call, nothing rendered. Romanian: the second call renders
+// Shown in Romanian, and Text stays English. CONTROL: with no rendering (localized false), a Romanian config's card
+// gets no Shown and shows the English.
+func TestTheCardIsToldInThePersonsLanguage(t *testing.T) {
+	for _, lang := range []string{"English", "Romanian"} {
+		var asked []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			asked = append(asked, string(body))
+			line := "I turned on the kitchen light."
+			if bytes.Contains(body, []byte("You render one line")) {
+				line = "Am aprins lumina din bucătărie."
+			}
+			fmt.Fprintf(w, `{"message":{"content":%q},"done":true,"done_reason":"stop","prompt_eval_count":120}`+"\n", line)
+		}))
+		n := &Narrator{Rules: func(string) string { return "" }, Cfg: Config{URL: srv.URL, Lang: map[string]string{"English": "", "Romanian": "Romanian"}[lang]}}
+		n.defaults()
+		n.set, n.state = Settings{On: true, Provider: Local}, State{Available: true, Using: Local, Model: "gpt-oss:20b"}
+		rows := []Row{{Seq: 1, At: 1, Domain: "lights", Kind: "request", Status: "done", Verb: "ON", Device: "kitchen light",
+			Text: "lights (request) ON kitchen light: done"}}
+		n.tell(context.Background(), [][]Row{rows})
+		srv.Close()
+		h := n.History()
+		if len(h) != 1 {
+			t.Fatalf("%s: told %d", lang, len(h))
+		}
+		got := h[0]
+		if got.Text != "I turned on the kitchen light." || !strings.Contains(asked[0], "in English") {
+			t.Errorf("%s: her telling is not English: %q", lang, got.Text)
+		}
+		switch lang {
+		case "English":
+			if len(asked) != 1 || got.Shown != "" {
+				t.Errorf("English: %d calls, shown %q (want one call, nothing rendered)", len(asked), got.Shown)
+			}
+		case "Romanian":
+			if len(asked) != 2 || got.Shown != "Am aprins lumina din bucătărie." || !strings.Contains(asked[1], "Romanian") {
+				t.Errorf("Romanian: %d calls, shown %q", len(asked), got.Shown)
+			}
+		}
+	}
+}
