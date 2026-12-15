@@ -270,7 +270,7 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 				}
 				return "done", likesText(k.Taste.Top(kind, c), noun)
 			case "TELL":
-				if readOnly || dialoguegate.MemoryWriteSource(ctx) == "" {
+				if readOnly || dialoguegate.PersonWords(ctx) == "" {
 					return "refused", "Tell me your preference in this conversation."
 				}
 				if k.Music == nil || k.Taste == nil || k.Taste.Home == nil {
@@ -288,8 +288,13 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 				if liked {
 					d = 2
 				}
+				noted, refusal := k.judgeNote(ctx, "memory_tell", "note") // her agency: does the turn ask her to note it
+				if refusal != "" {
+					return "refused", "Tell me your preference in this conversation."
+				}
 				k.Taste.Prefer(st.ID(), k.Music.Context(), d)
 				k.Music.Told()
+				noted(true)
 				if liked {
 					return "done", fmt.Sprintf("Noted: the person loves %s; I'll choose it more.", stationLine(st, "", ""))
 				}
@@ -298,22 +303,33 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 				if readOnly {
 					return "refused", "Ask me directly to change a saved note."
 				}
-				source := dialoguegate.MemoryWriteSource(ctx)
+				source := dialoguegate.PersonWords(ctx)
 				fact, _ := a["fact"].(string)
 				fact = strings.TrimSpace(fact)
 				if strings.EqualFold(ask, "KEEP") {
 					if source == "" || !nlog.FactSupported(fact, source) {
 						return "refused", "Tell me what you want me to remember."
 					}
+					noted, refusal := k.judgeNote(ctx, "memory_keep", "note")
+					if refusal != "" {
+						return "refused", "Tell me what you want me to remember."
+					}
 					if err := k.Log.RememberFact(k.Cfg.Now(), fact, source); err != nil {
+						noted(false)
 						return "error", "I couldn't save that note."
 					}
+					noted(true)
 					return "done", fmt.Sprintf("Kept in my memory: %q (recall finds it).", fact)
 				}
 				if source == "" || fact != "" && !nlog.FactSupported(fact, source) {
 					return "refused", "Tell me which saved note you want me to forget."
 				}
+				ended, refusal := k.judgeNote(ctx, "memory_forget", "end")
+				if refusal != "" {
+					return "refused", "Tell me which saved note you want me to forget."
+				}
 				matches, err := k.Log.ForgetFact(source, fact)
+				ended(err == nil && len(matches) == 1)
 				if err != nil {
 					return "error", "I couldn't remove that saved note."
 				}
@@ -336,6 +352,18 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 		delete(props, "fact")
 	}
 	return tool
+}
+
+// judgeNote: whether her agency takes the turn as asking her to note what the person stated, or end a note of it
+// (adhoc-to-rules A10): deed note (KEEP, TELL) or end (FORGET) on a statement (activity: applies(note, statement),
+// applies(end, statement)), asked with the turn's force as a plugin's deed is: a request asks; a statement is heeded
+// for note and leaves the rest; a question, a supposition, a withdrawal leave it. No director to ask: nothing is
+// written. → done (what became of it), or the refusal.
+func (k *Core) judgeNote(ctx context.Context, tool, deed string) (func(ok bool), string) {
+	if k.gate == nil || k.Home == nil {
+		return nil, "her rules cannot be asked now"
+	}
+	return k.judgeDeed("memory", tool, deed, "statement", dialoguegate.Force(ctx), false)
 }
 
 // stop words: what an FTS query of the person's question would match everywhere.

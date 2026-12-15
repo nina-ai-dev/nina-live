@@ -8,9 +8,15 @@ import (
 
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
+// Whether a turn asks her to note it is her agency's (adhoc-to-rules A10: note or end on a statement, with the turn's
+// force), so the core under test asks a rig's director; what changed is read in the memory stream (asking her rules
+// journals the question itself).
 func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
+	withOntology(t, ontologyDir(t))
+	r := newRig(t, tasks.All)
 	path := filepath.Join(t.TempDir(), "nina.db")
 	L, err := nlog.Open(path)
 	if err != nil {
@@ -34,15 +40,19 @@ func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
 	if err := L.Episode(conversation, "preferences"); err != nil {
 		t.Fatal(err)
 	}
-	k := &Core{Log: L, Cfg: Config{WakeName: "Orla", Now: func() float64 { return 102 }}}
+	k := &Core{Log: L, Cfg: Config{WakeName: "Orla", Now: func() float64 { return 102 }}, gate: r.k.gate, Home: r.k.Home}
 	tool := k.MemoryTool()
 	ctx := context.Background()
+	memory := func() (n int) { // the memory stream's length: what a write or a removal changes
+		_ = L.Read(ctx, 0, func(nlog.Event) error { n++; return nil }, "memory")
+		return n
+	}
 	call := func(words, ask, fact string) (string, string) {
 		return tool.Call(dialoguegate.WithPersonWords(ctx, words), map[string]any{"ask": ask, "fact": fact})
 	}
 	const question = "What do you know about my preferences?"
 	const forget = "Orla, please forget the note that only says preferences."
-	last := L.Last()
+	last := memory()
 	// What the turn was is its interpreter's word (the call's force), not a reading of the words here: the same
 	// words with a request's force would write. A request still writes only what its words support.
 	for _, trial := range []struct{ force, words, ask, target string }{
@@ -58,25 +68,31 @@ func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
 		{"request", "", "KEEP", "preferences"},
 	} {
 		forced := dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, trial.words), trial.force)
-		if status, reply := tool.Call(forced, map[string]any{"ask": trial.ask, "fact": trial.target}); status != "refused" || L.Last() != last {
+		if status, reply := tool.Call(forced, map[string]any{"ask": trial.ask, "fact": trial.target}); status != "refused" || memory() != last {
 			t.Fatalf("an unauthorized %s from %q changed memory: %s %q", trial.ask, trial.words, status, reply)
 		}
 	}
 	// a statement tells her so, and is hers to remember ("I'm vegetarian": the live gate, 2026-12-10, where she said
 	// "I've made a note of that" and had no way to); what its words do not support is still refused
 	told := dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, "By the way, I'm vegetarian."), "statement")
-	if status, reply := tool.Call(told, map[string]any{"ask": "KEEP", "fact": "I love fishing"}); status != "refused" || L.Last() != last {
+	if status, reply := tool.Call(told, map[string]any{"ask": "KEEP", "fact": "I love fishing"}); status != "refused" || memory() != last {
 		t.Fatalf("CONTROL: a statement kept what it did not say: %s %q", status, reply)
 	}
 	if status, reply := tool.Call(told, map[string]any{"ask": "KEEP", "fact": "I'm vegetarian"}); status != "done" {
 		t.Fatalf("a statement was not remembered: %s %q", status, reply)
 	}
-	if status, reply := tool.Call(told, map[string]any{"ask": "FORGET", "fact": "I'm vegetarian"}); status != "done" {
+	// a statement asks for its note and nothing else (her agency heeds it for note only): the note is tidied away by
+	// a request (before A10 the statement's own turn ended it too)
+	if status, _ := tool.Call(told, map[string]any{"ask": "FORGET", "fact": "I'm vegetarian"}); status != "refused" {
+		t.Fatalf("a statement ended a note: %s", status)
+	}
+	tidy := dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, "Forget that I'm vegetarian."), dialoguegate.Request)
+	if status, reply := tool.Call(tidy, map[string]any{"ask": "FORGET", "fact": "I'm vegetarian"}); status != "done" {
 		t.Fatalf("tidying the statement's note away: %s %q", status, reply)
 	}
-	last = L.Last()
+	last = memory()
 	call(forget, "KEEP", "preferences")
-	if L.Last() != last {
+	if memory() != last {
 		t.Fatal("an existing note was duplicated")
 	}
 	if status, reply := call(forget, "FORGET", "preferences"); status != "done" || !strings.Contains(reply, `"preferences"`) {
@@ -114,13 +130,20 @@ func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
 	}
 }
 
+// ruled: a core of its own log that asks a rig's director whether the turn asks for a note (A10).
+func ruled(t *testing.T, L *nlog.Log) *Core {
+	withOntology(t, ontologyDir(t))
+	r := newRig(t, tasks.All)
+	return &Core{Log: L, Cfg: Config{Now: func() float64 { return 100 }}, gate: r.k.gate, Home: r.k.Home}
+}
+
 func TestGroundedMemoryParaphrasesAndAmbiguousRemoval(t *testing.T) {
 	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer L.Close()
-	k := &Core{Log: L, Cfg: Config{Now: func() float64 { return 100 }}}
+	k := ruled(t, L)
 	ctx := context.Background()
 	tool := k.MemoryTool()
 	call := func(words, ask, fact string) (string, string) {
@@ -175,7 +198,7 @@ func TestMemoryKeepsFactsWithTemporalWords(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer L.Close()
-	k := &Core{Log: L, Cfg: Config{Now: func() float64 { return 100 }}}
+	k := ruled(t, L)
 	tool := k.MemoryTool()
 	for _, fixture := range []struct{ words, fact string }{
 		{"Remember that I take my pills after breakfast", "I take my pills after breakfast"},
@@ -187,5 +210,20 @@ func TestMemoryKeepsFactsWithTemporalWords(t *testing.T) {
 		if status, reply := tool.Call(ctx, map[string]any{"ask": "KEEP", "fact": fixture.fact}); status != "done" {
 			t.Errorf("the temporal fact %q was refused: %s %q", fixture.fact, status, reply)
 		}
+	}
+}
+
+// With no director to ask (no gate), whether a turn asks for a note cannot be said: nothing is written, even on a
+// request (adhoc-to-rules A10: the force is her agency's to weigh, not the host's).
+func TestNoNoteIsWrittenWithoutHerRulesToAsk(t *testing.T) {
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	k := &Core{Log: L, Cfg: Config{Now: func() float64 { return 100 }}}
+	ctx := dialoguegate.WithForce(dialoguegate.WithPersonWords(context.Background(), "Remember that I like hiking."), dialoguegate.Request)
+	if status, _ := k.MemoryTool().Call(ctx, map[string]any{"ask": "KEEP", "fact": "I like hiking"}); status != "refused" || L.Last() != 0 {
+		t.Fatalf("written with no rules to ask: %s, last %d", status, L.Last())
 	}
 }

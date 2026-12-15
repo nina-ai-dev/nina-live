@@ -22,6 +22,12 @@ func (k *Core) JudgeDeed(plugin, tool, deed, class string) (done func(ok bool), 
 // deed a question's task only mentions is left, as a home tool's is (2026-12-11: plugins' deeds were asked with an
 // empty frame, so as requests, whatever the person's turn had been).
 func (k *Core) JudgeDeedAs(plugin, tool, deed, class, force string) (done func(ok bool), refusal string) {
+	return k.judgeDeed(plugin, tool, deed, class, force, true)
+}
+
+// judgeDeed: JudgeDeedAs; way: whether an admitted deed is offered to her loop as a way to carry it out (a plugin's
+// tool is; her own memory is not her idea's to write).
+func (k *Core) judgeDeed(plugin, tool, deed, class, force string, way bool) (done func(ok bool), refusal string) {
 	g := k.gate
 	if g == nil || k.Home == nil {
 		return func(bool) {}, ""
@@ -57,7 +63,9 @@ func (k *Core) JudgeDeedAs(plugin, tool, deed, class, force string) (done func(o
 		return nil, fmt.Sprintf("Not done: to %s a %s was %s by her rules (%s). Say so, and why; do not try another way.", deed, class, o.Status, why)
 	}
 	log("admitted")
-	k.loopOffers(plugin, tool, deed, class) // a way to carry the deed out, for her own ideas (core/loop.go)
+	if way {
+		k.loopOffers(plugin, tool, deed, class) // a way to carry the deed out, for her own ideas (core/loop.go)
+	}
 	return func(ok bool) {
 		status := "confirmed"
 		if !ok {
