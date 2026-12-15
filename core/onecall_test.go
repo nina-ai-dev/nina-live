@@ -68,7 +68,10 @@ func TestConsiderNamesTheSidesOfDrierAndFresher(t *testing.T) {
 		t.Fatal("no consider tool")
 	}
 	b, _ := json.Marshal(tool.Parameters)
-	for _, side := range []string{"drier = humidity LESS", "more humid = humidity more", "fresher = freshness more"} {
+	// and the levels of a stale room (claudia, integration run 2026-12-15: "The air is stale in here" lifted as
+	// freshness high in 2 of 19 records; "stuffy" was named, "stale" not)
+	for _, side := range []string{"drier = humidity LESS", "more humid = humidity more", "fresher = freshness more",
+		"stuffy or stale air is freshness LOW", "stuffy, stale, dry: low"} {
 		if !strings.Contains(string(b), side) {
 			t.Errorf("consider's direction does not say %q", side)
 		}
