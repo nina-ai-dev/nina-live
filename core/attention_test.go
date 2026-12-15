@@ -435,3 +435,31 @@ func TestWhatIsNoLongerThereIsNotBeforeThem(t *testing.T) {
 		delete(gone, c.id)
 	}
 }
+
+// A provider that does not answer in time cannot tell: the touch is kept, and what is drawn next is not held up
+// behind it (claudia, step 7's review: a hanging contacts call delayed an alarm's touch). CONTROL: one that answers
+// gone in time ends it.
+func TestAProviderThatDoesNotAnswerKeepsTheTouch(t *testing.T) {
+	old := stillThereFor
+	stillThereFor = 50 * time.Millisecond
+	defer func() { stillThereFor = old }()
+	k := &Core{}
+	release := make(chan struct{})
+	defer close(release)
+	k.Cfg.ReadItem = func(ctx context.Context, it Item) (Entry, error) {
+		if it.ID == "slow" {
+			<-release // a book that hangs, whatever the context says
+		}
+		return Entry{}, ErrGone
+	}
+	start := time.Now()
+	if !k.stillThere(Entry{Item: Item{Skill: "contacts", Class: "person", ID: "slow"}}) {
+		t.Error("a provider that did not answer ended the touch")
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("held up %v", d)
+	}
+	if k.stillThere(Entry{Item: Item{Skill: "contacts", Class: "person", ID: "c1"}}) {
+		t.Error("CONTROL: a contact its book says is gone is still there")
+	}
+}

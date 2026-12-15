@@ -67,9 +67,25 @@ func (k *Core) stillThere(e Entry) bool {
 	if k.Cfg.ReadItem == nil || e.Skill == "" || e.ID == "" {
 		return true
 	}
-	_, err := k.Cfg.ReadItem(context.Background(), e.Item)
-	return !errors.Is(err, ErrGone)
+	// bounded: a provider that does not answer in time cannot tell, and keeps it (an alarm's ring is not held up
+	// behind a contacts call that hangs: claudia, step 7's review)
+	ctx, cancel := context.WithTimeout(context.Background(), stillThereFor)
+	defer cancel()
+	gone := make(chan bool, 1)
+	go func() {
+		_, err := k.Cfg.ReadItem(ctx, e.Item)
+		gone <- errors.Is(err, ErrGone)
+	}()
+	select {
+	case g := <-gone:
+		return !g
+	case <-ctx.Done():
+		return true
+	}
 }
+
+// stillThereFor: how long a provider is given to say whether a thing is still there.
+var stillThereFor = 2 * time.Second
 
 // pointingFor: how long a touched thing stays before them with nothing else touched (seconds); Attention, the world's
 // entry for what is before them.
