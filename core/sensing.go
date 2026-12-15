@@ -134,6 +134,7 @@ func (k *Core) senseRun(ctx context.Context) {
 	if k.sense.signal == nil {
 		return
 	}
+	k.levelSeed()
 	for {
 		select {
 		case <-ctx.Done():
