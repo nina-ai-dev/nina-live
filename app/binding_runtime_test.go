@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/internal/rigenv"
 	"os"
 	"path/filepath"
 	"slices"
@@ -42,10 +43,7 @@ func (p bindingProvider) Carry(o semhome.Order) error {
 }
 
 func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
-	metisc := os.Getenv("METISC")
-	if metisc == "" {
-		t.Skip("METISC is required for the runtime fixture")
-	}
+	metisc := rigenv.Metisc(t)
 	house, err := filepath.Abs("../catalog")
 	if err != nil {
 		t.Fatal(err)
@@ -58,14 +56,14 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 		}
 	}
 	if _, err := os.Stat(filepath.Join(office, "domains", "composition.yaml")); err != nil {
-		t.Skipf("office composition unavailable: %v", err)
+		rigenv.Missing(t, fmt.Sprintf("office composition unavailable (NINA_TEST_OFFICE, or ../../nina-office-worker): %v", err))
 	}
 	manifest, err := os.ReadFile(filepath.Join(office, "plugin.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(house, "domains", "build")); err != nil {
-		t.Skipf("house composition was not built: %v", err)
+		rigenv.Missing(t, fmt.Sprintf("house composition was not built: %v", err))
 	}
 	for _, trial := range []struct {
 		name, role, problem, wakeName string

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/internal/rigenv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -91,10 +92,7 @@ told:
 // griddlePackage builds the package named name with metisc beside her ontology, as an install would have it.
 func griddlePackage(t *testing.T, name string) ontolink.Package {
 	t.Helper()
-	metisc := os.Getenv("METISC")
-	if metisc == "" {
-		t.Skip("METISC")
-	}
+	metisc := rigenv.Metisc(t)
 	home := t.TempDir()
 	if out, err := exec.Command("cp", "-rL", ontologyDir(t), filepath.Join(home, "ontology")).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)

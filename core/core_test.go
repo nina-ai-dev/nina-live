@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/internal/rigenv"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -111,15 +112,13 @@ type rig struct {
 }
 
 func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
-	if os.Getenv("METISC") == "" {
-		t.Skip("METISC: metis-lang's metisc (./build.sh test sets it)")
-	}
+	rigenv.Metisc(t)
 	root, _ := filepath.Abs("../catalog")
 	if rigRoot != "" {
 		root = rigRoot
 	}
 	if _, err := os.Stat(filepath.Join(root, "domains", "build")); err != nil {
-		t.Skip("the composition's image is not built (./build.sh)")
+		rigenv.Missing(t, "the composition's image is not built (./build.sh)")
 	}
 	t.Setenv("METIS_HOME_HA", "")
 	dir := t.TempDir()

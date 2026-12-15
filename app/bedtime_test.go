@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"github.com/nina-ai-dev/nina-live/internal/rigenv"
 	"os"
 	"path/filepath"
 	"testing"
@@ -21,7 +22,7 @@ func TestASceneIsSweptOnlyOnARequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "domains", "build")); metisc == "" || err != nil {
-		t.Skip("requires the compiled catalogue and METISC")
+		rigenv.Missing(t, "requires the compiled catalogue and METISC")
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "home.map.json")

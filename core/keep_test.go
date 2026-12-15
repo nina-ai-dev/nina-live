@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/internal/rigenv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -334,7 +335,7 @@ func TestHerDirectorsDeclarationNeedsTheSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(src, "domains", "build")); err != nil {
-		t.Skip("the composition's image is not built (./build.sh)")
+		rigenv.Missing(t, "the composition's image is not built (./build.sh)")
 	}
 	root := filepath.Join(t.TempDir(), "catalog")
 	if out, err := exec.Command("cp", "-rL", src, root).CombinedOutput(); err != nil {

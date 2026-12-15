@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"github.com/nina-ai-dev/nina-live/internal/rigenv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,9 +24,7 @@ func liveCatalog(t *testing.T) string {
 	if _, err := os.Stat(filepath.Join(live, "composition.yaml")); err != nil {
 		t.Skipf("no live workspace at %s", live)
 	}
-	if os.Getenv("METISC") == "" {
-		t.Skip("METISC: metis-lang's metisc")
-	}
+	rigenv.Metisc(t)
 	cmd := exec.Command(os.Getenv("METISC"), "build", ".")
 	cmd.Dir = live
 	out, err := cmd.CombinedOutput()

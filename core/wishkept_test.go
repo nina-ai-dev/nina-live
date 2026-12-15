@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/internal/rigenv"
 	"github.com/sky-valley/pi/ai/providers"
 	"os"
 	"os/exec"
@@ -56,7 +57,7 @@ func wishCatalog(t *testing.T, facts ...string) wishPlace {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(src, "domains", "build")); err != nil {
-		t.Skip("the composition's image is not built (./build.sh)")
+		rigenv.Missing(t, "the composition's image is not built (./build.sh)")
 	}
 	root := filepath.Join(t.TempDir(), "catalog")
 	if out, err := exec.Command("cp", "-rL", src, root).CombinedOutput(); err != nil {

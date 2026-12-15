@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"github.com/nina-ai-dev/nina-live/internal/rigenv"
 	"os"
 	"path/filepath"
 	"slices"
@@ -46,7 +47,7 @@ func ontologyDir(t *testing.T) string {
 		_, err = os.Stat(filepath.Join(d, "ontology.llp"))
 	}
 	if err != nil {
-		t.Skip("no ontology beside the catalog's domains")
+		rigenv.Missing(t, "no ontology beside the catalog's domains")
 	}
 	return d
 }
