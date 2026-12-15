@@ -300,7 +300,7 @@ func (k *Core) memberDo(d, c string) {
 		} else {
 			words += ". They would do it themselves and cannot tell which is meant (" + plainWord(cannot) + "); on the person's word, " + route
 		}
-		said := k.loopOffer(r.plugin+","+r.verb+","+key, words, "a wish of the person's")
+		said := k.loopOffer(r.plugin+","+r.verb+","+key, words, "a wish of the person's", false)
 		k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "cannot: " + said, "why": cannot})
 	}
 }

@@ -1761,9 +1761,10 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 	return strings.Join(b, " ")
 }
 
-// loopOffer: an idea of hers that nobody asked for, as a note of her own. Once in a while for the same idea; kept
-// while nobody is there or quiet is asked, and said when somebody comes in or a conversation opens (loopSayKept).
-func (k *Core) loopOffer(key, words, why string) string {
+// loopOffer: an idea of hers that nobody asked for, as a note of her own. Once in a while for the same idea, unless
+// her rules said it is offered (ruled: under rules.keep, again.go's idea_offered); kept while nobody is there or quiet
+// is asked, and said when somebody comes in or a conversation opens (loopSayKept).
+func (k *Core) loopOffer(key, words, why string, ruled bool) string {
 	now := k.Cfg.Now()
 	note := "Your home's rules have an idea of their own (" + why + "): " + words + ". Say it to the person in a sentence " +
 		"with the reason; do nothing before they say yes."
@@ -1771,39 +1772,28 @@ func (k *Core) loopOffer(key, words, why string) string {
 	if k.loop.ideas == nil {
 		k.loop.ideas = map[string]*loopIdea{}
 	}
-	if i := k.loop.ideas[key]; i != nil && now-i.at < ideaAgain {
+	if i := k.loop.ideas[key]; !ruled && i != nil && now-i.at < ideaAgain {
 		k.loop.mu.Unlock()
 		return "offered before"
 	}
 	k.loop.ideas[key] = &loopIdea{at: now, open: true, words: words}
 	k.loop.mu.Unlock()
-	return k.loopOfferSay(key, note)
-}
-
-// loopOfferIdea: loopOffer for an idea of hers (a deed on a class): under rules.keep her rules said whether it is
-// offered again (again.go: idea_offered), so it is offered, and marked offered; off it, loopOffer's map.
-func (k *Core) loopOfferIdea(deed, class, key, words, why string) string {
-	if !k.againRules() {
-		return k.loopOffer(key, words, why)
-	}
-	k.loop.mu.Lock()
-	if k.loop.ideas == nil {
-		k.loop.ideas = map[string]*loopIdea{}
-	}
-	k.loop.ideas[key] = &loopIdea{at: k.Cfg.Now(), open: true, words: words} // the context line's words (open ideas)
-	k.loop.mu.Unlock()
-	k.againMark(true, deed, class)
-	return k.loopOfferSay(key, "Your home's rules have an idea of their own ("+why+"): "+words+". Say it to the person in a sentence "+
-		"with the reason; do nothing before they say yes.")
-}
-
-func (k *Core) loopOfferSay(key, note string) string {
 	if k.newsHeld() {
 		k.keepNote("idea "+key, note)
 		return "kept"
 	}
 	k.View.Say("rules", "info", note)
 	return "said"
+}
+
+// loopOfferIdea: loopOffer for an idea of hers (a deed on a class): under rules.keep her rules said whether it is
+// offered again (again.go: idea_offered), so it is offered, and marked offered; off it, loopOffer's map.
+func (k *Core) loopOfferIdea(deed, class, key, words, why string) string {
+	ruled := k.againRules()
+	if ruled {
+		k.againMark(true, deed, class)
+	}
+	return k.loopOffer(key, words, why, ruled)
 }
 
 func (k *Core) loopSayKept(why string) {
