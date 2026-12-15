@@ -330,7 +330,23 @@ port, checked by the compiler, and read by the link (metis-runtime `ontolink.Rea
 
 `watch`, `stock` and `coming` stay in the YAML: they are her host's settings over a tool's fields, not casts.
 `reads`, `hosted`, `by`, `reads_as`, `signs` and `provides` are declared in her `ontology/port/port.llp` (claudia).
-Until nina-live reads an adapter's port in place of its YAML (plagiator, s-bc9a6dee O4), and until her host calls `Link.Device` as it learns devices (the same work), write both.
+nina-live reads an adapter's `port.rows` in place of its YAML (`app/adapterport.go adapterOf`). A deployed nina-live
+older than that reads only `ontology.yaml`. So a plugin whose YAML is retired is not released until a nina-live that
+reads ports is deployed.
+
+**An adapter over kinds of device** (nina-tuya-plugin's port):
+- **Its kinds.** Each kind gets one class of hers (`tuya_light` is lighting, `tuya_switch` a function, as `ha.llp`).
+  Each verb is then each kind's deed: on a light, `on` is begin lighting; on a switch, it is begin function. A verb on
+  one kind only (`brightness`) is that kind's deed alone, and on a device of another kind it is declined.
+- **Its labels.** Each kind is `known_as` the plugin's own labels for it, such as Tuya's category codes (`dj` a light,
+  `kg` a switch). Take only labels that are plainly that kind. Any other category is no kind of the port: a deed on it
+  is declined, never guessed.
+- **Its discovery.** `nina_home_discover` answers `kinds: [{label, names}]`: each device by its label, under every
+  name its tools take it by (its ID, the provider's name, the person's). Her host declares each one as it stores the
+  discovery (`declareFound`). A label that comes before the port is read waits for it.
+- **Its table test.** In `TestAnAdapterReadAsItsPortIsItsYAML`, a port over kinds has the YAML's deeds, each on its
+  kind's class (`perKind`). `TestAProvidersDevicesAreDeclaredFromItsDiscovery` holds its kinds; its CONTROL is an air
+  conditioner (`kt`), which is declined.
 
 ## 5. In her
 

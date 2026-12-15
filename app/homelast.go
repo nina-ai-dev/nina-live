@@ -35,6 +35,7 @@ type foundHomes struct {
 type foundHome struct {
 	Devices []homeDevice    `json:"devices,omitempty"`
 	Home    json.RawMessage `json:"home,omitempty"`
+	Kinds   []foundKind     `json:"kinds,omitempty"`
 }
 
 func foundPath(mapPath string) string { return filepath.Join(filepath.Dir(mapPath), "home.found.json") }
@@ -81,9 +82,7 @@ func (h *remoteHome) lastHome(c Config, path, key string) bool {
 	}
 	for _, p := range append([]*remoteHome{h}, h.more...) {
 		if was, ok := f.Homes[p.name]; ok {
-			p.mu.Lock()
-			p.found, p.foundHome, p.foundOK = was.Devices, was.Home, true
-			p.mu.Unlock()
+			p.setFound(was.Devices, was.Home, was.Kinds)
 		}
 	}
 	return true
@@ -95,7 +94,7 @@ func (h *remoteHome) keepHome(path, key string) {
 	for _, p := range append([]*remoteHome{h}, h.more...) {
 		p.mu.Lock()
 		if p.foundOK {
-			f.Homes[p.name] = foundHome{p.found, p.foundHome}
+			f.Homes[p.name] = foundHome{p.found, p.foundHome, p.foundKinds}
 		}
 		p.mu.Unlock()
 	}
