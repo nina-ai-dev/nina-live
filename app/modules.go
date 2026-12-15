@@ -83,8 +83,8 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 	w := &lineLog{prefix: "plugin " + s.name + ": ", logf: p.logf}
 	t0 := time.Now()
 	failed := func(err error) {
+		s.set("failed", err.Error()) // before exited: a start waiting on it reads why (CI 12-15: "not ready (starting)")
 		close(exited)
-		s.set("failed", err.Error())
 		p.logf("plugin %s: %v", s.name, err)
 		s.again(ctx, gen, t0)
 	}

@@ -17,6 +17,18 @@ import (
 )
 
 // fakePlugin builds the test module (wasmplug/testdata/guest) into a plugin folder (plugin.yaml, bin/echo.wasm), and
+// untilDone: t.Logf while the test runs; a plugin's goroutines (its tools listed, a restart's wait) may outlive it,
+// and a log after the test's end panics.
+func untilDone(t *testing.T) func(string, ...any) {
+	var done atomic.Bool
+	t.Cleanup(func() { done.Store(true) })
+	return func(f string, a ...any) {
+		if !done.Load() {
+			t.Logf(f, a...)
+		}
+	}
+}
+
 // setMode writes its data file "mode" ("fail": its start fails) in its data folder under data.
 func fakePlugin(t *testing.T, data, mode string) (dir string, setMode func(string)) {
 	t.Helper()
@@ -95,7 +107,7 @@ func TestAPluginsLifecycleWithoutHer(t *testing.T) {
 	dir, setMode := fakePlugin(t, data, "ok")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	p := &procs{logf: t.Logf, data: data, root: ctx}
+	p := &procs{logf: untilDone(t), data: data, root: ctx}
 	proc, bin, ok, err := pluginProcess(dir)
 	if !ok || err != nil {
 		t.Fatal(ok, err)
@@ -181,7 +193,7 @@ func TestHerTasksToolsFollowHerPlugins(t *testing.T) {
 	dir, _ := fakePlugin(t, data, "ok")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	p := &procs{logf: t.Logf, data: data, root: ctx}
+	p := &procs{logf: untilDone(t), data: data, root: ctx}
 	proc, bin, _, _ := pluginProcess(dir)
 	if _, err := p.launch(ctx, Plugin{Name: "echo", Path: dir}, proc, bin); err != nil {
 		t.Fatal(err)
@@ -237,7 +249,7 @@ func TestAnUpgradeBringsTheNewVersionsTools(t *testing.T) {
 	dir, setMode := fakePlugin(t, data, "ok")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	p := &procs{logf: t.Logf, data: data, root: ctx}
+	p := &procs{logf: untilDone(t), data: data, root: ctx}
 	proc, bin, _, _ := pluginProcess(dir)
 	if _, err := p.launch(ctx, Plugin{Name: "echo", Path: dir}, proc, bin); err != nil {
 		t.Fatal(err)
