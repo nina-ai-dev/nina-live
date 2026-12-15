@@ -237,6 +237,8 @@ func (k *Core) memberDo(d, c string) {
 		k.loop.mu.Unlock()
 	case already: // the world has it already: it answers within the span, as for a deed carried now
 		how = "carried: already so"
+	case cannot != "": // offered for the person's word (below): the way has its span, for their word to carry it through
+		how = "carried: cannot"
 	default:
 		at = 0 // nothing will show: done at the next beat
 	}

@@ -427,6 +427,18 @@ func TestAWishsDeedThatNeedsADeviceIsACannotForTheirWord(t *testing.T) {
 	if c := carried(r, "begin", "airing"); slices.Contains(c, "done") {
 		t.Errorf("carried %v (want: not done)", c)
 	}
+	// the way stays open while the offer stands: the airing has its span (a quarter for the freshness), for the
+	// person's word to carry it through; only then is it done, and her stop follows
+	if at := r.k.receipts()["begin,airing"]; at == 0 {
+		t.Errorf("the receipt %v (want: written at now)", at)
+	}
+	h.clock.pass(14)
+	time.Sleep(300 * time.Millisecond)
+	if n := len(toldHer(r, "done(begin,airing)")); n != 0 {
+		t.Errorf("done told %d times before the airing's span", n)
+	}
+	h.clock.pass(2)
+	waitFor(t, "done(begin,airing) after its span", func() bool { return len(toldHer(r, "done(begin,airing)")) == 1 })
 }
 
 // A DEED THAT IS SO ALREADY: the bedroom's unit runs (its fans are on) when the damp's way is to begin the airing, and
