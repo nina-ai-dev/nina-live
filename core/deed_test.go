@@ -137,3 +137,32 @@ func TestAVocabularyClassIsJudgedAsOneOfHers(t *testing.T) {
 		t.Fatalf("within: a luminaire is under function as lighting is, a thermostat is not")
 	}
 }
+
+// A class her image pruned (no plugin of hers reaches it: metis-lang spec 21 §11) is declined as unreached, and never
+// judged as a class above it, where another device's deed would match (the nearest class the user ruled out,
+// 2026-12-15). Two unrelated classes, lighting and airing, each pruned on the rig's gate: a luminaire's set and a
+// ceiling fan's begin are both "nothing here does". CONTROL: unpruned, the same deeds are admitted.
+func TestAPrunedClassIsDeclinedAsUnreached(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	cases := []struct{ plugin, tool, deed, said, class string }{
+		{"lamps", "lamp_set", "set", "luminaire", "lighting"},
+		{"fans", "fan_on", "begin", "ceiling_fan", "airing"},
+	}
+	for _, c := range cases { // CONTROL first: reached, admitted
+		done, refusal := r.k.JudgeDeed(c.plugin, c.tool, c.deed, c.said)
+		if done == nil || refusal != "" {
+			t.Fatalf("CONTROL: %s a %s was refused while %s is reached: %q", c.deed, c.said, c.class, refusal)
+		}
+		done(true)
+	}
+	r.k.gate.Prune([]string{"lighting", "airing"})
+	for _, c := range cases {
+		done, refusal := r.k.JudgeDeed(c.plugin, c.tool+"_again", c.deed, c.said)
+		if done != nil || !strings.Contains(refusal, "nothing here does "+c.class) {
+			t.Fatalf("%s a %s with %s pruned: %q, want nothing here does %s", c.deed, c.said, c.class, refusal, c.class)
+		}
+	}
+}

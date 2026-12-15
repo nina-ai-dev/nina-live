@@ -34,6 +34,12 @@ func (k *Core) judgeDeed(plugin, tool, deed, class, force string, way bool) (don
 	}
 	said := class
 	class = k.classOf(class) // a class of the vocabulary her rules do not compile: judged as the one of hers it reduces to (judged.go)
+	if g.L.T.Pruned[class] { // a class her image dropped because no plugin of hers reaches it: nothing here is of it,
+		// and it is never judged as a class above it (a smart plug's function would then do it: the nearest class)
+		k.Log.Append(k.Cfg.Now(), "ontology", "tool-deed", "", "", map[string]any{"plugin": plugin, "tool": tool,
+			"deed": deed, "class": class, "said": said, "status": "unreached"}, 1)
+		return nil, fmt.Sprintf("Not done: nothing here does %s (no device of that kind is part of her home). Say so; do not try another way.", class)
+	}
 	name := strings.Join([]string{"tool", plugin, tool, deed, class}, ":")
 	// its offer beside her domains' (Add refuses a name she has: the same offer, added by an earlier call)
 	_ = g.L.Add(name, &ontolink.Plugin{Bridge: &ontolink.Bridge{Plugin: name, Offers: map[string]ontolink.Offer{tool: {Deed: deed, Class: class}}}})
