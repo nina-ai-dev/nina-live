@@ -106,8 +106,9 @@ type loopState struct {
 	toldN       int                    // statements told of the place, her deeds done, persons asked: counted, so a round's
 	actedN      int                    // gain is what changed since the round before
 	askedN      int
-	advice      []adviceRow // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
-	shown       string      // the context line as last given
+	wordsDue    map[levelKey]string // a person's level words not yet told her director (evidence.go: rules.keep)
+	advice      []adviceRow         // the members' rules that advise a deed (the ontology's provides.yaml, advice:)
+	shown       string              // the context line as last given
 	vocab       *loopVocab
 }
 
@@ -530,9 +531,19 @@ func (k *Core) loopStanding() (atoms []string, ends map[string]string) {
 		case "level":
 			// a person's word about a level stands until a sensor's reading of it changes after it: the reading is
 			// then the newer (step 5 case 3, 2026-12-15: "it's damp" stood over the kitchen read dry again, and the
-			// dehumidifier that dried it was judged to have done nothing)
-			if i := strings.LastIndex(x, "_"); i > 0 && !k.levelMovedSince(x[:i]+","+x[i+1:], s.At) {
-				atoms = append(atoms, fmt.Sprintf("level_is(%s,%s,%s)", x[:i], x[i+1:], s.Value))
+			// dehumidifier that dried it was judged to have done nothing). Under rules.keep her rules decide it
+			// (evidence.go, ledger X9); off, her host's clock does, as before
+			i := strings.LastIndex(x, "_")
+			if i <= 0 {
+				continue
+			}
+			q, sp := x[:i], x[i+1:]
+			stands := !k.levelMovedSince(q+","+sp, s.At)
+			if k.wordRules() {
+				stands = k.wordKept(q, sp, s.Value)
+			}
+			if stands {
+				atoms = append(atoms, fmt.Sprintf("level_is(%s,%s,%s)", q, sp, s.Value))
 			}
 		case "going":
 			atoms = append(atoms, fmt.Sprintf("at(%s,%s)", x, s.Value))
@@ -806,6 +817,8 @@ func (k *Core) loopTold(g *ontolink.Gate, carry bool, f ontolink.Frame, atoms ..
 			atoms = append(atoms, a)
 		}
 	}
+	words, said := k.wordsNow() // a person's level words since the last question, told once (evidence.go)
+	atoms = append(atoms, said...)
 	ask := func() {
 		k.loop.mu.Lock()
 		k.loop.lifting++
@@ -825,6 +838,9 @@ func (k *Core) loopTold(g *ontolink.Gate, carry bool, f ontolink.Frame, atoms ..
 		ask()
 	} else {
 		k.Home.Hold(ask)
+	}
+	if err == nil {
+		k.wordsTold(words)
 	}
 	k.loopCarry(&got)
 	if err == nil && len(out) > 0 {
@@ -1288,14 +1304,14 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		case bent == "enough": // it is right for them as it is: what was felt stands no longer. The wish's end is her
 			// rules' (pursuit enough: satisfied, which ends it: pursuitEnd); step 0, M3's half (s-2d98c0b9). The level said
 			// goes with the precedence of a level (wave B)
-			k.loopTellAs(who, "level_"+q+"_here", "", 0)
+			k.tellLevel(who, q, "here", "", 0)
 			k.loopShow()
 			return "done", fmt.Sprintf("Noted: the %s is right for them as it is now. Nothing more is done for it.", plainWord(q))
 		case beyond != "":
 			return "done", fmt.Sprintf("Your home reads the %s as %s here already: %s of it is beyond where its rules bring it. "+
 				"Say plainly how it reads, and ask what they feel.", plainWord(q), beyond, bent)
 		case felt != "": // the world says again what is fair for this person: to them it is so, whatever is read
-			k.loopTellAs(who, "level_"+q+"_here", felt, levelStands)
+			k.tellLevel(who, q, "here", felt, levelStands)
 			k.loopTellAs(who, "shift_"+q, bent, shiftStands)
 		}
 		// nothing read here: their word says how it is for them, and that is her rules' too (pursuit relative_unread:
@@ -1329,7 +1345,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			return "done", fmt.Sprintf("Your home reads the %s as %s %s, against what was said (%s): the reading stands, and "+
 				"nothing was changed. Say plainly that it reads otherwise, and ask what they feel.", plainWord(q), read, whereWord(s), l)
 		}
-		k.loopTellAs(who, "level_"+q+"_"+s, l, levelStands)
+		k.tellLevel(who, q, s, l, levelStands)
 		atoms = append(atoms, fmt.Sprintf("became(%s,%s,%s)", q, s, l))
 		if l != "fair" && (s == "here" || k.loopLevel(q, "here") == l) {
 			atoms = append(atoms, whyAtoms(q, l)...)
@@ -1410,7 +1426,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 				}
 			}
 		case v.quality[q]:
-			k.loopTellAs(who, "level_"+q+"_"+s, "", 0)
+			k.tellLevel(who, q, s, "", 0)
 			k.loopTellAs(who, "wanted_"+q, "", 0)
 		default:
 			return "error", "over: the occurrence that ended, or the quality no longer in question"

@@ -789,7 +789,7 @@ func (k *Core) memberDone(due []string) {
 		}
 		unread := k.memberUnread(h, key)
 		for _, p := range unread { // their word for how it was stands no longer: it is asked again (below)
-			k.loopTellAs(thePerson, "level_"+p.q+"_here", "", 0)
+			k.tellLevel(thePerson, p.q, "here", "", 0)
 		}
 		k.memberTold("done(" + key + ")")
 		for _, p := range unread {

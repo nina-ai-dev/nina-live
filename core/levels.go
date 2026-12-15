@@ -297,6 +297,9 @@ func (k *Core) tellFramed(edges []string, frames map[string]edgeFrame) {
 		// it is not fair here; and the end a person wanted for it, when it is not reached. What her rules conclude
 		// is hers to offer: nothing of hers is carried out before a yes.
 		atoms := []string{e}
+		if _, x := atomOf(e); len(x) == 3 && k.wordRules() { // a reading that moved: newer than a person's word about it
+			atoms = append(atoms, "read_anew("+x[0]+","+x[1]+")")
+		}
 		if _, x := atomOf(e); len(x) == 3 {
 			q, s, l := x[0], x[1], x[2]
 			switch m := k.loopEnd(q); {
