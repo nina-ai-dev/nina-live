@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"gopkg.in/yaml.v3"
@@ -55,7 +57,7 @@ func adapterFromRows(plugin, rows string) (adapter, error) {
 	if err != nil {
 		return adapter{}, err
 	}
-	ties := map[string]toolTie{}
+	ties, devs := map[string]toolTie{}, devicesOf(plugin, b.Types)
 	toolOf := func(verb, cmd string) string {
 		if cmd != "" {
 			return cmd
@@ -75,10 +77,10 @@ func adapterFromRows(plugin, rows string) (adapter, error) {
 			return adapter{}, fmt.Errorf("%s is a read and a deed (%s)", tool, verb)
 		}
 		if len(o.By) == 0 {
-			if t.By != "" || t.Deed != "" {
+			if t.By != "" || t.Deed != "" || t.Kinds != nil {
 				return adapter{}, fmt.Errorf("%s is %s and another deed besides", tool, verb)
 			}
-			t.Deed, t.Class = o.Deed, o.Class
+			t.Deed, t.Class, t.Kinds, t.devices = o.Deed, o.Class, kindsOf(o.Kinds), devs
 			ties[tool] = t
 			continue
 		}
@@ -90,9 +92,103 @@ func adapterFromRows(plugin, rows string) (adapter, error) {
 			if t.Deeds == nil {
 				t.Deeds = map[string]deedTie{}
 			}
-			t.By, t.Deeds[value] = slot, deedTie{Deed: o.Deed, Class: o.Class}
+			t.By, t.Deeds[value] = slot, deedTie{Deed: o.Deed, Class: o.Class, Kinds: kindsOf(o.Kinds)}
 		}
+		t.devices = devs
 		ties[tool] = t
 	}
 	return adapter{ties: ties, provides: b.Provides}, nil
+}
+
+// kindsOf: a verb's deed for each kind of device (Offer.Kinds), as ties; nil for a verb with one meaning.
+func kindsOf(k map[string]ontolink.DeedOn) map[string]deedTie {
+	if len(k) == 0 {
+		return nil
+	}
+	out := make(map[string]deedTie, len(k))
+	for typ, d := range k {
+		out[typ] = deedTie{Deed: d.Deed, Class: d.Class}
+	}
+	return out
+}
+
+// devices: the kinds of one plugin's devices, as her host declared them (declareDevice), over its port's types (each
+// under the one above it). The device a call names is its "device" argument, as in her link's frame (ontolink.Ask).
+type devices struct {
+	mu     sync.RWMutex
+	parent map[string]string // a type of the port's → the type above it
+	of     map[string]string // a device's name (as the person and the plugin say it, case aside) → its type
+}
+
+var pluginDevices = struct {
+	sync.Mutex
+	of map[string]*devices
+}{of: map[string]*devices{}}
+
+// devicesOf: a plugin's devices, its types now its port's (read again when its port is).
+func devicesOf(plugin string, types map[string]string) *devices {
+	pluginDevices.Lock()
+	defer pluginDevices.Unlock()
+	d := pluginDevices.of[plugin]
+	if d == nil {
+		d = &devices{of: map[string]string{}}
+		pluginDevices.of[plugin] = d
+	}
+	d.mu.Lock()
+	d.parent = types
+	d.mu.Unlock()
+	return d
+}
+
+// declareDevice: her host says what one of a plugin's devices is, by a type of its port (ontolink.Link.Device's
+// counterpart for a module plugin's tools), as it learns of it. typ "" forgets the device. A type its port does not
+// have is refused, as is a plugin whose port was not read.
+func declareDevice(plugin, name, typ string) error {
+	pluginDevices.Lock()
+	d := pluginDevices.of[plugin]
+	pluginDevices.Unlock()
+	if d == nil {
+		return fmt.Errorf("device %s: plugin %s has no port read", name, plugin)
+	}
+	key := strings.ToLower(strings.TrimSpace(name))
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if typ == "" {
+		delete(d.of, key)
+		return nil
+	}
+	if _, ok := d.parent[typ]; !ok {
+		return fmt.Errorf("device %s: %s has no type %s in its port", name, plugin, typ)
+	}
+	d.of[key] = typ
+	return nil
+}
+
+// kind: the deed for the device a call names, where its verb is a deed for each kind (d.Kinds): its declared type's,
+// else the nearest type above it with one. why: the call is declined, never guessed (no device named, its kind not
+// declared, or none of its kind has the deed).
+func (d *devices) kind(t deedTie, args map[string]any) (deedTie, string) {
+	if len(t.Kinds) == 0 {
+		return t, ""
+	}
+	name, _ := args["device"].(string)
+	if strings.TrimSpace(name) == "" {
+		return deedTie{}, "it names no device, and what it does depends on the kind of device: name the device"
+	}
+	if d == nil {
+		return deedTie{}, fmt.Sprintf("what %s is was never said to her, so she cannot tell what this does to it", name)
+	}
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	typ := d.of[strings.ToLower(strings.TrimSpace(name))]
+	if typ == "" {
+		return deedTie{}, fmt.Sprintf("what %s is was never said to her, so she cannot tell what this does to it", name)
+	}
+	for seen := map[string]bool{}; typ != "" && !seen[typ]; typ = d.parent[typ] { // up its types, each once
+		seen[typ] = true
+		if k, ok := t.Kinds[typ]; ok {
+			return k, ""
+		}
+	}
+	return deedTie{}, fmt.Sprintf("%s is a %s, which this does nothing to", name, d.of[strings.ToLower(strings.TrimSpace(name))])
 }

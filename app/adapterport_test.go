@@ -148,3 +148,57 @@ func TestAPortsToolsAreTiedByItsRows(t *testing.T) {
 		t.Errorf("CONTROL: hidden without the reason: %v", said)
 	}
 }
+
+// A DEED OVER SEVERAL KINDS OF DEVICE IS THE CALLED DEVICE'S KIND'S (O4 step D): one switch tool for a plugin's lamp
+// and its dehumidifier; her host declared each device's kind (declareDevice), and her rules are asked for begin on
+// lighting for the lamp, begin on dehumidifying for the dehumidifier: the class each kind has in her ontology, two
+// unrelated ones. CONTROLS: a device whose kind was never declared, a call naming no device, and a device forgotten
+// are refused before anything is done, with no deed guessed and the plugin never called; a kind its port does not
+// have is refused at declaring.
+func TestADeedOverKindsIsTheCalledDevicesKinds(t *testing.T) {
+	dir := onlyThe(t, "kinds", "port.rows", nil)
+	if _, err := adapterOf(dir); err != nil {
+		t.Fatal(err)
+	}
+	for name, typ := range map[string]string{"Desk lamp": "kinds_lamp", "dry1": "kinds_dehumidifier"} {
+		if err := declareDevice("kinds", name, typ); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var asked []string
+	judge := func(plugin, tool, deed, class, force string) (func(bool), string) {
+		asked = append(asked, deed+" "+class)
+		return func(bool) {}, ""
+	}
+	var ran int
+	sw := tasks.Tool{Name: "kinds_switch", Call: func(context.Context, map[string]any) (string, string) { ran++; return "done", "" }}
+	got := tied("kinds", dir, []tasks.Tool{sw}, judge, nil, nil, t.Logf)
+	if len(got) != 1 {
+		t.Fatalf("tools given: %d", len(got))
+	}
+	call := func(args map[string]any) (string, string) { return got[0].Call(context.Background(), args) }
+	for _, c := range []struct {
+		device, action, want string
+	}{{"desk lamp", "on", "begin lighting"}, {"dry1", "on", "begin dehumidifying"}, {"dry1", "off", "end dehumidifying"}} {
+		asked = nil
+		if status, text := call(map[string]any{"device": c.device, "action": c.action}); status != "done" {
+			t.Errorf("%s %s: %s %s", c.action, c.device, status, text)
+		}
+		if !slices.Equal(asked, []string{c.want}) {
+			t.Errorf("%s %s: her rules were asked %v, want [%s]", c.action, c.device, asked, c.want)
+		}
+	}
+	if err := declareDevice("kinds", "fan9", "kinds_fan"); err == nil {
+		t.Errorf("CONTROL: a kind its port does not have was declared")
+	}
+	declareDevice("kinds", "dry1", "") // it went
+	asked, ran = nil, 0
+	for _, args := range []map[string]any{{"device": "fan9", "action": "on"}, {"action": "on"}, {"device": "dry1", "action": "on"}} {
+		if status, text := call(args); status != "refused" || text == "" {
+			t.Errorf("CONTROL: %v: %s %q, want refused with the reason", args, status, text)
+		}
+	}
+	if len(asked) != 0 || ran != 0 {
+		t.Errorf("CONTROL: a deed guessed for an undeclared device: rules asked %v, plugin called %d times", asked, ran)
+	}
+}

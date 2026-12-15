@@ -44,6 +44,10 @@ type toolTie struct {
 	// Reaches: the parts of a thing before them its deed can reach (core.Entry.Reach: mail, whatsapp); none said,
 	// any (adhoc-to-rules T13).
 	Reaches []string `yaml:"reaches"`
+	// Kinds: as deedTie's, for a tool that is one verb; devices: the kinds of the plugin's devices its host declared
+	// (nil: none, from an ontology.yaml)
+	Kinds   map[string]deedTie `yaml:"-"`
+	devices *devices
 }
 
 // reaches: whether the tool's deed can reach the part of a thing its reader said its address is ("" unknown: yes).
@@ -55,6 +59,10 @@ func (t toolTie) reaches(part string) bool {
 type deedTie struct {
 	Deed  string `yaml:"deed"`
 	Class string `yaml:"class"`
+	// Kinds: a deed for each kind of the plugin's devices, where the verb is over several whose classes differ (a
+	// port's Offer.Kinds: on a lamp begin lighting, on a dehumidifier begin dehumidifying); the called device's kind
+	// says which (adapterport.go devices), never a guess. Deed and Class are then empty.
+	Kinds map[string]deedTie `yaml:"-"`
 }
 
 func (d *deedTie) UnmarshalYAML(n *yaml.Node) error {
@@ -102,14 +110,27 @@ func (t toolTie) deed(args map[string]any) (string, string) {
 	if t.Read {
 		return "", ""
 	}
-	if t.Deed != "" {
-		return t.Deed, t.Class
+	if t.Deed != "" || t.By == "" && len(t.Kinds) > 0 {
+		d, _ := t.devices.kind(deedTie{Deed: t.Deed, Class: t.Class, Kinds: t.Kinds}, args)
+		return d.Deed, d.Class
 	}
 	d := t.Deeds[fmt.Sprint(args[t.By])]
 	if d.Class == "" {
 		d.Class = t.Class
 	}
+	d, _ = t.devices.kind(d, args)
 	return d.Deed, d.Class
+}
+
+// unknownKind: why a call is declined before anything is done: its verb is a deed for each kind of device, and the
+// device it names has no kind declared that has one ("": none to decline; adapterport.go devices).
+func (t toolTie) unknownKind(args map[string]any) string {
+	d := deedTie{Deed: t.Deed, Class: t.Class, Kinds: t.Kinds}
+	if t.By != "" {
+		d = t.Deeds[fmt.Sprint(args[t.By])]
+	}
+	_, why := t.devices.kind(d, args)
+	return why
 }
 
 // readAdapter reads a plugin folder's adapter → its tools' ties (adapterport.go: its port.rows, else its
@@ -188,6 +209,9 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (cor
 			}
 			call, name := t.Call, t.Name
 			t.Call = func(ctx context.Context, args map[string]any) (string, string) {
+				if why := tie.unknownKind(args); why != "" { // never a guess at what the device is
+					return "refused", why
+				}
 				deed, class := tie.deed(args)
 				if deed == "" {
 					return call(ctx, args)

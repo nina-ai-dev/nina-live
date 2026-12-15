@@ -1,0 +1,21 @@
+% A device plugin with one switch tool for every kind of its devices: a lamp's on is begin lighting, a
+% dehumidifier's begin dehumidifying (her ontology's classes for each kind; never one class for all).
+catalog kinds_adapter_port 1.
+include "ontology/port/terms.llp".
+
+type kinds_device < individual open.
+type kinds_lamp < kinds_device open.
+type kinds_dehumidifier < kinds_device open.
+is_a(X, lighting) :- X : kinds_lamp.
+is_a(X, dehumidifying) :- X : kinds_dehumidifier.
+
+type kinds_verb < offered {on off}.
+does(on, begin, X) :- X : kinds_device.
+does(off, end, X) :- X : kinds_device.
+type kinds_cmd < command {kinds_switch}.
+runs(on, kinds_switch). runs(off, kinds_switch).
+type kinds_slot < slot {action}.
+type kinds_setting < setting {on off}.
+by(on, action, on). by(off, action, off).
+
+type kinds_own < own {kinds_devices}.
