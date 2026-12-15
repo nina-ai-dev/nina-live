@@ -89,6 +89,11 @@ func (k *Core) againBeat() {
 		return
 	}
 	defer k.again.beat.Unlock()
+	k.againStep()
+}
+
+// againStep: againBeat's work, under k.again.beat (a test waits for the lock: her beat may hold it).
+func (k *Core) againStep() {
 	held := map[string]bool{}
 	for _, a := range k.Home.DirectorHolds() {
 		if n, x := atomOf(a); n == "alerted" && len(x) == 3 {

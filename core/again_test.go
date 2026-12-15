@@ -33,11 +33,16 @@ func TestAnAlertIsSaidOnceInItsSpanByHerRules(t *testing.T) {
 		}
 		return n
 	}
+	beat := func() { // as her beat does, after any beat of hers that holds it (her ticker runs beside the test)
+		r.k.again.beat.Lock()
+		defer r.k.again.beat.Unlock()
+		r.k.againStep()
+	}
 	tellHer(t, r, warn)
 	if said() != 1 || !holdsAtom(r, kept) {
 		t.Fatalf("a first warning: said %d times, kept %v", said(), holdsAtom(r, kept))
 	}
-	r.k.againBeat() // stamped at 1,000,000
+	beat() // stamped at 1,000,000
 	tellHer(t, r, warn)
 	if said() != 1 {
 		t.Fatalf("the same warning within its span was said again (%d)", said())
@@ -45,14 +50,14 @@ func TestAnAlertIsSaidOnceInItsSpanByHerRules(t *testing.T) {
 	// her host's stamp lost (an upgrade): stamped again when next seen, five minutes on
 	r.k.loopTellAs(herRules, againRelation("alert cooking,presence,low"), "", 0)
 	now.Add(5 * 60)
-	r.k.againBeat()
+	beat()
 	now.Add(6 * 60) // eleven minutes after it was said, six after the new stamp: not over
-	r.k.againBeat()
+	beat()
 	if !holdsAtom(r, kept) {
 		t.Fatal("a token stamped late was ended by the first stamp's time: the guard shortened")
 	}
 	now.Add(5 * 60)
-	r.k.againBeat()
+	beat()
 	if holdsAtom(r, kept) {
 		t.Fatal("its span over, her host did not end the token")
 	}
