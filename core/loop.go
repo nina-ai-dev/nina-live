@@ -895,7 +895,7 @@ func (k *Core) inRooms(plugin, rooms string, args map[string]any) (out []map[str
 	return out, strings.Join(nones, "; ")
 }
 
-// neededSlot: a call refused for want of a slot (mapperQuestion's "it needs a device") → the slot.
+// neededSlot: a call refused for want of a slot (unplacedText's "it needs a device") → the slot.
 func neededSlot(text string) (string, bool) {
 	_, rest, ok := strings.Cut(text, "Nothing was done: it needs a ")
 	if !ok {

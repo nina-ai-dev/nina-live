@@ -215,7 +215,7 @@ func TestAReadIsNoHabit(t *testing.T) {
 		{"home_timers", "QUERY", true}, {"home_comfort", "QUERY", true}, {"home_air", "QUERY", true}, {"home_routines", "LIST", true},
 		{"home_routines", "PROPOSE", false}, {"home_music", "PLAY", false}, {"home_air", "ON", false}, {"home_timers", "DANCE", false}, {"home_none", "QUERY", false},
 	} {
-		if got := r.k.onlyReads(c.tool, map[string]any{"intent": c.verb}); got != c.want {
+		if got := r.k.NoDeed(c.tool, map[string]any{"intent": c.verb}); got != c.want {
 			t.Errorf("%s %s only reads: %v", c.tool, c.verb, got)
 		}
 	}

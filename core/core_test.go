@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
@@ -1344,20 +1345,49 @@ func TestHerMemoryComesBeforeEachRequest(t *testing.T) {
 	}
 }
 
-// A mapper's refusal is a question for the person, not a failure (localhost, 2026-12-11): no room given, a room that
-// is not here. CONTROL: any other error stays unsaid.
-func TestAMappersRefusalIsAQuestion(t *testing.T) {
-	for text, want := range map[string]string{
-		"mapper: no room given":                    "which room they mean",
-		"mapper: room 'loft' is not a room here":   "'loft' is not a room here",
-		"mapper: no light_group given":             "which light group",
-		"agenda error: dial tcp 10.0.0.1:443":      "",
-		"mapper: open /var/lib/x: permission deny": "",
+// What the card could not place (metishome's Outcome.Unplaced) is a question for the person when a word is missing
+// or is none of the type's values (localhost, 2026-12-11), and a refusal stating the fact when the word is taken but
+// nothing of the card is there for it: asking again would invite the same answer (claudia, adhoc-to-rules step 2).
+// CONTROL: an error that is no Unplaced (a protocol error, no row for the verb) stays unsaid.
+func TestWhatTheCardCouldNotPlaceIsAskedOrSaid(t *testing.T) {
+	for _, c := range []struct {
+		u         *dagent.Unplaced
+		want, not string
+	}{
+		{&dagent.Unplaced{Why: dagent.NotGiven, Slot: "room"}, "Ask the person which room they mean", ""},
+		{&dagent.Unplaced{Why: dagent.NotGiven, Slot: "light_group"}, "which light group", ""},
+		{&dagent.Unplaced{Why: dagent.NotAValue, Slot: "room", Type: "room", Word: "loft"}, "'loft' is not a room here. Ask", ""},
+		{&dagent.Unplaced{Why: dagent.NoneThere, Slot: "room", Type: "room", Word: "loft"},
+			"nothing of this kind for room 'loft'. Say plainly that it is not there", "Ask the person which"},
+		{nil, "", ""},
+		{dagent.ParseUnplaced("mapper: no row for verb 'OFF'"), "", ""},
+		{dagent.ParseUnplaced("mapper: open /var/lib/x: permission deny"), "", ""},
 	} {
-		got := mapperQuestion(text)
-		if want == "" && got != "" || want != "" && !strings.Contains(got, want) {
-			t.Errorf("%q: %q, want %q", text, got, want)
+		got := unplacedText(c.u)
+		if c.want == "" && got != "" || c.want != "" && !strings.Contains(got, c.want) || c.not != "" && strings.Contains(got, c.not) {
+			t.Errorf("%+v: %q, want %q", c.u, got, c.want)
 		}
+	}
+	if s, ok := neededSlot(unplacedText(&dagent.Unplaced{Why: dagent.NotGiven, Slot: "room"})); !ok || s != "room" {
+		t.Errorf("the loop's neededSlot no longer reads the question: %q %v", s, ok)
+	}
+}
+
+// A card without a standing handle (the scenes' moods), asked for one the home has none of: the call is refused in
+// those terms, not ended as "it failed" (before H5 only home_scenes' except had a branch for it). CONTROL: a mood
+// the home has is not refused so.
+func TestANameTheCardHasNothingForIsSaid(t *testing.T) {
+	r := newRig(t, tasks.All)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	o := r.k.Call(ctx, "home_scenes", map[string]any{"intent": "MOOD", "mood": "disco inferno"})
+	if o.Status != "refused" || !strings.Contains(o.Text, "nothing of this kind for mood 'disco inferno'") ||
+		o.Unplaced == nil || o.Unplaced.Why != dagent.NoneThere || o.Unplaced.Word != "disco inferno" {
+		t.Fatalf("a mood the home has none of: %+v", o)
+	}
+	if o := r.k.Call(ctx, "home_scenes", map[string]any{"intent": "MOOD", "mood": "calm"}); o.Status == "error" ||
+		strings.Contains(o.Text, "nothing of this kind") {
+		t.Errorf("CONTROL: a mood the home has: %+v", o)
 	}
 }
 

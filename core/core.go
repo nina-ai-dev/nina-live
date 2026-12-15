@@ -28,6 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/metis-lang-dev/metis-runtime/pkg/plan"
@@ -550,7 +551,7 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			return o.Status, o.Text
 		}
 		k.Habits = hb
-		hb.Skip = func(c habits.Call) bool { return k.onlyReads(c.Tool, c.Args) } // the log's questions, kept before 2026-12-15
+		hb.Skip = func(c habits.Call) bool { return k.NoDeed(c.Tool, c.Args) } // the log's questions, kept before 2026-12-15
 		if hosts == nil {
 			hosts = map[string]metishome.HostSpec{}
 		}
@@ -1747,11 +1748,11 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 	}
 	if o.Status == "error" {
 		k.Log.Diagnostic(k.Cfg.Now(), "core", tool, o.Text)
-		if tool == "home_scenes" && strings.HasPrefix(o.Text, "mapper: no room for except ") {
-			return metishome.Outcome{Status: "refused", Text: "I can't find that exception in this home. Which room or light should I leave as it is?"}
+		if u := o.Unplaced; tool == "home_scenes" && u != nil && u.Why == dagent.NoneThere && u.Slot == "except" {
+			return metishome.Outcome{Status: "refused", Text: "I can't find that exception in this home. Which room or light should I leave as it is?", Unplaced: u}
 		}
-		if q := mapperQuestion(o.Text); q != "" {
-			return metishome.Outcome{Status: "refused", Text: q}
+		if q := unplacedText(o.Unplaced); q != "" { // what was not placed goes with it, for her own deeds' callers
+			return metishome.Outcome{Status: "refused", Text: q, Unplaced: o.Unplaced}
 		}
 		// The runtime uses this status for protocol and mapper errors. The
 		// authored domain refusals and provider outcomes carry their own text.
@@ -1761,7 +1762,7 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		k.Log.Diagnostic(k.Cfg.Now(), "core", tool, o.Text)
 		o.Text = text
 	}
-	if k.onlyReads(tool, args) { // nothing was sent to the house, and a question is no habit
+	if k.NoDeed(tool, args) { // nothing was sent to the house, and a question is no habit
 		return o
 	}
 	if o.Status == "done" && k.commanded(ctx, from) { // the house was told; a reading confirms it (B01-C02)
@@ -2402,24 +2403,25 @@ func (k *Core) lastSaid(ctx context.Context) string {
 	return said
 }
 
-// mapperQuestion: what a mapper's refusal asks of the person, in words she may say (localhost, 2026-12-11: "it is humid
-// in here" called home_comfort QUERY with no room, and she heard only that the request failed). Its reasons hold only
-// the argument's name and the person's own word: "no room given", "room 'loft' is not a room here". "": not one.
-func mapperQuestion(text string) string {
-	why, ok := strings.CutPrefix(text, "mapper: ")
-	if !ok {
+// unplacedText: what she does with an argument the card could not place (metishome's Outcome.Unplaced), in words
+// she may say. Not given, or not one of the type's values: a question for the person (localhost, 2026-12-11: "it is
+// humid in here" called home_comfort QUERY with no room, and she heard only that the request failed). A word the
+// card takes with nothing of the card's there (no room for room 'loft': a room with no such thing in it): a fact,
+// said as a refusal; asking "which room?" again would invite the same answer (claudia, adhoc-to-rules step 2).
+// "": none.
+func unplacedText(u *dagent.Unplaced) string {
+	if u == nil {
 		return ""
 	}
-	if arg, ok := strings.CutPrefix(why, "no "); ok {
-		if arg, ok = strings.CutSuffix(arg, " given"); ok && !strings.ContainsAny(arg, "/:") {
-			arg = strings.ReplaceAll(arg, "_", " ")
-			return "Nothing was done: it needs a " + arg + ". Ask the person which " + arg + " they mean, then call it again with it."
-		}
-	}
-	if arg, rest, ok := strings.Cut(why, " "); ok && strings.Contains(rest, " is not a ") && strings.HasSuffix(rest, " here") &&
-		!display.Diagnostics(rest) {
-		arg = strings.ReplaceAll(arg, "_", " ")
-		return "Nothing was done: " + rest + ". Ask the person which " + arg + " they mean."
+	slot := strings.ReplaceAll(u.Slot, "_", " ")
+	switch u.Why {
+	case dagent.NotGiven:
+		return "Nothing was done: it needs a " + slot + ". Ask the person which " + slot + " they mean, then call it again with it."
+	case dagent.NotAValue:
+		return "Nothing was done: " + u.Text() + ". Ask the person which " + slot + " they mean."
+	case dagent.NoneThere:
+		return "Nothing was done: this home has nothing of this kind for " + slot + " '" + u.Word +
+			"'. Say plainly that it is not there; do not ask the person for another " + slot + "."
 	}
 	return ""
 }
