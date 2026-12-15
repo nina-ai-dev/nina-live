@@ -349,6 +349,7 @@ MECH1	app/view.go | roomsLine | test | r.Ventilation.Preset != "normal"
 MECH1	app/view.go | view.watchRooms | limit | 2 * time.Second
 MECH1	app/view.go | view.watchTimers | limit | 500 * time.Millisecond
 MECH1	app/view.go | newView | limit | 300 * time.Millisecond
+MECH1	app/voicehost.go | herVoice | test | strings.HasPrefix(dcfg.Models.Mind, "openrouter:")
 X5	chat/book.go | masked | test | server != "s.whatsapp.net"
 X5	chat/book.go | masked | test | server != "c.us"
 X5	chat/book.go | masked | limit | len(digits) < 6
