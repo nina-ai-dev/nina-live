@@ -1096,8 +1096,9 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 			"called": map[string]any{"type": "string", "description": "the person's own word for the occurrence, when they named it " +
 				"(the sourdough, the dog barking): she uses it when she speaks. Required with occurrence=unnamed"},
 			"quality": enum(v.qs, "for is, wanted, why: the quality spoken of, its level read on that quality's own scale (stuffy air is freshness low; dry air is humidity LOW, damp air humidity high)"),
-			"level":   enum(v.ls, "required with is and wanted: the level it is at, or is wanted at (stuffy, dry: low; too loud, humid: high)"),
-			"where":   enum(v.ss, "where it is so: here (the place in question, the default), beside (the next room), outside"),
+			"level": enum(v.ls, "required with is and wanted: the level it is at, or is wanted at (stuffy, dry: low; too loud, humid: high). "+
+				"A wish for comfort is the level fair: fresher, drier, warmer, quieter, when it is not right now"),
+			"where": enum(v.ss, "where it is so: here (the place in question, the default), beside (the next room), outside"),
 			"occurrence": enum(append([]string{"unnamed"}, v.os...), "for going, coming, over, supposed: what goes on or is coming. unnamed: "+
 				"none of these covers it; give its name in called, and it is bound to a free member for as long as it stands"),
 			"words": map[string]any{"type": "string", "description": "what was said or read, in a few words"}},
@@ -1183,6 +1184,21 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			if called != "" {
 				k.loopTellAs(who, "called_"+c, called, calledStands)
 			}
+		}
+	}
+	// a level wanted on the other side of fair from what is read here is a wish for comfort: fair, the unit's wish(Q)
+	// ("drier" with the humidity high, "fresh" with the freshness low, "warm" when it is cold). A direction that goes
+	// the other way is the voice's error, ignored and logged ("drier" as humidity low and more: claudia's step 4 case 4
+	// split asked them "what makes you feel it should be drier?"). The same side ("even warmer" when it is warm) stays
+	// as it was (finding 5, step4-answers.md).
+	if what == "wanted" && v.quality[q] {
+		if cur := k.loopLevel(q, "here"); opposite(l, cur) {
+			toward := map[string]string{"high": "less", "low": "more"}[cur]
+			if bent != "" && bent != toward {
+				k.loopLog("lift", map[string]any{"who": who, "what": what, "quality": q, "level": l, "read": cur,
+					"direction": bent, "ignored": "it goes away from fair, against the level wanted", "words": words})
+			}
+			l, bent = "fair", ""
 		}
 	}
 	// a relative word: a direction, never a level. Her rules say what it means from what is read here
@@ -2050,3 +2066,6 @@ func (k *Core) loopLog(kind string, d map[string]any) {
 		k.Log.Append(k.Cfg.Now(), "ontology", kind, "", "", d, 1)
 	}
 }
+
+// opposite: two levels on either side of fair (low and high).
+func opposite(a, b string) bool { return a == "low" && b == "high" || a == "high" && b == "low" }
