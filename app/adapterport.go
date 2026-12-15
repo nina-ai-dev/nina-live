@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -57,7 +58,7 @@ func adapterFromRows(plugin, rows string) (adapter, error) {
 	if err != nil {
 		return adapter{}, err
 	}
-	ties, devs := map[string]toolTie{}, devicesOf(plugin, b.Types)
+	ties, devs := map[string]toolTie{}, devicesOf(plugin, b.Types, b.KnownAs)
 	toolOf := func(verb, cmd string) string {
 		if cmd != "" {
 			return cmd
@@ -70,6 +71,14 @@ func adapterFromRows(plugin, rows string) (adapter, error) {
 		t.Read, t.Reads, t.Host = !o.Hosted, o.Reads, o.Hosted
 		ties[tool] = t
 	}
+	reached := map[string][]string{}                   // each deed tool's parts of a contact, as its first verb said them
+	reach := func(tool string, parts []string) error { // one tool reaches as each of its verbs does
+		if was, seen := reached[tool]; seen && !slices.Equal(was, parts) {
+			return fmt.Errorf("%s: its verbs reach different parts (%v, %v)", tool, was, parts)
+		}
+		reached[tool] = parts
+		return nil
+	}
 	for verb, o := range b.Offers { // a deed on a class of hers
 		tool := toolOf(verb, o.Cmd)
 		t := ties[tool]
@@ -80,7 +89,10 @@ func adapterFromRows(plugin, rows string) (adapter, error) {
 			if t.By != "" || t.Deed != "" || t.Kinds != nil {
 				return adapter{}, fmt.Errorf("%s is %s and another deed besides", tool, verb)
 			}
-			t.Deed, t.Class, t.Kinds, t.devices = o.Deed, o.Class, kindsOf(o.Kinds), devs
+			if err := reach(tool, o.Reaches); err != nil {
+				return adapter{}, err
+			}
+			t.Deed, t.Class, t.Kinds, t.devices, t.Reaches = o.Deed, o.Class, kindsOf(o.Kinds), devs, o.Reaches
 			ties[tool] = t
 			continue
 		}
@@ -95,6 +107,10 @@ func adapterFromRows(plugin, rows string) (adapter, error) {
 			t.By, t.Deeds[value] = slot, deedTie{Deed: o.Deed, Class: o.Class, Kinds: kindsOf(o.Kinds)}
 		}
 		t.devices = devs
+		if err := reach(tool, o.Reaches); err != nil {
+			return adapter{}, err
+		}
+		t.Reaches = o.Reaches
 		ties[tool] = t
 	}
 	return adapter{ties: ties, provides: b.Provides}, nil
@@ -115,9 +131,10 @@ func kindsOf(k map[string]ontolink.DeedOn) map[string]deedTie {
 // devices: the kinds of one plugin's devices, as her host declared them (declareDevice), over its port's types (each
 // under the one above it). The device a call names is its "device" argument, as in her link's frame (ontolink.Ask).
 type devices struct {
-	mu     sync.RWMutex
-	parent map[string]string // a type of the port's → the type above it
-	of     map[string]string // a device's name (as the person and the plugin say it, case aside) → its type
+	mu      sync.RWMutex
+	parent  map[string]string // a type of the port's → the type above it
+	knownAs map[string]string // the plugin's own label for a kind (its discovery's) → that type (known_as)
+	of      map[string]string // a device's name (as the person and the plugin say it, case aside) → its type
 }
 
 var pluginDevices = struct {
@@ -126,7 +143,7 @@ var pluginDevices = struct {
 }{of: map[string]*devices{}}
 
 // devicesOf: a plugin's devices, its types now its port's (read again when its port is).
-func devicesOf(plugin string, types map[string]string) *devices {
+func devicesOf(plugin string, types, knownAs map[string]string) *devices {
 	pluginDevices.Lock()
 	defer pluginDevices.Unlock()
 	d := pluginDevices.of[plugin]
@@ -135,9 +152,28 @@ func devicesOf(plugin string, types map[string]string) *devices {
 		pluginDevices.of[plugin] = d
 	}
 	d.mu.Lock()
-	d.parent = types
+	d.parent, d.knownAs = types, knownAs
 	d.mu.Unlock()
 	return d
+}
+
+// declareDeviceAs: her host declares a device by the label the plugin's discovery gives it (a tuya category, a Home
+// Assistant domain), the kind its port says that label names (known_as). A label its port has not is refused: the
+// device stays undeclared, and a deed that depends on its kind is declined, never guessed.
+func declareDeviceAs(plugin, name, label string) error {
+	pluginDevices.Lock()
+	d := pluginDevices.of[plugin]
+	pluginDevices.Unlock()
+	if d == nil {
+		return fmt.Errorf("device %s: plugin %s has no port read", name, plugin)
+	}
+	d.mu.RLock()
+	typ := d.knownAs[label]
+	d.mu.RUnlock()
+	if typ == "" {
+		return fmt.Errorf("device %s: %s's port knows no kind as %q", name, plugin, label)
+	}
+	return declareDevice(plugin, name, typ)
 }
 
 // declareDevice: her host says what one of a plugin's devices is, by a type of its port (ontolink.Link.Device's
