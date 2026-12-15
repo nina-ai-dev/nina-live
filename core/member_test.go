@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -793,5 +794,29 @@ func TestAToolOnAGenericClassIsNoRouteForAWay(t *testing.T) {
 	})
 	if n := calls.Load(); n != 0 {
 		t.Errorf("Tuya's control was called %d times for begin dehumidifying (want: unreachable, no call)", n)
+	}
+}
+
+// X2's regression (nina-controller, 2026-12-16): a deed refused as so already is judged by what goes on now, not by
+// her last beat's look. The ventilation is switched on and the deed refused before any beat looked again: it is so
+// already. CONTROL: with the fans off it is not.
+func TestSoAlreadyIsWhatGoesOnNowNotAtTheLastBeat(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	refused := metishome.Outcome{Status: "refused", Text: "the bedroom ventilation is already running."}
+	if r.k.alreadySo("begin", "airing", refused) {
+		t.Fatalf("CONTROL: the fans off, and airing is so already")
+	}
+	r.k.loop.mu.Lock()
+	r.k.loop.going = map[string]string{} // her last beat looked before the fans went on
+	r.k.loop.mu.Unlock()
+	for _, f := range []string{"supply", "extract"} {
+		r.k.World.Apply(semhome.Event{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.bedroom_badriom_" + f + "_fan", State: "on"}})
+	}
+	r.k.loop.mu.Lock()
+	_, seen := r.k.loop.going["airing"]
+	r.k.loop.mu.Unlock()
+	if !r.k.alreadySo("begin", "airing", refused) {
+		t.Fatalf("the fans on, refused as running, and not so already (her beat had seen it: %v)", seen)
 	}
 }

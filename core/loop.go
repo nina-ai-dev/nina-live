@@ -140,7 +140,7 @@ func (k *Core) readVocab() *loopVocab {
 	}
 	T := k.gate.L.T
 	for c := range T.Above {
-		for x, n := T.Above[c], 0; x != "" && n < 64 && !T.Pruned[c] && !T.Pruned[x]; x, n = T.Above[x], n+1 {
+		for x, n := T.Above[c], 0; x != "" && n < 64; x, n = T.Above[x], n+1 {
 			if x == "occurrence" {
 				v.os = append(v.os, c)
 				break

@@ -497,7 +497,8 @@ func (k *Core) memberTask(d, c string, r loopRoute) {
 }
 
 // alreadySo: a deed refused because what it would bring is so already: an occurrence that goes on here (begin,
-// resume) or does not (end), as her rules read it (loop.going, what was said of the place); a subject package's deed
+// resume) or does not (end), as her rules read it (loop.going, what was said of the place) or the members' levels say
+// it now (a beat may not have looked since the device was switched on); a subject package's deed
 // whose every order was left as already so.
 func (k *Core) alreadySo(d, c string, o metishome.Outcome) bool {
 	if o.Status == "done" {
@@ -509,6 +510,9 @@ func (k *Core) alreadySo(d, c string, o metishome.Outcome) bool {
 	k.loop.mu.Lock()
 	_, going := k.loop.going[c]
 	k.loop.mu.Unlock()
+	if !going { // her last beat's look is not now: a device switched on since then goes on already
+		_, going = k.loopOccurring()[c]
+	}
 	going = going || k.goingOn(c)
 	switch d {
 	case "begin", "resume":
