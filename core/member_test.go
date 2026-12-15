@@ -755,3 +755,41 @@ func TestHerVoiceIsNotToldAnUnreachableDeedIsDone(t *testing.T) {
 		}
 	}
 }
+
+// A plugin tool declared on a class above the deed's is no route for it (claudia, rules-run-on step 5 O4-a): Tuya's
+// adapter declares tuya_control on the generic class function, and every way of hers is a function, so loopBest
+// scored it a route for begin dehumidifying (within), and a task was told to dehumidify with Tuya's control, its
+// argument the model's to choose: a switch turned on for a deed it does not do, or a task's worth of time before the
+// deed was unreachable. A tool carries only a deed on its own class, or on one below it. CONTROL: the same tool declared
+// on dehumidifying itself is the route (R12's contract above).
+func TestAToolOnAGenericClassIsNoRouteForAWay(t *testing.T) {
+	h := newMemberHome(t)
+	rigMap, rigDevice = h.mapAt, h.calls
+	r := wishOpen(t, h.place, withClock(h.clock), func(c *Config) {
+		c.StepTools = func() map[string][]string { // as app/adapter.go stepTools reads nina-tuya-plugin's ontology.yaml
+			return map[string][]string{"begin function": {"tuya_control (tuya, action on)"}, "end function": {"tuya_control (tuya, action off)"}}
+		}
+	})
+	rigMap, rigDevice = "", nil
+	r.k.ConsiderTool()
+	t.Cleanup(func() { dumpIfFailed(t, r) })
+	var calls atomic.Int32
+	r.k.Tasks.AddTool(tasks.Tool{Name: "tuya_control", Bound: true, Description: "Switch one of the person's Tuya devices.",
+		Parameters: map[string]any{"type": "object", "properties": map[string]any{"device": map[string]any{"type": "string"},
+			"action": map[string]any{"type": "string", "enum": []any{"on", "off"}}}},
+		Call: func(ctx context.Context, args map[string]any) (string, string) {
+			calls.Add(1)
+			return "done", `{"ok":true}`
+		}})
+	r.faux.SetResponses([]providers.FauxResponseStep{call("tuya_control", map[string]any{"device": "socket", "action": "on"}), providers.FauxStatic(say("Done."))})
+	if rt, _, ok := r.k.loopBest("begin", "dehumidifying"); ok {
+		t.Errorf("begin dehumidifying routed to %s %s (a tool on function, the class above it)", rt.plugin, rt.verb)
+	}
+	h.damp(t, r)
+	waitFor(t, "the dehumidifying carried, or told unreachable", func() bool {
+		return slices.Contains(carried(r, "begin", "dehumidifying"), "done") || len(unreachableFor(r, "begin", "dehumidifying")) > 0
+	})
+	if n := calls.Load(); n != 0 {
+		t.Errorf("Tuya's control was called %d times for begin dehumidifying (want: unreachable, no call)", n)
+	}
+}
