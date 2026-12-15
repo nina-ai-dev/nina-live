@@ -48,22 +48,23 @@ func (a *App) readItem(ctx context.Context, it core.Item) (core.Entry, error) {
 	if !ok || c.ID != it.ID {
 		return core.Entry{}, fmt.Errorf("%w: no book has that contact now", core.ErrGone)
 	}
-	return core.Entry{Name: c.Name, Words: contactWords(c, it.Part), Address: contactAddress(c, it.Part)}, nil
+	addr, reach := contactAddress(c, it.Part)
+	return core.Entry{Name: c.Name, Words: contactWords(c, it.Part), Address: addr, Reach: reach}, nil
 }
 
 // contactAddress: what a deed to the contact names, by the part touched: a mail address in full (mail, or a book with
-// no WhatsApp entry), else its WhatsApp entry's id (a person or a group of her book).
-func contactAddress(c Contact, part string) string {
+// no WhatsApp entry), else its WhatsApp entry's id (a person or a group of her book); and which part it is (Reach).
+func contactAddress(c Contact, part string) (string, string) {
 	if part != "whatsapp" && len(c.Addresses) > 0 {
-		return c.Addresses[0]
+		return c.Addresses[0], "mail"
 	}
 	if strings.HasPrefix(c.ID, "wa-") {
-		return c.ID
+		return c.ID, "whatsapp"
 	}
 	if len(c.Addresses) > 0 {
-		return c.Addresses[0]
+		return c.Addresses[0], "mail"
 	}
-	return ""
+	return "", ""
 }
 
 // contactWords: a contact as her voice is to know it while it is before them: its name and where it is, never what a
@@ -151,7 +152,7 @@ func fillItMeant(it func(deed string) (core.Entry, string), deed string, args ma
 	if e.Address == "" {
 		return nil, "Not done: what is before them (" + e.Name + ") has nothing this can name. Ask the person whom or what they mean.", core.Entry{}, nil
 	}
-	return fill(e.Address), "", core.Entry{}, nil
+	return fill(e.Address), "", e, nil
 }
 
 // holdMeant: a call whose "it" was before them a while ago is held for the person's yes (her registry of held calls,

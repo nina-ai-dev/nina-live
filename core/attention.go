@@ -50,6 +50,9 @@ type Entry struct {
 	// Address: what a deed names it by, as the part touched says (a mail address in full; a WhatsApp entry's id; a
 	// room's name; a timer's number): what her host fills a task's "it" with. Never shown on her screens.
 	Address string
+	// Reach: what part of it Address is, as its reader says (a contact's "mail" address or "whatsapp" entry): which of
+	// her skills' deeds can reach it (app/ontology.yaml reaches). "" unknown.
+	Reach string
 	// There: whether it is still there, asked of whoever made the entry (a timer: still set). nil: its provider is
 	// read again (Cfg.ReadItem); one that cannot tell keeps it (adhoc-to-rules T6).
 	There func() bool

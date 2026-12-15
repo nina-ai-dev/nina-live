@@ -286,13 +286,15 @@ func mailTool(m *procSkill) tasks.Tool {
 				for _, k := range []string{"to", "subject", "body", "reply_to"} {
 					args[k] = str(a, k)
 				}
-				// "it": what is before them (a contact's mail touched on her People card), filled by her host as the
-				// deed tell (gesture.go fillIt); the task never names it (Pascal, 2026-12-13: case 9)
+				// "it": what is before them (a contact's mail touched on her People card), filled by her host for the
+				// draft's deed, as her own ties say (app/ontology.yaml: mail draft, tell on a person: adhoc-to-rules
+				// T12); the task never names it (Pascal, 2026-12-13: case 9)
+				deed, class := ownDeed("mail", map[string]any{"action": "draft"})
 				var it func(string) (core.Entry, string)
 				if p := m.procs(); p != nil {
 					it = p.it
 				}
-				filled, ask, meant, onYes := fillItMeant(it, "tell", map[string]any{"to": args["to"]})
+				filled, ask, meant, onYes := fillItMeant(it, deed, map[string]any{"to": args["to"]})
 				if ask != "" && onYes != nil { // before them a while ago: held for the person's yes
 					var confirm func(core.Held) string
 					if p := m.procs(); p != nil {
@@ -301,7 +303,7 @@ func mailTool(m *procSkill) tasks.Tool {
 					yes := maps.Clone(args)
 					yes["to"] = onYes["to"]
 					first := context.WithoutCancel(ctx)
-					return holdMeant(confirm, m.name, tool, "tell", firstOf(meant.Class, "person"),
+					return holdMeant(confirm, m.name, tool, deed, firstOf(meant.Class, class),
 						fmt.Sprintf("draft a mail to %s saying %q", meant.Name, firstOf(str(a, "body"), str(a, "subject"))), ask, yes,
 						func(a map[string]any) (string, string) {
 							var res string
