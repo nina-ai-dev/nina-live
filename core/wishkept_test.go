@@ -30,6 +30,10 @@ var pursuitKept = []string{"pursuing", "budget", "patience", "awaits", "serves",
 // declared after the pursuit unit's.
 var againKept = []string{"alerted"}
 
+// evidenceKept: what the qualities unit keeps (behavior/qualities, ledger X9: a person's word about a level, until a
+// reading of it moves after it).
+var evidenceKept = []string{"level_word"}
+
 // wishExtraKept: kept beside the unit's own (a diagnosis: NINA_WISH_KEEP_MORE=cause,because)
 var wishExtraKept []string
 
@@ -118,11 +122,11 @@ func wishCatalog(t *testing.T, facts ...string) wishPlace {
 	if err != nil {
 		t.Fatalf("her director declares no keeps.yaml: %v", err)
 	}
-	if want := "keeps: [" + strings.Join(append(slices.Clone(pursuitKept), againKept...), ", ") + "]"; !strings.Contains(string(b), want) {
+	if want := "keeps: [" + strings.Join(append(append(slices.Clone(pursuitKept), againKept...), evidenceKept...), ", ") + "]"; !strings.Contains(string(b), want) {
 		t.Fatalf("her director's keeps.yaml is not the pursuit unit's (%s): %s", want, b)
 	}
 	if len(wishExtraKept) > 0 {
-		keeps := "keeps: [" + strings.Join(append(append(slices.Clone(pursuitKept), againKept...), wishExtraKept...), ", ") + "]\n"
+		keeps := "keeps: [" + strings.Join(append(append(append(slices.Clone(pursuitKept), againKept...), evidenceKept...), wishExtraKept...), ", ") + "]\n"
 		if err := os.WriteFile(declared, []byte(keeps), 0o644); err != nil {
 			t.Fatal(err)
 		}
