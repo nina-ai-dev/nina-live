@@ -34,6 +34,10 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-live/strain"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // DefaultSpans: the minutes of each span her rules name (behavior/pursuit facts.llp shows_within), when rules.spans
@@ -52,6 +56,7 @@ type memberHost struct {
 	started bool
 	held    map[string]bool              // "doing,D,K" / "asks,D,K": concluded, waiting (quiet; nobody present)
 	carried map[string]metishome.Outcome // "D,K" → what the last carrying of it gave (a yes waits for it)
+	tasks   map[string]string            // "D,K" → the task of hers that carries it now (a plugin tool's deed)
 	spans   map[string]map[string]string // class → quality → span (her ontology's shows_within)
 	// edgeMu: a reading's edges and a done are told one after the other, never together (finding 2): her sensing
 	// takes what its port holds and tells it under it, and so does a done, after what the port holds then
@@ -191,8 +196,9 @@ func (k *Core) memberEnd(aim, q, l, how string) {
 }
 
 // memberDo: a deed her rules sent out for a wish, carried out now by the member's verb, as her own (loopCarry's way),
-// and its receipt written; held while quiet is asked. A deed no single verb carries, or whose call did not go, has
-// had its time at once: the world will not answer it (its receipt is written expired).
+// and its receipt written; held while quiet is asked. A deed whose route is a plugin's tool is carried by one of her
+// tasks bounded to it (memberTask); a deed nothing carries is unreachable (memberUnreachable: no receipt, no done).
+// A deed whose call did not go has had its time at once: the world will not answer it (its receipt is written expired).
 func (k *Core) memberDo(d, c string) {
 	key := d + "," + c
 	if !k.loopMay() {
@@ -200,10 +206,21 @@ func (k *Core) memberDo(d, c string) {
 		return
 	}
 	k.memberUnhold("doing", key)
-	o := metishome.Outcome{Status: "refused", Text: "no single verb of a member does it"}
-	cannot := "" // refused for want of a device: what is missing, said for the person's word
 	r, ties, ok := k.loopBest(d, c)
-	if ok && len(ties) == 0 && !strings.HasPrefix(r.plugin, "tool:") {
+	switch {
+	case !ok: // nothing carries it: nothing goes out, and her rules are told so (rules-run-on step 4)
+		k.memberUnreachable(d, c, "no member's verb nor plugin's tool does it")
+		return
+	case strings.HasPrefix(r.plugin, "tool:"):
+		k.memberTask(d, c, r)
+		return
+	}
+	o := metishome.Outcome{Status: "refused", Text: "no single verb of a member does it"}
+	cannot := ""       // refused for want of a device: what is missing, said for the person's word
+	if len(ties) > 0 { // several intents of the member fit: which one is the person's to say, as for a device (B)
+		cannot = "which intent"
+	}
+	if len(ties) == 0 {
 		// where the wishes it is for read as they do now: the room's one device there (inRooms: never a guess)
 		var rooms []string
 		for _, q := range k.memberHeld().waits[key] {
@@ -267,6 +284,105 @@ func (k *Core) memberDo(d, c string) {
 	}
 }
 
+// memberUnreachable: a deed her host has no way to carry. Her rules are told unreachable(D, K) in a question of its
+// own: the way closes for each wish that waits on it, no round is spent, and the walk goes on. No receipt is written
+// and no done is told (rules-run-on step 4, nina-controller's step4-tool-answers.md: a receipt at 0 was done at once,
+// and her rules learned no_effect of a deed that never went out).
+func (k *Core) memberUnreachable(d, c, why string) {
+	k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "unreachable", "why": why})
+	k.memberTold("unreachable(" + d + "," + c + ")")
+}
+
+// memberTask: a deed whose route is a plugin's tool, carried by one of her tasks bounded to it: her host cannot call
+// the tool itself, its arguments are a model's to fill (rules-run-on step 4). Its one tool (tasks.WithOnly), its goal
+// the deed on the class, as herself with the force of a request: her rules decided it already (a mild deed, or a
+// lasting one on the person's yes). Quiet: it tells the person nothing of its own; loopSayDone says it, as for a verb.
+// One task a deed at a time. Done when a call of it went out and was answered (done or pending): the receipt at the
+// call's time, and done after the span. A call that did not go out, or was refused, is unreachable; one that did not
+// go for want of her model is held, as a body is suspended (the deed is not closed for a model's outage).
+func (k *Core) memberTask(d, c string, r loopRoute) {
+	key := d + "," + c
+	if k.Tasks == nil {
+		k.memberUnreachable(d, c, "no task of hers can carry it")
+		return
+	}
+	if k.modelDown() {
+		k.memberHold("doing", key)
+		k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "held: her model is out of reach"})
+		return
+	}
+	k.mbr.mu.Lock()
+	if k.mbr.tasks[key] != "" {
+		k.mbr.mu.Unlock()
+		return
+	}
+	if k.mbr.tasks == nil {
+		k.mbr.tasks = map[string]string{}
+	}
+	k.mbr.tasks[key] = "starting"
+	k.mbr.mu.Unlock()
+	plugin := strings.TrimPrefix(r.plugin, "tool:")
+	goal := fmt.Sprintf("Your home's rules decided to %s the %s, for what a person wished, and %s's tool %s does it. Call that "+
+		"tool once for it, its arguments as the home has them. Do nothing else: ask nobody, show nothing, send nothing. End "+
+		"with one line: what the tool answered.", plainWord(d), plainWord(c), plugin, r.verb)
+	ctx := tasks.WithOnly(metishome.WithRole(dialoguegate.WithForce(context.Background(), "request"), FromHer), r.verb)
+	t := k.Tasks.DelegateContext(ctx, goal, tasks.Quiet)
+	k.mbr.mu.Lock()
+	k.mbr.tasks[key] = t.ID
+	k.mbr.mu.Unlock()
+	k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "a task carries it", "plugin": r.plugin, "verb": r.verb, "task": t.ID})
+	go func() {
+		<-t.Done
+		k.mbr.mu.Lock()
+		delete(k.mbr.tasks, key)
+		k.mbr.mu.Unlock()
+		row := map[string]any{"deed": d, "class": c, "plugin": r.plugin, "verb": r.verb, "task": t.ID, "calls": t.Calls,
+			"worked": t.Worked, "text": t.Result}
+		if t.Err != nil {
+			row["error"] = t.Err.Error()
+		}
+		o := metishome.Outcome{Status: "refused", Text: t.Result}
+		if t.Worked > 0 {
+			o.Status = "done"
+		}
+		at := t.WorkedAt
+		switch {
+		case o.Status == "done":
+			row["how"], row["status"] = "carried: by a task", "done"
+			if at == 0 {
+				at = k.Cfg.Now()
+			}
+			k.loop.mu.Lock()
+			k.loop.actedN++
+			k.loop.mu.Unlock()
+		case t.Err != nil && strain.Kind(t.Err.Error()) != "": // for want of her model: held, tried again at a beat
+			row["how"] = "held: her model is out of reach"
+			k.loopLog("member", row)
+			k.memberHold("doing", key)
+			return
+		case k.alreadySo(d, c, o):
+			row["how"], row["status"], at = "carried: already so", o.Status, k.Cfg.Now()
+		default:
+			row["how"] = "a task made no call that worked"
+			k.loopLog("member", row)
+			k.memberUnreachable(d, c, "its task made no call that worked")
+			return
+		}
+		k.mbr.mu.Lock()
+		if k.mbr.carried == nil {
+			k.mbr.carried = map[string]metishome.Outcome{}
+		}
+		k.mbr.carried[key] = o
+		k.mbr.mu.Unlock()
+		k.loopTellAs(herRules, "receipt_"+d+"_"+c, strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
+		k.loopLog("member", row)
+		if o.Status == "done" {
+			k.loopSayDone(r.plugin+","+r.verb+","+key, fmt.Sprintf("to %s the %s, for what the person wished", plainWord(d), plainWord(c)),
+				"a wish of the person's")
+		}
+	}()
+}
+
 // alreadySo: a deed refused because what it would bring is so already: an occurrence that goes on here (begin,
 // resume) or does not (end), as her rules read it (loop.going, what was said of the place); a subject package's deed
 // whose every order was left as already so.
@@ -296,6 +412,11 @@ func (k *Core) memberAsk(d, c string) {
 	key := d + "," + c
 	if slices.Contains(k.Asking(), wishAsk+key) {
 		k.memberUnhold("asks", key)
+		return
+	}
+	if _, _, ok := k.loopBest(d, c); !ok { // nothing could carry it: never a question, her rules are told so
+		k.memberUnhold("asks", key)
+		k.memberUnreachable(d, c, "no member's verb nor plugin's tool does it")
 		return
 	}
 	k.mu.Lock()
