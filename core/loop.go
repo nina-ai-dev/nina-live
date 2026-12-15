@@ -64,6 +64,7 @@ type loopIdea struct {
 type loopRoute struct {
 	plugin, verb, deed, class string
 	def                       bool
+	kinds                     bool // a card's verb over kinds of device: a route only while the home has one that means it (kinds.go)
 }
 
 // loopGot: what her link did and had to say while her director was told: the proposals of hers it carried out (the
@@ -224,7 +225,7 @@ func (k *Core) loopRoutes(g *ontolink.Gate) {
 				continue
 			}
 			for _, m := range meanings(o) { // a verb over kinds of device: a route for each kind's deed (kinds.go)
-				rs = append(rs, loopRoute{name, verb, m.Deed, m.Class, o.Default})
+				rs = append(rs, loopRoute{name, verb, m.Deed, m.Class, o.Default, len(o.Kinds) > 0})
 			}
 		}
 	}
@@ -256,7 +257,7 @@ func (k *Core) stepRoutes() []loopRoute {
 			if !ok || tool == "" || plugin == "" {
 				continue
 			}
-			rs = append(rs, loopRoute{"tool:" + plugin, tool, deed, k.classOf(class), false})
+			rs = append(rs, loopRoute{"tool:" + plugin, tool, deed, k.classOf(class), false, false})
 		}
 	}
 	return rs
@@ -272,7 +273,7 @@ func (k *Core) loopOffers(plugin, tool, deed, class string) {
 			return
 		}
 	}
-	k.loop.routes = append(k.loop.routes, loopRoute{"tool:" + plugin, tool, deed, class, false})
+	k.loop.routes = append(k.loop.routes, loopRoute{"tool:" + plugin, tool, deed, class, false, false})
 }
 
 // loopBest → the member's verb that carries the deed on the class out, and the other verbs of that member that fit as
@@ -284,7 +285,7 @@ func (k *Core) loopBest(deed, class string) (r loopRoute, ties []string, ok bool
 	k.loop.mu.Unlock()
 	best, score := -1, 0
 	for i, r := range rs {
-		if r.deed != deed {
+		if r.deed != deed || r.kinds && !k.homeMeans(r) {
 			continue
 		}
 		s := 0

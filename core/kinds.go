@@ -62,6 +62,27 @@ func labelOf(d semhome.Selected) string {
 	return dom
 }
 
+// homeMeans: a card's verb over kinds is a route for one kind's deed only while the home has a device of that kind,
+// read as byKinds reads it (its label, through the port's known_as): a card with no dehumidifier carries no begin
+// dehumidifying, and a plugin's own tool for it is the route (nina-controller, 6b255d5's regression).
+func (k *Core) homeMeans(r loopRoute) bool {
+	if k.gate == nil || k.World == nil || k.World.Home == nil {
+		return false
+	}
+	p := k.gate.L.Plugins[r.plugin]
+	if p == nil || p.Bridge == nil {
+		return false
+	}
+	o := p.Bridge.Offers[r.verb]
+	for _, d := range k.World.Home.Resolve(semhome.Selection{Home: true}) {
+		typ := p.Bridge.KnownAs[labelOf(d)]
+		if x, ok := o.For(typ, p.Bridge.Types); ok && typ != "" && x.Deed == r.deed && x.Class == r.class {
+			return true
+		}
+	}
+	return false
+}
+
 // byKinds: a call of a card verb over kinds, split by the classes of the devices it names; split false: not such a
 // call, or one device already named by its handle (it goes on as any call).
 func (k *Core) byKinds(ctx context.Context, tool string, args map[string]any) (out metishome.Outcome, split bool) {
