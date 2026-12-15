@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-live/log"
@@ -922,7 +923,7 @@ func mapWords(xs []string) []string {
 // answer of each, in words for her voice. consider's result ends with it, so it speaks from the latest answer and not
 // from the question's conclusions alone (rules-run-on step 4, A1: "I turned on the dehumidifier" when it was
 // unreachable, its answer logged before the result returned). "" when none answered yet.
-func (k *Core) memberSince(from int64, out []string) (said string, notDone bool) {
+func (k *Core) memberSince(from int64, out []string) (said string, notDone bool, gone []string) {
 	deeds := map[string]bool{}
 	for _, a := range out {
 		if n, x := atomOf(a); (n == "doing" || n == "asks") && len(x) == 2 {
@@ -930,7 +931,7 @@ func (k *Core) memberSince(from int64, out []string) (said string, notDone bool)
 		}
 	}
 	if len(deeds) == 0 || k.Log == nil {
-		return "", false
+		return "", false, nil
 	}
 	latest := map[string]map[string]any{}
 	var order []string
@@ -963,12 +964,15 @@ func (k *Core) memberSince(from int64, out []string) (said string, notDone bool)
 		switch {
 		case how == "unreachable":
 			says, notDone = append(says, fmt.Sprintf("%s cannot be done here, so it was not done (%s)", deed, why)), true
+			gone = append(gone, key)
 		case how == "refused":
 			says, notDone = append(says, deed+" was refused, so it was not done"), true
+			gone = append(gone, key)
 		case how == "carried: already so":
 			says = append(says, deed+" was not needed: it was so already")
 		case how == "carried: cannot" || strings.HasPrefix(how, "cannot"):
 			says, notDone = append(says, deed+" cannot be done without the person's word: it was not done"), true
+			gone = append(gone, key)
 		case how == "carried" && status == "done":
 			says = append(says, deed+" was done")
 		case strings.HasPrefix(how, "asked"):
@@ -978,8 +982,29 @@ func (k *Core) memberSince(from int64, out []string) (said string, notDone bool)
 		}
 	}
 	if len(says) == 0 {
-		return "", false
+		return "", false, nil
 	}
 	return " Since it was asked, what came of it: " + strings.Join(says, "; ") + ". Say only that; never that it was done " +
-		"unless it says so here.", notDone
+		"unless it says so here.", notDone, gone
+}
+
+// unsaid: her rules' sentences that announced a deed the member has answered as not to be done (gone: "D,K"; it could
+// not be done here, was refused, or waits for the person's word) are taken out of what her voice is told: her rules
+// said them before the answer came, and what came of it is said instead (memberSince). Her rules are as they are
+// (agency's own: "I begin a dehumidifying."); only what is passed on of them changes (A1, claudia's contract).
+func (k *Core) unsaid(text string, fired []ontolink.Fired, gone []string) string {
+	if len(gone) == 0 {
+		return text
+	}
+	for _, t := range k.loopNarration(fired) {
+		if t.line == "" || !slices.ContainsFunc(t.produce, func(a string) bool {
+			n, x := atomOf(a)
+			return (n == "propose" || n == "doing") && len(x) == 2 && slices.Contains(gone, x[0]+","+x[1])
+		}) {
+			continue
+		}
+		text = strings.Replace(text, " "+t.line, "", 1)
+		text = strings.Replace(text, t.line+" ", "", 1)
+	}
+	return text
 }
