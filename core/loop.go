@@ -715,12 +715,16 @@ func (k *Core) loopAdvice(r metishome.Reasoning, rule string) bool {
 			k.loop.ideas = map[string]*loopIdea{}
 		}
 		i := k.loop.ideas[key]
-		carry := k.loopMay() && !(i != nil && k.Cfg.Now()-i.at < ideaAgain)
+		again := k.againRules() // under rules.keep the once-in-two-hours is her rules' (again.go: idea_carried)
+		carry := k.loopMay() && (again || !(i != nil && k.Cfg.Now()-i.at < ideaAgain))
 		if carry {
 			k.loop.ideas[key] = &loopIdea{at: k.Cfg.Now(), words: text}
 		}
 		k.loop.mu.Unlock()
 		out, got, err := k.loopTold(g, carry, row.frame(rule), atom)
+		if again && len(got.did) > 0 {
+			k.againMark(false, row.Deed, row.Class)
+		}
 		if carry && len(got.did) == 0 { // not done after all: it is an idea to offer
 			k.loop.mu.Lock()
 			delete(k.loop.ideas, key)
@@ -735,7 +739,7 @@ func (k *Core) loopAdvice(r metishome.Reasoning, rule string) bool {
 		why := "the " + r.Domain + "'s advice"
 		how := "left by her rules"
 		offered := func(decides string) string {
-			return k.loopOffer(key, fmt.Sprintf("%q. It is %s; on the person's yes, it is done by the tool home_%s with intent %s",
+			return k.loopOfferIdea(row.Deed, row.Class, key, fmt.Sprintf("%q. It is %s; on the person's yes, it is done by the tool home_%s with intent %s",
 				text, decides, row.Member, row.Verb), why)
 		}
 		switch {
@@ -1025,12 +1029,14 @@ func (k *Core) loopAskPerson(by *loopRoute, deed, class, words string, asking bo
 	if k.loop.ideas == nil {
 		k.loop.ideas = map[string]*loopIdea{}
 	}
-	if i := k.loop.ideas[key]; i != nil && i.open && now-i.at < ideaAgain {
+	again := k.againRules() // under rules.keep the once-in-two-hours is her rules' (again.go: idea_offered)
+	if i := k.loop.ideas[key]; !again && i != nil && i.open && now-i.at < ideaAgain {
 		k.loop.mu.Unlock()
 		return "offered before"
 	}
 	k.loop.ideas[key] = &loopIdea{at: now, open: true, words: words}
 	k.loop.mu.Unlock()
+	k.againMark(true, deed, class)
 	tool, verb := "home_"+by.plugin, by.verb
 	return k.HoldForConfirmation(Held{ID: "idea-" + key, Demander: "rules", Plugin: by.plugin, Tool: tool + " " + verb, Deed: deed, Class: class,
 		What: strings.TrimPrefix(words, "to "),
@@ -1593,6 +1599,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 			}
 			k.loop.ideas[key] = &loopIdea{at: k.Cfg.Now(), words: words}
 			k.loop.mu.Unlock()
+			k.againMark(false, m.deed, m.class)
 			how = "done"
 			if offer {
 				how = k.loopSayDone(key, words, why)
@@ -1600,7 +1607,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 		case route == "":
 			words += ". Nothing in this home can do it: tell the person the cause, and what they could do themselves"
 			if offer {
-				how = k.loopOffer(key, words, why)
+				how = k.loopOfferIdea(m.deed, m.class, key, words, why)
 			}
 		default:
 			asked := ""
@@ -1632,7 +1639,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 			switch {
 			case asked != "" || guess:
 			case offer:
-				how = k.loopOffer(key, words, why)
+				how = k.loopOfferIdea(m.deed, m.class, key, words, why)
 			default:
 				k.loop.mu.Lock()
 				if k.loop.ideas == nil {
@@ -1748,6 +1755,27 @@ func (k *Core) loopOffer(key, words, why string) string {
 	}
 	k.loop.ideas[key] = &loopIdea{at: now, open: true, words: words}
 	k.loop.mu.Unlock()
+	return k.loopOfferSay(key, note)
+}
+
+// loopOfferIdea: loopOffer for an idea of hers (a deed on a class): under rules.keep her rules said whether it is
+// offered again (again.go: idea_offered), so it is offered, and marked offered; off it, loopOffer's map.
+func (k *Core) loopOfferIdea(deed, class, key, words, why string) string {
+	if !k.againRules() {
+		return k.loopOffer(key, words, why)
+	}
+	k.loop.mu.Lock()
+	if k.loop.ideas == nil {
+		k.loop.ideas = map[string]*loopIdea{}
+	}
+	k.loop.ideas[key] = &loopIdea{at: k.Cfg.Now(), open: true, words: words} // the context line's words (open ideas)
+	k.loop.mu.Unlock()
+	k.againMark(true, deed, class)
+	return k.loopOfferSay(key, "Your home's rules have an idea of their own ("+why+"): "+words+". Say it to the person in a sentence "+
+		"with the reason; do nothing before they say yes.")
+}
+
+func (k *Core) loopOfferSay(key, note string) string {
 	if k.newsHeld() {
 		k.keepNote("idea "+key, note)
 		return "kept"
@@ -1844,7 +1872,7 @@ func (k *Core) loopSay(s ontolink.Said) {
 				if route := k.loopRoute(s.Deed, s.Class); route != "" {
 					words += ". It is for a person to decide; on their yes, " + route
 				}
-				how = k.loopOffer(s.Deed+","+s.Class, words, "a suggestion")
+				how = k.loopOfferIdea(s.Deed, s.Class, s.Deed+","+s.Class, words, "a suggestion")
 			}
 			k.loopLog("said", map[string]any{"kind": s.Kind, "deed": s.Deed, "class": s.Class, "why": s.Why, "because": s.Because, "how": how})
 		}()
