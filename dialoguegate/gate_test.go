@@ -57,6 +57,37 @@ func TestTheSameWordsForTwoDeedsAreNotBothCommitted(t *testing.T) {
 	}
 }
 
+// A read on the same words is no deed: the person's request beside it goes through (localhost, 2026-12-15: "The air is
+// too dry in here: the humidity is too low; I'd like it more humid." read the comfort card and was refused as
+// consider, "the same words for two deeds"). CONTROL: without NoDeed it is refused as before; two deeds still are.
+func TestAReadOnTheSameWordsIsNoSecondDeed(t *testing.T) {
+	for _, knows := range []bool{true, false} {
+		g, s, calls := setup(true)
+		if knows {
+			g.NoDeed = func(tool string, args map[string]any) bool {
+				return tool == "home_comfort" && args["intent"] == "QUERY"
+			}
+		}
+		read, wish := g.Wrap("home_comfort", tool(calls)), g.Wrap("consider", tool(calls))
+		turn(g, "u1", "It's too dry in here; I'd like it more humid.", false)
+		ev := "it's too dry in here; i'd like it more humid"
+		call(g, read, map[string]any{"intent": "QUERY", "act": "statement", "evidence": ev})
+		call(g, wish, map[string]any{"what": "wanted", "act": "request", "evidence": ev})
+		if knows && (last(s) != Committed || *calls != 2) {
+			t.Fatalf("the wish beside a read was refused: %v calls=%d", s.verdicts, *calls)
+		}
+		if !knows && last(s) != Clarify {
+			t.Fatalf("CONTROL: without NoDeed the second call passed: %v", s.verdicts)
+		}
+		if knows { // two deeds on one quote: still asked which
+			call(g, g.Wrap("home_air", tool(calls)), map[string]any{"intent": "ON", "act": "request", "evidence": ev})
+			if last(s) != Clarify {
+				t.Fatalf("a second deed on the wish's words passed: %v", s.verdicts)
+			}
+		}
+	}
+}
+
 // A quote the person did not say is not evidence.
 func TestAQuoteNotSaidIsRejected(t *testing.T) {
 	g, s, calls := setup(true)

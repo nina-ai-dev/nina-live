@@ -88,6 +88,10 @@ type Gate struct {
 	// you answer"). They need no quote: they are recorded as her sourced claim; agency and the
 	// card's own rules judge them.
 	Observations map[string]bool
+	// NoDeed: a call that is no deed (her core's: a card's read, its own bridge's word); it takes no quote and is
+	// not refused for one, so the same words may also carry the person's request (localhost, 2026-12-15: a comfort
+	// read beside consider refused the person's wish as "the same words for two deeds"). nil: every call is a deed.
+	NoDeed func(tool string, args map[string]any) bool
 
 	mu      sync.Mutex
 	cur     *Turn
@@ -248,9 +252,10 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	if len(p.Also) > 0 {
 		return Verdict{Clarify, "which step: " + strings.Join(p.Also, "; ")}
 	}
-	// 4b. One quote carries at most one deed in this turn.
+	// 4b. One quote carries at most one deed in this turn (a read is none: it neither takes the quote nor is refused)
 	q := p.Turn + "|" + strings.Join(tokens(p.Evidence), " ")
-	if first, ok := g.quote[q]; quoted && ok && first != deed(p) {
+	read := p.Kind == "request" && g.NoDeed != nil && g.NoDeed(p.Tool, p.Args)
+	if first, ok := g.quote[q]; quoted && ok && !read && first != deed(p) {
 		return Verdict{Clarify, "the same words for two deeds: " + first + " and " + deed(p)}
 	}
 	// 5. once
@@ -258,7 +263,7 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	if _, seen := g.once[k]; seen {
 		return Verdict{Duplicate, "already submitted in this turn"}
 	}
-	if quoted {
+	if quoted && !read {
 		g.quote[q] = deed(p)
 	}
 	g.once[k] = Verdict{Committed, ""}

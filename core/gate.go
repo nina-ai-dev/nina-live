@@ -131,6 +131,9 @@ func (r rulesAsking) Done(q metishome.Request, v metishome.Verdict, o metishome.
 	return err
 }
 
+// NoDeed: a call that is no deed of hers (onlyReads), for the voice's gate: its words may also carry a request.
+func (k *Core) NoDeed(tool string, args map[string]any) bool { return k.onlyReads(tool, args) }
+
 // onlyReads: the card's own bridge says this request is no deed of hers (own: {QUERY: {effects: state}}, or a plugin of
 // kind reads), as her director's link takes it (ontolink's Ticket.Read). Not a draft (toward: the deed it leads to), nor a verb that
 // runs a command of its plugin (cmd: the kitchen's NEXT, the recipe a step on).
