@@ -23,7 +23,7 @@ import (
 const Mark = "(set by Nina)"
 
 // Outcomes are the package's outcome atoms.
-var Outcomes = []string{"done", "refused"}
+var Outcomes = []string{"done", "refused", "failed"}
 
 // Write is one item written (the log's record).
 type Write struct {
@@ -129,7 +129,7 @@ func (h *Host) Tick(map[string]int) []string {
 	defer h.mu.Unlock()
 	var out []string
 	for _, t := range h.failed {
-		out = append(out, "+failed("+t+")")
+		out = append(out, "+unwritten("+t+")") // the write that did not reach: her rule gives its outcome, failed
 	}
 	out = append(out, h.left...)
 	h.failed, h.left = nil, nil
