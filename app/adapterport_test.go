@@ -202,3 +202,27 @@ func TestADeedOverKindsIsTheCalledDevicesKinds(t *testing.T) {
 		t.Errorf("CONTROL: a deed guessed for an undeclared device: rules asked %v, plugin called %d times", asked, ran)
 	}
 }
+
+// A PORTED PLUGIN'S WATCH IS IN ITS HOST.YAML (O4, Q4): with its adapter a port, travel's watch (her host's setting
+// over its tools' fields, not a cast) moves to host.yaml, and her host holds the same journey from it as from the
+// ontology.yaml it replaces. CONTROL: a watch in host.yaml that is not whole is left out, and her log names host.yaml.
+func TestAPortedPluginsWatchIsInItsHostYAML(t *testing.T) {
+	ported := onlyThe(t, "travel", "port.rows", nil)
+	b, _ := os.ReadFile("testdata/adapters/travel/host.yaml")
+	os.WriteFile(filepath.Join(ported, "host.yaml"), b, 0o600)
+	before := onlyThe(t, "travel", "ontology.yaml", nil)
+	var said []string
+	logf := func(f string, a ...any) { said = append(said, fmt.Sprintf(f, a...)) }
+	a, b2 := holdsOf([]Plugin{{Name: "travel", Path: ported}}, nil, logf), holdsOf([]Plugin{{Name: "travel", Path: before}}, nil, logf)
+	if len(a) == 0 || fmt.Sprint(a) != fmt.Sprint(b2) {
+		t.Errorf("held from its host.yaml %v, from its ontology.yaml %v", a, b2)
+	}
+	os.WriteFile(filepath.Join(ported, "host.yaml"), []byte(strings.Replace(string(b), "read: travel_journeys", "", 1)), 0o600)
+	said = nil
+	if got := holdsOf([]Plugin{{Name: "travel", Path: ported}}, nil, logf); len(got) != 0 {
+		t.Errorf("CONTROL: a watch with no read was held: %v", got)
+	}
+	if len(said) == 0 || !strings.Contains(said[0], "host.yaml") {
+		t.Errorf("CONTROL: left out without naming host.yaml: %v", said)
+	}
+}

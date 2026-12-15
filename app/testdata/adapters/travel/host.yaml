@@ -1,0 +1,15 @@
+# nina-travel-plugin's host settings (00b6584's ontology.yaml watch:): her host's, over its tools' fields.
+watch:
+  journey:
+    hold: "from_id, to_id: its stops' ids; at: its planned leaving time (the journey's planned); trips: its legs' trip ids (each ride's trip), from an earlier travel_journeys answer"
+    read: travel_journeys       # asked with the journey as it was held: its answer's held says how it runs
+    time: at                    # its planned leaving: coming(journey) before it
+    before: [60, 30, 10]        # minutes before it leaves (Transitous's fair use: never more)
+    again: held.changes         # and when each of its later rides leaves, while it goes
+    until: held.arrives         # it arrived: over
+    yes_when: held.disrupted    # a ride cancelled, a change no longer reached, the journey no longer offered
+    words: held.disruption      # in the carrier's terms
+    who: source                 # whose statement: Transitous's (its sources')
+    variable: disrupted         # her world: journey_<id>.disrupted
+    edge: "ahead(disruption, outside)"
+    going: leg                  # while it goes: going(leg)

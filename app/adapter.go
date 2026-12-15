@@ -270,6 +270,17 @@ func tiedBuiltins(ts []tasks.Tool, builtins map[string]string, judge Judge, logf
 	return out
 }
 
+// hostSettings: a plugin's settings for her host over its tools' fields (watch, stock, coming): its host.yaml, as a
+// package's are, once its adapter is a port (s-bc9a6dee O4, Q4); its ontology.yaml while that stands.
+func hostSettings(dir string) (file string, b []byte, err error) {
+	for _, file = range []string{"host.yaml", "ontology.yaml"} {
+		if b, err = os.ReadFile(filepath.Join(dir, file)); err == nil {
+			return file, b, nil
+		}
+	}
+	return file, nil, err
+}
+
 // holdsOf: what her plugins let her hold (each adapter's watch: section, by provider/class; held/): a section that
 // does not read, or an entry not whole, is left out and said why.
 //
@@ -283,7 +294,7 @@ func holdsOf(ps []Plugin, disabled map[string]bool, logf func(string, ...any)) m
 		if disabled[p.Name] {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(expand(p.Path), "ontology.yaml"))
+		file, b, err := hostSettings(expand(p.Path))
 		if err != nil {
 			continue
 		}
@@ -291,13 +302,13 @@ func holdsOf(ps []Plugin, disabled map[string]bool, logf func(string, ...any)) m
 			Watch map[string]held.Spec `yaml:"watch"`
 		}
 		if err := yaml.Unmarshal(b, &a); err != nil {
-			logf("plugin %s: ontology.yaml watch: %v: nothing of it held", p.Name, err)
+			logf("plugin %s: %s watch: %v: nothing of it held", p.Name, file, err)
 			continue
 		}
 		for class, s := range a.Watch {
 			s.Provider, s.Class = p.Name, class
 			if err := s.Check(); err != nil {
-				logf("plugin %s: ontology.yaml %v: not held", p.Name, err)
+				logf("plugin %s: %s %v: not held", p.Name, file, err)
 				continue
 			}
 			out[p.Name+"/"+class] = s
@@ -317,7 +328,7 @@ func stocksOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []c
 		if off(p.Name) {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(expand(p.Path), "ontology.yaml"))
+		file, b, err := hostSettings(expand(p.Path))
 		if err != nil {
 			continue
 		}
@@ -329,7 +340,7 @@ func stocksOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []c
 		}
 		if err := yaml.Unmarshal(b, &a); err != nil {
 			if logf != nil {
-				logf("plugin %s: ontology.yaml stock: %v: no stock read", p.Name, err)
+				logf("plugin %s: %s stock: %v: no stock read", p.Name, file, err)
 			}
 			continue
 		}
@@ -342,7 +353,7 @@ func stocksOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []c
 			s := a.Stock[c]
 			if s.Read == "" || s.Short == "" {
 				if logf != nil {
-					logf("plugin %s: ontology.yaml stock: %s needs read and short: not read", p.Name, c)
+					logf("plugin %s: %s stock: %s needs read and short: not read", p.Name, file, c)
 				}
 				continue
 			}
@@ -363,7 +374,7 @@ func comingsOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []
 		if off(p.Name) {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(expand(p.Path), "ontology.yaml"))
+		file, b, err := hostSettings(expand(p.Path))
 		if err != nil {
 			continue
 		}
@@ -378,7 +389,7 @@ func comingsOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []
 		}
 		if err := yaml.Unmarshal(b, &a); err != nil {
 			if logf != nil {
-				logf("plugin %s: ontology.yaml coming: %v: no plan read", p.Name, err)
+				logf("plugin %s: %s coming: %v: no plan read", p.Name, file, err)
 			}
 			continue
 		}
@@ -391,7 +402,7 @@ func comingsOf(ps []Plugin, off func(string) bool, logf func(string, ...any)) []
 			s := a.Coming[c]
 			if s.Read == "" || s.List == "" || s.Day == "" {
 				if logf != nil {
-					logf("plugin %s: ontology.yaml coming: %s needs read, list and day: not read", p.Name, c)
+					logf("plugin %s: %s coming: %s needs read, list and day: not read", p.Name, file, c)
 				}
 				continue
 			}
