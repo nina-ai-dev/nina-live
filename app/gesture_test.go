@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"os"
@@ -98,5 +99,27 @@ func TestATasksItIsWhatIsBeforeThem(t *testing.T) {
 	}
 	if _, why := fillIt(nil, "invite", map[string]any{"emails": "it"}); why == "" {
 		t.Error("CONTROL: nothing to fill it with, and it went")
+	}
+}
+
+// A touched contact whose book cannot be asked now (the contacts provider restarting, offline) is still before them:
+// only a book that answered can say it no longer has the contact (adhoc-to-rules T6; claudia's review: any failed
+// call read as "gone", so a touch ended whenever the provider was out of reach). CONTROL: an id the book answers it
+// does not have is gone, as before.
+func TestATouchedContactStaysWhileItsBookCannotBeAsked(t *testing.T) {
+	p, _, _ := contactsRig(t)
+	a := &App{procs: p}
+	ctx := context.Background()
+	if _, err := a.readItem(ctx, core.Item{Skill: "contacts", Class: "person", ID: "g-0000000000"}); !errors.Is(err, core.ErrGone) {
+		t.Errorf("CONTROL: an id its book answers it has not: %v, want gone", err)
+	}
+	if e, err := a.readItem(ctx, core.Item{Skill: "contacts", Class: "person", ID: "g-00000000e1"}); err != nil || e.Name != "Erin Cooper" {
+		t.Fatalf("a contact its book has: %+v %v", e, err)
+	}
+	p.mu.Lock()
+	p.running["google-services"] = "127.0.0.1:1" // its book out of reach: nothing listens there
+	p.mu.Unlock()
+	if _, err := a.readItem(ctx, core.Item{Skill: "contacts", Class: "person", ID: "g-00000000e1"}); err == nil || errors.Is(err, core.ErrGone) {
+		t.Errorf("a contact whose book cannot be asked: %v, want an error that is not gone", err)
 	}
 }

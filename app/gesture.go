@@ -41,7 +41,10 @@ func (a *App) readItem(ctx context.Context, it core.Item) (core.Entry, error) {
 	if a.procs == nil {
 		return core.Entry{}, fmt.Errorf("her plugins are not running")
 	}
-	c, ok := a.procs.Contact(ctx, it.ID)
+	c, ok, answered := a.procs.contactNow(ctx, it.ID)
+	if !ok && !answered { // a book could not be asked now: it cannot say the contact is gone
+		return core.Entry{}, fmt.Errorf("a book of contacts could not be asked now")
+	}
 	if !ok || c.ID != it.ID {
 		return core.Entry{}, fmt.Errorf("%w: no book has that contact now", core.ErrGone)
 	}
