@@ -279,9 +279,10 @@ func TestADoneAndAReadingAreTwoQuestionsTheReadingFirst(t *testing.T) {
 
 // lasting: a fixture after the experiment's (fixture-lasting: ending a procedure eases what it makes; lasting(end,
 // procedure) is hers already), so a wish reaches a person's yes. NOT her knowledge. The washing's noise has two easing
-// ways then, its pause (mild) and its end (lasting): her rules pool both every look (remedy's walk), so the end is
-// on the walk's chain of easing deeds too (after the pause, which is no longer the last).
-var lasting = []string{"eases(end, procedure, noise).", "-easer_last(pause).", "easer_next(pause, end).", "easer_last(end)."}
+// ways then, its pause (mild) and its end (lasting): her rules pool both every look (remedy's walk). The end is on the
+// walk's chain of easing deeds already, after the pause (nina-narratives end-the-cause: a running function that is
+// the cause is eased by its end), so only the row is the fixture's.
+var lasting = []string{"eases(end, procedure, noise)."}
 
 // noisy: it is noisy here while the washing goes on; a person wants it right. Her rules come to ask whether to end the
 // washing: one question, the wish's, and no card of her offer beside it. Where they pass the pause first, it has its

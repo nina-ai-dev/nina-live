@@ -275,16 +275,18 @@ func TestUnderTheWipeNoOtherWay(t *testing.T) {
 	}
 }
 
-// A row of the experiment's matrix that ended in silence: the cause is known (dehumidifying makes the air dry) and her
-// rules pool no way for it. The look asks for a next step; her host gives it at once, in the same question, and her
-// stop is said there. EXPECTED: given_up(wish, humidity, fair, stuck) out of the wish's own question, two questions
-// written (the wish, the step), nothing of the pursuit kept after it.
+// A row of the experiment's matrix that ended in silence: the cause is known (a storm keeps it loud) and her rules pool
+// no way for it (weather is no function of hers to end, and nothing of hers lowers noise). The look asks for a next
+// step; her host gives it at once, in the same question, and her stop is said there. EXPECTED: given_up(wish, noise,
+// fair, stuck) out of the wish's own question, two questions written (the wish, the step), nothing of the pursuit
+// kept after it. (It was dry air under a dehumidifier until a running function that is the cause was eased by its end:
+// nina-narratives end-the-cause; her pursuit traces 26 and 27 moved the same way.)
 func TestUnderTheWipeNoWayPooled(t *testing.T) {
 	r := wishRig(t)
-	out := ask(t, r, "level_is(humidity,here,low)", "at(dehumidifying,here)", "wish(humidity)")
+	out := ask(t, r, "level_is(noise,here,high)", "at(storm,here)", "wish(noise)")
 	t.Logf("wish:      out %v", picked(out, append(shown, "given_up(", "step_wanted", "looked(")...))
 	t.Logf("           kept %v", kept(r))
-	if !slices.Contains(out, "given_up(wish,humidity,fair,stuck)") {
+	if !slices.Contains(out, "given_up(wish,noise,fair,stuck)") {
 		t.Errorf("her stop was not said")
 	}
 	if slices.Contains(out, stepWanted) {
