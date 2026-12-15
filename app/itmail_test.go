@@ -77,9 +77,6 @@ func TestAMessageToATouchedMailIsADraftToIt(t *testing.T) {
 	if g := strings.Join(got, "|"); g != "nina_mail_draft to=erin.cooper@example.net|nina_mail_draft to=bo@example.org" {
 		t.Errorf("drafted: %s", g)
 	}
-	if !isMailAddress("erin.cooper@example.net") || isMailAddress("491510001111@s.whatsapp.net") || isMailAddress("120363@g.us") || isMailAddress("wa-1a2b") {
-		t.Error("isMailAddress")
-	}
 }
 
 // chat_send whose "it" is a touched mail address says a message to it is a mail draft, and sends nothing; CONTROL: its
@@ -97,7 +94,7 @@ func TestChatSendToATouchedMailSaysDraftIt(t *testing.T) {
 	}
 	h.Set("whatsapp", chat.Change{Show: map[string]bool{"g1": true}})
 	h.In("whatsapp", []byte(`{"chat":"g1","chat_name":"Studio","kind":"group","id":"1","sender":"p7","from":"Bob","text":"hi","bot":true}`))
-	addr := "erin.cooper@example.net"
+	addr, reach := "erin.cooper@example.net", "mail" // as the contact's reader says (app/gesture.go contactAddress)
 	var judged []string
 	p := &procs{logf: t.Logf,
 		confirm: func(core.Held) string { return "released" },
@@ -106,13 +103,15 @@ func TestChatSendToATouchedMailSaysDraftIt(t *testing.T) {
 			judged = append(judged, deed+" "+class)
 			return func(bool) {}, ""
 		},
-		it: func(string) (core.Entry, string) { return core.Entry{Name: "Erin Cooper", Address: addr}, "" }}
+		it: func(string) (core.Entry, string) {
+			return core.Entry{Name: "Erin Cooper", Address: addr, Reach: reach}, ""
+		}}
 	send := p.chatSend(h).Call
 	ctx := tasks.WithTask(context.Background(), "t1")
 	if st, text := send(ctx, map[string]any{"to": "it", "text": "test"}); st != "refused" || !strings.Contains(text, "mail draft") || len(out.got) != 0 || len(judged) != 0 {
 		t.Fatalf("a touched mail: %s %q, sent %v, judged %v", st, text, out.got, judged)
 	}
-	addr = "g1"
+	addr, reach = "g1", "whatsapp"
 	if st, text := send(ctx, map[string]any{"to": "it", "text": "test"}); st != "done" || len(out.got) != 1 {
 		t.Errorf("CONTROL: a group of hers before them: %s %q %v", st, text, out.got)
 	}
@@ -242,5 +241,32 @@ func TestHerVoiceIsNotGivenATouchedContactsAddress(t *testing.T) {
 	}
 	if g := contactWords(Contact{ID: "wa-0538", Class: "group", Name: "Pero Theia"}, ""); strings.Contains(g, "wa-0538") || !strings.Contains(g, "Pero Theia") {
 		t.Errorf("a group: %q", g)
+	}
+}
+
+// Her own skills are tied as a plugin's tools are (app/ontology.yaml: adhoc-to-rules T12, T13): the mail draft and
+// chat_send are tell on a person; what reaches a contact's mail is the mail draft, and its WhatsApp entry chat_send.
+// CONTROL: a read is no deed; a part none reaches names none.
+func TestHerOwnSkillsAreTied(t *testing.T) {
+	if d, c := ownDeed("mail", map[string]any{"action": "draft"}); d != "tell" || c != "person" {
+		t.Errorf("mail draft: %s %s", d, c)
+	}
+	if d, _ := ownDeed("mail", map[string]any{"action": "search"}); d != "" {
+		t.Errorf("CONTROL: mail search is a deed: %s", d)
+	}
+	if d, c := ownDeed("chat_send", nil); d != "tell" || c != "person" {
+		t.Errorf("chat_send: %s %s", d, c)
+	}
+	if tool, by, v := reachedBy("tell", "mail"); tool != "mail" || by != "action" || v != "draft" {
+		t.Errorf("mail reached by %s %s %s", tool, by, v)
+	}
+	if tool, _, _ := reachedBy("tell", "whatsapp"); tool != "chat_send" {
+		t.Errorf("whatsapp reached by %s", tool)
+	}
+	if tool, _, _ := reachedBy("tell", "fax"); tool != "" {
+		t.Errorf("CONTROL: a fax reached by %s", tool)
+	}
+	if !strings.Contains(unreached("tell", "mail"), "mail draft") {
+		t.Errorf("the refusal: %q", unreached("tell", "mail"))
 	}
 }

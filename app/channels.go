@@ -178,23 +178,26 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 		if v, _ := a["to"].(string); strings.EqualFold(strings.TrimSpace(v), core.It) {
 			wasIt = true
 		}
-		if filled, ask, meant, onYes := fillItMeant(p.it, "tell", a); ask != "" { // "send the message": to what is before them
-			if to, _ := onYes["to"].(string); onYes != nil && !isMailAddress(to) { // a while ago: held for their yes
+		// its deed and class, and what part of a thing it reaches, are its ties' (app/ontology.yaml: adhoc-to-rules T13)
+		tie := own["chat_send"]
+		deed, class := tie.deed(a)
+		filled, ask, meant, onYes := fillItMeant(p.it, deed, a) // "send the message": to what is before them
+		if ask != "" {
+			if onYes != nil && tie.reaches(meant.Reach) { // a while ago: held for their yes
 				text, _ := a["text"].(string)
 				first := context.WithoutCancel(ctx)
-				return holdMeant(p.confirm, "chat", "chat_send", "tell", firstOf(meant.Class, "person"),
+				return holdMeant(p.confirm, "chat", "chat_send", deed, firstOf(meant.Class, class),
 					fmt.Sprintf("send %s the message %q", meant.Name, strings.TrimSpace(text)), ask, onYes,
 					func(a map[string]any) (string, string) { return call(first, a) })
 			}
 			return "refused", ask
-		} else {
-			a = filled
 		}
-		// a mail address touched (the People card's mail): no chat of hers reaches it; a message to it is a draft
-		// (Pascal, 2026-12-13: chat_send was filled with one and refused as no one of her groups)
-		if to, _ := a["to"].(string); wasIt && isMailAddress(to) {
-			return "refused", "Not sent: what is before them is a mail address, not one of her chats. A message to it is a " +
-				"mail draft for the person to send: mail, action draft, to \"it\", with the text."
+		a = filled
+		// a part of what is before them chat does not reach (a contact's mail, touched on the People card): the deed is
+		// another skill's, and the refusal names it (Pascal, 2026-12-13: chat_send was filled with a mail address and
+		// refused as no one of her groups)
+		if wasIt && !tie.reaches(meant.Reach) {
+			return "refused", unreached(deed, meant.Reach)
 		}
 		ch, _ := a["channel"].(string)
 		to, _ := a["to"].(string)
@@ -238,14 +241,13 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 		if err != nil {
 			return "refused", "Not sent: " + err.Error() + ". She writes only to her groups and to the people in them; say so."
 		}
-		class := "person"
-		if target.Kind == chat.Group {
+		if target.Kind == chat.Group { // the chat layer's word for whom it reaches: the tie's class, or a group
 			class = "group"
 		}
 		done := func(bool) {}
 		if p.judge != nil {
 			var refusal string
-			if done, refusal = p.judge("chat", "chat_send", "tell", class, forceOf(ctx, a)); refusal != "" {
+			if done, refusal = p.judge("chat", "chat_send", deed, class, forceOf(ctx, a)); refusal != "" {
 				return "refused", refusal
 			}
 		}
@@ -266,8 +268,8 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 			words, mine = p.turnOf(tasks.TaskOf(ctx))
 		}
 		held := core.Held{ID: fmt.Sprintf("send-%d", time.Now().UnixNano()), Demander: "plugin", Plugin: "chat", Tool: "chat_send",
-			Deed: "tell", Class: class, What: fmt.Sprintf("send %q to %s", firstWords(text, 120), target.Name),
-			Requested: mine && core.NamesDeed(words, "tell"),
+			Deed: deed, Class: class, What: fmt.Sprintf("send %q to %s", firstWords(text, 120), target.Name),
+			Requested: mine && core.NamesDeed(words, deed),
 			Answer: func(choice string) (string, error) {
 				if choice == core.ConfirmNo {
 					done(false)
@@ -506,9 +508,17 @@ func (s *chatSender) Typing(ctx context.Context, chat string) {
 	}
 }
 
-// isMailAddress: an address of mail (a chat's id, someone@s.whatsapp.net or a group@g.us, is not)
-func isMailAddress(s string) bool {
-	s = strings.ToLower(strings.TrimSpace(s))
-	local, domain, ok := strings.Cut(s, "@")
-	return ok && local != "" && strings.Contains(domain, ".") && !strings.HasSuffix(domain, "whatsapp.net") && domain != "g.us"
+// unreached: why a deed of hers is not done on what is before them, a part of it the tool does not reach, and which
+// of her skills does ("a mail draft: mail, action draft, to \"it\", with the text").
+func unreached(deed, part string) string {
+	tool, by, value := reachedBy(deed, part)
+	if tool == "" {
+		return "Not sent: what is before them (its " + part + ") is reached by no chat of hers. Ask the person how they want it sent."
+	}
+	way := tool
+	if by != "" {
+		way = tool + ", " + by + " " + value
+	}
+	return "Not sent: what is before them is its " + part + ", which this does not reach. A message to it is a " +
+		strings.TrimSpace(tool+" "+value) + ": " + way + ", to \"it\", with the text."
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -40,6 +41,14 @@ type toolTie struct {
 	Class string             `yaml:"class"`
 	By    string             `yaml:"by"`
 	Deeds map[string]deedTie `yaml:"deeds"`
+	// Reaches: the parts of a thing before them its deed can reach (core.Entry.Reach: mail, whatsapp); none said,
+	// any (adhoc-to-rules T13).
+	Reaches []string `yaml:"reaches"`
+}
+
+// reaches: whether the tool's deed can reach the part of a thing its reader said its address is ("" unknown: yes).
+func (t toolTie) reaches(part string) bool {
+	return part == "" || len(t.Reaches) == 0 || slices.Contains(t.Reaches, part)
 }
 
 // deedTie: a by-value's deed, on the tool's class or on a class of its own.
@@ -110,6 +119,11 @@ func readAdapter(dir string) (map[string]toolTie, error) {
 	if err != nil {
 		return nil, fmt.Errorf("no ontology.yaml")
 	}
+	return parseAdapter(b)
+}
+
+// parseAdapter: an ontology.yaml's tools' ties.
+func parseAdapter(b []byte) (map[string]toolTie, error) {
 	var a struct {
 		Classes map[string]string  `yaml:"classes"`
 		Tools   map[string]toolTie `yaml:"tools"`

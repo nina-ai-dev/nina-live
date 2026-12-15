@@ -1,0 +1,7 @@
+# Her own skills in her ontology's terms, in a plugin adapter's form (app/adapter.go): which deed a call is, on which
+# class, and what part of a thing before them its deed can reach (an entry's Reach, as its reader says: a contact's
+# mail address, or its WhatsApp entry). Her host fills "it" and holds a call for the person's yes by these, never by a
+# skill's name (adhoc-to-rules T12, T13). A tool not named here is no deed of hers on a thing before them.
+tools:
+  mail: {class: person, by: action, deeds: {draft: tell}, reaches: [mail]}   # search, read: reads
+  chat_send: {deed: tell, class: person, reaches: [whatsapp]}
