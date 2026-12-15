@@ -61,7 +61,13 @@ func TestWhatWasOnlyMentionedIsNotDone(t *testing.T) {
 // it is not done either way.
 func TestAStepOfItsOwnIsHers(t *testing.T) {
 	dir := ontologyDir(t)
-	if src, err := os.ReadFile(filepath.Join(dir, "agency", "facts.llp")); err != nil || !strings.Contains(string(src), "own_step(step)") {
+	// agency's facts: ontology/behavior/agency since the ontology's layout moved (before: ontology/agency); the old place
+	// alone made this always skip (metis-releaser, A12's report)
+	src, err := os.ReadFile(filepath.Join(dir, "behavior", "agency", "facts.llp"))
+	if err != nil {
+		src, err = os.ReadFile(filepath.Join(dir, "agency", "facts.llp"))
+	}
+	if err != nil || !strings.Contains(string(src), "own_step(step)") {
 		t.Skip("the ontology beside the catalog has no step force (nina-narratives 4ec8030 or later, its image rebuilt)")
 	}
 	withOntology(t, dir)
