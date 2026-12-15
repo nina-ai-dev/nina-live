@@ -19,11 +19,38 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
+
+// meanings: each deed a card's verb is: its own, or each kind's when it is over kinds of device (each said once), as
+// her link's Offer.meanings: a route of her own for each (loop.go loopRoutes).
+func meanings(o ontolink.Offer) []ontolink.Offer {
+	if len(o.Kinds) == 0 {
+		return []ontolink.Offer{o}
+	}
+	var out []ontolink.Offer
+	for _, t := range slices.Sorted(maps.Keys(o.Kinds)) {
+		m, _ := o.For(t, nil)
+		if !slices.ContainsFunc(out, func(x ontolink.Offer) bool { return x.Deed == m.Deed && x.Class == m.Class }) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+type classKey struct{}
+
+// forClass: a call that carries out her own deed on a class (a wish's begin lighting in a room): of the devices it
+// names, only those whose kind's deed is on that class or one below it are called (byKinds). A room's fan is no way
+// to light it.
+func forClass(ctx context.Context, class string) context.Context {
+	return context.WithValue(ctx, classKey{}, class)
+}
 
 // labelOf: a device's label in her ontology (ha.llp known_as): its entity's domain, and its device class when it has
 // one.
@@ -68,6 +95,19 @@ func (k *Core) byKinds(ctx context.Context, tool string, args map[string]any) (o
 			}
 		}
 	})
+	if c, _ := ctx.Value(classKey{}).(string); c != "" { // her own deed on a class: its devices only
+		var keep []semhome.Selected
+		var of []string
+		for i, d := range devs {
+			if kinds[i] != "" && k.within(kinds[i], c) {
+				keep, of = append(keep, d), append(of, kinds[i])
+			}
+		}
+		if len(keep) == 0 {
+			return metishome.Outcome{Status: "refused", Text: fmt.Sprintf("Nothing was done: no device of %s there.", c)}, true
+		}
+		devs, kinds = keep, of
+	}
 	if len(devs) == 1 && args["device"] == devs[0].Handle {
 		return out, false // named by its handle: its kind is declared, and the card is asked for it alone
 	}

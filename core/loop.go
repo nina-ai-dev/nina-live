@@ -223,7 +223,9 @@ func (k *Core) loopRoutes(g *ontolink.Gate) {
 			if o.Hers != nil && !*o.Hers {
 				continue
 			}
-			rs = append(rs, loopRoute{name, verb, o.Deed, o.Class, o.Default})
+			for _, m := range meanings(o) { // a verb over kinds of device: a route for each kind's deed (kinds.go)
+				rs = append(rs, loopRoute{name, verb, m.Deed, m.Class, o.Default})
+			}
 		}
 	}
 	rs = append(rs, k.stepRoutes()...)
@@ -854,7 +856,7 @@ func (k *Core) loopCarry(got *loopGot) {
 		o := metishome.Outcome{}
 		calls, none := k.inRooms(t.Plugin, p.Frame["room"], args)
 		for _, a := range calls {
-			ctx, cancel := context.WithTimeout(metishome.WithRole(context.Background(), FromHer), max(k.Cfg.CallTimeout, 10*time.Second))
+			ctx, cancel := context.WithTimeout(forClass(metishome.WithRole(context.Background(), FromHer), t.Class), max(k.Cfg.CallTimeout, 10*time.Second))
 			r := k.Call(ctx, "home_"+t.Plugin, a)
 			cancel()
 			if o.Status != "done" { // done in one room is done; else the last answer

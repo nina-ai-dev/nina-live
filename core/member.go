@@ -241,7 +241,7 @@ func (k *Core) memberDo(d, c string) {
 		calls, none := k.inRooms(r.plugin, strings.Join(slices.Compact(rooms), ","), map[string]any{"intent": r.verb})
 		o = metishome.Outcome{Status: "refused", Text: "Nothing was done: " + none + "."}
 		for _, a := range calls {
-			ctx, cancel := context.WithTimeout(metishome.WithRole(context.Background(), FromHer), max(k.Cfg.CallTimeout, 10*time.Second))
+			ctx, cancel := context.WithTimeout(forClass(metishome.WithRole(context.Background(), FromHer), c), max(k.Cfg.CallTimeout, 10*time.Second))
 			if x := k.Call(ctx, "home_"+r.plugin, a); o.Status != "done" { // done in one room is done
 				o = x
 			}

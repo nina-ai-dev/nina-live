@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
@@ -20,6 +21,7 @@ import (
 type kindsHome struct {
 	mu   sync.Mutex
 	sent []string
+	core *Core // its states read back into her world a moment after an order, as Home Assistant reports them
 }
 
 func (h *kindsHome) Discovered(context.Context, bool) []*semhome.Discovered {
@@ -43,6 +45,13 @@ func (h *kindsHome) Carry(o semhome.Order) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.sent = append(h.sent, o.Act+" "+o.Entity)
+	state := map[string]string{"turn_on": "on", "turn_off": "off", "open": "open", "shut": "closed"}[o.Act]
+	if k := h.core; k != nil && state != "" {
+		go func() {
+			time.Sleep(100 * time.Millisecond)
+			k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: o.Entity, State: state}})
+		}()
+	}
 	return nil
 }
 
@@ -59,6 +68,9 @@ func kindsRig(t *testing.T, everybody string) (*Core, *kindsHome) {
 	t.Cleanup(func() { rigConfig = nil })
 	r := newRig(t, tasks.All)
 	rigConfig = nil
+	home.mu.Lock()
+	home.core = r.k
+	home.mu.Unlock()
 	return r.k, home
 }
 
@@ -136,5 +148,31 @@ func TestOneRefusedClassDoesNotBlockAnother(t *testing.T) {
 	if out.Status != "done" || strings.Contains(out.Text, "Not done") || !slices.Contains(sent, "shut cover.garage_door") ||
 		!slices.Contains(sent, "shut cover.garage_blind") {
 		t.Errorf("CONTROL: the owner shuts the garage: %s %q, orders %v", out.Status, out.Text, sent)
+	}
+}
+
+// HER OWN DEED IN A ROOM IS ITS CLASS'S DEVICES ONLY (s-bc9a6dee, a wish's lighting after the card went over kinds):
+// her begin lighting in the kitchen turns on its lamp, never its dehumidifier; her begin dehumidifying turns on the
+// dehumidifier, never the lamp (two unrelated kinds, one card verb ON). CONTROL: her begin heating there reaches no
+// device of the kitchen's and is refused, nothing turned on.
+func TestHerOwnDeedInARoomIsItsClasssDevicesOnly(t *testing.T) {
+	k, home := kindsRig(t, "")
+	for _, e := range []string{"light.counter", "humidifier.dryer", "humidifier.mister"} { // everything off
+		k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}})
+	}
+	ctx := metishome.WithRole(context.Background(), FromHer)
+	on := func(class string) (metishome.Outcome, []string) {
+		was := len(home.orders())
+		out := k.Call(forClass(ctx, class), "home_devices", map[string]any{"intent": "ON", "room": "Kitchen"})
+		return out, home.orders()[was:]
+	}
+	if out, sent := on("lighting"); out.Status != "done" || !slices.Equal(sent, []string{"turn_on light.counter"}) {
+		t.Errorf("her begin lighting: %s %q, orders %v, want the lamp alone", out.Status, out.Text, sent)
+	}
+	if out, sent := on("dehumidifying"); out.Status != "done" || !slices.Equal(sent, []string{"turn_on humidifier.dryer"}) {
+		t.Errorf("her begin dehumidifying: %s %q, orders %v, want the dryer alone", out.Status, out.Text, sent)
+	}
+	if out, sent := on("heating"); out.Status != "refused" || len(sent) != 0 {
+		t.Errorf("CONTROL: her begin heating in a kitchen with no heater: %s %q, orders %v", out.Status, out.Text, sent)
 	}
 }
