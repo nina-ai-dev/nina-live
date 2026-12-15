@@ -82,6 +82,15 @@ func WithReading(ctx context.Context) context.Context {
 // Reading: is this the context of a task that only reads.
 func Reading(ctx context.Context) bool { return ctx.Value(readingKey{}) != nil }
 
+type onlyKey struct{}
+
+// WithOnly marks the context of a task bounded to one tool: a deed her host gives one of her tasks to carry, whose
+// route is a plugin's tool that her host cannot call itself (its arguments are a model's to fill: core/member.go). It
+// is given that tool and no other.
+func WithOnly(ctx context.Context, tool string) context.Context {
+	return context.WithValue(ctx, onlyKey{}, tool)
+}
+
 // Fallback is another model a one-shot Ask turns to when the ones before it fail (a provider's
 // overload: Google's "high demand", the user's quota).
 type Fallback struct {
@@ -190,8 +199,11 @@ type Task struct {
 	Result            string
 	Err               error
 	Turns, Calls      int
+	Worked            int     // of its calls, those answered done or pending (not refused, not an error)
+	WorkedAt          float64 // when the first of them was answered (0: none)
 	Steered, Followed int
 	reading           bool     // it only reads (WithReading): it is given the Bound tools and no other
+	only              string   // bounded to one tool (WithOnly): it is given that one and no other
 	earlier           []string // what her memory found for its goal when it began (Mech.Recall), before each request
 	stopped           bool     // at MaxTurns (its abort is not a provider's)
 	accounted         bool     // its answer was asked once against its ledger (Mechanisms.Account)
@@ -341,6 +353,7 @@ func (r *Runner) DelegateContext(ctx context.Context, goal, level string) *Task 
 	t := &Task{ID: fmt.Sprintf("task%d", r.n), Goal: goal, Level: level, used: map[string]bool{}, named: map[string]bool{}, refusedOn: map[string]bool{},
 		pending: map[string]bool{}, Done: make(chan struct{})}
 	t.reading = Reading(ctx)
+	t.only, _ = ctx.Value(onlyKey{}).(string)
 	r.live[t.ID] = t
 	r.mu.Unlock()
 	t.chain = r.chain()
@@ -954,6 +967,9 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 		}
 		list = bound
 	}
+	if t.only != "" { // one deed's task: its one tool
+		list = slices.DeleteFunc(list, func(tl Tool) bool { return tl.Name != t.only })
+	}
 	names := make([]string, 0, len(list))
 	chars, total := map[string]int{}, 0
 	for _, tl := range list {
@@ -1004,6 +1020,9 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 				r.mu.Unlock()
 				r.mu.Lock()
 				if status == "done" || status == "pending" {
+					if t.Worked++; t.Worked == 1 {
+						t.WorkedAt = r.now()
+					}
 					d := deed(tl.Name, status, text)
 					if t.didN == nil {
 						t.didN = map[string]int{}
