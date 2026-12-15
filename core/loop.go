@@ -1116,6 +1116,9 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 					return "refused", "What is wanted is the person's to say, and it stands as they said it: tell what you find (what=is, going or coming), or ask the rules with plan."
 				}
 			}
+			if str("what") == "wanted" && who == thePerson && k.member() {
+				k.memberNamed(str("quality"), dialoguegate.PersonWords(ctx)) // the room they named (O2): their own words
+			}
 			status, text := k.liftWith(who, str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"), str("direction"), str("called"), tasks.TaskOf(ctx))
 			// one call for each thing said: a statement whose words also want something has a wish left to say (finding
 			// 6, step4-answers.md: "It's damp in here; I'd like it drier" was lifted as the statement alone). A nudge in
@@ -1336,6 +1339,9 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		}
 		k.loopTellAs(who, "wanted_"+q, l, endStands)
 		noted = fmt.Sprintf("the %s is wanted %s here", plainWord(q), l)
+		if k.member() && who == thePerson {
+			k.memberNamed(q, words) // the room their words name, for a quality nothing reads (O2)
+		}
 		switch cur := k.loopLevel(q, "here"); {
 		case k.member() && k.memberWish(q, l) != nil && cur != l: // the unit takes it up and finds its ways (member.go)
 			atoms = append(atoms, k.memberWish(q, l)...)

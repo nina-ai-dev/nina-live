@@ -58,6 +58,7 @@ type memberHost struct {
 	carried map[string]metishome.Outcome // "D,K" → what the last carrying of it gave (a yes waits for it)
 	tasks   map[string]string            // "D,K" → the task of hers that carries it now (a plugin tool's deed)
 	spans   map[string]map[string]string // class → quality → span (her ontology's shows_within)
+	named   map[string]string            // quality → the room the person named in their wish for it (O2)
 	// edgeMu: a reading's edges and a done are told one after the other, never together (finding 2): her sensing
 	// takes what its port holds and tells it under it, and so does a done, after what the port holds then
 	edgeMu sync.Mutex
@@ -190,6 +191,11 @@ func (k *Core) memberKeep(out []string) {
 
 // memberEnd: a pursuit her rules ended (her director took it already: nothing of it is read back).
 func (k *Core) memberEnd(aim, q, l, how string) {
+	if aim == "wish" {
+		k.mbr.mu.Lock()
+		delete(k.mbr.named, q)
+		k.mbr.mu.Unlock()
+	}
 	p := pursuit{aim: aim, q: q, l: l, asker: k.placeSaid("asker_" + aim + "_" + q)}
 	k.loopTellAs(herRules, "asker_"+aim+"_"+q, "", 0)
 	k.pursuitEnded(p, l, how)
@@ -221,10 +227,11 @@ func (k *Core) memberDo(d, c string) {
 		cannot = "which intent"
 	}
 	if len(ties) == 0 {
-		// where the wishes it is for read as they do now: the room's one device there (inRooms: never a guess)
+		// where the wishes it is for read as they do now: the room's one device there (inRooms: never a guess); a
+		// quality nothing reads, the room memberRooms finds for it
 		var rooms []string
 		for _, q := range k.memberHeld().waits[key] {
-			rooms = append(rooms, k.levelRooms(q, "here", k.loopLevel(q, "here"))...)
+			rooms = append(rooms, k.memberRooms(q, c)...)
 		}
 		sort.Strings(rooms)
 		calls, none := k.inRooms(r.plugin, strings.Join(slices.Compact(rooms), ","), map[string]any{"intent": r.verb})
@@ -282,6 +289,81 @@ func (k *Core) memberDo(d, c string) {
 		said := k.loopOffer(r.plugin+","+r.verb+","+key, words, "a wish of the person's")
 		k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "cannot: " + said, "why": cannot})
 	}
+}
+
+// memberRooms: where a deed for the wish for q is done. Where it is read: the rooms that read it as it is now. Nothing
+// reads q here (no light sensor; step5-answers.md, O2): the room the person named in their wish; else the one room
+// where somebody is (presence); else the one room a device of the deed's class is in. Never a guess among several:
+// none, and which one is the person's to say (B).
+func (k *Core) memberRooms(q, c string) []string {
+	if k.levels()[q+",here"] != "" {
+		return k.levelRooms(q, "here", k.loopLevel(q, "here"))
+	}
+	k.mbr.mu.Lock()
+	named := k.mbr.named[q]
+	k.mbr.mu.Unlock()
+	from, rooms := "", []string(nil)
+	switch present, devices := k.levelRooms("presence", "here", "high"), k.classRooms(c); {
+	case named != "":
+		from, rooms = "the room they named", []string{named}
+	case len(present) == 1:
+		from, rooms = "where somebody is", present
+	case len(devices) == 1:
+		from, rooms = "the one room with a device of it", devices
+	}
+	if from != "" {
+		k.loopLog("member", map[string]any{"quality": q, "class": c, "rooms": rooms, "how": "nothing reads it: " + from})
+	}
+	return rooms
+}
+
+// classRooms: the rooms of her home map that have a device of the class (a light for lighting; a unit for what a
+// unit does).
+func (k *Core) classRooms(c string) []string {
+	if k.World == nil || k.World.Home == nil || k.World.Home.M == nil {
+		return nil
+	}
+	m := k.World.Home.M
+	var out []string
+	switch c {
+	case "lighting":
+		for _, l := range m.Lights {
+			out = append(out, l.Room)
+		}
+	case "airing", "heating", "cooling", "dehumidifying":
+		for _, u := range m.Units {
+			out = append(out, u.Room)
+		}
+	}
+	sort.Strings(out)
+	return slices.Compact(out)
+}
+
+// memberNamed: the room the person's words name for their wish for q (one of her home map's rooms, by its name or
+// its words; several named: none), kept for memberRooms while the wish stands.
+func (k *Core) memberNamed(q, words string) {
+	if k.World == nil || k.World.Home == nil || k.World.Home.M == nil || strings.TrimSpace(words) == "" {
+		return
+	}
+	low := " " + strings.ToLower(words) + " "
+	var hit []string
+	for id, r := range k.World.Home.M.Rooms {
+		for _, w := range append([]string{r.Name}, r.Words...) {
+			if w = strings.ToLower(strings.TrimSpace(w)); w != "" && regexp.MustCompile(`\b`+regexp.QuoteMeta(w)+`\b`).MatchString(low) {
+				hit = append(hit, id)
+				break
+			}
+		}
+	}
+	if len(hit) != 1 {
+		return
+	}
+	k.mbr.mu.Lock()
+	if k.mbr.named == nil {
+		k.mbr.named = map[string]string{}
+	}
+	k.mbr.named[q] = hit[0]
+	k.mbr.mu.Unlock()
 }
 
 // memberUnreachable: a deed her host has no way to carry. Her rules are told unreachable(D, K) in a question of its
@@ -658,11 +740,53 @@ func (k *Core) memberDue(h memberHolds) {
 func (k *Core) memberDone(due []string) {
 	k.tellEdgesNow(k.senseTake())
 	k.tellEdgesNow(k.levelEdges(k.levels(), nil))
+	h := k.memberHeld()
 	for _, key := range due {
 		d, c, _ := strings.Cut(key, ",")
+		unread := k.memberUnread(h, key)
+		for _, p := range unread { // their word for how it was stands no longer: it is asked again (below)
+			k.loopTellAs(thePerson, "level_"+p.q+"_here", "", 0)
+		}
 		k.loopTellAs(herRules, "receipt_"+d+"_"+c, "", 0)
 		k.memberTold("done(" + key + ")")
+		for _, p := range unread {
+			k.memberAskRight(p, d, c)
+		}
 	}
+}
+
+// memberUnread: the open wishes waiting on the deed whose quality nothing reads here (O2): with no reading, the deed's
+// time over shows nothing, and only the person can say whether it is right now.
+func (k *Core) memberUnread(h memberHolds, key string) []pursuit {
+	var out []pursuit
+	for _, q := range h.waits[key] {
+		if k.levels()[q+",here"] != "" {
+			continue
+		}
+		for _, p := range h.pursuits {
+			if p.aim == "wish" && p.q == q {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+// memberAskRight: a deed for a wish whose quality nothing reads has had its time: the person is asked whether it is
+// right for them now (step5-answers.md, O2), and her rules are told a round that asked (asked_a_person: it awaits
+// them). Their yes is "that is enough" (enough: satisfied); their no, said as how it is, is a round (world_round).
+func (k *Core) memberAskRight(p pursuit, d, c string) {
+	k.memberTold("round(wish,"+p.q+","+p.l+")", "gained(wish,"+p.q+","+p.l+",asked)")
+	note := fmt.Sprintf("Your home's rules carried a way for the person's wish (%s %s): to %s the %s has had its time, and "+
+		"nothing here reads the %s. Ask the person whether it is right for them now: their yes is consider with "+
+		"direction=enough; if it is not, consider what=is with how it is for them.", plainWord(p.q), p.l, plainWord(d),
+		plainWord(c), plainWord(p.q))
+	if k.newsHeld() {
+		k.keepNote("news wish,"+p.q, note)
+	} else {
+		k.View.Say("rules", "info", note)
+	}
+	k.loopLog("said", map[string]any{"kind": "asked right", "quality": p.q, "level": p.l, "deed": d, "class": c, "held": k.newsHeld()})
 }
 
 // spanOf: how long the deed takes to show, in seconds, for the wishes that wait on it (the longest); none waits: 0.
