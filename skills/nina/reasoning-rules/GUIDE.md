@@ -65,6 +65,24 @@ see that the member waits and goes on from where it stood.
   its seed and why; a test sets the weights or tries seeds until the case appears and says so.
 - **What her host used to wipe, rules must take away**: a wish that is over waits on nothing (`wish_rests`).
 
+## 3a. Abstract by default (the maintainer, 2026-12-15)
+
+Write a rule on the abstract type from the start. A rule written concrete and lifted later is the work done twice, and
+the copies drift apart before anyone lifts them: that is how the ad hoc upcasting in the plugin ports came about. The
+old reason to go concrete first was size, since an abstract rule was expanded into every combination. Under the
+redesign it stays one rule, so that reason is gone.
+
+- **Abstract from the start** when the rule would still make sense with another type swapped in. "Propose, ask
+  consent, then act" is the same for a fan, a light or a calendar entry.
+- **Concrete first** only when the idea is new and there is one example. An abstraction guessed from one case usually
+  picks the wrong class. Lift it when the second case appears, before a second copy is written.
+- **Differences between types are facts, not copied rules.** The plugin says what its thing is (`is_a(X, airing)`) and
+  states its limits and costs as table rows; the rule reads those.
+- **Keep it honest:** test each abstract rule with at least two unrelated concrete types. If it needs an exception for
+  one of them, the class is wrong, or that part is concrete.
+
+For Nina: shared behaviour goes in her ontology; plugins contribute mostly types and facts.
+
 ## 4. The patterns of a run that goes on
 
 - **State in place.** One token a quantity, taken and given back changed (`budget`, `patience`). Two names for one

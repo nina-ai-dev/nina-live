@@ -6,7 +6,8 @@ from the first plugin made this way, travel (`nina-travel-plugin`, 2026-12-09). 
 
 **The strategy (the maintainer, 2026-12-15): rules are written once, in the ontology, over her classes; a plugin says
 what it is in her terms and gets them all.** There is no bridge any more, and no rule of hers is copied into a plugin.
-So before any code, ask of each thing the plugin should do: is this about my device or service, or about its class?
+So before any code, ask of each thing the plugin should do: is this about my device or service, or about its class? Write the rule abstract by default, and test it on two unrelated types
+(reasoning-rules/GUIDE.md §3a).
 
 | what it is about | where it goes |
 |---|---|
