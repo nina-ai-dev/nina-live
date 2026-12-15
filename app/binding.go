@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	stdlog "log"
@@ -100,11 +101,92 @@ func (b *binding) configureHome(c *Config) error {
 		}
 		c.Home.Map, c.Home.Discover = filepath.Join(b.Dir, p), false
 	}
-	{
-		p := filepath.Join(c.Home.Root, "domains", "ontology")
-		if st, err := os.Stat(p); err == nil && st.IsDir() {
-			c.Home.Ontology = p
+	// her ontology is hers: the house catalog's, never a copy a premises' plugin carries (the user, 2026-12-15: "office's
+	// ontology copy - eliminated, treated as bug"; office-worker 0.4.8's copy lacked A12's agency, and every yes in the
+	// office was refused by her director). The premises' image is checked against it (prepareImage: sameOntology).
+	if c.Home.Ontology == "" {
+		c.Home.Ontology = core.OntologyOf(c.Home.Catalog)
+	}
+	if st, err := os.Stat(filepath.Join(root, "domains", "ontology")); err == nil && st.IsDir() {
+		stdlog.Printf("premises %s: its plugin carries domains/ontology: not read, her own is (%s)", b.Premises, c.Home.Ontology)
+	}
+	return nil
+}
+
+// certifiedAs: the line of a premises' image.golden that certifies the image hash ("<hash>" or "<hash> nina-core
+// <version>": the nina-core whose ontology it was built and certified with; one line for each, the user's "pin per
+// nina-core", 2026-12-15), and whether one does. Blank lines and # comments are no certificate.
+func certifiedAs(golden, hash string) (string, bool) {
+	for _, l := range strings.Split(golden, "\n") {
+		l = strings.TrimSpace(l)
+		if f := strings.Fields(l); len(f) > 0 && !strings.HasPrefix(l, "#") && f[0] == hash {
+			return l, true
 		}
+	}
+	return "", false
+}
+
+// ontologyKeys: the key of each ontology unit an image's lock records (metisc's unit_key: the unit's text as parsed,
+// whatever its path), by its path under ontology/.
+func ontologyKeys(imageDir string) (map[string]string, error) {
+	b, err := os.ReadFile(filepath.Join(imageDir, "image.lock"))
+	if err != nil {
+		return nil, err
+	}
+	var lock struct {
+		Members map[string]struct {
+			Includes []struct {
+				Path string `json:"path"`
+				Key  string `json:"key"`
+			} `json:"includes"`
+		} `json:"members"`
+	}
+	if err := json.Unmarshal(b, &lock); err != nil {
+		return nil, fmt.Errorf("%s/image.lock: %w", imageDir, err)
+	}
+	out := map[string]string{}
+	for _, m := range lock.Members {
+		for _, inc := range m.Includes {
+			if i := strings.LastIndex(inc.Path, "/ontology/"); i >= 0 {
+				out[inc.Path[i+len("/ontology/"):]] = inc.Key
+			}
+		}
+	}
+	return out, nil
+}
+
+// sameOntology: nil when every ontology unit of a premises' image is hers, unit for unit, as her own catalog's image
+// has it. A machine running nina-core has no compiler, so the premises' image ships built; this is what keeps it
+// from running rules of another ontology than hers (a stale copy). Her image with no ontology recorded, or none: an
+// error, never a pass.
+func sameOntology(premises *dagent.Composition, catalog string) error {
+	mine, err := dagent.ReadComposition(filepath.Join(catalog, "domains"))
+	if err != nil {
+		return fmt.Errorf("her own image, to check the premises' ontology against: %w", err)
+	}
+	hers, err := ontologyKeys(mine.Dir)
+	if err != nil || len(hers) == 0 {
+		return fmt.Errorf("her own image %s records no ontology to check the premises' against (%v)", mine.Hash, err)
+	}
+	theirs, err := ontologyKeys(premises.Dir)
+	if err != nil {
+		return err
+	}
+	if len(theirs) == 0 {
+		return fmt.Errorf("image %s records no ontology", premises.Hash)
+	}
+	var differ []string
+	for unit, key := range theirs {
+		if hers[unit] != key {
+			differ = append(differ, unit)
+		}
+	}
+	if len(differ) > 0 {
+		slices.Sort(differ)
+		if len(differ) > 4 {
+			differ = append(differ[:4], fmt.Sprintf("and %d more", len(differ)-4))
+		}
+		return fmt.Errorf("image %s was built with another ontology than hers (%s)", premises.Hash, strings.Join(differ, ", "))
 	}
 	return nil
 }
@@ -119,8 +201,13 @@ func (b *binding) prepareImage(ctx context.Context, c Config) error {
 		if err != nil {
 			return fmt.Errorf("%w: %w", errUncertifiedImage, err)
 		}
-		if hash := strings.TrimSpace(string(want)); hash == "" || image.Hash != hash {
-			return fmt.Errorf("%w: image %s differs from the plugin's certified image %s", errUncertifiedImage, image.Hash, hash)
+		as, ok := certifiedAs(string(want), image.Hash)
+		if !ok {
+			return fmt.Errorf("%w: image %s differs from the plugin's certified images (%s)", errUncertifiedImage, image.Hash,
+				strings.Join(strings.Fields(strings.ReplaceAll(string(want), "\n", ";")), " "))
+		}
+		if err := sameOntology(image, c.Home.Catalog); err != nil {
+			return fmt.Errorf("%w: %w; it is certified as %q: this plugin is for that nina-core", errUncertifiedImage, err, as)
 		}
 		return nil
 	}
@@ -133,7 +220,12 @@ func (b *binding) prepareImage(ctx context.Context, c Config) error {
 	}
 	cmd := exec.CommandContext(ctx, compiler, "build", ".")
 	cmd.Dir = domains
-	cmd.Env = append(os.Environ(), "METIS_HOME="+domains)
+	// its rules include her ontology as ontology/ontology.llp, found under METIS_HOME: hers, never a copy of its own
+	home := domains
+	if c.Home.Ontology != "" {
+		home = filepath.Dir(c.Home.Ontology)
+	}
+	cmd.Env = append(os.Environ(), "METIS_HOME="+home)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("premises %s: build the composition: %w\n%s", b.Premises, err, output)
 	}

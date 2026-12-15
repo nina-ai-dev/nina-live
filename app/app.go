@@ -430,6 +430,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		premisesIssue = fmt.Sprintf("The %s premises image is %s. Home controls are disabled.", bound.Premises, problem)
 		stdlog.Print(premisesIssue)
+		stdlog.Printf("premises %s: %v", bound.Premises, err) // why, for whoever updates its plugin (another ontology than hers: sameOntology)
 		c.Home.Root, c.Home.Map, c.Home.Discover, c.Home.Composed = baseRoot, "", false, false
 		c.Home.Packages, c.MCP = nil, nil
 		os.Unsetenv("METIS_HOME_MAP")
