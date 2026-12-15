@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
+
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	nlog "github.com/nina-ai-dev/nina-live/log"
@@ -63,11 +65,9 @@ func (k *Core) keepGoal(ctx context.Context, from int64, args map[string]any) er
 	room := ""
 	_ = k.Log.Read(ctx, from, func(e nlog.Event) error { // the events after from (Read takes seq > from)
 		var row struct{ Rule string }
-		if json.Unmarshal(e.Data, &row) == nil && strings.HasPrefix(row.Rule, strings.ToLower(which)+"[") {
-			for _, b := range strings.Split(strings.TrimSuffix(row.Rule[strings.Index(row.Rule, "[")+1:], "]"), ",") {
-				if v, ok := strings.CutPrefix(b, "R="); ok {
-					room = v
-				}
+		if json.Unmarshal(e.Data, &row) == nil {
+			if rule, b, ok := dagent.ParseFired(row.Rule); ok && rule == strings.ToLower(which) && b["R"] != "" {
+				room = b["R"]
 			}
 		}
 		return nil

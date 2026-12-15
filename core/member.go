@@ -20,12 +20,11 @@ package core
 //     concluded and not carried is carried, a question concluded and not open is asked.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -33,6 +32,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
@@ -57,7 +58,7 @@ type memberHost struct {
 	beat    sync.Mutex // one memberBeat at a time (her beat, and a test's)
 	mu      sync.Mutex
 	started bool
-	held    map[string]bool              // "doing,D,K" / "asks,D,K": concluded, waiting (quiet; nobody present)
+	held    map[heldKey]bool             // {doing, "D,K"} / {asks, "D,K"}: concluded, waiting (quiet; nobody present)
 	carried map[string]metishome.Outcome // "D,K" → what the last carrying of it gave (a yes waits for it)
 	tasks   map[string]string            // "D,K" → the task of hers that carries it now (a plugin tool's deed)
 	unsent  map[string]unsentCarry       // "D,K" → a cannot: nothing went out, it waits for the person's word
@@ -286,7 +287,7 @@ func (k *Core) memberDo(d, c string) {
 		k.memberUnreachable(d, c, "refused: "+firstNonEmpty(o.Text, o.Status))
 		return
 	}
-	k.loopTellAs(herRules, "receipt_"+d+"_"+c, strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
+	k.loopTellAs(herRules, receiptRel(d, c), strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
 	k.loopLog("member", map[string]any{"deed": d, "class": c, "how": how, "plugin": r.plugin, "verb": r.verb, "status": o.Status, "text": o.Text})
 	words := fmt.Sprintf("to %s the %s, for what the person wished", plainWord(d), plainWord(c))
 	switch {
@@ -486,7 +487,7 @@ func (k *Core) memberTask(d, c string, r loopRoute) {
 		}
 		k.mbr.carried[key] = o
 		k.mbr.mu.Unlock()
-		k.loopTellAs(herRules, "receipt_"+d+"_"+c, strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
+		k.loopTellAs(herRules, receiptRel(d, c), strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
 		k.loopLog("member", row)
 		if o.Status == "done" {
 			k.loopSayDone(r.plugin+","+r.verb+","+key, fmt.Sprintf("to %s the %s, for what the person wished", plainWord(d), plainWord(c)),
@@ -639,8 +640,8 @@ func (k *Core) memberWithdraw() {
 	k.mbr.mu.Lock()
 	var held []string
 	for x := range k.mbr.held {
-		if key, ok := strings.CutPrefix(x, "asks,"); ok && len(h.waits[key]) == 0 {
-			held = append(held, key)
+		if x.kind == "asks" && len(h.waits[x.key]) == 0 {
+			held = append(held, x.key)
 			delete(k.mbr.held, x)
 		}
 	}
@@ -656,19 +657,22 @@ func (k *Core) memberWithdraw() {
 	}
 }
 
+// heldKey: what her host holds back: a deed concluded (doing) or a question (asks), of the deed's key "D,K".
+type heldKey struct{ kind, key string }
+
 func (k *Core) memberHold(kind, key string) {
 	k.mbr.mu.Lock()
 	defer k.mbr.mu.Unlock()
 	if k.mbr.held == nil {
-		k.mbr.held = map[string]bool{}
+		k.mbr.held = map[heldKey]bool{}
 	}
-	k.mbr.held[kind+","+key] = true
+	k.mbr.held[heldKey{kind, key}] = true
 }
 
 func (k *Core) memberUnhold(kind, key string) {
 	k.mbr.mu.Lock()
 	defer k.mbr.mu.Unlock()
-	delete(k.mbr.held, kind+","+key)
+	delete(k.mbr.held, heldKey{kind, key})
 }
 
 // memberBeat: each beat under the switch, apart from her beat (a deed it carries is a call her home answers in a
@@ -698,10 +702,12 @@ func (k *Core) memberBeat() {
 		}
 	}
 	k.mbr.mu.Lock()
-	held := slices.Sorted(maps.Keys(k.mbr.held))
+	held := slices.SortedFunc(maps.Keys(k.mbr.held), func(a, b heldKey) int {
+		return cmp.Or(cmp.Compare(a.kind, b.kind), cmp.Compare(a.key, b.key))
+	})
 	k.mbr.mu.Unlock()
 	for _, x := range held {
-		kind, key, _ := strings.Cut(x, ",")
+		kind, key := x.kind, x.key
 		d, c, _ := strings.Cut(key, ",")
 		switch {
 		case kind == "doing" && !h.doing[key], kind == "asks" && !h.asks[key]:
@@ -719,6 +725,11 @@ func (k *Core) memberBeat() {
 }
 
 // receipts: the deeds her host carried for a wish and has not told done yet: "D,K" → when (0: it did not go).
+// receiptRel: the relation, told of the place, that a deed D on a class C went out (its value: when).
+func receiptRel(d, c string) string {
+	return dagent.Term{Pred: "receipt", Args: []string{d, c}}.String()
+}
+
 func (k *Core) receipts() map[string]float64 {
 	out := map[string]float64{}
 	if k.World == nil {
@@ -729,14 +740,12 @@ func (k *Core) receipts() map[string]float64 {
 	w.W.Lock()
 	defer w.W.Unlock()
 	for _, s := range w.W.Tolds(now) {
-		rest, ok := strings.CutPrefix(s.Relation, "receipt_")
-		if s.About != Place || !ok || s.Value == "" {
+		t, ok := dagent.ParseTerm(s.Relation)
+		if s.About != Place || !ok || t.Pred != "receipt" || len(t.Args) != 2 || s.Value == "" {
 			continue
 		}
-		d, c, ok := strings.Cut(rest, "_")
-		at, err := strconv.ParseFloat(s.Value, 64)
-		if ok && err == nil {
-			out[d+","+c] = at
+		if at, err := strconv.ParseFloat(s.Value, 64); err == nil {
+			out[t.Args[0]+","+t.Args[1]] = at
 		}
 	}
 	return out
@@ -752,7 +761,7 @@ func (k *Core) memberDue(h memberHolds) {
 	for key, at := range k.receipts() {
 		if !h.doing[key] { // told done before (or her director has it no longer)
 			d, c, _ := strings.Cut(key, ",")
-			k.loopTellAs(herRules, "receipt_"+d+"_"+c, "", 0)
+			k.loopTellAs(herRules, receiptRel(d, c), "", 0)
 			continue
 		}
 		span, ok := k.spanOf(key, h.waits[key])
@@ -782,7 +791,7 @@ func (k *Core) memberDone(due []string) {
 		u, unsent := k.mbr.unsent[key]
 		delete(k.mbr.unsent, key)
 		k.mbr.mu.Unlock()
-		k.loopTellAs(herRules, "receipt_"+d+"_"+c, "", 0)
+		k.loopTellAs(herRules, receiptRel(d, c), "", 0)
 		if unsent && !k.calledSince(u.route, u.at) { // a cannot whose span ended and the person's word carried nothing
 			k.memberUnreachable(d, c, "it could not be done here, and nobody's word carried it in its time")
 			continue
@@ -889,9 +898,7 @@ func (k *Core) spanOf(key string, qs []string) (float64, bool) {
 	return best, found
 }
 
-var showsWithin = regexp.MustCompile(`shows_within\((\w+), *(\w+), *(\w+)\)`)
-
-// memberSpans: her ontology's shows_within rows (behavior/pursuit facts.llp), read once.
+// memberSpans: her shows_within rows (class, quality, span), as her port states them (herRows), read once.
 func (k *Core) memberSpans() map[string]map[string]string {
 	k.mbr.mu.Lock()
 	defer k.mbr.mu.Unlock()
@@ -899,14 +906,14 @@ func (k *Core) memberSpans() map[string]map[string]string {
 		return k.mbr.spans
 	}
 	k.mbr.spans = map[string]map[string]string{}
-	if o := ontologyOf(k.Cfg); o != "" {
-		b, _ := os.ReadFile(filepath.Join(unitDir(o, "pursuit"), "facts.llp"))
-		for _, m := range showsWithin.FindAllStringSubmatch(string(b), -1) {
-			if k.mbr.spans[m[1]] == nil {
-				k.mbr.spans[m[1]] = map[string]string{}
-			}
-			k.mbr.spans[m[1]][m[2]] = m[3]
+	for _, r := range k.herRows().Row("shows_within") {
+		if len(r) != 3 {
+			continue
 		}
+		if k.mbr.spans[r[0]] == nil {
+			k.mbr.spans[r[0]] = map[string]string{}
+		}
+		k.mbr.spans[r[0]][r[1]] = r[2]
 	}
 	return k.mbr.spans
 }

@@ -174,17 +174,11 @@ func (k *Core) personsWords() map[string]bool {
 
 // ruleBindings: a ground rule's bindings (name[K=v,…] → K: v).
 func ruleBindings(rule string) map[string]string {
-	out := map[string]string{}
-	_, b, ok := strings.Cut(rule, "[")
-	if !ok {
-		return out
+	_, b, ok := dagent.ParseFired(rule)
+	if !ok || b == nil {
+		return map[string]string{}
 	}
-	for _, kv := range strings.Split(strings.TrimSuffix(b, "]"), ",") {
-		if key, v, ok := strings.Cut(kv, "="); ok {
-			out[key] = v
-		}
-	}
-	return out
+	return b
 }
 
 // lines: the sentences said, in order.

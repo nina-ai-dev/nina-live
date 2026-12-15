@@ -1,9 +1,7 @@
 # The ad hoc decisions still in nina-live's Go (scripts/adhoc, TestAdhocRatchet): a ratchet that only shrinks.
 # "ROW<tab>path | func | shape | expression": ROW is the ledger row that moves the site to her rules
 # (s-30d5fdc4 ledger.md). A new site fails until it has a row; a row moved takes its entries out.
-# Groups (nina-controller, 2026-12-15): X1-X8 and NAR as the ledger names them; mechanism that stays in Go:
-# MECH1 panel, process, config, I/O, polls, HTTP codes, output caps; MECH2 protocols (MPD, log kinds and streams,
-# status words, a tool's own enums); MECH3 the timers' and routines' state machines, and the view's markdown.
+X3	agenda/agenda.go | - | list | []string{"done", "refused", "failed"}
 X6	agenda/agenda.go | Host.Told | test | w.Kind == "remove_cal"
 X6	agenda/agenda.go | Host.Told | test | w.Kind == "remove_cal"
 X6	agenda/agenda.go | Host.Told | test | w.Kind == "remove_cal"
@@ -30,7 +28,6 @@ X5	agenda/agenda.go | parseTime | test | day == "tomorrow"
 X5	agenda/agenda.go | parseTime | test | day == "tomorrow"
 X5	agenda/agenda.go | parseTime | limit | len(f) >= 2
 X5	agenda/agenda.go | parseTime | test | f[0] == "in"
-X3	agenda/agenda.go | - | list | []string{"done", "refused", "failed"}
 MECH1	app/adapter.go | toolTie.UnmarshalYAML | test | n.Value != "read"
 MECH1	app/adapter.go | toolTie.UnmarshalYAML | test | n.Value != "own"
 MECH1	app/adapter.go | toolTie.UnmarshalYAML | test | n.Value != "host"
@@ -174,8 +171,7 @@ NAR	app/charter.go | charterWith | edit | strings.ReplaceAll(text, "{{name}}", s
 X5	app/charter.go | - | list | regexp.MustCompile(`^[a-z][a-z0-9]*(?:_[a-z0-9]+)*`)
 X5	app/charter.go | - | list | regexp.MustCompile(`[^.!?]*[.!?]+(?:\s+|$)|[^.!?]+$`)
 X5	app/charter.go | namesAny | list | regexp.MustCompile(`(^|[^a-z0-9_])` + regexp.QuoteMeta(n) + `($|[^a-z0-9_])`)
-X2	app/choice.go | remedyChoices | test | strings.HasPrefix(atom, "offered(")
-X2	app/choice.go | remedyChoices | test | strings.TrimPrefix(atom, "offered(")
+X3	app/choice.go | remedyChoices | test | t.Pred != "offered"
 MECH2	app/choice.go | addChoiceTool | list | []string{"card", "generation", "option", "evidence"}
 MECH1	app/confirm.go | procs.confirmFor | switch | switch p.confirm(h)
 MECH2	app/confirm.go | callWords | test | k == "evidence"
@@ -391,10 +387,7 @@ X1	cognition/cognition.go | World.Report | test | verb == "KEEP"
 X1	cognition/cognition.go | World.fired | switch | switch w.C.command(rule)
 X1	cognition/cognition.go | World.fired | test | member == "commitments"
 X1	cognition/cognition.go | World.fired | test | rule == "close"
-X2	core/again.go | - | list | regexp.MustCompile(`again_after\((\w+), *(\w+)\)`)
-X2	core/again.go | againRelation | test | strings.TrimPrefix(key, "alert ")
 X3	core/again.go | Core.againStep | test | n == "alerted"
-X2	core/again.go | Core.againStep | test | strings.TrimPrefix(key, "alert ")
 X8	core/attention.go | - | limit | 2 * time.Second
 MECH1	core/attention.go | drawer | test | how == "touched"
 MECH1	core/attention.go | Core.Rang | test | strings.TrimPrefix(slot, "k")
@@ -537,13 +530,12 @@ H11	core/goal.go | goalAsked | test | tool != "home_comfort"
 H11	core/goal.go | goalAsked | test | in == "AIM"
 H11	core/goal.go | goalAsked | test | in == "UNAIM"
 X1	core/goal.go | goalMissing | test | goalAsked(tool, args) != "AIM"
-X2	core/goal.go | Core.keepGoal | test | strings.CutPrefix(b, "R=")
 X1	core/goal.go | Core.keepGoal | test | which == "AIM"
 X3	core/greet.go | Core.greet | test | slices.Contains(out, "say_now(arrival)")
 X3	core/greet.go | Core.lingerAfter | test | slices.Contains(out, "say_now(lingering)")
 MECH1	core/held.go | Core.HoldTools | list | []any{"provider", "thing", "args"}
 MECH1	core/judged.go | readJudged | limit | len(f) < 2
-X2	core/keep.go | fromReading | test | strings.HasPrefix(a, "became(")
+X3	core/keep.go | fromReading | test | t.Pred == "became"
 NAR	core/keep.go | Core.startKeeping | edit | "her director started anew, its kept memory not put back: " + why
 X4	core/kinds.go | Core.byKinds | test | strings.TrimPrefix(tool, "home_")
 MECH2	core/kinds.go | Core.byKinds | test | r.Status == "done"
@@ -556,12 +548,9 @@ M10	core/levels.go | Core.levels | test | was == "fair"
 X3	core/levels.go | Core.tellFramed | test | s != "here"
 X3	core/levels.go | Core.tellFramed | test | l == "fair"
 X3	core/levels.go | Core.tellFramed | test | x[1] == "here"
-X2	core/levels.go | Core.tellFramed | test | strings.Replace(e, "became(", "the ", 1)
-X2	core/loop.go | - | list | regexp.MustCompile(`(?:sub_class|is_a)\((\w+), *(\w+)\)`)
-X2	core/loop.go | - | list | regexp.MustCompile(`^(\w+)\(([^()]*)\)$`)
-X2	core/loop.go | readVocab | list | regexp.MustCompile(`(?m)^type ` + name + ` \{([^}]*)\}`)
-X7	core/loop.go | readVocab | limit | n < 64
-MECH1	core/loop.go | readVocab | test | x == "occurrence"
+X7	core/loop.go | Core.readVocab | limit | n < 64
+MECH1	core/loop.go | Core.readVocab | test | x == "occurrence"
+X3	core/loop.go | isWhy | test | t.Pred == "why"
 MECH1	core/loop.go | whereWord | switch | switch s
 X4	core/loop.go | Core.loopBest | test | strings.HasPrefix(r.plugin, "tool:")
 R1	core/loop.go | Core.loopBest | test | strings.HasPrefix(rs[best].plugin, "tool:")
@@ -638,7 +627,6 @@ X3	core/loop.go | Core.liftWith | test | s == "here"
 X3	core/loop.go | Core.liftWith | test | cur != "fair"
 X3	core/loop.go | Core.liftWith | test | s == "here"
 X3	core/loop.go | Core.liftWith | test | where == "here"
-X2	core/loop.go | Core.liftWith | test | strings.HasPrefix(c, "unnamed_")
 MECH1	core/loop.go | Core.liftWith | test | what == "is"
 X3	core/loop.go | Core.liftWith | test | what == "going"
 X3	core/loop.go | Core.liftWith | test | what == "coming"
@@ -660,7 +648,6 @@ P7	core/loop.go | Core.liftWith | test | n == "suggest"
 NAR	core/loop.go | Core.liftWith | edit | text += " Your home's rules took the wish up and see to it themselves: what is easily taken back they do, what " + "would last they ask the person on the screen…
 P7	core/loop.go | Core.liftWith | edit | text += " Your home's rules took the wish up: a task of yours is acting on it now, by the way they found, and what " + "came of it reaches you as a note. Tell t…
 NAR	core/loop.go | Core.liftWith | edit | strings.ReplaceAll(text, " Tell the person in one sentence that you are on it.", "")
-X2	core/loop.go | Core.loopConcluded | test | strings.HasPrefix(a, "why(")
 MECH1	core/loop.go | Core.loopConcluded | test | n == "cause"
 MECH1	core/loop.go | Core.loopConcluded | test | n == "carried"
 X3	core/loop.go | Core.loopConcluded | test | n == "propose"
@@ -766,13 +753,12 @@ X4	core/member.go | Core.memberAsk | test | strings.HasPrefix(r.plugin, "tool:")
 X6	core/member.go | Core.memberAsk | test | how == "dropped"
 MECH2	core/member.go | Core.memberAsk | test | how == "refused"
 MECH2	core/member.go | Core.memberAnswer | test | o.Status != "done"
-X2	core/member.go | Core.memberWithdraw | test | strings.CutPrefix(x, "asks,")
+X3	core/member.go | Core.memberWithdraw | test | x.kind == "asks"
 X3	core/member.go | Core.memberBeat | test | kind == "doing"
 X3	core/member.go | Core.memberBeat | test | kind == "asks"
 X3	core/member.go | Core.memberBeat | test | kind == "doing"
-X2	core/member.go | Core.receipts | test | strings.CutPrefix(s.Relation, "receipt_")
+X3	core/member.go | Core.receipts | test | t.Pred != "receipt"
 X3	core/member.go | Core.memberUnread | test | p.aim == "wish"
-X2	core/member.go | - | list | regexp.MustCompile(`shows_within\((\w+), *(\w+), *(\w+)\)`)
 X3	core/member.go | Core.memberSince | test | n == "doing"
 X3	core/member.go | Core.memberSince | test | n == "asks"
 MECH2	core/member.go | Core.memberSince | test | e.Kind != "member"
@@ -804,8 +790,6 @@ NAR	core/memory.go | playedEpisode | edit | "played " + stationLine(e.Station, e
 X4	core/owed.go | Core.owe | test | strings.TrimPrefix(tool, "home_")
 MECH1	core/owed.go | Core.owe | list | []string{"manner", "for_minutes", "force", "evidence", "also", "act"}
 X8	core/packages.go | - | limit | 2 * time.Second
-X2	core/packages.go | - | list | regexp.MustCompile(`^procedure (\S+)(?: of (\S+))? (begins|is over|did not begin)(?: \((\S+)\))?`)
-MECH1	core/packages.go | Core.packageCrossing | test | how == "begins"
 MECH1	core/packages.go | Core.callPackage | switch | switch key
 MECH2	core/packages.go | Core.callPackage | test | o.Status == "confirmed"
 MECH2	core/packages.go | Core.callPackage | test | o.Status == "doubted"
@@ -829,7 +813,6 @@ NAR	core/pluginhealth.go | Core.pluginNews | test | variable == "link"
 NAR	core/pluginhealth.go | Core.pluginNews | test | value == "unset"
 NAR	core/pluginhealth.go | Core.pluginNews | edit | note += ": what comes through it (its devices, its readings) cannot be used until it is fixed. Tell the person " + "in one or two sentences what no longer works…
 M11	core/pursuit.go | Core.wordFor | test | strings.TrimPrefix(w, "the ")
-X2	core/pursuit.go | Core.unnamed | test | strings.HasPrefix(c, "unnamed_")
 M4	core/pursuit.go | wordsMeet | switch | switch w
 MECH1	core/pursuit.go | Core.pursuits | switch | switch kind
 X3	core/pursuit.go | Core.pursuitKeep | test | n == "budget"
@@ -865,7 +848,7 @@ P1	core/pursuit.go | Core.taskRound | edit | why + "This is settled now. End her
 P1	core/pursuit.go | Core.taskRound | edit | why + "Your home's rules stop this here. Call nothing more: end with one line, what you found or that nothing explains it."
 P1	core/pursuit.go | Core.taskRound | edit | why + "A person was asked, and their answer is awaited. Do not ask again and do not tell them to do it "
 X3	core/pursuit.go | Core.pursueAct | test | run.aim == "wish"
-X2	core/pursuit.go | supposedAtom | test | strings.TrimPrefix(relation, "supposed_")
+X3	core/pursuit.go | supposedAtom | test | t.Pred != "supposed"
 P5	core/pursuit.go | - | limit | 5 * time.Minute
 P5	core/pursuit.go | Core.pursuitFailed | test | aim == "question"
 P5	core/pursuit.go | Core.pursuitResume | switch | switch aim
@@ -896,7 +879,7 @@ X5	core/settings.go | Core.applySettings | test | st.Persona != "auto"
 X5	core/settings.go | Core.applySettings | test | strings.EqualFold(st.Name, "nina")
 X8	core/stock.go | - | limit | 5 * time.Second
 X7	core/stock.go | Core.within | limit | n < 64
-X2	core/stock.go | Core.stockConcluded | test | strings.CutPrefix(a, "wanted_for(")
+X3	core/stock.go | Core.stockConcluded | test | t.Pred == "wanted_for"
 MECH1	core/stock.go | stockWhose | limit | len(rs) > 40
 MECH1	core/stock.go | shortNames | list | []string{"product", "name", "title"}
 MECH1	core/stock.go | shortNames | limit | len(rs) > 80
@@ -923,6 +906,9 @@ T9	core/told.go | Core.ToldLines | test | strings.TrimPrefix(s.About, "person_")
 MECH1	core/told.go | Core.ToldLines | switch | switch s.Relation
 NAR	core/told.go | Core.ToldLines | edit | line + ", told "
 X5	core/told.go | saidAny | limit | len([]rune(v)) >= 3
+X2	core/toldkeys.go | oldToldKey | test | strings.CutPrefix(rel, "receipt_")
+X2	core/toldkeys.go | oldToldKey | test | strings.CutPrefix(rel, "supposed_")
+X2	core/toldkeys.go | oldToldKey | test | strings.CutPrefix(rel, "again_alert_")
 MECH1	core/ways.go | Core.offerWays | limit | len(r.Plans) < 2
 MECH2	core/yes.go | Core.askRules | test | o.Status != "done"
 D2	dialoguegate/choice.go | - | list | []string{"yes", "yeah", "yep", "sure", "ok", "okay", "please", "i", "mean", "meant", "that", "this", "one", "the", "him", "her", "them", "da"}

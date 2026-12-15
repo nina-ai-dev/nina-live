@@ -27,6 +27,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
+
 	"github.com/nina-ai-dev/nina-live/strain"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -96,7 +98,7 @@ func (k *Core) unnamed(v *loopVocab, who, words string, make bool) string {
 	}
 	free := ""
 	for _, c := range v.os {
-		if !strings.HasPrefix(c, "unnamed_") {
+		if !v.nameless[c] {
 			continue
 		}
 		switch w := k.placeSaid("called_" + c); {
@@ -677,14 +679,18 @@ func (k *Core) pursuitBody(task, aim, q, l string, done <-chan struct{}) {
 	}()
 }
 
-// supposedAtoms: her model's judgements that stand (supposed_<class>_<quality>: level), as her rules read them.
-func supposedAtom(relation, value string) string {
-	x := strings.TrimPrefix(relation, "supposed_")
-	i := strings.LastIndex(x, "_")
-	if i <= 0 {
-		return ""
+// supposedRel: the relation, told of the place, of her model's judgement of a class's quality (its value: the level).
+func supposedRel(c, q string) string {
+	return dagent.Term{Pred: "supposed", Args: []string{c, q}}.String()
+}
+
+// supposedAtom: her model's judgement that stands (supposed(C,Q): L), as her rules read it, supposed(C,Q,L).
+func supposedAtom(relation, value string) (string, bool) {
+	t, ok := dagent.ParseTerm(relation)
+	if !ok || t.Pred != "supposed" || len(t.Args) != 2 {
+		return "", false
 	}
-	return fmt.Sprintf("supposed(%s,%s,%s)", x[:i], x[i+1:], value)
+	return dagent.Term{Pred: "supposed", Args: append(t.Args, value)}.String(), true
 }
 
 // Suspend, don't spend (design/ontology/sensing-and-query.md; the user, 2026-12-11: "imagine that network is down,

@@ -48,7 +48,7 @@ func TestAnAlertIsSaidOnceInItsSpanByHerRules(t *testing.T) {
 		t.Fatalf("the same warning within its span was said again (%d)", said())
 	}
 	// her host's stamp lost (an upgrade): stamped again when next seen, five minutes on
-	r.k.loopTellAs(herRules, againRelation("alert cooking,presence,low"), "", 0)
+	r.k.loopTellAs(herRules, againRelation([]string{"cooking", "presence", "low"}), "", 0)
 	now.Add(5 * 60)
 	beat()
 	now.Add(6 * 60) // eleven minutes after it was said, six after the new stamp: not over

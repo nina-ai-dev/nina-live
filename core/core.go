@@ -227,6 +227,7 @@ type Core struct {
 	Timers      *timers.Host
 	Held        *held.Host     // the things held for the person (held/)
 	gate        *ontolink.Gate // the home's gate, when the ontology is on
+	her         herPort        // her own port's rows (herrows.go)
 	confirm     confirmBook    // the calls held for a person's yes (confirm.go)
 	pk          packages       // installed plugins' own rules (packages.go)
 	bridgeMu    sync.Mutex
@@ -646,6 +647,7 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 	if len(k.Report.Mismatch) > 0 {
 		c.Log.Append(c.Now(), "sys", "replay_mismatch", "", "", k.Report, 1)
 	}
+	k.migrateToldKeys() // X2's one migration: the old keys of three told relations, under their terms (toldkeys.go)
 	k.Taste.Home, k.Taste.Apply, k.Taste.Rev = k.World.Home, k.World.Apply, k.World.TasteRev
 	if err := k.attachHeld(); err != nil { // its times, watches and statements are the world's
 		return fmt.Errorf("the things held: %w", err)

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
+
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-live/core"
@@ -19,21 +21,18 @@ func remedyChoices(addressees []string) *metishome.ChoiceHooks {
 	return &metishome.ChoiceHooks{Offers: func(v metishome.ChoiceView) []metishome.ChoiceOffer {
 		groups := map[string]metishome.ChoiceOffer{}
 		for _, atom := range slices.Sorted(maps.Keys(v.Counts)) {
-			if v.Counts[atom] == 0 || !strings.HasPrefix(atom, "offered(") || !strings.HasSuffix(atom, ")") {
+			t, ok := dagent.ParseTerm(atom)
+			if v.Counts[atom] == 0 || !ok || t.Pred != "offered" || len(t.Args) != 4 {
 				continue
 			}
-			args := strings.TrimSuffix(strings.TrimPrefix(atom, "offered("), ")")
-			x := strings.Split(args, ",")
-			if len(x) != 4 {
-				continue
-			}
+			x := t.Args
 			scope := x[2] + "=" + x[3]
 			o := groups[scope]
 			o.ID, o.Addressees = scope, addressees
 			o.Premises = append(o.Premises, v.Member+":"+atom)
 			o.Options = append(o.Options, metishome.ChoiceOption{
 				ID: x[0] + "," + x[1], Meaning: strings.ReplaceAll(x[0]+" "+x[1], "_", " "),
-				Reading: "chosen(" + args + ")",
+				Reading: dagent.Term{Pred: "chosen", Args: x}.String(),
 			})
 			groups[scope] = o
 		}

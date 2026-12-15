@@ -116,42 +116,31 @@ type loopState struct {
 // loopVocab is what can be lifted, read from her ontology's own source: nothing here names a quality or a class.
 type loopVocab struct {
 	quality, level, sphere, occ map[string]bool
+	nameless                    map[string]bool // her nameless members of occurrence (her port's nameless rows)
 	qs, ls, ss, os              []string
 }
 
-var (
-	isaRe  = regexp.MustCompile(`(?:sub_class|is_a)\((\w+), *(\w+)\)`) // the united vocabulary's sub_class (2026-12-14), or is_a before it
-	atomIn = regexp.MustCompile(`^(\w+)\(([^()]*)\)$`)
-)
+var ()
 
-func readVocab(ontology string) *loopVocab {
-	if ontology == "" {
+// readVocab: her qualities, levels and spheres as her director's image states its types (its rules.wire), and the
+// classes of occurrence as her link's tree has them (ontolink Tables.Above, the pruned ones not hers): her sources are
+// never read here.
+func (k *Core) readVocab() *loopVocab {
+	if ontologyOf(k.Cfg) == "" || k.Home == nil || k.gate == nil {
 		return nil
 	}
-	read := func(unit string) string {
-		b, _ := os.ReadFile(filepath.Join(unitDir(ontology, unit), "facts.llp"))
-		return string(b)
+	st, err := k.Home.DirectorStatics()
+	if err != nil {
+		return nil
 	}
-	q := read("qualities")
-	typeOf := func(name string) []string {
-		m := regexp.MustCompile(`(?m)^type ` + name + ` \{([^}]*)\}`).FindStringSubmatch(q)
-		if m == nil {
-			return nil
-		}
-		return strings.Fields(m[1])
-	}
+	typeOf := func(name string) []string { t, _ := st.Type(name); return t.Own }
 	v := &loopVocab{qs: typeOf("quality"), ls: typeOf("level"), ss: typeOf("sphere")}
 	if len(v.qs) == 0 || len(v.ls) == 0 || len(v.ss) == 0 {
 		return nil
 	}
-	above := map[string]string{}
-	for _, m := range isaRe.FindAllStringSubmatch(read("classes"), -1) {
-		if _, ok := above[m[1]]; !ok {
-			above[m[1]] = m[2]
-		}
-	}
-	for c := range above {
-		for x, n := above[c], 0; x != "" && n < 64; x, n = above[x], n+1 {
+	T := k.gate.L.T
+	for c := range T.Above {
+		for x, n := T.Above[c], 0; x != "" && n < 64 && !T.Pruned[c] && !T.Pruned[x]; x, n = T.Above[x], n+1 {
 			if x == "occurrence" {
 				v.os = append(v.os, c)
 				break
@@ -167,19 +156,25 @@ func readVocab(ontology string) *loopVocab {
 		return m
 	}
 	v.quality, v.level, v.sphere, v.occ = set(v.qs), set(v.ls), set(v.ss), set(v.os)
+	v.nameless = map[string]bool{}
+	for _, r := range k.herRows().Row("nameless") {
+		v.nameless[r[0]] = true
+	}
 	return v
 }
 
+// atomOf: an atom's predicate and arguments, read by the runtime's one parser (dagent.ParseTerm); a text that is no
+// atom is its own name, with no arguments.
 func atomOf(a string) (name string, args []string) {
-	m := atomIn.FindStringSubmatch(strings.TrimSpace(a))
-	if m == nil {
+	t, ok := dagent.ParseTerm(a)
+	if !ok {
 		return strings.TrimSpace(a), nil
 	}
-	for _, x := range strings.Split(m[2], ",") {
-		args = append(args, strings.TrimSpace(x))
-	}
-	return m[1], args
+	return t.Pred, t.Args
 }
+
+// isWhy: the atom is a question her rules could not answer (why(Q, L)).
+func isWhy(a string) bool { t, ok := dagent.ParseTerm(a); return ok && t.Pred == "why" }
 
 func plainWord(s string) string { return strings.ReplaceAll(s, "_", " ") }
 
@@ -528,6 +523,12 @@ func (k *Core) loopStanding() (atoms []string, ends map[string]string) {
 		if s.About != Place || s.Value == "" {
 			continue
 		}
+		if a, ok := supposedAtom(s.Relation, s.Value); ok { // her model's judgement, kept with its source and its end
+			if k.knows(a) {
+				atoms = append(atoms, a)
+			}
+			continue
+		}
 		switch kind, x, _ := strings.Cut(s.Relation, "_"); kind {
 		case "level":
 			// a person's word about a level stands until a sensor's reading of it changes after it: the reading is
@@ -552,10 +553,6 @@ func (k *Core) loopStanding() (atoms []string, ends map[string]string) {
 			atoms = append(atoms, fmt.Sprintf("coming(%s)", x))
 		case "wanted":
 			ends[x] = s.Value
-		case "supposed": // her model's judgement, kept with its source and its end: her rules read it as such
-			if a := supposedAtom(s.Relation, s.Value); a != "" && k.knows(a) {
-				atoms = append(atoms, a)
-			}
 		}
 	}
 	sort.Strings(atoms)
@@ -1080,7 +1077,7 @@ func (k *Core) loopAskPerson(by *loopRoute, deed, class, words string, asking bo
 // ConsiderTool is the lift: her voice's and her tasks' way to tell her rules what is so, what is wanted, what goes on
 // and what is coming, and to hear what they make of it across everything. No tool without an ontology to read.
 func (k *Core) ConsiderTool() (tasks.Tool, bool) {
-	v := readVocab(ontologyOf(k.Cfg))
+	v := k.readVocab()
 	if v == nil {
 		return tasks.Tool{}, false
 	}
@@ -1330,7 +1327,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		if !k.knows("supposed(") {
 			return "done", "Your home's rules take no judgement of yours yet: say it to the person as what you think."
 		}
-		k.loopTellAs(herModel, "supposed_"+c+"_"+q, l, supposedStands)
+		k.loopTellAs(herModel, supposedRel(c, q), l, supposedStands)
 		noted = fmt.Sprintf("your judgement that %s makes the %s %s is kept as a judgement, not as a rule of theirs, for some hours; "+
 			"it explains only while that is said to be going on (what=going)", k.wordFor(c), plainWord(q), l)
 		if l != "fair" && k.loopLevel(q, "here") == l {
@@ -1420,10 +1417,10 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		case v.occ[c]:
 			k.loopTellAs(who, "going_"+c, "", 0)
 			k.loopTellAs(who, "coming_"+c, "", 0)
-			if strings.HasPrefix(c, "unnamed_") { // the nameless member is free again, and what was supposed of it gone
+			if v.nameless[c] { // the nameless member is free again, and what was supposed of it gone
 				k.loopTellAs(who, "called_"+c, "", 0)
 				for _, x := range v.qs {
-					k.loopTellAs(herModel, "supposed_"+c+"_"+x, "", 0)
+					k.loopTellAs(herModel, supposedRel(c, x), "", 0)
 				}
 			}
 		case v.quality[q]:
@@ -1567,7 +1564,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 	answered := map[string]bool{} // "quality,level": a cause was found for it (never said: whether a pursuit starts)
 	seen := map[string]bool{}
 	for _, a := range out {
-		if seen[a] || slices.Contains(asked, a) && !strings.HasPrefix(a, "why(") {
+		if seen[a] || slices.Contains(asked, a) && !isWhy(a) {
 			continue
 		}
 		seen[a] = true

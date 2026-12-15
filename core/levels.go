@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
+
 	"gopkg.in/yaml.v3"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
@@ -329,7 +331,8 @@ func (k *Core) tellFramed(edges []string, frames map[string]edgeFrame) {
 		}
 		k.Log.Append(k.Cfg.Now(), "ontology", "level", "", "", d, 1)
 		if err == nil && out != nil {
-			why := strings.TrimSuffix(strings.Replace(strings.Replace(e, "became(", "the ", 1), ",", " ", -1), ")") + " now"
+			t, _ := dagent.ParseTerm(e) // became(Q,S,L): "the Q S L now"
+			why := "the " + strings.Join(t.Args, " ") + " now"
 			if len(fr.words) > 0 { // the world's words, as it worded the reading (read, not said)
 				why = "the home read: " + strings.Join(fr.words, "; ")
 			}

@@ -12,7 +12,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -186,19 +185,18 @@ type goingRecord struct {
 	Class  string `json:"class,omitempty"` // its class, as her link began it (what her director holds going)
 }
 
-var procLine = regexp.MustCompile(`^procedure (\S+)(?: of (\S+))? (begins|is over|did not begin)(?: \((\S+)\))?`)
-
-// packageCrossing: the link's journal line, read for a package's procedures beginning and ending (called inside the
-// link's lock: only the map and a log row).
-func (k *Core) packageCrossing(what string) {
-	m := procLine.FindStringSubmatch(what)
-	if m == nil {
+// packageCrossing: the link's crossing of a package's procedure, beginning or ending, as the link types it
+// (ontolink Crossing.Proc; called inside the link's lock: only the map and a log row). A wait that is over ends nothing.
+func (k *Core) packageCrossing(c ontolink.Crossing) {
+	p := c.Proc
+	if p == nil || p.How == ontolink.ProcWaitOver {
 		return
 	}
+	what := c.What
 	k.pk.mu.Lock()
 	defer k.pk.mu.Unlock()
-	proc, name, how := m[1], m[2], m[3]
-	if how == "begins" {
+	proc, name := p.ID, p.Plugin
+	if p.How == ontolink.ProcBegins {
 		if _, ours := k.pk.loaded[name]; !ours {
 			return
 		}
@@ -213,7 +211,7 @@ func (k *Core) packageCrossing(what string) {
 		if k.pk.class == nil {
 			k.pk.class = map[string]string{}
 		}
-		k.pk.class[proc] = m[4]
+		k.pk.class[proc] = p.Class
 	} else if _, ours := k.pk.going[proc]; ours {
 		delete(k.pk.going, proc)
 		delete(k.pk.about, proc)

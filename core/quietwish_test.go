@@ -42,7 +42,7 @@ func TestQuietCarriesThePersonsOwnWishAndHoldsItsNews(t *testing.T) {
 				t.Fatalf("the heater begun: %v, want %v", begun, c.begun)
 			}
 			r.k.mbr.mu.Lock()
-			held := r.k.mbr.held["doing,begin,heating"]
+			held := r.k.mbr.held[heldKey{"doing", "begin,heating"}]
 			r.k.mbr.mu.Unlock()
 			if held == c.begun {
 				t.Errorf("the deed held: %v", held)

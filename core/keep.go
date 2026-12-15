@@ -14,9 +14,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"time"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
@@ -46,7 +47,7 @@ func (k *Core) questionSeed() uint64 { return k.keep.seed }
 
 // fromReading: the question tells a reading (an edge her levels saw: core/levels.go tellEdges).
 func fromReading(atoms []string) bool {
-	return slices.ContainsFunc(atoms, func(a string) bool { return strings.HasPrefix(a, "became(") })
+	return slices.ContainsFunc(atoms, func(a string) bool { t, ok := dagent.ParseTerm(a); return ok && t.Pred == "became" })
 }
 
 // keptDirector is her link's director, each question it answers written first to her log.

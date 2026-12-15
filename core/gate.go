@@ -76,7 +76,7 @@ func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
 	log := func(kind string, d map[string]any) { k.Log.Append(k.Cfg.Now(), "ontology", kind, "", "", d, 1) }
 	g.L.Log = func(c ontolink.Crossing) {
 		log("crossing", map[string]any{"from": c.From, "to": c.To, "what": c.What, "cause": c.Cause})
-		k.packageCrossing(c.What) // an installed plugin's procedure begun or over (packages.go)
+		k.packageCrossing(c) // an installed plugin's procedure begun or over (packages.go)
 		if v, ok := strings.CutPrefix(c.What, "her own: "); ok && c.From == "link" && c.To != "nobody" {
 			k.loopHerOwn(c.To, v) // her link carried a proposal of hers out (core/loop.go)
 		}

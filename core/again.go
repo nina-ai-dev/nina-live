@@ -9,18 +9,19 @@ package core
 // (loop.go loopAlert).
 
 import (
-	"os"
-	"regexp"
 	"strconv"
-	"strings"
 	"sync"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 )
 
 // againDefault: the minutes of each again-span her rules name (behavior/again facts.llp again_after), when rules.spans
 // gives none: as her host's maps had them (alertAgain 10 min, ideaAgain 2 h).
 var againDefault = map[string]float64{"ten_minutes": 10, "two_hours": 120}
 
-const againStamp = "again_" // a stamp's relation: again_alert_Q_L_C (the class last: a class's name may hold "_")
+// againEdge: the edge her host tells when an alert's span is over, again_alert(C, Q, L); its stamp is told of the place
+// under the same term, its value when the token was first seen.
+const againEdge = "again_alert"
 
 type againHost struct {
 	beat  sync.Mutex
@@ -31,17 +32,14 @@ type againHost struct {
 // againRules: her rules guard what is said again (rules.keep, and an ontology with the again unit).
 func (k *Core) againRules() bool { return k.Cfg.RulesKeep && k.knows("alerted(") }
 
-var againAfter = regexp.MustCompile(`again_after\((\w+), *(\w+)\)`)
-
 // againSpan: a guard's span in seconds (0: her ontology names none).
 func (k *Core) againSpan(guard string) float64 {
 	k.again.mu.Lock()
 	if k.again.spans == nil {
 		k.again.spans = map[string]string{}
-		if o := ontologyOf(k.Cfg); o != "" {
-			b, _ := os.ReadFile(unitDir(o, "again") + "/facts.llp")
-			for _, m := range againAfter.FindAllStringSubmatch(string(b), -1) {
-				k.again.spans[m[1]] = m[2]
+		for _, r := range k.herRows().Row("again_after") { // guard, span (her port)
+			if len(r) == 2 {
+				k.again.spans[r[0]] = r[1]
 			}
 		}
 	}
@@ -54,7 +52,7 @@ func (k *Core) againSpan(guard string) float64 {
 	return m * 60
 }
 
-// againStamps: her host's stamps of the guards' tokens: "alert C,Q,L" → when first seen.
+// againStamps: her host's stamps of the guards' tokens: again_alert(C,Q,L) → when first seen.
 func (k *Core) againStamps() map[string]float64 {
 	out := map[string]float64{}
 	if k.World == nil {
@@ -64,23 +62,19 @@ func (k *Core) againStamps() map[string]float64 {
 	w.W.Lock()
 	defer w.W.Unlock()
 	for _, s := range w.W.Tolds(k.Cfg.Now()) {
-		rest, ok := strings.CutPrefix(s.Relation, againStamp+"alert_")
-		if s.About != Place || !ok || s.Value == "" {
+		t, ok := dagent.ParseTerm(s.Relation)
+		if s.About != Place || !ok || t.Pred != againEdge || len(t.Args) != 3 || s.Value == "" {
 			continue
 		}
-		x := strings.SplitN(rest, "_", 3) // Q, L, C
-		at, err := strconv.ParseFloat(s.Value, 64)
-		if len(x) == 3 && err == nil {
-			out["alert "+x[2]+","+x[0]+","+x[1]] = at
+		if at, err := strconv.ParseFloat(s.Value, 64); err == nil {
+			out[s.Relation] = at
 		}
 	}
 	return out
 }
 
-func againRelation(key string) string {
-	x := strings.Split(strings.TrimPrefix(key, "alert "), ",") // C, Q, L
-	return againStamp + "alert_" + x[1] + "_" + x[2] + "_" + x[0]
-}
+// againRelation: the stamp's relation, and the edge, of an alert alerted(C, Q, L).
+func againRelation(alert []string) string { return dagent.Term{Pred: againEdge, Args: alert}.String() }
 
 // againBeat: each kept token stamped when first seen; a stamp whose token her rules no longer keep goes; a token whose
 // span is over is ended by its edge, each in a question of its own.
@@ -97,7 +91,7 @@ func (k *Core) againStep() {
 	held := map[string]bool{}
 	for _, a := range k.Home.DirectorHolds() {
 		if n, x := atomOf(a); n == "alerted" && len(x) == 3 {
-			held["alert "+strings.Join(x, ",")] = true
+			held[againRelation(x)] = true
 		}
 	}
 	now := k.Cfg.Now()
@@ -106,15 +100,15 @@ func (k *Core) againStep() {
 	for key, at := range stamps {
 		switch {
 		case !held[key]: // ended meanwhile (or her director has it no longer)
-			k.loopTellAs(herRules, againRelation(key), "", 0)
+			k.loopTellAs(herRules, key, "", 0)
 		case span > 0 && now-at >= span:
-			k.loopTellAs(herRules, againRelation(key), "", 0)
-			k.memberTold("again_alert(" + strings.TrimPrefix(key, "alert ") + ")")
+			k.loopTellAs(herRules, key, "", 0)
+			k.memberTold(key)
 		}
 	}
 	for key := range held {
 		if _, ok := stamps[key]; !ok {
-			k.loopTellAs(herRules, againRelation(key), strconv.FormatFloat(now, 'f', 0, 64), receiptStands)
+			k.loopTellAs(herRules, key, strconv.FormatFloat(now, 'f', 0, 64), receiptStands)
 		}
 	}
 }

@@ -28,6 +28,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
+
 	"gopkg.in/yaml.v3"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
@@ -386,8 +388,8 @@ func (k *Core) stockConcluded(out []string) string {
 	}
 	supply, class := "", ""
 	for _, a := range out {
-		if rest, ok := strings.CutPrefix(a, "wanted_for("); ok {
-			supply, class, _ = strings.Cut(strings.TrimSuffix(rest, ")"), ",")
+		if t, ok := dagent.ParseTerm(a); ok && t.Pred == "wanted_for" && len(t.Args) == 2 {
+			supply, class = t.Args[0], t.Args[1]
 			break
 		}
 	}
