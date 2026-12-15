@@ -747,7 +747,11 @@ func (k *Core) loopAsks(atoms []string) []string {
 	k.loop.mu.Unlock()
 	sort.Strings(again)
 	for _, a := range again {
-		if _, x := atomOf(a); len(x) == 2 && k.loopLevel(x[0], "here") == x[1] {
+		switch n, x := atomOf(a); {
+		case len(x) != 2 || k.loopLevel(x[0], "here") != x[1]:
+		case n == "why": // a why told again has its look again (whyAtoms)
+			atoms = append(atoms, whyAtoms(x[0], x[1])...)
+		default:
 			atoms = append(atoms, a)
 		}
 	}
@@ -1092,6 +1096,13 @@ func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
 	return k.liftWith(who, what, q, l, s, c, words, "", "", "")
 }
 
+// whyAtoms: a why told to her rules, with its looking: her influence rules' walk over what drives the quality to
+// that level starts from it (once a why: rules-run-on step 4, nina-narratives' local walk; its check.py asks the same
+// of every rule and trace that gives a why). An ontology that has no looking drops it (knownOnly).
+func whyAtoms(q, l string) []string {
+	return []string{fmt.Sprintf("why(%s,%s)", q, l), fmt.Sprintf("looking(%s,%s)", q, l)}
+}
+
 // liftWith: … with the open words (LOOP.md, open words and closed ports): bent, a relative word for what is wanted
 // (more, less, enough: her rules say what it means from what is read, and the world says again what is fair for the
 // person); called, the person's own word for an occurrence, which rides along and is hers to speak with; an
@@ -1217,7 +1228,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		noted = fmt.Sprintf("your judgement that %s makes the %s %s is kept as a judgement, not as a rule of theirs, for some hours; "+
 			"it explains only while that is said to be going on (what=going)", k.wordFor(c), plainWord(q), l)
 		if l != "fair" && k.loopLevel(q, "here") == l {
-			atoms = append(atoms, fmt.Sprintf("why(%s,%s)", q, l))
+			atoms = append(atoms, whyAtoms(q, l)...)
 		}
 	case "is":
 		if e := needQ(true); e != "" {
@@ -1232,7 +1243,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		k.loopTellAs(who, "level_"+q+"_"+s, l, levelStands)
 		atoms = append(atoms, fmt.Sprintf("became(%s,%s,%s)", q, s, l))
 		if l != "fair" && (s == "here" || k.loopLevel(q, "here") == l) {
-			atoms = append(atoms, fmt.Sprintf("why(%s,%s)", q, l))
+			atoms = append(atoms, whyAtoms(q, l)...)
 		}
 		noted = fmt.Sprintf("the %s is %s %s", plainWord(q), l, whereWord(s))
 	case "why":
@@ -1260,7 +1271,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			return "done", fmt.Sprintf("By what your home reads, the %s is %s here already. It stays wanted so: if the person "+
 				"feels otherwise, call this with what=is and what they feel.", plainWord(q), l)
 		case cur != "" && cur != "fair":
-			atoms = append(atoms, fmt.Sprintf("why(%s,%s)", q, cur))
+			atoms = append(atoms, whyAtoms(q, cur)...)
 		default:
 			atoms = append(atoms, fmt.Sprintf("below(%s,%s)", q, l))
 		}
