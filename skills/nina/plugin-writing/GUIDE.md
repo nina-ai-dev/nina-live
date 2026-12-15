@@ -253,22 +253,19 @@ does(brighter, raise, X) :- X : ha_lamp.       % the lamp's only
 | list | where | open or closed |
 |---|---|---|
 | her classes (airing, lighting, dehumidifying…) | her image, from her release | closed |
-| the plugin's kinds (`ha_lamp`, `tuya_scenter`…) | the plugin's own port only | open: any plugin brings its own |
+| the plugin's kinds (`ha_lamp`, `tuya_scenter`…) | the plugin's own port only | open: each plugin brings its own |
 
-- **The plugin is compiled against her released port ontology.** The compiler checks that each kind's `is_a` names a
-  class of hers.
-- **At install, her link reads the plugin's port rows** and takes each call's class from the kind's `is_a`. Her
-  director is then asked about her own class (`begin lighting`), never about `ha_lamp`.
-- **So a third-party plugin, built outside her release, installs without rebuilding her image.** The lamp and
-  dehumidifier port above was compiled apart from her director, and her unchanged director judged it
-  (metis-runtime `TestOnIsTheCalledDevicesDeed`).
-
-Two limits follow:
-1. **A plugin cannot bring a new class of hers.** If none fits, that is her ontology's next release (step 2), not a
-   nearest guess in the port. Her rules are written once over her classes: a class with no rules of hers would mean
-   nothing to her.
-2. **The port must be built against the ontology she runs.** Her link checks this when it loads the plugin, against
-   her director's own tables.
+- **Every plugin is ours, built against her release.** The compiler checks that each kind's `is_a` names a class of
+  hers.
+- **Her link reads the plugin's port rows** and takes each call's class from the kind's `is_a`. Her director is then
+  asked about her own class (`begin lighting`), never about `ha_lamp`. One release of hers serves every plugin.
+- **A kind with no class of hers is a PR to her ontology**, never a nearest guess in the port. Her rules are written
+  once over her classes: a class with no rules of hers would mean nothing to her. Otherwise a plugin uses the classes
+  her interfaces already expose.
+- **Her ontology holds a class for every kind Home Assistant knows**, but her image keeps only those some plugin's
+  port reaches. The rest are dropped when she is built (`given: {ported: [ports]}`, metis-lang spec 21 §11), so a
+  class no plugin reaches costs her nothing. A class she dropped is declined as unreached, never judged as the class
+  above it.
 
 Never put a plugin's kind into her image or under her class tree (`type ha_lamp < lighting`). Her `class` stays
 closed, and her own programs (the director, the ontology's audit) need it so. When her own rules come to reason over
