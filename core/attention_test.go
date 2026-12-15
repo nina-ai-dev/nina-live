@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -375,5 +376,62 @@ func TestCancelItIsTheAlarmThatRang(t *testing.T) {
 	r.k.Point(ctx, Item{Skill: "home", Class: "place", ID: "office"}, ViaRoom)
 	if e, _ := r.k.Pointing(); e.ID != "office" {
 		t.Errorf("a cancelled alarm kept a touched room beside it: %+v", e)
+	}
+}
+
+// What is no longer there is not before them any more, whatever skill it is of: its provider says so (an entry's
+// There, else its reader again: ErrGone), and her host asks before weighing what is drawn next (adhoc-to-rules T6).
+// A cancelled alarm and a deleted contact end; a room still there stays (CONTROL); a reader that cannot tell now
+// keeps the touch (CONTROL).
+func TestWhatIsNoLongerThereIsNotBeforeThem(t *testing.T) {
+	r := newRig(t, tasks.All)
+	ctx := context.Background()
+	gone := map[string]error{}
+	r.k.Cfg.ReadItem = func(_ context.Context, it Item) (Entry, error) {
+		if err := gone[it.ID]; err != nil {
+			return Entry{}, err
+		}
+		return Entry{Name: it.ID, Words: "the " + it.ID, Address: it.ID}, nil
+	}
+	before := func() string {
+		r.k.endGone()
+		if e, ok := r.k.Pointing(); ok {
+			return e.ID
+		}
+		return ""
+	}
+	set := true
+	r.k.attendTo(Entry{Item: Item{Skill: "timers", Class: "timer", ID: "k7"}, Name: "tea", Address: "7",
+		There: func() bool { return set }}, "rang", "the timer itself")
+	if got := before(); got != "k7" {
+		t.Fatalf("an alarm still set: before them %q", got)
+	}
+	set = false
+	if got := before(); got != "" {
+		t.Errorf("a cancelled alarm is still before them (%q)", got)
+	}
+	for _, c := range []struct {
+		name, id string
+		err      error
+		stays    bool
+	}{
+		{"a deleted contact", "c1", fmt.Errorf("%w: no book has that contact now", ErrGone), false},
+		{"CONTROL: a room still there", "office", nil, true},
+		{"CONTROL: a reader that cannot tell", "c2", fmt.Errorf("her plugins are not running"), true},
+	} {
+		skill, class := "contacts", "person"
+		if c.id == "office" {
+			skill, class = "home", "place"
+		}
+		if _, err := r.k.Point(ctx, Item{Skill: skill, Class: class, ID: c.id}, ViaRoom); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		gone[c.id] = c.err
+		if got := before(); (got == c.id) != c.stays {
+			t.Errorf("%s: before them %q, stays %v", c.name, got, c.stays)
+		}
+		gone[c.id] = ErrGone // cleared for the next case
+		before()
+		delete(gone, c.id)
 	}
 }

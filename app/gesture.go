@@ -43,7 +43,7 @@ func (a *App) readItem(ctx context.Context, it core.Item) (core.Entry, error) {
 	}
 	c, ok := a.procs.Contact(ctx, it.ID)
 	if !ok || c.ID != it.ID {
-		return core.Entry{}, fmt.Errorf("no book has that contact now")
+		return core.Entry{}, fmt.Errorf("%w: no book has that contact now", core.ErrGone)
 	}
 	return core.Entry{Name: c.Name, Words: contactWords(c, it.Part), Address: contactAddress(c, it.Part)}, nil
 }

@@ -16,6 +16,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"maps"
@@ -47,8 +48,27 @@ type Entry struct {
 	Name  string // "Erin Cooper"
 	Words string // all she is to know of it: "Erin Cooper: WhatsApp …1234 (in Choir), send with to: wa-1a2b"
 	// Address: what a deed names it by, as the part touched says (a mail address in full; a WhatsApp entry's id; a
-	// room's name): what her host fills a task's "it" with. Never shown on her screens.
+	// room's name; a timer's number): what her host fills a task's "it" with. Never shown on her screens.
 	Address string
+	// There: whether it is still there, asked of whoever made the entry (a timer: still set). nil: its provider is
+	// read again (Cfg.ReadItem); one that cannot tell keeps it (adhoc-to-rules T6).
+	There func() bool
+}
+
+// ErrGone: what a provider says of an item it no longer has (a contact deleted, a room her model knows nothing of): a
+// touch on it ends. Any other error is a provider that cannot tell now.
+var ErrGone = errors.New("no longer there")
+
+// stillThere: whether what is before them is still there, as its provider says (adhoc-to-rules T6: no skill named).
+func (k *Core) stillThere(e Entry) bool {
+	if e.There != nil {
+		return e.There()
+	}
+	if k.Cfg.ReadItem == nil || e.Skill == "" || e.ID == "" {
+		return true
+	}
+	_, err := k.Cfg.ReadItem(context.Background(), e.Item)
+	return !errors.Is(err, ErrGone)
 }
 
 // pointingFor: how long a touched thing stays before them with nothing else touched (seconds); Attention, the world's
@@ -194,8 +214,10 @@ func (k *Core) Rang(slot, subject string) {
 	if subject == "" {
 		subject = "the timer"
 	}
-	e := Entry{Item: Item{Skill: "timers", Class: "timer", ID: slot}, Name: subject,
-		Words: fmt.Sprintf("the timer %q (#%s), which has just rung", subject, strings.TrimPrefix(slot, "k"))}
+	number := strings.TrimPrefix(slot, "k")
+	e := Entry{Item: Item{Skill: "timers", Class: "timer", ID: slot}, Name: subject, Address: number,
+		Words: fmt.Sprintf("the timer %q (#%s), which has just rung", subject, number),
+		There: func() bool { return k.Timers != nil && k.Timers.IsSet(slot) }}
 	k.attendTo(e, "rang", "the timer itself")
 }
 
@@ -254,16 +276,14 @@ const nothingBeforeLine = "Nothing is before you both now. When the person's wor
 	"(\"send the message\", \"invite her\", \"share it\"), ask them whom or what they mean before anything: do not " +
 	"hand it to your task without it, and never take a name from earlier turns in its place."
 
-// endGone: what rang and is set no more (cancelled, or a timer done) is not before them any more: what is drawn next
-// is weighed against nothing (Pascal, 2026-12-13: a cancelled alarm kept a room's touch beside it for ten minutes).
+// endGone: what is no longer there (an alarm cancelled, a contact deleted) is not before them any more: what is
+// drawn next is weighed against nothing (Pascal, 2026-12-13: a cancelled alarm kept a room's touch beside it for ten
+// minutes). Its provider says so (stillThere), whatever skill it is of.
 func (k *Core) endGone() {
 	k.pointing.mu.Lock()
 	e, n := k.pointing.entry, k.pointing.n
 	k.pointing.mu.Unlock()
-	if e == nil || e.Skill != "timers" {
-		return
-	}
-	if _, ok := k.homeSlots(*e); !ok {
+	if e != nil && !k.stillThere(*e) {
 		k.endPointing(n)
 	}
 }
@@ -306,7 +326,7 @@ func (k *Core) ReadPlace(id string) (Entry, error) {
 	text := k.homeRead(id)
 	_, lines, ok := strings.Cut(text, ":\n")
 	if !ok || !strings.HasPrefix(text, "The home now") {
-		return Entry{}, fmt.Errorf("her home's model has nothing of %s now", id)
+		return Entry{}, fmt.Errorf("%w: her home's model has nothing of %s now", ErrGone, id)
 	}
 	return Entry{Name: id, Address: id, Words: "the " + id + ", now: " + strings.ReplaceAll(lines, "\n", "; ")}, nil
 }
@@ -486,10 +506,14 @@ func (k *Core) homeIt(domain string, args map[string]any) (map[string]any, strin
 	if e.Skill != domain {
 		return nil, "Not done: what is before them (" + e.Name + ") is not one of these. Ask the person what they mean."
 	}
-	slots, ok := k.homeSlots(e)
-	if !ok {
+	if !k.stillThere(e) {
 		return nil, "Not done: " + e.Name + " is over (it rang and nothing of it is set any more): there is nothing of it " +
 			"left to " + strings.ToLower(verb) + ". Tell the person so, in a few words."
+	}
+	slots, ok := k.homeSlots(domain, verb, e)
+	if !ok {
+		return nil, "Not done: what is before them (" + e.Name + ") is not one " + strings.ToLower(verb) +
+			" names here. Ask the person what they mean."
 	}
 	for s, x := range slots {
 		args[s] = x
@@ -497,16 +521,62 @@ func (k *Core) homeIt(domain string, args map[string]any) (map[string]any, strin
 	return args, ""
 }
 
-// homeSlots: how a home card's verbs name a thing before them, read now (false: it is no longer there).
-func (k *Core) homeSlots(e Entry) (map[string]any, bool) {
-	switch e.Skill {
-	case "timers":
-		if k.Timers != nil && k.Timers.IsSet(e.ID) {
-			n, err := strconv.Atoi(strings.TrimPrefix(e.ID, "k"))
-			return map[string]any{"number": n}, err == nil
+// homeSlots: how the card's verb names the thing before them, as declared (adhoc-to-rules T5): the slot is its
+// bridge offer's one "where" key (timers' CANCEL: number), the value the entry's Address, typed as the card's tool
+// takes it (intent.yaml: number). false: the offer names no one slot, or the entry has no address.
+func (k *Core) homeSlots(domain, verb string, e Entry) (map[string]any, bool) {
+	if k.gate == nil || strings.TrimSpace(e.Address) == "" {
+		return nil, false
+	}
+	p := k.gate.L.Plugins[domain]
+	if p == nil || p.Bridge == nil {
+		return nil, false
+	}
+	where := p.Bridge.Offers[verb].Where
+	if len(where) != 1 {
+		return nil, false
+	}
+	var slot string
+	for s := range where {
+		slot = s
+	}
+	v, ok := k.slotValue("home_"+domain, slot, strings.TrimSpace(e.Address))
+	if !ok {
+		return nil, false
+	}
+	return map[string]any{slot: v}, true
+}
+
+// slotValue: an address as tool's slot takes it, by the slot's type in the tool's schema (a number: 3, not "3").
+func (k *Core) slotValue(tool, slot, address string) (any, bool) {
+	typ := "string"
+	if k.Home != nil {
+		for _, t := range k.Home.Tools() {
+			if t.Function.Name != tool {
+				continue
+			}
+			props, _ := t.Function.Parameters["properties"].(map[string]any)
+			sp, _ := props[slot].(map[string]any)
+			if ty, _ := sp["type"].(string); ty != "" {
+				typ = ty
+			}
 		}
 	}
-	return nil, false
+	switch typ {
+	case "integer":
+		n, err := strconv.Atoi(address)
+		return n, err == nil
+	case "number":
+		f, err := strconv.ParseFloat(address, 64)
+		if err != nil {
+			return nil, false
+		}
+		if f == float64(int(f)) {
+			return int(f), true
+		}
+		return f, true
+	}
+	return address, true
 }
 
 // withIt: a home tool's parameters with it, for words that name the deed and no thing.
