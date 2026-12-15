@@ -25,9 +25,10 @@ import (
 var pursuitKept = []string{"pursuing", "budget", "patience", "awaits", "serves", "waits_on", "doing", "asks", "asked_for", "closed",
 	"answered", "wayless", "unexplained", "opening", "relook", "retrying", "seeking", "blind", "looked", "going"}
 
-// againKept: what the again unit keeps (behavior/again, wave B: an alert said, until her host tells its span over),
+// againKept: what the again unit keeps (behavior/again, wave B: an alert said, an idea offered or done by her, until
+// her host tells its span over),
 // declared after the pursuit unit's.
-var againKept = []string{"alerted"}
+var againKept = []string{"alerted", "idea_offered", "idea_carried"}
 
 // wishExtraKept: kept beside the unit's own (a diagnosis: NINA_WISH_KEEP_MORE=cause,because)
 var wishExtraKept []string
