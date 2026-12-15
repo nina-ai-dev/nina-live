@@ -1165,9 +1165,9 @@ MECH2	narration/narration.go | kindOf | test | k != "held"
 MECH2	narration/narration.go | kindOf | test | r.Kind == "request"
 MECH2	narration/narration.go | kindOf | test | k == "reading"
 MECH1	narration/narration.go | Narrator.publish | limit | len(n.history) > 12
-MECH1	narration/narration.go | Narrator.speak | switch | switch n.Cfg.Think
-MECH1	narration/narration.go | Narrator.speak | limit | resp.StatusCode != 200
-MECH1	narration/narration.go | Narrator.speak | test | reason == "length"
+MECH1	narration/narration.go | Narrator.speakSys | switch | switch n.Cfg.Think
+MECH1	narration/narration.go | Narrator.speakSys | limit | resp.StatusCode != 200
+MECH1	narration/narration.go | Narrator.speakSys | test | reason == "length"
 X6	narration/narration.go | stripThink | test | strings.Index(s, "<think>")
 X6	narration/narration.go | stripThink | test | strings.Index(s[i:], "</think>")
 MECH1	narration/narration.go | loopback | test | h == "localhost"

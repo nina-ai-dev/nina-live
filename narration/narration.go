@@ -62,7 +62,7 @@ type Config struct {
 	Quiet       string `yaml:"quiet"`        // a chain ends after this long with no row (default 1.5s)
 	Batch       int    `yaml:"batch"`        // chains waiting before they are told together (default 2)
 	NumCtx      int    `yaml:"num_ctx"`      // the model's context (default 8192: the instructions, about 650 tokens, and a chain; 2.8k at 128 rooms). Past it Ollama cuts the prompt to about half without a word: speak tells the chain by its rows then
-	Lang        string `yaml:"language"`     // the person's language (default English)
+	Lang        string `yaml:"language"`     // her screens' card's language (unset: the card shows her English telling, no second call)
 }
 
 // Row is one trace row of a chain.
@@ -99,6 +99,7 @@ type Told struct {
 	Lag     float64 `json:"lag_s"`    // told - end: how far behind the narration runs
 	ModelMS float64 `json:"model_ms"` // the model's time for it
 	Text    string  `json:"text"`
+	Shown   string  `json:"shown,omitempty"` // Text in the person's language, for her screens' card only (none: Text is shown)
 	SeqFrom int64   `json:"seq_from"`
 	SeqTo   int64   `json:"seq_to"`
 	Chains  int     `json:"chains"`  // chains told in it (more than 1: a batch)
@@ -163,9 +164,6 @@ func (n *Narrator) defaults() {
 	}
 	if n.Cfg.NumCtx <= 0 {
 		n.Cfg.NumCtx = 8192
-	}
-	if n.Cfg.Lang == "" {
-		n.Cfg.Lang = "English"
 	}
 	if n.HTTP == nil {
 		n.HTTP = &http.Client{Timeout: 5 * time.Minute}
@@ -555,7 +553,9 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 	for _, g := range grouped(rows) {
 		u.WriteString(g + "\n")
 	}
-	fmt.Fprintf(&u, "\nTell this chain to the person in %s, in one or two sentences.", n.Cfg.Lang)
+	// English always: her voice ("why?") and the record read it, and the voice speaks it in the person's own language
+	// itself (the user, 2026-12-15: Nina is English inside); her screens' card gets its own rendering (Shown)
+	u.WriteString("\nTell this chain to the person in English, in one or two sentences.")
 	t0 := time.Now()
 	var text string
 	var err error
@@ -614,8 +614,38 @@ func (n *Narrator) tell(ctx context.Context, chains [][]Row) {
 	}
 	if t.Text == "" { // no model: the rows themselves, so nothing is lost
 		t.itself()
+	} else if n.localized() { // the card reaches the person with no voice between: in their language
+		if shown, err := n.render(ctx, st, t.Text); err == nil {
+			t.Shown = strings.TrimSpace(shown)
+		} else {
+			n.diagnostic("narration shown", err.Error()) // the card shows the English
+		}
 	}
 	n.publish(t)
+}
+
+// localized: her screens' card has a language of its own (the config's narration language; unset, the card shows
+// her English telling). No language is detected in Go, and a turn's transcript names none.
+func (n *Narrator) localized() bool {
+	return n.Cfg.Lang != ""
+}
+
+// Render is the system prompt of the card's rendering: the English line in the person's language, nothing added.
+const Render = `You render one line, told by a home to the person who lives in it, in %s. Keep its meaning, every name, number,
+device and room as it is, and its person ("I" is the home). Add nothing and leave nothing out. Answer with the line only.`
+
+// render: the told line in the card's language, by the model that told it (nothing leaves this machine that the
+// telling did not already send).
+func (n *Narrator) render(ctx context.Context, st State, text string) (string, error) {
+	system := fmt.Sprintf(Render, strings.TrimSpace(n.Cfg.Lang))
+	switch st.Using { // each call ends with its client's own timeout (n.HTTP)
+	case OpenRouter:
+		return n.speakRemote(ctx, st.Model, system, text)
+	case Google:
+		out, _, err := n.speakGoogle(ctx, st.Model, system, text)
+		return out, err
+	}
+	return n.speakSys(ctx, system, text)
 }
 
 // grouped: the rows as the model reads them, a move that fired three times or more in a domain as one line
@@ -838,6 +868,11 @@ func (n *Narrator) diagnostic(operation, message string) {
 const cutBytes = 6
 
 func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
+	return n.speakSys(ctx, n.system, user)
+}
+
+// speakSys: speak with a system prompt of its own (the card's rendering).
+func (n *Narrator) speakSys(ctx context.Context, system, user string) (string, error) {
 	if !loopback(n.Cfg.URL) { // local means this machine: no other host gets the trace
 		n.diagnostic("ollama address", n.Cfg.URL)
 		return "", fmt.Errorf("narration: the configured address is not this machine")
@@ -855,7 +890,7 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 	}
 	body, _ := json.Marshal(map[string]any{"model": model, "stream": true, "think": think, "keep_alive": "60m",
 		"options":  map[string]any{"num_ctx": n.Cfg.NumCtx, "temperature": 0.2, "num_predict": 2000},
-		"messages": []map[string]string{{"role": "system", "content": n.system}, {"role": "user", "content": user}}})
+		"messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": user}}})
 	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(n.Cfg.URL, "/")+"/api/chat", bytes.NewReader(body))
 	if err != nil {
 		n.diagnostic("ollama request", err.Error())
@@ -917,7 +952,7 @@ func (n *Narrator) speak(ctx context.Context, user string) (string, error) {
 	// 4098 of 8192, 514 of 1024) and answers from what is left, so every answer is wrong. The tokens it evaluated
 	// (cached ones too) are what it kept; English rows run 4-5 bytes a token, so fewer than one a 6 bytes of what was
 	// sent means it got less than all of it: the chain is told by its rows, and the cut is logged
-	if sent := len(n.system) + len(user); kept > 0 && kept*cutBytes < sent {
+	if sent := len(system) + len(user); kept > 0 && kept*cutBytes < sent {
 		n.diagnostic("ollama prompt cut", fmt.Sprintf("kept %d tokens of a %d-byte prompt (num_ctx %d)", kept, sent, n.Cfg.NumCtx))
 		return "", fmt.Errorf("ollama: the prompt was cut to %d tokens (num_ctx %d): told by its rows", kept, n.Cfg.NumCtx)
 	}
