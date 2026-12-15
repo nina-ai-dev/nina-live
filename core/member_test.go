@@ -678,3 +678,47 @@ func TestAPluginToolsTaskThatMadeNoCallIsUnreachable(t *testing.T) {
 		t.Errorf("done told %d times", n)
 	}
 }
+
+// R12 (adhoc-to-rules, s-30d5fdc4; claudia's step 4 case 3, its first run in a fresh home): A PLUGIN TOOL DECLARED,
+// NEVER CALLED, IS A ROUTE. A fresh home whose plugin's adapter names a tool as the deed (begin dehumidifying), given
+// to her as the app gives it (Config.StepTools, from the adapters at start: "tool (plugin)") and to her tasks (bound),
+// with no call of it made yet: the damp's way is that deed, and it is carried by one task bounded to the tool, not
+// told unreachable. CONTROL: today a tool is a route only after a call of it went through JudgeDeed (loopOffers), so
+// the same home says unreachable(begin,dehumidifying). Skipped until the fix lands; NINA_R12=1 runs it.
+func TestAPluginToolDeclaredNeverCalledIsARoute(t *testing.T) {
+	if os.Getenv("NINA_R12") == "" {
+		t.Skip("R12: a plugin tool is a route for her deeds only after its first call (core/deed.go loopOffers); the fix gives routes from the adapters at start. NINA_R12=1 runs this contract")
+	}
+	h := newMemberHome(t)
+	rigMap, rigDevice = h.mapAt, h.calls
+	r := wishOpen(t, h.place, withClock(h.clock), func(c *Config) {
+		c.StepTools = func() map[string][]string { // as app/adapter.go stepTools reads fakehome's ontology.yaml
+			return map[string][]string{"begin dehumidifying": {"fakehome_dehumidifier (fakehome, action on)"},
+				"end dehumidifying": {"fakehome_dehumidifier (fakehome, action off)"}}
+		}
+	})
+	rigMap, rigDevice = "", nil
+	r.k.ConsiderTool()
+	t.Cleanup(func() { dumpIfFailed(t, r) })
+	var calls atomic.Int32
+	r.k.Tasks.AddTool(tasks.Tool{Name: "fakehome_dehumidifier", Bound: true, Description: "Switch the kitchen's dehumidifier on or off.",
+		Parameters: map[string]any{"type": "object", "properties": map[string]any{"action": map[string]any{"type": "string", "enum": []any{"on", "off"}}}},
+		Call: func(ctx context.Context, args map[string]any) (string, string) {
+			calls.Add(1)
+			return "done", `{"ok":true,"dehumidifier":"on"}`
+		}})
+	r.faux.SetResponses([]providers.FauxResponseStep{call("fakehome_dehumidifier", map[string]any{"action": "on"}), providers.FauxStatic(say("It runs."))})
+	h.damp(t, r)
+	waitFor(t, "the dehumidifier carried, or told unreachable", func() bool {
+		return slices.Contains(carried(r, "begin", "dehumidifying"), "done") || len(unreachableFor(r, "begin", "dehumidifying")) > 0
+	})
+	if got := unreachableFor(r, "begin", "dehumidifying"); len(got) > 0 {
+		t.Fatalf("a declared plugin tool, never called, was no route: unreachable %v", got)
+	}
+	if n := calls.Load(); n != 1 {
+		t.Errorf("the tool was called %d times (want once)", n)
+	}
+	if at := r.k.receipts()["begin,dehumidifying"]; at == 0 {
+		t.Errorf("the receipt %v (want: written at the call's time)", at)
+	}
+}
