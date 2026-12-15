@@ -153,8 +153,84 @@ With these rows her rules about airing, consent and stale air hold for the fan, 
 5. Write in the domain only what the table at the top leaves to it. If two plugins would write the same rule, it belongs
    in `ontology/`.
 
-A type of the plugin's own cannot yet stand under one of her classes (`type fan < airing`): her classes are one closed
-type. The notion in the port is the tie.
+## 4c. A port over its own device types
+
+A plugin names its own types of thing and puts each under one class of hers, once. Its verbs, and its notions if it
+likes, are then said over those types, and the language does the cast. No row names a class beside a verb any more,
+and no table outside the language (`classes/above.tsv`) judges its classes. The language is metis-lang spec 21 §3–4
+(open types, instance rows, interfaces); her side is `individual` and `is_a` in `ontology/classes/classes.llp`, under
+her interface `individuals`, which asks for exactly one `is_a`.
+
+The worked example is one plugin, on two unrelated types: nina-ha-plugin's air (a recuperator, with a heater in it) and
+its glow light. Both ports, before and after, are in metis-runtime `pkg/ontolink/testdata/typed/`.
+
+```
+% air/port.llp: what its units are to her
+type ha_recuperator < individual open.         % every member airs
+is_a(X, airing) :- X : ha_recuperator.
+type ha_heater < individual open.              % the heater in it heats
+is_a(X, heating) :- X : ha_heater.
+
+type air_verb < offered {on off night boost normal winter_on winter_off heat_on heat_off}.
+does(on, begin, X) :- X : ha_recuperator.      % was: does(on, begin, airing).
+does(off, end, X) :- X : ha_recuperator.
+does(night, set, X) :- X : ha_recuperator.
+...
+does(heat_on, begin, X) :- X : ha_heater.      % was: does(heat_on, begin, heating).
+does(heat_off, end, X) :- X : ha_heater.
+told_by(night, speed, night).                  % its own grammar: unchanged
+type air_notion < notion {ventilation heater}.
+stands_for(ventilation, broad, airing).
+type air_sensor < sensor {out_cold}.
+measures(out_cold, temperature, outside, low).
+```
+
+```
+% glow/port.llp: a type unrelated to air's
+type ha_light < individual open.
+is_a(X, lighting) :- X : ha_light.
+
+type glow_verb < offered {colour something again off brighter dimmer}.
+does(colour, set, X) :- X : ha_light.          % was: does(colour, set, lighting).
+does(off, end, X) :- X : ha_light.
+does(brighter, raise, X) :- X : ha_light.
+...
+stands_for(bedroom_light, broad, X) :- X : ha_light.   % a notion over the type
+stands_for(expression, broad, mood).                   % one that is not a device: as it was
+happened(her_glow, tune, mood).
+```
+
+`port.rows` then says `h on begin *ha_recuperator` and `h *ha_recuperator airing`. The link (ontolink `ReadPort`) and
+`ports.py` read each verb's class from its device's `is_a`: by class or by device type, the port is one bridge.
+
+**The compiler refuses what is wrong**, naming the row:
+- a device type with no `is_a` (`interface individuals: type 'ha_fan' gives no row of is_a`);
+- a device type with two (`gives 2 rows of is_a, one is asked for`);
+- a verb whose deed does not apply to its device's class (`'on' (type air_verb) has no row of fits`).
+
+**What stays and what goes.** The port stays an interface: her interfaces (`offering`, `naming`, `observing`,
+`reporting`, `individuals`), and the plugin's instance rows.
+
+| stays | goes |
+|---|---|
+| the one include | a class written into every verb's row: said once, as `is_a` |
+| each verb's `does`, now over its device type | `classes/above.tsv` and `classOf` for this plugin |
+| its own grammar: `told_by`, `usual`, `persons`, `runs`, `drafts` | |
+| notions (`stands_for`), sensors (`measures`), reports | |
+
+**Steps**, on top of 4b's:
+1. Name each kind of thing the plugin acts on, as its own type under `individual`, with one `is_a`. Use one type per
+   class it acts on: the recuperator and its heater are two.
+2. Write each verb's `does` over its type: `does(V, D, X) :- X : t.`
+3. `ports.py --write`, `ports.py --check`, its `joint.yaml`: they pass unchanged. Its deeds are the same deeds on the
+   same classes.
+
+One verb over two of its types of different classes (`on` for a lamp and for a fan, `X : ha_device` above both) is
+refused today: `on` would have two rows of `does`. No port needs it yet. Give each type its own verbs, and ask revisor
+if a plugin needs one verb over several types.
+
+An adapter's `ontology.yaml` (4a) is the same kind of cast. Its `classes:` (`scenting: function`) is a device type
+with `is_a`. The rest becomes port rows once her port vocabulary has them (s-bc9a6dee steps/upcast-complete.md, O3).
 
 ## 5. In her
 
