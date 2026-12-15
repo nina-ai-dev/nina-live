@@ -225,6 +225,7 @@ func (k *Core) loopRoutes(g *ontolink.Gate) {
 			rs = append(rs, loopRoute{name, verb, o.Deed, o.Class, o.Default})
 		}
 	}
+	rs = append(rs, k.stepRoutes()...)
 	sort.Slice(rs, func(i, j int) bool { return rs[i].plugin+" "+rs[i].verb < rs[j].plugin+" "+rs[j].verb })
 	k.loop.mu.Lock()
 	k.loop.routes = rs
@@ -232,12 +233,39 @@ func (k *Core) loopRoutes(g *ontolink.Gate) {
 	k.loop.mu.Unlock()
 }
 
-// loopOffers: a plugin's tool known as a deed on a class (JudgeDeed) is a way to carry that deed out too.
+// stepRoutes: her plugins' tools as their adapters declare them (Config.StepTools: "deed class" → "tool (plugin)" or
+// "tool (plugin, by value)"), each a way to carry its deed out from the start, before any call of it (R12, s-30d5fdc4:
+// a fresh home's plugin tool was a route only once a call of it had gone through JudgeDeed). The class reduced to hers
+// as JudgeDeed reduces it (classOf).
+func (k *Core) stepRoutes() []loopRoute {
+	if k.Cfg.StepTools == nil {
+		return nil
+	}
+	var rs []loopRoute
+	for key, ts := range k.Cfg.StepTools() {
+		deed, class, ok := strings.Cut(key, " ")
+		if !ok || deed == "" || class == "" {
+			continue
+		}
+		for _, t := range ts {
+			tool, rest, ok := strings.Cut(t, " (")
+			plugin, _, _ := strings.Cut(strings.TrimSuffix(rest, ")"), ",")
+			if !ok || tool == "" || plugin == "" {
+				continue
+			}
+			rs = append(rs, loopRoute{"tool:" + plugin, tool, deed, k.classOf(class), false})
+		}
+	}
+	return rs
+}
+
+// loopOffers: a plugin's tool known as a deed on a class (JudgeDeed) is a way to carry that deed out too (once for
+// each deed and class: one tool may do several, begin and end).
 func (k *Core) loopOffers(plugin, tool, deed, class string) {
 	k.loop.mu.Lock()
 	defer k.loop.mu.Unlock()
 	for _, r := range k.loop.routes {
-		if r.plugin == "tool:"+plugin && r.verb == tool {
+		if r.plugin == "tool:"+plugin && r.verb == tool && r.deed == deed && r.class == class {
 			return
 		}
 	}
