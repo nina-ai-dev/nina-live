@@ -246,7 +246,43 @@ does(brighter, raise, X) :- X : ha_lamp.       % the lamp's only
 - **A call** (`ON`, frame `device: dry1`) is then begin dehumidifying, and on `lamp1` begin lighting. A call with no
   device, with an undeclared one, or with a kind that has no deed for the verb is declined at the port, never guessed.
   ON on a dehumidifier once became begin lighting (step 5).
-- **Her own proposals** match the verb on any of its kinds.
+- **Her own proposals** match a verb over kinds only for the device their frame names, by that device's kind, and
+  only when the kind's class is the proposal's own. A switch said only to have some function does not carry her
+  timer. With no device named, nothing says which kind, so her music stays the music card's.
+- **A verb says each meaning once.** Two kinds of one class (a fan and a fan-only climate unit, both airing) are one
+  meaning of OFF, not two offers.
+
+**A device's label: how her host knows its kind.** Home Assistant's kinds are `ontology/port/ha.llp`: a tree of
+leaves under `ha_entity`, each with one `is_a`. Each leaf is also `known_as` its label, the entity's domain followed by
+`_` and the device class when there is one:
+
+| entity | device class | label | kind | class |
+|---|---|---|---|---|
+| `light.counter` | — | `light` | `ha_light` | lighting |
+| `humidifier.dryer` | `dehumidifier` | `humidifier_dehumidifier` | `ha_humidifier_dehumidifier` | dehumidifying |
+| `cover.garage_blind` | `blind` | `cover_blind` | `ha_cover_blind` | shading |
+| `cover.garage_door` | `garage` | `cover_garage` | `ha_cover_garage` | door |
+| `switch.plug` | — | `switch` | `ha_switch_unclassed` | function |
+| `cover.x`, `humidifier.x` | — | `cover`, `humidifier` | none | declined |
+
+- An unclassed switch or player is its domain alone. An unclassed cover or humidifier has no row, and a deed over
+  kinds on it is declined, never guessed: a blind and a door do different things.
+- Climate waits for its own labels.
+- The provider says the class: nina-ha-plugin `discover` puts `device_class` on each device, and semhome keeps it
+  (`Home.Resolve` gives each device's handle, entity and class).
+- A kind her ontology lacks waits for the HA-alignment release. Never pick the nearest class.
+
+**Many devices in one call** ("everything off in the kitchen", "close the garage"): nina-live `core/kinds.go`
+resolves the selection to its devices and declares each one's kind by its label. Her rules are then asked once for
+each class among them:
+- The devices of an admitted class go ahead.
+- A refused class is told with its reason, and it never blocks another.
+- A device with no kind declared is told as not done.
+- The reply names which went and which did not. Never all-or-nothing, and never in silence.
+
+`TestEverythingOffIsAskedForEachKind` and `TestOneRefusedClassDoesNotBlockAnother` hold this. In the second, a guest
+closes the garage: the blind is begin shading, which a guest may do; the door is shut a door, which a guest is barred
+from.
 
 **A plugin upcasts only to a class she already has, and her image never holds its kinds.** Two lists are involved:
 
