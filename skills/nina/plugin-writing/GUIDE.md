@@ -248,6 +248,34 @@ does(brighter, raise, X) :- X : ha_lamp.       % the lamp's only
   ON on a dehumidifier once became begin lighting (step 5).
 - **Her own proposals** match the verb on any of its kinds.
 
+**A plugin upcasts only to a class she already has, and her image never holds its kinds.** Two lists are involved:
+
+| list | where | open or closed |
+|---|---|---|
+| her classes (airing, lighting, dehumidifying…) | her image, from her release | closed |
+| the plugin's kinds (`ha_lamp`, `tuya_scenter`…) | the plugin's own port only | open: any plugin brings its own |
+
+- **The plugin is compiled against her released port ontology.** The compiler checks that each kind's `is_a` names a
+  class of hers.
+- **At install, her link reads the plugin's port rows** and takes each call's class from the kind's `is_a`. Her
+  director is then asked about her own class (`begin lighting`), never about `ha_lamp`.
+- **So a third-party plugin, built outside her release, installs without rebuilding her image.** The lamp and
+  dehumidifier port above was compiled apart from her director, and her unchanged director judged it
+  (metis-runtime `TestOnIsTheCalledDevicesDeed`).
+
+Two limits follow:
+1. **A plugin cannot bring a new class of hers.** If none fits, that is her ontology's next release (step 2), not a
+   nearest guess in the port. Her rules are written once over her classes: a class with no rules of hers would mean
+   nothing to her.
+2. **The port must be built against the ontology she runs.** Her link checks this when it loads the plugin, against
+   her director's own tables.
+
+Never put a plugin's kind into her image or under her class tree (`type ha_lamp < lighting`). Her `class` stays
+closed, and her own programs (the director, the ontology's audit) need it so. When her own rules come to reason over
+devices themselves (step 6), a device arrives as a member of one open type of hers. Its class comes with it as a
+state atom the link gives from the plugin's `is_a` (`kind_of(dry1, dehumidifying)`). Her rules join on that, and her
+image still depends on no plugin.
+
 ## 4d. An adapter as a port
 
 An adapter's `ontology.yaml` (4a) says the same kinds of thing as a port. Each line becomes a row of the plugin's
