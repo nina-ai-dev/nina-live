@@ -821,6 +821,10 @@ func (k *Core) pursuitActed(q, l string, t *tasks.Task) {
 	p, open := k.pursuitOf("wish", q)
 	open = open && p.l == l
 	words := "your task for the " + plainWord(q) + " ended: " + strings.TrimRight(result, ". ")
+	if t.Calls == 0 { // no call went out, so nothing was done, whatever its answer says (localhost, 2026-12-15: a local
+		// model wrote its calls as text, none was made, and "I turned on the kitchen ventilation" reached the person)
+		words = "your task for the " + plainWord(q) + " ended with nothing done: none of its calls went out"
+	}
 	if open {
 		words += fmt.Sprintf(". No reading here shows the %s as %s yet: after telling them, ask whether it is right for them now "+
 			"(their yes is consider with direction=enough)", plainWord(q), l)

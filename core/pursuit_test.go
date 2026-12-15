@@ -667,7 +667,15 @@ func TestAWishsActingTasksEndReachesThePerson(t *testing.T) {
 	if s := said("what became of a wish"); s != "" {
 		t.Fatalf("CONTROL: a task that failed was said: %s", s)
 	}
-	r.k.pursuitActed("light", "fair", &tasks.Task{ID: "t1", Result: "I switched the studio light on."})
+	// an answer with no call behind it: nothing was done, whatever it says (CONTROL for the one below)
+	r.k.pursuitActed("light", "fair", &tasks.Task{ID: "t0", Result: "I switched the hall light off."})
+	if s := said("I switched the hall light off"); s != "" {
+		t.Fatalf("an answer whose task made no call was said as done: %s", s)
+	}
+	if s := said("ended with nothing done"); s == "" {
+		t.Fatal("a task that made no call: its nothing done not said")
+	}
+	r.k.pursuitActed("light", "fair", &tasks.Task{ID: "t1", Result: "I switched the studio light on.", Calls: 1})
 	s := said("I switched the studio light on")
 	t.Logf("said: %s", s)
 	if s == "" || !strings.Contains(s, "ask whether it is right for them now") || strings.Contains(s, "..") {
@@ -679,7 +687,7 @@ func TestAWishsActingTasksEndReachesThePerson(t *testing.T) {
 	}
 	// a wish that stands no longer: what was done is said, nobody is asked
 	r.k.pursuitEnd("wish", "light", "fair", "satisfied")
-	r.k.pursuitActed("light", "fair", &tasks.Task{ID: "t2", Result: "I dimmed the hall light."})
+	r.k.pursuitActed("light", "fair", &tasks.Task{ID: "t2", Result: "I dimmed the hall light.", Calls: 1})
 	if s := said("I dimmed the hall light"); s == "" || strings.Contains(s, "ask whether it is right") {
 		t.Fatalf("CONTROL: a closed wish asked about, or its end not said: %q", s)
 	}
