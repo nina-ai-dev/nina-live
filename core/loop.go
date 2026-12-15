@@ -1092,8 +1092,8 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 				"know nothing of it: kept as your judgement with its end; the rules explain with it and may do a mild deed on it, never "+
 				"one that lasts"),
 			"direction": enum([]string{"more", "less", "enough"}, "for wanted, when they say it relatively and name no level: a bit "+
-				"warmer = temperature more; not so loud = noise less; that's enough = enough. Leave level out then: the home says "+
-				"what that means from what it reads"),
+				"warmer = temperature more; not so loud = noise less; drier = humidity LESS; more humid = humidity more; fresher = "+
+				"freshness more; that's enough = enough. Leave level out then: the home says what that means from what it reads"),
 			"called": map[string]any{"type": "string", "description": "the person's own word for the occurrence, when they named it " +
 				"(the sourdough, the dog barking): she uses it when she speaks. Required with occurrence=unnamed"},
 			"quality": enum(v.qs, "for is, wanted, why: the quality spoken of, its level read on that quality's own scale (stuffy air is freshness low; dry air is humidity LOW, damp air humidity high)"),
