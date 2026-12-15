@@ -67,7 +67,7 @@ type Home interface {
 }
 
 // Discovery is one discovery of the home: the map's JSON, its report's JSON (home.discovery.json; her settings show
-// its "candidates"), a line for her log and what did not fit (each logged).
+// its "candidates"), a line for her log and notes (each logged).
 type Discovery struct {
 	Map, Report []byte
 	Summary     string

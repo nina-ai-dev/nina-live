@@ -146,19 +146,18 @@ func (r *rig) beat() bool {
 		switch name {
 		case "moment":
 			free := ""
-			for _, s := range Slots {
-				if r.state[s] == "" {
-					free = s
+			for _, m := range r.h.Members(0) {
+				if r.state[m[1]] == "" {
+					free = m[1]
 					break
 				}
 			}
 			if free == "" {
-				fire("start_full")
-			} else {
-				arg = free
-				r.state[free] = "under_way"
-				fire("start")
+				r.t.Fatal("no run is to spare")
 			}
+			arg = free
+			r.state[free] = "under_way"
+			fire("start")
 		case "unmet":
 			r.state[arg] = ""
 			fire("test_unmet")

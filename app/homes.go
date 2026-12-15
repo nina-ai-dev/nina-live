@@ -1,16 +1,16 @@
 package app
 
 // Her home from several providers (the user, 2026-12-05: "the Nina persona keeps abstract interfaces which those
-// plugins fill in as data providers"). The home is hers: its map (the role slots of the household's home_map, bound
-// to rooms, words and devices), her world built over it, her rules' commands. Every listed plugin that declares
+// plugins fill in as data providers"). The home is hers: its map (rooms and devices under
+// their names for the rules, with their words), her world built over it, her rules' commands. Every listed plugin that declares
 // home: true provides some of it. The first is the map's own (Home Assistant's discovery: its areas, lights, units);
 // each further one brings its devices, which join the map:
 //
 //	nina_home_discover {prev, overrides (JSON)} → {devices: [{kind, entity, name, room, temperature, humidity}], summary}
 //	nina_home_do       {kind, role, op, value, entity} → {ok}
 //
-// A device's room is a word (the room the person gave it): the map's room of that name or word, else a free room
-// slot named so. A light takes a free light slot (its own again when the last map had it there); a thermometer is
+// A device's room is a word (the room the person gave it): the map's room of that name or word, else a new
+// room named so. A light takes a new name (its own again when the last map had it); a thermometer is
 // its room's unless the room has one already. Each entry it brings carries its provider (source), so her rules'
 // commands to it go to that provider (homeRouter), and a provider that cannot be reached at her start keeps its
 // entries from the last map. Its readings come as any home's do: home_event (a semantic-world home event) to her
@@ -109,10 +109,7 @@ func mergeHome(m map[string]any, prev map[string]any, source string, devices []h
 				}
 			}
 		}
-		k := freeSlot(rooms, "r", 8)
-		if k == "" {
-			return ""
-		}
+		k := newName(rooms, "r")
 		rooms[k] = map[string]any{"name": w, "words": []any{w}}
 		notes = append(notes, fmt.Sprintf("%s: a room %q (%s)", source, w, k))
 		return k
@@ -122,8 +119,6 @@ func mergeHome(m map[string]any, prev map[string]any, source string, devices []h
 		switch {
 		case d.Room == "":
 			notes = append(notes, fmt.Sprintf("%s: %s has no room (the person names it on its card)", source, d.Name))
-		case r == "":
-			notes = append(notes, fmt.Sprintf("%s: %s: no room slot left for %q", source, d.Name, d.Room))
 		case d.Kind == "light" && d.Entity != "":
 			slot := ""
 			for k, v := range lights {
@@ -139,11 +134,7 @@ func mergeHome(m map[string]any, prev map[string]any, source string, devices []h
 				}
 			}
 			if slot == "" {
-				slot = freeSlot(lights, "l", 16)
-			}
-			if slot == "" {
-				notes = append(notes, fmt.Sprintf("%s: %s: no light slot left", source, d.Name))
-				continue
+				slot = newName(lights, "l")
 			}
 			name := strings.ToLower(fmt.Sprint(obj(rooms, r)["name"]))
 			words := []any{name + " light", name + " lamp"}
@@ -171,11 +162,7 @@ func mergeHome(m map[string]any, prev map[string]any, source string, devices []h
 				}
 			}
 			if slot == "" {
-				slot = freeSlot(units, "u", 8)
-			}
-			if slot == "" {
-				notes = append(notes, fmt.Sprintf("%s: %s: no unit slot left", source, d.Name))
-				continue
+				slot = newName(units, "u")
 			}
 			name := strings.ToLower(fmt.Sprint(obj(rooms, r)["name"]))
 			words := []any{name + " ventilation", name + " vent", name + " fan", name + " recuperator"}
@@ -248,13 +235,12 @@ func catalogUnnamed(c Config) any {
 	return u
 }
 
-func freeSlot(m map[string]any, prefix string, n int) string {
-	for i := 1; i <= n; i++ {
+func newName(m map[string]any, prefix string) string {
+	for i := 1; ; i++ {
 		if k := fmt.Sprintf("%s%d", prefix, i); m[k] == nil {
 			return k
 		}
 	}
-	return ""
 }
 
 // discoverDevices: a further provider's devices (nil, false: not reached).

@@ -1,12 +1,10 @@
 """The map → the intents' words (the pattern 'A room is data').
 
     python world/gen_map.py            write each package's intent handles from the map
-    python world/gen_map.py --check    exit 1 when a written file differs from what the map gives, or the map binds a
-                                       slot the rules do not have (CI)
+    python world/gen_map.py --check    exit 1 when a written file differs from what the map gives (CI)
 
-The rules name role slots only, a fixed pool of each kind (devices/shared/home_map.llp: a five-room apartment's
-worth, the user's 2026-11-29 "discover the apartment"), so one image serves every home: the map binds the slots it
-uses, and the host reads the topology (light_in, unit_in, tv_in, has_unit | no_unit) and the handles' words from it
+The rules name no device: their types are open (devices/shared/home_map.llp), so one image serves every home, of any
+size (the user's 2026-11-29 "discover the apartment"): the host declares what the map names, and reads the topology (light_in, unit_in, tv_in, has_unit | no_unit) and the handles' words from it
 at runtime. The rules no longer come from here (home_map.llp, <pkg>_which.llp and <pkg>_fan.llp are fixed).
 
 This writes, in each package's intent.yaml, the block after the `# --- handles` marker: the words a person may use
@@ -69,19 +67,6 @@ def handles_block(m, pkg):
     return "\n".join(lines) + "\n"
 
 
-# the fixed slots of devices/shared/home_map.llp: a map may bind only these
-SLOTS = {"rooms": ("r", 8), "lights": ("l", 16), "units": ("u", 8), "tvs": ("t", 4), "ir": ("ir", 4)}
-
-
-def unknown_slots(m):
-    """The roles the map binds that the rules have no slot for ("lights: l17")."""
-    bad = []
-    for section, (prefix, n) in SLOTS.items():
-        have = {"%s%d" % (prefix, i) for i in range(1, n + 1)}
-        bad += ["%s: %s" % (section, r) for r in roles(m, section) if r not in have]
-    return bad
-
-
 def targets(m):
     out = {}
     for pkg in INTENT_HANDLES:
@@ -93,10 +78,6 @@ def targets(m):
 
 def main(argv):
     m = load()
-    bad = unknown_slots(m)
-    if bad:
-        print("the map binds slots the rules do not have (devices/shared/home_map.llp):", ", ".join(bad))
-        return 1
     stale = []
     for path, text in targets(m).items():
         if path.exists() and path.read_text() == text:

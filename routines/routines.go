@@ -27,9 +27,6 @@ import (
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 )
 
-// Slots are the package's run handles (routines.llp's type run).
-var Slots = []string{"r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"}
-
 // Outcomes are the package's outcome atoms.
 var Outcomes = []string{"done", "refused", "said"}
 
@@ -167,10 +164,10 @@ type Host struct {
 	defs     map[string]*Def
 	draft    *Def
 	runs     map[string]*run
-	queue    []moment // moments waiting for a slot's start
-	inflight *moment  // the one the rules have been told of
-	lines    []string // for the next beat
-	full     bool
+	queue    []moment        // moments waiting for a slot's start
+	inflight *moment         // the one the rules have been told of
+	lines    []string        // for the next beat
+	names    []string        // the runs' names for the rules, r1 on: under way and free
 	flags    map[string]bool // sound, unsound, known, unknown: what the last request's words came to
 	why      string          // … and why not
 }
@@ -190,7 +187,7 @@ func New(now func() float64, save func(Event), past []Event) *Host {
 			delete(begun, e.Run)
 		}
 	}
-	for _, name := range Slots {
+	for _, name := range h.names {
 		r := h.runs[name]
 		if r == nil {
 			continue
@@ -205,6 +202,23 @@ func New(now func() float64, save func(Event), past []Event) *Host {
 		}
 	}
 	return h
+}
+
+func (h *Host) grow() { h.names = append(h.names, "r"+strconv.Itoa(len(h.names)+1)) }
+
+// Members: the runs there are, under way, one free for a moment that comes (one a beat) and one for each request of
+// the coming beat, for the rules' open type (dagent.Peopled).
+func (h *Host) Members(coming int) [][2]string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for len(h.names) < len(h.runs)+1+coming {
+		h.grow()
+	}
+	out := make([][2]string, len(h.names))
+	for i, name := range h.names {
+		out[i] = [2]string{"run", name}
+	}
+	return out
 }
 
 // apply folds one log event into the host's state.
@@ -236,6 +250,11 @@ func (h *Host) apply(e Event) {
 	case "retired":
 		delete(h.defs, e.ID)
 	case "started":
+		if n, err := strconv.Atoi(strings.TrimPrefix(e.Run, "r")); err == nil { // the log's, however many it had
+			for len(h.names) < n {
+				h.grow()
+			}
+		}
 		h.runs[e.Run] = &run{id: e.ID, state: "starting", moment: e.Moment}
 		if d := h.defs[e.ID]; d != nil {
 			d.Last = e.At
@@ -448,18 +467,10 @@ func (h *Host) Tick(counts map[string]int) []string {
 			out = append(out, "-"+f)
 		}
 	}
-	for _, name := range Slots {
+	for _, name := range h.names {
 		if r := h.runs[name]; r != nil && r.held {
 			r.held = false
 			out = append(out, "+held("+name+")")
-		}
-	}
-	if full := len(h.runs) >= len(Slots); full != h.full {
-		h.full = full
-		if full {
-			out = append(out, "+full")
-		} else {
-			out = append(out, "-full")
 		}
 	}
 	if h.inflight == nil && len(h.queue) > 0 && counts["moment"] == 0 {
@@ -551,15 +562,15 @@ func slug(s string) string {
 func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 	name, _, _ = strings.Cut(name, "[")
 	slot := ""
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	for _, a := range args {
-		for _, s := range Slots {
+		for _, s := range h.names {
 			if a == s {
 				slot = a
 			}
 		}
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	switch name {
 	case "propose", "revise":
 		if d, err := h.parse(payload); err == nil {
@@ -602,7 +613,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 			h.record(Event{Kind: "retired", ID: id})
 		}
 		go h.dropMoment(id)
-		for _, s := range Slots {
+		for _, s := range h.names {
 			if r := h.runs[s]; r != nil && r.id == id {
 				h.lines = append(h.lines, "+stop("+s+")")
 			}
@@ -618,11 +629,6 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 			h.inflight = nil
 			h.record(Event{Kind: "started", Run: slot, ID: m.id, Moment: m.words})
 			go h.advance(slot)
-		}
-	case "start_full":
-		if h.inflight != nil {
-			h.record(Event{Kind: "missed", ID: h.inflight.id, Moment: h.inflight.words})
-			h.inflight = nil
 		}
 	case "resume":
 		if r := h.runs[slot]; r != nil {

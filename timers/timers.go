@@ -5,8 +5,8 @@
 //
 // The time is the semantic world's (the redesign's W5): a countdown, an alarm and one that comes
 // back are entries of the world's schedule (owner "timers", the slot its handle), which the world
-// fires on its own clock; the host asserts due(T) once for each firing (Due), and full when no slot
-// is free.
+// fires on its own clock; the host asserts due(T) once for each firing (Due), and has one
+// free for each request that comes (Members): the rules' type is open, so there is no most of them.
 //
 // Its slots are a projection of the log (stream "timers": set, every, armed, rang, cancelled), and
 // the schedule the world's own, so a restart rebuilds both: the slots still taken are re-asserted
@@ -28,8 +28,10 @@ import (
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 )
 
-// Slots are the package's timer handles (timers.llp's type timer).
-var Slots = []string{"k1", "k2", "k3", "k4", "k5", "k6"}
+// Listed is how many timers' numbers the card has words for ("the third one", intent.yaml): these are always there, so
+// a number none of them is set under is refused by the rules. Their type is open (timers.llp), and more come as they
+// are asked for: a number past these is found by Find.
+const Listed = 6
 
 // Outcomes are the package's outcome atoms.
 var Outcomes = []string{"done", "refused", "said"}
@@ -76,8 +78,8 @@ type Host struct {
 	mu       sync.Mutex
 	sched    Schedule
 	slots    map[string]*slot
+	names    []string        // the slots' names, k1 on
 	due      map[string]bool // the world's firings, for the next beat
-	full     bool
 	clearing bool            // a cancel's marker to retract
 	count    string          // what the rules were told is set: "" none_set, a slot (one_set), "several"
 	signals  map[string]bool // a scene's wish seen at the last beat: retracted at this one
@@ -86,12 +88,10 @@ type Host struct {
 // New is the host, its slots rebuilt from the log's events (in order); Attach gives it the world's schedule.
 func New(now func() float64, save func(Event), past []Event) *Host {
 	h := &Host{Now: now, Save: save, slots: map[string]*slot{}, due: map[string]bool{}, signals: map[string]bool{}}
-	for _, s := range Slots {
-		h.slots[s] = &slot{}
-	}
 	for _, e := range past {
 		h.apply(e)
 	}
+	h.spare(0)
 	for _, s := range h.slots {
 		s.held = s.state != ""
 	}
@@ -110,7 +110,7 @@ func (h *Host) Attach(s Schedule) error {
 	}
 	var set []sw.Sched
 	var drop []string
-	for _, name := range Slots {
+	for _, name := range h.names {
 		x := h.slots[name]
 		switch {
 		case (x.state == "counting" || x.state == "repeating") && !have[name]:
@@ -171,7 +171,59 @@ func (h *Host) Pending() bool {
 	return false
 }
 
+// grow adds the next timer.
+func (h *Host) grow() {
+	name := "k" + strconv.Itoa(len(h.names)+1)
+	h.names, h.slots[name] = append(h.names, name), &slot{}
+}
+
+// spare has the listed ones there, and n of all free.
+func (h *Host) spare(n int) {
+	for len(h.names) < Listed {
+		h.grow()
+	}
+	free := 0
+	for _, s := range h.slots {
+		if s.state == "" {
+			free++
+		}
+	}
+	for ; free < n; free++ {
+		h.grow()
+	}
+}
+
+// Members: the timers there are, set and free, one for each request of the coming beat (dagent.Peopled).
+func (h *Host) Members(coming int) [][2]string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.spare(coming)
+	out := make([][2]string, len(h.names))
+	for i, name := range h.names {
+		out[i] = [2]string{"timer", name}
+	}
+	return out
+}
+
+// Find: a timer by its number, as a person says it ("12", "#12"), where the card names the first few in words
+// (dagent.Finder). A number no timer has had is none.
+func (h *Host) Find(kind, said string) (string, bool) {
+	if kind != "timer" {
+		return "", false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	name := "k" + strings.TrimPrefix(strings.TrimSpace(said), "#")
+	_, ok := h.slots[name]
+	return name, ok
+}
+
 func (h *Host) apply(e Event) {
+	if x, err := strconv.Atoi(num(e.Slot)); err == nil && "k"+strconv.Itoa(x) == e.Slot { // the log's, however many it had
+		for len(h.names) < x {
+			h.grow()
+		}
+	}
 	s := h.slots[e.Slot]
 	if s == nil {
 		return
@@ -219,8 +271,7 @@ func (h *Host) Tick(counts map[string]int) []string {
 			delete(h.signals, a)
 		}
 	}
-	used := 0
-	for _, name := range Slots {
+	for _, name := range h.names {
 		s := h.slots[name]
 		if s.held {
 			s.held = false
@@ -232,9 +283,6 @@ func (h *Host) Tick(counts map[string]int) []string {
 			case "waiting":
 				out = append(out, fmt.Sprintf("+held_for(%s,%s)", name, s.scene))
 			}
-		}
-		if s.state != "" {
-			used++
 		}
 		if h.due[name] {
 			delete(h.due, name)
@@ -248,7 +296,7 @@ func (h *Host) Tick(counts map[string]int) []string {
 	h.count = h.counted()
 	want := map[string]bool{countFact(h.count): true}
 	facts := []string{"none_set", "several_set"}
-	for _, name := range Slots {
+	for _, name := range h.names {
 		facts = append(facts, "one_set("+name+")")
 	}
 	for _, f := range facts {
@@ -259,21 +307,13 @@ func (h *Host) Tick(counts map[string]int) []string {
 			out = append(out, "-"+f)
 		}
 	}
-	if full := used == len(Slots); full != h.full {
-		h.full = full
-		if full {
-			out = append(out, "+full")
-		} else {
-			out = append(out, "-full")
-		}
-	}
 	return out
 }
 
 // counted: how many are set now ("" none, the slot of the only one, "several"); under the lock.
 func (h *Host) counted() string {
 	only := ""
-	for _, name := range Slots {
+	for _, name := range h.names {
 		if h.slots[name].state != "" {
 			if only != "" {
 				return "several"
@@ -305,6 +345,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		return
 	}
 	slotName, scene := "", ""
+	h.mu.Lock()
 	for _, a := range args {
 		if _, ok := h.slots[a]; ok {
 			slotName = a
@@ -313,9 +354,9 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		}
 	}
 	if slotName == "" {
+		h.mu.Unlock()
 		return
 	}
-	h.mu.Lock()
 	var set *sw.Sched
 	cancel := false
 	switch name {
@@ -431,7 +472,7 @@ func (h *Host) Set() []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	var out []string
-	for _, name := range Slots {
+	for _, name := range h.names {
 		s := h.slots[name]
 		switch s.state {
 		case "counting":
@@ -479,7 +520,7 @@ func (h *Host) Items() []Item {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	var out []Item
-	for _, name := range Slots {
+	for _, name := range h.names {
 		s := h.slots[name]
 		switch s.state {
 		case "counting":
