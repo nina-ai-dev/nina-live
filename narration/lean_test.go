@@ -89,3 +89,16 @@ func TestTheLocalModelGetsTheChainsMovesNotTheScripts(t *testing.T) {
 		t.Errorf("the language is named only in the request's last line")
 	}
 }
+
+// TestAnAskedLineNotInTheFirstPersonIsStillAsked: music's "Something you like now: jazz radio." is a command sent, not
+// confirmed; told bare, the lean prompt said "it started playing" 3 of 3 (revisor's held-out set, 2026-12-15).
+func TestAnAskedLineNotInTheFirstPersonIsStillAsked(t *testing.T) {
+	r := asked([]Row{{Text: "music (result, done) [asked] by move play liked [S=jazz_radio]: Something you like now: jazz radio."}})[0]
+	if !strings.Contains(r.Text, "]: I asked for this (sent to the device, not yet confirmed): Something you like now: jazz radio.") {
+		t.Fatalf("%q", r.Text)
+	}
+	plain := asked([]Row{{Text: "music (result, done) [did] by move volume set: I set the volume to 30."}})[0]
+	if strings.Contains(plain.Text, "asked for this") {
+		t.Fatalf("a row that is not asked was framed as asked: %q", plain.Text)
+	}
+}

@@ -1053,6 +1053,8 @@ func asked(rows []Row) []Row {
 		if strings.Contains(r.Text, "[asked]") {
 			if head, line, ok := strings.Cut(r.Text, "]: I "); ok {
 				r.Text = head + "]: I asked for this (sent to the device, not yet confirmed): " + line
+			} else if head, line, ok := strings.Cut(r.Text, "]: "); ok { // a line not in the first person ("Something you like now: jazz radio."): revisor's held-out set, 2026-12-15
+				r.Text = head + "]: I asked for this (sent to the device, not yet confirmed): " + line
 			}
 		}
 		if r.Kind == "request" && r.Status == "done" && sent[r.Domain] {
