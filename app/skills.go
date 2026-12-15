@@ -295,6 +295,12 @@ func mailTool(m *procSkill) tasks.Tool {
 					it = p.it
 				}
 				filled, ask, meant, onYes := fillItMeant(it, deed, map[string]any{"to": args["to"]})
+				// a part of what is before them a mail does not reach (a contact's WhatsApp entry touched): no draft to
+				// its WhatsApp id; the refusal names the skill that does (app/ontology.yaml reaches; claudia, T12 + T13's
+				// review)
+				if (ask == "" || onYes != nil) && !own["mail"].reaches(meant.Reach) {
+					return "refused", unreached("Not drafted", deed, meant.Reach)
+				}
 				if ask != "" && onYes != nil { // before them a while ago: held for the person's yes
 					var confirm func(core.Held) string
 					if p := m.procs(); p != nil {

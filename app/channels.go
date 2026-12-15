@@ -183,7 +183,10 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 		deed, class := tie.deed(a)
 		filled, ask, meant, onYes := fillItMeant(p.it, deed, a) // "send the message": to what is before them
 		if ask != "" {
-			if onYes != nil && tie.reaches(meant.Reach) { // a while ago: held for their yes
+			if onYes != nil && !tie.reaches(meant.Reach) { // a while ago, and a part chat does not reach: no yes would send it
+				return "refused", unreached("Not sent", deed, meant.Reach)
+			}
+			if onYes != nil { // a while ago: held for their yes
 				text, _ := a["text"].(string)
 				first := context.WithoutCancel(ctx)
 				return holdMeant(p.confirm, "chat", "chat_send", deed, firstOf(meant.Class, class),
@@ -197,7 +200,7 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 		// another skill's, and the refusal names it (Pascal, 2026-12-13: chat_send was filled with a mail address and
 		// refused as no one of her groups)
 		if wasIt && !tie.reaches(meant.Reach) {
-			return "refused", unreached(deed, meant.Reach)
+			return "refused", unreached("Not sent", deed, meant.Reach)
 		}
 		ch, _ := a["channel"].(string)
 		to, _ := a["to"].(string)
@@ -509,16 +512,16 @@ func (s *chatSender) Typing(ctx context.Context, chat string) {
 }
 
 // unreached: why a deed of hers is not done on what is before them, a part of it the tool does not reach, and which
-// of her skills does ("a mail draft: mail, action draft, to \"it\", with the text").
-func unreached(deed, part string) string {
+// of her skills does ("a mail draft: mail, action draft, to \"it\", with the text"). lead: "Not sent", "Not drafted".
+func unreached(lead, deed, part string) string {
 	tool, by, value := reachedBy(deed, part)
 	if tool == "" {
-		return "Not sent: what is before them (its " + part + ") is reached by no chat of hers. Ask the person how they want it sent."
+		return lead + ": what is before them (its " + part + ") is reached by no skill of hers. Ask the person how they want it sent."
 	}
 	way := tool
 	if by != "" {
 		way = tool + ", " + by + " " + value
 	}
-	return "Not sent: what is before them is its " + part + ", which this does not reach. A message to it is a " +
+	return lead + ": what is before them is its " + part + ", which this does not reach. A message to it is a " +
 		strings.TrimSpace(tool+" "+value) + ": " + way + ", to \"it\", with the text."
 }

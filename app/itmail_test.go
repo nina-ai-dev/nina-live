@@ -266,7 +266,61 @@ func TestHerOwnSkillsAreTied(t *testing.T) {
 	if tool, _, _ := reachedBy("tell", "fax"); tool != "" {
 		t.Errorf("CONTROL: a fax reached by %s", tool)
 	}
-	if !strings.Contains(unreached("tell", "mail"), "mail draft") {
-		t.Errorf("the refusal: %q", unreached("tell", "mail"))
+	if !strings.Contains(unreached("Not sent", "tell", "mail"), "mail draft") {
+		t.Errorf("the refusal: %q", unreached("Not sent", "tell", "mail"))
+	}
+}
+
+// A mail draft to "it" when what is before them is a contact's WhatsApp entry (the People card's WhatsApp part
+// touched) is not drafted: a mail does not reach a WhatsApp entry (app/ontology.yaml: mail reaches [mail]), and the
+// refusal names the skill that does (chat_send). Before, the draft went out addressed to the entry's WhatsApp id
+// (claudia, T12 + T13's review: the tie's reaches was checked by chat_send only). CONTROL: a touched mail is drafted
+// to, as before.
+func TestAMailDraftToATouchedWhatsAppEntryIsRefused(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				Name string         `json:"name"`
+				Args map[string]any `json:"arguments"`
+			} `json:"params"`
+		}
+		json.NewDecoder(r.Body).Decode(&q)
+		if len(q.ID) == 0 {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		var res any = map[string]any{}
+		switch q.Method {
+		case "initialize":
+			res = map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{"tools": map[string]any{}}}
+		case "tools/call":
+			mu.Lock()
+			got = append(got, q.Params.Name+" to="+q.Params.Args["to"].(string))
+			mu.Unlock()
+			res = map[string]any{"content": []any{map[string]any{"type": "text", "text": "a draft, for the person to send"}}}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": res})
+	}))
+	defer srv.Close()
+	before := core.Entry{Name: "Erin Cooper", Address: "wa-40700000001", Reach: "whatsapp"}
+	p := &procs{logf: t.Logf, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://")},
+		it: func(deed string) (core.Entry, string) { return before, "" }}
+	mail := mailTool(&procSkill{name: "google-services", procs: func() *procs { return p }})
+	ctx := context.Background()
+	st, text := mail.Call(ctx, map[string]any{"action": "draft", "to": "it", "body": "test from the card"})
+	if st != "refused" || !strings.Contains(text, "chat_send") {
+		t.Errorf("a mail draft to a touched WhatsApp entry: %s %q, want refused, naming chat_send", st, text)
+	}
+	before = core.Entry{Name: "Erin Cooper", Address: "erin.cooper@example.net", Reach: "mail"}
+	if st, text := mail.Call(ctx, map[string]any{"action": "draft", "to": "it", "body": "hi"}); st != "done" {
+		t.Errorf("CONTROL: a touched mail: %s %q", st, text)
+	}
+	if g := strings.Join(got, "|"); g != "nina_mail_draft to=erin.cooper@example.net" {
+		t.Errorf("drafted: %s (want the touched mail only)", g)
 	}
 }
