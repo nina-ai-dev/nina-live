@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // The person's bare words keep their "it" (Pascal, 2026-12-13): a contact touched, "send her a message" was handed to
@@ -41,9 +42,14 @@ func TestTheVoicesNameForWhatIsBeforeThemIsItAgain(t *testing.T) {
 // A goal handed to her task with "it" (the voice's home_escalate, it: true) is handed over as it is: the "it" stays in
 // its words for her task's own call to fill (Pascal, 2026-12-13: refused as "nothing is before them" though a contact
 // was). CONTROL: a home card's verb with it and nothing to fill it with is still refused.
+// The decision is her rules' (attention carry, carries_it(task): adhoc-to-rules T4), so the rig carries her ontology.
 func TestAGoalWithItIsHandedOverAsItIs(t *testing.T) {
-	k := &Core{}
-	k.Cfg.Now = func() float64 { return 1000 }
+	withOntology(t, ontologyDir(t))
+	r := newRig(t, tasks.All)
+	k := r.k
+	if !k.knows("it_carried(") {
+		t.Fatal("her director has no attention carry: the escalate card's it would be refused")
+	}
 	args, ask := k.homeIt("escalate", map[string]any{"goal": "send a message to it: hi", "intent": "ESCALATE", "it": true})
 	if ask != "" || args["goal"] != "send a message to it: hi" || args["it"] != nil {
 		t.Errorf("escalate: %v %q", args, ask)

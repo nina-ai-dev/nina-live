@@ -500,20 +500,21 @@ func (k *Core) homeIt(domain string, args map[string]any) (map[string]any, strin
 	if b, ok := v.(bool); ok && !b {
 		return args, ""
 	}
-	if domain == "escalate" { // a goal for her task: its "it" stays in the goal's words, for her task's own call (the
-		// deed's: a message sent, an invitation) to be filled; the hand-over itself is done on no thing (Pascal,
-		// 2026-12-13: "send her a message" after a touch was refused here as "nothing is before them")
-		return args, ""
-	}
 	verb, _ := args["intent"].(string)
-	deed := ""
+	deed, class := "", ""
 	if k.gate != nil {
 		if p := k.gate.L.Plugins[domain]; p != nil && p.Bridge != nil {
-			deed = p.Bridge.Offers[verb].Deed
+			deed, class = p.Bridge.Offers[verb].Deed, p.Bridge.Offers[verb].Class
 		}
 	}
 	if deed == "" {
 		return nil, "Not done: " + verb + " is done on no thing here, so it cannot be \"it\". Call it without it."
+	}
+	// a deed whose doer fills "it" by a deed of its own (a goal for her task: a message sent, an invitation): "it"
+	// stays in the words handed on, as her rules say (attention carry, carries_it(task)); the hand-over itself is done
+	// on no thing (Pascal, 2026-12-13: "send her a message" after a touch was refused here as "nothing is before them")
+	if k.itCarried(deed, class) {
+		return args, ""
 	}
 	e, ask := k.ItFor(deed)
 	if ask != "" {
@@ -535,6 +536,32 @@ func (k *Core) homeIt(domain string, args map[string]any) (map[string]any, strin
 		args[s] = x
 	}
 	return args, ""
+}
+
+// itCarried: whether her rules hand "it" on with a deed on class (adhoc-to-rules T4: ontology/behavior/attention
+// carry: bare(D) and called_on(K) asked alone conclude it_carried(D, K) for a K that carries_it). The answer is the
+// image's fact, so the first one is kept; an owed answer (her director busy) is not kept, and is no.
+func (k *Core) itCarried(deed, class string) bool {
+	if k.gate == nil || !k.knows("it_carried(") || !atomName(deed) || !atomName(class) {
+		return false
+	}
+	key := deed + " " + class
+	if v, ok := k.carried.Load(key); ok {
+		return v.(bool)
+	}
+	out, err := k.considerHeld(k.gate, fmt.Sprintf("bare(%s)", deed), fmt.Sprintf("called_on(%s)", class))
+	if err != nil {
+		if k.Log != nil {
+			k.Log.Diagnostic(k.Cfg.Now(), "core", "attention: her rules on a deed handed on", err.Error())
+		}
+		return false
+	}
+	if len(out) == 0 {
+		return false
+	}
+	yes := concluded(out, fmt.Sprintf("it_carried(%s,%s)", deed, class))
+	k.carried.Store(key, yes)
+	return yes
 }
 
 // homeSlots: how the card's verb names the thing before them, as declared (adhoc-to-rules T5): the slot is its

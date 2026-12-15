@@ -184,6 +184,7 @@ type Core struct {
 	judgedOnce   sync.Once
 	subjectHome  bool                // a subject package served: the world holds the home its providers found (rediscover.go)
 	subjectTakes map[string][]string // a subject package served → the occurrences it takes (its subject.yaml)
+	carried      sync.Map            // "deed class" → whether her rules hand "it" on (itCarried)
 	slotsMu      sync.Mutex
 	slots        map[string]map[string]dagent.SlotCalls // a package's card's calls slots (cardSlots), read once
 	framedMu     sync.Mutex
