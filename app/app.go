@@ -192,7 +192,7 @@ type Config struct {
 		Stop string `yaml:"stop"` // full (default), window, repeat
 	} `yaml:"explain"`
 	// Presence: a radar's readings posted to her panel (POST /api/do {"action":"presence","arg":JSON}: the Pi's LD2410C,
-	// fsttm-live cmd/radar -nina; no Home Assistant). Engage: woken by someone stepping up, she sleeps again when nobody
+	// cmd/nina-radard -nina; no Home Assistant). Engage: woken by someone stepping up, she sleeps again when nobody
 	// speaks to her this long (the user, 2026-12-03: 10 s; 0: as her dialogue keeps her)
 	Presence struct {
 		Engage time.Duration `yaml:"engage"`
@@ -462,6 +462,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if err != nil {
 		return fail(err)
 	}
+	herVoice(dcfg)                                            // what of her voice is hers (her words, names, panel), where her config leaves it unset (voicehost.go)
 	voiceKey, tasksKey := dcfg.Key, tasksKeyFile(c, dcfg.Key) // as her config names them: where her setup writes them
 	setupOnly, voiceOff := resolveGeminiKeys(&c, &dcfg.Key, liveVoice(dcfg.Models.Mind))
 	if voiceOff {
@@ -820,6 +821,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if err != nil {
 		return fail(err)
 	}
+	d.DeclareKinds(herKinds) // her events her pages act on, before her plugins start (voicehost.go)
 	a.D = d
 	// no key yet: a line typed to her is answered with where her setup asks for it
 	d.Unreachable = unreachableWords(voiceKey, func() *setup.Setup { return a.Setup })
@@ -970,7 +972,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 			return true, k.ConfirmTap(t.Card, t.Choice)
 		}
-		if action == "presence" { // a radar's reading, posted to her panel (fsttm-live cmd/radar -nina)
+		if action == "presence" { // a radar's reading, posted to her panel (cmd/nina-radard -nina)
 			if c.Radar != nil && !*c.Radar {
 				return true, nil // her speakers are not where the radar is
 			}

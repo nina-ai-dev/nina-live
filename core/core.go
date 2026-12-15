@@ -1330,7 +1330,7 @@ func (k *Core) Floor(to string) {
 }
 
 // SetVoice gives the core its voice (the dialogue is made after the core: its tools are the core's).
-// Presence is the radar's reading (the Pi's LD2410C, fsttm-live cmd/radar: sensor.nina_viewer).
+// Presence is the radar's reading (the Pi's LD2410C, cmd/nina-radard: sensor.nina_viewer).
 type Presence struct {
 	Present, Near, InReach bool
 	Distance               float64 // metres

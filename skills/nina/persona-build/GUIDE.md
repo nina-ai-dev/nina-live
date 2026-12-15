@@ -16,7 +16,7 @@ deployment or restart a service.
 | the composition image | `catalog/domains/build/home.image.v-<hash>` (not committed) | `metisc build .` inside `./build.sh` |
 | the image's pinned hash | `catalog/domains/image.golden` (committed) | you, when a rules change is meant |
 | her voice | `github.com/nina-ai-dev/fsttm-live` (a Go module, pinned in go.mod) | `go get …@main` |
-| the radar | fsttm-live `cmd/radar` | `scripts/persona-build.sh` |
+| the radar | `cmd/nina-radard` (`bin/nina-radard`) | `scripts/persona-build.sh` |
 
 Repos sit side by side under one root (`~/repo`): nina-live, fsttm-live, `perotheia-packages/metis-*`.
 `METIS_LANG_DIR` (default `../perotheia-packages/metis-lang`) holds the runtime and `src/metisc`.

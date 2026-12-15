@@ -1,6 +1,6 @@
 #!/bin/sh
 # nina-radard-start: her presence radar in this account (the nina-radard.service user unit runs it): an LD2410C on a
-# Pi's UART, read by nina-radard (fsttm-live's cmd/radar). Someone stepping up is posted to her panel (her "presence":
+# Pi's UART, read by nina-radard (her cmd/nina-radard). Someone stepping up is posted to her panel (her "presence":
 # she wakes, as her settings' radar and presence say) with the account's token, and lifts the kiosk's dark screen
 # (nina-kiosk's screen-nudge; without the kiosk the screen is left alone). The unit runs only where /dev/serial0 is and
 # the account has ~/.config/nina/radar.env: this machine's own tuning, e.g.

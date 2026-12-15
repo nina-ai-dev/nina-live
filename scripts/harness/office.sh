@@ -82,8 +82,8 @@
 #   COMM=1          also her WhatsApp channel (nina-communication-plugin's module at COMM_REF, default origin/main),
 #                   for linking a test number by code on her Settings card and watching the module on the host
 #   WAKE            cloud (default: her name heard by the transcriber) or local: her wake word on the machine, as a house's
-#                   Nina (openWakeWord, OWW_DIR: its models and nina.onnx, default fsttm-live's models/oww beside this
-#                   nina-live; sherpa's spotter alongside when KWS_DIR has its model, default ~/models/sherpa-kws/…),
+#                   Nina (openWakeWord, OWW_DIR: its shared models, default fsttm-live's models/oww beside this
+#                   nina-live; NINA_WORD: her nina.onnx, default this nina-live's wake/; sherpa's spotter alongside when KWS_DIR has its model, default ~/models/sherpa-kws/…),
 #                   copied into DIR. For nina-testing's live voice tests: a recording said through a remote screen
 #                   (/api/audio) wakes her as a person would
 #
@@ -361,9 +361,12 @@ EOF
   # her wake word (WAKE=local): its models into DIR (she runs with HOME=DIR)
   wake_yaml="    mode: cloud                # no wake word model here; a typed turn wakes her"
   if [ "$WAKE" = local ]; then
-    OWW_DIR=${OWW_DIR:-$REPO_ROOT/fsttm-live/models/oww}
-    [ -f "$OWW_DIR/nina.onnx" ] || { echo "WAKE=local: no nina.onnx in $OWW_DIR (OWW_DIR)" >&2; exit 1; }
-    rm -rf "$DIR/models/oww"; mkdir -p "$DIR/models"; cp -r "$OWW_DIR" "$DIR/models/oww"
+    OWW_DIR=${OWW_DIR:-$REPO_ROOT/fsttm-live/models/oww}   # openWakeWord's shared models (fsttm-live's)
+    NINA_WORD=${NINA_WORD:-$NINA/wake/nina.onnx}            # her own (nina-live wake/)
+    [ -f "$OWW_DIR/melspectrogram.onnx" ] && [ -f "$OWW_DIR/embedding_model.onnx" ] || { echo "WAKE=local: no openWakeWord models in $OWW_DIR (OWW_DIR)" >&2; exit 1; }
+    [ -f "$NINA_WORD" ] || { echo "WAKE=local: no $NINA_WORD (NINA_WORD)" >&2; exit 1; }
+    rm -rf "$DIR/models/oww"; mkdir -p "$DIR/models/oww"; cp "$OWW_DIR/melspectrogram.onnx" "$OWW_DIR/embedding_model.onnx" "$DIR/models/oww/"
+    cp "$NINA_WORD" "$DIR/models/oww/nina.onnx"
     wake_yaml="    mode: local                # asleep, only what her wake word took goes to the cloud (WAKE=local)
     engine: oww
     model: ~/models/oww
@@ -371,7 +374,7 @@ EOF
     label: NINA
     threshold: 0.3"
     KWS_DIR=${KWS_DIR:-$HOME/models/sherpa-kws/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01}
-    KWS_WORDS=${KWS_WORDS:-$REPO_ROOT/fsttm-live/testdata/kws-keywords.txt}
+    KWS_WORDS=${KWS_WORDS:-$NINA/wake/kws-keywords.txt}
     if [ -d "$KWS_DIR" ] && [ -f "$KWS_WORDS" ]; then
       rm -rf "$DIR/models/kws"; cp -r "$KWS_DIR" "$DIR/models/kws"; cp "$KWS_WORDS" "$DIR/models/kws-keywords.txt"
       wake_yaml="$wake_yaml

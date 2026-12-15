@@ -44,7 +44,7 @@ func TestTheAppIsGeminiOnly(t *testing.T) {
 	}
 	// PROTOTYPE (s-5621d2ba): her keys are made by her setup, not typed on the start page: her voice's (dialogue's) and
 	// her tasks' (tasks, fallbacks, search, narration) are two files
-	if strings.Contains(string(src), `Name: "gemini"`) || !strings.Contains(string(src), "SetSetupPanel(") || !strings.Contains(string(src), "SetupMode(a.SetupOnly)") {
+	if strings.Contains(string(src), `Name: "gemini"`) || !strings.Contains(string(src), "SetPanel(panelFor(a.SetupOnly))") {
 		t.Error("the start page still asks for the Gemini key, or her setup mode is not shown")
 	}
 	const tk = "~/.config/fsttm/gemini-tasks.key"

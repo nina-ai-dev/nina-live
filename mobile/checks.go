@@ -15,16 +15,10 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/sky-valley/pi/ai"
 	"github.com/sky-valley/pi/ai/providers"
 )
-
-func init() {
-	fmobile.Register("pi", piCheck)
-	fmobile.Register("metis", func(dir string) string { return metisCheck(filepath.Join(dir, "catalog")) })
-}
 
 // piCheck runs one task through pi's loop on a faux model: a tool call, its result, the answer.
 func piCheck(dir string) string {

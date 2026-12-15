@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # persona-build.sh: build Nina the persona (nina-live) and what she is made of: her voice (fsttm-live, a
-# Go module pinned in go.mod; its checkout for the radar), the Metis compiler and its repos. Nothing of a
+# Go module pinned in go.mod), the Metis compiler and its repos. Nothing of a
 # home here: no Home Assistant, no dashboards, no kiosk, no service restarted. A machine's update
 # (nina/machine-update: Pascal) calls this, then builds her binary and restarts her.
 #
@@ -55,6 +55,6 @@ fi
 
 echo "== nina (the composition's image, the persona compiled; bin/nina: packaging/tree.sh, or nina/machine-update)"
 (cd "$R/nina-live" && METISC="$METISC" ./build.sh)
-echo "== the radar (fsttm-live cmd/radar: her presence sensor)"
-(cd "$R/fsttm-live" && go build -o bin/radar ./cmd/radar)
+echo "== the radar (cmd/nina-radard: her presence sensor)"
+(cd "$R/nina-live" && CGO_ENABLED=0 go build -o bin/nina-radard ./cmd/nina-radard)
 echo "persona: built $(git -C "$R/nina-live" rev-parse --short HEAD)"
