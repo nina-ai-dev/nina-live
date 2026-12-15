@@ -1476,17 +1476,18 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		d["where"] = s
 	}
 	got.task = task
-	text = k.loopConcluded(map[bool]string{false: "asked: ", true: "her search found: "}[mine]+strings.Join(atoms, " "), atoms, out, got, mine)
-	if mine { // her search asks no person (its goal, loopSearch): it reads on (localhost, 2026-12-11: told to ask the person)
-		text = strings.ReplaceAll(text, "ask the person what is going on, look at your home's lines", "read on, and ask no person")
-	}
+	// what her rules concluded, in parts: rendered last, once what the member answered meanwhile is known (A1), never
+	// edited after (narration-design.md: a frame is chosen, not patched)
+	lift := k.loopLift(map[bool]string{false: "asked: ", true: "her search found: "}[mine]+strings.Join(atoms, " "), atoms, out, got, mine)
+	planned := ""
 	// an end her director's one step does not reach is her planner's: the whole way, several deeds in order
 	if what == "wanted" && !slices.ContainsFunc(out, func(a string) bool { n, _ := atomOf(a); return n == "propose" || n == "suggest" }) {
 		if way := k.loopPlan(q, l, !mine); way != "" {
-			text += " Their planner looked further than one step. " + way
+			planned = " Their planner looked further than one step. " + way
 			d["planned"] = true
 		}
 	}
+	var takenUp takenBy   // the wish taken up, and by whom
 	if what == "wanted" { // the wish is taken up: pursued until it is read here, or her rules give it up (pursuit.go)
 		helped := slices.ContainsFunc(out, func(a string) bool {
 			n, _ := atomOf(a)
@@ -1499,26 +1500,21 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		// taken up: a task of hers acts on it now (pursueAct), so her voice neither asks the person what to do nor does
 		// it a second time itself (localhost, 2026-12-14: "Shall I turn on some lights?" while her task switched one on)
 		if p, ok := k.pursuitOf("wish", q); unit && ok && p.l == l && !mine {
-			text = strings.ReplaceAll(text, " It is yours to find out (ask the person what is going on, look at your home's lines), and tell "+
-				"them what you find with what=going or what=coming: they ask themselves again then.", "")
-			text += " Your home's rules took the wish up and see to it themselves: what is easily taken back they do, what " +
-				"would last they ask the person on the screen, and what came of it reaches you as a note. Tell the person in one " +
-				"sentence that you are on it. Do not ask them what to do, and call no device for it yourself."
+			takenUp = byUnit
 		} else if ok && p.l == l && !mine && k.Tasks != nil {
-			text = strings.ReplaceAll(text, " It is yours to find out (ask the person what is going on, look at your home's lines), and tell "+
-				"them what you find with what=going or what=coming: they ask themselves again then.", "")
-			text += " Your home's rules took the wish up: a task of yours is acting on it now, by the way they found, and what " +
-				"came of it reaches you as a note. Tell the person in one sentence that you are on it. Do not ask them what " +
-				"to do, and call no device for it yourself."
+			takenUp = byTask
 		}
 	}
-	// what the member answered of its deeds meanwhile, last (A1); a deed not done takes back "you are on it"
-	if after, notDone, gone := k.memberSince(since, out); after != "" {
-		if notDone {
-			text = strings.ReplaceAll(text, " Tell the person in one sentence that you are on it.", "")
-		}
-		text = k.unsaid(text, got.fired, gone) + after
+	// what the member answered of its deeds meanwhile, last (A1): its rules' sentences of a deed not to be done are not
+	// passed on (gone), and a deed not done takes back "you are on it" (notDone)
+	after, notDone, gone := k.memberSince(since, out)
+	if after == "" { // nothing answered meanwhile: nothing is taken back
+		notDone, gone = false, nil
 	}
+	if takenUp != notTaken { // the person's wish is no question of theirs to find out: that frame is not given for it
+		lift.takenUp = q
+	}
+	text = lift.render(k, gone) + planned + takenUpFrame(takenUp, notDone) + after
 	d["concluded"], d["text"] = out, text
 	k.loopLog("lift", d)
 	if noted != "" {
@@ -1531,7 +1527,34 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 // idea of hers gets the tool that carries it out; offer: the world changed and nobody asked, so her ideas are said as
 // notes of her own (once, and kept while nobody is there or quiet is asked). → the answer in words.
 func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer bool) string {
-	var ideas []string
+	return k.loopLift(why, asked, out, got, offer).render(k, nil)
+}
+
+// liftIdea: one idea of her rules, as her voice is told it: its words, the rows of its reason (chainTo), and what is
+// said after them; offer: it waits for the person's yes, and her voice offers it (N1: by its branch, never by its words)
+type liftIdea struct {
+	head, tail string
+	chain      []int
+	offer      bool
+}
+
+// liftSaid: what one question of her director gives her voice, in parts: rendered once, last (render), so what the
+// member answered meanwhile chooses what is passed on, and nothing said is edited after it is made
+// (narration-design.md, s-30d5fdc4: P7, P14, N1, A1)
+type liftSaid struct {
+	ts      []told
+	said    []bool // the rows said in sentences (coneLines), her voice's
+	path    []bool // the rows of her task's path (pathKeep), when a task asked
+	task    string
+	ideas   []liftIdea
+	whys    [][2]string // the questions no cause answers: quality, level
+	offer   bool        // nobody asked (the world, her search): the finding is hers, and no person is asked
+	takenUp string      // the quality whose wish her rules took up: its question is not the person's to find out
+}
+
+// loopLift: loopConcluded's work (its ideas offered, asked, kept; its questions pursued), its words in parts.
+func (k *Core) loopLift(why string, asked, out []string, got loopGot, offer bool) *liftSaid {
+	var ideas []liftIdea
 	type idea struct{ kind, deed, class, atom string }
 	var mine []idea
 	answered := map[string]bool{} // "quality,level": a cause was found for it (never said: whether a pursuit starts)
@@ -1562,20 +1585,23 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 		}
 		left = append(left, a)
 	}
-	said := coneLines(ts, left...)
-	path := ""
+	lift := &liftSaid{ts: ts, said: coneRows(ts, left...), task: got.task, offer: offer}
 	if got.task != "" { // her task: the path and its rules, each rule once in the task (loopnarrate.go loopPath)
-		path = k.loopPath(got.task, ts, pathKeep(ts, left...))
+		lift.path = pathKeep(ts, left...)
 	}
 	held := leftBy(ts, out)
 	for _, m := range mine {
 		key := m.deed + "," + m.class
 		words := fmt.Sprintf("to %s the %s", plainWord(m.deed), plainWord(m.class))
-		if chain := chainTo(ts, m.atom); len(chain) > 0 && path == "" { // its reason: the rules that led to it
-			words += ", because: " + strings.TrimRight(strings.Join(chain, " "), ". ")
+		li := liftIdea{head: words}
+		if chain := chainRows(ts, m.atom); len(chain) > 0 && got.task == "" { // its reason: the rules that led to it
+			li.chain = chain
+			words += ", because: " + strings.TrimRight(strings.Join(linesOf(ts, chain), " "), ". ")
 		} else if len(chain) > 0 { // her task has the path: the chain to this idea is its lines, not said twice
+			li.head += " (its reason is the path above)"
 			words += " (its reason is the path above)"
 		}
+		at := len(words)  // what follows the reason: said after it as it is (li.tail)
 		var by *loopRoute // her link carried it out: by which member's verb
 		for _, d := range got.did {
 			k.loop.mu.Lock()
@@ -1632,6 +1658,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 				how = asked // offered before, or her rules settled it at once (dropped, refused)
 			case m.kind == "suggest":
 				words += ". It is for a person to decide; on their yes, " + route
+				li.offer = true
 			case strings.HasPrefix(cannot, "there is no "): // the room where it was read has none (inRooms)
 				words += ". They would do it themselves where it was read, and cannot: " + cannot + ". If the person names " +
 					"another, on their word, " + route
@@ -1639,6 +1666,7 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 				words += ". They would do it themselves and cannot tell which is meant (" + cannot + "); on the person's word, " + route
 			default:
 				words += ". It is easily taken back; on the person's yes, " + route
+				li.offer = true
 			}
 			switch {
 			case asked != "" || guess:
@@ -1654,8 +1682,10 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 			}
 		}
 		k.loopLog("idea", map[string]any{"deed": m.deed, "class": m.class, "kind": m.kind, "why": why, "how": how})
-		ideas = append(ideas, words)
+		li.tail = words[at:]
+		ideas = append(ideas, li)
 	}
+	lift.ideas = ideas
 	now := k.Cfg.Now()
 	k.loop.mu.Lock()
 	if k.loop.holds == nil {
@@ -1684,20 +1714,6 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 		k.loopConclude(t, holdStands)
 	}
 	k.loopShow()
-	var b []string
-	if path != "" {
-		b = append(b, "What your home's rules did with it:\n"+path+"\nWhat rests on a person's word or on your own judgement is not known for certain.\n")
-	} else if len(said) > 0 {
-		b = append(b, "What your home's rules concluded, in their own words, in the order they came: "+strings.Join(said, " ")+
-			" Say what of it bears on this in your own words; what rests on a person's word or on your own judgement is "+
-			"not known for certain.")
-	}
-	for _, i := range ideas {
-		if strings.Contains(i, "on the person's yes") || strings.Contains(i, "on their yes") {
-			i += ". Offer it to the person in a sentence with the reason; do nothing before they say yes"
-		}
-		b = append(b, "Their own idea: "+i+".")
-	}
 	// each question asked, or raised by her rules (qualities notice, miss, over: a level amiss is a question):
 	// answered, it stands no longer; not answered, it stands and is asked again with what is new. Step 0, M14
 	// (s-2d98c0b9): which level is a question is her rules' (amiss), not the host's own why on every edge
@@ -1732,15 +1748,87 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 		if !was && !wished { // her rules cannot say: a pursuit of its own, whose body is one of her tasks, reading only (pursuit.go)
 			go k.pursue("question", x[0], x[1], map[bool]string{true: "rules", false: "person"}[offer])
 		}
-		b = append(b, fmt.Sprintf("They know no cause for the %s being %s here: nothing going on or coming explains it. "+
-			"It is yours to find out (ask the person what is going on, look at your home's lines), and tell them what you "+
-			"find with what=going or what=coming: they ask themselves again then.", plainWord(x[0]), x[1]))
+		lift.whys = append(lift.whys, [2]string{x[0], x[1]})
 	}
 	k.loopShow()
+	return lift
+}
+
+// render: the lift in words, once. gone: the deeds the member answered as not to be done meanwhile ("D,K"): the rows
+// that announced them are not passed on (A1; her rules are as they are, only what is passed on of them changes).
+func (l *liftSaid) render(k *Core, gone []string) string {
+	keep := func(i int) bool { return !announces(l.ts[i], gone) }
+	var b []string
+	path := ""
+	if l.task != "" {
+		path = k.loopPath(l.task, l.ts, rowsWhere(l.path, keep))
+	}
+	if path != "" {
+		b = append(b, "What your home's rules did with it:\n"+path+"\nWhat rests on a person's word or on your own judgement is not known for certain.\n")
+	} else if said := linesOf(l.ts, maskRows(rowsWhere(l.said, keep))); len(said) > 0 {
+		b = append(b, "What your home's rules concluded, in their own words, in the order they came: "+strings.Join(said, " ")+
+			" Say what of it bears on this in your own words; what rests on a person's word or on your own judgement is "+
+			"not known for certain.")
+	}
+	for _, i := range l.ideas {
+		words := i.head
+		if chain := linesOf(l.ts, slices.DeleteFunc(slices.Clone(i.chain), func(r int) bool { return !keep(r) })); len(chain) > 0 && l.task == "" {
+			words += ", because: " + strings.TrimRight(strings.Join(chain, " "), ". ")
+		}
+		words += i.tail
+		if i.offer {
+			words += ". Offer it to the person in a sentence with the reason; do nothing before they say yes"
+		}
+		b = append(b, "Their own idea: "+words+".")
+	}
+	for _, w := range l.whys {
+		said := fmt.Sprintf("They know no cause for the %s being %s here: nothing going on or coming explains it.", plainWord(w[0]), w[1])
+		if w[0] != l.takenUp { // the person's wish, taken up: its own frame says what her voice does (takenUpFrame)
+			// hers (the world's change, her search): she reads on and asks no person (loopSearch's goal)
+			said = fmt.Sprintf("%s It is yours to find out (%s), and tell them what you find with what=going or what=coming: "+
+				"they ask themselves again then.", said, map[bool]string{false: findAsk, true: findRead}[l.offer])
+		}
+		b = append(b, said)
+	}
 	if len(b) == 0 {
 		return "Your home's rules have nothing to add: nothing they know clashes with it, and no deed of theirs would help."
 	}
 	return strings.Join(b, " ")
+}
+
+// how a question no cause answers is found out: the person's, by asking them; hers, by reading on
+const (
+	findAsk  = "ask the person what is going on, look at your home's lines"
+	findRead = "read on, and ask no person"
+)
+
+// takenBy: who sees to a wish her rules took up.
+type takenBy int
+
+const (
+	notTaken takenBy = iota
+	byUnit           // the member: what is easily taken back it does, what would last it asks the person
+	byTask           // a task of hers acts on it, by the way her rules found
+)
+
+// takenUpFrame: what her voice does with a wish her rules took up. notDone: a deed of it was answered as not done
+// meanwhile, so she does not say she is on it. One frame per case, written once (narration-design.md: chosen, not
+// patched).
+func takenUpFrame(by takenBy, notDone bool) string {
+	on := " Tell the person in one sentence that you are on it."
+	if notDone {
+		on = ""
+	}
+	switch by {
+	case byUnit:
+		return " Your home's rules took the wish up and see to it themselves: what is easily taken back they do, what " +
+			"would last they ask the person on the screen, and what came of it reaches you as a note." + on +
+			" Do not ask them what to do, and call no device for it yourself."
+	case byTask:
+		return " Your home's rules took the wish up: a task of yours is acting on it now, by the way they found, and what " +
+			"came of it reaches you as a note." + on + " Do not ask them what to do, and call no device for it yourself."
+	}
+	return ""
 }
 
 // loopOffer: an idea of hers that nobody asked for, as a note of her own. Once in a while for the same idea; kept

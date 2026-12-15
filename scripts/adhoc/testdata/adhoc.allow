@@ -642,50 +642,43 @@ P7	core/loop.go | Core.liftWith | test | what == "wanted"
 MECH1	core/loop.go | Core.liftWith | test | what == "why"
 MECH1	core/loop.go | Core.liftWith | test | n == "why"
 MECH1	core/loop.go | Core.liftWith | test | n == "placed"
-P14	core/loop.go | Core.liftWith | edit | strings.ReplaceAll(text, "ask the person what is going on, look at your home's lines", "read on, and ask no person")
 MECH1	core/loop.go | Core.liftWith | test | what == "wanted"
 P14	core/loop.go | Core.liftWith | test | n == "propose"
 P14	core/loop.go | Core.liftWith | test | n == "suggest"
-NAR	core/loop.go | Core.liftWith | edit | text += " Their planner looked further than one step. " + way
 MECH1	core/loop.go | Core.liftWith | test | what == "wanted"
 P7	core/loop.go | Core.liftWith | test | n == "cause"
 P7	core/loop.go | Core.liftWith | test | n == "carried"
 P7	core/loop.go | Core.liftWith | test | n == "propose"
 P7	core/loop.go | Core.liftWith | test | n == "suggest"
-NAR	core/loop.go | Core.liftWith | edit | text += " Your home's rules took the wish up and see to it themselves: what is easily taken back they do, what " + "would last they ask the person on the screen…
-P7	core/loop.go | Core.liftWith | edit | text += " Your home's rules took the wish up: a task of yours is acting on it now, by the way they found, and what " + "came of it reaches you as a note. Tell t…
-NAR	core/loop.go | Core.liftWith | edit | strings.ReplaceAll(text, " Tell the person in one sentence that you are on it.", "")
-X2	core/loop.go | Core.loopConcluded | test | strings.HasPrefix(a, "why(")
-MECH1	core/loop.go | Core.loopConcluded | test | n == "cause"
-MECH1	core/loop.go | Core.loopConcluded | test | n == "carried"
-X3	core/loop.go | Core.loopConcluded | test | n == "propose"
-X3	core/loop.go | Core.loopConcluded | test | n == "suggest"
-MECH1	core/loop.go | Core.loopConcluded | test | n == "guessed"
-P8	core/loop.go | Core.loopConcluded | test | n == "go_on"
-P8	core/loop.go | Core.loopConcluded | test | n == "brought"
-P8	core/loop.go | Core.loopConcluded | test | n == "budget"
-P8	core/loop.go | Core.loopConcluded | test | n == "patience"
-P8	core/loop.go | Core.loopConcluded | test | n == "pursuing"
-NAR	core/loop.go | Core.loopConcluded | edit | words += ", because: " + strings.TrimRight(strings.Join(chain, " "), ". ")
-NAR	core/loop.go | Core.loopConcluded | edit | words += " (its reason is the path above)"
-MECH2	core/loop.go | Core.loopConcluded | test | sd.Kind == "cannot"
-NAR	core/loop.go | Core.loopConcluded | edit | words += fmt.Sprintf(". You did it just now yourself (the %s's %s): it was yours to do, and is easily taken back", plainWord(by.plugin), by.verb)
-NAR	core/loop.go | Core.loopConcluded | edit | words += ". Nothing in this home can do it: tell the person the cause, and what they could do themselves"
-X3	core/loop.go | Core.loopConcluded | test | m.kind == "guessed"
-X3	core/loop.go | Core.loopConcluded | test | m.kind == "suggest"
-NAR	core/loop.go | Core.loopConcluded | edit | words += ". It would last, and the cause rests on your own judgement only: no person is asked for it. Say what " + "you think is the cause, as a guess"
-X6	core/loop.go | Core.loopConcluded | test | asked == "asked"
-NAR	core/loop.go | Core.loopConcluded | edit | words += ". It is a person's to decide, and they are being asked now: the question is on your screens; ask it in one sentence, and call nothing for it"
-X3	core/loop.go | Core.loopConcluded | test | m.kind == "suggest"
-NAR	core/loop.go | Core.loopConcluded | edit | words += ". It is for a person to decide; on their yes, " + route
-R7	core/loop.go | Core.loopConcluded | test | strings.HasPrefix(cannot, "there is no ")
-NAR	core/loop.go | Core.loopConcluded | edit | words += ". They would do it themselves where it was read, and cannot: " + cannot + ". If the person names " + "another, on their word, " + route
-NAR	core/loop.go | Core.loopConcluded | edit | words += ". They would do it themselves and cannot tell which is meant (" + cannot + "); on the person's word, " + route
-R7	core/loop.go | Core.loopConcluded | edit | words += ". It is easily taken back; on the person's yes, " + route
-N1	core/loop.go | Core.loopConcluded | test | strings.Contains(i, "on the person's yes")
-N1	core/loop.go | Core.loopConcluded | test | strings.Contains(i, "on their yes")
-MECH1	core/loop.go | Core.loopConcluded | test | n == "why"
-MECH1	core/loop.go | Core.loopConcluded | test | n != "why"
+X2	core/loop.go | Core.loopLift | test | strings.HasPrefix(a, "why(")
+MECH1	core/loop.go | Core.loopLift | test | n == "cause"
+MECH1	core/loop.go | Core.loopLift | test | n == "carried"
+X3	core/loop.go | Core.loopLift | test | n == "propose"
+X3	core/loop.go | Core.loopLift | test | n == "suggest"
+MECH1	core/loop.go | Core.loopLift | test | n == "guessed"
+P8	core/loop.go | Core.loopLift | test | n == "go_on"
+P8	core/loop.go | Core.loopLift | test | n == "brought"
+P8	core/loop.go | Core.loopLift | test | n == "budget"
+P8	core/loop.go | Core.loopLift | test | n == "patience"
+P8	core/loop.go | Core.loopLift | test | n == "pursuing"
+NAR	core/loop.go | liftSaid.render | edit | words += ", because: " + strings.TrimRight(strings.Join(chain, " "), ". ")
+NAR	core/loop.go | Core.loopLift | edit | words += " (its reason is the path above)"
+MECH2	core/loop.go | Core.loopLift | test | sd.Kind == "cannot"
+NAR	core/loop.go | Core.loopLift | edit | words += fmt.Sprintf(". You did it just now yourself (the %s's %s): it was yours to do, and is easily taken back", plainWord(by.plugin), by.verb)
+NAR	core/loop.go | Core.loopLift | edit | words += ". Nothing in this home can do it: tell the person the cause, and what they could do themselves"
+X3	core/loop.go | Core.loopLift | test | m.kind == "guessed"
+X3	core/loop.go | Core.loopLift | test | m.kind == "suggest"
+NAR	core/loop.go | Core.loopLift | edit | words += ". It would last, and the cause rests on your own judgement only: no person is asked for it. Say what " + "you think is the cause, as a guess"
+X6	core/loop.go | Core.loopLift | test | asked == "asked"
+NAR	core/loop.go | Core.loopLift | edit | words += ". It is a person's to decide, and they are being asked now: the question is on your screens; ask it in one sentence, and call nothing for it"
+X3	core/loop.go | Core.loopLift | test | m.kind == "suggest"
+NAR	core/loop.go | Core.loopLift | edit | words += ". It is for a person to decide; on their yes, " + route
+R7	core/loop.go | Core.loopLift | test | strings.HasPrefix(cannot, "there is no ")
+NAR	core/loop.go | Core.loopLift | edit | words += ". They would do it themselves where it was read, and cannot: " + cannot + ". If the person names " + "another, on their word, " + route
+NAR	core/loop.go | Core.loopLift | edit | words += ". They would do it themselves and cannot tell which is meant (" + cannot + "); on the person's word, " + route
+R7	core/loop.go | Core.loopLift | edit | words += ". It is easily taken back; on the person's yes, " + route
+MECH1	core/loop.go | Core.loopLift | test | n == "why"
+MECH1	core/loop.go | Core.loopLift | test | n != "why"
 NAR	core/loop.go | Core.loopOffer | edit | "Your home's rules have an idea of their own (" + why
 MECH2	core/loop.go | Core.loopSay | test | s.Kind != "alert"
 MECH2	core/loop.go | Core.loopSay | test | s.Kind == "alert"
@@ -705,9 +698,14 @@ X3	core/loop.go | opposite | test | a == "low"
 X3	core/loop.go | opposite | test | b == "high"
 X3	core/loop.go | opposite | test | a == "high"
 X3	core/loop.go | opposite | test | b == "low"
+NAR	core/loop.go | Core.loopLift | edit | words += ", because: " + strings.TrimRight(strings.Join(linesOf(ts, chain), " "), ". ")
+NAR	core/loop.go | liftSaid.render | edit | words += ". Offer it to the person in a sentence with the reason; do nothing before they say yes"
+NAR	core/loop.go | liftSaid.render | edit | "Their own idea: " + words
 MECH2	core/loopnarrate.go | Core.loopNarration | test | f.Kind == "link"
 X3	core/loopnarrate.go | Core.personsWords | test | n == "level_is"
 NAR	core/loopnarrate.go | Core.loopPath | edit | "\nWORDS (the person's own, for what a binding names)\n" + words
+X3	core/loopnarrate.go | announces | test | n == "propose"
+X3	core/loopnarrate.go | announces | test | n == "doing"
 X3	core/machine.go | Core.overheated | test | slices.Contains(out, "say_now(overheating)")
 X3	core/member.go | Core.memberHeld | test | n == "pursuing"
 X3	core/member.go | Core.memberHeld | test | n == "budget"
@@ -781,8 +779,6 @@ MECH2	core/member.go | Core.memberSince | test | status == "done"
 X6	core/member.go | Core.memberSince | test | strings.HasPrefix(how, "asked")
 X6	core/member.go | Core.memberSince | test | strings.HasPrefix(how, "held")
 X6	core/member.go | Core.memberSince | test | how == "a task carries it"
-X3	core/member.go | Core.unsaid | test | n == "propose"
-X3	core/member.go | Core.unsaid | test | n == "doing"
 MECH1	core/memory.go | Core.Earlier | limit | len(r) > 240
 T8	core/memory.go | - | list | regexp.MustCompile(`(?i)\bit\b`)
 T8	core/memory.go | - | list | regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+`)

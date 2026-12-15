@@ -219,23 +219,17 @@ func cone(ts []told, atoms ...string) []bool {
 	return keep
 }
 
-// coneLines: the sentences of the cone of the atoms, in order; a qui rule's only when it left one of them itself (a
-// verdict), not when it only moved the director on to its next stage ("the options are ready to price": nina-
-// controller's review, s-102d2886).
-func coneLines(ts []told, atoms ...string) []string {
+// coneRows: coneLines' rows, as a keep mask.
+func coneRows(ts []told, atoms ...string) []bool {
 	keep := cone(ts, atoms...)
-	var out []string
 	for i, t := range ts {
-		if keep[i] && t.line != "" && (!t.link || slices.ContainsFunc(t.produce, func(a string) bool { return slices.Contains(atoms, a) })) {
-			out = append(out, t.line)
-		}
+		keep[i] = keep[i] && t.line != "" && (!t.link || slices.ContainsFunc(t.produce, func(a string) bool { return slices.Contains(atoms, a) }))
 	}
-	return out
+	return keep
 }
 
-// chainTo: an idea's reason: the sentences of the cone of its atom, the producing row's own left out (it is the idea
-// itself). nil: no rule produced it.
-func chainTo(ts []told, atom string) []string {
+// chainRows: chainTo's rows, in order.
+func chainRows(ts []told, atom string) []int {
 	keep := cone(ts, atom)
 	own := -1
 	for i := len(ts) - 1; i >= 0 && own < 0; i-- {
@@ -243,13 +237,67 @@ func chainTo(ts []told, atom string) []string {
 			own = i
 		}
 	}
-	var out []string
+	var out []int
 	for i, t := range ts {
 		if keep[i] && i != own && t.line != "" && !t.link {
-			out = append(out, t.line)
+			out = append(out, i)
 		}
 	}
 	return out
+}
+
+// linesOf: the sentences of these rows, in order.
+func linesOf(ts []told, rows []int) []string {
+	out := make([]string, 0, len(rows))
+	for _, i := range rows {
+		out = append(out, ts[i].line)
+	}
+	return out
+}
+
+// rowsWhere: the mask, with only the rows ok keeps.
+func rowsWhere(mask []bool, ok func(int) bool) []bool {
+	out := slices.Clone(mask)
+	for i := range out {
+		out[i] = out[i] && ok(i)
+	}
+	return out
+}
+
+// maskRows: a mask's rows, in order.
+func maskRows(mask []bool) []int {
+	var out []int
+	for i, k := range mask {
+		if k {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// announces: the row's rule announced a deed the member answered as not to be done (gone: "D,K"): its proposal or
+// its doing (A1).
+func announces(t told, gone []string) bool {
+	return len(gone) > 0 && slices.ContainsFunc(t.produce, func(a string) bool {
+		n, x := atomOf(a)
+		return (n == "propose" || n == "doing") && len(x) == 2 && slices.Contains(gone, x[0]+","+x[1])
+	})
+}
+
+// coneLines: the sentences of the cone of the atoms, in order; a qui rule's only when it left one of them itself (a
+// verdict), not when it only moved the director on to its next stage ("the options are ready to price": nina-
+// controller's review, s-102d2886).
+func coneLines(ts []told, atoms ...string) []string {
+	return linesOf(ts, maskRows(coneRows(ts, atoms...)))
+}
+
+// chainTo: an idea's reason: the sentences of the cone of its atom, the producing row's own left out (it is the idea
+// itself). nil: no rule produced it.
+func chainTo(ts []told, atom string) []string {
+	if rows := chainRows(ts, atom); len(rows) > 0 {
+		return linesOf(ts, rows)
+	}
+	return nil
 }
 
 // leftBy: the sentences of the rules that left one of these atoms (what a question concluded and kept).
