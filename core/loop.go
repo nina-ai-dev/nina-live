@@ -181,6 +181,21 @@ func atomOf(a string) (name string, args []string) {
 
 func plainWord(s string) string { return strings.ReplaceAll(s, "_", " ") }
 
+// ownRequest: what the person wants past what is read (O1 / O9, step5-answers.md) is their own request, carried by her
+// voice on the device's card as they ask it, in the room it is for (memberRooms: the room they named; else where it
+// reads so: flip blocker 15, where the voice asked which of two rooms' devices), and nothing of her rules takes it up.
+func (k *Core) ownRequest(who, q, cur, bent, words string) string {
+	device := "the device"
+	if rooms := k.memberRooms(q, ""); len(rooms) == 1 && k.World != nil && k.World.Home != nil && k.World.Home.M != nil {
+		device = "the device in the " + firstNonEmpty(k.World.Home.M.Rooms[rooms[0]].Name, rooms[0])
+	}
+	k.loopLog("lift", map[string]any{"who": who, "what": "wanted", "quality": q, "direction": bent, "read": cur,
+		"request": "the person's own, on the device's card", "device": device, "words": words})
+	return fmt.Sprintf("By what your home reads, the %s is %s here already: what they ask goes past that, so it is their "+
+		"own request, not your home's wish, and nothing of your home's rules takes it up. Do it on %s as they ask, "+
+		"with that device's own tool, and say it is done only when the tool has done it.", plainWord(q), cur, device)
+}
+
 // sphereOf: the sphere a word of the person's is of (here when none is said, as consider's where says).
 func sphereOf(s string) string { return firstNonEmpty(s, "here") }
 
@@ -1232,25 +1247,17 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			l, bent = "fair", ""
 		}
 	}
-	// under the member (step5-answers.md, O1 / O9): a level on the same side as the reading, or a relative word past
-	// fair, is the person's own request, carried by her voice on the device's card as they ask it: no pursuit, and no
-	// wish of her rules'. A level where nothing reads takes the word's side (O1): her rules' relative_unread, through the
-	// direction it says
+	// under the member (step5-answers.md, O1 / O9): a level word wanted is the direction toward it, and what that
+	// direction means her rules say (relative, relative_read, relative_beyond, relative_unread, below). A level on the
+	// other side of what is read became fair above, so the level words left are the same side, past fair, or where
+	// nothing reads. Past fair (O9) is the person's own request, as decided; beyond what is read, her rules' beyond
+	// says so (below), and a question why it is so ends with it (pursuit beyond_unasked: flip blocker 15)
 	if what == "wanted" && v.quality[q] && k.member() && (bent == "more" || bent == "less" || l == "high" || l == "low") {
-		side := map[string]string{"more": "high", "less": "low"}[bent]
-		if side == "" {
-			side = l
-		}
-		switch cur := k.loopLevel(q, "here"); {
-		case cur == "" && bent == "":
+		if bent == "" {
 			bent, l = map[string]string{"high": "more", "low": "less"}[l], ""
-		case cur == "fair" || cur == side:
-			k.loopLog("lift", map[string]any{"who": who, "what": what, "quality": q, "level": l, "direction": bent, "read": cur,
-				"request": "the person's own, on the device's card", "words": words})
-			return "done", fmt.Sprintf("By what your home reads, the %s is %s here already: what they ask goes past that, so "+
-				"it is their own request, not your home's wish, and nothing of your home's rules takes it up. Do it on the "+
-				"device as they ask, with that device's own tool, and say it is done only when the tool has done it.",
-				plainWord(q), cur)
+		}
+		if cur := k.loopLevel(q, "here"); cur == "fair" {
+			return "done", k.ownRequest(who, q, cur, bent, words)
 		}
 	}
 	// a relative word: a direction, never a level. Her rules say what it means from what is read here
@@ -1290,6 +1297,8 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			k.loopTellAs(who, "level_"+q+"_here", "", 0)
 			k.loopShow()
 			return "done", fmt.Sprintf("Noted: the %s is right for them as it is now. Nothing more is done for it.", plainWord(q))
+		case beyond != "" && k.member(): // beyond what is read: their own request, on the device's card (O1)
+			return "done", k.ownRequest(who, q, beyond, bent, words)
 		case beyond != "":
 			return "done", fmt.Sprintf("Your home reads the %s as %s here already: %s of it is beyond where its rules bring it. "+
 				"Say plainly how it reads, and ask what they feel.", plainWord(q), beyond, bent)
