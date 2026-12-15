@@ -225,12 +225,51 @@ happened(her_glow, tune, mood).
 3. `ports.py --write`, `ports.py --check`, its `joint.yaml`: they pass unchanged. Its deeds are the same deeds on the
    same classes.
 
-One verb over two of its types of different classes (`on` for a lamp and for a fan, `X : ha_device` above both) is
-refused today: `on` would have two rows of `does`. No port needs it yet. Give each type its own verbs, and ask revisor
-if a plugin needs one verb over several types.
+**One verb over several kinds.** Put the kinds under one type of the plugin's own. That type has no class: it is a
+base, and its members arrive in the kinds. The verb's deed and class then come from the called device's kind:
 
-An adapter's `ontology.yaml` (4a) is the same kind of cast. Its `classes:` (`scenting: function`) is a device type
-with `is_a`. The rest becomes port rows once her port vocabulary has them (s-bc9a6dee steps/upcast-complete.md, O3).
+```
+% devices/port.llp: ON and OFF reach a lamp and a dehumidifier, each its own class
+type ha_device < individual open.              % a base: no is_a of its own
+type ha_lamp < ha_device open.
+type ha_dehumidifier < ha_device open.
+is_a(X, lighting) :- X : ha_lamp.
+is_a(X, dehumidifying) :- X : ha_dehumidifier.
+does(on, begin, X) :- X : ha_device.           % one row for each kind
+does(off, end, X) :- X : ha_device.
+does(brighter, raise, X) :- X : ha_lamp.       % the lamp's only
+```
+
+- **The compiler** counts `one does` per kind. A second deed for one kind is refused (`'on' … has 2 rows of does`).
+- **Her host** says what each device is as it learns of it: `Link.Device("devices", "dry1", "ha_dehumidifier")`, from
+  the plugin's own knowledge (Home Assistant's entity domain).
+- **A call** (`ON`, frame `device: dry1`) is then begin dehumidifying, and on `lamp1` begin lighting. A call with no
+  device, with an undeclared one, or with a kind that has no deed for the verb is declined at the port, never guessed.
+  ON on a dehumidifier once became begin lighting (step 5).
+- **Her own proposals** match the verb on any of its kinds.
+
+## 4d. An adapter as a port
+
+An adapter's `ontology.yaml` (4a) says the same kinds of thing as a port. Each line becomes a row of the plugin's
+port, checked by the compiler, and read by the link (metis-runtime `ontolink.ReadPort`). This is the tuya example
+(metis-runtime `pkg/ontolink/testdata/typed/tuya_adapter`):
+
+| `ontology.yaml` | `port.llp` |
+|---|---|
+| `classes: {scenting: function}` | `type tuya_scenter < individual open. is_a(X, function) :- X : tuya_scenter.` |
+| `lamp_dim: {deed: set, class: lighting}` | `does(lamp_dim, set, X) :- X : tuya_lamp. runs(lamp_dim, lamp_dim).` |
+| `tuya_control: {class: function, by: action, deeds: {on: begin, off: end}}` | a verb a value: `does(on, begin, X) :- X : tuya_scenter. runs(on, tuya_control). by(on, action, on).` |
+| `tuya_devices: read` | `type tuya_own < own {tuya_devices}.` |
+| `docs_read: {read: document}` | `reads(docs_read, document).` |
+| `kitchen_readings: host` | `hosted(kitchen_readings).` |
+| `readings: temperature: {quality: temperature, sphere: here}` | `reads_as(temperature, temperature, here).` |
+| `readings: speed: {of: airing}` | `signs(speed, airing).` |
+| `provides: {home: [lighting]}` | `provides(home, lighting).` |
+| `entities` | `stands_for` |
+
+`watch`, `stock` and `coming` stay in the YAML: they are her host's settings over a tool's fields, not casts.
+`reads`, `hosted`, `by`, `reads_as`, `signs` and `provides` are declared in her `ontology/port/port.llp` (claudia).
+Until nina-live reads an adapter's port in place of its YAML (nina-controller), write both.
 
 ## 5. In her
 
