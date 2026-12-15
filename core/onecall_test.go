@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -52,5 +53,24 @@ func TestOneSentenceWithAWishIsTwoCalls(t *testing.T) {
 	}
 	if !slices.Contains(told, "wish(humidity)") {
 		t.Errorf("the wish told %v (want wish(humidity))", told)
+	}
+}
+
+// THE SIDE OF A RELATIVE WISH (rules-run-on step 5, claudia's measure): of 22 "drier" wishes on the harness her voice
+// lifted 3 as humidity direction MORE, and the home answered that more humidity was beyond where it was, and refused
+// the person. consider's direction names its humidity and freshness sides, as it names temperature's and noise's.
+// CONTROL: the description before (temperature and noise only) fails it.
+func TestConsiderNamesTheSidesOfDrierAndFresher(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	tool, ok := r.k.ConsiderTool()
+	if !ok {
+		t.Fatal("no consider tool")
+	}
+	b, _ := json.Marshal(tool.Parameters)
+	for _, side := range []string{"drier = humidity LESS", "more humid = humidity more", "fresher = freshness more"} {
+		if !strings.Contains(string(b), side) {
+			t.Errorf("consider's direction does not say %q", side)
+		}
 	}
 }
