@@ -663,7 +663,7 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 			return fmt.Errorf("the routines' moments: %w", err)
 		}
 	}
-	var gateOf func([]string) (metishome.DirectorGate, error)
+	var gateOf func(metishome.DirectorImage) (metishome.DirectorGate, error)
 	// Compositions without intent cards use their own director rules directly.
 	// The home ontology adapter only connects the public intent cards.
 	// Every composition with intent cards is asked through its ontology's gate (the maintainer, 2026-12-06: no

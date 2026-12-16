@@ -28,8 +28,8 @@ const (
 // director, which has the ontology, before its package's rules see it. Its crossings go to the log (stream
 // ontology). What the ontology would say by itself she says (core/loop.go); what it would do she offers, and a yes
 // is a request like any other.
-func (k *Core) gateOf(rules []string) (metishome.DirectorGate, error) {
-	g, err := ontolink.HomeGate(rules, k.Cfg.Ontology, filepath.Join(k.Cfg.Root, "domains"), k.gated())
+func (k *Core) gateOf(d metishome.DirectorImage) (metishome.DirectorGate, error) {
+	g, err := ontolink.HomeGate(d.Rules, d.Dir, k.Cfg.Ontology, filepath.Join(k.Cfg.Root, "domains"), k.gated())
 	if err != nil {
 		return nil, err
 	}
