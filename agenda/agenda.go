@@ -95,15 +95,15 @@ func (h *Host) Told(w Write) (status, text string) {
 		return "done", fmt.Sprintf("I took %q off %s.", w.Summary, where)
 	case w.Err == "":
 		return "", ""
-	case w.Err == "left: "+LeftTheirs:
+	case w.Err == "left: "+string(LeftTheirs):
 		return "refused", fmt.Sprintf("That event on %s is yours, not one I put there: I left it. You remove it yourself.", where)
-	case w.Err == "left: "+LeftShared:
+	case w.Err == "left: "+string(LeftShared):
 		return "refused", fmt.Sprintf("That event on %s has people invited: cancelling it is yours. I left it.", where)
-	case w.Err == "left: "+LeftUnclear:
+	case w.Err == "left: "+string(LeftUnclear):
 		return "refused", fmt.Sprintf("I did not find one event by that name on %s: there is none, or there are several. Tell me its day.", where)
-	case w.Err == "left: "+LeftRepeating:
+	case w.Err == "left: "+string(LeftRepeating):
 		return "refused", fmt.Sprintf("That event on %s repeats. Just this one, or all of them?", where)
-	case w.Err == "left: "+LeftReadonly:
+	case w.Err == "left: "+string(LeftReadonly):
 		return "refused", "That calendar is read-only for me, so I can't take it off."
 	case w.Err == NoStart:
 		return "refused", fmt.Sprintf("I put nothing on %s: no time was said for %q. Ask the person when it is, "+
@@ -248,15 +248,10 @@ func (h *Host) write(kind, target string, p map[string]any) {
 			w.Scope = r.Scope
 		}
 		if err == nil && r.Left != "" {
-			why := r.Left
-			switch why {
-			case LeftTheirs, LeftShared, LeftRepeating, LeftReadonly:
-			default:
-				why = LeftUnclear
-			}
+			why := string(r.Left.Known())
 			w.Err = "left: " + why
 			h.mu.Lock()
-			h.left = append(h.left, "+left_event("+why+","+target+")")
+			h.left = append(h.left, r.Left.Known().Atom(target))
 			h.mu.Unlock()
 		}
 	}

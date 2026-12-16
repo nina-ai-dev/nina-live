@@ -701,7 +701,7 @@ func (c *herCal) RemoveHerEvent(_ context.Context, _, words, _, _, _ string) (ag
 	case "":
 		c.removed = append(c.removed, words)
 		return agenda.Removal{Event: words + " (2026-12-13 16:00)"}, nil
-	case agenda.LeftTheirs:
+	case string(agenda.LeftTheirs):
 		return agenda.Removal{Left: agenda.LeftTheirs, Event: words}, nil
 	}
 	return agenda.Removal{}, errors.New(c.answer)
@@ -727,7 +727,7 @@ func TestTheAgendaSaysWhatTheCalendarAnswered(t *testing.T) {
 	if o := ask(""); o.Status != "done" || o.Text != `I took "Nina delete check (2026-12-13 16:00)" off my calendar.` {
 		t.Fatalf("taken off: %s %q", o.Status, o.Text)
 	}
-	if o := ask(agenda.LeftTheirs); o.Status != "refused" || !strings.Contains(o.Text, "is yours, not one I put there: I left it") {
+	if o := ask(string(agenda.LeftTheirs)); o.Status != "refused" || !strings.Contains(o.Text, "is yours, not one I put there: I left it") {
 		t.Fatalf("the person's own: %s %q", o.Status, o.Text)
 	}
 	if o := ask("delete_event: Action canceled. The user declined the confirmation request."); o.Status != "failed" ||

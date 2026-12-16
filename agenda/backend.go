@@ -3,6 +3,8 @@ package agenda
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 )
 
 // Backend keeps the agenda's calendars and lists: the far end of the package's host (the redesign's
@@ -30,19 +32,38 @@ type EventRemover interface {
 
 // Removal is what RemoveHerEvent did: Left empty, the event was taken off; else why it was left.
 type Removal struct {
-	Left  string `json:"left,omitempty"`  // LeftTheirs, LeftShared, LeftUnclear, LeftRepeating, LeftReadonly
+	Left  Left   `json:"left,omitempty"`  // LeftTheirs, LeftShared, LeftUnclear, LeftRepeating, LeftReadonly
 	Event string `json:"event,omitempty"` // the event ("Water the plants (2026-12-08 09:00)"), or the several
 	Scope string `json:"scope,omitempty"` // a repeating event's: ScopeOne (that occurrence) or ScopeAll (every one)
 }
 
-// Why an event was left on the calendar: each is the agenda's reason of that name (left_event(theirs, C) …).
+// Left: why an event was left on the calendar, a constant of the agenda card's closed type left_why (its rules'
+// left_event(left_why, target)): the same five, which TestTheReasonsAreTheCardsLeftWhy holds to the card.
+type Left string
+
 const (
-	LeftTheirs    = "theirs"    // the person's own: it does not carry her mark
-	LeftShared    = "shared"    // people are invited to it
-	LeftUnclear   = "unclear"   // no event has the words, or several have
-	LeftRepeating = "repeating" // it repeats, and the person said neither one occurrence nor all of them
-	LeftReadonly  = "readonly"  // that calendar is one she may only read
+	LeftTheirs    Left = "theirs"    // the person's own: it does not carry her mark
+	LeftShared    Left = "shared"    // people are invited to it
+	LeftUnclear   Left = "unclear"   // no event has the words, or several have
+	LeftRepeating Left = "repeating" // it repeats, and the person said neither one occurrence nor all of them
+	LeftReadonly  Left = "readonly"  // that calendar is one she may only read
 )
+
+// Lefts: every reason, as the card's left_why has them.
+var Lefts = []Left{LeftTheirs, LeftShared, LeftUnclear, LeftRepeating, LeftReadonly}
+
+// Known: the reason, or unclear when a backend said one the card has not (nothing taken off, and she asks its day).
+func (l Left) Known() Left {
+	if slices.Contains(Lefts, l) {
+		return l
+	}
+	return LeftUnclear
+}
+
+// Atom: the host's line for the agenda's rules, left_event(REASON, TARGET), asserted.
+func (l Left) Atom(target string) string {
+	return fmt.Sprintf("+left_event(%s,%s)", l, target)
+}
 
 // A repeating event's scope, as the person said it (the agenda's scope slot).
 const (

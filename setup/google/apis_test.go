@@ -224,7 +224,11 @@ func TestSheTakesOnlyHerOwnEventOffTheCalendarOnGoogle(t *testing.T) {
 	c.TokenURL, c.CalendarURL = srv.URL+"/token", srv.URL+"/cal"
 	zone := time.FixedZone("EET", 2*3600)
 	c.Now = func() time.Time { return time.Date(2026, 12, 6, 8, 0, 0, 0, zone) }
-	for _, k := range []struct{ words, day, left, event string }{
+	for _, k := range []struct {
+		words, day string
+		left       agenda.Left
+		event      string
+	}{
 		{"plants", "", "", "Water the plants (2026-12-08 09:00)"},
 		{"water", "2026-12-09", "", "Water the garden (2026-12-09 09:00)"},
 		{"dentist", "", agenda.LeftTheirs, "Dentist (2026-12-07 10:00)"},                                              // CONTROL: the person's own
@@ -280,7 +284,11 @@ func TestTheRESTRemoverTakesRepeatingEventsAsThePersonSaid(t *testing.T) {
 	c := NewClient(Token{ClientID: "C", ClientSecret: "S", RefreshToken: "R"})
 	c.TokenURL, c.CalendarURL = srv.URL+"/token", srv.URL+"/cal"
 	c.Now = func() time.Time { return time.Date(2026, 12, 6, 8, 0, 0, 0, time.FixedZone("EET", 2*3600)) }
-	for _, k := range []struct{ cal, words, day, scope, left, done string }{
+	for _, k := range []struct {
+		cal, words, day, scope string
+		left                   agenda.Left
+		done                   string
+	}{
 		{"primary", "yoga", "", "", agenda.LeftRepeating, ""},                          // CONTROL: not said: asked
 		{"primary", "yoga", "2026-12-15", "one", "", agenda.ScopeOne},                  // that one
 		{"primary", "yoga", "", "all", "", agenda.ScopeAll},                            // the series
