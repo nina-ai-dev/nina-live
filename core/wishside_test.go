@@ -26,7 +26,7 @@ func TestAWishOnTheOtherSideOfFairIsTheUnits(t *testing.T) {
 			h := newMemberHome(t)
 			r := h.open(t)
 			r.k.lift(thePerson, "is", c.q, c.read, "here", "", "")
-			r.k.liftWith(thePerson, "wanted", c.q, c.level, "here", "", c.said, c.direction, "", "")
+			r.k.liftWith(thePerson, "wanted", c.q, c.level, "here", "", c.said, c.direction, "", "", "")
 			var told []string
 			for _, row := range rows(r, "lift") {
 				if row["what"] == "wanted" && row["atoms"] != nil {

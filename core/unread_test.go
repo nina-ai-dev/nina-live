@@ -130,7 +130,7 @@ func TestADeedForAQualityNothingReadsAsksWhetherItIsRight(t *testing.T) {
 	}
 	t.Run("their yes", func(t *testing.T) {
 		_, r := open(t)
-		r.k.liftWith(thePerson, "wanted", "light", "", "here", "", "that is enough", "enough", "", "")
+		r.k.liftWith(thePerson, "wanted", "light", "", "here", "", "that is enough", "enough", "", "", "")
 		if _, ok := r.k.pursuitOf("wish", "light"); ok {
 			t.Errorf("their yes did not end the wish")
 		}
@@ -164,12 +164,87 @@ func TestADeedForAQualityNothingReadsAsksWhetherItIsRight(t *testing.T) {
 		h, r := unreadHome(t, nil)
 		wishLight(t, r, "make the bedroom brighter")
 		lightCalls(h)
-		r.k.liftWith(thePerson, "wanted", "light", "", "here", "", "that is enough", "enough", "", "")
+		r.k.liftWith(thePerson, "wanted", "light", "", "here", "", "that is enough", "enough", "", "", "")
 		h.clock.pass(3)
 		r.k.memberBeat()
 		time.Sleep(time.Second)
 		if asked(r) != 0 {
 			t.Errorf("a wish that was over was asked about")
+		}
+	})
+}
+
+// considerSaid: one call of the person's to consider, with their turn's words.
+func considerSaid(t *testing.T, r *rig, said string, a map[string]any) {
+	t.Helper()
+	tool, _ := r.k.ConsiderTool()
+	if st, txt := tool.Call(dialoguegate.WithPersonWords(context.Background(), said), a); st != "done" {
+		t.Fatalf("%q: %s %s", said, st, txt)
+	}
+}
+
+// THE ROOM NAMED COMES FIRST, AND A STATEMENT'S ROOM IS THE WISH'S AFTER IT IN THE SAME SPHERE (O2.1; step 5 case 17
+// split: "it's too dark in the studio", then "more light there": the wish went to the room that read it, not the
+// studio). The person says how it is in the bedroom (beside), then wishes for more light there (beside): the bedroom's
+// light. CONTROL: a wish of another sphere ("more light here", somebody in the living room) does not take the
+// statement's room. And the room named in the wish comes before the room that reads it (the bedroom reads cold, the
+// living room is named: its heater).
+func TestTheRoomTheyNamedIsTheWishsAlsoFromTheirStatement(t *testing.T) {
+	statement := map[string]any{"what": "is", "quality": "light", "level": "low", "where": "beside", "words": "too dark"}
+	wish := func(where string) map[string]any {
+		return map[string]any{"what": "wanted", "quality": "light", "direction": "more", "where": where, "words": "more light"}
+	}
+	seen := func(t *testing.T, h *memberHome, r *rig) {
+		h.clock.pass(1)
+		for _, ev := range []semhome.Event{{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "binary_sensor.test_living_motion", State: "on"}},
+			{At: h.clock.now() + 1, Kind: "settle"}} {
+			r.k.World.Apply(ev)
+		}
+		waitFor(t, "somebody seen in the living room", func() bool {
+			return slices.Equal(r.k.levelRooms("presence", "here", "high"), []string{"r2"})
+		})
+	}
+	living := func(m map[string]any) { m["radar"].(map[string]any)["r2"] = "binary_sensor.test_living_motion" }
+	t.Run("the split wording: the statement's room", func(t *testing.T) {
+		h, r := unreadHome(t, living)
+		seen(t, h, r)
+		considerSaid(t, r, "it's too dark in the bedroom", statement)
+		considerSaid(t, r, "more light there", wish("beside"))
+		if got := lightCalls(h); !slices.Equal(got, []string{"light l2 on"}) {
+			t.Errorf("lights switched %v, want the bedroom's", got)
+		}
+	})
+	t.Run("CONTROL: a wish here does not take it", func(t *testing.T) {
+		h, r := unreadHome(t, living)
+		seen(t, h, r)
+		considerSaid(t, r, "it's too dark in the bedroom", statement)
+		considerSaid(t, r, "more light here", wish("here"))
+		if got := lightCalls(h); !slices.Equal(got, []string{"light l1 on"}) {
+			t.Errorf("lights switched %v, want the living room's (where somebody is)", got)
+		}
+	})
+	t.Run("the room named before the room that reads it", func(t *testing.T) {
+		h := newMemberHome(t)
+		r := h.open(t)
+		for _, f := range []string{"supply", "extract"} { // the living room's unit runs too: it can heat
+			r.k.World.Apply(semhome.Event{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.lab_" + f + "_fan", State: "on"}})
+		}
+		h.cold(t, r) // the bedroom reads cold
+		considerSaid(t, r, "make the living room warmer", map[string]any{"what": "wanted", "quality": "temperature", "level": "fair", "where": "here", "words": "warmer"})
+		var heat []string
+		for deadline := time.After(5 * time.Second); ; {
+			select {
+			case c := <-h.calls.calls:
+				if strings.HasPrefix(c, "unit ") && strings.Contains(c, "heat") {
+					heat = append(heat, strings.Fields(c)[1])
+				}
+				continue
+			case <-deadline:
+			}
+			break
+		}
+		if !slices.Equal(heat, []string{"u2"}) {
+			t.Errorf("heaters begun %v, want the living room's (u2), the room named", heat)
 		}
 	})
 }

@@ -27,7 +27,7 @@ func TestQuietCarriesThePersonsOwnWishAndHoldsItsNews(t *testing.T) {
 			h.cold(t, r)
 			c.quiet(r)
 			waitFor(t, "quiet asked", r.k.quietNow)
-			r.k.liftWith(c.who, "wanted", "temperature", "fair", "here", "", "", "", "", "")
+			r.k.liftWith(c.who, "wanted", "temperature", "fair", "here", "", "", "", "", "", "")
 			begun := false
 			for deadline := time.After(4 * time.Second); !begun; {
 				select {

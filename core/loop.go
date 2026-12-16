@@ -1136,10 +1136,8 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 					return "refused", "What is wanted is the person's to say, and it stands as they said it: tell what you find (what=is, going or coming), or ask the rules with plan."
 				}
 			}
-			if str("what") == "wanted" && who == thePerson && k.member() {
-				k.memberNamed(str("quality"), dialoguegate.PersonWords(ctx)) // the room they named (O2): their own words
-			}
-			status, text := k.liftWith(who, str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"), str("direction"), str("called"), tasks.TaskOf(ctx))
+			// the person's own words go with it: the room they name is theirs (O2), not the voice's few words
+			status, text := k.liftWith(who, str("what"), str("quality"), str("level"), str("where"), str("occurrence"), str("words"), str("direction"), str("called"), tasks.TaskOf(ctx), dialoguegate.PersonWords(ctx))
 			// one call for each thing said: a statement whose words also want something has a wish left to say (finding
 			// 6, step4-answers.md: "It's damp in here; I'd like it drier" was lifted as the statement alone). A nudge in
 			// the answer, not a parse that decides: the voice calls again
@@ -1160,7 +1158,7 @@ func wantingForm(words string) string { return wanting.FindString(words) }
 
 // lift: one statement from language to her rules, and their answer in words.
 func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
-	return k.liftWith(who, what, q, l, s, c, words, "", "", "")
+	return k.liftWith(who, what, q, l, s, c, words, "", "", "", "")
 }
 
 // whyAtoms: a why told to her rules, with its looking: her influence rules' walk over what drives the quality to
@@ -1173,8 +1171,9 @@ func whyAtoms(q, l string) []string {
 // liftWith: … with the open words (LOOP.md, open words and closed ports): bent, a relative word for what is wanted
 // (more, less, enough: her rules say what it means from what is read, and the world says again what is fair for the
 // person); called, the person's own word for an occurrence, which rides along and is hers to speak with; an
-// occurrence no class covers, bound to a nameless member; and her model's own judgement (what=supposed).
-func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string) (status, text string) {
+// occurrence no class covers, bound to a nameless member; and her model's own judgement (what=supposed). heard: the
+// person's own words of the turn ("" none), where the room they name is read (O2: memberNamed, memberStated).
+func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task, heard string) (status, text string) {
 	g := k.gate
 	k.loop.mu.Lock()
 	v := k.loop.vocab
@@ -1344,6 +1343,9 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 				"nothing was changed. Say plainly that it reads otherwise, and ask what they feel.", plainWord(q), read, whereWord(s), l)
 		}
 		k.tellLevel(who, q, s, l, levelStands)
+		if k.member() && who == thePerson { // the room their words name, for a wish that may follow (memberNamed)
+			k.memberStated(q, words+" "+heard, s)
+		}
 		atoms = append(atoms, fmt.Sprintf("became(%s,%s,%s)", q, s, l))
 		if l != k.herVals().fair && (s == k.herVals().here || k.loopLevel(q, k.herVals().here) == l) {
 			atoms = append(atoms, whyAtoms(q, l)...)
@@ -1367,7 +1369,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		k.loopTellAs(who, "wanted_"+q, l, endStands)
 		noted = fmt.Sprintf("the %s is wanted %s here", plainWord(q), l)
 		if k.member() && who == thePerson {
-			k.memberNamed(q, words) // the room their words name, for a quality nothing reads (O2)
+			k.memberNamed(q, words+" "+heard, s) // the room their words name (O2): the voice's few and their own
 		}
 		switch cur := k.loopLevel(q, k.herVals().here); {
 		case k.member() && k.memberWish(q, l) != nil && cur != l: // the unit takes it up and finds its ways (member.go)

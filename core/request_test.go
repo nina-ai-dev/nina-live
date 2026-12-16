@@ -48,7 +48,7 @@ func TestALevelPastTheReadingIsTheirOwnRequest(t *testing.T) {
 			if got := r.k.loopLevel(c.q, "here"); got != c.read {
 				t.Fatalf("read %q here, want %q", got, c.read)
 			}
-			st, txt := r.k.liftWith(thePerson, "wanted", c.q, c.level, "here", "", c.said, c.direction, "", "")
+			st, txt := r.k.liftWith(thePerson, "wanted", c.q, c.level, "here", "", c.said, c.direction, "", "", "")
 			_, pursued := r.k.pursuitOf("wish", c.q)
 			switch {
 			case c.request:

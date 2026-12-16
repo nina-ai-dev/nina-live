@@ -64,6 +64,7 @@ type memberHost struct {
 	unsent  map[string]unsentCarry       // "D,K" → a cannot: nothing went out, it waits for the person's word
 	spans   map[string]map[string]string // class → quality → span (her ontology's shows_within)
 	named   map[string]string            // quality → the room the person named in their wish for it (O2)
+	stated  map[string]statedRoom        // quality → the room the person named in a statement of how it is, and where
 	// edgeMu: a reading's edges and a done are told one after the other, never together (finding 2): her sensing
 	// takes what its port holds and tells it under it, and so does a done, after what the port holds then
 	edgeMu sync.Mutex
@@ -328,21 +329,24 @@ func (k *Core) memberCalled(d, c string, o metishome.Outcome) {
 	k.memberTold("called(" + key + ")")
 }
 
-// memberRooms: where a deed for the wish for q is done. Where it is read: the rooms that read it as it is now. Nothing
-// reads q here (no light sensor; step5-answers.md, O2): the room the person named in their wish; else the one room
-// where somebody is (presence); else the one room a device of the deed's class is in. Never a guess among several:
-// none, and which one is the person's to say (B).
+// memberRooms: where a deed for the wish for q is done (O2.1's order). The room the person named in their wish (or in
+// what they said of how it is, just before: memberNamed); else where it is read: the rooms that read it as it is now.
+// Nothing reads q here (no light sensor; step5-answers.md, O2): the one room where somebody is (presence); else the
+// one room a device of the deed's class is in. Never a guess among several: none, and which one is the person's to
+// say (B). Step 5 case 17: "too dark in the studio", "more light there": the studio, not the room that read it.
 func (k *Core) memberRooms(q, c string) []string {
-	if k.levels()[q+",here"] != "" {
-		return k.levelRooms(q, k.herVals().here, k.loopLevel(q, k.herVals().here))
-	}
 	k.mbr.mu.Lock()
 	named := k.mbr.named[q]
 	k.mbr.mu.Unlock()
+	if named != "" {
+		k.loopLog("member", map[string]any{"quality": q, "class": c, "rooms": []string{named}, "how": "the room they named"})
+		return []string{named}
+	}
+	if k.levels()[q+",here"] != "" {
+		return k.levelRooms(q, k.herVals().here, k.loopLevel(q, k.herVals().here))
+	}
 	from, rooms := "", []string(nil)
 	switch present, devices := k.levelRooms("presence", k.herVals().here, "high"), k.classRooms(c); {
-	case named != "":
-		from, rooms = "the room they named", []string{named}
 	case len(present) == 1:
 		from, rooms = "where somebody is", present
 	case len(devices) == 1:
@@ -376,11 +380,63 @@ func (k *Core) classRooms(c string) []string {
 	return slices.Compact(out)
 }
 
+// statedRoom: the room a person's statement of how q is named, with where they said it was (the sphere the voice
+// gave), and when.
+type statedRoom struct {
+	room, sphere string
+	at           float64
+}
+
+// statedFor: how long the room a statement named waits for the wish that follows it (the same conversation).
+const statedFor = 5 * 60.0
+
 // memberNamed: the room the person's words name for their wish for q (one of her home map's rooms, by its name or
-// its words; several named: none), kept for memberRooms while the wish stands.
-func (k *Core) memberNamed(q, words string) {
-	if k.World == nil || k.World.Home == nil || k.World.Home.M == nil || strings.TrimSpace(words) == "" {
+// its words; several named: none), kept for memberRooms while the wish stands. Their wish names none: the room they
+// named in what they said of how q is, just before, when the wish is in the same sphere ("there", as the studio
+// was); a wish of another sphere drops it ("more light here" is here). The two spheres are the voice's, compared.
+func (k *Core) memberNamed(q, words, sphere string) {
+	if sphere == "" {
+		sphere = k.herVals().here
+	}
+	room := k.roomNamed(words)
+	k.mbr.mu.Lock()
+	defer k.mbr.mu.Unlock()
+	st, ok := k.mbr.stated[q]
+	delete(k.mbr.stated, q) // a statement's room is taken by the one wish after it, or by none
+	if room == "" && ok && st.sphere == sphere && k.Cfg.Now()-st.at <= statedFor {
+		room = st.room
+	}
+	if room == "" {
 		return
+	}
+	if k.mbr.named == nil {
+		k.mbr.named = map[string]string{}
+	}
+	k.mbr.named[q] = room
+}
+
+// memberStated: the room the person's statement of how q is names, and its sphere, kept a while for the wish that
+// may follow (memberNamed). Words naming no room change nothing (the voice's few words of the same statement).
+func (k *Core) memberStated(q, words, sphere string) {
+	if sphere == "" {
+		sphere = k.herVals().here
+	}
+	room := k.roomNamed(words)
+	if room == "" {
+		return
+	}
+	k.mbr.mu.Lock()
+	defer k.mbr.mu.Unlock()
+	if k.mbr.stated == nil {
+		k.mbr.stated = map[string]statedRoom{}
+	}
+	k.mbr.stated[q] = statedRoom{room: room, sphere: sphere, at: k.Cfg.Now()}
+}
+
+// roomNamed: the one room of her home map the words name, by its name or its words ("": none, or several).
+func (k *Core) roomNamed(words string) string {
+	if k.World == nil || k.World.Home == nil || k.World.Home.M == nil || strings.TrimSpace(words) == "" {
+		return ""
 	}
 	low := " " + strings.ToLower(words) + " "
 	var hit []string
@@ -393,14 +449,9 @@ func (k *Core) memberNamed(q, words string) {
 		}
 	}
 	if len(hit) != 1 {
-		return
+		return ""
 	}
-	k.mbr.mu.Lock()
-	if k.mbr.named == nil {
-		k.mbr.named = map[string]string{}
-	}
-	k.mbr.named[q] = hit[0]
-	k.mbr.mu.Unlock()
+	return hit[0]
 }
 
 // memberTheirs: a wish a person asked for waits on the deed (its asker: the person). Quiet (her narration lowered or

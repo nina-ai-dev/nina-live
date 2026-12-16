@@ -584,7 +584,6 @@ A7	core/loop.go | Core.loopAskPerson | test | o.Status != "done"
 MECH2	core/loop.go | Core.ConsiderTool | list | []string{"is", "wanted", "why", "going", "coming", "over", "supposed", "other"}
 MECH2	core/loop.go | Core.ConsiderTool | list | []string{"more", "less", "enough"}
 P12	core/loop.go | Core.ConsiderTool | test | str("what") == "wanted"
-MECH2	core/loop.go | Core.ConsiderTool | test | str("what") == "wanted"
 MECH2	core/loop.go | Core.ConsiderTool | test | status == "done"
 MECH2	core/loop.go | Core.ConsiderTool | test | w == "is"
 CONTRACT	core/loop.go | Core.ConsiderTool | test | w == "going"
@@ -709,7 +708,7 @@ NAR	core/member.go | Core.memberDo | edit | words += ". They would do it themsel
 NAR	core/member.go | Core.memberDo | edit | words += ". They would do it themselves and cannot tell which is meant (" + plainWord(cannot) + "); on the person's word, " + route
 NAR	core/member.go | Core.memberDo | edit | "cannot: " + said
 MECH1	core/member.go | Core.classRooms | switch | switch c
-X5	core/member.go | Core.memberNamed | list | regexp.MustCompile(`\b` + regexp.QuoteMeta(w) + `\b`)
+X5	core/member.go | Core.roomNamed | list | regexp.MustCompile(`\b` + regexp.QuoteMeta(w) + `\b`)
 CONTRACT	core/member.go | Core.memberTheirs | test | p.aim == "wish"
 X3	core/member.go | Core.memberTheirs | test | p.asker == "person"
 X4	core/member.go | Core.memberTask | test | strings.TrimPrefix(r.plugin, "tool:")

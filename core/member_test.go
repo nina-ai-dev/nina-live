@@ -351,7 +351,7 @@ func TestAWishWithdrawnTakesItsQuestionAway(t *testing.T) {
 	h := newMemberHome(t, lasting...)
 	r := h.open(t)
 	h.noisy(t, r)
-	r.k.liftWith(thePerson, "wanted", "noise", "", "here", "", "that is enough", "enough", "", "")
+	r.k.liftWith(thePerson, "wanted", "noise", "", "here", "", "that is enough", "enough", "", "", "")
 	waitFor(t, "the wish over", func() bool { return ended(r, "wish", "noise") == "satisfied" })
 	waitFor(t, "its question withdrawn", func() bool { return !asked(r, wishAsk+"end,washing") })
 	waitFor(t, "nothing of it kept", func() bool { return len(keptOf(r, "asks(", "waits_on(", "pursuing(wish")) == 0 })
