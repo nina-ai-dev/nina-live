@@ -21,6 +21,7 @@ files it names beside it). Sub-skills are not loaded until you open them.
 | test her silently (wake-cycle, event log, screens, clean-up) | `persona-testing/GUIDE.md` |
 | **Testing** (claudia's: peers send cases to the queue) | |
 | a case to test, the suite (nina-testing, Go tests), its queue (QUEUE.md), running it on a host | `test-suite/GUIDE.md` |
+| several agents landing on main together: unit tests only, push in parallel, the integration CI (every main together, certification in it), routing a red to its author | `integration/GUIDE.md` |
 | a suite of cases into SITL scenarios against her catalog (map, generator, monitors, baseline, coverage report) | `sitl-catalog/GUIDE.md` |
 | a benchmark for one of her domains (matched-pair cases, the proctor desk and its scoring, the catalog reading, the SITL projection, the report) | `benchmark/GUIDE.md` |
 | Nina Pocket on the Android emulator: the emulator build, the real-app tests, debugging her there | `test-android/GUIDE.md` |
