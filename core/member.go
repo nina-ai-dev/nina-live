@@ -338,24 +338,46 @@ func (k *Core) memberRooms(q, c string) []string {
 	k.mbr.mu.Lock()
 	named := k.mbr.named[q]
 	k.mbr.mu.Unlock()
-	if named != "" {
-		k.loopLog("member", map[string]any{"quality": q, "class": c, "rooms": []string{named}, "how": "the room they named"})
-		return []string{named}
-	}
-	if k.levels()[q+",here"] != "" {
-		return k.levelRooms(q, k.herVals().here, k.loopLevel(q, k.herVals().here))
-	}
-	from, rooms := "", []string(nil)
-	switch present, devices := k.levelRooms("presence", k.herVals().here, "high"), k.classRooms(c); {
-	case len(present) == 1:
-		from, rooms = "where somebody is", present
-	case len(devices) == 1:
-		from, rooms = "the one room with a device of it", devices
-	}
+	rooms, from := k.placeRooms(q, c, named)
 	if from != "" {
-		k.loopLog("member", map[string]any{"quality": q, "class": c, "rooms": rooms, "how": "nothing reads it: " + from})
+		k.loopLog("member", map[string]any{"quality": q, "class": c, "rooms": rooms, "how": from})
 	}
 	return rooms
+}
+
+// requestRooms: where the person's own request for q is done (O1, under O2.1's order): the room their words name,
+// else where it reads so, else where somebody is. Nothing of it is kept: no wish of hers stands for it.
+func (k *Core) requestRooms(q, words string) []string {
+	rooms, _ := k.placeRooms(q, "", k.roomNamed(words))
+	return rooms
+}
+
+// placeRooms: O2.1's order. The room named; else the rooms that read q as it is now; else the one room where somebody
+// is; else the one room with a device of the class c. → the rooms, and from which ("" none: never a guess).
+func (k *Core) placeRooms(q, c, named string) (rooms []string, from string) {
+	if named != "" {
+		return []string{named}, "the room they named"
+	}
+	if k.levels()[q+",here"] != "" {
+		return k.levelRooms(q, k.herVals().here, k.loopLevel(q, k.herVals().here)), ""
+	}
+	switch present, devices := k.levelRooms("presence", k.herVals().here, "high"), k.classRooms(c); {
+	case len(present) == 1:
+		return present, "nothing reads it: where somebody is"
+	case len(devices) == 1:
+		return devices, "nothing reads it: the one room with a device of it"
+	}
+	return nil, ""
+}
+
+// roomName: a room of her home map by its name (its id when it has none).
+func (k *Core) roomName(id string) string {
+	if k.World != nil && k.World.Home != nil && k.World.Home.M != nil {
+		if r, ok := k.World.Home.M.Rooms[id]; ok && r.Name != "" {
+			return r.Name
+		}
+	}
+	return id
 }
 
 // classRooms: the rooms of her home map that have a device of the class (a light for lighting; a unit for what a

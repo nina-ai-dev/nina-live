@@ -72,3 +72,51 @@ func TestALevelPastTheReadingIsTheirOwnRequest(t *testing.T) {
 		})
 	}
 }
+
+// "IT'S WARM IN HERE; I'D LIKE IT EVEN WARMER" (step 5 case 15): the statement starts the person's why-question on the
+// warmth; the wish past how it reads is beyond (her rules' relative_beyond), their own request on the device's card in
+// the room that reads it (the bedroom), and the question ends moot (pursuit beyond_unasked): nothing goes round to be
+// given up stuck. CONTROL: "make it cooler" is her rules' wish, and nothing ends the question moot (here it is given up
+// stuck: nothing in the rig explains the warmth).
+func TestEvenWarmerWhenWarmIsTheirRequestAndNoQuestion(t *testing.T) {
+	// moot: her rules ended their question because the wish is past how it reads (a tick-question's left atoms)
+	moot := func(r *rig) bool {
+		for _, row := range rows(r, "tick-question") {
+			if xs, ok := row["left"].([]any); ok && slices.ContainsFunc(xs, func(a any) bool { return a == "given_up(question,temperature,high,moot)" }) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, c := range []struct {
+		name, said, direction string
+		request               bool
+	}{
+		{"even warmer", "I'd like it even warmer", "more", true},
+		{"CONTROL: cooler", "make it cooler", "less", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newMemberHome(t)
+			r := h.open(t)
+			for v := 21.0; v <= 28; v++ {
+				h.reads(t, r, "sensor.test_bedroom_temperature", v)
+			}
+			waitFor(t, "warm here", func() bool { return r.k.loopLevel("temperature", "here") == "high" })
+			r.k.lift(thePerson, "is", "temperature", "high", "here", "", "it's warm in here")
+			waitFor(t, "their why-question", func() bool { _, ok := r.k.pursuitOf("question", "temperature"); return ok })
+			st, txt := r.k.liftWith(thePerson, "wanted", "temperature", "", "here", "", c.said, c.direction, "", "", c.said)
+			if !c.request {
+				if strings.Contains(txt, "their own request") || moot(r) {
+					t.Errorf("cooler: want her wish, and no question ended moot (moot %v): %s %s", moot(r), st, txt)
+				}
+				return
+			}
+			if st != "done" || !strings.Contains(txt, "their own request") || !strings.Contains(txt, "the device in the bedroom") {
+				t.Errorf("not their own request in the bedroom: %s %s", st, txt)
+			}
+			if _, asking := r.k.pursuitOf("question", "temperature"); asking || !moot(r) {
+				t.Errorf("their why-question on the warmth: still asking %v, ended moot %v", asking, moot(r))
+			}
+		})
+	}
+}

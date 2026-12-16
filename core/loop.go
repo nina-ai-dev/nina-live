@@ -1161,6 +1161,21 @@ func (k *Core) lift(who, what, q, l, s, c, words string) (status, text string) {
 	return k.liftWith(who, what, q, l, s, c, words, "", "", "", "")
 }
 
+// ownRequest: the person's own request past how q reads (O1, O9): carried by her voice on the device's card as they
+// ask it, in the room O2.1 names (requestRooms: the room in their words, else where it reads so, else where somebody
+// is). Nothing of her rules takes it up.
+func (k *Core) ownRequest(who, what, q, l, bent, cur, heard string) (status, text string) {
+	k.loopLog("lift", map[string]any{"who": who, "what": what, "quality": q, "level": l, "direction": bent, "read": cur,
+		"request": "the person's own, on the device's card", "words": heard})
+	there := "the device"
+	if rooms := k.requestRooms(q, heard); len(rooms) == 1 {
+		there = "the device in the " + k.roomName(rooms[0])
+	}
+	return "done", fmt.Sprintf("By what your home reads, the %s is %s here already: what they ask goes past that, so "+
+		"it is their own request, not your home's wish, and nothing of your home's rules takes it up. Do it on %s as "+
+		"they ask, with that device's own tool, and say it is done only when the tool has done it.", plainWord(q), cur, there)
+}
+
 // whyAtoms: a why told to her rules, with its looking: her influence rules' walk over what drives the quality to
 // that level starts from it (once a why: rules-run-on step 4, nina-narratives' local walk; its check.py asks the same
 // of every rule and trace that gives a why). An ontology that has no looking drops it (knownOnly).
@@ -1248,23 +1263,16 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task, heard 
 	}
 	// under the member (step5-answers.md, O1 / O9): a level on the same side as the reading, or a relative word past
 	// fair, is the person's own request, carried by her voice on the device's card as they ask it: no pursuit, and no
-	// wish of her rules'. A level where nothing reads takes the word's side (O1): her rules' relative_unread, through the
-	// direction it says
+	// wish of her rules'. Read fair (O9): theirs. Else a level is its word's way (high: more), and what that way means
+	// is her rules' (below): past how it reads is beyond (pursuit relative_beyond), their own request, and their
+	// why-question on it ends moot (beyond_unasked: step 5 case 15); where nothing reads, it is how it is for them
+	// (relative_unread)
 	if what == "wanted" && v.quality[q] && k.member() && (k.herVals().past[bent] != "" || k.herVals().lacked(l)) {
-		side := k.herVals().past[bent]
-		if side == "" {
-			side = l
+		if cur := k.loopLevel(q, k.herVals().here); cur == k.herVals().fair {
+			return k.ownRequest(who, what, q, l, bent, cur, words+" "+heard)
 		}
-		switch cur := k.loopLevel(q, k.herVals().here); {
-		case cur == "" && bent == "":
+		if bent == "" {
 			bent, l = k.herVals().bentPast(l), ""
-		case cur == k.herVals().fair || cur == side:
-			k.loopLog("lift", map[string]any{"who": who, "what": what, "quality": q, "level": l, "direction": bent, "read": cur,
-				"request": "the person's own, on the device's card", "words": words})
-			return "done", fmt.Sprintf("By what your home reads, the %s is %s here already: what they ask goes past that, so "+
-				"it is their own request, not your home's wish, and nothing of your home's rules takes it up. Do it on the "+
-				"device as they ask, with that device's own tool, and say it is done only when the tool has done it.",
-				plainWord(q), cur)
 		}
 	}
 	// a relative word: a direction, never a level. Her rules say what it means from what is read here
@@ -1304,6 +1312,8 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task, heard 
 			k.tellLevel(who, q, k.herVals().here, "", 0)
 			k.loopShow()
 			return "done", fmt.Sprintf("Noted: the %s is right for them as it is now. Nothing more is done for it.", plainWord(q))
+		case beyond != "" && k.member(): // their own request (O1): on the device's card, as they ask
+			return k.ownRequest(who, what, q, l, bent, beyond, words+" "+heard)
 		case beyond != "":
 			return "done", fmt.Sprintf("Your home reads the %s as %s here already: %s of it is beyond where its rules bring it. "+
 				"Say plainly how it reads, and ask what they feel.", plainWord(q), beyond, bent)
