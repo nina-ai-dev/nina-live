@@ -78,7 +78,8 @@ func firstOf(a, b string) string {
 	return b
 }
 
-// fHost: host(query, out) → n. query "temperature": {"celsius": the warmest, "zones": [{name, celsius}]}.
+// fHost: host(query, out) → n. query "temperature": {"celsius": the warmest, "zones": [{name, celsius}]}; "scan TYPE",
+// "scanned TYPE": the local network's services of a DNS-SD type (scan.go).
 func (p *Plugin) fHost(_ context.Context, m api.Module, st []uint64) {
 	q := strings.TrimSpace(string(view(m, st[0], st[1])))
 	if strings.HasPrefix(q, "stay running") {
@@ -89,8 +90,16 @@ func (p *Plugin) fHost(_ context.Context, m api.Module, st []uint64) {
 		i32res(st, give(m, st[2], st[3], []byte(p.keepRunning(strings.TrimSpace(strings.TrimPrefix(q, "keep running"))))))
 		return
 	}
+	if b, err, ok := scanQuery(q); ok { // the local network's services of a type (scan.go)
+		if err != nil {
+			i32res(st, refuse(m, st[2], st[3], err.Error()))
+		} else {
+			i32res(st, give(m, st[2], st[3], b))
+		}
+		return
+	}
 	if q != "temperature" {
-		i32res(st, refuse(m, st[2], st[3], "host: it answers temperature, keep running"))
+		i32res(st, refuse(m, st[2], st[3], "host: it answers temperature, keep running, stay running, scan, scanned"))
 		return
 	}
 	warmest, zones, err := HostTemperature(hostSys)
