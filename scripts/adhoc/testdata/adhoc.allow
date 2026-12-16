@@ -171,7 +171,7 @@ NAR	app/charter.go | charterWith | edit | strings.ReplaceAll(text, "{{name}}", s
 X5	app/charter.go | - | list | regexp.MustCompile(`^[a-z][a-z0-9]*(?:_[a-z0-9]+)*`)
 X5	app/charter.go | - | list | regexp.MustCompile(`[^.!?]*[.!?]+(?:\s+|$)|[^.!?]+$`)
 X5	app/charter.go | namesAny | list | regexp.MustCompile(`(^|[^a-z0-9_])` + regexp.QuoteMeta(n) + `($|[^a-z0-9_])`)
-X3	app/choice.go | remedyChoices | test | t.Pred != "offered"
+CONTRACT	app/choice.go | remedyChoices | test | t.Pred != "offered"
 MECH2	app/choice.go | addChoiceTool | list | []string{"card", "generation", "option", "evidence"}
 MECH1	app/confirm.go | procs.confirmFor | switch | switch p.confirm(h)
 MECH2	app/confirm.go | callWords | test | k == "evidence"
@@ -387,7 +387,7 @@ X1	cognition/cognition.go | World.Report | test | verb == "KEEP"
 X1	cognition/cognition.go | World.fired | switch | switch w.C.command(rule)
 X1	cognition/cognition.go | World.fired | test | member == "commitments"
 X1	cognition/cognition.go | World.fired | test | rule == "close"
-X3	core/again.go | Core.againStep | test | n == "alerted"
+CONTRACT	core/again.go | Core.againStep | test | n == "alerted"
 X8	core/attention.go | - | limit | 2 * time.Second
 MECH1	core/attention.go | drawer | test | how == "touched"
 MECH1	core/attention.go | Core.Rang | test | strings.TrimPrefix(slot, "k")
@@ -419,6 +419,7 @@ A2	core/confirm.go | NamesDeed | test | tokens[i+1] == "me"
 A2	core/confirm.go | NamesDeed | test | tokens[i+1] == "us"
 A2	core/confirm.go | doForm | test | strings.HasSuffix(t, "ing")
 A2	core/confirm.go | doForm | test | strings.TrimSuffix(t, "ing")
+CONTRACT	core/contract.go | - | list | []string{ "pursuing", "budget", "patience", "awaits", "waits_on", "serves", "satisfied", "given_up", "doing", "asks", "propose", "suggest", "guessed", "go", "sa…
 X8	core/core.go | Open | limit | 6 * time.Second
 X1	core/core.go | Open | list | map[string]string{"result": "context", "event": "info", "surprise": "info", "error": "context"}
 X1	core/core.go | Open | test | e.Kind == "rang"
@@ -531,11 +532,11 @@ H11	core/goal.go | goalAsked | test | in == "AIM"
 H11	core/goal.go | goalAsked | test | in == "UNAIM"
 X1	core/goal.go | goalMissing | test | goalAsked(tool, args) != "AIM"
 X1	core/goal.go | Core.keepGoal | test | which == "AIM"
-X3	core/greet.go | Core.greet | test | slices.Contains(out, "say_now(arrival)")
-X3	core/greet.go | Core.lingerAfter | test | slices.Contains(out, "say_now(lingering)")
+CONTRACT	core/greet.go | Core.greet | test | slices.Contains(out, "say_now(arrival)")
+CONTRACT	core/greet.go | Core.lingerAfter | test | slices.Contains(out, "say_now(lingering)")
 MECH1	core/held.go | Core.HoldTools | list | []any{"provider", "thing", "args"}
 MECH1	core/judged.go | readJudged | limit | len(f) < 2
-X3	core/keep.go | fromReading | test | t.Pred == "became"
+CONTRACT	core/keep.go | fromReading | test | t.Pred == "became"
 NAR	core/keep.go | Core.startKeeping | edit | "her director started anew, its kept memory not put back: " + why
 X4	core/kinds.go | Core.byKinds | test | strings.TrimPrefix(tool, "home_")
 MECH2	core/kinds.go | Core.byKinds | test | r.Status == "done"
@@ -545,23 +546,23 @@ M10	core/levels.go | Core.levels | test | l == "high"
 M10	core/levels.go | Core.levels | test | was == "fair"
 X7	core/loop.go | Core.readVocab | limit | n < 64
 MECH1	core/loop.go | Core.readVocab | test | x == "occurrence"
-X3	core/loop.go | isWhy | test | t.Pred == "why"
+CONTRACT	core/loop.go | isWhy | test | t.Pred == "why"
 MECH1	core/loop.go | whereWord | switch | switch s
 X4	core/loop.go | Core.loopBest | test | strings.HasPrefix(r.plugin, "tool:")
 R1	core/loop.go | Core.loopBest | test | strings.HasPrefix(rs[best].plugin, "tool:")
 X4	core/loop.go | Core.loopRoute | test | strings.CutPrefix(r.plugin, "tool:")
 M9	core/loop.go | Core.loopWorld | test | n == "level_is"
 M9	core/loop.go | Core.loopWorld | test | n == "level_is"
-X3	core/loop.go | Core.loopGoingRead | test | n == "going"
+CONTRACT	core/loop.go | Core.loopGoingRead | test | n == "going"
 M9	core/loop.go | Core.loopLevel | test | n == "level_is"
 MECH1	core/loop.go | Core.loopStanding | switch | switch kind
-X3	core/loop.go | Core.loopGoing | test | n == "going"
-X3	core/loop.go | Core.loopGoing | test | n == "at"
-X3	core/loop.go | Core.loopAdvice | test | n == "propose"
-X3	core/loop.go | Core.loopAdvice | test | n == "suggest"
-X3	core/loop.go | Core.loopAdvice | test | kind != "suggest"
-X3	core/loop.go | Core.loopAdvice | test | kind == "suggest"
-X3	core/loop.go | Core.loopAdvice | test | kind == "propose"
+CONTRACT	core/loop.go | Core.loopGoing | test | n == "going"
+CONTRACT	core/loop.go | Core.loopGoing | test | n == "at"
+CONTRACT	core/loop.go | Core.loopAdvice | test | n == "propose"
+CONTRACT	core/loop.go | Core.loopAdvice | test | n == "suggest"
+CONTRACT	core/loop.go | Core.loopAdvice | test | kind != "suggest"
+CONTRACT	core/loop.go | Core.loopAdvice | test | kind == "suggest"
+CONTRACT	core/loop.go | Core.loopAdvice | test | kind == "propose"
 MECH1	core/loop.go | Core.loopCarry | test | key != "plugin"
 MECH1	core/loop.go | Core.loopCarry | test | key != "force"
 MECH1	core/loop.go | Core.loopCarry | test | key != "consent"
@@ -584,11 +585,11 @@ P12	core/loop.go | Core.ConsiderTool | test | str("what") == "wanted"
 MECH2	core/loop.go | Core.ConsiderTool | test | str("what") == "wanted"
 MECH2	core/loop.go | Core.ConsiderTool | test | status == "done"
 MECH2	core/loop.go | Core.ConsiderTool | test | w == "is"
-X3	core/loop.go | Core.ConsiderTool | test | w == "going"
-X3	core/loop.go | Core.ConsiderTool | test | w == "coming"
+CONTRACT	core/loop.go | Core.ConsiderTool | test | w == "going"
+CONTRACT	core/loop.go | Core.ConsiderTool | test | w == "coming"
 NAR	core/loop.go | Core.ConsiderTool | edit | text += fmt.Sprintf(" The person's words also want something (%q): call consider again for it, "+ "what=wanted, one call for each thing said.", form)
 X5	core/loop.go | - | list | regexp.MustCompile(`(?i)\b(i'?d like|i would like|i want|i'?d prefer|i would prefer|i wish|make it|could you make|can you make)\b`)
-X3	core/loop.go | Core.liftWith | test | what == "coming"
+CONTRACT	core/loop.go | Core.liftWith | test | what == "coming"
 P13	core/loop.go | Core.liftWith | test | what == "going"
 P13	core/loop.go | Core.liftWith | test | what == "coming"
 P13	core/loop.go | Core.liftWith | test | what == "supposed"
@@ -604,13 +605,13 @@ M2	core/loop.go | Core.liftWith | test | what == "wanted"
 P9	core/loop.go | Core.liftWith | test | what == "wanted"
 P14	core/loop.go | Core.liftWith | test | what == "wanted"
 M2	core/loop.go | Core.liftWith | test | bent == "enough"
-X3	core/loop.go | Core.liftWith | test | n == "felt"
+CONTRACT	core/loop.go | Core.liftWith | test | n == "felt"
 MECH1	core/loop.go | Core.liftWith | test | n == "beyond"
 M3	core/loop.go | Core.liftWith | test | bent == "enough"
 MECH1	core/loop.go | Core.liftWith | switch | switch what
 MECH1	core/loop.go | Core.liftWith | test | what == "is"
-X3	core/loop.go | Core.liftWith | test | what == "going"
-X3	core/loop.go | Core.liftWith | test | what == "coming"
+CONTRACT	core/loop.go | Core.liftWith | test | what == "going"
+CONTRACT	core/loop.go | Core.liftWith | test | what == "coming"
 MECH1	core/loop.go | Core.liftWith | test | what != "why"
 P7	core/loop.go | Core.liftWith | test | what == "wanted"
 MECH1	core/loop.go | Core.liftWith | test | what == "why"
@@ -631,8 +632,8 @@ P7	core/loop.go | Core.liftWith | edit | text += " Your home's rules took the wi
 NAR	core/loop.go | Core.liftWith | edit | strings.ReplaceAll(text, " Tell the person in one sentence that you are on it.", "")
 MECH1	core/loop.go | Core.loopConcluded | test | n == "cause"
 MECH1	core/loop.go | Core.loopConcluded | test | n == "carried"
-X3	core/loop.go | Core.loopConcluded | test | n == "propose"
-X3	core/loop.go | Core.loopConcluded | test | n == "suggest"
+CONTRACT	core/loop.go | Core.loopConcluded | test | n == "propose"
+CONTRACT	core/loop.go | Core.loopConcluded | test | n == "suggest"
 MECH1	core/loop.go | Core.loopConcluded | test | n == "guessed"
 P8	core/loop.go | Core.loopConcluded | test | n == "go_on"
 P8	core/loop.go | Core.loopConcluded | test | n == "brought"
@@ -644,12 +645,12 @@ NAR	core/loop.go | Core.loopConcluded | edit | words += " (its reason is the pat
 MECH2	core/loop.go | Core.loopConcluded | test | sd.Kind == "cannot"
 NAR	core/loop.go | Core.loopConcluded | edit | words += fmt.Sprintf(". You did it just now yourself (the %s's %s): it was yours to do, and is easily taken back", plainWord(by.plugin), by.verb)
 NAR	core/loop.go | Core.loopConcluded | edit | words += ". Nothing in this home can do it: tell the person the cause, and what they could do themselves"
-X3	core/loop.go | Core.loopConcluded | test | m.kind == "guessed"
-X3	core/loop.go | Core.loopConcluded | test | m.kind == "suggest"
+CONTRACT	core/loop.go | Core.loopConcluded | test | m.kind == "guessed"
+CONTRACT	core/loop.go | Core.loopConcluded | test | m.kind == "suggest"
 NAR	core/loop.go | Core.loopConcluded | edit | words += ". It would last, and the cause rests on your own judgement only: no person is asked for it. Say what " + "you think is the cause, as a guess"
 X6	core/loop.go | Core.loopConcluded | test | asked == "asked"
 NAR	core/loop.go | Core.loopConcluded | edit | words += ". It is a person's to decide, and they are being asked now: the question is on your screens; ask it in one sentence, and call nothing for it"
-X3	core/loop.go | Core.loopConcluded | test | m.kind == "suggest"
+CONTRACT	core/loop.go | Core.loopConcluded | test | m.kind == "suggest"
 NAR	core/loop.go | Core.loopConcluded | edit | words += ". It is for a person to decide; on their yes, " + route
 R7	core/loop.go | Core.loopConcluded | test | strings.HasPrefix(cannot, "there is no ")
 NAR	core/loop.go | Core.loopConcluded | edit | words += ". They would do it themselves where it was read, and cannot: " + cannot + ". If the person names " + "another, on their word, " + route
@@ -665,36 +666,36 @@ MECH2	core/loop.go | Core.loopSay | test | s.Kind == "alert"
 MECH2	core/loop.go | Core.loopSay | test | s.Kind == "cannot"
 NAR	core/loop.go | Core.loopSay | edit | words += ". It is for a person to decide; on their yes, " + route
 NAR	core/loop.go | Core.loopAlertSay | edit | "Your home's rules raise an alert: " + words
-X3	core/loop.go | Core.loopDone | test | n != "go"
-X3	core/loop.go | Core.loopPlanAtoms | test | n == "level_is"
-X3	core/loop.go | Core.loopPlanAtoms | test | n == "coming"
+CONTRACT	core/loop.go | Core.loopDone | test | n != "go"
+CONTRACT	core/loop.go | Core.loopPlanAtoms | test | n == "level_is"
+CONTRACT	core/loop.go | Core.loopPlanAtoms | test | n == "coming"
 R9	core/loop.go | Core.loopPlan | edit | text += "\nThese ways are now an open choice for the person: ask which they want, each way in the words you are given, " + "and give their answer with choose. T…
 P4	core/loop.go | Core.loopSearch | test | run.aim == "question"
-X3	core/loop.go | Core.loopShow | test | n == "level_is"
-X3	core/loop.go | Core.loopShow | test | n == "at"
-X3	core/loop.go | Core.loopShow | test | n == "coming"
+CONTRACT	core/loop.go | Core.loopShow | test | n == "level_is"
+CONTRACT	core/loop.go | Core.loopShow | test | n == "at"
+CONTRACT	core/loop.go | Core.loopShow | test | n == "coming"
 MECH2	core/loopnarrate.go | Core.loopNarration | test | f.Kind == "link"
-X3	core/loopnarrate.go | Core.personsWords | test | n == "level_is"
+CONTRACT	core/loopnarrate.go | Core.personsWords | test | n == "level_is"
 NAR	core/loopnarrate.go | Core.loopPath | edit | "\nWORDS (the person's own, for what a binding names)\n" + words
-X3	core/machine.go | Core.overheated | test | slices.Contains(out, "say_now(overheating)")
-X3	core/member.go | Core.memberHeld | test | n == "pursuing"
-X3	core/member.go | Core.memberHeld | test | n == "budget"
-X3	core/member.go | Core.memberHeld | test | n == "patience"
-X3	core/member.go | Core.memberHeld | test | n == "awaits"
-X3	core/member.go | Core.memberHeld | switch | switch n
-X3	core/member.go | Core.memberHeld | test | n == "waits_on"
-X3	core/member.go | Core.memberHeld | test | n == "doing"
-X3	core/member.go | Core.memberHeld | test | n == "asks"
-X3	core/member.go | Core.memberHeld | test | n == "serves"
-X3	core/member.go | Core.memberWish | test | p.aim == "wish"
-X3	core/member.go | Core.memberKeep | test | n == "pursuing"
-X3	core/member.go | Core.memberKeep | test | x[0] == "question"
-X3	core/member.go | Core.memberKeep | test | x[0] == "wish"
-X3	core/member.go | Core.memberKeep | test | n == "satisfied"
-X3	core/member.go | Core.memberKeep | test | n == "given_up"
-X3	core/member.go | Core.memberKeep | test | n == "doing"
-X3	core/member.go | Core.memberKeep | test | n == "asks"
-X3	core/member.go | Core.memberEnd | test | aim == "wish"
+CONTRACT	core/machine.go | Core.overheated | test | slices.Contains(out, "say_now(overheating)")
+CONTRACT	core/member.go | Core.memberHeld | test | n == "pursuing"
+CONTRACT	core/member.go | Core.memberHeld | test | n == "budget"
+CONTRACT	core/member.go | Core.memberHeld | test | n == "patience"
+CONTRACT	core/member.go | Core.memberHeld | test | n == "awaits"
+CONTRACT	core/member.go | Core.memberHeld | switch | switch n
+CONTRACT	core/member.go | Core.memberHeld | test | n == "waits_on"
+CONTRACT	core/member.go | Core.memberHeld | test | n == "doing"
+CONTRACT	core/member.go | Core.memberHeld | test | n == "asks"
+CONTRACT	core/member.go | Core.memberHeld | test | n == "serves"
+CONTRACT	core/member.go | Core.memberWish | test | p.aim == "wish"
+CONTRACT	core/member.go | Core.memberKeep | test | n == "pursuing"
+CONTRACT	core/member.go | Core.memberKeep | test | x[0] == "question"
+CONTRACT	core/member.go | Core.memberKeep | test | x[0] == "wish"
+CONTRACT	core/member.go | Core.memberKeep | test | n == "satisfied"
+CONTRACT	core/member.go | Core.memberKeep | test | n == "given_up"
+CONTRACT	core/member.go | Core.memberKeep | test | n == "doing"
+CONTRACT	core/member.go | Core.memberKeep | test | n == "asks"
+CONTRACT	core/member.go | Core.memberEnd | test | aim == "wish"
 X4	core/member.go | Core.memberDo | test | strings.HasPrefix(r.plugin, "tool:")
 X8	core/member.go | Core.memberDo | limit | 10 * time.Second
 MECH2	core/member.go | Core.memberDo | test | o.Status != "done"
@@ -707,7 +708,7 @@ NAR	core/member.go | Core.memberDo | edit | words += ". They would do it themsel
 NAR	core/member.go | Core.memberDo | edit | "cannot: " + said
 MECH1	core/member.go | Core.classRooms | switch | switch c
 X5	core/member.go | Core.memberNamed | list | regexp.MustCompile(`\b` + regexp.QuoteMeta(w) + `\b`)
-X3	core/member.go | Core.memberTheirs | test | p.aim == "wish"
+CONTRACT	core/member.go | Core.memberTheirs | test | p.aim == "wish"
 X3	core/member.go | Core.memberTheirs | test | p.asker == "person"
 X4	core/member.go | Core.memberTask | test | strings.TrimPrefix(r.plugin, "tool:")
 MECH2	core/member.go | Core.memberTask | test | o.Status == "done"
@@ -720,14 +721,14 @@ X4	core/member.go | Core.memberAsk | test | strings.HasPrefix(r.plugin, "tool:")
 X6	core/member.go | Core.memberAsk | test | how == "dropped"
 MECH2	core/member.go | Core.memberAsk | test | how == "refused"
 MECH2	core/member.go | Core.memberAnswer | test | o.Status != "done"
-X3	core/member.go | Core.memberWithdraw | test | x.kind == "asks"
-X3	core/member.go | Core.memberBeat | test | kind == "doing"
-X3	core/member.go | Core.memberBeat | test | kind == "asks"
-X3	core/member.go | Core.memberBeat | test | kind == "doing"
+CONTRACT	core/member.go | Core.memberWithdraw | test | x.kind == "asks"
+CONTRACT	core/member.go | Core.memberBeat | test | kind == "doing"
+CONTRACT	core/member.go | Core.memberBeat | test | kind == "asks"
+CONTRACT	core/member.go | Core.memberBeat | test | kind == "doing"
 X3	core/member.go | Core.receipts | test | t.Pred != "receipt"
-X3	core/member.go | Core.memberUnread | test | p.aim == "wish"
-X3	core/member.go | Core.memberSince | test | n == "doing"
-X3	core/member.go | Core.memberSince | test | n == "asks"
+CONTRACT	core/member.go | Core.memberUnread | test | p.aim == "wish"
+CONTRACT	core/member.go | Core.memberSince | test | n == "doing"
+CONTRACT	core/member.go | Core.memberSince | test | n == "asks"
 MECH2	core/member.go | Core.memberSince | test | e.Kind != "member"
 X6	core/member.go | Core.memberSince | test | how == "unreachable"
 X6	core/member.go | Core.memberSince | test | how == "refused"
@@ -739,8 +740,8 @@ MECH2	core/member.go | Core.memberSince | test | status == "done"
 X6	core/member.go | Core.memberSince | test | strings.HasPrefix(how, "asked")
 X6	core/member.go | Core.memberSince | test | strings.HasPrefix(how, "held")
 X6	core/member.go | Core.memberSince | test | how == "a task carries it"
-X3	core/member.go | Core.unsaid | test | n == "propose"
-X3	core/member.go | Core.unsaid | test | n == "doing"
+CONTRACT	core/member.go | Core.unsaid | test | n == "propose"
+CONTRACT	core/member.go | Core.unsaid | test | n == "doing"
 MECH1	core/memory.go | Core.Earlier | limit | len(r) > 240
 T8	core/memory.go | - | list | regexp.MustCompile(`(?i)\bit\b`)
 T8	core/memory.go | - | list | regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+`)
@@ -782,24 +783,24 @@ NAR	core/pluginhealth.go | Core.pluginNews | edit | note += ": what comes throug
 M11	core/pursuit.go | Core.wordFor | test | strings.TrimPrefix(w, "the ")
 M4	core/pursuit.go | wordsMeet | switch | switch w
 MECH1	core/pursuit.go | Core.pursuits | switch | switch kind
-X3	core/pursuit.go | Core.pursuitKeep | test | n == "budget"
-X3	core/pursuit.go | Core.pursuitKeep | test | n == "patience"
-X3	core/pursuit.go | Core.pursuitKeep | test | n == "satisfied"
-X3	core/pursuit.go | Core.pursuitKeep | test | n == "given_up"
-X3	core/pursuit.go | Core.pursuitKeep | test | n == "awaits"
-X3	core/pursuit.go | Core.pursuitKeep | test | n == "serves"
-X3	core/pursuit.go | Core.pursuitKeep | switch | switch x[0]
+CONTRACT	core/pursuit.go | Core.pursuitKeep | test | n == "budget"
+CONTRACT	core/pursuit.go | Core.pursuitKeep | test | n == "patience"
+CONTRACT	core/pursuit.go | Core.pursuitKeep | test | n == "satisfied"
+CONTRACT	core/pursuit.go | Core.pursuitKeep | test | n == "given_up"
+CONTRACT	core/pursuit.go | Core.pursuitKeep | test | n == "awaits"
+CONTRACT	core/pursuit.go | Core.pursuitKeep | test | n == "serves"
+CONTRACT	core/pursuit.go | Core.pursuitKeep | switch | switch x[0]
 X3	core/pursuit.go | Core.pursuitEnd | list | []string{"pursuit_", "budget_", "patience_", "awaits_", "asker_"}
-X3	core/pursuit.go | Core.pursuitEnded | test | aim == "wish"
-X3	core/pursuit.go | Core.pursuitEnded | test | how == "satisfied"
-X3	core/pursuit.go | Core.pursuitEnded | test | aim == "wish"
-X3	core/pursuit.go | Core.pursuitEnded | test | how == "satisfied"
+CONTRACT	core/pursuit.go | Core.pursuitEnded | test | aim == "wish"
+CONTRACT	core/pursuit.go | Core.pursuitEnded | test | how == "satisfied"
+CONTRACT	core/pursuit.go | Core.pursuitEnded | test | aim == "wish"
+CONTRACT	core/pursuit.go | Core.pursuitEnded | test | how == "satisfied"
 X3	core/pursuit.go | Core.pursuitEnded | test | how == "moot"
-X3	core/pursuit.go | Core.pursuitEnded | test | aim == "question"
-X3	core/pursuit.go | Core.pursuitEnded | test | how != "satisfied"
-X3	core/pursuit.go | Core.pursue | test | aim == "question"
+CONTRACT	core/pursuit.go | Core.pursuitEnded | test | aim == "question"
+CONTRACT	core/pursuit.go | Core.pursuitEnded | test | how != "satisfied"
+CONTRACT	core/pursuit.go | Core.pursue | test | aim == "question"
 X3	core/pursuit.go | Core.pursue | test | asker == "rules"
-X3	core/pursuit.go | Core.servedWish | test | p.aim == "question"
+CONTRACT	core/pursuit.go | Core.servedWish | test | p.aim == "question"
 P10	core/pursuit.go | Core.pursuitSaid | test | p.aim == "wish"
 MECH1	core/pursuit.go | Core.pursuitRoundSaid | limit | len(x) >= 3
 MECH1	core/pursuit.go | Core.pursuitRoundSaid | limit | len(x) < 3
@@ -813,8 +814,8 @@ P1	core/pursuit.go | Core.taskRound | switch | switch verdict
 P1	core/pursuit.go | Core.taskRound | edit | why + "This is settled now. End here with one line: what you found."
 P1	core/pursuit.go | Core.taskRound | edit | why + "Your home's rules stop this here. Call nothing more: end with one line, what you found or that nothing explains it."
 P1	core/pursuit.go | Core.taskRound | edit | why + "A person was asked, and their answer is awaited. Do not ask again and do not tell them to do it "
-X3	core/pursuit.go | Core.pursueAct | test | run.aim == "wish"
-X3	core/pursuit.go | supposedAtom | test | t.Pred != "supposed"
+CONTRACT	core/pursuit.go | Core.pursueAct | test | run.aim == "wish"
+CONTRACT	core/pursuit.go | supposedAtom | test | t.Pred != "supposed"
 P5	core/pursuit.go | - | limit | 5 * time.Minute
 P5	core/pursuit.go | Core.pursuitFailed | test | aim == "question"
 P5	core/pursuit.go | Core.pursuitResume | switch | switch aim
@@ -844,7 +845,7 @@ X5	core/settings.go | Core.applySettings | test | st.Persona != "auto"
 X5	core/settings.go | Core.applySettings | test | strings.EqualFold(st.Name, "nina")
 X8	core/stock.go | - | limit | 5 * time.Second
 X7	core/stock.go | Core.within | limit | n < 64
-X3	core/stock.go | Core.stockConcluded | test | t.Pred == "wanted_for"
+CONTRACT	core/stock.go | Core.stockConcluded | test | t.Pred == "wanted_for"
 MECH1	core/stock.go | stockWhose | limit | len(rs) > 40
 MECH1	core/stock.go | shortNames | list | []string{"product", "name", "title"}
 MECH1	core/stock.go | shortNames | limit | len(rs) > 80

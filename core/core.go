@@ -647,6 +647,7 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 	if len(k.Report.Mismatch) > 0 {
 		c.Log.Append(c.Now(), "sys", "replay_mismatch", "", "", k.Report, 1)
 	}
+	k.checkContract()   // X3: her port and her host name the same contract (contract.go)
 	k.migrateToldKeys() // X2's one migration: the old keys of three told relations, under their terms (toldkeys.go)
 	k.Taste.Home, k.Taste.Apply, k.Taste.Rev = k.World.Home, k.World.Apply, k.World.TasteRev
 	if err := k.attachHeld(); err != nil { // its times, watches and statements are the world's

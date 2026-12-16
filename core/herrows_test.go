@@ -75,3 +75,29 @@ func TestTheMarksThatOpenAWishAreHerPorts(t *testing.T) {
 		t.Errorf("CONTROL: no port, and a mark opens a wish")
 	}
 }
+
+// X3's contract (s-30d5fdc4): the names her host acts on are the ones her port states, both ways, and each is hers
+// (a predicate of her image, or one of her aims). CONTROL: a name her host would act on that her port does not state,
+// and one her port states that no host handles, are each found.
+func TestTheHostContractIsHerPorts(t *testing.T) {
+	r := keptRig(t, filepath.Join(t.TempDir(), "nina.db"), true)
+	her := r.k.herRows()
+	if unstated, unhandled := contractGaps(her, hostContract); len(unstated)+len(unhandled) > 0 {
+		t.Errorf("the host contract does not hold: her port does not state %v; no host handles %v", unstated, unhandled)
+	}
+	st, err := r.k.Home.DirectorStatics()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range hostContract {
+		if !r.k.gate.L.T.Preds[n] && !slices.Contains(st.Members("aim"), n) {
+			t.Errorf("%s: in the host contract, and neither a predicate of her image nor one of her aims", n)
+		}
+	}
+	if unstated, _ := contractGaps(her, append(slices.Clone(hostContract), "pondering")); !slices.Equal(unstated, []string{"pondering"}) {
+		t.Errorf("CONTROL: her host acts on pondering, which her port does not state, and it is not found: %v", unstated)
+	}
+	if _, unhandled := contractGaps(her, hostContract[1:]); !slices.Equal(unhandled, []string{hostContract[0]}) {
+		t.Errorf("CONTROL: her port states %s, which no host handles, and it is not found: %v", hostContract[0], unhandled)
+	}
+}
