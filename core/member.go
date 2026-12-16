@@ -123,7 +123,7 @@ func (k *Core) memberHeld() memberHolds {
 			h.asks[x[0]+","+x[1]] = true
 		case n == "serves" && len(x) == 4:
 			h.serves[x[0]] = x[2]
-		case (n == "wayless" || n == "relook") && len(x) == 1, (n == "unexplained" || n == "looked" || n == "seeking" || n == "retrying" || n == "blind") && len(x) == 2:
+		case len(x) > 0 && k.herVals().opens[n]: // a mark of hers that the wish has looked (her port's opens)
 			h.opened[x[0]] = true
 		}
 	}

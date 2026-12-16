@@ -25,6 +25,7 @@ type herValues struct {
 	fair, here string
 	lacks      map[string]string // bent → the level wanting it so says it is now (more → low)
 	past       map[string]string // bent → the level at which it is beyond where she brings it (more → high)
+	opens      map[string]bool   // her marks that say a wish's pursuit has looked already (its quality first)
 }
 
 // opposite: two levels on either side of the right one (each a level some bent lacks).
@@ -92,7 +93,12 @@ func (k *Core) herVals() herValues {
 }
 
 func valuesOf(r ontolink.Rows) herValues {
-	v := herValues{lacks: map[string]string{}, past: map[string]string{}}
+	v := herValues{lacks: map[string]string{}, past: map[string]string{}, opens: map[string]bool{}}
+	for _, x := range r.Row("opens") {
+		if len(x) == 1 {
+			v.opens[x[0]] = true
+		}
+	}
 	if x := r.Row("right_level"); len(x) == 1 && len(x[0]) == 1 {
 		v.fair = x[0][0]
 	}
