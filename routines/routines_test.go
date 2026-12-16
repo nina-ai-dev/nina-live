@@ -134,6 +134,9 @@ func (r *rig) beat() bool {
 			r.t.Log("line", l)
 		}
 		name, arg, _ := strings.Cut(strings.TrimSuffix(atom, ")"), "(")
+		if name == "reported" { // what the host reports of a run: reported(E, R), E the report
+			name, arg, _ = strings.Cut(arg, ",")
+		}
 		fire := func(rule string) {
 			r.fired = append(r.fired, rule)
 			var args []string

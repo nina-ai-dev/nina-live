@@ -425,7 +425,7 @@ func (h *Host) fired(slot, words string) {
 	case "w": // a waiting run's wake: whichever came first, the change or the time
 		if r := h.runs[id]; r != nil && r.state == "waiting" {
 			h.unwait(id)
-			h.lines = append(h.lines, "+wake("+id+")")
+			h.lines = append(h.lines, "+reported(wake,"+id+")")
 		}
 	}
 }
@@ -470,7 +470,7 @@ func (h *Host) Tick(counts map[string]int) []string {
 	for _, name := range h.names {
 		if r := h.runs[name]; r != nil && r.held {
 			r.held = false
-			out = append(out, "+held("+name+")")
+			out = append(out, "+reported(held,"+name+")")
 		}
 	}
 	if h.inflight == nil && len(h.queue) > 0 && counts["moment"] == 0 {
@@ -615,7 +615,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 		go h.dropMoment(id)
 		for _, s := range h.names {
 			if r := h.runs[s]; r != nil && r.id == id {
-				h.lines = append(h.lines, "+stop("+s+")")
+				h.lines = append(h.lines, "+reported(stop,"+s+")")
 			}
 		}
 	case "run_now":
@@ -638,7 +638,7 @@ func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 	case "restore":
 		if r := h.runs[slot]; r != nil && r.going { // it was between steps: on with the next
 			r.going = false
-			h.lines = append(h.lines, "+wake("+slot+")")
+			h.lines = append(h.lines, "+reported(wake,"+slot+")")
 		}
 	case "finish":
 		if h.runs[slot] != nil {
@@ -666,20 +666,20 @@ func (h *Host) advance(slot string) {
 		}
 		d := h.defs[r.id]
 		if d == nil { // forgotten while it ran
-			h.lines = append(h.lines, "+stop("+slot+")")
+			h.lines = append(h.lines, "+reported(stop,"+slot+")")
 			h.mu.Unlock()
 			return
 		}
 		if r.state == "starting" {
 			if why := h.unmet(d); why != "" {
 				h.mu.Unlock()
-				h.push(slot, "+unmet("+slot+")", Event{Kind: "unmet", Run: slot, ID: d.ID, Why: why})
+				h.push(slot, "+reported(unmet,"+slot+")", Event{Kind: "unmet", Run: slot, ID: d.ID, Why: why})
 				return
 			}
 			r.state = "running"
 		}
 		if r.n >= len(d.Steps) {
-			h.lines = append(h.lines, "+finish("+slot+")")
+			h.lines = append(h.lines, "+reported(finish,"+slot+")")
 			h.mu.Unlock()
 			return
 		}
@@ -692,7 +692,7 @@ func (h *Host) advance(slot string) {
 		}
 		if st.Card == "" { // a wait: the world wakes it
 			h.record(Event{Kind: "wait", Run: slot, N: n, Text: waitWords(st)})
-			h.lines = append(h.lines, "+pause("+slot+")")
+			h.lines = append(h.lines, "+reported(pause,"+slot+")")
 			sched, watches, now := h.sched, h.watches, h.Now()
 			h.mu.Unlock()
 			if st.WaitOn != "" && watches != nil {
@@ -709,16 +709,16 @@ func (h *Host) advance(slot string) {
 		}
 		h.mu.Unlock()
 		if hand != "" {
-			h.push(slot, "+step_hand("+slot+")", Event{Kind: "step", Run: slot, N: n, Card: st.Card, Status: "yielded", Why: hand})
+			h.push(slot, "+reported(step_hand,"+slot+")", Event{Kind: "step", Run: slot, N: n, Card: st.Card, Status: "yielded", Why: hand})
 			continue
 		}
 		status, text := "refused", "she has no way to ask a card"
 		if h.Call != nil {
 			status, text = h.Call(o, st.Card, st.Args)
 		}
-		line := "+step_no(" + slot + ")"
+		line := "+reported(step_no," + slot + ")"
 		if status == "done" {
-			line = "+step_ok(" + slot + ")"
+			line = "+reported(step_ok," + slot + ")"
 		}
 		h.push(slot, line, Event{Kind: "step", Run: slot, N: n, Card: st.Card, Status: status, Text: text})
 	}
