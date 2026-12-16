@@ -53,7 +53,7 @@ type Host struct {
 
 	mu     sync.Mutex
 	failed []string
-	left   []string     // why events were left on a calendar: +theirs(C), +shared(C), +unclear(C)
+	left   []string     // why events were left on a calendar: +left_event(theirs,C), +left_event(shared,C), …
 	next   []chan Write // who waits for the next write's outcome (Next)
 }
 
@@ -256,7 +256,7 @@ func (h *Host) write(kind, target string, p map[string]any) {
 			}
 			w.Err = "left: " + why
 			h.mu.Lock()
-			h.left = append(h.left, "+"+why+"("+target+")")
+			h.left = append(h.left, "+left_event("+why+","+target+")")
 			h.mu.Unlock()
 		}
 	}

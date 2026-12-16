@@ -35,7 +35,7 @@ type Removal struct {
 	Scope string `json:"scope,omitempty"` // a repeating event's: ScopeOne (that occurrence) or ScopeAll (every one)
 }
 
-// Why an event was left on the calendar: each is the agenda's outcome atom of that name (theirs(C) …).
+// Why an event was left on the calendar: each is the agenda's reason of that name (left_event(theirs, C) …).
 const (
 	LeftTheirs    = "theirs"    // the person's own: it does not carry her mark
 	LeftShared    = "shared"    // people are invited to it
