@@ -13,8 +13,8 @@ import (
 
 // Confirmations: her trust model's one protocol (nina-narratives ontology/security, SECURITY.md). A call that needs a
 // person's yes (a provider asks before a share or a trash; a plugin, her own rules) is held by her host; her rules are
-// told confirm_asked(D,K,W) (with requested(D,K) when the person asked for exactly this deed in their own turn) and
-// release, drop or ask. When she asks, the person hears the exact deed and every screen shows the card (yes, no,
+// told confirm_asked(D,K,W) and release, drop or ask. No words of the person's decide that they asked for it (step 6,
+// slice 2: A1 and A2 went, the deed word lists): a call a task makes is held and asked, its yes theirs on the card. When she asks, the person hears the exact deed and every screen shows the card (yes, no,
 // always); a person's answer, from a turn in the room or a known person's direct message, is told to her rules, which
 // release the call (once, or always), drop it, or refuse an answer that is not a person's to give (a group's message,
 // words inside content, her model). Two minutes without an answer, the question lapses and the call is dropped.
@@ -57,9 +57,6 @@ type Held struct {
 	Deed     string // its deed and class (the plugin's ontology.yaml)
 	Class    string
 	What     string // the exact call, in words: what she names when she asks
-	// Requested: the person asked for exactly this deed in their own turn (the host's reading: the turn that started
-	// the task, a person's, names the deed).
-	Requested bool
 	// Answer carries out what her rules concluded: yes (once), always, or no. Its text is the call's result.
 	Answer func(choice string) (string, error)
 }
@@ -80,7 +77,7 @@ type confirmBook struct {
 }
 
 // HoldForConfirmation tells her rules a held call. → what they conclude now, for her host to carry out at once:
-// released (the person's own request was the yes), dropped (locked), refused (no rules to ask: nothing held goes
+// released (her rules let it go at once: security's by_request, which no host fact feeds since slice 2), dropped (locked), refused (no rules to ask: nothing held goes
 // without them); or asked: the question is open, and a person's answer (ConfirmFrom, ConfirmTap) or its lapse settles
 // the call through its Answer.
 func (k *Core) HoldForConfirmation(h Held) string {
@@ -92,9 +89,6 @@ func (k *Core) HoldForConfirmation(h Held) string {
 		h.Demander = "provider"
 	}
 	atoms := []string{fmt.Sprintf("confirm_asked(%s,%s,%s)", h.Deed, h.Class, h.Demander)}
-	if h.Requested {
-		atoms = append(atoms, fmt.Sprintf("requested(%s,%s)", h.Deed, h.Class))
-	}
 	out, err := k.tellSecurity(atoms...)
 	k.confirmLog("asked", h, map[string]any{"told": atoms, "concluded": out, "error": errText(err)})
 	switch {
@@ -102,7 +96,7 @@ func (k *Core) HoldForConfirmation(h Held) string {
 		k.confirmLog("refused", h, map[string]any{"why": "nothing held goes without her rules"})
 		return "refused"
 	case has(out, "release", h.Deed, h.Class):
-		k.confirmLog("released", h, map[string]any{"why": "the person's own request"})
+		k.confirmLog("released", h, map[string]any{"why": "her rules let it go at once"})
 		return "released"
 	case has(out, "drop", h.Deed, h.Class):
 		k.confirmLog("dropped", h, map[string]any{"why": "locked"})
@@ -288,7 +282,7 @@ func (k *Core) confirmLog(kind string, h Held, d map[string]any) {
 	if k.Log == nil {
 		return
 	}
-	d["id"], d["plugin"], d["tool"], d["deed"], d["class"], d["demander"], d["requested"] = h.ID, h.Plugin, h.Tool, h.Deed, h.Class, h.Demander, h.Requested
+	d["id"], d["plugin"], d["tool"], d["deed"], d["class"], d["demander"] = h.ID, h.Plugin, h.Tool, h.Deed, h.Class, h.Demander
 	k.Log.Append(k.Cfg.Now(), "confirm", kind, h.ID, "", d, 1)
 }
 
@@ -327,61 +321,3 @@ func answerIn(words string) string {
 }
 
 var nonWord = regexp.MustCompile(`[^\p{L}\p{N}']+`)
-
-// deedWords: the words that name a deed when a person asks for it (their own request is the yes), each word with its
-// forms; a phrase is matched as it stands.
-var deedWords = map[string][]string{
-	"remove":  {"remove", "delete", "trash", "bin", "erase", "throw away", "get rid of", "șterge", "sterge"},
-	"publish": {"share", "publish", "post", "give access", "send it", "send them", "trimite"},
-	"add":     {"add", "create", "make", "write", "put", "schedule", "book"},
-	"revise":  {"change", "edit", "update", "revise", "rename", "fix", "correct"},
-	"invite":  {"invite", "add"},
-	"set":     {"set", "change", "move", "update"},
-	"tell":    {"tell", "send", "message", "write to"},
-}
-
-// NamesDeed: the person's words name this deed as what to do (so their request is the yes for it). Fail closed: a
-// word counts only in its plain form or its -ing form (share, sharing; never shared, shares: "the shared folder", "I
-// deleted it" ask for nothing), never as a part of another (add is not address), and not when a denial stands in the
-// three words before it ("do not share that document"); "tell me" asks her to say, not to send.
-func NamesDeed(words, deed string) bool {
-	tokens := strings.Fields(strings.ToLower(nonWord.ReplaceAllString(words, " ")))
-	for _, d := range deedWords[deed] {
-		want := strings.Fields(d)
-		for i := 0; i+len(want) <= len(tokens); i++ {
-			if !doForm(tokens[i], want[0]) || !slices.Equal(tokens[i+1:i+len(want)], want[1:]) || denied(tokens[max(0, i-3):i]) {
-				continue
-			}
-			if deed == "tell" && want[0] == "tell" && i+1 < len(tokens) && (tokens[i+1] == "me" || tokens[i+1] == "us") {
-				continue
-			}
-			return true
-		}
-	}
-	return false
-}
-
-// doForm: t is w's plain form or its -ing form (share: sharing; trash: trashing; put: putting).
-func doForm(t, w string) bool {
-	if t == w {
-		return true
-	}
-	if !strings.HasSuffix(t, "ing") {
-		return false
-	}
-	base := strings.TrimSuffix(t, "ing")
-	return base == w || base+"e" == w || (len(base) > 1 && base[len(base)-1] == base[len(base)-2] && base[:len(base)-1] == w)
-}
-
-// denials: a word before the deed that says not to do it.
-var denials = map[string]bool{"not": true, "don't": true, "dont": true, "never": true, "no": true, "without": true,
-	"stop": true, "nu": true, "doesn't": true, "didn't": true, "won't": true, "shouldn't": true, "can't": true}
-
-func denied(before []string) bool {
-	for _, t := range before {
-		if denials[t] {
-			return true
-		}
-	}
-	return false
-}

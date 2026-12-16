@@ -58,7 +58,6 @@ func TestAGroupIsMadeOnlyOnThePersonsYes(t *testing.T) {
 	decide, refuse := "asked", ""
 	p := &procs{logf: t.Logf,
 		confirm: func(x core.Held) string { held = append(held, x); return decide },
-		turnOf:  func(string) (string, bool) { return "make a group Picnic with Tomas and Vera", true },
 		judge: func(plugin, tool, deed, class, _ string) (func(bool), string) {
 			judged = append(judged, strings.Join([]string{plugin, tool, deed, class}, " "))
 			return func(bool) {}, refuse
@@ -76,7 +75,7 @@ func TestAGroupIsMadeOnlyOnThePersonsYes(t *testing.T) {
 		t.Fatalf("asked: %s %q held %d created %v judged %v", st, text, len(held), ch.created, judged)
 	}
 	x := held[0]
-	if x.Requested || x.Deed != "add" || x.Class != "group" ||
+	if x.Deed != "add" || x.Class != "group" ||
 		x.What != `make the group "Picnic" with Tomas Brand (…2222, in Studio), Vera Lindqvist (…3333, in Studio)` {
 		t.Errorf("her card: %+v", x)
 	}

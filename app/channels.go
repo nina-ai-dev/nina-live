@@ -191,7 +191,7 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 				first := context.WithoutCancel(ctx)
 				return holdMeant(p.confirm, "chat", "chat_send", deed, firstOf(meant.Class, class),
 					fmt.Sprintf("send %s the message %q", meant.Name, strings.TrimSpace(text)), ask, onYes,
-					func(a map[string]any) (string, string) { return call(first, a) })
+					func(a map[string]any) (string, string) { return call(withHeldYes(first), a) })
 			}
 			return "refused", ask
 		}
@@ -262,17 +262,19 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 			}
 			return fmt.Sprintf("sent to %s", target.Name), nil
 		}
+		if heldYes(ctx) { // the person's yes to her question naming this very send: asked once
+			res, err := send()
+			if err != nil {
+				return "error", "Not sent: " + err.Error()
+			}
+			return "done", res
+		}
 		if p.confirm == nil {
 			done(false)
 			return "refused", "Not sent: nothing can confirm it here."
 		}
-		words, mine := "", false
-		if p.turnOf != nil {
-			words, mine = p.turnOf(tasks.TaskOf(ctx))
-		}
 		held := core.Held{ID: fmt.Sprintf("send-%d", time.Now().UnixNano()), Demander: "plugin", Plugin: "chat", Tool: "chat_send",
 			Deed: deed, Class: class, What: fmt.Sprintf("send %q to %s", firstWords(text, 120), target.Name),
-			Requested: mine && core.NamesDeed(words, deed),
 			Answer: func(choice string) (string, error) {
 				if choice == core.ConfirmNo {
 					done(false)
@@ -359,7 +361,6 @@ func (p *procs) chatGroupCreate(h *chat.Hub) tasks.Tool {
 			}
 			held := core.Held{ID: fmt.Sprintf("group-%d", time.Now().UnixNano()), Demander: "plugin", Plugin: "chat", Tool: "chat_group_create",
 				Deed: "add", Class: "group", What: fmt.Sprintf("make the group %q with %s", name, strings.Join(who, ", ")),
-				Requested: false, // a lasting deed: the person's yes on her card, not their words
 				Answer: func(choice string) (string, error) {
 					if choice == core.ConfirmNo {
 						done(false)

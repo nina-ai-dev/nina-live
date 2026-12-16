@@ -149,10 +149,9 @@ type procs struct {
 	data  string                      // where their data folders are (plugins-data)
 	tool  func(tasks.Tool) tasks.Tool // a plugin's tool as her tasks call it (her log's uncovered call); nil: as it is
 	judge Judge                       // her rules asked about a tool's deed (adapter.go); nil: not asked
-	// confirm: a call a provider asks the person to confirm, to her registry (core.HoldForConfirmation; confirm.go);
-	// turnOf: the person's words in the turn that asked for a task (the dialogue gate). nil: nothing held goes.
+	// confirm: a call a provider asks the person to confirm, to her registry (core.HoldForConfirmation; confirm.go).
+	// nil: nothing held goes.
 	confirm func(core.Held) string
-	turnOf  func(task string) (string, bool)
 	// which: a tool's several for the person to choose among, a card on her screens and the voice's question
 	// (core.OfferWhich; core/which.go); nil: the several are said in words
 	which func(core.Which) bool

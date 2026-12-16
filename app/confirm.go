@@ -8,14 +8,13 @@ import (
 	"strings"
 
 	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/wasmplug"
 )
 
 // A plugin's call that a provider asks the person to confirm (wasmplug Confirmation: Google's Drive before a share or
 // a trash) is held for her registry (core/confirm.go): its deed and class are the plugin's ontology.yaml's (tied puts
-// them on the call), and the person's own request is the yes when the turn that started the task asked for exactly
-// this deed. Her rules release it (the call completes in the task that made it), drop it, or ask the person; a later
+// them on the call). No words of the person's are its yes (step 6 slice 2: a task's lasting deed is never requested
+// from its turn's force alone): it is asked, on the card. Her rules release it (the call completes in the task that made it), drop it, or ask the person; a later
 // answer completes or declines it through the plugin (Plugin.Answer). Her model has no path to it.
 
 // heldDeed: a plugin's tool as a task calls it, with its deed (tied: its ontology.yaml).
@@ -56,14 +55,8 @@ func (p *procs) confirmFor(name string, mod func() *wasmplug.Plugin) func(contex
 			p.logf("plugin %s: %s asks to confirm %s: %s %s, which her rules admitted (%s): yes", name, cf.Server, cf.Tool, d.deed, d.class, d.tool)
 			return wasmplug.Once, true
 		}
-		requested := false
-		if task := tasks.TaskOf(ctx); task != "" && p.turnOf != nil {
-			if words, ok := p.turnOf(task); ok {
-				requested = core.NamesDeed(words, d.deed)
-			}
-		}
 		h := core.Held{ID: cf.ID, Demander: "provider", Plugin: name, Tool: d.tool, Deed: d.deed, Class: d.class,
-			What: callWords(d, cf), Requested: requested,
+			What: callWords(d, cf),
 			Answer: func(choice string) (string, error) {
 				m := mod()
 				if m == nil {

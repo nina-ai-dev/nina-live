@@ -98,7 +98,6 @@ func TestChatSendToATouchedMailSaysDraftIt(t *testing.T) {
 	var judged []string
 	p := &procs{logf: t.Logf,
 		confirm: func(core.Held) string { return "released" },
-		turnOf:  func(string) (string, bool) { return "send it the message", true },
 		judge: func(_, _, deed, class, _ string) (func(bool), string) {
 			judged = append(judged, deed+" "+class)
 			return func(bool) {}, ""
@@ -206,21 +205,15 @@ func TestACallOnWhatWasBeforeThemAWhileAgoWaitsForTheirYes(t *testing.T) {
 	h.Set("whatsapp", chat.Change{Show: map[string]bool{"g1": true}})
 	h.In("whatsapp", []byte(`{"chat":"g1","chat_name":"Studio","kind":"group","id":"1","sender":"p7","from":"Bob","text":"hi","bot":true}`))
 	addr = "g1"
-	p.turnOf = func(string) (string, bool) { return "send it the message", true }
 	p.judge = func(_, _, _, _, _ string) (func(bool), string) { return func(bool) {}, "" }
-	p.confirm = func(x core.Held) string {
-		held = append(held, x)
-		if x.Requested {
-			return "released"
-		}
-		return "asked"
-	}
+	p.confirm = func(x core.Held) string { held = append(held, x); return "asked" } // a task's send: asked, on the card
 	send := p.chatSend(h).Call
 	if st, _ := send(tasks.WithTask(ctx, "t1"), map[string]any{"to": "it", "text": "case ten"}); st != "pending" || len(out.got) != 0 {
 		t.Fatalf("chat_send while she asks: %s %v", st, out.got)
 	}
-	if _, err := held[len(held)-1].Answer(core.ConfirmYes); err != nil || len(out.got) != 1 || out.got[0] != "g1|case ten" {
-		t.Fatalf("chat_send on yes: %v %v", err, out.got)
+	asked := len(held)
+	if _, err := held[len(held)-1].Answer(core.ConfirmYes); err != nil || len(out.got) != 1 || out.got[0] != "g1|case ten" || len(held) != asked {
+		t.Fatalf("chat_send on yes: %v %v, questions %d then %d (their yes is its consent: one question)", err, out.got, asked, len(held))
 	}
 }
 

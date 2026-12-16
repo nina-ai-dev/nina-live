@@ -155,6 +155,18 @@ func fillItMeant(it func(deed string) (core.Entry, string), deed string, args ma
 	return fill(e.Address), "", e, nil
 }
 
+type heldYesKey struct{}
+
+// withHeldYes: the call a held question named, made again on the person's yes to that question (her host's, never her
+// model's): that yes is its consent, and it is not asked a second time (one question: step 6 slice 2, A6). Her rules
+// still judge the deed.
+func withHeldYes(ctx context.Context) context.Context {
+	return context.WithValue(ctx, heldYesKey{}, true)
+}
+
+// heldYes: the call is one a person's yes to her held question released (withHeldYes).
+func heldYes(ctx context.Context) bool { y, _ := ctx.Value(heldYesKey{}).(bool); return y }
+
 // holdMeant: a call whose "it" was before them a while ago is held for the person's yes (her registry of held calls,
 // core/confirm.go): she asks whether they mean it, the person's answer is read by her host (their turn, the card),
 // never by her model, and on yes the call goes with it filled (Pascal, 2026-12-13, the controller's case 10: a

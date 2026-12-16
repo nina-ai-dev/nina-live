@@ -212,7 +212,6 @@ MECH2	app/homes.go | homeRouter.Do | test | kind == "unit"
 X7	app/homes.go | homeRooms | limit | p >= 0.6
 X7	app/homes.go | homeRooms | limit | pp >= 0.6
 MECH1	app/homes.go | procs.askHome | switch | switch verb
-MECH1	app/hooks.go | pluginHooks.useCore | test | tr.Via == "direct"
 MECH2	app/keys.go | geminiRefs | test | c.Tasks.Provider == "google"
 MECH2	app/keys.go | geminiRefs | test | c.Tasks.Fallback[i].Provider == "google"
 MECH1	app/livereg.go | App.reloadPlugins | test | st.State != "stopped"
@@ -407,18 +406,6 @@ X3	core/confirm.go | Core.HoldForConfirmation | test | h.Demander == "rules"
 MECH1	core/confirm.go | Core.answerConfirm | list | map[string]string{ConfirmYes: "confirm_given", ConfirmAlways: "confirm_always", ConfirmNo: "confirm_refused"}
 D1	core/confirm.go | answerIn | limit | len(w) > 6
 A1,D1	core/confirm.go | - | list | regexp.MustCompile(`[^\p{L}\p{N}']+`)
-A1	core/confirm.go | - | list | {"remove", "delete", "trash", "bin", "erase", "throw away", "get rid of", "șterge", "sterge"}
-A1	core/confirm.go | - | list | {"share", "publish", "post", "give access", "send it", "send them", "trimite"}
-A1	core/confirm.go | - | list | {"add", "create", "make", "write", "put", "schedule", "book"}
-A1	core/confirm.go | - | list | {"change", "edit", "update", "revise", "rename", "fix", "correct"}
-A1	core/confirm.go | - | list | {"set", "change", "move", "update"}
-A1	core/confirm.go | - | list | {"tell", "send", "message", "write to"}
-A2	core/confirm.go | NamesDeed | test | deed == "tell"
-A2	core/confirm.go | NamesDeed | test | want[0] == "tell"
-A2	core/confirm.go | NamesDeed | test | tokens[i+1] == "me"
-A2	core/confirm.go | NamesDeed | test | tokens[i+1] == "us"
-A2	core/confirm.go | doForm | test | strings.HasSuffix(t, "ing")
-A2	core/confirm.go | doForm | test | strings.TrimSuffix(t, "ing")
 CONTRACT	core/contract.go | - | list | []string{ "pursuing", "budget", "patience", "awaits", "waits_on", "serves", "satisfied", "given_up", "doing", "asks", "propose", "suggest", "guessed", "go", "sa…
 X8	core/core.go | Open | limit | 6 * time.Second
 X1	core/core.go | Open | list | map[string]string{"result": "context", "event": "info", "surprise": "info", "error": "context"}

@@ -13,8 +13,9 @@ import (
 // it on a person's answer: a yes from her model, from words inside content or from a group's message is not a
 // person's to give, and she still waits; a yes in the room releases it once, an "always" by direct message takes the
 // provider's always, a tap of "no" drops it, and two minutes without an answer drop it and she says so. A changed call
-// is a new question (no earlier yes carries over); a deed the person asked for in their own turn goes without a second
-// question (released at once: her host completes the call in the request's own task). Every question is a card on her screens (yes, no, always) and a question she says.
+// is a new question (no earlier yes carries over). No words of theirs are a yes: a trash their task makes is asked too
+// (step 6 slice 2: A1's deed words went). Every question is a card on her screens (yes, no, always) and a question
+// she says.
 func TestAHeldCallGoesOnlyOnAPersonsAnswer(t *testing.T) {
 	r := newRig(t, tasks.All)
 	if r.k.gate == nil {
@@ -23,9 +24,9 @@ func TestAHeldCallGoesOnlyOnAPersonsAnswer(t *testing.T) {
 	var answered []string
 	var cards int
 	r.k.Cfg.OnConfirmCards = func(c []metishome.ChoiceCard) { cards = len(c) }
-	held := func(id, deed, class, what string, requested bool) Held {
+	held := func(id, deed, class, what string) Held {
 		return Held{ID: id, Demander: "provider", Plugin: "google", Tool: "google_doc_share", Deed: deed, Class: class, What: what,
-			Requested: requested, Answer: func(choice string) (string, error) { answered = append(answered, id+":"+choice); return "done", nil }}
+			Answer: func(choice string) (string, error) { answered = append(answered, id+":"+choice); return "done", nil }}
 	}
 	said := func(s string) bool {
 		r.v.mu.Lock()
@@ -38,7 +39,7 @@ func TestAHeldCallGoesOnlyOnAPersonsAnswer(t *testing.T) {
 		return false
 	}
 
-	if got := r.k.HoldForConfirmation(held("c-1", "publish", "record", "share the document Nina archive test with one person, to read", false)); got != "asked" {
+	if got := r.k.HoldForConfirmation(held("c-1", "publish", "record", "share the document Nina archive test with one person, to read")); got != "asked" {
 		t.Fatalf("a share nobody asked for: %s, want asked (answered %v)", got, answered)
 	}
 	if !said("may you share the document Nina archive test") || cards != 1 || len(r.k.ConfirmCards()) != 1 {
@@ -67,7 +68,7 @@ func TestAHeldCallGoesOnlyOnAPersonsAnswer(t *testing.T) {
 	}
 
 	// the same deed again, another call: a new question, no yes carried over; a tap of no drops it
-	if got := r.k.HoldForConfirmation(held("c-2", "publish", "record", "share the document Nina archive test with a group, to comment", false)); got != "asked" || len(answered) != 1 {
+	if got := r.k.HoldForConfirmation(held("c-2", "publish", "record", "share the document Nina archive test with a group, to comment")); got != "asked" || len(answered) != 1 {
 		t.Fatalf("a changed call: %s, answered %v: a new question", got, answered)
 	}
 	if err := r.k.ConfirmTap(ConfirmCard+"c-2", ConfirmNo); err != nil || answered[1] != "c-2:no" {
@@ -77,52 +78,39 @@ func TestAHeldCallGoesOnlyOnAPersonsAnswer(t *testing.T) {
 		t.Errorf("CONTROL: a tap on a card answered already: taken")
 	}
 
-	// the person's own request is the yes
-	if got := r.k.HoldForConfirmation(held("c-3", "remove", "record", "trash the document Nina archive test", true)); got != "released" || len(answered) != 2 || len(r.k.ConfirmCards()) != 0 {
-		t.Fatalf("a trash the person asked for: %s, answered %v", got, answered)
+	// a trash: asked as any deed (no words of theirs are its yes), and their tap releases it
+	if got := r.k.HoldForConfirmation(held("c-3", "remove", "record", "trash the document Nina archive test")); got != "asked" || len(answered) != 2 {
+		t.Fatalf("a trash: %s, answered %v, want asked", got, answered)
+	}
+	if err := r.k.ConfirmTap(ConfirmCard+"c-3", ConfirmYes); err != nil || answered[2] != "c-3:yes" || len(r.k.ConfirmCards()) != 0 {
+		t.Fatalf("their yes on the card: %v %v", err, answered)
 	}
 
 	// always, by a known person's direct message
-	r.k.HoldForConfirmation(held("c-4", "publish", "record", "share the document Nina archive test with one person, to read", false))
-	if !r.k.ConfirmFrom(ViaDirect, "always") || answered[2] != "c-4:always" {
+	r.k.HoldForConfirmation(held("c-4", "publish", "record", "share the document Nina archive test with one person, to read"))
+	if !r.k.ConfirmFrom(ViaDirect, "always") || answered[3] != "c-4:always" {
 		t.Fatalf("an always by direct message: %v", answered)
 	}
 
 	// nobody answers: two minutes, then dropped and said
-	r.k.HoldForConfirmation(held("c-5", "remove", "record", "trash the document Nina test: a public link", false))
+	r.k.HoldForConfirmation(held("c-5", "remove", "record", "trash the document Nina test: a public link"))
 	r.k.confirm.mu.Lock()
 	r.k.confirm.open[0].at -= confirmOpen
 	r.k.confirm.mu.Unlock()
 	r.k.confirmLapse()
-	if len(answered) != 4 || answered[3] != "c-5:no" || !said("Nobody answered") || len(r.k.ConfirmCards()) != 0 {
+	if len(answered) != 5 || answered[4] != "c-5:no" || !said("Nobody answered") || len(r.k.ConfirmCards()) != 0 {
 		t.Fatalf("lapsed: %v, said %v", answered, r.v.notes)
 	}
 }
 
-// What a person's words answer, and which deed their request names.
-func TestAnAnswerIsAShortTurnAndARequestNamesItsDeed(t *testing.T) {
+// What a person's words answer (D1; slice 3 makes it the card's choose).
+func TestAnAnswerIsAShortTurn(t *testing.T) {
 	for words, want := range map[string]string{"Yes": ConfirmYes, "yes, share it": ConfirmYes, "OK go ahead": ConfirmYes,
 		"no": ConfirmNo, "No, leave it.": ConfirmNo, "don't": ConfirmNo, "always": ConfirmAlways, "yes, always": ConfirmAlways,
 		"yes no": "", "not always": "", "what is in the folder": "", "": "",
 		"please share the document with my other account and then read me the list": ""} {
 		if got := answerIn(words); got != want {
 			t.Errorf("%q: %q, want %q", words, got, want)
-		}
-	}
-	for _, c := range []struct {
-		words, deed string
-		want        bool
-	}{{"trash the two test documents", "remove", true}, {"please delete it", "remove", true}, {"share Nina archive test with my other account", "publish", true},
-		{"sharing it with Ana", "publish", true}, {"what is my address", "add", false}, {"which files are in the folder", "remove", false},
-		{"read me the document", "publish", false},
-		// fail closed (the maintainer, 2026-12-11): only the plain or -ing form, never with a denial before it
-		{"read the shared folder and tell me what is in it", "publish", false}, {"do not share that document", "publish", false},
-		{"share the archive with my second account", "publish", true}, {"never trash it", "remove", false}, {"I deleted it", "remove", false},
-		{"don't share it", "publish", false}, {"read the group and tell me what's new", "tell", false},
-		{"tell Ana the meeting moved", "tell", true}, {"send the studio a message", "tell", true}, {"stop putting things there", "add", false},
-		{"putting it on my list", "add", true}, {"throw away the old list", "remove", true}} {
-		if got := NamesDeed(c.words, c.deed); got != c.want {
-			t.Errorf("%q names %s: %v, want %v", c.words, c.deed, got, c.want)
 		}
 	}
 }

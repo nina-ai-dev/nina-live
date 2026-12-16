@@ -47,7 +47,6 @@ func TestHerMessageIsATellDeedHeldForAYes(t *testing.T) {
 	decide, refuse := "released", ""
 	p := &procs{logf: t.Logf,
 		confirm: func(x core.Held) string { held = append(held, x); return decide },
-		turnOf:  func(task string) (string, bool) { return "Nina, send the studio: lunch is at one", task == "t1" },
 		judge: func(plugin, tool, deed, class, _ string) (func(bool), string) {
 			judged = append(judged, strings.Join([]string{plugin, tool, deed, class}, " "))
 			return func(bool) {}, refuse
@@ -61,14 +60,14 @@ func TestHerMessageIsATellDeedHeldForAYes(t *testing.T) {
 		t.Fatalf("CONTROL: a stranger: %s %q, judged %v", st, text, judged)
 	}
 	if st, text := call("t1", "studio"); st != "done" || len(out.got) != 1 || out.got[0] != "g1|lunch is at one" {
-		t.Fatalf("the person's own request to the group: %s %q %v", st, text, out.got)
+		t.Fatalf("released by her registry: %s %q %v", st, text, out.got)
 	}
-	if judged[0] != "chat chat_send tell group" || !held[0].Requested || held[0].Deed != "tell" || held[0].Class != "group" {
+	if judged[0] != "chat chat_send tell group" || held[0].Deed != "tell" || held[0].Class != "group" {
 		t.Fatalf("its deed: %v %+v", judged, held[0])
 	}
 	decide = "asked"
-	if st, _ := call("t2", "studio"); st != "pending" || len(out.got) != 1 || held[1].Requested {
-		t.Fatalf("her own idea is asked: %s, sent %v, requested %v", st, out.got, held[1].Requested)
+	if st, _ := call("t2", "studio"); st != "pending" || len(out.got) != 1 {
+		t.Fatalf("asked: %s, sent %v", st, out.got)
 	}
 	if _, err := held[1].Answer(core.ConfirmNo); err != nil || len(out.got) != 1 {
 		t.Fatalf("a no sent it: %v %v", err, out.got)
@@ -108,7 +107,6 @@ func TestASendToANameTwoAnswerToAsksWhich(t *testing.T) {
 	var judged []string
 	p := &procs{logf: t.Logf,
 		confirm: func(core.Held) string { return "released" },
-		turnOf:  func(string) (string, bool) { return "send Tomas: lunch is at one", true },
 		judge: func(plugin, tool, deed, class, _ string) (func(bool), string) {
 			judged = append(judged, deed+" "+class)
 			return func(bool) {}, ""
@@ -154,13 +152,7 @@ func TestTwoOfOneNameAreACardAndTheChoiceSends(t *testing.T) {
 	var judged []string
 	var offered []core.Which
 	p := &procs{logf: t.Logf,
-		confirm: func(h core.Held) string {
-			if !h.Requested {
-				return "asked"
-			}
-			return "released"
-		},
-		turnOf: func(task string) (string, bool) { return "send Tomas a message: lunch is at one", task == "t1" },
+		confirm: func(core.Held) string { return "released" }, // her registry's word (no words of theirs are a yes)
 		judge: func(plugin, tool, deed, class, _ string) (func(bool), string) {
 			judged = append(judged, deed+" "+class)
 			return func(bool) {}, ""

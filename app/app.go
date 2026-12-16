@@ -735,7 +735,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"), clock: clockOf(c),
 		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
 		judge:   k.JudgeDeedAs,
-		confirm: k.HoldForConfirmation, turnOf: a.taskTurn, confirmFrom: k.ConfirmFrom, which: k.OfferWhich, it: k.ItFor,
+		confirm: k.HoldForConfirmation, confirmFrom: k.ConfirmFrom, which: k.OfferWhich, it: k.ItFor,
 		ready:   k.StockReady, // a provider ready: its stock looked at (core/stock.go)
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
 		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }, world: k.World, taste: k.Taste,
@@ -1676,17 +1676,3 @@ func weatherSource(w *weather.Source) string {
 
 // errConfirmNotYours: her model's choose given a held call's card (core/confirm.go): never hers to answer.
 var errConfirmNotYours = errors.New("this question is the person's to answer, on her screen or in their own words: not yours")
-
-// taskTurn: the person's words in the turn that asked for a task, for her registry: a turn at her devices (the
-// dialogue gate's), or a known person's direct message (her channels'); never a group's.
-func (a *App) taskTurn(task string) (string, bool) {
-	if a.gate != nil {
-		if w, ok := a.gate.TaskTurn(task); ok {
-			return w, true
-		}
-	}
-	if w, ok := a.hooks.turns.Load(task); ok {
-		return w.(string), true
-	}
-	return "", false
-}

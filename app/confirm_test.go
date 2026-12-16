@@ -11,18 +11,14 @@ import (
 )
 
 // A provider's confirmation reaches her registry with the deed of the plugin's tool behind it (its ontology.yaml, put
-// on the call by tied), and the person's own request is the yes only for the deed their turn names: "trash the two
-// test documents" releases a trash in the call itself, not a share the same task makes. What her registry decides at
-// once is carried out in the call; a question leaves it waiting. CONTROLS: a call no deed covers is declined, never
-// asked; with no registry nothing held goes; a task with no person's turn behind it asked for nothing.
+// on the call by tied). No words of the person's turn are its yes (step 6 slice 2: A1's deed words went; a task's
+// lasting deed is never requested from its turn's force alone): her registry decides, and what it decides at once is
+// carried out in the call; a question leaves it waiting. CONTROLS: a call no deed covers is declined, never asked;
+// with no registry nothing held goes.
 func TestAProvidersConfirmationGoesToHerRegistryWithItsDeed(t *testing.T) {
 	var got []core.Held
 	decide := "asked"
-	p := &procs{logf: t.Logf,
-		confirm: func(h core.Held) string { got = append(got, h); return decide },
-		turnOf: func(task string) (string, bool) {
-			return "Nina, trash the two test documents", task == "t1"
-		}}
+	p := &procs{logf: t.Logf, confirm: func(h core.Held) string { got = append(got, h); return decide }}
 	confirm := p.confirmFor("google", func() *wasmplug.Plugin { return nil })
 	cf := wasmplug.Confirmation{ID: "c-1", Server: "drivemcp.googleapis.com", Tool: "trash_file", Question: "Allow nina to use trash_file?"}
 	call := func(task, deed string) context.Context {
@@ -32,19 +28,15 @@ func TestAProvidersConfirmationGoesToHerRegistryWithItsDeed(t *testing.T) {
 	if c, now := confirm(context.Background(), cf); !now || c != wasmplug.No || len(got) != 0 {
 		t.Fatalf("CONTROL: a call no deed covers: %v %v, asked %d", c, now, len(got))
 	}
-	decide = "released"
-	if c, now := confirm(call("t1", "remove"), cf); !now || c != wasmplug.Once || !got[0].Requested || got[0].Deed != "remove" || got[0].Class != "record" {
-		t.Fatalf("a trash the person asked for: %v %v %+v", c, now, got)
+	if c, now := confirm(call("t1", "remove"), cf); now || got[0].Deed != "remove" || got[0].Class != "record" {
+		t.Fatalf("a trash a task makes: %v %v %+v, want asked", c, now, got)
 	}
 	if !strings.Contains(got[0].What, `id "f1"`) || strings.Contains(got[0].What, "evidence") || !strings.Contains(got[0].What, "Allow nina to use trash_file?") {
 		t.Errorf("what she names: %q", got[0].What)
 	}
-	decide = "asked"
-	if c, now := confirm(call("t1", "publish"), cf); now || got[1].Requested {
-		t.Fatalf("a share in the same task: %v %v requested %v: the turn named a trash", c, now, got[1].Requested)
-	}
-	if confirm(call("t2", "remove"), cf); got[2].Requested {
-		t.Errorf("CONTROL: a task with no person's turn behind it: requested")
+	decide = "released"
+	if c, now := confirm(call("t1", "publish"), cf); !now || c != wasmplug.Once {
+		t.Fatalf("released by her registry: %v %v", c, now)
 	}
 	decide = "dropped"
 	if c, now := confirm(call("t1", "remove"), cf); !now || c != wasmplug.No {

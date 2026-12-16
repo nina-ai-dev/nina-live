@@ -22,7 +22,7 @@ import (
 // and only a person's answer settles it. On their yes her host calls the tool again with confirmed: the addresses
 // confirmed. A call's own confirmed is always taken away first: only her host gives it, so her model cannot.
 // Never the person's own request: the words that were misheard are the turn's, so the check is never released by
-// them (Requested false).
+// them.
 
 // confirmedArg: the argument only her host gives, on a person's yes.
 const confirmedArg = "confirmed"

@@ -48,7 +48,7 @@ func TestAPluginsOwnCheckIsHeldForThePersonsYes(t *testing.T) {
 		t.Errorf("CONTROL: the call's own confirmed reached the plugin: %v", seen[0])
 	}
 	h := held[0]
-	if h.Demander != "plugin" || h.Plugin != "google" || h.Tool != "invite" || h.Deed != "invite" || h.Class != "person" || h.Requested ||
+	if h.Demander != "plugin" || h.Plugin != "google" || h.Tool != "invite" || h.Deed != "invite" || h.Class != "person" ||
 		!strings.Contains(h.What, "zed@example.net (spelled: z e d, at example dot net)") {
 		t.Errorf("the held call: %+v", h)
 	}
@@ -85,7 +85,7 @@ func TestADraftToAnAddressNotInTheBookWaitsForTheYes(t *testing.T) {
 		confirm: func(h core.Held) string { held = append(held, h); return "asked" }}
 	mail := withMail(listed, func() *procs { return p })[0]
 	st, text := mail.Call(context.Background(), map[string]any{"action": "draft", "to": "zed@example.net", "body": "Hi", "confirmed": "zed@example.net"})
-	if st != "pending" || len(held) != 1 || held[0].Deed != "add" || held[0].Class != "record" || held[0].Requested {
+	if st != "pending" || len(held) != 1 || held[0].Deed != "add" || held[0].Class != "record" {
 		t.Fatalf("held: %s %q %+v", st, text, held)
 	}
 	if strings.Contains(got()[0], "confirmed") {
