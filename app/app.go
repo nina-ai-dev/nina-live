@@ -986,6 +986,28 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			k.Presence(core.Presence{Present: p.Present, Near: p.Near, InReach: p.InReach, Distance: p.Distance, Trend: p.Trend})
 			return true, nil
 		}
+		if action == "count" { // her scanner's counts in her room (core/occupancy.go): {"bluetooth": N, "network": N},
+			// either or both; counts only, never an address
+			if c.Radar != nil && !*c.Radar {
+				return true, nil // her speakers are not where the radar and the scanner are
+			}
+			var counts map[string]int
+			if err := json.Unmarshal([]byte(arg), &counts); err != nil || len(counts) == 0 {
+				return true, fmt.Errorf("count: %q (JSON: bluetooth, network: counts)", arg)
+			}
+			for _, source := range core.CountSources {
+				if n, ok := counts[source]; ok {
+					if err := k.Count(source, n); err != nil {
+						return true, err
+					}
+					delete(counts, source)
+				}
+			}
+			if len(counts) > 0 {
+				return true, fmt.Errorf("count: %v are none of %v", counts, core.CountSources)
+			}
+			return true, nil
+		}
 		if action == "dnd" { // do-not-disturb from her settings card or the person's phone (core/quiet.go): "on" or
 			// "off", optionally "on phone" (where it was set; the card's by default)
 			v, ref, _ := strings.Cut(strings.TrimSpace(arg), " ")

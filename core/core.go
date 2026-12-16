@@ -1352,13 +1352,14 @@ func (k *Core) Presence(p Presence) {
 		r.SetReach(0) // nobody: her voice carries to the bubble's edge, as the person set it
 	}
 	k.mu.Lock()
-	prev := k.presence
+	prev, seen := k.presence, k.presenceSeen
 	k.presence, k.presenceSeen = p, true
 	empty := k.emptySince
 	if !p.Present && prev.Present {
 		k.emptySince = k.Cfg.Now()
 	}
 	k.mu.Unlock()
+	k.radarToWorld(p.Present, prev.Present, !seen) // her room's radar in the world (occupancy.go)
 	if p.Present == prev.Present && p.Near == prev.Near {
 		return
 	}

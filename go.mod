@@ -6,7 +6,7 @@ require (
 	filippo.io/edwards25519 v1.2.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261216062645-36474d83cc5c
-	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261216055959-45fd662cd884
+	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261216073826-367e785ae233
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261215111617-6fba719e5924
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/sky-valley/pi v1.6.32
