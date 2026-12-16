@@ -255,6 +255,7 @@ type Core struct {
 	presence     Presence          // the radar's last reading
 	emptySince   float64           // when the radar last saw the place become empty (0: not yet)
 	presenceSeen bool              // a presence was ever reported (a radar): nobody there is known, not only nobody seen
+	nobodyNear   atomic.Bool       // the radar's last reading: nobody near her (a reading for her rules: quiet.go)
 	machineHot   bool              // her machine is past its limit (machine.go)
 	seenState
 	settings   Settings // her screens' settings (core/settings.go)
@@ -1354,6 +1355,7 @@ func (k *Core) Presence(p Presence) {
 	k.mu.Lock()
 	prev := k.presence
 	k.presence, k.presenceSeen = p, true
+	k.nobodyNear.Store(!p.Near)
 	empty := k.emptySince
 	if !p.Present && prev.Present {
 		k.emptySince = k.Cfg.Now()

@@ -43,6 +43,11 @@ func (k *Core) quietNow() bool {
 	return k.Cfg.Quiet != nil && k.Cfg.Quiet()
 }
 
+// nobody_near, the other reading of who is near (World, gate.go): her radar's last reading has nobody near her (1.5 m),
+// and no paired phone of the owner's is near. Her rules keep a plain word (a greeting, a remark) while something that
+// minds noise goes on (a meeting) and nobody is near (agency tell_hushed; methodology/OFFICE-SENSING.md 4.1): nothing
+// is said across the room. No radar: not known, no reading, and the word is said as before.
+
 // ownerNear: a reading for her rules, the owner's paired phone is near her (docs/design/near-phone.md; the
 // maintainer, 2026-12-07). Her rules decide what it approves (owner_near_approves, the office's consent).
 func (k *Core) ownerNear() bool {

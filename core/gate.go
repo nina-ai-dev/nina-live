@@ -54,6 +54,8 @@ func (k *Core) gateOf(d metishome.DirectorImage) (metishome.DirectorGate, error)
 		}
 		if k.ownerNear() { // a reading: the owner's paired phone is near her (quiet.go)
 			world = append(world, "owner_near")
+		} else if k.nobodyNear.Load() { // a reading: her radar sees nobody near her (quiet.go)
+			world = append(world, "nobody_near")
 		}
 		world = append(world, k.levelAtoms()...)             // the home's levels (core/levels.go)
 		world = append(world, k.comingAtoms()...)            // what is planned for today (core/coming.go)

@@ -1,6 +1,8 @@
 package core
 
 import (
+	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -94,6 +96,49 @@ func TestSomebodyWhoLingersMayHearOneRemark(t *testing.T) {
 	time.Sleep(600 * time.Millisecond)
 	if n := remarks(); n != 1 {
 		t.Fatalf("a remark to nobody: %d", n)
+	}
+}
+
+// A meeting going on (it minds noise): somebody coming in is not greeted across the room, only when they come near
+// her (OFFICE-SENSING.md 4.1; agency tell_hushed over the radar's nobody_near). CONTROL: the same arrival near her.
+func TestAMeetingHoldsTheGreetingUnlessTheyComeNear(t *testing.T) {
+	rigConfig = func(c *Config) { c.GreetAfter = time.Millisecond } // before her loop runs
+	t.Cleanup(func() { rigConfig = nil })
+	r := newRig(t, tasks.All)
+	rigConfig = nil
+	if r.k.gate == nil || !r.k.gate.L.T.Preds["nobody_near"] {
+		t.Skip("no ontology, or one before nobody_near")
+	}
+	greetings := func() (said, held int) {
+		time.Sleep(300 * time.Millisecond)
+		err := r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+			var d struct{ Said bool }
+			if e.Kind == "greeting" && json.Unmarshal(e.Data, &d) == nil {
+				if d.Said {
+					said++
+				} else {
+					held++
+				}
+			}
+			return nil
+		}, "presence")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if _, err := r.k.tellHeld(r.k.gate, "noted(begin,meeting)"); err != nil {
+		t.Fatal(err)
+	}
+	r.k.Presence(Presence{Present: true, Distance: 3}) // in the doorway, the meeting going on
+	if said, held := greetings(); said != 0 || held != 1 {
+		t.Fatalf("an arrival across the room in a meeting: %d said, %d held", said, held)
+	}
+	r.k.Presence(Presence{})
+	time.Sleep(20 * time.Millisecond)
+	r.k.Presence(Presence{Present: true, Near: true, Distance: 1}) // CONTROL: comes in and up to her
+	if said, held := greetings(); said != 1 || held != 1 {
+		t.Fatalf("an arrival near her in a meeting: %d said, %d held", said, held)
 	}
 }
 
