@@ -94,10 +94,44 @@ func TestTheHostContractIsHerPorts(t *testing.T) {
 			t.Errorf("%s: in the host contract, and neither a predicate of her image nor one of her aims", n)
 		}
 	}
-	if unstated, _ := contractGaps(her, append(slices.Clone(hostContract), "pondering")); !slices.Equal(unstated, []string{"pondering"}) {
-		t.Errorf("CONTROL: her host acts on pondering, which her port does not state, and it is not found: %v", unstated)
+	// CONTROLs on her port itself, one per direction: (a) her port without one of its host_reads rows; (b) her port
+	// declaring one more of her predicates (beyond: hers, read by no host) as read by her host
+	raw, err := os.ReadFile(filepath.Join(ontologyOf(r.k.Cfg), "port", "her.rows"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, unhandled := contractGaps(her, hostContract[1:]); !slices.Equal(unhandled, []string{hostContract[0]}) {
-		t.Errorf("CONTROL: her port states %s, which no host handles, and it is not found: %v", hostContract[0], unhandled)
+	edited := func(drop, add string) ontolink.Rows {
+		var out []string
+		on := false
+		for _, l := range strings.Split(string(raw), "\n") {
+			f := strings.Fields(l)
+			if len(f) > 0 && f[0] != "h" {
+				on = len(f) == 2 && f[0] == "H" && f[1] == "host_reads"
+			}
+			if on && len(f) == 2 && f[0] == "h" && f[1] == drop {
+				continue
+			}
+			out = append(out, l)
+			if on && len(f) == 2 && f[0] == "H" && add != "" {
+				out = append(out, "h "+add)
+			}
+		}
+		rows, err := ontolink.ReadRows(strings.Join(out, "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	if !r.k.gate.L.T.Preds["beyond"] || slices.Contains(hostContract, "beyond") {
+		t.Fatalf("CONTROL (b) needs beyond: a predicate of hers that no host handles")
+	}
+	if unstated, unhandled := contractGaps(edited("doing", ""), hostContract); !slices.Equal(unstated, []string{"doing"}) || len(unhandled) != 0 {
+		t.Errorf("CONTROL (a): her port without host_reads(doing), and the check holds: unstated %v, unhandled %v", unstated, unhandled)
+	}
+	if unstated, unhandled := contractGaps(edited("", "beyond"), hostContract); !slices.Equal(unhandled, []string{"beyond"}) || len(unstated) != 0 {
+		t.Errorf("CONTROL (b): her port declares host_reads(beyond), which no host handles, and the check holds: unstated %v, unhandled %v", unstated, unhandled)
+	}
+	if unstated, unhandled := contractGaps(edited("", ""), hostContract); len(unstated)+len(unhandled) != 0 {
+		t.Errorf("her port as it is, re-read: %v %v", unstated, unhandled)
 	}
 }
