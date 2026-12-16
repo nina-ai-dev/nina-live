@@ -124,14 +124,27 @@ func (r rulesAsking) Ask(q metishome.Request) (metishome.Verdict, error) {
 
 // Done: a deed her acting task asked, done, is the round's gain (pursuit.go taskRound). Only a deed: the ticket says
 // a read (a question, a plugin's own verb) and a read is no gain (claudia's pass 2: an air QUERY as herself counted).
+// A deed a person's own call carried out (the voice's, a panel's, a task of theirs) is hers to see through under the
+// switch: one carrier (step 6, slice 1: memberCalled).
 func (r rulesAsking) Done(q metishome.Request, v metishome.Verdict, o metishome.Outcome) error {
 	err := r.Gate.Done(q, v, o)
-	if t, ok := v.Token.(ontolink.Ticket); ok && q.Role == FromHerTask && o.Status == "done" && !t.Read {
+	t, ok := v.Token.(ontolink.Ticket)
+	deed := ok && o.Status == "done" && !t.Read // a deed done, not a read
+	if deed && q.Role == FromHerTask {
 		r.k.loop.mu.Lock()
 		r.k.loop.actedN++
 		r.k.loop.mu.Unlock()
 	}
+	if deed && personsCall(q.Role) && t.Deed != "" && t.Class != "" && r.k.member() {
+		go r.k.memberCalled(t.Deed, t.Class, o) // not under the service's lock: her rules are told it in a question of its own
+	}
 	return err
+}
+
+// personsCall: a call a person made, by their words or their hand (the voice's tools, a panel's button, a task of
+// theirs); not hers (her proposal, her acting task), nor a routine's, a replay's or a device's own.
+func personsCall(role string) bool {
+	return role == FromVoice || role == FromPanel || role == FromTask
 }
 
 // NoDeed: the card's own bridge says this request is no deed of hers (own: {QUERY: {effects: state}}, or a plugin of

@@ -212,6 +212,10 @@ func (k *Core) memberEnd(aim, q, l, how string) {
 // A deed whose call did not go has had its time at once: the world will not answer it (its receipt is written expired).
 func (k *Core) memberDo(d, c string) {
 	key := d + "," + c
+	if _, out := k.receipts()[key]; out { // carried already: by a person's own call (memberCalled), or before a restart
+		k.memberUnhold("doing", key)
+		return
+	}
 	if !k.loopMay() && !k.memberTheirs(key) { // quiet holds what her rules take up on their own (O6)
 		k.memberHold("doing", key)
 		return
@@ -304,6 +308,24 @@ func (k *Core) memberDo(d, c string) {
 		said := k.loopOffer(r.plugin+","+r.verb+","+key, words, "a wish of the person's")
 		k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "cannot: " + said, "why": cannot})
 	}
+}
+
+// memberCalled: a deed a person's own call carried out (step 6, slice 1: one carrier). Its receipt is written as for a
+// deed of hers, and her rules are told called(D, K): it is her doing (pursuit called_doing), its done told once when
+// its span is over (memberDue), and a wish it is a way for waits on it. memberDo carries nothing whose receipt stands,
+// so the deed goes out once, by the person's call. Her rules that do not know the deed take nothing of it.
+func (k *Core) memberCalled(d, c string, o metishome.Outcome) {
+	key := d + "," + c
+	at := k.Cfg.Now()
+	k.mbr.mu.Lock()
+	if k.mbr.carried == nil {
+		k.mbr.carried = map[string]metishome.Outcome{}
+	}
+	k.mbr.carried[key] = o
+	k.mbr.mu.Unlock()
+	k.loopTellAs(herRules, receiptRel(d, c), strconv.FormatFloat(at, 'f', 0, 64), receiptStands)
+	k.loopLog("member", map[string]any{"deed": d, "class": c, "how": "carried: the person's call", "status": o.Status, "text": o.Text})
+	k.memberTold("called(" + key + ")")
 }
 
 // memberRooms: where a deed for the wish for q is done. Where it is read: the rooms that read it as it is now. Nothing

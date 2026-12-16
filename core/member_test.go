@@ -838,3 +838,61 @@ func TestAPursuitIsReadUnderItsTerms(t *testing.T) {
 		t.Errorf("CONTROL: an old key read as a pursuit: %+v", p)
 	}
 }
+
+// ONE CARRIER (step 6, slice 1; step 5 case 20: the voice started the music by its own call, her rules never had it,
+// and her lower music had nothing to lower). A person's own call carries a deed out (the voice begins the bedroom's
+// heater): her host writes its receipt and tells her rules called(begin, heating); it is her doing, the member does not
+// carry it again (one call to the unit), and its done is told once when its span is over (none: no wish waits on it,
+// so at the next beat), and nothing of it is kept after. CONTROLS: before, the voice's
+// deed was nobody's: no called, no doing, no receipt (the hook taken out, this test fails at the first wait); without
+// memberDo's receipt guard, the member carries it a second time.
+func TestAPersonsOwnDeedIsHersOnce(t *testing.T) {
+	h := newMemberHome(t)
+	r := h.open(t)
+	h.cold(t, r)
+	route, ties, ok := r.k.loopBest("begin", "heating")
+	if !ok || len(ties) > 0 || strings.HasPrefix(route.plugin, "tool:") {
+		t.Fatalf("no member's verb begins the heating: %+v %v %v", route, ties, ok)
+	}
+	calls, none := r.k.inRooms(route.plugin, strings.Join(r.k.classRooms("heating"), ","), map[string]any{"intent": route.verb})
+	var bedroom map[string]any
+	for _, c := range calls {
+		if strings.Contains(fmt.Sprint(c["device"]), "bedroom") {
+			bedroom = c
+		}
+	}
+	if bedroom == nil {
+		t.Fatalf("the bedroom heater's call: %v (%s)", calls, none)
+	}
+	if out := r.k.Call(metishome.WithRole(context.Background(), FromVoice), "home_"+route.plugin, bedroom); out.Status != "done" {
+		t.Fatalf("the voice's call: %s %q", out.Status, out.Text)
+	}
+	h.heaterOn(t)
+	waitFor(t, "her rules told the person's deed", func() bool { return slices.Contains(toldHer(r, "called("), "called(begin,heating)") })
+	// her doing, or already over: no wish waits on it, so its span is none, and the next beat tells it done
+	waitFor(t, "the deed hers", func() bool {
+		return slices.Contains(keptOf(r, "doing("), "doing(begin,heating)") || slices.Contains(toldHer(r, "done("), "done(begin,heating)")
+	})
+	if called := rows(r, "member"); !slices.ContainsFunc(called, func(row map[string]any) bool {
+		return row["how"] == "carried: the person's call" && row["deed"] == "begin" && row["class"] == "heating"
+	}) {
+		t.Fatal("no receipt written for the person's deed")
+	}
+	select {
+	case c := <-h.calls.calls:
+		if strings.HasPrefix(c, "unit u1 ") && strings.Contains(c, "heat") {
+			t.Fatalf("the heating was carried again: %s", c)
+		}
+	case <-time.After(1500 * time.Millisecond):
+	}
+	if got := carried(r, "begin", "heating"); len(got) != 1 {
+		t.Errorf("carried %v, want once (the person's call)", got)
+	}
+	h.clock.pass(1)
+	r.k.memberBeat()
+	waitFor(t, "its done told", func() bool { return slices.Contains(toldHer(r, "done("), "done(begin,heating)") })
+	waitFor(t, "nothing of it kept", func() bool { return len(keptOf(r, "doing(")) == 0 })
+	if d := toldHer(r, "done("); len(d) != 1 {
+		t.Errorf("done told %v, want once", d)
+	}
+}
