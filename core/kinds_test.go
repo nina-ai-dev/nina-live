@@ -281,3 +281,44 @@ func TestAVentilationUnitKeepsItsAiringAndItsHeating(t *testing.T) {
 		t.Errorf("CONTROL: the living room's unit is not the bedroom's: %v", got)
 	}
 }
+
+// boiler: a water heater (ha.llp known_as water_heater), whose temperature is set like a thermostat's.
+var boiler = semhome.DDevice{UID: "boil", Name: "Boiler", Room: "k1", Kind: "water_heater", Entity: "water_heater.boiler",
+	Can: []string{"power", "level"}, Read: map[string]map[string]string{"power": {"off": "off", "*": "on"}},
+	Levels: map[string]semhome.Bounds{"temperature": {Min: &boilerMin, Max: &boilerMax}}}
+
+var boilerMin, boilerMax = 30.0, 75.0
+
+// A PERSON'S VERB IS NEVER HERS (the Fire, 2026-12-16: her acting task for "make it warmer", the comfort card having
+// refused it twice, set the living room's thermostat from 83 to 85 through the devices card). The devices card's
+// port says SET is a person's verb (persons(set)): her own call of it, as her acting task's, is declined by her link
+// (metis-runtime ontolink: Her) before any deed is asked, and the boiler is sent nothing. Before the link knew it,
+// her task's SET reached the boiler (orders [set water_heater.boiler]). CONTROLS: the person's own SET on the same
+// boiler goes (the refusal is the verb's, not the device's); ON, a verb that is hers too, still turns the lamp on
+// for her task.
+func TestAPersonsVerbIsNeverHers(t *testing.T) {
+	set := map[string]any{"intent": "SET", "device": "Boiler", "what": "temperature", "value": "60"}
+	k, home := kindsRig(t, "", boiler)
+	for _, e := range []string{"light.counter", "water_heater.boiler"} {
+		k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}})
+	}
+	out := k.Call(metishome.WithRole(context.Background(), FromHerTask), "home_devices", set)
+	t.Logf("her task's SET: %s: %s", out.Status, out.Text)
+	if out.Status == "done" || len(home.orders()) != 0 {
+		t.Fatalf("her task's SET on the boiler went: %s %q, orders %v", out.Status, out.Text, home.orders())
+	}
+	if !strings.Contains(out.Text, "person") {
+		t.Errorf("her task is not told whose verb it is: %q", out.Text)
+	}
+	out = k.Call(metishome.WithRole(context.Background(), FromHerTask), "home_devices", map[string]any{"intent": "ON", "device": "Counter lamp"})
+	if out.Status != "done" || !slices.Equal(home.orders(), []string{"turn_on light.counter"}) {
+		t.Errorf("her task's ON on the lamp: %s %q, orders %v", out.Status, out.Text, home.orders())
+	}
+	k2, home2 := kindsRig(t, "", boiler)
+	k2.World.Apply(semhome.Event{At: k2.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "water_heater.boiler", State: "off"}})
+	out = k2.Call(context.Background(), "home_devices", set)
+	t.Logf("the person's SET: %s: %s, orders %v", out.Status, out.Text, home2.orders())
+	if out.Status != "done" || !slices.Equal(home2.orders(), []string{"set water_heater.boiler"}) {
+		t.Errorf("CONTROL: the person's own SET on the boiler: %s %q, orders %v", out.Status, out.Text, home2.orders())
+	}
+}
