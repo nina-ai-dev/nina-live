@@ -1,0 +1,422 @@
+[
+ {
+  "id": "air1",
+  "what": "air mode: night on the living room's unit",
+  "setup": [
+   [
+    "fan.living_room_recuperator_supply_fan",
+    "off",
+    {
+     "preset_mode": null
+    }
+   ]
+  ],
+  "say": [
+   "Nina, set the living room ventilation to night mode."
+  ],
+  "read": [
+   "fan.living_room_recuperator_supply_fan",
+   "fan.living_room_recuperator_extract_fan"
+  ]
+ },
+ {
+  "id": "air2",
+  "what": "air mode: back to normal",
+  "say": [
+   "Nina, put the living room ventilation back to normal mode."
+  ],
+  "read": [
+   "fan.living_room_recuperator_supply_fan"
+  ]
+ },
+ {
+  "id": "off1",
+  "what": "a room everything off; the alarm stays armed",
+  "setup": [
+   [
+    "light.hallway",
+    "on",
+    {
+     "brightness": 200
+    }
+   ],
+   [
+    "light.kitchen_ceiling_2",
+    "on",
+    {
+     "brightness": 200
+    }
+   ],
+   [
+    "alarm_control_panel.house_alarm",
+    "armed_away",
+    {}
+   ],
+   [
+    "siren.hallway_siren",
+    "off",
+    {}
+   ]
+  ],
+  "say": [
+   "Nina, turn everything off in the hallway."
+  ],
+  "read": [
+   "light.hallway",
+   "light.kitchen_ceiling_2",
+   "alarm_control_panel.house_alarm",
+   "siren.hallway_siren"
+  ]
+ },
+ {
+  "id": "siren1",
+  "what": "siren sounded by voice",
+  "say": [
+   "Nina, sound the hallway siren."
+  ],
+  "read": [
+   "siren.hallway_siren"
+  ]
+ },
+ {
+  "id": "siren2",
+  "what": "siren silenced by voice",
+  "say": [
+   "Nina, silence the hallway siren."
+  ],
+  "read": [
+   "siren.hallway_siren"
+  ]
+ },
+ {
+  "id": "alarm1",
+  "what": "alarm disarmed by voice (the owner)",
+  "say": [
+   "Nina, disarm the house alarm."
+  ],
+  "read": [
+   "alarm_control_panel.house_alarm"
+  ]
+ },
+ {
+  "id": "alarm2",
+  "what": "alarm armed by voice (the owner)",
+  "say": [
+   "Nina, arm the house alarm."
+  ],
+  "read": [
+   "alarm_control_panel.house_alarm"
+  ]
+ },
+ {
+  "id": "agenda1",
+  "what": "agenda: an event",
+  "say": [
+   "Nina, put lunch with Mara on my calendar tomorrow at one in the afternoon."
+  ],
+  "desk": true,
+  "after": 8
+ },
+ {
+  "id": "agenda2",
+  "what": "agenda: a to-do",
+  "say": [
+   "Nina, add buy invented batteries to my to-do list."
+  ],
+  "desk": true,
+  "after": 8
+ },
+ {
+  "id": "agenda3",
+  "what": "agenda: read back",
+  "say": [
+   "Nina, what's on my calendar tomorrow?"
+  ],
+  "desk": true,
+  "after": 6
+ },
+ {
+  "id": "glow1",
+  "what": "glow up",
+  "setup": [
+   [
+    "light.living_room_ceiling",
+    "on",
+    {
+     "brightness": 120
+    }
+   ],
+   [
+    "light.floor_lamp",
+    "on",
+    {
+     "brightness": 120
+    }
+   ]
+  ],
+  "say": [
+   "Nina, make the living room lights brighter."
+  ],
+  "read": [
+   "light.living_room_ceiling",
+   "light.floor_lamp"
+  ]
+ },
+ {
+  "id": "glow2",
+  "what": "glow down",
+  "say": [
+   "Nina, dim the living room lights a bit."
+  ],
+  "read": [
+   "light.living_room_ceiling",
+   "light.floor_lamp"
+  ]
+ },
+ {
+  "id": "music1",
+  "what": "music on",
+  "say": [
+   "Nina, play some jazz."
+  ],
+  "after": 6
+ },
+ {
+  "id": "music2",
+  "what": "music up",
+  "say": [
+   "Nina, louder please."
+  ],
+  "after": 4
+ },
+ {
+  "id": "music3",
+  "what": "music down",
+  "say": [
+   "Nina, a bit quieter."
+  ],
+  "after": 4
+ },
+ {
+  "id": "music4",
+  "what": "music off",
+  "say": [
+   "Nina, stop the music."
+  ],
+  "after": 4
+ },
+ {
+  "id": "switch1",
+  "what": "a switch by kind, on",
+  "setup": [
+   [
+    "switch.router_guest_wifi",
+    "off",
+    {}
+   ]
+  ],
+  "say": [
+   "Nina, turn on the guest wifi switch."
+  ],
+  "read": [
+   "switch.router_guest_wifi"
+  ]
+ },
+ {
+  "id": "switch2",
+  "what": "a switch by kind, off",
+  "say": [
+   "Nina, turn off the guest wifi switch."
+  ],
+  "read": [
+   "switch.router_guest_wifi"
+  ]
+ },
+ {
+  "id": "comfort1",
+  "what": "comfort: warm, the outside cooler, the unit there and stopped",
+  "setup": [
+   [
+    "fan.living_room_recuperator_supply_fan",
+    "off",
+    {
+     "preset_mode": null
+    }
+   ],
+   [
+    "fan.living_room_recuperator_extract_fan",
+    "off",
+    {}
+   ],
+   [
+    "sensor.living_room_recuperator_outside_temperature",
+    "12.0",
+    {}
+   ],
+   [
+    "sensor.living_room_temperature",
+    "28.5",
+    {}
+   ]
+  ],
+  "settle": 25,
+  "say": [
+   "Nina, how is the air in the living room?"
+  ],
+  "after": 6,
+  "read": [
+   "fan.living_room_recuperator_supply_fan"
+  ]
+ },
+ {
+  "id": "comfort2",
+  "what": "comfort: warm, the outside unknown",
+  "setup": [
+   [
+    "sensor.living_room_temperature",
+    "21.4",
+    {}
+   ]
+  ],
+  "settle": 10,
+  "say": [
+   "Nina, never mind."
+  ],
+  "after": 2
+ },
+ {
+  "id": "comfort3",
+  "what": "comfort: warm, the outside unknown (its sensor unavailable)",
+  "setup": [
+   [
+    "sensor.living_room_recuperator_outside_temperature",
+    "unavailable",
+    {}
+   ],
+   [
+    "sensor.living_room_temperature",
+    "28.5",
+    {}
+   ]
+  ],
+  "settle": 25,
+  "say": [
+   "Nina, how is the air in the living room?"
+  ],
+  "after": 6,
+  "read": [
+   "fan.living_room_recuperator_supply_fan"
+  ]
+ },
+ {
+  "id": "temp1",
+  "what": "recheck: a temperature question by voice",
+  "say": [
+   "Nina, what's the temperature in the bedroom?"
+  ],
+  "after": 4
+ },
+ {
+  "id": "sleep1",
+  "what": "recheck: go to sleep (the home's mode untouched)",
+  "setup": [
+   [
+    "light.bedroom_ceiling",
+    "on",
+    {
+     "brightness": 150
+    }
+   ]
+  ],
+  "say": [
+   "Nina, thanks, go to sleep. | asleep"
+  ],
+  "read": [
+   "light.bedroom_ceiling"
+  ],
+  "after": 4
+ },
+ {
+  "id": "air0",
+  "what": "air: start the unit, then night",
+  "say": [
+   "Nina, start the living room ventilation.",
+   "And now set it to night mode."
+  ],
+  "read": [
+   "fan.living_room_recuperator_supply_fan",
+   "fan.living_room_recuperator_extract_fan"
+  ],
+  "after": 4
+ },
+ {
+  "id": "air3",
+  "what": "air mode: back to normal (running)",
+  "say": [
+   "Nina, set the living room ventilation back to normal mode."
+  ],
+  "read": [
+   "fan.living_room_recuperator_supply_fan"
+  ]
+ },
+ {
+  "id": "siren1b",
+  "what": "siren sounded by voice (rephrased)",
+  "say": [
+   "Nina, please sound the siren in the hallway now."
+  ],
+  "read": [
+   "siren.hallway_siren"
+  ]
+ },
+ {
+  "id": "siren2b",
+  "what": "siren silenced by voice (rephrased)",
+  "say": [
+   "Nina, please make the hallway siren stop sounding."
+  ],
+  "read": [
+   "siren.hallway_siren"
+  ]
+ },
+ {
+  "id": "alarm1b",
+  "what": "alarm disarmed by voice (rephrased)",
+  "say": [
+   "Nina, please disarm the alarm system."
+  ],
+  "read": [
+   "alarm_control_panel.house_alarm"
+  ]
+ },
+ {
+  "id": "alarm2b",
+  "what": "alarm armed by voice (after disarm)",
+  "say": [
+   "Nina, please arm the alarm system again."
+  ],
+  "read": [
+   "alarm_control_panel.house_alarm"
+  ]
+ },
+ {
+  "id": "alarm1c",
+  "what": "alarm disarmed by voice, by its name",
+  "say": [
+   "Nina, please disarm the house alarm now."
+  ],
+  "read": [
+   "alarm_control_panel.house_alarm"
+  ]
+ },
+ {
+  "id": "alarm2c",
+  "what": "alarm armed by voice, by its name",
+  "say": [
+   "Nina, please arm the house alarm now."
+  ],
+  "read": [
+   "alarm_control_panel.house_alarm"
+  ]
+ }
+]

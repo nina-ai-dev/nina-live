@@ -1,0 +1,4 @@
+{"now": "2026-12-16 09:00", "zone": "Europe/Bucharest", "speed": 1,
+ "calendar": [{"id": "e1", "summary": "Dentist", "start": "2026-12-17 10:00", "end": "2026-12-17 11:00", "note": "", "location": "Invented St. 1", "guests": []}],
+ "lists": [{"title": "My tasks", "items": [{"title": "Water the invented plants", "due": "2026-12-18", "note": ""}]}],
+ "mail": [], "files": [], "arrivals": []}
