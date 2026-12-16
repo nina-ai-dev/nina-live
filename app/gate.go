@@ -120,12 +120,15 @@ func withEvidence(schema any) any {
 	// tokens her voice's tools cost on every call)
 	props["act"] = map[string]any{"type": "string", "enum": acts, "description": "what the person's turn was, for this call (Acts)"}
 	props["for_minutes"] = map[string]any{"type": "number", "description": "only for a limited time they asked for: its minutes (Acts)"}
+	// act and evidence are required on every call: a model fills a required field far more often than it follows a
+	// sentence asking for it (before 2026-12-16, 56 of 89 logged requests came with no quote, and a request with none
+	// is now held for the person's yes: s-2d98c0b9 step 6 slice 2)
 	if req, ok := s["required"].([]any); ok {
-		out["required"] = append(append([]any{}, req...), "act")
+		out["required"] = append(append([]any{}, req...), "act", "evidence")
 	} else {
-		out["required"] = []any{"act"}
+		out["required"] = []any{"act", "evidence"}
 	}
-	props["evidence"] = map[string]any{"type": "string", "description": "their words this call is about, quoted exactly; a request always has them (Acts)"}
+	props["evidence"] = map[string]any{"type": "string", "description": "their words this call is about, quoted exactly (Acts)"}
 	props["also"] = map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 		"description": "other steps their words name that this call does not do (Acts)"}
 	out["properties"] = props
