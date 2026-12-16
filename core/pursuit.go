@@ -333,7 +333,7 @@ func (k *Core) pursuitEnded(p pursuit, l, how string) {
 		// said once, as news: giving up is no idea to offer and nothing waits for a yes (localhost, 2026-12-11: it was
 		// an open idea, "offer, do on a yes", in her context)
 		go k.loopSayNews(aim+","+q, fmt.Sprintf("I am not getting further with the %s (%s): I stop here. It is %s here now",
-			plainWord(q), why, firstNonEmpty(k.loopLevel(q, "here"), "not known")), "her rules gave the wish up: "+how)
+			plainWord(q), why, firstNonEmpty(k.loopLevel(q, k.herVals().here), "not known")), "her rules gave the wish up: "+how)
 	case how == "satisfied":
 		words = fmt.Sprintf("why the %s is %s here is known now", plainWord(q), l)
 		k.loop.mu.Lock()
@@ -407,7 +407,7 @@ func (k *Core) pursueWish(q, l, cur string, helped bool) {
 	// its question still to be raised (localhost, 2026-12-11: "I would like it warmer" took up a wish of eight with no
 	// question and no asker). Told in a later beat, her rules raise it from the budget the world keeps
 	// (nina-narratives ontology/pursuit raise_question_later)
-	if _, asked := k.pursuitOf("question", q); !asked && !helped && cur != "" && cur != "fair" {
+	if _, asked := k.pursuitOf("question", q); !asked && !helped && cur != "" && cur != k.herVals().fair {
 		atoms = append(atoms, fmt.Sprintf("raise(%s,%s,%s,%s)", q, cur, q, l))
 		k.loopTellAs(herRules, "asker_question_"+q, "person", pursuitStands) // the wish's asker is its question's too
 	}
@@ -430,7 +430,7 @@ func (k *Core) pursuitEdge(q string) []string {
 	if !ok || p.budget == "" {
 		return nil
 	}
-	if k.servedWish(q) && k.loopLevel(q, "here") != p.l { // its question is its round now: it paid for it (claudia's
+	if k.servedWish(q) && k.loopLevel(q, k.herVals().here) != p.l { // its question is its round now: it paid for it (claudia's
 		return nil // pass 2: each step of the question took one from the wish too); a reading as wished still counts
 	}
 	return []string{"round(" + p.args() + ")"}
@@ -565,7 +565,7 @@ func (k *Core) taskRound(task string, turn int) (words string, stop, mine bool) 
 	if run.closing {
 		return "", true, true
 	}
-	gain, level := "", k.loopLevel(run.q, "here")
+	gain, level := "", k.loopLevel(run.q, k.herVals().here)
 	switch {
 	case level != run.level:
 		gain = "moved"
@@ -630,7 +630,7 @@ func (k *Core) pursueAct(q, l string) {
 		}
 	}
 	k.loop.mu.Unlock()
-	cur := firstNonEmpty(k.loopLevel(q, "here"), "not known")
+	cur := firstNonEmpty(k.loopLevel(q, k.herVals().here), "not known")
 	// her planner's way, in the goal: the first step can act (localhost, 2026-12-14: told to "ask the rules first: plan,
 	// or consider with what=wanted", its first call was refused and its second, plan, brought nothing new: its patience
 	// was at zero before the first deed)
@@ -664,7 +664,7 @@ func (k *Core) pursueAct(q, l string) {
 
 // pursuitBody: the task that is a pursuit's body, from its start to its end.
 func (k *Core) pursuitBody(task, aim, q, l string, done <-chan struct{}) {
-	level := k.loopLevel(q, "here")
+	level := k.loopLevel(q, k.herVals().here)
 	k.loop.mu.Lock()
 	if k.loop.running == nil {
 		k.loop.running = map[string]*pursuitRun{}
@@ -787,7 +787,7 @@ func (k *Core) pursuitResume() {
 		case "question":
 			go k.loopSearch(q, l)
 		case "wish":
-			if k.member() && l == "fair" { // the unit's own: its ways are her rules', no task acts on it
+			if k.member() && l == k.herVals().fair { // the unit's own: its ways are her rules', no task acts on it
 				continue
 			}
 			go k.pursueAct(q, l)

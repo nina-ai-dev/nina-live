@@ -93,7 +93,7 @@ func levelOf(c carrier, atoms map[string]bool) string {
 // roomsAt: the keys (her map's rooms) where a carrier reads the level: high or low where one of its atoms holds there;
 // fair where all its fair atoms hold there. The place of the evidence, so that her own deed acts where the reading
 // moved (the user, 2026-12-11; design/ontology/sensing-and-query.md, decision 4).
-func roomsAt(c carrier, atoms map[string]bool, level string) []string {
+func roomsAt(c carrier, atoms map[string]bool, level, fair string) []string {
 	want := map[string]map[string]string{"high": c.Reads.High, "low": c.Reads.Low, "fair": c.Reads.Fair}[level]
 	if len(want) == 0 {
 		return nil
@@ -109,7 +109,7 @@ func roomsAt(c carrier, atoms map[string]bool, level string) []string {
 	}
 	var out []string
 	for key, n := range count {
-		if level != "fair" || n == len(want) {
+		if level != fair || n == len(want) {
 			out = append(out, key)
 		}
 	}
@@ -123,7 +123,7 @@ type edgeFrame struct{ rooms, words []string }
 
 func (k *Core) edgeFrameOf(e string) (f edgeFrame) {
 	_, x := atomOf(e)
-	if len(x) != 3 || x[1] != "here" || k.World == nil || k.World.Home == nil {
+	if len(x) != 3 || x[1] != k.herVals().here || k.World == nil || k.World.Home == nil {
 		return
 	}
 	f.rooms = k.levelRooms(x[0], x[1], x[2])
@@ -151,7 +151,7 @@ func (k *Core) levelRooms(quality, sphere, level string) []string {
 	var out []string
 	for _, c := range k.carriers {
 		if c.Quality == quality && c.Sphere == sphere {
-			out = append(out, roomsAt(c, h.B.LevelAtoms(c.Reads.Member), level)...)
+			out = append(out, roomsAt(c, h.B.LevelAtoms(c.Reads.Member), level, k.herVals().fair)...)
 		}
 	}
 	sort.Strings(out)
@@ -305,14 +305,14 @@ func (k *Core) tellFramed(edges []string, frames map[string]edgeFrame) {
 		if _, x := atomOf(e); len(x) == 3 {
 			q, s, l := x[0], x[1], x[2]
 			switch m := k.loopEnd(q); {
-			case s != "here" || m == "":
+			case s != k.herVals().here || m == "":
 			case m == l:
 				k.loopReached(q, l) // the level a person wanted is read here now
-			case l == "fair":
+			case l == k.herVals().fair:
 				atoms = append(atoms, "below("+q+","+m+")")
 			}
 		}
-		if _, x := atomOf(e); len(x) == 3 && x[1] == "here" { // a level read anew here: a round of the wish for it
+		if _, x := atomOf(e); len(x) == 3 && x[1] == k.herVals().here { // a level read anew here: a round of the wish for it
 			atoms = append(atoms, k.pursuitEdge(x[0])...)
 		}
 		atoms = k.knownOnly(k.loopAsks(atoms))

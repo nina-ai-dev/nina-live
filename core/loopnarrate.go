@@ -142,7 +142,7 @@ func (k *Core) loopConclusions() (out []string) {
 		rule, cons, _ := strings.Cut(s.Value, "|")
 		b := ruleBindings(rule)
 		if q, l := b["Q"], b["L"]; q != "" && l != "" {
-			if now := k.loopLevel(q, "here"); now != "" && now != l {
+			if now := k.loopLevel(q, k.herVals().here); now != "" && now != l {
 				k.loopTellAs(herRules, s.Relation, "", 0)
 				continue
 			}
