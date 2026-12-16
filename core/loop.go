@@ -1539,6 +1539,11 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 				"to do, and call no device for it yourself."
 		}
 	}
+	// an idea that waits on the person's word for which one is meant (a cannot: 7927da6) is not under way: it takes back
+	// "you are on it", as a member's deed not done does below (A1)
+	if strings.Contains(text, "cannot tell which is meant") {
+		text = strings.ReplaceAll(text, " Tell the person in one sentence that you are on it.", "")
+	}
 	// what the member answered of its deeds meanwhile, last (A1); a deed not done takes back "you are on it"
 	if after, notDone, gone := k.memberSince(since, out); after != "" {
 		if notDone {

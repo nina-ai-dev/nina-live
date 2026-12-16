@@ -68,7 +68,9 @@ func TestWhatIsSaidOfTheWorldGoesThroughHerRules(t *testing.T) {
 	// a mild idea of hers whose verb needs which one is meant (ON, and no light named): it is offered for the person's
 	// word, not said as done (localhost, 2026-12-11; since HOME-MODEL.md §10 step 7 her member devices' ON, offered
 	// without a try: the lights card's mapper had tried it and found no one light)
-	if got := call(map[string]any{"what": "wanted", "quality": "light", "level": "high"}); !strings.Contains(got, "on the person's yes") || strings.Contains(got, "did it just now") {
+	// (since 7927da6 a cannot is said "on the person's word"; CONTROL: nor is she told she is on it)
+	if got := call(map[string]any{"what": "wanted", "quality": "light", "level": "high"}); !strings.Contains(got, "on the person's word") ||
+		strings.Contains(got, "did it just now") || strings.Contains(got, "that you are on it") {
 		t.Fatalf("brighter, and no light named: %s", got)
 	}
 	call(map[string]any{"what": "coming", "occurrence": "storm"})
