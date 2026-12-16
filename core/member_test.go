@@ -524,8 +524,8 @@ func TestWithTheSwitchOffAWishIsAsBefore(t *testing.T) {
 	r.k.lift(thePerson, "is", "freshness", "low", "here", "", "")
 	r.k.lift(thePerson, "going", "", "", "here", "cooking", "")
 	r.k.lift(thePerson, "wanted", "freshness", "fair", "here", "", "")
-	if r.k.placeSaid("pursuit_wish_freshness") != "fair" {
-		t.Errorf("the wish's state is not her world's: %q", r.k.placeSaid("pursuit_wish_freshness"))
+	if r.k.placeSaid(pursuitRel(keyPursuit, "wish", "freshness")) != "fair" {
+		t.Errorf("the wish's state is not her world's: %q", r.k.placeSaid(pursuitRel(keyPursuit, "wish", "freshness")))
 	}
 	if len(rows(r, "member")) > 0 {
 		t.Errorf("member rows with the switch off: %v", rows(r, "member"))
@@ -818,5 +818,23 @@ func TestSoAlreadyIsWhatGoesOnNowNotAtTheLastBeat(t *testing.T) {
 	r.k.loop.mu.Unlock()
 	if !r.k.alreadySo("begin", "airing", refused) {
 		t.Fatalf("the fans on, refused as running, and not so already (her beat had seen it: %v)", seen)
+	}
+}
+
+// The pursuits' keys are terms (s-30d5fdc4, the last of X2's kind): pursuits() reads a pursuit's level, budget,
+// patience and asker under pursuit(A,Q) and the rest, never words cut apart at "_". CONTROL: the old key, told
+// without the migration, is no pursuit.
+func TestAPursuitIsReadUnderItsTerms(t *testing.T) {
+	r := wishOpen(t, wishCatalog(t), func(c *Config) { c.RulesKeep = false })
+	r.k.loopTellAs(herRules, pursuitRel(keyPursuit, "wish", "freshness"), "fair", pursuitStands)
+	r.k.loopTellAs(herRules, pursuitRel(keyBudget, "wish", "freshness"), "4", pursuitStands)
+	r.k.loopTellAs(herRules, pursuitRel(keyAsker, "wish", "freshness"), "person", pursuitStands)
+	r.k.loopTellAs(herRules, "pursuit_question_noise", "high", pursuitStands) // CONTROL: an old key, not migrated
+	p, ok := r.k.pursuitOf("wish", "freshness")
+	if !ok || p.l != "fair" || p.budget != "4" || p.asker != "person" {
+		t.Errorf("the wish for freshness under its terms: %+v %v", p, ok)
+	}
+	if p, ok := r.k.pursuitOf("question", "noise"); ok {
+		t.Errorf("CONTROL: an old key read as a pursuit: %+v", p)
 	}
 }

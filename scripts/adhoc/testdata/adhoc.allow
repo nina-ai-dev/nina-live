@@ -782,7 +782,6 @@ NAR	core/pluginhealth.go | Core.pluginNews | test | value == "unset"
 NAR	core/pluginhealth.go | Core.pluginNews | edit | note += ": what comes through it (its devices, its readings) cannot be used until it is fixed. Tell the person " + "in one or two sentences what no longer works…
 M11	core/pursuit.go | Core.wordFor | test | strings.TrimPrefix(w, "the ")
 M4	core/pursuit.go | wordsMeet | switch | switch w
-MECH1	core/pursuit.go | Core.pursuits | switch | switch kind
 CONTRACT	core/pursuit.go | Core.pursuitKeep | test | n == "budget"
 CONTRACT	core/pursuit.go | Core.pursuitKeep | test | n == "patience"
 CONTRACT	core/pursuit.go | Core.pursuitKeep | test | n == "satisfied"
@@ -790,7 +789,6 @@ CONTRACT	core/pursuit.go | Core.pursuitKeep | test | n == "given_up"
 CONTRACT	core/pursuit.go | Core.pursuitKeep | test | n == "awaits"
 CONTRACT	core/pursuit.go | Core.pursuitKeep | test | n == "serves"
 CONTRACT	core/pursuit.go | Core.pursuitKeep | switch | switch x[0]
-X3	core/pursuit.go | Core.pursuitEnd | list | []string{"pursuit_", "budget_", "patience_", "awaits_", "asker_"}
 CONTRACT	core/pursuit.go | Core.pursuitEnded | test | aim == "wish"
 CONTRACT	core/pursuit.go | Core.pursuitEnded | test | how == "satisfied"
 CONTRACT	core/pursuit.go | Core.pursuitEnded | test | aim == "wish"

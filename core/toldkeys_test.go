@@ -18,6 +18,9 @@ func TestOldToldKeysMoveToTheirTermsOnceWhenTheWorldOpens(t *testing.T) {
 		"receipt_begin_heating":            {"receipt(begin,heating)", "1000"},
 		"supposed_air_conditioner_noise":   {"supposed(air_conditioner,noise)", "high"}, // a class's name holds "_"
 		"again_alert_presence_low_cooking": {"again_alert(cooking,presence,low)", "1001"},
+		"budget_wish_noise":                {"budget(wish,noise)", "5"}, // a pursuit's keys (the last of X2's kind)
+		"asker_question_noise":             {"asker(question,noise)", "person"},
+		"serves_noise":                     {"serves(noise)", "freshness"},
 	}
 	for rel, x := range old {
 		r.k.loopTellAs(herModel, rel, x[1], 3600)
@@ -28,7 +31,7 @@ func TestOldToldKeysMoveToTheirTermsOnceWhenTheWorldOpens(t *testing.T) {
 	stopped(r)
 	again := h.open(t)
 	moved := migrations(t, again)
-	if len(moved) != 1 || len(moved[0]) != 3 {
+	if len(moved) != 1 || len(moved[0]) != len(old) {
 		t.Fatalf("migrations logged: %v", moved)
 	}
 	for rel, x := range old {
@@ -66,6 +69,14 @@ func TestOldToldKeysAreReadAsTheirReadersReadThem(t *testing.T) {
 		"receipt_":                            "",
 		"supposed_noise":                      "",
 		"again_alert_freshness_low":           "",
+		"pursuit_wish_freshness":              "pursuit(wish,freshness)",
+		"patience_question_noise":             "patience(question,noise)",
+		"awaits_wish_temperature":             "awaits(wish,temperature)",
+		"asker_wish_light":                    "asker(wish,light)",
+		"serves_noise":                        "serves(noise)",
+		"budget_wish":                         "",
+		"serves_":                             "",
+		"pursuit(wish,freshness)":             "",
 	} {
 		if got := oldToldKey(old); got != want {
 			t.Errorf("%s: %q, not %q", old, got, want)

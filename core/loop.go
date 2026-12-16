@@ -1373,7 +1373,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		case k.member() && k.memberWish(q, l) != nil && cur != l: // the unit takes it up and finds its ways (member.go)
 			atoms = append(atoms, k.memberWish(q, l)...)
 			if who == thePerson { // the person's own wish: carried while quiet, its news held (O6, memberTheirs)
-				k.loopTellAs(herRules, "asker_wish_"+q, "person", pursuitStands)
+				k.loopTellAs(herRules, pursuitRel(keyAsker, "wish", q), "person", pursuitStands)
 			}
 		case cur == l:
 			k.loopShow()

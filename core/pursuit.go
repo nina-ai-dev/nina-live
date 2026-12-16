@@ -8,7 +8,7 @@
 // budget is the task's limit, not the runner's flat count of turns.
 //
 // The state is the semantic world's (her director keeps nothing between beats): statements about the place by "her
-// rules": pursuit_<aim>_<quality>: level, budget_…: left, patience_…: left, awaits_…, asker_…, serves_<quality>.
+// rules": pursuit(aim,quality): level, budget(…): left, patience(…): left, awaits(…), asker(…), serves(quality).
 // Her rules never see a number: left is a word (zero … eight), as a level is.
 //
 // Consent inside the loop: the first input is a yes to the end, never to the means. A task her rules started reads
@@ -65,6 +65,24 @@ type pursuitRun struct {
 var leftN = map[string]int{"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
 
 // placeSaid: what stands of the place under that relation ("" nothing).
+// The keys her host tells her pursuits' state under (s-30d5fdc4, the last of X2's kind): terms, never words joined
+// with "_" and cut apart again: pursuit(A,Q) its level, budget(A,Q) and patience(A,Q) what is left, awaits(A,Q),
+// asker(A,Q), serves(Q) the wish's quality a question serves. A store with the old keys is moved once (toldkeys.go).
+const (
+	keyPursuit  = "pursuit"
+	keyBudget   = "budget"
+	keyPatience = "patience"
+	keyAwaits   = "awaits"
+	keyAsker    = "asker"
+	keyServes   = "serves"
+)
+
+// pursuitKinds: the keys a pursuit's end takes back.
+var pursuitKinds = [...]string{keyPursuit, keyBudget, keyPatience, keyAwaits, keyAsker}
+
+// pursuitRel: the key of a pursuit's statement of that kind.
+func pursuitRel(kind string, args ...string) string { return dagent.Term{Pred: kind, Args: args}.String() }
+
 func (k *Core) placeSaid(relation string) string {
 	if k.World == nil {
 		return ""
@@ -163,11 +181,8 @@ func (k *Core) pursuits() []pursuit {
 	h.W.Unlock()
 	by := map[string]*pursuit{}
 	var order []string
-	get := func(x string) *pursuit {
-		aim, q, ok := strings.Cut(x, "_")
-		if !ok {
-			return &pursuit{}
-		}
+	get := func(aim, q string) *pursuit {
+		x := aim + "," + q
 		if by[x] == nil {
 			by[x] = &pursuit{aim: aim, q: q}
 			order = append(order, x)
@@ -178,17 +193,21 @@ func (k *Core) pursuits() []pursuit {
 		if s.About != Place || s.Value == "" {
 			continue
 		}
-		switch kind, x, _ := strings.Cut(s.Relation, "_"); kind {
-		case "pursuit":
-			get(x).l = s.Value
-		case "budget":
-			get(x).budget = s.Value
-		case "patience":
-			get(x).patience = s.Value
-		case "asker":
-			get(x).asker = s.Value
-		case "awaits":
-			get(x).awaits = true
+		t, ok := dagent.ParseTerm(s.Relation)
+		if !ok || len(t.Args) != 2 {
+			continue
+		}
+		switch t.Pred {
+		case keyPursuit:
+			get(t.Args[0], t.Args[1]).l = s.Value
+		case keyBudget:
+			get(t.Args[0], t.Args[1]).budget = s.Value
+		case keyPatience:
+			get(t.Args[0], t.Args[1]).patience = s.Value
+		case keyAsker:
+			get(t.Args[0], t.Args[1]).asker = s.Value
+		case keyAwaits:
+			get(t.Args[0], t.Args[1]).awaits = true
 		}
 	}
 	sort.Strings(order)
@@ -262,9 +281,9 @@ func (k *Core) pursuitKeep(out []string) {
 			ended[strings.Join(x[:3], ",")] = true
 			k.pursuitEnd(x[0], x[1], x[2], x[3])
 		case n == "awaits" && len(x) == 3:
-			k.loopTellAs(herRules, "awaits_"+x[0]+"_"+x[1], x[2], awaitStands)
+			k.loopTellAs(herRules, pursuitRel(keyAwaits, x[0], x[1]), x[2], awaitStands)
 		case n == "serves" && len(x) == 4:
-			k.loopTellAs(herRules, "serves_"+x[0], x[2], pursuitStands)
+			k.loopTellAs(herRules, pursuitRel(keyServes, x[0]), x[2], pursuitStands)
 		}
 	}
 	var keys []string
@@ -277,20 +296,19 @@ func (k *Core) pursuitKeep(out []string) {
 		if ended[a] || len(x) != 3 {
 			continue
 		}
-		key := x[0] + "_" + x[1]
 		was, stood := k.pursuitOf(x[0], x[1])
 		stood = stood && was.l == x[2]
 		// only what changed is told the world (a beat that left them as told writes nothing)
 		if u.budget != "" && !(stood && u.budget == was.budget) {
-			k.loopTellAs(herRules, "budget_"+key, u.budget, pursuitStands)
+			k.loopTellAs(herRules, pursuitRel(keyBudget, x[0], x[1]), u.budget, pursuitStands)
 		}
 		if u.patience != "" && !(stood && u.patience == was.patience) {
-			k.loopTellAs(herRules, "patience_"+key, u.patience, pursuitStands)
+			k.loopTellAs(herRules, pursuitRel(keyPatience, x[0], x[1]), u.patience, pursuitStands)
 		}
 		if stood {
 			continue
 		}
-		k.loopTellAs(herRules, "pursuit_"+key, x[2], pursuitStands)
+		k.loopTellAs(herRules, pursuitRel(keyPursuit, x[0], x[1]), x[2], pursuitStands)
 		k.loopLog("pursuit", map[string]any{"aim": x[0], "quality": x[1], "level": x[2], "how": "taken up", "budget": u.budget, "patience": u.patience})
 		switch x[0] {
 		case "question": // its body: her agent loop, reading only
@@ -306,9 +324,8 @@ func (k *Core) pursuitKeep(out []string) {
 // the wish a round: it learned something.
 func (k *Core) pursuitEnd(aim, q, l, how string) {
 	p, stood := k.pursuitOf(aim, q)
-	key := aim + "_" + q
-	for _, r := range []string{"pursuit_", "budget_", "patience_", "awaits_", "asker_"} {
-		k.loopTellAs(herRules, r+key, "", 0)
+	for _, kind := range pursuitKinds {
+		k.loopTellAs(herRules, pursuitRel(kind, aim, q), "", 0)
 	}
 	if !stood {
 		return
@@ -339,8 +356,8 @@ func (k *Core) pursuitEnded(p pursuit, l, how string) {
 		k.loop.mu.Lock()
 		k.dropStuck(q)
 		k.loop.mu.Unlock()
-		if wq := k.placeSaid("serves_" + q); wq != "" {
-			k.loopTellAs(herRules, "serves_"+q, "", 0)
+		if wq := k.placeSaid(pursuitRel(keyServes, q)); wq != "" {
+			k.loopTellAs(herRules, pursuitRel(keyServes, q), "", 0)
 			if w, ok := k.pursuitOf("wish", wq); ok {
 				go k.pursuitRound("wish", w.q, w.l, "learned")
 			}
@@ -386,7 +403,7 @@ func (k *Core) pursue(aim, q, l, asker string) {
 		}
 		return
 	}
-	k.loopTellAs(herRules, "asker_"+aim+"_"+q, asker, pursuitStands)
+	k.loopTellAs(herRules, pursuitRel(keyAsker, aim, q), asker, pursuitStands)
 	if _, _, err := k.loopTold(g, false, nil, atoms...); err != nil {
 		k.loopLog("pursuit", map[string]any{"aim": aim, "quality": q, "level": l, "error": err.Error()})
 	}
@@ -409,9 +426,9 @@ func (k *Core) pursueWish(q, l, cur string, helped bool) {
 	// (nina-narratives ontology/pursuit raise_question_later)
 	if _, asked := k.pursuitOf("question", q); !asked && !helped && cur != "" && cur != k.herVals().fair {
 		atoms = append(atoms, fmt.Sprintf("raise(%s,%s,%s,%s)", q, cur, q, l))
-		k.loopTellAs(herRules, "asker_question_"+q, "person", pursuitStands) // the wish's asker is its question's too
+		k.loopTellAs(herRules, pursuitRel(keyAsker, "question", q), "person", pursuitStands) // the wish's asker is its question's too
 	}
-	k.loopTellAs(herRules, "asker_wish_"+q, "person", pursuitStands)
+	k.loopTellAs(herRules, pursuitRel(keyAsker, "wish", q), "person", pursuitStands)
 	if atoms = k.knownOnly(atoms); len(atoms) == 0 {
 		return
 	}
@@ -447,7 +464,7 @@ func (k *Core) servedWish(q string) bool {
 		return false
 	}
 	for _, p := range k.pursuits() {
-		if p.aim == "question" && k.placeSaid("serves_"+p.q) == q {
+		if p.aim == "question" && k.placeSaid(pursuitRel(keyServes, p.q)) == q {
 			return true
 		}
 	}

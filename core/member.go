@@ -130,7 +130,7 @@ func (k *Core) memberHeld() memberHolds {
 	sort.Strings(order)
 	for _, key := range order {
 		if p := by[key]; p.l != "" {
-			p.asker = k.placeSaid("asker_" + p.aim + "_" + p.q)
+			p.asker = k.placeSaid(pursuitRel(keyAsker, p.aim, p.q))
 			h.pursuits = append(h.pursuits, *p)
 		}
 	}
@@ -201,8 +201,8 @@ func (k *Core) memberEnd(aim, q, l, how string) {
 		delete(k.mbr.named, q)
 		k.mbr.mu.Unlock()
 	}
-	p := pursuit{aim: aim, q: q, l: l, asker: k.placeSaid("asker_" + aim + "_" + q)}
-	k.loopTellAs(herRules, "asker_"+aim+"_"+q, "", 0)
+	p := pursuit{aim: aim, q: q, l: l, asker: k.placeSaid(pursuitRel(keyAsker, aim, q))}
+	k.loopTellAs(herRules, pursuitRel(keyAsker, aim, q), "", 0)
 	k.pursuitEnded(p, l, how)
 }
 

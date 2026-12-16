@@ -6,7 +6,8 @@ import (
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
-// migrateToldKeys is X2's one migration (nina-narratives s-30d5fdc4, nina-controller 2026-12-16): three relations her
+// migrateToldKeys is X2's one migration (and the pursuits' keys since: pursuit_A_Q is pursuit(A,Q), and so budget_,
+// patience_, awaits_, asker_; serves_Q is serves(Q)) (nina-narratives s-30d5fdc4, nina-controller 2026-12-16): three relations her
 // host tells of the place were keyed by words joined with "_", and are keyed by their terms now: receipt_D_C is
 // receipt(D,C), supposed_C_Q is supposed(C,Q), again_alert_Q_L_C is again_alert(C,Q,L). When the world opens, each
 // statement under an old key is told again under its term, with its value, its teller, its source and its end, and
@@ -63,6 +64,16 @@ func oldToldKey(rel string) string {
 		if i := strings.LastIndex(rest, "_"); i > 0 && i < len(rest)-1 {
 			return supposedRel(rest[:i], rest[i+1:])
 		}
+	}
+	for _, kind := range pursuitKinds { // pursuits() cut the aim at the first "_" after its kind
+		if rest, ok := strings.CutPrefix(rel, kind+"_"); ok {
+			if aim, q, ok := strings.Cut(rest, "_"); ok && aim != "" && q != "" {
+				return pursuitRel(kind, aim, q)
+			}
+		}
+	}
+	if q, ok := strings.CutPrefix(rel, keyServes+"_"); ok && q != "" { // serves_<quality>, whole
+		return pursuitRel(keyServes, q)
 	}
 	if rest, ok := strings.CutPrefix(rel, "again_alert_"); ok {
 		if x := strings.SplitN(rest, "_", 3); len(x) == 3 && x[0] != "" && x[1] != "" && x[2] != "" {
