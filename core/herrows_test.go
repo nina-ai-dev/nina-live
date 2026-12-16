@@ -57,3 +57,21 @@ func TestHerValuesAreHerPortsRows(t *testing.T) {
 		t.Errorf("CONTROL: her port without her values, and her host still has some: %+v", w)
 	}
 }
+
+// X3's marks (s-30d5fdc4): the marks that say a wish's pursuit has looked are her port's opens, each a predicate of her
+// image. CONTROL: her port without them, and no mark opens a wish.
+func TestTheMarksThatOpenAWishAreHerPorts(t *testing.T) {
+	r := keptRig(t, filepath.Join(t.TempDir(), "nina.db"), true)
+	v := r.k.herVals()
+	if len(v.opens) < 2 {
+		t.Fatalf("her port states %d marks that open a wish", len(v.opens))
+	}
+	for m := range v.opens {
+		if !r.k.gate.L.T.Preds[m] {
+			t.Errorf("%s: her port says it opens a wish, and her image has no such predicate", m)
+		}
+	}
+	if valuesOf(ontolink.Rows{}).opens["wayless"] {
+		t.Errorf("CONTROL: no port, and a mark opens a wish")
+	}
+}
