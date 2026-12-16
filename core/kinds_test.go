@@ -46,10 +46,10 @@ func (h *kindsHome) Discovered(context.Context, bool) []*semhome.Discovered {
 	return d
 }
 
-// kitchenWindow: the kitchen window's contact, a binary_sensor of device class window: on while it is open.
+// kitchenWindow: the kitchen window's contact, a binary_sensor of device class window: on while it is open. As
+// nina-ha-plugin's discovery gives it: a reading only (no capability, no mode).
 var kitchenWindow = semhome.DDevice{UID: "win", Name: "Kitchen window", Room: "k1", Kind: "sensor", Entity: "binary_sensor.kitchen_window",
-	Class: "window", Modes: map[string]semhome.Options{"window_open": {Options: []string{"on", "off"}}},
-	Read: map[string]map[string]string{"window_open": {"on": "on", "off": "off"}}}
+	Class: "window", Read: map[string]map[string]string{"window_open": {"on": "on", "off": "off"}}}
 
 func (h *kindsHome) Carry(o semhome.Order) error {
 	h.mu.Lock()
