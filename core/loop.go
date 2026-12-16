@@ -361,7 +361,7 @@ func (k *Core) loopWorld(world []string) []string {
 	kept := said[:0:0]
 	for _, a := range said {
 		if n, x := atomOf(a); n == "level_is" && len(x) == 3 {
-			if r := read[x[0]+","+x[1]]; r != "" && r != "fair" && r != x[2] {
+			if r := read[x[0]+","+x[1]]; r != "" && r != k.herVals().fair && r != x[2] {
 				continue
 			}
 			over["level_is("+x[0]+","+x[1]+","] = true
@@ -392,7 +392,7 @@ func (k *Core) loopGoingRead() {
 	now := k.loopOccurring() // by the members' own levels (a unit that runs)
 	for _, a := range k.Home.DirectorHolds() {
 		if n, x := atomOf(a); n == "going" && len(x) == 1 {
-			now[x[0]] = "here"
+			now[x[0]] = k.herVals().here
 		}
 	}
 	k.loop.mu.Lock()
@@ -441,7 +441,7 @@ func (k *Core) loopGoingRead() {
 // what was said, else what is read.
 func (k *Core) loopLevel(q, s string) string {
 	read := k.levels()[q+","+s]
-	if read != "" && read != "fair" {
+	if read != "" && read != k.herVals().fair {
 		return read
 	}
 	said, _ := k.loopStanding()
@@ -572,7 +572,7 @@ func (k *Core) loopGoing() map[string]string {
 	if k.Home != nil {
 		for _, a := range k.Home.DirectorHolds() {
 			if n, args := atomOf(a); n == "going" && len(args) == 1 {
-				out[args[0]] = "here"
+				out[args[0]] = k.herVals().here
 			}
 		}
 	}
@@ -795,7 +795,7 @@ func (k *Core) loopAsks(atoms []string) []string {
 	sort.Strings(again)
 	for _, a := range again {
 		// an ask is a why(Q,L) (loopConcluded keeps no other): told again with its look again (whyAtoms)
-		if _, x := atomOf(a); len(x) == 2 && k.loopLevel(x[0], "here") == x[1] {
+		if _, x := atomOf(a); len(x) == 2 && k.loopLevel(x[0], k.herVals().here) == x[1] {
 			atoms = append(atoms, whyAtoms(x[0], x[1])...)
 		}
 	}
@@ -1186,7 +1186,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 	// from outside); told here meanwhile, and as they place it after (step 0, M8, s-2d98c0b9)
 	unsaid := s == "" && what == "coming" && k.knows("ahead_unsaid(")
 	if s == "" {
-		s = "here"
+		s = k.herVals().here
 	}
 	if !v.sphere[s] {
 		return "error", "where: one of " + strings.Join(v.ss, ", ")
@@ -1238,28 +1238,28 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 	// split asked them "what makes you feel it should be drier?"). The same side ("even warmer" when it is warm) stays
 	// as it was (finding 5, step4-answers.md).
 	if what == "wanted" && v.quality[q] {
-		if cur := k.loopLevel(q, "here"); opposite(l, cur) {
-			toward := map[string]string{"high": "less", "low": "more"}[cur]
+		if cur := k.loopLevel(q, k.herVals().here); k.herVals().opposite(l, cur) {
+			toward := k.herVals().toward(cur)
 			if bent != "" && bent != toward {
 				k.loopLog("lift", map[string]any{"who": who, "what": what, "quality": q, "level": l, "read": cur,
 					"direction": bent, "ignored": "it goes away from fair, against the level wanted", "words": words})
 			}
-			l, bent = "fair", ""
+			l, bent = k.herVals().fair, ""
 		}
 	}
 	// under the member (step5-answers.md, O1 / O9): a level on the same side as the reading, or a relative word past
 	// fair, is the person's own request, carried by her voice on the device's card as they ask it: no pursuit, and no
 	// wish of her rules'. A level where nothing reads takes the word's side (O1): her rules' relative_unread, through the
 	// direction it says
-	if what == "wanted" && v.quality[q] && k.member() && (bent == "more" || bent == "less" || l == "high" || l == "low") {
-		side := map[string]string{"more": "high", "less": "low"}[bent]
+	if what == "wanted" && v.quality[q] && k.member() && (k.herVals().past[bent] != "" || k.herVals().lacked(l)) {
+		side := k.herVals().past[bent]
 		if side == "" {
 			side = l
 		}
-		switch cur := k.loopLevel(q, "here"); {
+		switch cur := k.loopLevel(q, k.herVals().here); {
 		case cur == "" && bent == "":
-			bent, l = map[string]string{"high": "more", "low": "less"}[l], ""
-		case cur == "fair" || cur == side:
+			bent, l = k.herVals().bentPast(l), ""
+		case cur == k.herVals().fair || cur == side:
 			k.loopLog("lift", map[string]any{"who": who, "what": what, "quality": q, "level": l, "direction": bent, "read": cur,
 				"request": "the person's own, on the device's card", "words": words})
 			return "done", fmt.Sprintf("By what your home reads, the %s is %s here already: what they ask goes past that, so "+
@@ -1302,19 +1302,19 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		case bent == "enough": // it is right for them as it is: what was felt stands no longer. The wish's end is her
 			// rules' (pursuit enough: satisfied, which ends it: pursuitEnd); step 0, M3's half (s-2d98c0b9). The level said
 			// goes with the precedence of a level (wave B)
-			k.tellLevel(who, q, "here", "", 0)
+			k.tellLevel(who, q, k.herVals().here, "", 0)
 			k.loopShow()
 			return "done", fmt.Sprintf("Noted: the %s is right for them as it is now. Nothing more is done for it.", plainWord(q))
 		case beyond != "":
 			return "done", fmt.Sprintf("Your home reads the %s as %s here already: %s of it is beyond where its rules bring it. "+
 				"Say plainly how it reads, and ask what they feel.", plainWord(q), beyond, bent)
 		case felt != "": // the world says again what is fair for this person: to them it is so, whatever is read
-			k.tellLevel(who, q, "here", felt, levelStands)
+			k.tellLevel(who, q, k.herVals().here, felt, levelStands)
 			k.loopTellAs(who, "shift_"+q, bent, shiftStands)
 		}
 		// nothing read here: their word says how it is for them, and that is her rules' too (pursuit relative_unread:
 		// felt, above). Step 0, M1 (s-2d98c0b9): the host's own copy of the lacks table is gone
-		l = "fair"
+		l = k.herVals().fair
 	}
 	switch what {
 	case "supposed":
@@ -1330,7 +1330,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		k.loopTellAs(herModel, supposedRel(c, q), l, supposedStands)
 		noted = fmt.Sprintf("your judgement that %s makes the %s %s is kept as a judgement, not as a rule of theirs, for some hours; "+
 			"it explains only while that is said to be going on (what=going)", k.wordFor(c), plainWord(q), l)
-		if l != "fair" && k.loopLevel(q, "here") == l {
+		if l != k.herVals().fair && k.loopLevel(q, k.herVals().here) == l {
 			atoms = append(atoms, whyAtoms(q, l)...)
 		}
 	case "is":
@@ -1338,14 +1338,14 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			return "error", e
 		}
 		// What is said can add a trouble, never take a read one away: a sensor's high or low stands against a word.
-		if read := k.levels()[q+","+s]; read != "" && read != "fair" && read != l {
+		if read := k.levels()[q+","+s]; read != "" && read != k.herVals().fair && read != l {
 			k.loopLog("lift", map[string]any{"what": what, "quality": q, "level": l, "where": s, "words": words, "against": read})
 			return "done", fmt.Sprintf("Your home reads the %s as %s %s, against what was said (%s): the reading stands, and "+
 				"nothing was changed. Say plainly that it reads otherwise, and ask what they feel.", plainWord(q), read, whereWord(s), l)
 		}
 		k.tellLevel(who, q, s, l, levelStands)
 		atoms = append(atoms, fmt.Sprintf("became(%s,%s,%s)", q, s, l))
-		if l != "fair" && (s == "here" || k.loopLevel(q, "here") == l) {
+		if l != k.herVals().fair && (s == k.herVals().here || k.loopLevel(q, k.herVals().here) == l) {
 			atoms = append(atoms, whyAtoms(q, l)...)
 		}
 		noted = fmt.Sprintf("the %s is %s %s", plainWord(q), l, whereWord(s))
@@ -1357,7 +1357,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		// or said and standing; theirs only where none is): step 0, M7 (s-2d98c0b9). A level their words do not carry
 		// is no level of theirs: asked as fair, so only the home's can make it a question
 		if !v.level[l] {
-			l = "fair"
+			l = k.herVals().fair
 		}
 		atoms = append(atoms, fmt.Sprintf("asked_why(%s,%s)", q, l))
 	case "wanted":
@@ -1369,7 +1369,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		if k.member() && who == thePerson {
 			k.memberNamed(q, words) // the room their words name, for a quality nothing reads (O2)
 		}
-		switch cur := k.loopLevel(q, "here"); {
+		switch cur := k.loopLevel(q, k.herVals().here); {
 		case k.member() && k.memberWish(q, l) != nil && cur != l: // the unit takes it up and finds its ways (member.go)
 			atoms = append(atoms, k.memberWish(q, l)...)
 			if who == thePerson { // the person's own wish: carried while quiet, its news held (O6, memberTheirs)
@@ -1379,7 +1379,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			k.loopShow()
 			return "done", fmt.Sprintf("By what your home reads, the %s is %s here already. It stays wanted so: if the person "+
 				"feels otherwise, call this with what=is and what they feel.", plainWord(q), l)
-		case cur != "" && cur != "fair":
+		case cur != "" && cur != k.herVals().fair:
 			atoms = append(atoms, whyAtoms(q, cur)...)
 		default:
 			atoms = append(atoms, fmt.Sprintf("below(%s,%s)", q, l))
@@ -1391,9 +1391,9 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		for d, where := range k.loopGoing() {
 			switch {
 			case d == c:
-			case s == "here":
+			case s == k.herVals().here:
 				atoms = append(atoms, fmt.Sprintf("joined(%s,%s,%s)", c, d, where))
-			case where == "here":
+			case where == k.herVals().here:
 				atoms = append(atoms, fmt.Sprintf("joined(%s,%s,%s)", d, c, s))
 			}
 		}
@@ -1489,7 +1489,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 			d["concluded"] = out
 			k.loopLog("lift", d)
 			return "done", fmt.Sprintf("Your home reads the %s as %s here, so its rules have nothing to explain. Ask the person "+
-				"what they notice (too high, too low), then call this again with what=is.", plainWord(q), map[bool]string{false: "not known", true: "fair"}[fair])
+				"what they notice (too high, too low), then call this again with what=is.", plainWord(q), map[bool]string{false: "not known", true: k.herVals().fair}[fair])
 		}
 	}
 	if unsaid { // where her rules placed what is coming (influence placed): the world keeps it so
@@ -1521,7 +1521,7 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		})
 		unit := k.member() && k.memberWish(q, l) != nil
 		if !unit {
-			k.pursueWish(q, l, k.loopLevel(q, "here"), helped || d["planned"] == true)
+			k.pursueWish(q, l, k.loopLevel(q, k.herVals().here), helped || d["planned"] == true)
 		}
 		// taken up: a task of hers acts on it now (pursueAct), so her voice neither asks the person what to do nor does
 		// it a second time itself (localhost, 2026-12-14: "Shall I turn on some lights?" while her task switched one on)
@@ -1966,8 +1966,8 @@ func (k *Core) loopPlanAtoms(levels []string) []string {
 // right: her planner brings a quality to fair and no further). asking: in a person's turn several ways are theirs to
 // choose, on the card her plans use.
 func (k *Core) loopPlan(q, l string, asking bool) string {
-	cur := k.loopLevel(q, "here")
-	if k.planner == nil || cur == "" || cur == "fair" || l == cur {
+	cur := k.loopLevel(q, k.herVals().here)
+	if k.planner == nil || cur == "" || cur == k.herVals().fair || l == cur {
 		return ""
 	}
 	role := k.asksAs(Owner)
@@ -2097,7 +2097,7 @@ func (k *Core) loopShow() {
 	}
 	k.loop.mu.Unlock()
 	for q := range levels {
-		levels[q] = k.loopLevel(q, "here")
+		levels[q] = k.loopLevel(q, k.herVals().here)
 	}
 	k.loop.mu.Lock()
 	for l, until := range k.loop.holds {
@@ -2164,4 +2164,3 @@ func (k *Core) loopLog(kind string, d map[string]any) {
 }
 
 // opposite: two levels on either side of fair (low and high).
-func opposite(a, b string) bool { return a == "low" && b == "high" || a == "high" && b == "low" }

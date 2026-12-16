@@ -141,7 +141,7 @@ func (k *Core) memberHeld() memberHolds {
 // opening(Q) for a wish her rules took up already from a relative word (relative_read: pursue(wish, Q, fair), which
 // does not look for the ways); nil: not the unit's to take (another level: the fallback, pursueWish).
 func (k *Core) memberWish(q, l string) []string {
-	if l != "fair" {
+	if l != k.herVals().fair {
 		return nil
 	}
 	h := k.memberHeld()
@@ -168,7 +168,7 @@ func (k *Core) memberKeep(out []string) {
 			switch {
 			case x[0] == "question": // its body: her search, reading only (raised for a wish too: serves)
 				go k.loopSearch(x[1], x[2])
-			case x[0] == "wish" && x[2] != "fair": // not the unit's: her acting task, as before
+			case x[0] == "wish" && x[2] != k.herVals().fair: // not the unit's: her acting task, as before
 				go k.pursueAct(x[1], x[2])
 			}
 		case n == "satisfied" && len(x) == 3:
@@ -312,13 +312,13 @@ func (k *Core) memberDo(d, c string) {
 // none, and which one is the person's to say (B).
 func (k *Core) memberRooms(q, c string) []string {
 	if k.levels()[q+",here"] != "" {
-		return k.levelRooms(q, "here", k.loopLevel(q, "here"))
+		return k.levelRooms(q, k.herVals().here, k.loopLevel(q, k.herVals().here))
 	}
 	k.mbr.mu.Lock()
 	named := k.mbr.named[q]
 	k.mbr.mu.Unlock()
 	from, rooms := "", []string(nil)
-	switch present, devices := k.levelRooms("presence", "here", "high"), k.classRooms(c); {
+	switch present, devices := k.levelRooms("presence", k.herVals().here, "high"), k.classRooms(c); {
 	case named != "":
 		from, rooms = "the room they named", []string{named}
 	case len(present) == 1:
@@ -579,7 +579,7 @@ func (k *Core) memberAnswer(d, c, choice string) (string, error) {
 	}
 	var atoms []string
 	for _, q := range k.memberHeld().waits[key] {
-		if l := k.loopLevel(q, "here"); l != "" {
+		if l := k.loopLevel(q, k.herVals().here); l != "" {
 			atoms = append(atoms, fmt.Sprintf("chosen(%s,%s,%s,%s)", d, c, q, l))
 		}
 	}
@@ -802,7 +802,7 @@ func (k *Core) memberDone(due []string) {
 		}
 		unread := k.memberUnread(h, key)
 		for _, p := range unread { // their word for how it was stands no longer: it is asked again (below)
-			k.tellLevel(thePerson, p.q, "here", "", 0)
+			k.tellLevel(thePerson, p.q, k.herVals().here, "", 0)
 		}
 		k.memberTold("done(" + key + ")")
 		for _, p := range unread {
