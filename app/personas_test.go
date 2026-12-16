@@ -16,6 +16,7 @@ type fakePersonaDialogue struct {
 	names               []string
 	others              []string
 	events              []string
+	personas            map[string]any // the last personas event
 }
 
 func (f *fakePersonaDialogue) SetOthers(o []string) { f.others = o }
@@ -32,7 +33,12 @@ func (f *fakePersonaDialogue) SetWakeWord(model, label string, th float64) error
 	f.wake = label + " " + filepath.Base(model)
 	return nil
 }
-func (f *fakePersonaDialogue) Log(kind string, m map[string]any) { f.events = append(f.events, kind) }
+func (f *fakePersonaDialogue) Log(kind string, m map[string]any) {
+	f.events = append(f.events, kind)
+	if kind == "personas" {
+		f.personas = m
+	}
+}
 
 func standIn(t *testing.T, root, name string) string {
 	d := filepath.Join(root, "persona-"+name)
@@ -66,7 +72,7 @@ func TestWhoIsHere(t *testing.T) {
 	nina.Name, nina.Said, nina.Names, nina.Voice.Default = "nina", "Nina", []string{"Nina"}, "Zephyr"
 	reg := personas.NewRegistry(nina, []string{standIn(t, root, "solenne"), standIn(t, root, "teodor")})
 	mk := func() (*personaHost, *fakePersonaDialogue) {
-		h := newPersonaHost(reg, L, filepath.Join(root, "personas-web"))
+		h := newPersonaHost(reg, L, filepath.Join(root, "personas-web"), "")
 		f := &fakePersonaDialogue{}
 		h.d, h.charter = f, func(c, _ string) (string, error) { return "CHARTER\n" + c, nil }
 		return h, f
@@ -139,7 +145,7 @@ func TestWhoCanBeHereIsReadAgain(t *testing.T) {
 	nina := &personas.Bundle{CharacterMD: "# Nina\nYou are Nina.\n"}
 	nina.Name, nina.Said, nina.Names, nina.Voice.Default = "nina", "Nina", []string{"Nina"}, "Zephyr"
 	solenne := standIn(t, root, "solenne")
-	h := newPersonaHost(personas.NewRegistry(nina, []string{solenne}), L, filepath.Join(root, "personas-web"))
+	h := newPersonaHost(personas.NewRegistry(nina, []string{solenne}), L, filepath.Join(root, "personas-web"), "")
 	// her panel serves the faces through the folder it opened at her start (fsttm-live web.go staticFiles: an
 	// os.Root): a face installed while she runs is served from that same folder (the NUC, 2026-12-14: Solenne and
 	// Juliette installed at 19:00 showed no face until her restart; the folder was taken away and made anew)
@@ -191,7 +197,7 @@ func TestEachPersonaKnowsTheOthersNames(t *testing.T) {
 	nina := &personas.Bundle{CharacterMD: "# Nina\nYou are Nina.\n"}
 	nina.Name, nina.Said, nina.Names, nina.Voice.Default = "nina", "Nina", []string{"Nina"}, "Zephyr"
 	reg := personas.NewRegistry(nina, []string{standIn(t, root, "solenne"), standIn(t, root, "teodor")})
-	h := newPersonaHost(reg, L, filepath.Join(root, "personas-web"))
+	h := newPersonaHost(reg, L, filepath.Join(root, "personas-web"), "")
 	f := &fakePersonaDialogue{}
 	h.d, h.charter = f, func(c, _ string) (string, error) { return "CHARTER\n" + c, nil }
 	if ok, err := h.Action("persona", "Teodor"); !ok || err != nil {
@@ -206,5 +212,87 @@ func TestEachPersonaKnowsTheOthersNames(t *testing.T) {
 	}
 	if got := strings.Join(f.others, ","); strings.Contains(got, "Nina") || !strings.Contains(got, "Teodor") {
 		t.Fatalf("CONTROL: Nina's others: %q", got)
+	}
+}
+
+// elio: a stand-in with two attires, its weekend head (face) and its work head (face-work), each neutral saying which.
+func elio(t *testing.T, root string) string {
+	d := standIn(t, root, "elio")
+	man := filepath.Join(d, "persona.yaml")
+	m, _ := os.ReadFile(man)
+	os.WriteFile(man, append(m, "attires: {weekend: face, work: face-work}\n"...), 0o644)
+	os.WriteFile(filepath.Join(d, "face", "neutral.webp"), []byte("weekend"), 0o644)
+	os.MkdirAll(filepath.Join(d, "face-work"), 0o755)
+	os.WriteFile(filepath.Join(d, "face-work", "neutral.webp"), []byte("work"), 0o644)
+	return d
+}
+
+// published: a persona's entry of the last personas event.
+func published(t *testing.T, f *fakePersonaDialogue, name string) map[string]any {
+	t.Helper()
+	for _, e := range f.personas["list"].([]map[string]any) {
+		if e["name"] == name {
+			return e
+		}
+	}
+	t.Fatalf("%s not published", name)
+	return nil
+}
+
+// A persona's attire (the user, 2026-12-16: Elio in formal clothes at the office): her panel serves the chosen
+// attire's head as its face, work by default in an office and weekend at home; a choice on her Settings is kept across
+// her restart and changes the face's version (her card's ?v=), so an open card loads it again. CONTROL: with the
+// setting work, the served neutral is face-work's (and weekend's again when set back). An attire it does not have is
+// refused; a persona with one face publishes no attires.
+func TestTheAttireAPersonaWears(t *testing.T) {
+	root := t.TempDir()
+	L, err := nlog.Open(filepath.Join(root, "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	nina := &personas.Bundle{CharacterMD: "# Nina\nYou are Nina.\n"}
+	nina.Name, nina.Said, nina.Names, nina.Voice.Default = "nina", "Nina", []string{"Nina"}, "Zephyr"
+	reg := personas.NewRegistry(nina, []string{elio(t, root), standIn(t, root, "solenne")})
+	web := filepath.Join(root, "personas-web")
+	served := func() string {
+		b, _ := os.ReadFile(filepath.Join(web, "elio", "face", "neutral.webp"))
+		return string(b)
+	}
+	mk := func(premises string) (*personaHost, *fakePersonaDialogue) {
+		h := newPersonaHost(reg, L, web, premises)
+		f := &fakePersonaDialogue{}
+		h.d, h.charter = f, func(c, _ string) (string, error) { return "CHARTER\n" + c, nil }
+		h.publish()
+		return h, f
+	}
+	for premises, want := range map[string]string{"office": "work", "house": "weekend", "": "weekend"} {
+		if _, f := mk(premises); served() != want || published(t, f, "elio")["attire"] != want {
+			t.Fatalf("on %q premises: served %q, published %v; want %s", premises, served(), published(t, f, "elio")["attire"], want)
+		}
+	}
+	h, f := mk("house")
+	before := published(t, f, "elio")["face_v"]
+	if ok, err := h.Action("persona_attire", "Elio work"); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	e := published(t, f, "elio")
+	if served() != "work" || e["attire"] != "work" || e["face_v"] == before || e["face_v"] == nil {
+		t.Fatalf("set to work: served %q, published %v, version %v then %v", served(), e["attire"], before, e["face_v"])
+	}
+	if as := e["attires"].([]string); strings.Join(as, ",") != "weekend,work" {
+		t.Fatalf("its attires: %v", as)
+	}
+	if _, f2 := mk("house"); served() != "work" || published(t, f2, "elio")["attire"] != "work" {
+		t.Fatal("the choice not kept across her restart")
+	}
+	if ok, err := h.Action("persona_attire", "elio formal"); !ok || err == nil {
+		t.Fatal("an attire it does not have was taken")
+	}
+	if ok, err := h.Action("persona_attire", "elio"); !ok || err != nil || served() != "weekend" {
+		t.Fatalf("its default again: served %q (%v)", served(), err)
+	}
+	if s := published(t, f, "solenne"); s["attires"] != nil || s["attire"] != nil {
+		t.Fatalf("a persona with one face publishes attires: %v", s)
 	}
 }

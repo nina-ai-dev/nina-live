@@ -7,6 +7,8 @@
 //	  persona.md        her character: the charter's "Who you are" block (its {{premises.…}} slots are the house's)
 //	  temperament.yaml  catalog/persona.yaml's format (her moods, each of the house's eight kinds)
 //	  face/             neutral, talk-a, talk-b, blink, smile, depth (.webp): one head for every mood
+//	  face-work/        optional: another attire's head (persona.yaml attires: {weekend: face, work: face-work}),
+//	                    chosen per persona on her Settings; her panel serves the chosen one as its face
 //	  wake/wake.yaml    {model, threshold}: the openWakeWord classifier for her name (optional: the cloud's name
 //	                    match alone without it)
 //	  CREDIT.md         the card's corner label, "AI-generated", the source's terms
@@ -45,6 +47,24 @@ type Manifest struct {
 	Wake        string `yaml:"wake"`
 	Credit      string `yaml:"credit"`
 	Looks       string `yaml:"looks"` // optional (Nina's): a head per mood kind
+	// Attires: optional, its heads by attire ({weekend: face, work: face-work}), in the file's order; none: its one face
+	Attires Attires `yaml:"attires"`
+}
+
+// Attires is persona.yaml's attires: each attire's name and its face's folder, in the file's order.
+type Attires []Attire
+
+// Attire is one of a persona's heads: its name (work, weekend) and its face's folder (Dir: as read, then the path).
+type Attire struct{ Name, Dir string }
+
+func (a *Attires) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return errors.New("attires: a map of an attire's name to its face's folder")
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		*a = append(*a, Attire{Name: strings.ToLower(strings.TrimSpace(n.Content[i].Value)), Dir: strings.TrimSpace(n.Content[i+1].Value)})
+	}
+	return nil
 }
 
 // Wake is a persona's own wake word: its classifier and threshold.
@@ -138,6 +158,27 @@ func Load(dir string) (*Bundle, error) {
 			return nil, fmt.Errorf("%s: its face has no neutral.webp", b.Name)
 		}
 	}
+	seen := map[string]bool{}
+	for i, a := range b.Attires {
+		if a.Name == "" || strings.ContainsAny(a.Name, "/\\ ") || seen[a.Name] {
+			return nil, fmt.Errorf("%s: persona.yaml: attire %q (one word, once)", b.Name, a.Name)
+		}
+		seen[a.Name] = true
+		d, err := in(a.Dir)
+		if err != nil {
+			return nil, err
+		}
+		if d == "" {
+			return nil, fmt.Errorf("%s: attire %s: its face's folder", b.Name, a.Name)
+		}
+		if _, err := os.Stat(filepath.Join(d, "neutral.webp")); err != nil {
+			return nil, fmt.Errorf("%s: attire %s: its face has no neutral.webp", b.Name, a.Name)
+		}
+		b.Attires[i].Dir = d
+	}
+	if b.FaceDir == "" && len(b.Attires) > 0 { // attires and no face: its first attire is its face
+		b.FaceDir = b.Attires[0].Dir
+	}
 	if wp, err := in(b.Wake); err != nil {
 		return nil, err
 	} else if wp != "" {
@@ -155,9 +196,47 @@ func Load(dir string) (*Bundle, error) {
 	return b, nil
 }
 
+// AttireNames: its attires' names, in order (none: it has one face).
+func (b *Bundle) AttireNames() []string {
+	var out []string
+	for _, a := range b.Attires {
+		out = append(out, a.Name)
+	}
+	return out
+}
+
+// DefaultAttire: the attire it wears unless one is chosen: work on an office's premises, weekend in a house or a home,
+// when it has them; else its first ("" none).
+func (b *Bundle) DefaultAttire(premises string) string {
+	if len(b.Attires) == 0 {
+		return ""
+	}
+	want := map[string]string{"office": "work", "house": "weekend", "home": "weekend"}[strings.ToLower(premises)]
+	for _, a := range b.Attires {
+		if a.Name == want {
+			return a.Name
+		}
+	}
+	return b.Attires[0].Name
+}
+
+// FaceOf: the face's folder of an attire of its ("" or one it does not have: its face).
+func (b *Bundle) FaceOf(attire string) string {
+	for _, a := range b.Attires {
+		if a.Name == attire {
+			return a.Dir
+		}
+	}
+	return b.FaceDir
+}
+
 // HasFrame: the face has that frame (its .webp), served for her card.
-func (b *Bundle) HasFrame(frame string) (string, bool) {
-	if b.FaceDir == "" {
+func (b *Bundle) HasFrame(frame string) (string, bool) { return b.FrameOf("", frame) }
+
+// FrameOf: an attire's face has that frame (its .webp; attire "": its face).
+func (b *Bundle) FrameOf(attire, frame string) (string, bool) {
+	dir := b.FaceOf(attire)
+	if dir == "" {
 		return "", false
 	}
 	ok := false
@@ -167,7 +246,7 @@ func (b *Bundle) HasFrame(frame string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	p := filepath.Join(b.FaceDir, frame+".webp")
+	p := filepath.Join(dir, frame+".webp")
 	if _, err := os.Stat(p); err != nil {
 		return "", false
 	}

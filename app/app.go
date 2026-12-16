@@ -824,7 +824,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// no key yet: a line typed to her is answered with where her setup asks for it
 	d.Unreachable = unreachableWords(voiceKey, func() *setup.Setup { return a.Setup })
 	if charterFor != nil { // who can be here: Nina (#0) and the installed personas; who was here before her start
-		a.personas = startPersonas(nina, cc, k, d, L, listed, charterFor, filepath.Join(filepath.Dir(a.live.web), "personas-web"))
+		premises := "" // which attire a persona wears unless chosen: work in an office, weekend at home
+		if a.binding != nil {
+			premises = a.binding.Premises
+		}
+		a.personas = startPersonas(nina, cc, k, d, L, listed, charterFor, filepath.Join(filepath.Dir(a.live.web), "personas-web"), premises)
 		if k != nil {
 			k.SetHere(a.personas.wakeWord) // the name of who is here, in her lines and her words' addresses
 		}

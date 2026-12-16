@@ -124,3 +124,47 @@ func TestTheAssembledBundles(t *testing.T) {
 		t.Logf("%s (%s): voice %s/%s, wake %v, names %v", b.Name, b.Said, b.Voice.Default, b.Voice.Alternative, b.WakeWord != nil, b.Names)
 	}
 }
+
+// A persona's attires (the user, 2026-12-16: Elio in formal clothes at the office): its heads by attire, in the file's
+// order; work on an office's premises, weekend at home, else its first; a frame of the attire's head. CONTROLS: an
+// attire's folder outside the bundle, one with no neutral, a name given twice, are refused; a persona without attires
+// keeps its one face.
+func TestAPersonasAttires(t *testing.T) {
+	d := bundle(t, "elio", "# Elio\nYou are Elio.\n", false, true)
+	man := filepath.Join(d, "persona.yaml")
+	base, _ := os.ReadFile(man)
+	os.MkdirAll(filepath.Join(d, "face-work"), 0o755)
+	os.WriteFile(filepath.Join(d, "face-work", "neutral.webp"), []byte("work"), 0o644)
+	os.WriteFile(man, append(append([]byte(nil), base...), "attires: {weekend: face, work: face-work}\n"...), 0o644)
+	b, err := Load(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(b.AttireNames(), ","); got != "weekend,work" {
+		t.Fatalf("attires %q, in the file's order", got)
+	}
+	for premises, want := range map[string]string{"office": "work", "house": "weekend", "home": "weekend", "": "weekend", "shop": "weekend"} {
+		if got := b.DefaultAttire(premises); got != want {
+			t.Errorf("on %q premises: %q, want %q", premises, got, want)
+		}
+	}
+	if p, ok := b.FrameOf("work", "neutral"); !ok || filepath.Base(filepath.Dir(p)) != "face-work" {
+		t.Fatalf("work's neutral: %q %v", p, ok)
+	}
+	if _, ok := b.FrameOf("work", "smile"); ok {
+		t.Fatal("a frame its work head does not have")
+	}
+	if p, ok := b.FrameOf("", "smile"); !ok || filepath.Base(filepath.Dir(p)) != "face" {
+		t.Fatalf("no attire: its face: %q %v", p, ok)
+	}
+	for _, bad := range []string{"attires: {weekend: face, work: ../x}\n", "attires: {weekend: face, work: wake}\n", "attires: {work: face, Work: face-work}\n"} {
+		os.WriteFile(man, append(append([]byte(nil), base...), bad...), 0o644)
+		if _, err := Load(d); err == nil {
+			t.Errorf("taken: %s", bad)
+		}
+	}
+	os.WriteFile(man, base, 0o644)
+	if b, err := Load(d); err != nil || b.AttireNames() != nil || b.DefaultAttire("office") != "" || b.FaceOf("work") != b.FaceDir {
+		t.Fatalf("no attires: its one face (%v)", err)
+	}
+}

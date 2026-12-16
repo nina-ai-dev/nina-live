@@ -14,6 +14,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	stdlog "log"
@@ -37,6 +39,8 @@ import (
 type personaPrefs struct {
 	Voice string `json:"voice,omitempty"` // a Live voice ("" its default)
 	Hold  string `json:"hold,omitempty"`  // one of its moods held ("" follow its days)
+	// Attire: the attire it wears (persona.yaml attires; "" its default: work in an office, weekend at home)
+	Attire string `json:"attire,omitempty"`
 }
 
 // personaHost runs the switch for the app.
@@ -56,11 +60,14 @@ type personaHost struct {
 	active string
 	prefs  map[string]personaPrefs
 	onHold func(name, mood string) // the temperament held or let go (nil: none)
+	// premises: what she is bound to (office, house; "" premise-free): which attire a persona wears unless chosen
+	premises string
+	faceV    map[string]string // each persona's served face's version (its neutral's digest): her card's ?v=
 }
 
 // newPersonaHost reads who can be here and who was (her log), and puts each face where her panel serves it.
-func newPersonaHost(reg *personas.Registry, L *nlog.Log, webDir string) *personaHost {
-	h := &personaHost{reg: reg, log: L, webDir: webDir, prefs: map[string]personaPrefs{}}
+func newPersonaHost(reg *personas.Registry, L *nlog.Log, webDir, premises string) *personaHost {
+	h := &personaHost{reg: reg, log: L, webDir: webDir, premises: premises, prefs: map[string]personaPrefs{}, faceV: map[string]string{}}
 	if L != nil {
 		L.Read(context.Background(), 0, func(e nlog.Event) error {
 			switch e.Kind {
@@ -150,6 +157,7 @@ func (h *personaHost) faces() {
 			os.RemoveAll(filepath.Join(h.webDir, e.Name()))
 		}
 	}
+	v := map[string]string{}
 	for _, b := range h.registry().List() {
 		if b.FaceDir == "" {
 			continue
@@ -159,14 +167,35 @@ func (h *personaHost) faces() {
 		if os.MkdirAll(d, 0o755) != nil {
 			continue
 		}
+		attire := h.attireOf(b) // the chosen attire's head is its face: her card asks for /personas/NAME/face
+		sum := sha256.New()
+		sum.Write([]byte(attire))
 		for _, f := range personas.Frames {
-			if src, ok := b.HasFrame(f); ok {
+			if src, ok := b.FrameOf(attire, f); ok {
 				if raw, err := os.ReadFile(src); err == nil {
 					os.WriteFile(filepath.Join(d, f+".webp"), raw, 0o644)
+					sum.Write(raw)
 				}
 			}
 		}
+		v[b.Name] = hex.EncodeToString(sum.Sum(nil))[:12]
 	}
+	h.mu.Lock()
+	h.faceV = v
+	h.mu.Unlock()
+}
+
+// attireOf: the attire a persona wears: the one chosen for it, else its default on these premises ("" none).
+func (h *personaHost) attireOf(b *personas.Bundle) string {
+	h.mu.Lock()
+	chosen, premises := h.prefs[b.Name].Attire, h.premises
+	h.mu.Unlock()
+	for _, a := range b.AttireNames() {
+		if a == chosen {
+			return a
+		}
+	}
+	return b.DefaultAttire(premises)
 }
 
 // Active is who is here now.
@@ -268,6 +297,25 @@ func (h *personaHost) Action(action, arg string) (bool, error) {
 		h.d.Log("persona_here", map[string]any{"name": b.Name, "said": b.Said, "stands_in": b.StandsIn, "text": say})
 		h.publish()
 		return true, nil
+	case "persona_attire":
+		name, val, _ := strings.Cut(strings.TrimSpace(arg), " ")
+		b, err := h.registry().Get(strings.ToLower(name))
+		if err != nil {
+			return true, err
+		}
+		val = strings.ToLower(strings.TrimSpace(val))
+		if val != "" && !contains(b.AttireNames(), val) {
+			return true, fmt.Errorf("persona_attire: %q is not one of %s's attires", val, b.Said)
+		}
+		h.mu.Lock()
+		p := h.prefs[b.Name]
+		p.Attire = val
+		h.prefs[b.Name] = p
+		h.mu.Unlock()
+		h.append("prefs", map[string]any{"name": b.Name, "voice": p.Voice, "hold": p.Hold, "attire": p.Attire})
+		h.faces() // its face is the chosen attire's now; its version changes, so an open card loads it again
+		h.publish()
+		return true, nil
 	case "persona_voice", "persona_hold":
 		name, val, _ := strings.Cut(strings.TrimSpace(arg), " ")
 		b, err := h.registry().Get(strings.ToLower(name))
@@ -293,7 +341,7 @@ func (h *personaHost) Action(action, arg string) (bool, error) {
 		h.prefs[b.Name] = p
 		here := h.active == b.Name || (h.active == "" && !b.StandsIn)
 		h.mu.Unlock()
-		h.append("prefs", map[string]any{"name": b.Name, "voice": p.Voice, "hold": p.Hold})
+		h.append("prefs", map[string]any{"name": b.Name, "voice": p.Voice, "hold": p.Hold, "attire": p.Attire})
 		if here { // the one here now: at once
 			if action == "persona_voice" {
 				if err := h.d.SetVoiceName(h.voiceOf(b)); err != nil {
@@ -339,6 +387,7 @@ func (h *personaHost) publish() {
 	for k, v := range h.prefs {
 		prefs[k] = v
 	}
+	faceV := h.faceV
 	h.mu.Unlock()
 	if b, err := h.registry().Get(active); err == nil {
 		active = b.Name
@@ -349,6 +398,12 @@ func (h *personaHost) publish() {
 			"voice": b.Voice.Default, "alternative": b.Voice.Alternative, "moods": moodsOf(b), "face": b.FaceDir != ""}
 		if p, ok := prefs[b.Name]; ok {
 			e["chosen_voice"], e["hold"] = p.Voice, p.Hold
+		}
+		if v := faceV[b.Name]; v != "" {
+			e["face_v"] = v // her card's ?v= for its frames: a new attire, a new version
+		}
+		if as := b.AttireNames(); len(as) > 0 {
+			e["attires"], e["attire"] = as, h.attireOf(b)
 		}
 		list = append(list, e)
 	}
@@ -369,7 +424,7 @@ func contains(xs []string, x string) bool {
 // startPersonas builds who can be here (Nina as #0 from her own files: her character, temperament, name and voice;
 // then each installed plugin of kind persona), and makes the dialogue who was here before her start.
 func startPersonas(nina *personas.Bundle, cc core.Config, k *core.Core, d *dialogue.Dialogue, L *nlog.Log, listed []Plugin,
-	charter func(character, said string) (string, error), webDir string) *personaHost {
+	charter func(character, said string) (string, error), webDir, premises string) *personaHost {
 	if nina == nil {
 		return nil
 	}
@@ -380,7 +435,7 @@ func startPersonas(nina *personas.Bundle, cc core.Config, k *core.Core, d *dialo
 	if k != nil && k.Cfg.WakeName != "" { // the name the person gave her (her Settings)
 		nina.Names = []string{k.Cfg.WakeName}
 	}
-	h := newPersonaHost(personas.NewRegistry(nina, personaDirs(listed)), L, webDir)
+	h := newPersonaHost(personas.NewRegistry(nina, personaDirs(listed)), L, webDir, premises)
 	h.d, h.charter = d, charter
 	for _, e := range h.registry().Errors {
 		stdlog.Printf("personas: %s", e)
