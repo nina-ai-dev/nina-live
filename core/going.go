@@ -50,12 +50,14 @@ func (k *Core) deviceSigns(d semhome.Selected) []semhome.Sign {
 	return out
 }
 
-// ofKind: TYP is KIND or a kind below it ("" kind: no device's).
+// ofKind: TYP is KIND or a kind below it ("" kind: no device's). Each kind once: a tree with a cycle ends.
 func ofKind(typ, kind string, parent map[string]string) bool {
-	for seen := 0; kind != "" && typ != "" && seen < 64; seen++ {
+	seen := map[string]bool{}
+	for kind != "" && typ != "" && !seen[typ] {
 		if typ == kind {
 			return true
 		}
+		seen[typ] = true
 		typ = parent[typ]
 	}
 	return false

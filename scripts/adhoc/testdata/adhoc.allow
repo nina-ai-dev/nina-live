@@ -542,6 +542,8 @@ X4	core/kinds.go | Core.byKinds | test | strings.TrimPrefix(tool, "home_")
 MECH2	core/kinds.go | Core.byKinds | test | r.Status == "done"
 MECH2	core/kinds.go | Core.byKinds | test | r.Status == "auto"
 NAR	core/kinds.go | Core.byKinds | edit | out.Text += " Not done: " + strings.Join(not, "; ") + ". Say which went and which did not, and why."
+MECH2	core/kinds.go | Core.sweepAsk | test | o.Reason != "not_asked"
+MECH2	core/kinds.go | Core.sweepAsk | test | o.Status != "admitted"
 M10	core/levels.go | Core.levels | test | l == "high"
 M10	core/levels.go | Core.levels | test | was == "fair"
 X7	core/loop.go | Core.readVocab | limit | n < 64
