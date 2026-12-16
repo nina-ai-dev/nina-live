@@ -2091,9 +2091,12 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 				}
 				// the force of the turn goes with the request: the agency says what becomes of a deed that was only
 				// mentioned (a task's call carries its delegating turn's already, from the gate)
-				if f := dialoguegate.Force(ctx); f != "" {
+				if s := dialoguegate.SaidOf(ctx); s.Force != "" {
 					args = maps.Clone(args)
-					args["force"] = f
+					args["force"] = s.Force
+					if s.Quote != "" { // where a request's reading comes from (dialogue: requested | unquoted)
+						args["quote"] = s.Quote
+					}
 				}
 				// for a while: the manner of the request, for the agency (what is owed when the time is up)
 				if m, ok := forMinutes(args); ok {

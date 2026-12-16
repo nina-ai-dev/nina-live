@@ -366,7 +366,7 @@ func (k *Core) callPackage(from, name string, args map[string]any) (status, text
 	f := ontolink.Frame{}
 	for key, v := range args {
 		switch key {
-		case "intent", "force", "manner", "for_minutes", "act":
+		case "intent", "force", "quote", "manner", "for_minutes", "act":
 			continue
 		}
 		if v != nil {

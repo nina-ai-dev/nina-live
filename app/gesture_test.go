@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"os"
 	"path/filepath"
@@ -66,7 +67,7 @@ func TestATasksItIsWhatIsBeforeThem(t *testing.T) {
 		return "done", "invited"
 	}}
 	var deeds []string
-	judge := func(_, _, deed, class, _ string) (func(bool), string) {
+	judge := func(_, _, deed, class string, _ dialoguegate.Said) (func(bool), string) {
 		deeds = append(deeds, deed+" "+class)
 		return func(bool) {}, ""
 	}

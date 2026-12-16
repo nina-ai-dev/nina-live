@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 )
 
 // A plugin's own tool as a deed (nina-narratives methodology/ONTOLOGY-FIRST.md, step 4): its adapter says which deed
@@ -15,29 +16,29 @@ import (
 
 // JudgeDeed → done (what became of the call, when admitted), or the refusal for the task. Asked as a request.
 func (k *Core) JudgeDeed(plugin, tool, deed, class string) (done func(ok bool), refusal string) {
-	return k.JudgeDeedAs(plugin, tool, deed, class, "")
+	return k.JudgeDeedAs(plugin, tool, deed, class, dialoguegate.Said{})
 }
 
 // JudgeDeedAs: JudgeDeed with the force of the turn behind the call (the gate's, on a task's call: "", a request): a
 // deed a question's task only mentions is left, as a home tool's is (2026-12-11: plugins' deeds were asked with an
 // empty frame, so as requests, whatever the person's turn had been).
-func (k *Core) JudgeDeedAs(plugin, tool, deed, class, force string) (done func(ok bool), refusal string) {
-	return k.judgeDeed(plugin, tool, deed, class, force, true)
+func (k *Core) JudgeDeedAs(plugin, tool, deed, class string, said dialoguegate.Said) (done func(ok bool), refusal string) {
+	return k.judgeDeed(plugin, tool, deed, class, said, true)
 }
 
 // judgeDeed: JudgeDeedAs; way: whether an admitted deed is offered to her loop as a way to carry it out (a plugin's
 // tool is; her own memory is not her idea's to write).
-func (k *Core) judgeDeed(plugin, tool, deed, class, force string, way bool) (done func(ok bool), refusal string) {
+func (k *Core) judgeDeed(plugin, tool, deed, class string, said dialoguegate.Said, way bool) (done func(ok bool), refusal string) {
 	g := k.gate
 	if g == nil || k.Home == nil {
 		return func(bool) {}, ""
 	}
-	said := class
+	named := class
 	class = k.classOf(class) // a class of the vocabulary her rules do not compile: judged as the one of hers it reduces to (judged.go)
 	if g.L.T.Pruned[class] { // a class her image dropped because no plugin of hers reaches it: nothing here is of it,
 		// and it is never judged as a class above it (a smart plug's function would then do it: the nearest class)
 		k.Log.Append(k.Cfg.Now(), "ontology", "tool-deed", "", "", map[string]any{"plugin": plugin, "tool": tool,
-			"deed": deed, "class": class, "said": said, "status": "unreached"}, 1)
+			"deed": deed, "class": class, "said": named, "status": "unreached"}, 1)
 		return nil, fmt.Sprintf("Not done: nothing here does %s (no device of that kind is part of her home). Say so; do not try another way.", class)
 	}
 	name := strings.Join([]string{"tool", plugin, tool, deed, class}, ":")
@@ -48,18 +49,24 @@ func (k *Core) judgeDeed(plugin, tool, deed, class, force string, way bool) (don
 	var err error
 	role := k.asksAs("owner")
 	frame := ontolink.Frame{}
-	if force != "" {
-		frame["force"] = force
+	if said.Force != "" {
+		frame["force"] = said.Force
+	}
+	if said.Quote != "" { // where a request's reading comes from: none, and her rules hold it for the yes (dialogue)
+		frame["quote"] = said.Quote
 	}
 	k.Home.Hold(func() { t, o, err = g.L.Ask(role, name, tool, frame) }) // the director asked as in a request of the home's own
 	log := func(status string) {
 		k.Log.Append(k.Cfg.Now(), "ontology", "tool-deed", "", "", map[string]any{"plugin": plugin, "tool": tool,
-			"deed": deed, "class": class, "said": said, "status": status, "reason": o.Reason, "because": o.Because}, 1)
+			"deed": deed, "class": class, "said": named, "status": status, "reason": o.Reason, "because": o.Because}, 1)
 	}
 	switch {
 	case err != nil:
 		log("failed")
 		return nil, fmt.Sprintf("Not done: her rules could not be asked about it now (%v). Say so; do not try another way.", err)
+	case o.Said != "": // doubted, and the rule that held it says what to ask (agency's unheard, influence's object)
+		log(o.Status)
+		return nil, o.Asking()
 	case o.Status != "admitted":
 		log(o.Status)
 		why := o.Reason

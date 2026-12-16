@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"google.golang.org/genai"
 	"os"
 	"path/filepath"
@@ -32,8 +33,8 @@ func TestAPluginsToolsByItsAdapter(t *testing.T) {
 		}}
 	}
 	admit := true
-	judge := func(plugin, tl, deed, class, force string) (func(bool), string) {
-		asked = append(asked, strings.TrimSpace(plugin+" "+tl+" "+deed+" "+class+" "+force))
+	judge := func(plugin, tl, deed, class string, said dialoguegate.Said) (func(bool), string) {
+		asked = append(asked, strings.TrimSpace(plugin+" "+tl+" "+deed+" "+class+" "+said.Force))
 		if !admit {
 			return nil, "Not done: doubted"
 		}
@@ -78,7 +79,7 @@ tools:
   diffuser: {class: scenting, by: action, deeds: {"on": begin, mist: {deed: set, class: misting}, light: {deed: begin, class: lighting}}}
 `), 0o600)
 	var asked []string
-	judge := func(plugin, tl, deed, class, force string) (func(bool), string) {
+	judge := func(plugin, tl, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, deed+" "+class)
 		return func(bool) {}, ""
 	}
@@ -104,7 +105,7 @@ func TestABuiltinsToolTiedValueByValue(t *testing.T) {
   android: {class: play, by: intent, deeds: {book_pause: pause, clock_timer: {deed: begin, class: timer}}}
 `), 0o600)
 	var asked, called []string
-	judge := func(plugin, tl, deed, class, force string) (func(bool), string) {
+	judge := func(plugin, tl, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, plugin+" "+tl+" "+deed+" "+class)
 		return func(bool) {}, ""
 	}
@@ -270,7 +271,7 @@ provides: {desk: [feed, statement]}
 		t.Errorf("CONTROL: google stopped, its line leaves: %q", got)
 	}
 	var asked []string
-	judge := func(plugin, tl, deed, class, force string) (func(bool), string) {
+	judge := func(plugin, tl, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, tl)
 		return func(bool) {}, ""
 	}

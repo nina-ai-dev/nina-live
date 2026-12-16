@@ -125,7 +125,7 @@ func withEvidence(schema any) any {
 	} else {
 		out["required"] = []any{"act"}
 	}
-	props["evidence"] = map[string]any{"type": "string", "description": "their words this call is about (Acts)"}
+	props["evidence"] = map[string]any{"type": "string", "description": "their words this call is about, quoted exactly; a request always has them (Acts)"}
 	props["also"] = map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 		"description": "other steps their words name that this call does not do (Acts)"}
 	out["properties"] = props

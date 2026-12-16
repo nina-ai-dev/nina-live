@@ -217,7 +217,7 @@ func parentOf(own map[string]string, class string) string {
 
 // Judge asks her rules about a deed a plugin's tool would do (core.JudgeDeed): done, to call with what became of it
 // when admitted; or the refusal to give the task.
-type Judge func(plugin, tool, deed, class, force string) (done func(ok bool), refusal string)
+type Judge func(plugin, tool, deed, class string, said dialoguegate.Said) (done func(ok bool), refusal string)
 
 // itNote: what a deed tool says of "it".
 const itNote = "When the person's words named no one or nothing for it (\"share it with her\", \"invite him\") and something is " +
@@ -257,7 +257,7 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (cor
 					return call(ctx, args)
 				}
 				run := func(ctx context.Context, args map[string]any) (string, string) {
-					done, refusal := judge(plugin, name, deed, class, forceOf(ctx, args))
+					done, refusal := judge(plugin, name, deed, class, saidOf(ctx, args))
 					if refusal != "" {
 						return "refused", refusal
 					}
@@ -685,11 +685,11 @@ func tasksCanWordsOf(can []string, news bool) string {
 	return d
 }
 
-// forceOf: the force of the turn behind a call: the gate's on a task's call (its args), else the voice's (its ctx);
-// "" a request.
-func forceOf(ctx context.Context, args map[string]any) string {
+// saidOf: the force of the turn behind a call: the gate's on a task's call (its args; a task's step carries no
+// quote), else the voice's (its ctx, with where its reading comes from); "" a request.
+func saidOf(ctx context.Context, args map[string]any) dialoguegate.Said {
 	if f, _ := args["force"].(string); f != "" {
-		return f
+		return dialoguegate.Said{Force: f}
 	}
-	return dialoguegate.Force(ctx)
+	return dialoguegate.SaidOf(ctx)
 }

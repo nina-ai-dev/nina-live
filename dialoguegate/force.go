@@ -16,6 +16,26 @@ var Forces = []string{"request", "question", "supposition", "condition", "withdr
 // Request is the one force that asks for a deed.
 const Request = "request"
 
+// Said: what the turn behind a call was, as its interpreter named it (Force), and where that reading comes from
+// (Quote): "heard", the interpreter's words for the call were found in the person's heard turn; "none", it gave none
+// that were (the user's decision on s-2d98c0b9: then the reading of a request is the interpreter's alone, and her
+// rules hold it for the person's yes, nina-narratives dialogue: requested | unquoted). Quote is "" when no reading
+// of a turn is behind the call: a button, a routine, a task's step.
+type Said struct{ Force, Quote string }
+
+type quoteKey struct{}
+
+// WithQuote carries where the reading of the turn a call belongs to comes from ("heard" or "none").
+func WithQuote(ctx context.Context, quote string) context.Context {
+	return context.WithValue(ctx, quoteKey{}, quote)
+}
+
+// SaidOf: the force and quote a call was made with ("" each when no interpreter named one).
+func SaidOf(ctx context.Context) Said {
+	q, _ := ctx.Value(quoteKey{}).(string)
+	return Said{Force: Force(ctx), Quote: q}
+}
+
 func knownForce(f string) bool {
 	for _, x := range Forces {
 		if x == f {

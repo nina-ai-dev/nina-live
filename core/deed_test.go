@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"strings"
 	"testing"
 
@@ -30,7 +31,7 @@ func TestAToolsDeedIsAskedOfHerRules(t *testing.T) {
 		done(false)
 	}
 	// the same deed in a task a question started is only mentioned: left, not carried out (2026-12-11)
-	if done, refusal := r.k.JudgeDeedAs("tuya", "tuya_control", "begin", "function", "question"); refusal == "" || done != nil {
+	if done, refusal := r.k.JudgeDeedAs("tuya", "tuya_control", "begin", "function", dialoguegate.Said{Force: "question"}); refusal == "" || done != nil {
 		t.Fatalf("a question's task began a function: refused %q", refusal)
 	}
 	if _, refusal := r.k.JudgeDeed("tuya", "tuya_pry", "open", "function"); !strings.Contains(refusal, "Not done") {
@@ -79,7 +80,7 @@ func TestRemovingAnAppointmentIsWeighedByHerRules(t *testing.T) {
 	if err := r.k.gate.L.Add(name, again); err == nil {
 		t.Fatal("a second offer of the same deed was taken")
 	}
-	if done, refusal := r.k.JudgeDeedAs("google-services", "google_calendar_remove", "remove", "appointment", "question"); refusal == "" || done != nil {
+	if done, refusal := r.k.JudgeDeedAs("google-services", "google_calendar_remove", "remove", "appointment", dialoguegate.Said{Force: "question"}); refusal == "" || done != nil {
 		t.Fatalf("CONTROL: a question's task removed an appointment (%q)", refusal)
 	}
 	r.k.Cfg.Everybody = "guest"

@@ -363,7 +363,7 @@ func (k *Core) judgeNote(ctx context.Context, tool, deed string) (func(ok bool),
 	if k.gate == nil || k.Home == nil {
 		return nil, "her rules cannot be asked now"
 	}
-	return k.judgeDeed("memory", tool, deed, "statement", dialoguegate.Force(ctx), false)
+	return k.judgeDeed("memory", tool, deed, "statement", dialoguegate.SaidOf(ctx), false)
 }
 
 // stop words: what an FTS query of the person's question would match everywhere.

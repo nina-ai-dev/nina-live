@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"maps"
 	"os"
 	"path/filepath"
@@ -328,7 +329,7 @@ func TestADeedOverKindsIsTheCalledDevicesKinds(t *testing.T) {
 		}
 	}
 	var asked []string
-	judge := func(plugin, tool, deed, class, force string) (func(bool), string) {
+	judge := func(plugin, tool, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, deed+" "+class)
 		return func(bool) {}, ""
 	}
@@ -404,7 +405,7 @@ func TestADeviceIsDeclaredByItsPluginsLabel(t *testing.T) {
 		}
 	}
 	var asked []string
-	judge := func(plugin, tool, deed, class, force string) (func(bool), string) {
+	judge := func(plugin, tool, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, deed+" "+class)
 		return func(bool) {}, ""
 	}
@@ -473,7 +474,7 @@ func TestAProvidersDevicesAreDeclaredFromItsDiscovery(t *testing.T) {
 	declareFound("tuya", found, logf)
 	dir := onlyThe(t, "tuya", "port.rows", nil)
 	var asked []string
-	judge := func(plugin, tool, deed, class, force string) (func(bool), string) {
+	judge := func(plugin, tool, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, deed+" "+class)
 		return func(bool) {}, ""
 	}

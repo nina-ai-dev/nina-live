@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -47,7 +48,7 @@ func TestHerMessageIsATellDeedHeldForAYes(t *testing.T) {
 	decide, refuse := "released", ""
 	p := &procs{logf: t.Logf,
 		confirm: func(x core.Held) string { held = append(held, x); return decide },
-		judge: func(plugin, tool, deed, class, _ string) (func(bool), string) {
+		judge: func(plugin, tool, deed, class string, _ dialoguegate.Said) (func(bool), string) {
 			judged = append(judged, strings.Join([]string{plugin, tool, deed, class}, " "))
 			return func(bool) {}, refuse
 		}}
@@ -107,7 +108,7 @@ func TestASendToANameTwoAnswerToAsksWhich(t *testing.T) {
 	var judged []string
 	p := &procs{logf: t.Logf,
 		confirm: func(core.Held) string { return "released" },
-		judge: func(plugin, tool, deed, class, _ string) (func(bool), string) {
+		judge: func(plugin, tool, deed, class string, _ dialoguegate.Said) (func(bool), string) {
 			judged = append(judged, deed+" "+class)
 			return func(bool) {}, ""
 		}}
@@ -153,7 +154,7 @@ func TestTwoOfOneNameAreACardAndTheChoiceSends(t *testing.T) {
 	var offered []core.Which
 	p := &procs{logf: t.Logf,
 		confirm: func(core.Held) string { return "released" }, // her registry's word (no words of theirs are a yes)
-		judge: func(plugin, tool, deed, class, _ string) (func(bool), string) {
+		judge: func(plugin, tool, deed, class string, _ dialoguegate.Said) (func(bool), string) {
 			judged = append(judged, deed+" "+class)
 			return func(bool) {}, ""
 		},

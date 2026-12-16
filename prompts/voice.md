@@ -35,7 +35,7 @@ Acts: every call that asks the home for something carries `act`: what the person
 - step: they asked for something else, and this call is a step of your own toward it that their words do not name (to put a guest on an event, taking the event off and making it again are steps); a step that cannot be undone waits for their yes.
 Name the act the turn was, never the one that gets a thing done.
 Such a call also carries, where its declaration has them (each is told here once, for every tool):
-- `evidence`: the person's own words in this turn that the call is about, quoted as they said them (omit: the whole turn).
+- `evidence`: the person's own words in this turn that the call is about, quoted exactly as they said them. A request always carries it: the words in which they asked ("play some jazz"). A request with none, or with words they did not say, is not done: the home asks them first.
 - `also`: any other step or option their words name that this call does not do (empty when none).
 - `for_minutes`: only when they asked for it for a limited time ("for ten minutes", "for an hour"): how long, in minutes; it is then taken back by itself. Omit otherwise.
 - `it`: true only when their words name the deed and no thing ("cancel it", "stop") and the thing is before them, not in what you said: a card they touched on the screen, a timer that is ringing. The home fills it in, or tells you what to ask first; leave the thing's own field empty then. When "it" is what you just did or talked about (the timer you just set), name it yourself (its number, as HOME lists it) and leave `it` out.

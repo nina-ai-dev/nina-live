@@ -221,7 +221,8 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	if p.Kind == "request" && !knownForce(p.Act) {
 		return Verdict{Clarify, "no act"}
 	}
-	// 2b. evidence: a quote must have been said in this turn; with none, the whole turn is the call's evidence
+	// 2b. evidence: a quote must have been said in this turn; with none, a request is the interpreter's reading alone
+	// (quote "none": her rules hold it for the person's yes, quoteOf)
 	quoted := strings.TrimSpace(p.Evidence) != ""
 	if quoted && !said(t.Words, p.Evidence) {
 		return Verdict{Rejected, "not what was said"}
@@ -311,7 +312,11 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 			claim["note"] = t.Note
 		}
 		g.rec("claim", p.Turn, claim)
-		g.rec("verdict", p.Turn, map[string]any{"tool": name, "outcome": v.Outcome, "reason": v.Reason, "enforced": g.Enforce})
+		verdict := map[string]any{"tool": name, "outcome": v.Outcome, "reason": v.Reason, "enforced": g.Enforce}
+		if p.Act == Request {
+			verdict["quote"] = quoteOf(t, p) // the share of requests that come with no words of the person's (step 6 slice 2)
+		}
+		g.rec("verdict", p.Turn, verdict)
 		RecordToolVerdict(ctx, "dialogue", v.Outcome, v.Reason, g.Enforce)
 		if g.Enforce && v.Outcome != Committed {
 			r := refusal(v)
@@ -323,6 +328,9 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		}
 		if p.Kind != "observation" && knownForce(p.Act) {
 			ctx = WithForce(ctx, p.Act)
+			if p.Act == Request {
+				ctx = WithQuote(ctx, quoteOf(t, p))
+			}
 		}
 		res := fn(ctx, p.Args)
 		g.answered(p, res)
@@ -412,6 +420,15 @@ func refusal(v Verdict) map[string]any {
 		}
 	}
 	return map[string]any{"status": "refused", "gate": v.Outcome, "text": text}
+}
+
+// quoteOf: "heard" when the interpreter gave words for its call and they were said in the turn; else "none" (no
+// quote: the reading is the interpreter's alone; held for the person's yes by her rules, mild or lasting).
+func quoteOf(t *Turn, p Proposal) string {
+	if t != nil && strings.TrimSpace(p.Evidence) != "" && said(t.Words, p.Evidence) {
+		return "heard"
+	}
+	return "none"
 }
 
 // said: are the evidence's words in the turn's words? Live quotes from the audio, the turn's

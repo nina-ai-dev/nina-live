@@ -115,3 +115,58 @@ func TestAStepOfItsOwnIsHers(t *testing.T) {
 		t.Error("CONTROL: the removal asked for was not weighed")
 	}
 }
+
+// TestARequestWithNoWordsOfTheirsWaitsForTheirYes: case 7 of rules-run-on step 5 ("The air is fresh now.", and the
+// interpreter asked for music as the request). The user's decision (s-2d98c0b9, step 6 slice 2): a request's reading
+// counts only with a quote of the person's heard turn. With none (the gate's quote "none"), her rules (nina-narratives
+// dialogue: unquoted; agency: unheard) hold the deed for the person's yes, mild as it is, and say the question in the
+// rule's own words. CONTROLS: the same call with the quote heard ("play some jazz") is done at once; with no quote at
+// all (no interpreter's reading behind it: a button, a test) it is done as before.
+func TestARequestWithNoWordsOfTheirsWaitsForTheirYes(t *testing.T) {
+	dir := ontologyDir(t)
+	if _, err := os.Stat(filepath.Join(dir, "behavior", "dialogue", "dialogue.llp")); err != nil {
+		t.Skip("the ontology beside the catalog has no dialogue unit (nina-narratives b9808f2 or later, its image rebuilt)")
+	}
+	withOntology(t, dir)
+	r := newRig(t, tasks.All)
+	var music *tasks.Tool
+	for _, h := range r.k.HomeTools() {
+		if h.Name == "home_music" {
+			music = &h
+		}
+	}
+	if music == nil {
+		t.Skip("no music card")
+	}
+	play := map[string]any{"intent": "PLAY", "genre": "jazz", "words": "some jazz"}
+	said := func(quote string) context.Context {
+		ctx := dialoguegate.WithForce(context.Background(), dialoguegate.Request)
+		if quote != "" {
+			ctx = dialoguegate.WithQuote(ctx, quote)
+		}
+		return ctx
+	}
+	status, text := music.Call(said("none"), play)
+	if status == "done" || !strings.Contains(text, "own words") {
+		t.Fatalf("a request with no words of theirs: %s %q; want it held, asked in the rule's words", status, text)
+	}
+	said_ := func(what string) (n int) { // her rules' conclusions about the play so far
+		for _, c := range r.crossings() {
+			if c.From == "director" && strings.Contains(c.What, what) {
+				n++
+			}
+		}
+		return n
+	}
+	if said_("doubt(begin,") == 0 {
+		t.Fatalf("no doubt from her rules on the unquoted play (%s %q)", status, text)
+	}
+	// the rig has no music player: what is asserted is her rules' word, not the player's
+	for _, quote := range []string{"heard", ""} {
+		doubts, goes := said_("doubt(begin,"), said_("go(begin,")
+		status, text := music.Call(said(quote), play)
+		if said_("doubt(begin,") != doubts || said_("go(begin,") == goes {
+			t.Errorf("CONTROL: quote %q: her rules held it or did not let it go (%s %q)", quote, status, text)
+		}
+	}
+}

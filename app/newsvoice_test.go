@@ -96,9 +96,9 @@ func TestFollowingAFeedStillGoesThroughHerRules(t *testing.T) {
 	called := 0
 	follow := tasks.Tool{Name: "feeds_follow", Call: func(context.Context, map[string]any) (string, string) { called++; return "done", "following BBC News" }}
 	var judged []string
-	judge := func(plugin, tool, deed, class, force string) (func(bool), string) {
-		judged = append(judged, strings.Join([]string{plugin, tool, deed, class, force}, " "))
-		if force == "question" {
+	judge := func(plugin, tool, deed, class string, said dialoguegate.Said) (func(bool), string) {
+		judged = append(judged, strings.Join([]string{plugin, tool, deed, class, said.Force}, " "))
+		if said.Force == "question" {
 			return func(bool) {}, "Nobody asked me to add that feed."
 		}
 		return func(bool) {}, ""

@@ -250,7 +250,7 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 		done := func(bool) {}
 		if p.judge != nil {
 			var refusal string
-			if done, refusal = p.judge("chat", "chat_send", deed, class, forceOf(ctx, a)); refusal != "" {
+			if done, refusal = p.judge("chat", "chat_send", deed, class, saidOf(ctx, a)); refusal != "" {
 				return "refused", refusal
 			}
 		}
@@ -339,7 +339,7 @@ func (p *procs) chatGroupCreate(h *chat.Hub) tasks.Tool {
 			done := func(bool) {}
 			if p.judge != nil {
 				var refusal string
-				if done, refusal = p.judge("chat", "chat_group_create", "add", "group", forceOf(ctx, a)); refusal != "" {
+				if done, refusal = p.judge("chat", "chat_group_create", "add", "group", saidOf(ctx, a)); refusal != "" {
 					return "refused", refusal
 				}
 			}

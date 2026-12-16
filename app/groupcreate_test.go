@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -58,7 +59,7 @@ func TestAGroupIsMadeOnlyOnThePersonsYes(t *testing.T) {
 	decide, refuse := "asked", ""
 	p := &procs{logf: t.Logf,
 		confirm: func(x core.Held) string { held = append(held, x); return decide },
-		judge: func(plugin, tool, deed, class, _ string) (func(bool), string) {
+		judge: func(plugin, tool, deed, class string, _ dialoguegate.Said) (func(bool), string) {
 			judged = append(judged, strings.Join([]string{plugin, tool, deed, class}, " "))
 			return func(bool) {}, refuse
 		}}
