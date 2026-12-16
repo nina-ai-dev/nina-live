@@ -628,8 +628,9 @@ P7	core/loop.go | Core.liftWith | test | n == "carried"
 P7	core/loop.go | Core.liftWith | test | n == "propose"
 P7	core/loop.go | Core.liftWith | test | n == "suggest"
 NAR	core/loop.go | Core.liftWith | edit | text += " Your home's rules took the wish up and see to it themselves: what is easily taken back they do, what " + "would last they ask the person on the screen…
-P7	core/loop.go | Core.liftWith | edit | text += " Your home's rules took the wish up: a task of yours is acting on it now, by the way they found, and what " + "came of it reaches you as a note. Tell t…
+P7	core/loop.go | Core.liftWith | edit | text += " Your home's rules took the wish up: a task of yours is acting on it now, by the way they found, and what " + "came of it reaches you as a note." + onI…
 NAR	core/loop.go | Core.liftWith | edit | strings.ReplaceAll(text, " Tell the person in one sentence that you are on it.", "")
+MECH2	core/loop.go | cannots | test | sd.Kind == "cannot"
 MECH1	core/loop.go | Core.loopConcluded | test | n == "cause"
 MECH1	core/loop.go | Core.loopConcluded | test | n == "carried"
 CONTRACT	core/loop.go | Core.loopConcluded | test | n == "propose"
@@ -642,7 +643,6 @@ P8	core/loop.go | Core.loopConcluded | test | n == "patience"
 P8	core/loop.go | Core.loopConcluded | test | n == "pursuing"
 NAR	core/loop.go | Core.loopConcluded | edit | words += ", because: " + strings.TrimRight(strings.Join(chain, " "), ". ")
 NAR	core/loop.go | Core.loopConcluded | edit | words += " (its reason is the path above)"
-MECH2	core/loop.go | Core.loopConcluded | test | sd.Kind == "cannot"
 NAR	core/loop.go | Core.loopConcluded | edit | words += fmt.Sprintf(". You did it just now yourself (the %s's %s): it was yours to do, and is easily taken back", plainWord(by.plugin), by.verb)
 NAR	core/loop.go | Core.loopConcluded | edit | words += ". Nothing in this home can do it: tell the person the cause, and what they could do themselves"
 CONTRACT	core/loop.go | Core.loopConcluded | test | m.kind == "guessed"

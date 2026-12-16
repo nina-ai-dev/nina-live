@@ -1525,24 +1525,24 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 		}
 		// taken up: a task of hers acts on it now (pursueAct), so her voice neither asks the person what to do nor does
 		// it a second time itself (localhost, 2026-12-14: "Shall I turn on some lights?" while her task switched one on)
+		// an idea of hers that waits on the person's word for which one is meant (her link's cannot: 7927da6) is not
+		// under way: her voice is not told to say she is on it (nina-controller: never a phrase taken back after)
+		onIt := " Tell the person in one sentence that you are on it."
+		if len(cannots(got.saids)) > 0 {
+			onIt = ""
+		}
 		if p, ok := k.pursuitOf("wish", q); unit && ok && p.l == l && !mine {
 			text = strings.ReplaceAll(text, " It is yours to find out (ask the person what is going on, look at your home's lines), and tell "+
 				"them what you find with what=going or what=coming: they ask themselves again then.", "")
 			text += " Your home's rules took the wish up and see to it themselves: what is easily taken back they do, what " +
-				"would last they ask the person on the screen, and what came of it reaches you as a note. Tell the person in one " +
-				"sentence that you are on it. Do not ask them what to do, and call no device for it yourself."
+				"would last they ask the person on the screen, and what came of it reaches you as a note." + onIt +
+				" Do not ask them what to do, and call no device for it yourself."
 		} else if ok && p.l == l && !mine && k.Tasks != nil {
 			text = strings.ReplaceAll(text, " It is yours to find out (ask the person what is going on, look at your home's lines), and tell "+
 				"them what you find with what=going or what=coming: they ask themselves again then.", "")
 			text += " Your home's rules took the wish up: a task of yours is acting on it now, by the way they found, and what " +
-				"came of it reaches you as a note. Tell the person in one sentence that you are on it. Do not ask them what " +
-				"to do, and call no device for it yourself."
+				"came of it reaches you as a note." + onIt + " Do not ask them what to do, and call no device for it yourself."
 		}
-	}
-	// an idea that waits on the person's word for which one is meant (a cannot: 7927da6) is not under way: it takes back
-	// "you are on it", as a member's deed not done does below (A1)
-	if strings.Contains(text, "cannot tell which is meant") {
-		text = strings.ReplaceAll(text, " Tell the person in one sentence that you are on it.", "")
 	}
 	// what the member answered of its deeds meanwhile, last (A1); a deed not done takes back "you are on it"
 	if after, notDone, gone := k.memberSince(since, out); after != "" {
@@ -1562,6 +1562,18 @@ func (k *Core) liftWith(who, what, q, l, s, c, words, bent, called, task string)
 // loopConcluded: what her director concluded, rendered. The conclusions that stand are kept for her context; each
 // idea of hers gets the tool that carries it out; offer: the world changed and nobody asked, so her ideas are said as
 // notes of her own (once, and kept while nobody is there or quiet is asked). → the answer in words.
+// cannots: what her link could not carry of her ideas for want of which one is meant ((deed, class) → what is missing):
+// each waits on the person's word.
+func cannots(saids []ontolink.Said) map[[2]string]string {
+	out := map[[2]string]string{}
+	for _, sd := range saids {
+		if sd.Kind == "cannot" {
+			out[[2]string{sd.Deed, sd.Class}] = sd.Why
+		}
+	}
+	return out
+}
+
 func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer bool) string {
 	var ideas []string
 	type idea struct{ kind, deed, class, atom string }
@@ -1620,10 +1632,8 @@ func (k *Core) loopConcluded(why string, asked, out []string, got loopGot, offer
 			k.loop.mu.Unlock()
 		}
 		cannot := ""
-		for _, sd := range got.saids {
-			if sd.Kind == "cannot" && sd.Deed == m.deed && sd.Class == m.class {
-				cannot = firstNonEmpty(plainWord(sd.Why), "nothing offers it")
-			}
+		if why, ok := cannots(got.saids)[[2]string{m.deed, m.class}]; ok {
+			cannot = firstNonEmpty(plainWord(why), "nothing offers it")
 		}
 		route := k.loopRoute(m.deed, m.class)
 		how := "in her answer"
