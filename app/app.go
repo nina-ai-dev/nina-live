@@ -912,6 +912,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.procs = func() *procs { return a.procs }
 		a.Market.wired = wiredSkills(runtimePlugins) // her voice's skill tools are made from these (withNews, withMail)
 		a.Market.reload = a.reloadPlugins
+		a.Market.rules = a.packageAgain // a plugin's own rules, installed or upgraded, loaded while she runs
 		a.Market.disable, a.Market.enable, a.Market.off = a.DisablePlugin, a.EnablePlugin, a.live.isOff
 		a.Market.test = func(ctx context.Context, name string) (string, error) {
 			if addr := a.procs.addr(name); addr != "" { // a plugin's own process: its nina_plugin_test, with its settings as saved now

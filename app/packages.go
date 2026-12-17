@@ -87,22 +87,53 @@ func (a *App) packageCard(pl Plugin) {
 
 // loadPackage: the plugin's own rules beside hers, if it declares them; why not, in her log.
 func (a *App) loadPackage(pl Plugin) {
+	if _, err := a.loadPackageOf(pl); err != nil {
+		stdlog.Printf("plugin %s: its own rules are not loaded: %v", pl.Name, err)
+	}
+}
+
+// loadPackageOf: loadPackage, saying whether it brings rules of its own (false: none to load) and why they were not
+// loaded.
+func (a *App) loadPackageOf(pl Plugin) (bool, error) {
 	if a.K == nil || pl.Path == "" {
-		return
+		return false, nil
 	}
 	proc, _, ok, _ := pluginProcess(expand(pl.Path))
 	if !ok || proc.Package == nil {
-		return
+		return false, nil
 	}
 	pkg, err := packageOf(pl, proc)
 	if err == nil {
 		err = a.K.LoadPackage(core.PluginPackage{Plugin: pl.Name, Pkg: pkg, Read: a.moduleRead(pl.Name)})
 	}
 	if err != nil {
-		stdlog.Printf("plugin %s: its own rules are not loaded: %v", pl.Name, err)
-		return
+		return true, err
 	}
 	stdlog.Printf("plugin %s: its own rules loaded (%s, sha256 %s)", pl.Name, pkg.Name, pkg.SHA256)
+	return true, nil
+}
+
+// packageAgain: a plugin installed or upgraded while she runs: its own rules (an older version's taken away first)
+// loaded beside hers in the running gate, as at her start and as turning it on does, with no new start (the user,
+// 2026-12-17: installing a plugin must not restart her). What is said ("" when it brings no rules of its own, or is
+// off: turning it on loads them).
+func (a *App) packageAgain(name string) string {
+	pl := a.listedPlugin(name)
+	if a.K == nil || pl.Path == "" || (a.live != nil && a.live.isOff(name)) {
+		return ""
+	}
+	if err := a.K.UnloadPackage(name); err != nil {
+		return "; its own rules: " + err.Error()
+	}
+	has, err := a.loadPackageOf(pl)
+	switch {
+	case !has:
+		return ""
+	case err != nil:
+		stdlog.Printf("plugin %s: its own rules are not loaded: %v", name, err)
+		return "; its own rules are not loaded: " + err.Error()
+	}
+	return "; its own rules are hers now"
 }
 
 // unloadPackage: a plugin turned off or uninstalled: its own rules taken away (nothing of them left going).

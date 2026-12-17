@@ -29,6 +29,7 @@ type marketUI struct {
 	has       []string                 // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
 	settings  func() []pluginSettings  // the plugins' settings cards as they are now (pluginconfig.go, livereg.go)
 	reload    func()                   // her plugins read again: what changed started, stopped, shown (livereg.go)
+	rules     func(name string) string // a plugin installed or upgraded: its own rules loaded while she runs (packages.go packageAgain)
 	disable   func(name string) error  // a plugin off while she runs, and on again
 	enable    func(name string) error
 	off       func(name string) bool                                 // turned off by the person
@@ -268,8 +269,9 @@ func (m *marketUI) settingsNow() []pluginSettings {
 }
 
 // install installs a plugin, or a new version of one: one whose process runs is upgraded in place (the new version
-// staged, swapped in, its process started; not ready: the old one back), the rest shown with no restart of her. Only
-// a plugin's rules (its domains) wait for her next start.
+// staged, swapped in, its process started; not ready: the old one back), the rest shown with no restart of her; its
+// own rules (package:) loaded into her running gate (packageAgain). Only rules in her composition (its domains,
+// binds) wait for her next start.
 func (m *marketUI) install(spec string) (string, error) {
 	name, _, _ := strings.Cut(spec, "@")
 	if at := m.listedElsewhere(name); at != "" {
@@ -319,7 +321,10 @@ func (m *marketUI) install(spec string) (string, error) {
 		return said + ": restart to load it", nil
 	}
 	m.reload()
-	if hasRules(in.Path) {
+	if m.rules != nil { // its own rules (package:) into the running gate: no new start
+		said += m.rules(in.Name)
+	}
+	if hasRules(in.Path) { // its domains are her composition's, made at her start
 		said += "; its rules take effect at her next start"
 	}
 	proc, _, ok, _ := pluginProcess(expand(in.Path))

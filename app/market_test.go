@@ -293,3 +293,65 @@ func TestASkillProvidedAnewWhileSheRunsRestartsHer(t *testing.T) {
 		t.Fatalf("contacts and search are asked at each call, not wired at her start: %q", got)
 	}
 }
+
+// An installed plugin's own rules (package:) go into her running gate as it is installed, with no new start (the
+// user, 2026-12-17: installing a plugin must not restart her); rules in her composition (domains:) still wait for her
+// next start, and say so.
+func TestAPluginsOwnRulesAreLoadedAsItIsInstalled(t *testing.T) {
+	tgz := func(files map[string]string) []byte {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		w := tar.NewWriter(z)
+		for n, c := range files {
+			w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "top/" + n, Mode: 0o644, Size: int64(len(c))})
+			w.Write([]byte(c))
+		}
+		w.Close()
+		z.Close()
+		return b.Bytes()
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-plugins/"):
+			w.Write(tgz(map[string]string{market.ManifestPath: `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
+			  {"name": "kitchen", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-kitchen-plugin"}},
+			  {"name": "oldstyle", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-oldstyle-plugin"}}]}`}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-kitchen-plugin/"):
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: kitchen\nversion: 0.1.0\nmodule: {wasm: nina-kitchen.wasm}\n"}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-oldstyle-plugin/"):
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: oldstyle\nversion: 0.1.0\nmodule: {wasm: nina-oldstyle.wasm}\ndomains: [oldstyle]\n"}))
+		case strings.Contains(r.URL.Path, "/releases/download/"):
+			w.Write([]byte("\x00asm\x01\x00\x00\x00"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	restarted := make(chan bool, 4)
+	m := newMarket(Config{PluginStore: t.TempDir()}, func() { restarted <- true })
+	m.st.Codeload, m.st.Releases = srv.URL, srv.URL
+	var order []string
+	m.reload = func() { order = append(order, "reload") }
+	m.rules = func(name string) string { order = append(order, "rules "+name); return "; its own rules are hers now" }
+	if _, err := m.Action("plugin_install", "kitchen"); err != nil {
+		t.Fatal(err)
+	}
+	last := m.View()["last"].(string)
+	if !strings.Contains(last, "its own rules are hers now") || strings.Contains(last, "next start") {
+		t.Fatalf("its own rules, loaded as it is installed: %q", last)
+	}
+	if strings.Join(order, ", ") != "reload, rules kitchen" {
+		t.Fatalf("its process first (reload), then its rules: %v", order)
+	}
+	if _, err := m.Action("plugin_install", "oldstyle"); err != nil { // CONTROL: domains are her composition's
+		t.Fatal(err)
+	}
+	if last := m.View()["last"].(string); !strings.Contains(last, "its rules take effect at her next start") {
+		t.Fatalf("domains wait for her start, and say so: %q", last)
+	}
+	select {
+	case <-restarted:
+		t.Fatal("she restarted for an install")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
