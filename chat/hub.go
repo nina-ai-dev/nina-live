@@ -227,7 +227,14 @@ func (h *Hub) In(name string, b []byte) (string, error) {
 // Turn: the message a task answers, as her trust model reads it: where it came from (direct: a known person's direct
 // message; group_chat: a group's; "": a stranger's) and its words. A known person's direct request is their own turn
 // (their request is the yes for the deed it names); a group's never is.
-type Turn struct{ Via, Words string }
+type Turn struct{ Via, Words, Channel, Chat string }
+
+// Answers: a send to t goes back to the person whose own direct message this turn is, in the chat they wrote it in:
+// their message is its provenance (dialogue's requested), not her reading of it. A group's turn never is (a send to
+// the group reaches the others in it), nor a send to anyone else, or to another chat.
+func (tr Turn) Answers(t Target) bool {
+	return tr.Via == ViaDirect && t.Kind == Direct && t.Channel == tr.Channel && t.Chat == tr.Chat && tr.Chat != ""
+}
 
 type turnKey struct{}
 
@@ -239,13 +246,20 @@ func WithTurn(ctx context.Context, t Turn) context.Context {
 // TurnOf: the message behind a task's goal (false: none).
 func TurnOf(ctx context.Context) (Turn, bool) { t, ok := ctx.Value(turnKey{}).(Turn); return t, ok }
 
+// Where a message came from, as her trust model names it (the ontology's via): a known person's direct message, a
+// group's message; "" a stranger's.
+const (
+	ViaDirect = "direct"
+	ViaGroup  = "group_chat"
+)
+
 // via: where a message came from, as her trust model names it.
 func (h *Hub) via(channel string, m Msg, groups []string) string {
 	switch {
 	case m.Kind == Group:
-		return "group_chat"
+		return ViaGroup
 	case m.Self || h.known(channel, m.Sender, groups):
-		return "direct"
+		return ViaDirect
 	}
 	return ""
 }
@@ -421,7 +435,7 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), AnswerIn)
 		defer cancel()
-		ctx = WithTurn(ctx, Turn{Via: h.via(c.name, m, c.set.Show), Words: m.Text}) // whose turn asked for the task
+		ctx = WithTurn(ctx, Turn{Via: h.via(c.name, m, c.set.Show), Words: m.Text, Channel: c.name, Chat: m.Chat}) // whose turn asked for the task
 		send.Typing(ctx, m.Chat)
 		// her sign ends before her answer goes: stopped and waited for as soon as the answer is written, so none
 		// follows it (a tick and the end ready together could show one more: CI, 2026-12-09)

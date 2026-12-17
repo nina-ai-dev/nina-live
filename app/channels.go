@@ -273,8 +273,9 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 			done(false)
 			return "refused", "Not sent: nothing can confirm it here."
 		}
+		tr, _ := p.turnOfTask(ctx) // a reply to the person whose own message the task answers, where they wrote: theirs is its provenance
 		held := core.Held{ID: fmt.Sprintf("send-%d", time.Now().UnixNano()), Demander: "plugin", Plugin: "chat", Tool: "chat_send",
-			Deed: deed, Class: class, What: fmt.Sprintf("send %q to %s", firstWords(text, 120), target.Name),
+			Deed: deed, Class: class, What: fmt.Sprintf("send %q to %s", firstWords(text, 120), target.Name), Requested: tr.Answers(target),
 			Answer: func(choice string) (string, error) {
 				if choice == core.ConfirmNo {
 					done(false)

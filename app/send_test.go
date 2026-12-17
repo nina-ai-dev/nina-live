@@ -176,3 +176,58 @@ func TestTwoOfOneNameAreACardAndTheChoiceSends(t *testing.T) {
 		t.Fatalf("the one chosen: %q %v sent %v judged %v", res, err, out.got, judged)
 	}
 }
+
+// TestAReplyToWhoeverWroteIsTheirsToAsk: Pascal, 2026-12-17. A person wrote to her directly; her task answered and,
+// beside its answer, sent them a word with chat_send: that send was held for their yes, so every reply asked "may I
+// send …?" and one such yes froze her WhatsApp. A send back to the person whose own direct message the task answers,
+// in the chat they wrote in, has their message as its provenance: held as Requested (her rules' by_request lets it
+// go: core TestARequestedHoldGoesAtOnce). CONTROLS: a send to a third person in the same task, a send in a task a
+// group's message started, and one in a task no message started, are held as not requested (their yes is asked).
+func TestAReplyToWhoeverWroteIsTheirsToAsk(t *testing.T) {
+	out := &sentTo{}
+	h, err := chat.Open(filepath.Join(t.TempDir(), "chat.db"), chat.Hooks{
+		Task: func(context.Context, string) (string, error) { return "", nil }, Logf: t.Logf, Now: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.Close() })
+	if err := h.Attach("whatsapp", "", "whatsapp", out); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Set("whatsapp", chat.Change{Show: map[string]bool{"g1": true}}); err != nil {
+		t.Fatal(err)
+	}
+	ana, bo := "491510002222@s.whatsapp.net", "491510003333@s.whatsapp.net"
+	for i, who := range []string{`"sender":"` + ana + `","from":"Ana Brand"`, `"sender":"` + bo + `","from":"Bo Okafor"`} {
+		if _, err := h.In("whatsapp", []byte(fmt.Sprintf(`{"chat":"g1","chat_name":"Studio","kind":"group","id":"%d",%s,"text":"hi"}`, i, who))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	turns := map[string]chat.Turn{
+		"t-ana":   {Via: chat.ViaDirect, Words: "add these to the list", Channel: "whatsapp", Chat: ana},
+		"t-group": {Via: chat.ViaGroup, Words: "Nina, tell Ana it's done", Channel: "whatsapp", Chat: "g1"},
+	}
+	var held []core.Held
+	p := &procs{logf: t.Logf,
+		confirm: func(x core.Held) string { held = append(held, x); return "asked" },
+		turnOf:  func(task string) (chat.Turn, bool) { tr, ok := turns[task]; return tr, ok }}
+	send := p.chatSend(h).Call
+	call := func(task, to string) {
+		t.Helper()
+		if st, text := send(tasks.WithTask(context.Background(), task), map[string]any{"to": to, "text": "added"}); st != "pending" {
+			t.Fatalf("%s to %s: %s %q", task, to, st, text)
+		}
+	}
+	call("t-ana", "Ana")
+	call("t-ana", "Bo")    // CONTROL: a third person
+	call("t-group", "Ana") // CONTROL: a group's turn
+	call("t-none", "Ana")  // CONTROL: no turn behind the task
+	if len(held) != 4 || !held[0].Requested || held[0].Class != "person" {
+		t.Fatalf("the reply to Ana: %+v", held)
+	}
+	for i, why := range []string{"a third person", "a group's turn", "no turn"} {
+		if held[i+1].Requested {
+			t.Errorf("CONTROL %s: requested", why)
+		}
+	}
+}

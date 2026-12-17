@@ -57,6 +57,9 @@ type Held struct {
 	Deed     string // its deed and class (the plugin's ontology.yaml)
 	Class    string
 	What     string // the exact call, in words: what she names when she asks
+	// Requested: the person's own turn is the call's provenance (a reply to them, where they wrote: chat.Turn.Answers),
+	// told as dialogue's requested(D,K), which security's by_request lets go at once. Otherwise their yes is asked.
+	Requested bool
 	// Answer carries out what her rules concluded: yes (once), always, or no. Its text is the call's result.
 	Answer func(choice string) (string, error)
 }
@@ -77,7 +80,7 @@ type confirmBook struct {
 }
 
 // HoldForConfirmation tells her rules a held call. → what they conclude now, for her host to carry out at once:
-// released (her rules let it go at once: security's by_request, which no host fact feeds since slice 2), dropped (locked), refused (no rules to ask: nothing held goes
+// released (her rules let it go at once: security's by_request, on Requested), dropped (locked), refused (no rules to ask: nothing held goes
 // without them); or asked: the question is open, and a person's answer (ConfirmFrom, ConfirmTap) or its lapse settles
 // the call through its Answer.
 func (k *Core) HoldForConfirmation(h Held) string {
@@ -89,6 +92,9 @@ func (k *Core) HoldForConfirmation(h Held) string {
 		h.Demander = "provider"
 	}
 	atoms := []string{fmt.Sprintf("confirm_asked(%s,%s,%s)", h.Deed, h.Class, h.Demander)}
+	if h.Requested {
+		atoms = append(atoms, fmt.Sprintf("requested(%s,%s)", h.Deed, h.Class))
+	}
 	out, err := k.tellSecurity(atoms...)
 	k.confirmLog("asked", h, map[string]any{"told": atoms, "concluded": out, "error": errText(err)})
 	switch {
@@ -301,6 +307,9 @@ func (k *Core) confirmLog(kind string, h Held, d map[string]any) {
 		return
 	}
 	d["id"], d["plugin"], d["tool"], d["deed"], d["class"], d["demander"] = h.ID, h.Plugin, h.Tool, h.Deed, h.Class, h.Demander
+	if h.Requested {
+		d["requested"] = true
+	}
 	k.Log.Append(k.Cfg.Now(), "confirm", kind, h.ID, "", d, 1)
 }
 

@@ -177,3 +177,23 @@ func TestAYesAPluginHandsHerDoesNotWaitForThatPlugin(t *testing.T) {
 	<-sent
 	<-returned
 }
+
+// TestARequestedHoldGoesAtOnce: a held call whose provenance is the person's own turn (Requested: a reply to them
+// where they wrote, app TestAReplyToWhoeverWroteIsTheirsToAsk) is told as dialogue's requested(D,K), and security's
+// by_request lets it go at once. CONTROL: the same call not requested is asked.
+func TestARequestedHoldGoesAtOnce(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	h := func(id string, requested bool) Held {
+		return Held{ID: id, Demander: "plugin", Plugin: "chat", Tool: "chat_send", Deed: "tell", Class: "person", What: "send a word to Ana",
+			Requested: requested, Answer: func(string) (string, error) { return "sent", nil }}
+	}
+	if got := r.k.HoldForConfirmation(h("r-1", true)); got != "released" {
+		t.Errorf("a reply to the person who wrote: %s, want released", got)
+	}
+	if got := r.k.HoldForConfirmation(h("r-2", false)); got != "asked" {
+		t.Errorf("CONTROL: not requested: %s, want asked", got)
+	}
+}

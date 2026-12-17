@@ -159,7 +159,8 @@ type procs struct {
 	it func(deed string) (core.Entry, string)
 	// confirmFrom: a message's words to her open questions (core.ConfirmFrom), where they came from
 	confirmFrom func(via, words string) bool
-	ready       func(plugin string) // each generation of a plugin ready (her start, turned on, started again); nil: nobody
+	turnOf      func(task string) (chat.Turn, bool) // the turn of a known person's direct message behind a task (pluginHooks.turnOf)
+	ready       func(plugin string)                 // each generation of a plugin ready (her start, turned on, started again); nil: nobody
 	// observe: a line into her world (the core's Observe)
 	observe func(key, line string)
 	// screen: the same line onto her screens' view (toScreens; nil: none yet, the lines kept for it in shown)
@@ -194,6 +195,14 @@ type procs struct {
 var errNotYet = errors.New("she is not taking it yet (she is starting): tell again")
 
 // who is the plugin a token is of ("" none).
+// turnOfTask: the turn of a known person's direct message behind the task a call belongs to (false: none, or no task).
+func (p *procs) turnOfTask(ctx context.Context) (chat.Turn, bool) {
+	if p.turnOf == nil {
+		return chat.Turn{}, false
+	}
+	return p.turnOf(tasks.TaskOf(ctx))
+}
+
 func (p *procs) who(token string) string {
 	if p == nil || token == "" {
 		return ""
