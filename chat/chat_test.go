@@ -186,8 +186,8 @@ func MinGapOff(t *testing.T) {
 	t.Cleanup(func() { sleep = time.Sleep })
 }
 
-// Throttled: one answer at a time in a chat, and PerHour in all; past it the message is kept and said on her screens,
-// not answered. Her busy word when her task fails.
+// Throttled: one answer at a time in a chat (another waits for it: TestMessagesWhileSheAnswersWaitForIt), and PerHour
+// in all; past it the message is kept and said on her screens, not answered. Her busy word when her task fails.
 func TestThrottlingAndHerBusyWord(t *testing.T) {
 	MinGapOff(t)
 	r := newRig(t)
@@ -198,18 +198,18 @@ func TestThrottlingAndHerBusyWord(t *testing.T) {
 	if got := r.in(t, dm("42", "1", "a")); got != Answering {
 		t.Fatalf("first: %q", got)
 	}
-	if got := r.in(t, dm("42", "2", "b")); got != "kept: throttled (busy in this chat)" {
+	if got := r.in(t, dm("42", "2", "b")); got != Kept+": "+Queued {
 		t.Errorf("second in the same chat while she answers: %q", got)
 	}
 	close(release)
 	r.wait()
-	two := 2
-	r.h.Set("telegram", Change{PerHour: &two})
+	three := 3 // 42's a and b, then 43's c
+	r.h.Set("telegram", Change{PerHour: &three})
 	if got := r.in(t, dm("43", "3", "c")); got != Answering {
 		t.Errorf("another chat: %q", got)
 	}
 	r.wait()
-	if got := r.in(t, dm("43", "4", "d")); got != "kept: throttled (2 answers in the last hour)" {
+	if got := r.in(t, dm("43", "4", "d")); got != "kept: throttled (3 answers in the last hour)" {
 		t.Errorf("past per_hour: %q", got)
 	}
 	r.mu.Lock()
@@ -221,7 +221,7 @@ func TestThrottlingAndHerBusyWord(t *testing.T) {
 	}
 	r.wait()
 	sent := r.s.got()
-	if len(sent) != 3 || sent[2] != "43||"+Busy {
+	if len(sent) != 4 || sent[3] != "43||"+Busy { // 42's a, then its b (queued), 43's c, and the busy word
 		t.Errorf("sent: %q", sent)
 	}
 	if !strings.Contains(strings.Join(r.events, ","), "telegram chat_throttled") {
@@ -466,5 +466,49 @@ func TestATasksMessageSaysWhoseTurnItIs(t *testing.T) {
 	r.wait()
 	if got := strings.Join(turns, " | "); got != "group_chat: Nina, trash the old list | direct: share it with Ana | : trash it" {
 		t.Errorf("whose turns: %s", got)
+	}
+}
+
+// TestMessagesWhileSheAnswersWaitForIt: Pascal, 2026-12-17. A person sent addresses one a message while she was writing
+// her answer in that chat; each was "throttled (busy in this chat)" and never answered. Now three one-liners that come
+// while she answers wait for it, and are then taken up as one turn, their words in order; nothing is dropped.
+// CONTROL: a message in another chat is not held up by hers.
+func TestMessagesWhileSheAnswersWaitForIt(t *testing.T) {
+	MinGapOff(t)
+	r := newRig(t)
+	release := make(chan struct{})
+	r.answer = func(goal string) (string, error) {
+		if strings.Contains(goal, "add these to the list") {
+			<-release
+		}
+		return "ok", nil
+	}
+	if got := r.in(t, dm("42", "1", "add these to the list")); got != Answering {
+		t.Fatalf("first: %q", got)
+	}
+	for i, a := range []string{"ana@example.org", "bo@example.org", "cy@example.org"} {
+		if got := r.in(t, dm("42", fmt.Sprint(i+2), a)); got != Kept+": "+Queued {
+			t.Fatalf("%s while she answers: %q", a, got)
+		}
+	}
+	if got := r.in(t, dm("43", "9", "hello")); got != Answering { // CONTROL
+		t.Errorf("CONTROL: another chat waited for hers: %q", got)
+	}
+	close(release)
+	r.wait()
+	r.mu.Lock()
+	goals := append([]string(nil), r.goals...)
+	r.mu.Unlock()
+	var taken []string
+	for _, g := range goals {
+		if strings.Contains(g, `wrote to you directly: "ana@example.org\nbo@example.org\ncy@example.org"`) {
+			taken = append(taken, g)
+		}
+	}
+	if len(goals) != 3 || len(taken) != 1 {
+		t.Fatalf("the three after her answer: %d goals %q", len(goals), goals)
+	}
+	if sent := r.s.got(); len(sent) != 3 {
+		t.Errorf("answers sent: %q, want 3 (the first, hello's, the three's)", sent)
 	}
 }

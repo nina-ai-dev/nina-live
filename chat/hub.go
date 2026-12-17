@@ -62,6 +62,7 @@ type channel struct {
 	names               *regexp.Regexp
 	last                map[string]time.Time // per chat: her last answer
 	busy                map[string]bool      // per chat: an answer under way
+	queued              map[string][]Msg     // per chat: messages come while she answers, taken up when it is out
 	run                 map[string]*run      // per chat: her answers in a row with nobody else writing (loop guard)
 	hour                []time.Time          // her answers in the last hour
 }
@@ -117,7 +118,7 @@ func (h *Hub) Attach(name, title, plugin string, send Sender) error {
 	defer h.mu.Unlock()
 	c := h.chans[name]
 	if c == nil {
-		c = &channel{last: map[string]time.Time{}, busy: map[string]bool{}, run: map[string]*run{}}
+		c = &channel{last: map[string]time.Time{}, busy: map[string]bool{}, queued: map[string][]Msg{}, run: map[string]*run{}}
 		h.chans[name] = c
 	}
 	c.name, c.title, c.plugin, c.send, c.set, c.names = name, title, plugin, send, set, namesRe(set.Names)
@@ -379,11 +380,14 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		}
 	}
 	c.hour = keep
-	if len(c.hour) >= c.set.PerHour || c.busy[m.Chat] {
-		why := "busy in this chat"
-		if !c.busy[m.Chat] {
-			why = fmt.Sprintf("%d answers in the last hour", len(c.hour))
-		}
+	if c.busy[m.Chat] { // one answer at a time in a chat: the message waits for it, never dropped (Pascal, 2026-12-17:
+		c.queued[m.Chat] = append(c.queued[m.Chat], m) // addresses sent one a message while she wrote went unanswered)
+		h.mu.Unlock()
+		h.event(c, "chat_queued", map[string]any{"channel": c.name, "chat": m.ChatName, "from": m.SenderName, "text": m.Text})
+		return Queued
+	}
+	if len(c.hour) >= c.set.PerHour {
+		why := fmt.Sprintf("%d answers in the last hour", len(c.hour))
 		h.mu.Unlock()
 		h.event(c, "chat_throttled", map[string]any{"channel": c.name, "chat": m.ChatName, "from": m.SenderName, "text": m.Text, "why": why})
 		return "throttled (" + why + ")"
@@ -402,7 +406,16 @@ func (h *Hub) ask(c *channel, m Msg) string {
 	h.wg.Add(1)
 	go func() {
 		defer h.wg.Done()
-		defer func() { h.mu.Lock(); c.busy[m.Chat], c.last[m.Chat] = false, h.h.Now(); h.mu.Unlock() }()
+		defer func() { // her answer is out: what came meanwhile is taken up, as one turn
+			h.mu.Lock()
+			c.busy[m.Chat], c.last[m.Chat] = false, h.h.Now()
+			q := c.queued[m.Chat]
+			delete(c.queued, m.Chat)
+			h.mu.Unlock()
+			if len(q) > 0 {
+				h.ask(c, joined(q))
+			}
+		}()
 		if wait > 0 {
 			sleep(wait)
 		}
@@ -462,6 +475,23 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		_ = h.sent(ctx, c, m, strings.TrimSpace(text), reply)
 	}()
 	return ""
+}
+
+// Queued: why a message is not answered at once: it waits for her answer under way in its chat.
+const Queued = "queued (busy in this chat: taken up when her answer is out)"
+
+// joined: messages come one after another in a chat while she answered, as one turn: the last's, with all their words,
+// a line each, oldest first.
+func joined(q []Msg) Msg {
+	m := q[len(q)-1]
+	if len(q) > 1 {
+		words := make([]string, len(q))
+		for i, o := range q {
+			words[i] = o.Text
+		}
+		m.Text = strings.Join(words, "\n")
+	}
+	return m
 }
 
 // sent: her text sent to m's chat and kept as hers.
