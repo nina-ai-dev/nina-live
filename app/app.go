@@ -510,7 +510,20 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		stdlog.Printf("plugins: Go parts of %s", activeNames(active))
 	}
 	var a *App // her processes, once made: a provider's skills call them (skills.go)
-	if pw := withProvidedAgenda(c, runtimePlugins, w, func() *procs { return a.procs }); pw.Agenda != w.Agenda {
+	procsOf := func() *procs {
+		if a == nil {
+			return nil
+		}
+		return a.procs
+	}
+	// her agenda: a provider's, found at each use (liveAgenda), when nothing else has hers; else as at her start
+	liveAg := liveAgenda(c, w, b.Agenda, procsOf)
+	if liveAg != nil {
+		w.Agenda, b.Agenda = liveAg, liveAg
+		if w.Lists == nil {
+			w.Lists = agendaLists{liveAg}
+		}
+	} else if pw := withProvidedAgenda(c, runtimePlugins, w, procsOf); pw.Agenda != w.Agenda {
 		w, b.Agenda = pw, pw.Agenda // a provider's process: her agenda, as a linked plugin's was
 	}
 	if b, err = Direct(c, b, w); err != nil { // the plugins' lists and lines, the weather, over the deployment's
@@ -534,6 +547,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	var ag *agenda.Host
 	if b.Agenda != nil {
 		ag = &agenda.Host{Entities: ents, Backend: b.Agenda}
+		if liveAg != nil { // its handles: the provider's that runs now
+			ag.EntitiesOf = liveAg.handles
+		}
 	}
 	// her own player: the host's MPD, when her config names one, whatever plugin offers another (the user, 2026-12-06:
 	// "music can play without Home Assistant": its plugin off, the radio stopped with it)
@@ -644,19 +660,16 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		ws.Engine = (&searchPlugin{procs: func() *procs { return a.procs }}).search // her search plugin, tried first: found at each call
 		reads = append(reads, ws.Tool())
 	}
-	reads = append(reads, withMail(runtimePlugins, func() *procs { return a.procs })...) // her mail skill (skills.go)
-	reads = append(reads, withNews(runtimePlugins, func() *procs { return a.procs })...) // her news skill: her voice's own read
-	var stageLog func(string, map[string]any)                                            // her screens, once her voice is (the stage's "stage" events)
-	yt := w.Videos                                                                       // her screen's videos: a plugin's (Google's YouTube), nil: none
-	if yt == nil {                                                                       // a plugin's own process (procmedia.go): found at each call
-		if n := mediaPlugin(runtimePlugins, "videos"); n != "" {
-			yt = &procMedia{procSkill{name: n, procs: func() *procs { return a.procs }}}
-		}
+	reads = append(reads, withMail(procsOf)...) // her mail skill (skills.go): whichever running plugin provides it
+	reads = append(reads, withNews(procsOf)...) // her news skill: her voice's own read, as mail
+	var stageLog func(string, map[string]any)   // her screens, once her voice is (the stage's "stage" events)
+	yt := w.Videos                              // her screen's videos: a plugin's (Google's YouTube), nil: none
+	if yt == nil {                              // a running plugin's that provides videos (procmedia.go): found at each call
+		yt = &procMedia{liveSkill(procsOf, hasMedia("videos"))}
 	}
-	if b.Photos == nil {
-		if n := mediaPlugin(runtimePlugins, "photos"); n != "" {
-			b.Photos = &procMedia{procSkill{name: n, procs: func() *procs { return a.procs }}}
-		}
+	photosLive := b.Photos == nil
+	if photosLive { // as videos; her add_photos offered to her voice only while one runs (liveOffer)
+		b.Photos = &procMedia{liveSkill(procsOf, hasMedia("photos"))}
 	}
 	var pick *tasks.Tool
 	var pickCancel func() bool
@@ -787,6 +800,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice), false)
 	}
 	tools = withToolDiagnostics(tools, L, k.Cfg.Now)
+	tools.Offer = liveOffer(procsOf, photosLive) // a plugin's skills, declared to each voice session while it runs
 	// her charter, once her voice's tools are known: it names only those (cardsHad; the user, 2026-12-14: "There is no
 	// TV", and her voice called the TV's tool the charter named, given none)
 	have := map[string]bool{}
@@ -910,7 +924,6 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		a.Market.dir = func(name string) string { return a.listedPlugin(name).Path }
 		a.Market.procs = func() *procs { return a.procs }
-		a.Market.wired = wiredSkills(runtimePlugins) // her voice's skill tools are made from these (withNews, withMail)
 		a.Market.reload = a.reloadPlugins
 		a.Market.rules = a.packageAgain // a plugin's own rules, installed or upgraded, loaded while she runs
 		a.Market.disable, a.Market.enable, a.Market.off = a.DisablePlugin, a.EnablePlugin, a.live.isOff

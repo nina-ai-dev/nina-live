@@ -35,6 +35,11 @@ func mediaPlugin(listed []Plugin, kind string) string {
 	return ""
 }
 
+// hasMedia: a plugin provides that kind of media (videos, photos).
+func hasMedia(kind string) func(Provides) bool {
+	return func(p Provides) bool { return slices.Contains(p.Media, kind) }
+}
+
 // procMedia: one plugin's process as her videos and photos.
 type procMedia struct{ procSkill }
 

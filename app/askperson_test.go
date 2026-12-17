@@ -83,7 +83,9 @@ func TestADraftToAnAddressNotInTheBookWaitsForTheYes(t *testing.T) {
 	var held []core.Held
 	p := &procs{logf: t.Logf, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://")},
 		confirm: func(h core.Held) string { held = append(held, h); return "asked" }}
-	mail := withMail(listed, func() *procs { return p })[0]
+	_ = listed
+	runs(p, "google-services", strings.TrimPrefix(srv.URL, "http://"), Provides{Mail: []string{"read", "draft"}})
+	mail := withMail(func() *procs { return p })[0]
 	st, text := mail.Call(context.Background(), map[string]any{"action": "draft", "to": "zed@example.net", "body": "Hi", "confirmed": "zed@example.net"})
 	if st != "pending" || len(held) != 1 || held[0].Deed != "add" || held[0].Class != "record" {
 		t.Fatalf("held: %s %q %+v", st, text, held)
@@ -156,7 +158,9 @@ func TestADraftCloseToAContactIsTheirChoice(t *testing.T) {
 	var offered []core.Which
 	p := &procs{logf: t.Logf, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://")},
 		which: func(w core.Which) bool { offered = append(offered, w); return true }}
-	mail := withMail(listed, func() *procs { return p })[0]
+	_ = listed
+	runs(p, "google-services", strings.TrimPrefix(srv.URL, "http://"), Provides{Mail: []string{"read", "draft"}})
+	mail := withMail(func() *procs { return p })[0]
 	st, text := mail.Call(context.Background(), map[string]any{"action": "draft", "to": "aaroncooper@example.net", "body": "Hi"})
 	if st != "pending" || len(offered) != 1 || offered[0].Options[0].Label != "Erin Cooper" {
 		t.Fatalf("close to a contact: %s %q %d", st, text, len(offered))

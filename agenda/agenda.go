@@ -43,6 +43,8 @@ type Host struct {
 	// Entities: a target handle (agenda.llp's type target) → its id in the backend (a Home Assistant
 	// entity, a Google calendar or task list)
 	Entities map[string]string
+	// EntitiesOf, when set, gives them at each write instead (a provider of her agenda found as she runs)
+	EntitiesOf func() map[string]string
 	// Names: a target handle → its name in Nina's lines
 	Names map[string]string
 	// Backend keeps the calendars and lists (Home Assistant's integrations: HA; Google's APIs; nil: none,
@@ -162,7 +164,11 @@ func (h *Host) now() time.Time {
 }
 
 func (h *Host) write(kind, target string, p map[string]any) {
-	w := Write{Kind: kind, Target: target, Entity: h.Entities[target], Summary: str(p["summary"])}
+	ents := h.Entities
+	if h.EntitiesOf != nil {
+		ents = h.EntitiesOf()
+	}
+	w := Write{Kind: kind, Target: target, Entity: ents[target], Summary: str(p["summary"])}
 	if w.Summary == "" && kind == "event" {
 		w.Summary = "Reminder"
 	}

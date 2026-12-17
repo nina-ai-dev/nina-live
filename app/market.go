@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -41,9 +40,6 @@ type marketUI struct {
 	// listed: the plugins her config lists by path (nina.yaml plugins:), which she runs over their installed copies at
 	// her start and at every reload (withInstalled): an upgrade installs the new copy and leaves the listed one running
 	listed map[string]string
-	// wired: what each plugin provided of her skills at her start (skillsKey; skills.go): her voice's own skill tools
-	// (news, mail, her agenda's handles, media) are put together then, and only then. nil: not known here
-	wired map[string]string
 
 	mu      sync.Mutex
 	pending bool   // installed or uninstalled since her start: a restart loads it
@@ -153,11 +149,7 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 		} else if err = f(arg); err == nil {
 			said = arg + map[string]string{"plugin_disable": " off", "plugin_enable": " on"}[action]
 			if p := m.procsNow(); action == "plugin_enable" && p != nil && p.sup(arg) != nil {
-				if w := m.wireHome(arg, p.sup(arg).proc.Home); w != "" { // off at her start: not in her home
-					said += w
-				} else {
-					said += m.wireSkills(arg, p.sup(arg).proc.Provides) // nor its skills hers
-				}
+				said += m.wireHome(arg, p.sup(arg).proc.Home) // off at her start: not in her home (its skills: found at each use)
 			}
 			if action == "plugin_enable" {
 				said += m.choiceSaid()
@@ -331,52 +323,7 @@ func (m *marketUI) install(spec string) (string, error) {
 	if w := m.wireHome(in.Name, ok && proc.Home); w != "" {
 		return said + w, nil // her start wires its skills too
 	}
-	return said + m.wireSkills(in.Name, proc.Provides), nil
-}
-
-// skillsKey: what a plugin provides of her skills, as one comparable string ("": nothing).
-// skillsKey: what a plugin provides of the skills put together at her start (her agenda, her media, her mail, her
-// news: app.go); her contacts and her web search are asked of the plugins running at each call (contacts.go,
-// skills.go webSearch), so a plugin that brings only those needs no new start (the user, 2026-12-17: the
-// communication plugin, its WhatsApp book, installed on Nina Pocket: she started again, her screen blinked, though
-// it was already loaded and running).
-func skillsKey(p Provides) string {
-	p = Provides{Agenda: p.Agenda, Media: p.Media, Mail: p.Mail, News: p.News}
-	if reflect.ValueOf(p).IsZero() {
-		return ""
-	}
-	b, _ := json.Marshal(p)
-	return string(b)
-}
-
-// wiredSkills: what each plugin provides of her skills at her start (market.wired).
-func wiredSkills(listed []Plugin) map[string]string {
-	w := map[string]string{}
-	for _, p := range listed {
-		if p.Path == "" {
-			continue
-		}
-		if proc, _, ok, _ := pluginProcess(expand(p.Path)); ok {
-			w[p.Name] = skillsKey(proc.Provides)
-		}
-	}
-	return w
-}
-
-// wireSkills: a plugin installed, upgraded or turned on while she runs provides of her skills other than it did at
-// her start: her voice's skill tools are put together at her start (app.go: withNews, withMail), so she starts again
-// by herself, a few seconds on, as wireHome does (Pascal, 2026-12-13: feeds upgraded 0.1.1 -> 0.2.0 while she ran, its
-// news skill new; "what is the news today?" went to a task and was refused until she was started again). What is
-// said; "" when her skills stay as they are. Without a way to restart here, the person is told.
-func (m *marketUI) wireSkills(name string, now Provides) string {
-	if m.wired == nil || skillsKey(now) == m.wired[name] {
-		return ""
-	}
-	if m.restart == nil {
-		return "; its skills are hers at her next start"
-	}
-	go func() { time.Sleep(HomeRestartAfter); m.restart() }()
-	return "; she starts again in a few seconds to take its skills"
+	return said, nil // its skills: found among her running plugins at each use (skills.go liveSkill), no restart
 }
 
 // listedElsewhere: where her config lists a plugin, when that is not its installed copy in the store ("": it does

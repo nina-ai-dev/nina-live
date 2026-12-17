@@ -104,13 +104,15 @@ func TestHerMailFromAProvider(t *testing.T) {
 	listed := plugins(t, "name: google-services\nmodule: {wasm: nina-google.wasm, mcp: true}\nprovides: {mail: [read, draft]}\n")
 	srv, got := fakeMedia(t)
 	p := &procs{logf: t.Logf, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://")}}
-	tools := withMail(listed, func() *procs { return p })
+	_ = listed
+	tools := withMail(func() *procs { return p })
 	if len(tools) != 1 || tools[0].Name != "mail" {
 		t.Fatalf("tools %+v", tools)
 	}
-	if none := withMail(listed[:0], func() *procs { return p }); none != nil {
-		t.Error("CONTROL: a mail tool with no provider")
+	if liveOffer(func() *procs { return p }, false)("mail") {
+		t.Error("CONTROL: her mail tool offered to her voice with no provider running")
 	}
+	runs(p, "google-services", strings.TrimPrefix(srv.URL, "http://"), Provides{Mail: []string{"read", "draft"}})
 	ctx := context.Background()
 	call := tools[0].Call
 	for _, c := range []struct {

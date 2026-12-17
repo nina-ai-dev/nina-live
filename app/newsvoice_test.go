@@ -22,13 +22,15 @@ func TestAQuestionAboutTheNewsIsAnsweredByHerNewsTool(t *testing.T) {
 	listed := plugins(t, "name: feeds\nmodule: {wasm: nina-feeds.wasm, mcp: true}\nprovides: {news: [headlines]}\n")
 	srv, got := fakeMedia(t)
 	p := &procs{logf: t.Logf, running: map[string]string{"feeds": strings.TrimPrefix(srv.URL, "http://")}}
-	ts := withNews(listed, func() *procs { return p })
+	_ = listed
+	ts := withNews(func() *procs { return p })
 	if len(ts) != 1 || ts[0].Name != "news" || !ts[0].Bound {
 		t.Fatalf("her news tool: %+v", ts)
 	}
-	if none := withNews(plugins(t, "name: tuya\nmodule: {wasm: nina-tuya.wasm, mcp: true}\n"), func() *procs { return p }); none != nil {
-		t.Error("CONTROL: a news tool with no provider")
+	if liveOffer(func() *procs { return p }, false)("news") {
+		t.Error("CONTROL: her news tool offered to her voice with no provider running")
 	}
+	runs(p, "feeds", strings.TrimPrefix(srv.URL, "http://"), Provides{News: []string{"headlines"}})
 
 	delegated := 0
 	voice := dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: []*genai.FunctionDeclaration{

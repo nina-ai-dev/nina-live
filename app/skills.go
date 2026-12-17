@@ -15,6 +15,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -85,6 +86,17 @@ func (p *procs) provider(has func(Provides) bool) string {
 	return ""
 }
 
+// providesOf: what a running plugin of hers declared it provides (zero: none such).
+func (p *procs) providesOf(name string) Provides {
+	if p == nil || name == "" {
+		return Provides{}
+	}
+	if s := p.sup(name); s != nil {
+		return s.proc.Provides
+	}
+	return Provides{}
+}
+
 // searchPlugin is her web search's own engine (websearch.Searcher.Engine): the plugin that provides search found at
 // each call, so one installed, turned off or taken away while she runs counts at once, no restart (the user,
 // 2026-12-09). Its tool nina_web_search answers in SearXNG's JSON.
@@ -115,23 +127,47 @@ func (s *searchPlugin) search(ctx context.Context, query string) ([]byte, error)
 type procSkill struct {
 	name  string
 	procs func() *procs // hers, once made
-	mu    sync.Mutex
-	rh    *remoteHome // its MCP client (remoteHome's call: JSON answers, a lost session opened again)
-	url   string
+	// has: a skill of whichever running plugin provides it, found at each use (name ""), so that one installed, turned
+	// off or taken away while she runs counts at once, no restart (the user, 2026-12-17: one registry, her running
+	// plugins)
+	has func(Provides) bool
+	mu  sync.Mutex
+	rh  *remoteHome // its MCP client (remoteHome's call: JSON answers, a lost session opened again)
+	url string
 }
 
+// liveSkill: a skill of the running plugin that provides it, found at each use.
+func liveSkill(procsOf func() *procs, has func(Provides) bool) procSkill {
+	return procSkill{procs: procsOf, has: has}
+}
+
+// who: the plugin that answers for it now ("": none runs that provides it).
+func (m *procSkill) who() string {
+	if m.has == nil {
+		return m.name
+	}
+	return m.procs().provider(m.has)
+}
+
+// errNoProvider: no plugin of hers that provides the skill runs now.
+var errNoProvider = errors.New("no plugin of hers provides it now; one from her market brings it, no restart")
+
 func (m *procSkill) call(ctx context.Context, tool string, args map[string]any, out any) error {
+	name := m.who()
+	if name == "" {
+		return errNoProvider
+	}
 	var addr string
 	if p := m.procs(); p != nil {
-		addr = p.addr(m.name)
+		addr = p.addr(name)
 	}
 	if addr == "" {
-		return fmt.Errorf("%s is not running", m.name)
+		return fmt.Errorf("%s is not running", name)
 	}
 	url := "http://" + addr + "/mcp"
 	m.mu.Lock()
-	if m.rh == nil || m.url != url { // started again elsewhere
-		m.rh, m.url = &remoteHome{name: m.name, url: url}, url
+	if m.rh == nil || m.url != url { // started again elsewhere, or another plugin provides it now
+		m.rh, m.url = &remoteHome{name: name, url: url}, url
 	}
 	rh := m.rh
 	m.mu.Unlock()
@@ -145,6 +181,17 @@ type procAgenda struct {
 	nmu   sync.Mutex
 	named struct{ Lists, Calendars []registry.Named }
 	at    time.Time
+	from  string // the plugin the names are of
+}
+
+// handles: the agenda domain's handles on the lists and calendars of the plugin that provides her agenda now (its
+// plugin.yaml's provides: agenda: handles; none: nil, every write refused by her agenda's host).
+func (a *procAgenda) handles() map[string]string {
+	p := a.procs()
+	if a := p.providesOf(a.who()).Agenda; a != nil {
+		return a.Handles
+	}
+	return nil
 }
 
 // write: one of the agenda host's writes, made only after her rules admitted it (agenda.Host.OnEvent): its deed rides
@@ -154,7 +201,7 @@ func (a *procAgenda) write(ctx context.Context, tool, deed, class string, args m
 }
 
 func (a *procAgenda) admit(ctx context.Context, tool, deed, class string, args map[string]any) context.Context {
-	return withDeed(ctx, heldDeed{plugin: a.name, tool: tool, deed: deed, class: class, args: args, admitted: true})
+	return withDeed(ctx, heldDeed{plugin: a.who(), tool: tool, deed: deed, class: class, args: args, admitted: true})
 }
 
 func (a *procAgenda) CreateEvent(ctx context.Context, id, summary, start, end, note string) error {
@@ -194,7 +241,10 @@ func (a *procAgenda) Items(ctx context.Context, id string) ([]string, error) {
 func (a *procAgenda) names() (l, c []registry.Named) {
 	a.nmu.Lock()
 	defer a.nmu.Unlock()
-	if time.Since(a.at) > time.Minute {
+	if who := a.who(); who != a.from { // another plugin provides her agenda now, or none: its own names, at once
+		a.named, a.at, a.from = struct{ Lists, Calendars []registry.Named }{}, time.Time{}, who
+	}
+	if a.from != "" && time.Since(a.at) > time.Minute {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		var n struct{ Lists, Calendars []registry.Named }
@@ -223,6 +273,17 @@ type agendaLists struct{ *procAgenda }
 
 func (l agendaLists) Items(ctx context.Context, id, _ string) ([]string, error) {
 	return l.procAgenda.Items(ctx, id)
+}
+
+// liveAgenda: her agenda when neither a linked plugin, nor the deployment (its agenda: section), nor her home has one:
+// the running plugin that provides an agenda, found at each use, its handles with it (procAgenda.handles), so one
+// installed, turned off or taken away while she runs counts at once, no restart (the user, 2026-12-17). nil: one of
+// those has hers (withProvidedAgenda, at her start, keeps the household's shopping list the home's).
+func liveAgenda(c Config, w registry.Wiring, home agenda.Backend, procsOf func() *procs) *procAgenda {
+	if w.Agenda != nil || len(c.Agenda) > 0 || home != nil {
+		return nil
+	}
+	return &procAgenda{procSkill: liveSkill(procsOf, func(p Provides) bool { return p.Agenda != nil })}
 }
 
 // withProvidedAgenda: a provider's agenda when no linked plugin brought one and the deployment names none (its
@@ -309,7 +370,7 @@ func mailTool(m *procSkill) tasks.Tool {
 					yes := maps.Clone(args)
 					yes["to"] = onYes["to"]
 					first := context.WithoutCancel(ctx)
-					return holdMeant(confirm, m.name, tool, deed, firstOf(meant.Class, class),
+					return holdMeant(confirm, m.who(), tool, deed, firstOf(meant.Class, class),
 						fmt.Sprintf("draft a mail to %s saying %q", meant.Name, firstOf(str(a, "body"), str(a, "subject"))), ask, yes,
 						func(a map[string]any) (string, string) {
 							var res string
@@ -356,7 +417,7 @@ func mailTool(m *procSkill) tasks.Tool {
 				if p := m.procs(); p != nil {
 					confirm = p.confirm
 				}
-				return holdAsk(confirm, m.name, tool, "add", "record", ask, func(confirmed string) (string, error) {
+				return holdAsk(confirm, m.who(), tool, "add", "record", ask, func(confirmed string) (string, error) {
 					again := map[string]any{confirmedArg: confirmed}
 					for k, v := range args {
 						again[k] = v
@@ -370,6 +431,9 @@ func mailTool(m *procSkill) tasks.Tool {
 					}
 					return res, nil
 				})
+			}
+			if errors.Is(err, errNoProvider) { // its plugin taken away or turned off while she runs
+				return "error", "No plugin of hers provides mail now: " + errNoProvider.Error()
 			}
 			if err != nil {
 				nlog.ReportDiagnostic(ctx, "mail", tool, err.Error())
@@ -397,7 +461,9 @@ func newsTool(m *procSkill) tasks.Tool {
 				args["top"] = int(n)
 			}
 			var text string
-			if err := m.call(ctx, "nina_news_headlines", args, &text); err != nil {
+			if err := m.call(ctx, "nina_news_headlines", args, &text); errors.Is(err, errNoProvider) {
+				return "error", "No plugin of hers provides news now: " + errNoProvider.Error()
+			} else if err != nil {
 				nlog.ReportDiagnostic(ctx, "news", "nina_news_headlines", err.Error())
 				return "error", "The news feeds couldn't be read just now."
 			}
@@ -405,13 +471,16 @@ func newsTool(m *procSkill) tasks.Tool {
 		}}
 }
 
-// withNews: her news tool when a plugin provides news.
-func withNews(listed []Plugin, procsOf func() *procs) []tasks.Tool {
-	n, _ := provider(listed, func(p Provides) bool { return len(p.News) > 0 })
-	if n == "" {
-		return nil
-	}
-	return []tasks.Tool{newsTool(&procSkill{name: n, procs: procsOf})}
+// hasNewsNow, hasMailNow: a running plugin of hers provides it (her voice's news and mail tools are declared to a
+// session only then: liveOffer).
+func hasNewsNow(p Provides) bool { return len(p.News) > 0 }
+func hasMailNow(p Provides) bool { return len(p.Mail) > 0 }
+
+// withNews: her news tool, over whichever running plugin provides news at each use (none: it says so; her voice is
+// offered it only while one runs: liveOffer).
+func withNews(procsOf func() *procs) []tasks.Tool {
+	ps := liveSkill(procsOf, hasNewsNow)
+	return []tasks.Tool{newsTool(&ps)}
 }
 
 // hasNews: her news tool is among the tools.
@@ -424,11 +493,25 @@ func hasNews(ts []tasks.Tool) bool {
 	return false
 }
 
-// withMail: her mail tool when a plugin provides mail.
-func withMail(listed []Plugin, procsOf func() *procs) []tasks.Tool {
-	n, _ := provider(listed, func(p Provides) bool { return len(p.Mail) > 0 })
-	if n == "" {
-		return nil
+// withMail: her mail tool, over whichever running plugin provides mail at each use (as withNews).
+func withMail(procsOf func() *procs) []tasks.Tool {
+	ps := liveSkill(procsOf, hasMailNow)
+	return []tasks.Tool{mailTool(&ps)}
+}
+
+// liveOffer: her voice's tools that are there only while a running plugin provides them, declared to a session only
+// then (fsttm-live Tools.Offer): mail, news; add_photos when her photos are a plugin's (photosLive). The rest always.
+func liveOffer(procsOf func() *procs, photosLive bool) func(string) bool {
+	return func(name string) bool {
+		p := procsOf()
+		switch name {
+		case "mail":
+			return p.provider(hasMailNow) != ""
+		case "news":
+			return p.provider(hasNewsNow) != ""
+		case "add_photos":
+			return !photosLive || p.provider(hasMedia("photos")) != ""
+		}
+		return true
 	}
-	return []tasks.Tool{mailTool(&procSkill{name: n, procs: procsOf})}
 }
