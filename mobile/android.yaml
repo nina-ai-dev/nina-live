@@ -51,6 +51,9 @@ prefs:
   voice_name: Zephyr
   narration: important
   noise_filter: true # where it loads (above)
+  # her name heard on this device by default (the user, 2026-12-17): where it loads (the arm64 build); where it does
+  # not (the emulator's, arm32) her name stays the transcriber's and her settings offer no choice (dialog.wake.pref)
+  wake_word: true
   bubble: 1
 plugins:
   web: # her panel in the app's WebView
