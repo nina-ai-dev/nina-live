@@ -162,7 +162,7 @@ func (g *Google) Integrations() []setup.Integration {
 				// loopback), nothing to copy, and no other way (the maintainer, 2026-12-05)
 				{ID: "signin", Title: "Sign in with Google", Input: "signin", When: when((*gs).needsSignIn),
 					Extra: extra(signinExtra),
-					Text:  "Sign in with your Google account and allow every box. Nothing to copy.",
+					Text:  "Sign in with your Google account and allow every box. Nothing to copy. If Google warns that Nina's app is not verified yet, that is expected: continue.",
 					Say: "Press Sign in with Google, choose your account, and allow every box. I also ask for Google Cloud, once: " +
 						"with it I make my own projects and keys in your account, so you copy nothing. If Google refuses, I tell you why, and you sign in again.",
 					Check: chk(checkGoogle)},

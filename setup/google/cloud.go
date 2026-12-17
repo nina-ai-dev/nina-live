@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -383,9 +384,8 @@ func (s *gs) provision(ctx context.Context, repair bool, progress func(string)) 
 		}}
 	out, err := p.Run(ctx)
 	if err != nil {
-		if TermsNotAccepted(err) {
-			return setup.Result{Detail: "Google Cloud's terms of service are not accepted for this account yet",
-				Hint: "Open the page: Google Cloud asks you to accept its terms of service, once. Accept them, come back, and press Check."}
+		if TermsNotAccepted(err) { // every new account (nina-controller, 2026-12-17: a volunteer stopped here, no way on)
+			return termsStep(accountOf(s.store().Token()))
 		}
 		m := err.Error()
 		if len(m) > 300 {
@@ -517,4 +517,24 @@ func laterTitles(parts []setup.Part) string {
 		return ""
 	}
 	return andList(t)
+}
+
+// termsStep: Google Cloud's terms not yet accepted for the account she signed in with: Google asks the person, once,
+// in its console; she never accepts them for them. The console opened signed in as that account (authuser), and Check
+// says what it does then: makes the projects again.
+func termsStep(account string) setup.Result {
+	open := "https://console.cloud.google.com/"
+	if account != "" {
+		open += "?authuser=" + url.QueryEscape(account)
+	}
+	as := "your Google account"
+	if account != "" {
+		as = account
+	}
+	return setup.Result{Detail: "Google Cloud's terms of service are not accepted for this account yet",
+		Hint: "Google asks you once to accept Google Cloud's terms of service before I can make your projects. Press Open Google " +
+			"Cloud: it opens in your browser as " + as + "; accept the terms there (I never accept them for you), come back and " +
+			"press I accepted, go on.",
+		Say:  "Google asks you once to accept Google Cloud's terms. Open Google Cloud, accept them there, then press I accepted, go on.",
+		Open: open, OpenTitle: "Open Google Cloud", Retry: "I accepted, go on"}
 }

@@ -35,6 +35,11 @@ type Result struct {
 	Say    string `json:"-"`                // what she says of it, when the detail is too technical to read out
 	// Parts: what each part answers (her Google services each, her keys): ready, not ready yet, refused
 	Parts []Part `json:"parts,omitempty"`
+	// Open, OpenTitle: a page where the person does what Hint asks (shown as a button with the result, opened in their
+	// browser); Retry: the words of Check for it ("I accepted, go on"). Only with a failure the person fixes there.
+	Open      string `json:"open,omitempty"`
+	OpenTitle string `json:"open_title,omitempty"`
+	Retry     string `json:"retry,omitempty"`
 }
 
 // Step is one thing the person does.

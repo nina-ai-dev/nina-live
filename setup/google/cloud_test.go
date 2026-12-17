@@ -291,6 +291,14 @@ func TestCloudTermsFirst(t *testing.T) {
 	if r["ok"] != false || !strings.Contains(fmt.Sprint(r["detail"]), "terms of service") || !strings.Contains(fmt.Sprint(r["hint"]), "accept") {
 		t.Fatalf("the terms: %v", r)
 	}
+	// a step the person can finish (nina-controller, 2026-12-17): the console as a button with the result, and Check's
+	// words for after
+	if open := fmt.Sprint(r["open"]); !strings.HasPrefix(open, "https://console.cloud.google.com/") || r["open_title"] != "Open Google Cloud" || r["retry"] != "I accepted, go on" {
+		t.Fatalf("the way on: open %v, title %v, retry %v", r["open"], r["open_title"], r["retry"])
+	}
+	if !strings.Contains(fmt.Sprint(r["hint"]), "never accept them for you") {
+		t.Errorf("she never accepts for them, said: %v", r["hint"])
+	}
 	if cur := active(s)["current"].(map[string]any); cur["url"] != "https://console.cloud.google.com/" {
 		t.Errorf("its page: %v", cur["url"])
 	}
@@ -690,5 +698,16 @@ func TestCheckAllAgainPutsRightWhatIsNotReady(t *testing.T) {
 	defer c.mu.Unlock()
 	if c.creates != 1 {
 		t.Errorf("a second check made more: %d", c.creates)
+	}
+}
+
+// The console opens signed in as the account she used (authuser); none known: the console as it is.
+func TestTheTermsStepOpensTheConsoleAsHerAccount(t *testing.T) {
+	r := termsStep("volunteer@example.org")
+	if r.Open != "https://console.cloud.google.com/?authuser=volunteer%40example.org" || !strings.Contains(r.Hint, "volunteer@example.org") {
+		t.Fatalf("as the account: %+v", r)
+	}
+	if r := termsStep(""); r.Open != "https://console.cloud.google.com/" || r.OK {
+		t.Fatalf("CONTROL: no account known: %+v", r)
 	}
 }
