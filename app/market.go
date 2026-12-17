@@ -330,7 +330,13 @@ func (m *marketUI) install(spec string) (string, error) {
 }
 
 // skillsKey: what a plugin provides of her skills, as one comparable string ("": nothing).
+// skillsKey: what a plugin provides of the skills put together at her start (her agenda, her media, her mail, her
+// news: app.go); her contacts and her web search are asked of the plugins running at each call (contacts.go,
+// skills.go webSearch), so a plugin that brings only those needs no new start (the user, 2026-12-17: the
+// communication plugin, its WhatsApp book, installed on Nina Pocket: she started again, her screen blinked, though
+// it was already loaded and running).
 func skillsKey(p Provides) string {
+	p = Provides{Agenda: p.Agenda, Media: p.Media, Mail: p.Mail, News: p.News}
 	if reflect.ValueOf(p).IsZero() {
 		return ""
 	}

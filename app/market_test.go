@@ -229,11 +229,17 @@ func TestASkillProvidedAnewWhileSheRunsRestartsHer(t *testing.T) {
 			w.Write(tgz(map[string]string{market.ManifestPath: `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
 			  {"name": "feeds", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-feeds-plugin"}},
 			  {"name": "mailer", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-mailer-plugin"}},
-			  {"name": "search", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-search-plugin"}}]}`}))
+			  {"name": "search", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-search-plugin"}},
+			  {"name": "chat", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-chat-plugin"}},
+			  {"name": "searx", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-searx-plugin"}}]}`}))
 		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-feeds-plugin/"):
 			w.Write(tgz(map[string]string{"plugin.yaml": "name: feeds\nversion: 0.2.0\nmodule: {wasm: nina-feeds.wasm}\nprovides: {news: [headlines]}\n"}))
 		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-mailer-plugin/"):
 			w.Write(tgz(map[string]string{"plugin.yaml": "name: mailer\nversion: 0.3.0\nmodule: {wasm: nina-mailer.wasm}\nprovides: {mail: [read, draft]}\n"}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-chat-plugin/"): // as the communication plugin: its book only
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: chat\nversion: 0.6.0\nmodule: {wasm: nina-chat.wasm}\nprovides: {contacts: [find, read]}\n"}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-searx-plugin/"):
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: searx\nversion: 0.1.0\nmodule: {wasm: nina-searx.wasm}\nprovides: {search: true}\n"}))
 		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-search-plugin/"):
 			w.Write(tgz(map[string]string{"plugin.yaml": "name: search\nversion: 0.1.0\nmodule: {wasm: nina-search.wasm}\n"}))
 		case strings.Contains(r.URL.Path, "/releases/download/"): // each one's module (market.Store.Releases)
@@ -260,12 +266,14 @@ func TestASkillProvidedAnewWhileSheRunsRestartsHer(t *testing.T) {
 			return false
 		}
 	}
-	for _, name := range []string{"search", "mailer"} {
+	// search: nothing; mailer: as at her start; chat (the communication plugin's book) and searx (her web search):
+	// asked of the running plugins at each call, so no new start (the user, 2026-12-17: her screen blinked)
+	for _, name := range []string{"search", "mailer", "chat", "searx"} {
 		if _, err := m.Action("plugin_install", name); err != nil {
 			t.Fatal(err)
 		}
 		if last := m.View()["last"].(string); strings.Contains(last, "skills") || restartedSoon() {
-			t.Fatalf("%s: its skills as at her start: %q, or she restarted", name, last)
+			t.Fatalf("%s: its skills as at her start, or asked at each call: %q, or she restarted", name, last)
 		}
 	}
 	if _, err := m.Action("plugin_install", "feeds"); err != nil {
@@ -280,5 +288,8 @@ func TestASkillProvidedAnewWhileSheRunsRestartsHer(t *testing.T) {
 	}
 	if got := skillsKey(Provides{}); got != "" {
 		t.Fatalf("nothing provided: %q", got)
+	}
+	if got := skillsKey(Provides{Contacts: []string{"find", "read"}, Search: true}); got != "" {
+		t.Fatalf("contacts and search are asked at each call, not wired at her start: %q", got)
 	}
 }
