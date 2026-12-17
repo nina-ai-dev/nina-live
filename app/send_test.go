@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -229,5 +231,90 @@ func TestAReplyToWhoeverWroteIsTheirsToAsk(t *testing.T) {
 		if held[i+1].Requested {
 			t.Errorf("CONTROL %s: requested", why)
 		}
+	}
+}
+
+type sentLocked struct {
+	mu  sync.Mutex
+	got []string
+}
+
+func (s *sentLocked) Send(_ context.Context, c, text, _ string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.got = append(s.got, c+"|"+strings.TrimPrefix(text, chat.Mark))
+	return fmt.Sprint(len(s.got)), nil
+}
+func (s *sentLocked) Typing(context.Context, string) {}
+func (s *sentLocked) all() []string                  { s.mu.Lock(); defer s.mu.Unlock(); return slices.Clone(s.got) }
+
+// TestOneTurnGetsOneAnswerInItsChat: Pascal, 2026-12-17. A person wrote to her; her task sent them a word with
+// chat_send and then answered, so they got two of one thing. A send in the task that Answers its turn (back to whoever
+// wrote, where they wrote) is the turn's answer: the task's own answer is not sent again. CONTROL: a send to a third
+// person in a task leaves that task's answer in place.
+func TestOneTurnGetsOneAnswerInItsChat(t *testing.T) {
+	out := &sentLocked{}
+	var p *procs
+	var h *chat.Hub
+	turns := sync.Map{}
+	sendTo := map[string]string{} // the writer's words → whom the task sends to
+	h, err := chat.Open(filepath.Join(t.TempDir(), "chat.db"), chat.Hooks{Logf: t.Logf, Now: time.Now,
+		Task: func(ctx context.Context, goal string) (string, error) {
+			tr, _ := chat.TurnOf(ctx)
+			turns.Store(tr.Words, tr)
+			ctx = tasks.WithTask(ctx, tr.Words)
+			if st, text := p.chatSend(h).Call(ctx, map[string]any{"to": sendTo[tr.Words], "text": "added"}); st != "done" {
+				t.Logf("send: %s %s", st, text)
+				return "", fmt.Errorf("send: %s %s", st, text)
+			}
+			return "I've added them", nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.Close() })
+	if err := h.Attach("whatsapp", "", "whatsapp", out); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Set("whatsapp", chat.Change{Show: map[string]bool{"g1": true}}); err != nil {
+		t.Fatal(err)
+	}
+	ana, bo := "491510002222@s.whatsapp.net", "491510003333@s.whatsapp.net"
+	for i, who := range []string{`"sender":"` + ana + `","from":"Ana Brand"`, `"sender":"` + bo + `","from":"Bo Okafor"`} {
+		if _, err := h.In("whatsapp", []byte(fmt.Sprintf(`{"chat":"g1","chat_name":"Studio","kind":"group","id":"%d",%s,"text":"hi"}`, i, who))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p = &procs{logf: t.Logf, confirm: func(core.Held) string { return "released" },
+		turnOf: func(task string) (chat.Turn, bool) {
+			tr, ok := turns.Load(task)
+			if !ok {
+				return chat.Turn{}, false
+			}
+			return tr.(chat.Turn), true
+		}}
+	wait := func(n int) []string {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if len(out.all()) >= n {
+				break
+			}
+		}
+		time.Sleep(100 * time.Millisecond) // and nothing more after it
+		return out.all()
+	}
+	sendTo["add these"] = "Ana"
+	if got, err := h.In("whatsapp", []byte(`{"chat":"`+ana+`","chat_name":"Ana Brand","kind":"direct","id":"d1","sender":"`+ana+`","from":"Ana Brand","text":"add these"}`)); err != nil || got != chat.Answering {
+		t.Fatalf("Ana's message: %q %v", got, err)
+	}
+	if got := wait(1); len(got) != 1 || got[0] != ana+"|added" {
+		t.Fatalf("Ana's turn: sent %q, want her send only", got)
+	}
+	sendTo["tell Ana hi"] = "Ana" // CONTROL: Bo's turn, a send to a third person
+	if got, err := h.In("whatsapp", []byte(`{"chat":"`+bo+`","chat_name":"Bo Okafor","kind":"direct","id":"d2","sender":"`+bo+`","from":"Bo Okafor","text":"tell Ana hi"}`)); err != nil || got != chat.Answering {
+		t.Fatalf("Bo's message: %q %v", got, err)
+	}
+	if got := wait(3); len(got) != 3 || got[1] != ana+"|added" || got[2] != bo+"|I've added them" {
+		t.Errorf("CONTROL: Bo's turn: sent %q, want the send to Ana and Bo's answer", got)
 	}
 }

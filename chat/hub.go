@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -227,7 +228,18 @@ func (h *Hub) In(name string, b []byte) (string, error) {
 // Turn: the message a task answers, as her trust model reads it: where it came from (direct: a known person's direct
 // message; group_chat: a group's; "": a stranger's) and its words. A known person's direct request is their own turn
 // (their request is the yes for the deed it names); a group's never is.
-type Turn struct{ Via, Words, Channel, Chat string }
+type Turn struct {
+	Via, Words, Channel, Chat string
+	answered                  *atomic.Bool // its answer went, by a send in its task (Sent): the task's own is not sent again
+}
+
+// Sent: her message went to t in the turn's task; when it Answers the turn it is the turn's answer (one turn, one
+// answer in its chat: Pascal, 2026-12-17, a send to the person and then the task's answer, two of one thing).
+func (tr Turn) Sent(t Target) {
+	if tr.answered != nil && tr.Answers(t) {
+		tr.answered.Store(true)
+	}
+}
 
 // Answers: a send to t goes back to the person whose own direct message this turn is, in the chat they wrote it in:
 // their message is its provenance (dialogue's requested), not her reading of it. A group's turn never is (a send to
@@ -435,7 +447,8 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), AnswerIn)
 		defer cancel()
-		ctx = WithTurn(ctx, Turn{Via: h.via(c.name, m, c.set.Show), Words: m.Text, Channel: c.name, Chat: m.Chat}) // whose turn asked for the task
+		turn := Turn{Via: h.via(c.name, m, c.set.Show), Words: m.Text, Channel: c.name, Chat: m.Chat, answered: new(atomic.Bool)}
+		ctx = WithTurn(ctx, turn) // whose turn asked for the task
 		send.Typing(ctx, m.Chat)
 		// her sign ends before her answer goes: stopped and waited for as soon as the answer is written, so none
 		// follows it (a tick and the end ready together could show one more: CI, 2026-12-09)
@@ -469,6 +482,10 @@ func (h *Hub) ask(c *channel, m Msg) string {
 			text, err = h.h.Task(ctx, Goal(title, m, recent))
 		}
 		written()
+		if turn.answered.Load() { // a send in the task was its answer: sent once, and logged as it
+			h.event(c, "chat_answered", map[string]any{"channel": c.name, "chat": m.ChatName, "from": m.SenderName, "by": "her send in the task", "unsent": strings.TrimSpace(text)})
+			return
+		}
 		reply := ""
 		if m.Kind == Group { // in a group her answer replies to the message; in a direct chat it needs no quote
 			reply = m.ID

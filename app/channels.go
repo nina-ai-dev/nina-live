@@ -254,12 +254,14 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 				return "refused", refusal
 			}
 		}
+		tr, _ := p.turnOfTask(ctx) // a reply to the person whose own message the task answers, where they wrote: theirs is its provenance
 		send := func() (string, error) {
 			err := h.Post(context.WithoutCancel(ctx), target, text)
 			done(err == nil)
 			if err != nil {
 				return "", err
 			}
+			tr.Sent(target) // back to whoever wrote, where they wrote: the turn's answer
 			return fmt.Sprintf("sent to %s", target.Name), nil
 		}
 		if heldYes(ctx) { // the person's yes to her question naming this very send: asked once
@@ -273,7 +275,6 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 			done(false)
 			return "refused", "Not sent: nothing can confirm it here."
 		}
-		tr, _ := p.turnOfTask(ctx) // a reply to the person whose own message the task answers, where they wrote: theirs is its provenance
 		held := core.Held{ID: fmt.Sprintf("send-%d", time.Now().UnixNano()), Demander: "plugin", Plugin: "chat", Tool: "chat_send",
 			Deed: deed, Class: class, What: fmt.Sprintf("send %q to %s", firstWords(text, 120), target.Name), Requested: tr.Answers(target),
 			Answer: func(choice string) (string, error) {
