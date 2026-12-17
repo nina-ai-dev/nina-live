@@ -2,7 +2,9 @@ package core
 
 import (
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 
@@ -113,4 +115,65 @@ func TestAnAnswerIsAShortTurn(t *testing.T) {
 			t.Errorf("%q: %q, want %q", words, got, want)
 		}
 	}
+}
+
+// TestAYesAPluginHandsHerDoesNotWaitForThatPlugin: Pascal, 2026-12-17 09:32. A send to a person in WhatsApp was held
+// for their yes; their "Yes" came in through the WhatsApp plugin's own call (chat_in), and the yes released the send,
+// which needs that same plugin: it waited for the call to return, which waited for the send. Her WhatsApp froze. The
+// plugin's lock is played here by a mutex held around the words handed over. ConfirmFromLater says at once that the
+// words answered, and the send goes once the plugin's call has returned. CONTROL: ConfirmFrom (the room's, told in
+// the turn) under the same lock never returns.
+func TestAYesAPluginHandsHerDoesNotWaitForThatPlugin(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	var plugin sync.Mutex // the plugin's lock: held while it runs, taken by every call into it
+	sent := make(chan string, 1)
+	hold := func(id string) {
+		h := Held{ID: id, Demander: "plugin", Plugin: "chat", Tool: "chat_send", Deed: "tell", Class: "person", What: "send a note to Ana",
+			Answer: func(choice string) (string, error) {
+				plugin.Lock() // the send goes through the plugin
+				defer plugin.Unlock()
+				sent <- id + ":" + choice
+				return "sent", nil
+			}}
+		if got := r.k.HoldForConfirmation(h); got != "asked" {
+			t.Fatalf("held: %s", got)
+		}
+	}
+	hold("w-1")
+	returned := make(chan bool, 1)
+	plugin.Lock() // the plugin runs, and hands her the person's message
+	go func() { returned <- r.k.ConfirmFromLater(ViaDirect, "Yes") }()
+	select {
+	case ok := <-returned:
+		if !ok {
+			t.Fatal("the yes was not taken as an answer")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the plugin's call did not return: her channel froze")
+	}
+	plugin.Unlock() // its call returns
+	select {
+	case got := <-sent:
+		if got != "w-1:yes" {
+			t.Errorf("sent %s", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the yes never sent it")
+	}
+
+	// CONTROL: told within the plugin's call, the same yes waits for the plugin for ever
+	hold("w-2")
+	plugin.Lock()
+	go func() { returned <- r.k.ConfirmFrom(ViaDirect, "Yes") }()
+	select {
+	case <-returned:
+		t.Fatal("CONTROL: ConfirmFrom returned within the plugin's call; the test says nothing")
+	case <-time.After(time.Second):
+	}
+	plugin.Unlock() // let it go, so the rig closes
+	<-sent
+	<-returned
 }

@@ -129,21 +129,39 @@ func (k *Core) HoldForConfirmation(h Held) string {
 // answer to the newest open question when the words are one (yes, no, always), told to her rules. → whether the words
 // answered (were taken as an answer, whatever her rules made of them).
 func (k *Core) ConfirmFrom(via, words string) bool {
-	choice := answerIn(words)
-	if choice == "" {
-		return false
-	}
-	k.confirm.mu.Lock()
-	var a *asking
-	if n := len(k.confirm.open); n > 0 {
-		a = k.confirm.open[n-1]
-	}
-	k.confirm.mu.Unlock()
+	a, choice := k.answerFor(words)
 	if a == nil {
 		return false
 	}
 	k.answerConfirm(a, choice, via)
 	return true
+}
+
+// ConfirmFromLater: ConfirmFrom for words a plugin hands her while it is running (a channel's message, its chat_in):
+// whether they answer is said at once, and the answer is told on its own goroutine. Told within the plugin's call, a
+// yes that releases a send to the same plugin waited for that plugin, which waited for the call to return: her
+// WhatsApp froze on a person's "Yes" (Pascal, 2026-12-17 09:32: nothing received after it, the question lapsed).
+func (k *Core) ConfirmFromLater(via, words string) bool {
+	a, choice := k.answerFor(words)
+	if a == nil {
+		return false
+	}
+	go k.answerConfirm(a, choice, via)
+	return true
+}
+
+// answerFor: the newest open question and the answer the words are to it (nil: not an answer, or none open).
+func (k *Core) answerFor(words string) (*asking, string) {
+	choice := answerIn(words)
+	if choice == "" {
+		return nil, ""
+	}
+	k.confirm.mu.Lock()
+	defer k.confirm.mu.Unlock()
+	if n := len(k.confirm.open); n > 0 {
+		return k.confirm.open[n-1], choice
+	}
+	return nil, ""
 }
 
 // Asking: the open questions' IDs, oldest first.
