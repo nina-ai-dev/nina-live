@@ -394,7 +394,8 @@ func (h *personaHost) publish() {
 	}
 	var list []map[string]any
 	for _, b := range h.registry().List() {
-		e := map[string]any{"name": b.Name, "said": b.Said, "stands_in": b.StandsIn, "credit": b.Credit,
+		// names: what the ears take as addressing it (her screens drop a noise heard as one of them: nina-kiosk nina-who.js)
+		e := map[string]any{"name": b.Name, "said": b.Said, "names": b.Names, "stands_in": b.StandsIn, "credit": b.Credit,
 			"voice": b.Voice.Default, "alternative": b.Voice.Alternative, "moods": moodsOf(b), "face": b.FaceDir != ""}
 		if p, ok := prefs[b.Name]; ok {
 			e["chosen_voice"], e["hold"] = p.Voice, p.Hold

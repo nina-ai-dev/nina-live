@@ -296,3 +296,29 @@ func TestTheAttireAPersonaWears(t *testing.T) {
 		t.Fatalf("a persona with one face publishes attires: %v", s)
 	}
 }
+
+// Each persona's names are published with it: her screens take a noise heard as one of the names of whoever is here as
+// no words (nina-kiosk nina-who.js isHerName; nina-controller, 2026-12-18). CONTROL: Nina's are Nina's.
+func TestEachPersonasNamesArePublished(t *testing.T) {
+	root := t.TempDir()
+	L, err := nlog.Open(filepath.Join(root, "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	nina := &personas.Bundle{CharacterMD: "# Nina\nYou are Nina.\n"}
+	nina.Name, nina.Said, nina.Names, nina.Voice.Default = "nina", "Nina", []string{"Nina"}, "Zephyr"
+	reg := personas.NewRegistry(nina, []string{standIn(t, root, "solenne")})
+	h := newPersonaHost(reg, L, filepath.Join(root, "personas-web"), "")
+	f := &fakePersonaDialogue{}
+	h.d, h.charter = f, func(c, _ string) (string, error) { return "CHARTER\n" + c, nil }
+	if _, err := h.Action("persona", "solenne"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := published(t, f, "solenne")["names"].([]string); len(got) == 0 || got[0] != "Solenne" {
+		t.Errorf("solenne's names: %v", published(t, f, "solenne")["names"])
+	}
+	if got, _ := published(t, f, "nina")["names"].([]string); len(got) != 1 || got[0] != "Nina" {
+		t.Errorf("CONTROL: Nina's names: %v", published(t, f, "nina")["names"])
+	}
+}
