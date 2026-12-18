@@ -879,6 +879,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	d.DeclareKinds(map[string]dialogue.Kind{"card": {Shown: true, Convo: true}, "calendar": {Shown: true}, "surprises_page": {Shown: true}})
 	// no key yet: a line typed to her is answered with where her setup asks for it
 	d.Unreachable = unreachableWords(voiceKey, func() *setup.Setup { return a.Setup })
+	d.Asking = k.QuestionOpen // her open question holds her attention until it is answered or lapses
 	if charterFor != nil { // who can be here: Nina (#0) and the installed personas; who was here before her start
 		premises := "" // which attire a persona wears unless chosen: work in an office, weekend at home
 		if a.binding != nil {
