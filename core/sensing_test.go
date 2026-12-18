@@ -428,13 +428,21 @@ func TestWithTheNetworkDownSensingStaysBounded(t *testing.T) {
 	time.Sleep(time.Second)
 	base := runtime.NumGoroutine()
 	const swings = 6
+	// each half of a swing waits for its edge before the next: the port keeps a quality's newest level (bounded), so
+	// readings fed faster than her rules take them fold a warm-and-back into nothing; live, a swing takes hours
+	// (CI, 2026-12-18 on 6cd020c: 10 edges of 12 on a loaded runner)
+	told := func() int { return len(p.edges(0, 0)) }
 	for i := 0; i < swings; i++ {
+		n := told()
 		for c := 20.5; c <= 30; c += 0.5 {
 			p.reads(c)
 		}
+		p.edges(n+1, 10*time.Second)
+		n = told()
 		for c := 29.5; c >= 20; c -= 0.5 {
 			p.reads(c)
 		}
+		p.edges(n+1, 10*time.Second)
 	}
 	got := p.edges(2*swings, 30*time.Second)
 	if len(got) < 2*swings {
