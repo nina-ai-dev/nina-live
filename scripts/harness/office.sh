@@ -494,6 +494,9 @@ start)
   cd "$DIR"
   offline=()
   [ -n "${OFFLINE:-}" ] && offline=(HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=127.0.0.1,localhost)
+  # her tasks' Ollama (tasks.modelOf reads it): passed through env -i, as the header says (it was not: 2026-12-18). A
+  # closed port (http://127.0.0.1:9/v1) is a Nina with no local model at all, for a run while the GPU is another's.
+  [ -n "${OLLAMA_BASE_URL:-}" ] && offline+=(OLLAMA_BASE_URL="$OLLAMA_BASE_URL")
   # prepared with the invented desk: her clock is the desk's world's from the moment a world is loaded (her flag
   # -simulated-clock: a harness's alone, no key of nina.yaml turns it on)
   simclock=()
