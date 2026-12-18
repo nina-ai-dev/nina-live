@@ -98,6 +98,11 @@ func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core) dialogue.To
 			}
 		}
 	}
+	for name, f := range t.Funcs { // every result, the gate's own refusals too: what became of it beside its words
+		t.Funcs[name] = func(ctx context.Context, args map[string]any) map[string]any {
+			return core.SaysWhatBecame(f(ctx, args))
+		}
+	}
 	return t
 }
 

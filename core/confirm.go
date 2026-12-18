@@ -141,12 +141,19 @@ func (k *Core) HoldForConfirmation(h Held) string {
 // answer to the newest open question when the words are one (yes, no, always), told to her rules. → whether the words
 // answered (were taken as an answer, whatever her rules made of them).
 func (k *Core) ConfirmFrom(via, words string) bool {
+	answered, _ := k.ConfirmSays(via, words)
+	return answered
+}
+
+// ConfirmSays: ConfirmFrom, and what became of the answer, in words for her voice (done, left, or not a yes that
+// counts: the question still waits). F7 (the harness, 2026-12-19): "Yes, remove it." from a person whose yes did not
+// count, and her voice said "Okay, it's been removed from your calendar".
+func (k *Core) ConfirmSays(via, words string) (answered bool, became string) {
 	a, choice := k.answerFor(words)
 	if a == nil {
-		return false
+		return false, ""
 	}
-	k.answerConfirm(a, choice, via)
-	return true
+	return true, k.answerConfirm(a, choice, via)
 }
 
 // ConfirmFromLater: ConfirmFrom for words a plugin hands her while it is running (a channel's message, its chat_in):
@@ -210,8 +217,8 @@ func (k *Core) ConfirmTap(card, choice string) error {
 	return nil
 }
 
-// answerConfirm tells her rules the answer and does what they conclude.
-func (k *Core) answerConfirm(a *asking, choice, via string) {
+// answerConfirm tells her rules the answer and does what they conclude. → what became of it, in words.
+func (k *Core) answerConfirm(a *asking, choice, via string) string {
 	edge := map[string]string{ConfirmYes: "confirm_given", ConfirmAlways: "confirm_always", ConfirmNo: "confirm_refused"}[choice]
 	by := BySaid // the host's reading of a turn in the room (a tap marked its own first)
 	if via == ViaDirect {
@@ -224,15 +231,16 @@ func (k *Core) answerConfirm(a *asking, choice, via string) {
 	k.confirmLog("answer", a.Held, map[string]any{"told": atom, "concluded": out, "error": errText(err)})
 	switch {
 	case err != nil:
-		return
+		return fmt.Sprintf("Nothing is done yet: her rules could not be told the answer (%v).", err)
 	case has(out, "release_always", a.Deed, a.Class):
-		k.settle(a, ConfirmAlways, "released", "the person's always")
+		return k.settle(a, ConfirmAlways, "released", "the person's always")
 	case has(out, "release", a.Deed, a.Class), has(out, "consented", a.Deed, a.Class):
-		k.settle(a, ConfirmYes, "released", "the person's yes")
+		return k.settle(a, ConfirmYes, "released", "the person's yes")
 	case has(out, "drop", a.Deed, a.Class):
-		k.settle(a, ConfirmNo, "dropped", "the person's no")
+		return k.settle(a, ConfirmNo, "dropped", "the person's no")
 	}
 	// not_theirs: not a person's to give from there; she still waits
+	return "That answer is not one that counts from there: nothing was done, and the question still waits."
 }
 
 // confirmLapse: a question open past its time lapses (each beat).
@@ -258,27 +266,28 @@ func (k *Core) confirmLapse() {
 
 // settle carries out the conclusion: the held call answered (its result said), the question closed, and logged; a yes
 // whose giver does not count here (ErrNotTheirs) leaves it open.
-func (k *Core) settle(a *asking, choice, became, why string) {
+func (k *Core) settle(a *asking, choice, became, why string) string {
 	h := a.Held
 	res, err := h.Answer(choice)
 	if errors.Is(err, ErrNotTheirs) {
 		k.confirmLog("not-theirs", h, map[string]any{"choice": choice, "error": errText(err)})
 		k.View.Say("security", "important", "That yes does not count: "+err.Error()+". Say so in a sentence; the question still waits.")
-		return
+		return "That yes does not count: " + err.Error() + ". Nothing was done; the question still waits."
 	}
 	k.close(a)
 	k.confirmLog(became, h, map[string]any{"choice": choice, "why": why, "result": res, "error": errText(err)})
 	if choice == ConfirmNo {
-		return // a no: she leaves it, in her own words
+		return "Left as the answer was no: nothing was done to " + h.What + "." // she leaves it, in her own words
 	}
 	if err != nil {
 		k.View.Say("security", "important", fmt.Sprintf("The person said yes to %s, but it did not go: %v. Tell them in a sentence.", h.What, err))
-		return
+		return fmt.Sprintf("The yes was taken, but %s did not go: %v.", h.What, err)
 	}
 	// done already, by her host: the deed in words reads as an order ("draft a mail to …"), so it says it is done and
 	// that nothing is to be called (Pascal, 2026-12-13, case 10: the voice drafted again by the name)
 	k.View.Say("security", "important", fmt.Sprintf("The person said yes, and it is already done (call nothing for it, "+
 		"not again): you were to %s. Tell them in a few words that it is done.", h.What))
+	return "Done on the yes: " + h.What + "."
 }
 
 func (k *Core) close(a *asking) {

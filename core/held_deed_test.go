@@ -66,6 +66,16 @@ func TestADoubtedDeedOpensTheConfirmCardAndGoesOnTheYes(t *testing.T) {
 		t.Fatalf("CONTROL: a no carried it (%d)", carried)
 	}
 
+	// F7: a yes in words says what became of it, for her voice to say (the gate's spent turn carries it)
+	hold()
+	if answered, became := r.k.ConfirmSays(ViaRoom, "Yes."); !answered || carried != 2 || !strings.Contains(became, "Done on the yes") {
+		t.Fatalf("a yes in words: %v %q, carried %d", answered, became, carried)
+	}
+	hold()
+	if answered, became := r.k.ConfirmSays(ViaRoom, "No."); !answered || carried != 2 || !strings.Contains(became, "nothing was done") {
+		t.Fatalf("CONTROL: a no in words: %v %q, carried %d", answered, became, carried)
+	}
+
 	if done, refusal := r.k.JudgeDeed(plugin, tool, deed, class); done == nil || refusal != "" {
 		t.Fatalf("CONTROL: the owner's own request refused: %q", refusal)
 	} else {

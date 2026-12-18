@@ -1985,10 +1985,7 @@ const SentNote = "Sent to the device: not confirmed until it reports back. Say i
 // ToolResult is a tool's answer as the voice model receives it and her log keeps it: the person-facing text, and
 // apart from it the model's note (SentNote), which her popups and cards never show.
 func ToolResult(status, text string) map[string]any {
-	r := map[string]any{"status": status, "text": text}
-	if (metishome.Outcome{Status: status}).Pending() { // waits on the person: what is done is said beside it, in words
-		r[WaitingField] = WaitingWords
-	}
+	r := SaysWhatBecame(map[string]any{"status": status, "text": text})
 	if i := strings.Index(text, " ("+SentNote+")"); i >= 0 {
 		r["text"] = text[:i] + text[i+len(SentNote)+3:]
 		r["note"] = SentNote
@@ -1998,11 +1995,29 @@ func ToolResult(status, text string) map[string]any {
 
 // WaitingField, WaitingWords: a result that waits on the person (a card asked, a yes awaited) says beside its words
 // what is done of it: nothing yet. Its words said "Not done yet", and her voice still said "I have drafted the email.
-// Which address…" (case 9, the office harness, 2026-12-18, the which-Erin card).
+// Which address…" (case 9, the office harness, 2026-12-18, the which-Erin card). NotDoneWords: one that did not
+// happen (refused, failed, an error) says nothing came of it (F7, the harness, 2026-12-19: a mail draft to "it",
+// refused, then "I have drafted the email"; a removal refused, then "Okay, it's been removed from your calendar").
 const (
 	WaitingField = "done"
 	WaitingWords = "nothing yet: it waits on the person. Say only what it asks them; never say or imply it is done"
+	NotDoneWords = "nothing: this call did not happen. Never say or imply that it did; say what its text says"
 )
+
+// SaysWhatBecame: the one place a result's status is told beside its words, for every tool her voice calls (app
+// gateTools; ToolResult): waiting on the person, or not done at all. A done result is left as it is. → r.
+func SaysWhatBecame(r map[string]any) map[string]any {
+	if r == nil {
+		return r
+	}
+	switch o := (metishome.Outcome{Status: fmt.Sprint(r["status"])}); {
+	case o.Pending():
+		r[WaitingField] = WaitingWords
+	case o.Failed():
+		r[WaitingField] = NotDoneWords
+	}
+	return r
+}
 
 // commanded: whether the world took a device command since log row FROM (a call that switched something).
 func (k *Core) commanded(ctx context.Context, from int64) bool {

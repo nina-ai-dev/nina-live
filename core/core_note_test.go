@@ -47,14 +47,18 @@ func TestProtocolDiagnosticStaysOutsideReasoning(t *testing.T) {
 }
 
 // A result that waits on the person says beside its words that nothing is done yet (case 9: "I have drafted the
-// email" for a call that waited on the which-address card); one that is done, refused or failed says nothing of it.
+// email" for a call that waited on the which-address card); one refused or failed says it did not happen (F7); a
+// done one says nothing of it.
 func TestAResultWaitingOnThePersonSaysNothingIsDoneYet(t *testing.T) {
 	if r := ToolResult("pending", "Not done yet: which address?"); r[WaitingField] != WaitingWords || r["text"] != "Not done yet: which address?" {
 		t.Fatalf("waiting: %v", r)
 	}
-	for _, status := range []string{"done", "refused", "error"} {
-		if r := ToolResult(status, "words"); r[WaitingField] != nil {
-			t.Fatalf("CONTROL: %s says %v", status, r[WaitingField])
+	for _, status := range []string{"refused", "error", "failed"} { // F7: did not happen
+		if r := ToolResult(status, "I have drafted the email."); r[WaitingField] != NotDoneWords {
+			t.Fatalf("%s says %v", status, r[WaitingField])
 		}
+	}
+	if r := ToolResult("done", "Drafted."); r[WaitingField] != nil {
+		t.Fatalf("CONTROL: done says %v", r[WaitingField])
 	}
 }

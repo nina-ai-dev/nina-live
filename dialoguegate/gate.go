@@ -49,7 +49,13 @@ type Turn struct {
 	// Spent: her registry took the turn's words as the answer to her open question (core ConfirmFrom): the turn is
 	// that answer and asks for nothing else
 	Spent bool `json:"spent,omitempty"`
+	// Became: what became of that answer, in her registry's words (core ConfirmSays): a call of the spent turn is
+	// refused with it, so her voice says it and never guesses (F7: a yes that did not count, said as "removed")
+	Became string `json:"became,omitempty"`
 }
+
+// AnswerField: a spent turn's refused call carries what became of the answer (Turn.Became).
+const AnswerField = "answer"
 
 // Proposal is one interpreter tool call that asks the home for something.
 type Proposal struct {
@@ -136,13 +142,13 @@ func (g *Gate) rec(kind, key string, data any) {
 // Spend: the current turn was taken as the answer to her open question (core ConfirmFrom answered): every other call
 // of it is refused (nina-controller, 2026-12-11: on "Yes, you may share it." the voice also kept "document
 // permission" as the person's name). → whether there was a turn to spend.
-func (g *Gate) Spend() bool {
+func (g *Gate) Spend(became string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.cur == nil || g.cur.Note {
 		return false
 	}
-	g.cur.Spent = true
+	g.cur.Spent, g.cur.Became = true, became
 	g.rec("spent", g.cur.ID, map[string]any{"words": g.cur.Words})
 	return true
 }
@@ -337,6 +343,11 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		RecordToolVerdict(ctx, "dialogue", v.Outcome, v.Reason, g.Enforce)
 		if g.Enforce && v.Outcome != Committed {
 			r := refusal(v)
+			g.mu.Lock()
+			if t != nil && t.Spent && len(t.Became) > 0 { // what became of their answer: hers to say, never guessed
+				r[AnswerField] = t.Became
+			}
+			g.mu.Unlock()
 			if a := g.answerOf(p); v.Outcome == Duplicate && a != "" {
 				r["text"] = "Already called in this turn with the same words, and already answered: " + a +
 					" Go by that answer: this call started nothing more."
@@ -456,7 +467,7 @@ func refusal(v Verdict) map[string]any {
 		"no person's turn":  "Nobody asked for this in this turn: do not act on news alone; say it, and let the person decide.",
 		"no act":            "Say what the person's turn was (act): request, question, supposition, condition, withdrawal, report, farewell or statement. A wish (I would like, I want it warmer) is a request. Call it again with everything else as it was.",
 		"not what was said": "The person did not ask for this: their words were about something else. Do not do it; ask if unsure.",
-		"their answer":      "That was their answer to your question: nothing else was asked. Call nothing for it; say only what became of it.",
+		"their answer":      "That was their answer to your question: nothing else was asked, and this call did nothing. Call nothing for it; say only what became of their answer, as the result's answer says.",
 		SaidToOther: "Not yours: the person said it to someone else, not to you. Call nothing for it, and say nothing of " +
 			"it unless they turn to you.",
 	}[v.Reason]
