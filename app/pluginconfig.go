@@ -371,16 +371,12 @@ func testProcess(ctx context.Context, name, url string, list []Plugin) (string, 
 	if err != nil {
 		return "", fmt.Errorf("%s: %v", name, err)
 	}
-	text, isErr, err := cl.Call(cctx, ownTestTool, map[string]any{"config": conf})
+	text, isErr, err := cl.Call(cctx, registry.TestTool, map[string]any{"config": conf})
 	if err == nil && isErr {
 		err = fmt.Errorf("%s", text)
 	}
 	return text, err
 }
-
-// ownTestTool is a plugin's own check in its contract (a process's MCP tool, a module's tool in its plugin.yaml): her
-// Settings' Test calls it, by this one name, wherever the plugin runs.
-const ownTestTool = "nina_plugin_test"
 
 // savedConfig is a plugin's settings as her config lists them, then as saved now (her Settings' card).
 func savedConfig(name string, list []Plugin) map[string]any {
@@ -409,7 +405,7 @@ func testModule(ctx context.Context, name, root string, conf map[string]any) (sa
 	}
 	proc, bin, isModule, err := pluginProcess(root)
 	if err != nil || !isModule || proc.Wasm == "" ||
-		!slices.ContainsFunc(proc.Tools, func(t wasmplug.Tool) bool { return t.Name == ownTestTool }) {
+		!slices.ContainsFunc(proc.Tools, func(t wasmplug.Tool) bool { return t.Name == registry.TestTool }) {
 		return "", false, nil
 	}
 	wasm, err := os.ReadFile(bin)
@@ -429,7 +425,7 @@ func testModule(ctx context.Context, name, root string, conf map[string]any) (sa
 	}
 	defer m.Close(context.Background())
 	args, _ := json.Marshal(map[string]any{"config": conf})
-	b, err := m.Tool(ctx, []byte(ownTestTool), args)
+	b, err := m.Tool(ctx, []byte(registry.TestTool), args)
 	if err != nil {
 		return "", true, err // its own words (a Failure's reason)
 	}
