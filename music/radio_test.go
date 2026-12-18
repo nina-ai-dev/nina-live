@@ -447,3 +447,29 @@ func TestTheCardsButtonsStepTheVolume(t *testing.T) {
 		t.Fatalf("the player set %d times, %d kept: %+v", n, len(saved), saved)
 	}
 }
+
+// Words that are a known station's name but for its generic words ("radio", "the", "fm", "station") name that station
+// (revisor's Pascal check, 2026-12-18: with Radio Swiss Jazz playing, "Play Radio Swiss Jazz" came as the words "Swiss
+// Jazz", which her taste answered with BBC Radio 6 Music; she then said "Already playing", and the rules unlearned
+// Swiss Jazz). CONTROL: a genre's word ("jazz") is no station's name, and stays her taste's.
+func TestAStationsNameWithoutItsGenericWordsNamesIt(t *testing.T) {
+	bbc := Station{Name: "BBC Radio 6 Music", URL: "http://bbc6", Tags: []string{"jazz", "electronic"}}
+	swiss := Station{Name: "Radio Swiss Jazz", URL: "http://swiss", Tags: []string{"jazz"}}
+	h := New([]Event{{Kind: "tuned", Genre: "jazz", Station: bbc, At: 1}, {Kind: "tuned", Genre: "gx", Words: "quiet jazz", Station: swiss, At: 2}})
+	for _, words := range []string{"Swiss Jazz", "radio swiss jazz", "the Swiss Jazz station"} {
+		h.mu.Lock()
+		c := h.choose("gx", words, Station{})
+		h.mu.Unlock()
+		if c.st.URL != swiss.URL || !c.picked {
+			t.Errorf("%q: %q (picked %v)", words, c.st.Name, c.picked)
+		}
+	}
+	for _, words := range []string{"jazz", "radio", "swiss jazz music"} {
+		h.mu.Lock()
+		c := h.choose("gx", words, Station{})
+		h.mu.Unlock()
+		if c.picked {
+			t.Errorf("CONTROL: %q named %q", words, c.st.Name)
+		}
+	}
+}

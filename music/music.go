@@ -835,7 +835,7 @@ func (h *Host) choose(g, words string, st Station) pick {
 	picked := named
 	if st.URL == "" && g == "gx" && words != "" {
 		for _, x := range h.stations {
-			if norm(x.Name) == norm(words) {
+			if k := nameKey(words); k != "" && nameKey(x.Name) == k { // its name, but for its generic words
 				st, picked = x, true
 				break
 			}
@@ -1547,6 +1547,22 @@ func (h *Host) tellAudible() {
 		f(on)
 	}
 }
+
+// nameKey: a station's name as words that name it: normalised, without the words every station's name may carry or
+// leave out ("Swiss Jazz" is "Radio Swiss Jazz": revisor's Pascal check, 2026-12-18, where her taste answered the
+// shorter with BBC Radio 6 Music).
+func nameKey(s string) string {
+	var out []string
+	for _, w := range strings.Fields(norm(s)) {
+		if !slices.Contains(genericNameWords, w) {
+			out = append(out, w)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// genericNameWords: the words a station's name carries that name no station by themselves.
+var genericNameWords = []string{"radio", "the", "fm", "station"}
 
 func norm(s string) string {
 	return strings.Join(strings.Fields(strings.ToLower(strings.Trim(s, " .,!?"))), " ")

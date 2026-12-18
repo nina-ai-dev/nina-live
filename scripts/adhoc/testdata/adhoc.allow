@@ -1004,6 +1004,7 @@ MECH2	music/mpd.go | MPD.state | switch | switch k
 MECH2	music/mpd.go | MPD.Pause | test | state != "play"
 MECH2	music/mpd.go | MPD.Resume | test | state != "pause"
 MECH1	music/music.go | - | list | []string{"jazz", "classical", "ambient", "lofi", "rock", "pop", "electronic", "news", "world"}
+MECH1	music/music.go | - | list | []string{"radio", "the", "fm", "station"}
 MECH1	music/music.go | codecRank | test | c == "MP3"
 MECH1	music/music.go | codecRank | test | c == "AAC"
 MECH1	music/music.go | codecRank | test | c == "AAC+"
