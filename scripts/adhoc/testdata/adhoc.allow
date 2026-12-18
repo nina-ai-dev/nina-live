@@ -1199,6 +1199,8 @@ X1	routines/routines.go | Host.OnEvent | test | name == "revise"
 X1	routines/routines.go | Host.OnEvent | test | name == "disarm"
 MECH3	routines/routines.go | Host.advance | test | r.state == "starting"
 MECH3	routines/routines.go | Host.advance | test | status == "done"
+MECH2	routines/routines.go | Host.advance | test | status == "refused"
+NAR	routines/routines.go | Host.advance | edit | "its step was refused: " + text
 MECH3	routines/routines.go | Host.hand | test | v.Src.Kind == "person"
 X7	routines/routines.go | ago | limit | sec < 90
 MECH3	routines/routines.go | Host.Told | switch | switch strings.ToUpper(str(args["intent"]))
