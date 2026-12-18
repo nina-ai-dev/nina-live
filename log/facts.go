@@ -1,6 +1,7 @@
 package log
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -52,33 +53,18 @@ func (l *Log) ForgetFact(source, subject string) ([]string, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.Query(`SELECT DISTINCT ` + factText + ` FROM events WHERE ` + savedFact + ` AND ` + factText + ` <> '' ORDER BY 1`)
+	facts, err := savedFacts(tx)
 	if err != nil {
-		return nil, err
-	}
-	var facts []string
-	for rows.Next() {
-		var fact string
-		if err := rows.Scan(&fact); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		facts = append(facts, fact)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	matches := bestFacts(facts, source, subject)
 	if len(matches) != 1 {
 		return matches, nil
 	}
-	const selected = savedFact + ` AND ` + factText + ` = ?`
-	if _, err := tx.Exec(`DELETE FROM episodes WHERE kind = 'memory.fact' AND seq IN (SELECT seq FROM events WHERE `+selected+`)`, matches[0]); err != nil {
+	if err := unrecall(tx, matches[0]); err != nil {
 		return nil, err
 	}
+	const selected = savedFact + ` AND ` + factText + ` = ?`
 	if _, err := tx.Exec(`UPDATE events SET kind = 'forgotten', data = '{}' WHERE `+selected, matches[0]); err != nil {
 		return nil, err
 	}
@@ -86,6 +72,51 @@ func (l *Log) ForgetFact(source, subject string) ([]string, error) {
 		return nil, err
 	}
 	return matches, nil
+}
+
+// FactsLike: the saved notes ForgetFact would find for these words (one: the note it removes), none removed.
+func (l *Log) FactsLike(source, subject string) ([]string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	facts, err := savedFacts(l.db)
+	if err != nil {
+		return nil, err
+	}
+	return bestFacts(facts, source, subject), nil
+}
+
+type querier interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
+// savedFacts: the text of every saved note, each once.
+func savedFacts(db querier) ([]string, error) {
+	rows, err := db.Query(`SELECT DISTINCT ` + factText + ` FROM events WHERE ` + savedFact + ` AND ` + factText + ` <> '' ORDER BY 1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var facts []string
+	for rows.Next() {
+		var fact string
+		if err := rows.Scan(&fact); err != nil {
+			return nil, err
+		}
+		facts = append(facts, fact)
+	}
+	return facts, rows.Err()
+}
+
+// unrecall: a note forgotten leaves recall, and so do the person's words it was kept from (its source, as her
+// conversation indexed them): asked again, recall would otherwise still find the note in them (S8, revisor
+// 2026-12-18: "forget the spare key", then "where is the spare key?" was answered from the turn that kept it).
+func unrecall(tx *sql.Tx, fact string) error {
+	const selected = savedFact + ` AND ` + factText + ` = ?`
+	if _, err := tx.Exec(`DELETE FROM episodes WHERE kind LIKE 'dialog.%' AND trim(text) IN (SELECT trim(json_extract(data, '$.source')) FROM events WHERE `+selected+`)`, fact); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`DELETE FROM episodes WHERE kind = 'memory.fact' AND seq IN (SELECT seq FROM events WHERE `+selected+`)`, fact)
+	return err
 }
 
 // FactSupported requires at least half the fact's distinct content words in the source.
@@ -195,7 +226,7 @@ func (l *Log) ForgetFactSeq(seq int64) (string, error) {
 	}
 	// the same text kept twice is one note (RememberFact keeps it once): every copy goes, as ForgetFact does
 	const selected = savedFact + ` AND ` + factText + ` = ?`
-	if _, err := tx.Exec(`DELETE FROM episodes WHERE kind = 'memory.fact' AND seq IN (SELECT seq FROM events WHERE `+selected+`)`, fact); err != nil {
+	if err := unrecall(tx, fact); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec(`UPDATE events SET kind = 'forgotten', data = '{}' WHERE `+selected, fact); err != nil {

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -225,6 +226,19 @@ type Episode struct {
 	At   float64
 	Kind string
 	Text string
+}
+
+// Whose: whose words an episode holds, as words to put before them in a recall's line (F5, revisor 2026-12-18: the
+// log's kind, "(dialog.turn): Where is the spare key?", was shown instead). A kept note and a station that played
+// say it in their own text: "".
+func (e Episode) Whose() string {
+	switch {
+	case e.Kind == "dialog.reply_done":
+		return "I said: "
+	case strings.HasPrefix(e.Kind, "dialog."):
+		return "the person said: "
+	}
+	return ""
 }
 
 // Read calls f for every event after seq `from` in the streams named (none: all), in seq order.

@@ -335,7 +335,11 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 				if source == "" || fact != "" && !nlog.FactSupported(fact, source) {
 					return "refused", "Tell me which saved note you want me to forget."
 				}
-				ended, refusal := k.judgeNote(ctx, "memory_forget", "end")
+				kept, err := k.Log.FactsLike(source, fact) // a note kept before, taken back: the request to forget it
+				if err != nil {
+					return "error", "I couldn't look through my saved notes."
+				}
+				ended, refusal := k.judgeNote(dialoguegate.TakenBack(ctx, len(kept) > 0), "memory_forget", "end")
 				if refusal != "" {
 					return "refused", "Tell me which saved note you want me to forget."
 				}

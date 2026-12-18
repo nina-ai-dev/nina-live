@@ -507,7 +507,6 @@ P11	core/core.go | Core.HomeToolsFrom | test | name == "home_escalate"
 X4	core/core.go | Core.HomeToolsFrom | test | name == "home_agenda"
 X4	core/core.go | Core.HomeToolsFrom | test | strings.TrimPrefix(name, "home_")
 X7	core/core.go | Core.Recall | limit | n == 6
-X7	core/core.go | Core.Recall | limit | k.Cfg.Now()-e.At < 120
 MECH2	core/core.go | Core.openCognition | test | e.Kind == "release"
 X1	core/core.go | Core.ReportTool | list | []any{"KEEP", "LATER", "AGAIN", "DONE"}
 X1	core/core.go | Core.ReportTool | test | strings.EqualFold(strings.TrimSpace(verb), "KEEP")

@@ -14,8 +14,11 @@ import (
 
 type lateVoice struct{ notes, context []string }
 
-func (v *lateVoice) Context(_, line string)         { v.context = append(v.context, line) }
-func (v *lateVoice) Note(level, text string) error { v.notes = append(v.notes, level+": "+text); return nil }
+func (v *lateVoice) Context(_, line string) { v.context = append(v.context, line) }
+func (v *lateVoice) Note(level, text string) error {
+	v.notes = append(v.notes, level+": "+text)
+	return nil
+}
 
 func lateCore(t *testing.T) (*Core, *lateVoice) {
 	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))

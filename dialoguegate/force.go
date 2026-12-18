@@ -38,6 +38,21 @@ const SaidToOther = "said to someone else"
 // Request is the one force that asks for a deed.
 const Request = "request"
 
+// Withdrawal: the person took something back.
+const Withdrawal = "withdrawal"
+
+// TakenBack: a withdrawal of what is done already asks to undo it (her voice's charter: "when what they took back is
+// done already, call what undoes it, as a withdrawal: the home takes it back"). The home's link knows a deed it saw
+// done in this run (metis-runtime ontolink: taken_back); a host whose own record keeps what was done (a saved note,
+// kept days ago) says so here, done, and the call that undoes it is weighed as the request it then is. Anything else
+// is left as it was.
+func TakenBack(ctx context.Context, done bool) context.Context {
+	if done && Force(ctx) == Withdrawal {
+		return WithForce(ctx, Request)
+	}
+	return ctx
+}
+
 // Said: what the turn behind a call was, as its interpreter named it (Force), and where that reading comes from
 // (Quote): "heard", the interpreter's words for the call were found in the person's heard turn; "none", it gave none
 // that were (the user's decision on s-2d98c0b9: then the reading of a request is the interpreter's alone, and her
@@ -102,7 +117,7 @@ func NotAsked(ctx context.Context) string {
 		return "Not done: the person asked what would happen, not for it to happen. Say what you would do; change nothing."
 	case "condition":
 		return "Not done yet: it depends on something that is not known yet. Find that out first, then ask for it as a request."
-	case "withdrawal":
+	case Withdrawal:
 		return "Nothing was changed: the person took something back, and this call undoes nothing. Whatever was done before still stands: never say it was undone."
 	case "report":
 		return "Not done: the person told what somebody else said or wrote. Change nothing on that alone."

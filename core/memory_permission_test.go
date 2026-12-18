@@ -227,3 +227,92 @@ func TestNoNoteIsWrittenWithoutHerRulesToAsk(t *testing.T) {
 		t.Fatalf("written with no rules to ask: %s, last %d", status, L.Last())
 	}
 }
+
+// A note kept before and taken back ("you can forget the spare key now", its interpreter's withdrawal: her voice's
+// charter calls what undoes a deed done already as a withdrawal) is forgotten, and recall no longer finds it, not
+// even in the words it was kept from. A withdrawal of what was never kept changes nothing (CONTROL), and neither does
+// the note's own keeping taken back in its turn ("…no, leave it": nothing was done).
+func TestANoteTakenBackIsForgottenAndRecallNoLongerFindsIt(t *testing.T) {
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	k := ruled(t, L)
+	ctx := context.Background()
+	tool, recall := k.MemoryTool(), k.Recall()
+	const keep = "Remember that the spare key is under the blue pot."
+	say := func(text string) { // her conversation indexes a turn as typed and as heard
+		for _, kind := range []string{"typed", "turn"} {
+			ev, err := L.Append(100, "dialog", kind, "", "", map[string]string{"text": text}, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := L.Episode(ev, text); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	call := func(force, words, ask, fact string) (string, string) {
+		c := dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, words), force)
+		return tool.Call(c, map[string]any{"ask": ask, "fact": fact})
+	}
+	say(keep)
+	if status, reply := call(dialoguegate.Request, keep, "KEEP", "the spare key is under the blue pot"); status != "done" {
+		t.Fatalf("keeping: %s %q", status, reply)
+	}
+	say("Remember that the invented bike is in the cellar.")
+	if status, reply := call(dialoguegate.Request, "Remember that the invented bike is in the cellar.", "KEEP", "the invented bike is in the cellar"); status != "done" {
+		t.Fatalf("keeping the second: %s %q", status, reply)
+	}
+	if status, reply := call(dialoguegate.Withdrawal, "You can forget the red scooter now.", "FORGET", "red scooter"); status != "refused" {
+		t.Fatalf("CONTROL: a withdrawal of nothing kept: %s %q", status, reply)
+	}
+	if status, reply := call(dialoguegate.Withdrawal, "You can forget the spare key now.", "FORGET", "spare key"); status != "done" {
+		t.Fatalf("a kept note taken back was not forgotten: %s %q", status, reply)
+	}
+	const where = "Where is the spare key?"
+	say(where)
+	asked := dialoguegate.WithPersonWords(ctx, where)
+	if status, found := recall.Call(asked, map[string]any{"query": "spare key"}); strings.Contains(found, "blue pot") {
+		t.Fatalf("recall still finds the forgotten note: %s %q", status, found)
+	}
+	if _, found := recall.Call(asked, map[string]any{"query": "bike cellar"}); !strings.Contains(found, "in the cellar") {
+		t.Fatalf("CONTROL: the other note left recall: %q", found)
+	}
+}
+
+// Recall's lines say whose words they were (never the log's kinds), once each, and the question itself, asked now
+// or before, is no answer to it (F5).
+func TestRecallSaysWhoseWordsAndLeavesTheQuestionOut(t *testing.T) {
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	k := &Core{Log: L, Cfg: Config{Now: func() float64 { return 100000 }}}
+	add := func(at float64, kind, field, text string) {
+		ev, err := L.Append(at, "dialog", kind, "", "", map[string]string{field: text}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := L.Episode(ev, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const where = "When does the invented dentist open?"
+	add(10, "typed", "text", where)
+	add(10, "turn", "text", where)
+	add(11, "reply_done", "said", "The invented dentist opens at nine.")
+	add(99000, "typed", "text", "The invented dentist moved to Oak Street.")
+	add(99000, "turn", "text", "The invented dentist moved to Oak Street.")
+	add(99990, "typed", "text", where)
+	add(99990, "turn", "text", where)
+	status, found := k.Recall().Call(dialoguegate.WithPersonWords(context.Background(), where), map[string]any{"query": "invented dentist"})
+	if status != "done" || strings.Contains(found, "dialog.") || strings.Contains(found, "When does") {
+		t.Fatalf("recall's lines: %s %q", status, found)
+	}
+	if !strings.Contains(found, "I said: The invented dentist opens at nine.") || strings.Count(found, "the person said: The invented dentist moved") != 1 {
+		t.Fatalf("recall's lines, whose and once: %q", found)
+	}
+}

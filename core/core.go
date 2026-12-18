@@ -182,11 +182,11 @@ type Config struct {
 }
 
 type Core struct {
-	late lateAnswers // the person's requests left pending by her voice's call: their outcome owed to them (late.go)
-	keep                   keeping    // rules.keep (keep.go)
-	mbr                    memberHost // her host under rules.keep (member.go)
-	again                  againHost  // her again-guards under rules.keep (again.go)
-	redraw                 sync.Mutex // her settings' drawing, asked by a plugin's change (WhatsAppChanged)
+	late                   lateAnswers // the person's requests left pending by her voice's call: their outcome owed to them (late.go)
+	keep                   keeping     // rules.keep (keep.go)
+	mbr                    memberHost  // her host under rules.keep (member.go)
+	again                  againHost   // her again-guards under rules.keep (again.go)
+	redraw                 sync.Mutex  // her settings' drawing, asked by a plugin's change (WhatsAppChanged)
 	redrawing, redrawAgain bool
 
 	judged       map[string]string // a class of the united vocabulary → the class of hers it is judged as (judged.go; read once, when first needed)
@@ -2215,17 +2215,20 @@ func (k *Core) Recall() tasks.Tool {
 				k.Log.Diagnostic(k.Cfg.Now(), "core", "recall", err.Error())
 				return "error", "I couldn't search my memory this time."
 			}
-			said := k.lastSaid(ctx) // the question itself is the latest episode: not an answer to it
+			said := k.lastSaid(ctx) // the question itself (now or asked before) is no answer to it
 			var b strings.Builder
-			n := 0
+			n, seen := 0, map[string]bool{}
 			for _, e := range eps {
 				if n == 6 {
 					break
 				}
-				if said != "" && strings.EqualFold(strings.TrimSpace(e.Text), strings.TrimSpace(said)) && k.Cfg.Now()-e.At < 120 {
-					continue
+				text := strings.TrimSpace(e.Text)
+				who := e.Whose()
+				if said != "" && strings.EqualFold(text, strings.TrimSpace(said)) || seen[who+text] {
+					continue // a turn is indexed as typed and as heard: one line
 				}
-				fmt.Fprintf(&b, "%s (%s): %s\n", time.Unix(int64(e.At), 0).Format("Mon 2 Jan 15:04"), e.Kind, e.Text)
+				seen[who+text] = true
+				fmt.Fprintf(&b, "%s, %s%s\n", time.Unix(int64(e.At), 0).Format("Mon 2 Jan 15:04"), who, text)
 				n++
 			}
 			if n == 0 {
