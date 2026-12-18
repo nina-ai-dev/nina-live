@@ -307,7 +307,7 @@ func TestItsManifestAndAdapterNameWhatItAnswers(t *testing.T) {
 // names; a draft to an address the book has is made; one a character or two from a contact's (misheard) is the
 // person's choice among those contacts (a choose answer: her host's card, each option the draft's address list with
 // that contact's address in its place); one close to no one is refused. CONTROLS: no draft is made before the choice,
-// nor for an address outside the book; a world without contacts drafts as before (no book to check).
+// nor for an address outside the book, nor for a name in an address's place; a world without contacts drafts as before (no book to check).
 func TestTheBookChecksADraftsAddresses(t *testing.T) {
 	d := load(t, `{"now": "2027-03-08 09:00", "contacts": [
 	  {"name": "Erin Cooper", "emails": ["erin.cooper@example.org", "erin@cooper-studio.example"]},
@@ -343,6 +343,9 @@ func TestTheBookChecksADraftsAddresses(t *testing.T) {
 	}
 	if got := call(d, "nina_mail_draft", `{"to": "zed@nowhere.example", "body": "Hi"}`); !strings.HasPrefix(got, "not drafted:") || len(d.Drafts) != 1 {
 		t.Errorf("CONTROL: an address outside the book: %s", got)
+	}
+	if got := call(d, "nina_mail_draft", `{"to": "Erin Cooper", "body": "Hi"}`); got != `error: "Erin Cooper" is not an address (a name's address: google_contacts_find)` {
+		t.Errorf("CONTROL: a name for an address: %s", got)
 	}
 	if got := call(load(t, world), "nina_mail_draft", `{"to": "zed@nowhere.example", "body": "Hi"}`); !strings.HasPrefix(got, "drafted") {
 		t.Errorf("CONTROL: a world without contacts: %s", got)

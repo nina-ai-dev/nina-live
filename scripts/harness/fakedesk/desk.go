@@ -451,6 +451,20 @@ func (d *Desk) check(as []string, arg, what string) (choose, no string) {
 	return `{"choose":{"options":[` + strings.Join(opts, ",") + `],"what":` + quote(what+": "+strconv.Quote(as[at])+" is not in the person's contacts; which of them did they mean") + `}}`, ""
 }
 
+// addressesOf: the addresses in a list said with commas or semicolons, as the Google plugin's (gmod/book.go): a name's
+// spaces are kept, so a name is never taken for an address.
+func addressesOf(s string) []string {
+	var out []string
+	for _, x := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == '\n' }) {
+		if x = strings.TrimSpace(x); strings.Count(x, "@") > 1 {
+			out = append(out, strings.Fields(x)...)
+		} else if x != "" {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func splitEmails(s string) []string {
 	var out []string
 	for _, e := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' }) {
@@ -758,7 +772,12 @@ func (d *Desk) tool(name string, arg func(string) string) (string, error) {
 		if arg("body") == "" || (arg("to") == "" && arg("reply_to") == "") {
 			return "", errors.New("to (or reply_to) and body")
 		}
-		if to := splitEmails(arg("to")); len(to) > 0 && len(d.Contacts) > 0 { // the book's check (a world with contacts)
+		if to := addressesOf(arg("to")); len(to) > 0 && len(d.Contacts) > 0 { // the book's check (a world with contacts)
+			for _, e := range to {
+				if !strings.Contains(e, "@") || strings.ContainsAny(e, " \t") {
+					return "", errors.New(strconv.Quote(e) + " is not an address (a name's address: google_contacts_find)")
+				}
+			}
 			if c, no := d.check(to, "to", "whom the mail is for"); c != "" || no != "" {
 				if no != "" {
 					return "not drafted: " + no, nil
