@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nina-ai-dev/nina-live/explain"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
@@ -383,5 +384,34 @@ func TestHerCalendarPanelAddsAnEvent(t *testing.T) {
 	}
 	if len(calls()) != n {
 		t.Errorf("CONTROL: the provider was asked: %v", calls()[n:])
+	}
+}
+
+// Her Surprises page through her panel (the user, 2026-12-19): surprises_read answers surprises_page with the page's
+// entries; surprises_seen closes the tapped ones and answers the page again. CONTROL: an untapped one stays.
+func TestHerSurprisesPagePanel(t *testing.T) {
+	ws := &explain.Workspace{Dir: t.TempDir()}
+	now := time.Now()
+	a, _ := ws.Drop("world", map[string]any{"key": "the lab light (power)", "why": "commanded off, no reading after 15 s"}, "", now)
+	ws.Drop("conversation", map[string]any{"kind": "heard", "heard": "the person says the TV is on", "believed": "the TV is off", "key": "tv"}, "", now.Add(-time.Minute))
+	var got []map[string]any
+	p := &procs{surprises: func() *explain.Workspace { return ws },
+		event: func(kind string, e map[string]any) {
+			if kind == "surprises_page" {
+				got = append(got, e)
+			}
+		}}
+	if ok, err := p.Action("surprises_read", ""); !ok || err != nil {
+		t.Fatalf("surprises_read: %v %v", ok, err)
+	}
+	if n := len(got[0]["entries"].([]explain.Entry)); n != 2 {
+		t.Fatalf("entries: %d", n)
+	}
+	if ok, err := p.Action("surprises_seen", `{"ids":["`+a+`"]}`); !ok || err != nil {
+		t.Fatalf("surprises_seen: %v %v", ok, err)
+	}
+	e := got[1]["entries"].([]explain.Entry)
+	if len(e) != 1 || e[0].Member != "conversation" {
+		t.Fatalf("after the tap: %+v", e)
 	}
 }

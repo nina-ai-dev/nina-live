@@ -54,6 +54,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-live/chat"
 	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-live/explain"
 	"github.com/nina-ai-dev/nina-live/market"
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/tasks"
@@ -154,7 +155,9 @@ type procs struct {
 	judge    Judge                       // her rules asked about a tool's deed (adapter.go); nil: not asked
 	// confirm: a call a provider asks the person to confirm, to her registry (core.HoldForConfirmation; confirm.go).
 	// nil: nothing held goes.
-	confirm func(core.Held) string
+	// surprises: her workspace, for her Surprises page (panels.go surprisesAction); nil: none
+	surprises func() *explain.Workspace
+	confirm   func(core.Held) string
 	// which: a tool's several for the person to choose among, a card on her screens and the voice's question
 	// (core.OfferWhich; core/which.go); nil: the several are said in words
 	which func(core.Which) bool
@@ -254,6 +257,9 @@ func (p *procs) Action(action, arg string) (bool, error) {
 		return true, err
 	}
 	if ok, err := p.contactsAction(action, arg); ok { // her People card (contacts.go): contacts_find, contacts_read
+		return true, err
+	}
+	if ok, err := p.surprisesAction(action, arg); ok { // her Surprises page (panels.go): surprises_read, surprises_seen
 		return true, err
 	}
 	if ok, err := p.calendarAction(action, arg); ok { // her own Calendar panel (panels.go): calendar_read

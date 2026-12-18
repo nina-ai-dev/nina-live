@@ -58,6 +58,16 @@ func TestASurpriseReachesHerInAConversation(t *testing.T) {
 	if n != 5 || ds[4] != "conversation" {
 		t.Fatalf("the log's surprises: %d %v", n, ds)
 	}
+	// the user, 2026-12-19: the person's talk about her features ("barge_in, surprises waiting") on her Surprises
+	// page: a surprise about nothing of her home is not recorded. CONTROL: the TV's above was.
+	st, text = k.SurprisedTool().Call(context.Background(), map[string]any{"heard": "barge_in, surprises waiting",
+		"believed": "nothing in my record about that"})
+	if st != "done" || !strings.Contains(text, "Not recorded") {
+		t.Fatalf("about nothing of hers: %s %s", st, text)
+	}
+	if n, _ := surpriseRows(k); n != 5 {
+		t.Fatalf("about nothing of hers, recorded: %d", n)
+	}
 	if ns := r.v.notesWith("conversation"); len(ns) != 0 {
 		t.Fatalf("her own surprise is not told back to her: %v", ns)
 	}

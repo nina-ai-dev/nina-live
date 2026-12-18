@@ -805,7 +805,11 @@ func (k *Core) surpriseSaid(domain string, r map[string]any, tell bool) {
 	now := k.Cfg.Now()
 	k.Log.Append(now, "surprise", "surprise", domain, "", r, 1)
 	if k.Explain != nil && k.Explain.WS != nil { // to the Metis loop's workspace, for the pi loop to take and rule
-		if id, err := k.Explain.WS.Drop(domain, r, "", time.Unix(int64(now), 0)); err == nil {
+		words := k.surpriseWords(r) // her Surprises page's sentence (explain/page.go), the home's names in it
+		if words != "" {
+			words = strings.ToUpper(words[:1]) + words[1:] + "."
+		}
+		if id, err := k.Explain.WS.Drop(domain, r, words, time.Unix(int64(now), 0)); err == nil {
 			k.Log.Append(now, "surprise", "dropped", domain, "", map[string]string{"id": id}, 1)
 		}
 	}
@@ -886,7 +890,11 @@ func (k *Core) surprisesNow() {
 	unseen := k.unseen
 	k.mu.Unlock()
 	if l, ok := k.Voice().(interface{ Log(string, map[string]any) }); ok {
-		l.Log("surprises", map[string]any{"unseen": unseen, "open": k.Explain.OpenSurprises()})
+		open := 0
+		if k.Explain != nil && k.Explain.WS != nil {
+			open = len(k.Explain.WS.Page(time.Unix(int64(k.Cfg.Now()), 0))) // her Surprises page's, not every file ever dropped
+		}
+		l.Log("surprises", map[string]any{"unseen": unseen, "open": open})
 	}
 }
 
@@ -2414,14 +2422,18 @@ func (k *Core) SurprisedTool() tasks.Tool {
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"heard":    map[string]any{"type": "string", "description": "what contradicts your belief, in a few words"},
 			"believed": map[string]any{"type": "string", "description": "what you believed"},
-			"about":    map[string]any{"type": "string", "description": "the device, room, person or thing it is about"}},
-			"required": []any{"heard", "believed"}},
+			"about":    map[string]any{"type": "string", "description": "the device, room, person or thing of the home it is about"}},
+			"required": []any{"heard", "believed", "about"}},
 		Call: func(_ context.Context, a map[string]any) (string, string) {
 			heard, _ := a["heard"].(string)
 			believed, _ := a["believed"].(string)
 			about, _ := a["about"].(string)
 			if strings.TrimSpace(heard) == "" {
 				return "error", "heard: what contradicts your belief"
+			}
+			if strings.TrimSpace(about) == "" { // about nothing of her home: no surprise of the home's (the user, 2026-12-19:
+				// "barge_in, surprises waiting" on her Surprises page, the person's talk about her features)
+				return "done", "Not recorded: a surprise is about something in the home (about: the device, room, person or thing). Ask or check instead."
 			}
 			k.surpriseSaid("conversation", map[string]any{"kind": "heard", "heard": heard, "believed": believed, "key": about,
 				"why": fmt.Sprintf("heard %q, believed %q", heard, believed)}, false)

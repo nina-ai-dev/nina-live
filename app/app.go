@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nina-ai-dev/nina-live/sun"
 	"io"
 	stdlog "log"
 	"os"
@@ -24,6 +23,9 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/nina-ai-dev/nina-live/explain"
+	"github.com/nina-ai-dev/nina-live/sun"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
@@ -756,9 +758,14 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	a.listed = runtimePlugins
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"), clock: clockOf(c),
-		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
-		judge:   k.JudgeDeedAs,
-		confirm: k.HoldForConfirmation, confirmFrom: k.ConfirmFromLater, turnOf: a.hooks.turnOf, which: k.OfferWhich, it: k.ItFor,
+		tool:  func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
+		judge: k.JudgeDeedAs,
+		surprises: func() *explain.Workspace {
+			if k.Explain == nil {
+				return nil
+			}
+			return k.Explain.WS
+		}, confirm: k.HoldForConfirmation, confirmFrom: k.ConfirmFromLater, turnOf: a.hooks.turnOf, which: k.OfferWhich, it: k.ItFor,
 		cards:   &cardsHooks{open: k.OpenCards, answer: k.CardAnswerAs, tick: k.CardTickAs},
 		ready:   k.StockReady, // a provider ready: its stock looked at (core/stock.go)
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,

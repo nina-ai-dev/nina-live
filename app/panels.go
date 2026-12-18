@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nina-ai-dev/nina-live/explain"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
@@ -417,4 +418,38 @@ func calendarWeek(evs []datedEvent, first time.Time, n int) []CalEvent {
 		return out[i].Time < out[j].Time
 	})
 	return out
+}
+
+// surprisesAction: her Surprises page (explain/page.go): surprises_read answers the event surprises_page {entries};
+// surprises_seen {ids} closes those the person tapped, then the page again. The same on every screen.
+func (p *procs) surprisesAction(action, arg string) (bool, error) {
+	if action != "surprises_read" && action != "surprises_seen" {
+		return false, nil
+	}
+	if p.surprises == nil {
+		return true, errors.New("no surprises here")
+	}
+	ws := p.surprises()
+	if ws == nil {
+		return true, errors.New("no surprises here")
+	}
+	if action == "surprises_seen" {
+		var q struct {
+			IDs []string `json:"ids"`
+		}
+		if err := json.Unmarshal([]byte(arg), &q); err != nil {
+			return true, fmt.Errorf("surprises_seen: {ids: [...]}: %v", err)
+		}
+		if err := ws.Seen(q.IDs); err != nil {
+			return true, err
+		}
+	}
+	if p.event != nil {
+		e := ws.Page(time.Now())
+		if e == nil {
+			e = []explain.Entry{}
+		}
+		p.event("surprises_page", map[string]any{"entries": e})
+	}
+	return true, nil
 }
