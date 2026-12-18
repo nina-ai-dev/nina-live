@@ -300,9 +300,9 @@ func modelOf(provider, id string) *ai.Model {
 	if provider == "ollama" && id != "" {
 		base := os.Getenv("OLLAMA_BASE_URL")
 		if base == "" {
-			base = "http://127.0.0.1:11434/v1"
+			base = "http://127.0.0.1:11434" + openaiPath
 		}
-		return &ai.Model{ID: id, Name: id, Api: "openai-completions", Provider: "ollama", BaseURL: base,
+		return &ai.Model{ID: id, Name: id, Api: ollamaAPI, Provider: "ollama", BaseURL: base,
 			Input: []string{"text"}, ContextWindow: 32768, MaxTokens: 4096,
 			Compat: json.RawMessage(`{"supportsDeveloperRole":false,"supportsStore":false}`)}
 	}
