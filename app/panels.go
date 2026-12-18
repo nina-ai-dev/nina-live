@@ -50,6 +50,15 @@ func (p *procs) tasksProvider() string {
 	return names[0]
 }
 
+// panelFailed: what a panel says when its provider failed: her words only, the provider's error kept in her log (the
+// user, 2026-12-18: "we don't need API error in the user interface"; Nina Pocket's Calendar showed Google's DNS error).
+func (p *procs) panelFailed(said, action string, err error) string {
+	if p.logf != nil {
+		p.logf("panel %s: %v", action, err)
+	}
+	return said
+}
+
 // tasksAction: her Tasks panel's tasks_read {list}, task_add {list, title, due}, task_done {list, id}; after a write
 // the list is read again. The answer: the event tasks {list, lists, items} (error: why not, in her words).
 func (p *procs) tasksAction(action, arg string) (bool, error) {
@@ -81,7 +90,7 @@ func (p *procs) tasksAction(action, arg string) (bool, error) {
 			return true, errors.New("task_add: a title")
 		}
 		if err := ps.call(ctx, "nina_task_add", map[string]any{"list": a.List, "title": strings.TrimSpace(a.Title), "due": a.Due}, nil); err != nil {
-			p.tasksSay(a.List, "The task did not reach your list: "+err.Error())
+			p.tasksSay(a.List, p.panelFailed("The task did not reach your list.", "task_add", err))
 			return true, nil
 		}
 	case "task_done":
@@ -89,7 +98,7 @@ func (p *procs) tasksAction(action, arg string) (bool, error) {
 			return true, errors.New("task_done: an id")
 		}
 		if err := ps.call(ctx, "nina_task_done", map[string]any{"list": a.List, "id": a.ID}, nil); err != nil {
-			p.tasksSay(a.List, "The task was not ticked: "+err.Error())
+			p.tasksSay(a.List, p.panelFailed("The task was not ticked.", "task_done", err))
 			return true, nil
 		}
 	}
@@ -99,7 +108,7 @@ func (p *procs) tasksAction(action, arg string) (bool, error) {
 		Items []TaskItem `json:"items"`
 	}
 	if err := ps.call(ctx, "nina_tasks_read", map[string]any{"list": a.List}, &r); err != nil {
-		p.tasksSay(a.List, "Your tasks could not be read: "+err.Error())
+		p.tasksSay(a.List, p.panelFailed("Your tasks could not be read just now.", "tasks_read", err))
 		return true, nil
 	}
 	if r.Lists == nil {
@@ -265,7 +274,7 @@ func (p *procs) calendarAction(action, arg string) (bool, error) {
 			return true, fmt.Errorf("calendar_add: %v", err)
 		}
 		if err := ps.call(ctx, "nina_agenda_event", map[string]any{"id": "primary", "summary": strings.TrimSpace(q.Title), "start": start, "end": end}, nil); err != nil {
-			say([]CalEvent{}, "", "The event did not reach your calendar: "+err.Error())
+			say([]CalEvent{}, "", p.panelFailed("The event did not reach your calendar.", "calendar_add", err))
 			return true, nil
 		}
 	}
@@ -274,7 +283,7 @@ func (p *procs) calendarAction(action, arg string) (bool, error) {
 		Dated  *[]datedEvent
 	}
 	if err := ps.call(ctx, "nina_agenda_events", map[string]any{"id": "primary", "from": first.Format("2006-01-02"), "days": days, "n": 50}, &r); err != nil {
-		say([]CalEvent{}, "", "Your calendar could not be read: "+err.Error())
+		say([]CalEvent{}, "", p.panelFailed("Your calendar could not be read just now.", "calendar_read", err))
 		return true, nil
 	}
 	if r.Dated == nil { // a provider older than its dated events: its words name weekdays, never dates

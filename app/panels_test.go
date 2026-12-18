@@ -93,7 +93,9 @@ func fakeTasks(t *testing.T) (*httptest.Server, func() []string) {
 // not read as if done; with no provider running, that is said and nothing asked.
 func TestHerTasksPanelsActions(t *testing.T) {
 	srv, calls := fakeTasks(t)
-	p := &procs{logf: t.Logf, sups: map[string]*plugSup{}, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://"), "tuya": "127.0.0.1:1"}}
+	var logged []string
+	logf := func(f string, a ...any) { logged = append(logged, fmt.Sprintf(f, a...)); t.Logf(f, a...) }
+	p := &procs{logf: logf, sups: map[string]*plugSup{}, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://"), "tuya": "127.0.0.1:1"}}
 	for _, name := range []string{"google-services", "tuya"} {
 		s := &plugSup{name: name, state: "ready", gen: 1}
 		if name == "google-services" {
@@ -125,6 +127,14 @@ func TestHerTasksPanelsActions(t *testing.T) {
 	n := len(calls())
 	if ok, err := p.Action("task_done", `{"list":"l-mine","id":"t9"}`); !ok || err != nil || !strings.Contains(events[len(events)-1], `"error":"The task was not ticked`) || len(calls()) != n+1 {
 		t.Errorf("CONTROL: a refused tick: %v %v %v", ok, err, events[len(events)-1])
+	}
+	// the provider's own error is not shown on her panel (the user, 2026-12-18: "we don't need API error in the user
+	// interface"): her words there, its error in her log
+	if last := events[len(events)-1]; strings.Contains(last, "no open task") || !strings.Contains(last, `"error":"The task was not ticked."`) {
+		t.Errorf("the provider's error on her panel: %s", last)
+	}
+	if !strings.Contains(strings.Join(logged, "\n"), "panel task_done: ") || !strings.Contains(strings.Join(logged, "\n"), "no open task") {
+		t.Errorf("the provider's error not in her log: %v", logged)
 	}
 	if ok, err := p.Action("task_add", `{"list":"l-mine","title":"  "}`); !ok || err == nil {
 		t.Errorf("CONTROL: a task without a title: %v %v", ok, err)
