@@ -88,6 +88,9 @@
 #                   ten minutes of silence served there, played into her own mpd (null output): a weather series drawn
 #                   and a station played with nothing fetched from the web (the release check's R3). What was asked:
 #                   curl 127.0.0.1:18895/fake/log
+#   GUESTS=1        her panel guarded on the network (fsttm-live web guests): nothing without her token, this device
+#                   or a guest session; her screen's QR button mints a ticket, each scan a phone's session for an hour.
+#                   A phone's request on the network: curl -H "X-Forwarded-For: 192.168.1.50" (as a proxy here sends it)
 #   STORE=1         her plugin store on (plugin_store: DIR/store, emptied at prepare), and nina-plugins' marketplace
 #                   exported at PLUGINS_REF (default origin/main) to DIR/marketplace, for a test to add through her own
 #                   screens (plugin_market_add DIR/marketplace) and install from: the release check's plugins
@@ -485,6 +488,7 @@ plugins:
     addr: "127.0.0.1:$PANEL_PORT"
     static: {"/nina/": ~/nina-ui}
     home: /nina/shell.html
+$([ "${GUESTS:-}" = 1 ] && echo "    guests: {}   # GUESTS=1: her panel guarded on the network, a phone's hour by her QR code (fsttm-live web guests)")
 EOF
   echo "prepared $DIR"; cat "$DIR/sources.txt"
   ;;
