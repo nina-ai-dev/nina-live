@@ -167,6 +167,7 @@ type Host struct {
 	warn      *Warning             // the last station that gave no sound, until another is chosen
 	tuning    bool                 // a station being opened now
 	grace     time.Time            // the watch leaves the player alone until then (a station opening, a pause ending)
+	outside   bool                 // the player plays with nothing of hers on (its own state, read by the watch: Goer)
 	misses    int                  // the watch's readings in a row with no sound
 	pref      float64              // the person's own radio volume (0..1; 0: none set, the mood's)
 	named     string               // the words the panel said are a station's name (Named), for the next tune
@@ -477,6 +478,13 @@ func (h *Host) Tick(counts map[string]int) []string {
 		}
 		want["mood_pick("+m+","+o+")"] = true
 	}
+	// the output's own state (taste_domain.llp's closed pair): going while a station of hers is on (opening, paused for
+	// a video: hers all the same) or the player plays by itself; else still
+	if h.cur != nil || h.outside {
+		want[going] = true
+	} else {
+		want[still] = true
+	}
 	if s, ok := h.last[c.Part]; ok {
 		want["last_here("+h.genreOf(s.ID())+")"] = true
 	} else {
@@ -652,10 +660,12 @@ func (h *Host) engage(o, why, mood string, payload map[string]any) {
 func (h *Host) OnEvent(name string, args []string, payload map[string]any) {
 	rule, b := bindings(name)
 	switch rule {
-	case "off_none": // her rules had nothing on, but the player may still play (a station from before her restart, 2026-11-29:
+	case "off_outside", "off_none": // her rules had nothing on, and the player plays (off_outside: its own state, going;
+		// off_none: still as last read, the watch's reading may be a beat old) or may still play (a station from before her restart, 2026-11-29:
 		// "the ■ is there, but it doesn't stop the music"): it stops all the same
 		h.mu.Lock()
-		h.changed++ // stopped while the dialogue held it: not resumed
+		h.outside = false // stopped now: still until the watch reads it again
+		h.changed++       // stopped while the dialogue held it: not resumed
 		h.mu.Unlock()
 		go h.call("stop", 0, "")
 	case "off", "away":
@@ -1314,14 +1324,23 @@ func (h *Host) Watch(ctx context.Context, every time.Duration) {
 			return
 		case <-t.C:
 		}
-		h.watchOnce(ctx, snd)
+		c, cancel := context.WithTimeout(ctx, every) // a reading done before the next one
+		h.watchOnce(c, snd)
+		cancel()
 	}
 }
 
 func (h *Host) watchOnce(ctx context.Context, snd Sounder) {
 	h.mu.Lock()
 	cur := h.cur
-	idle := cur == nil || h.tuning || h.hushed || h.holding || time.Now().Before(h.grace)
+	if cur == nil { // nothing of hers on: the player's own state, for her rules' going or still
+		h.misses = 0
+		h.mu.Unlock()
+		h.readOutside(ctx)
+		return
+	}
+	h.outside = false
+	idle := h.tuning || h.hushed || h.holding || time.Now().Before(h.grace)
 	if idle {
 		h.misses = 0
 		h.mu.Unlock()
@@ -1360,6 +1379,18 @@ func (h *Host) watchOnce(ctx context.Context, snd Sounder) {
 	}
 	_ = onGone
 	onSilent(url)
+}
+
+// readOutside: whether the player plays with nothing of hers on (Goer; a player that cannot say: never).
+func (h *Host) readOutside(ctx context.Context) {
+	g, ok := h.Backend.(Goer)
+	if !ok {
+		return
+	}
+	on, err := g.Going(ctx) // within the watch's own reading (Watch: before the next one)
+	h.mu.Lock()
+	h.outside = err == nil && on && h.cur == nil
+	h.mu.Unlock()
 }
 
 // stopped tells her rules the station stopped: the person's pick through OnStopped (nothing in its place), else
@@ -1951,3 +1982,9 @@ func (h *Host) FailedPick(url string) bool {
 	}
 	return ok
 }
+
+// the output's own state, as her rules read it (taste_domain.llp): exactly one asserted at every beat
+const (
+	going = "going"
+	still = "still"
+)

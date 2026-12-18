@@ -205,6 +205,18 @@ func (m *MPD) Sounding(ctx context.Context) (bool, string, error) {
 	return true, "", nil
 }
 
+// mpdPlay: MPD's state while it plays.
+const mpdPlay = "play"
+
+// Going: the player plays, whoever started it (MPD's state "play").
+func (m *MPD) Going(ctx context.Context) (bool, error) {
+	st, err := m.status(ctx)
+	if err != nil {
+		return false, err
+	}
+	return st.state == mpdPlay, nil
+}
+
 // Stop: nothing plays.
 func (m *MPD) Stop(ctx context.Context) error { return m.command(ctx, "stop") }
 

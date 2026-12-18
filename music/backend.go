@@ -16,6 +16,13 @@ type Sounder interface {
 	Sounding(ctx context.Context) (ok bool, why string, err error)
 }
 
+// Goer is a player that can say whether it plays at all, whoever started it (MPD's state): her host's watch asks it
+// while nothing of hers plays, for her rules' going or still (the output's own state, taste_domain.llp): a station
+// started outside her (another app on the player, one from before her restart) is one she can stop.
+type Goer interface {
+	Going(ctx context.Context) (bool, error)
+}
+
 // StationErrors is a player whose station failures are StationErrors (MPD): any other error of its is the player's own
 // (not reachable), which sets no station aside.
 type StationErrors interface{ TypedStationErrors() }
