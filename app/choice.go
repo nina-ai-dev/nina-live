@@ -100,7 +100,9 @@ func publishChoices(v core.Voice, g *dialoguegate.Gate, live bool, several func(
 						strings.Join(labels, ", ") + ". For each they name, call choose with tick (or untick when they take one back); " +
 						"when they say to go ahead, call choose with option done"
 				}
-				_ = v.Note("info", dialoguegate.ChoiceMarker(c)+ask+". Keep the card marker silent. "+
+				// a question to the person, not narration: +ask, so her narration level never holds it (fsttm-live dialog
+				// Note.Ask; choice-cards explore run 1: at "important" no card was ever asked aloud)
+				_ = v.Note("info+ask", dialoguegate.ChoiceMarker(c)+ask+". Keep the card marker silent. "+
 					"Wait for their own words, and quote the answer when calling choose.")
 			}
 		}

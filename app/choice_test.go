@@ -11,11 +11,13 @@ import (
 type choiceVoice struct {
 	context string
 	notes   []string
+	levels  []string
 }
 
 func (v *choiceVoice) Context(_ string, line string) { v.context = line }
-func (v *choiceVoice) Note(_, note string) error {
+func (v *choiceVoice) Note(level, note string) error {
 	v.notes = append(v.notes, note)
+	v.levels = append(v.levels, level)
 	return nil
 }
 
@@ -40,6 +42,9 @@ func TestChoiceProjectionAndLiveContext(t *testing.T) {
 	if !strings.Contains(v.context, `"generation":"generation-1"`) || !strings.Contains(v.context, `"addressees":["host"]`) ||
 		strings.Contains(v.context, "chosen(") || len(v.notes) != 1 || !strings.Contains(v.notes[0], dialoguegate.ChoiceMarker(card)) {
 		t.Fatalf("context=%q notes=%v", v.context, v.notes)
+	}
+	if v.levels[0] != "info+ask" { // a question to the person: her narration level never holds it
+		t.Errorf("the card's question went as %q", v.levels[0])
 	}
 	publish(nil)
 	if v.context != "" || len(v.notes) != 1 {

@@ -44,7 +44,7 @@ func TestAHeldCallGoesOnlyOnAPersonsAnswer(t *testing.T) {
 	if got := r.k.HoldForConfirmation(held("c-1", "publish", "record", "share the document Nina archive test with one person, to read")); got != "asked" {
 		t.Fatalf("a share nobody asked for: %s, want asked (answered %v)", got, answered)
 	}
-	if !said("may you share the document Nina archive test") || cards != 1 || len(r.k.ConfirmCards()) != 1 {
+	if !said("important+ask: Before google_doc_share") || !said("may you share the document Nina archive test") || cards != 1 || len(r.k.ConfirmCards()) != 1 {
 		t.Fatalf("asked: said %v, cards %d", r.v.notes, cards)
 	}
 	c := r.k.ConfirmCards()[0]

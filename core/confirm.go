@@ -121,7 +121,7 @@ func (k *Core) HoldForConfirmation(h Held) string {
 	k.confirm.open = append(k.confirm.open, &asking{Held: h, at: k.Cfg.Now()})
 	k.confirm.mu.Unlock()
 	k.publishConfirms()
-	k.View.Say("security", "important", fmt.Sprintf("Before %s, ask the person now, in one short question naming exactly "+
+	k.View.Say("security", "important+ask", fmt.Sprintf("Before %s, ask the person now, in one short question naming exactly "+
 		"what: may you %s? They answer yes, no, or always, in their own words or on your screen's card. Their answer is "+
 		"theirs: you cannot give it, and nothing you call answers it; call nothing for it, and do not ask for it again "+
 		"by calling the tool again.", h.Tool, h.What))
