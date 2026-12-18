@@ -75,6 +75,7 @@ type Line struct {
 	end      float64 // a request: when it was answered (At: when it was made)
 	what     string  // a request: its tool and arguments, as JSON
 	safeText string  // a proposal with its verdicts and its source words kept in the local record
+	said     string  // in her record's own words, for an answer without the model (recordText): a rule's sentence, the person's words of a request
 	subjects []string
 }
 
@@ -135,8 +136,12 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 			}
 			row, _ := d["seq"].(float64)
 			beat, _ := d["beat"].(float64)
-			out = append(out, Line{At: e.At, Domain: dom, Text: text, Act: e.Kind == "result" || e.Kind == "event", Rule: s("rule"), Seq: e.Seq,
-				Row: int(row), Run: s("run"), Beat: int(beat), subjects: ruleSubjectValues(s("rule"))})
+			act, said := e.Kind == "result" || e.Kind == "event", ""
+			if act {
+				said = firstNonEmpty(s("text"), line)
+			}
+			out = append(out, Line{At: e.At, Domain: dom, Text: text, Act: act, Rule: s("rule"), Seq: e.Seq,
+				Row: int(row), Run: s("run"), Beat: int(beat), subjects: ruleSubjectValues(s("rule")), said: said})
 		case "dialog":
 			name, a := nlog.ToolProposal(d)
 			if name == "" {
@@ -149,8 +154,13 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 			dom := strings.TrimPrefix(name, "home_")
 			doms[dom] = true
 			proposal := fmt.Sprintf("call: Nina proposed %s %s (answered %s)", name, args, st)
+			tr, _ := d["trace"].(map[string]any)
+			words, _ := tr["words"].(string)
+			if words = strings.TrimSpace(words); words != "" {
+				words = fmt.Sprintf("you said \"%s\"", words)
+			}
 			out = append(out, Line{At: e.At - ms/1000, Domain: dom, Text: proposal + nlog.ToolTraceText(d, true), Act: true, Seq: e.Seq, Call: true,
-				end: e.At, what: callKey(name, a), safeText: proposal + nlog.ToolTraceText(d, false), subjects: callSubjectValues(a)})
+				end: e.At, what: callKey(name, a), safeText: proposal + nlog.ToolTraceText(d, false), subjects: callSubjectValues(a), said: words})
 			if st == "pending" {
 				out[len(out)-1].end = e.At + pendingFor
 			}
@@ -179,7 +189,7 @@ func (x *Explainer) Trace(ctx context.Context, since float64) ([]Line, []string,
 		case "routines": // what she did by herself: the routine, the moment that started it, each step and what its card answered
 			if text := routineLine(e.Kind, d); text != "" {
 				doms["routines"] = true
-				out = append(out, Line{At: e.At, Domain: "routines", Text: text, Act: e.Kind == "call", Seq: e.Seq, Call: e.Kind == "call"})
+				out = append(out, Line{At: e.At, Domain: "routines", Text: text, Act: e.Kind == "call", Seq: e.Seq, Call: e.Kind == "call", said: text})
 			}
 		}
 		return nil
@@ -381,6 +391,16 @@ func (x *Explainer) whyOf(ctx context.Context, question string, seq int64, since
 	if last < 0 {
 		return "I haven't done anything in the last quarter of an hour that I could explain.", nil
 	}
+	// a request's own answer is part of it: what its domain did while it was answered (Pascal and the harness,
+	// 2026-12-18: "why did you set that timer?" found the proposal, the chain ended there, and the timers rule's
+	// "done" half a second later was cut off: "it doesn't show whether the timer was actually set")
+	if req := lines[last]; req.Call {
+		for i := last + 1; i < len(lines) && lines[i].At <= req.end+1; i++ {
+			if lines[i].Act && !lines[i].Call && lines[i].Domain == req.Domain {
+				last = i
+			}
+		}
+	}
 	// the chain: back from the act through lines that follow each other closely (a pause of 5 s or more is
 	// another matter, unless a request of the act's own domain was still being answered), to the request when there
 	// is one, never more than two minutes back
@@ -413,7 +433,7 @@ func (x *Explainer) whyOf(ctx context.Context, question string, seq int64, since
 	act := lines[last]
 	if p, why := x.conePrompt(ctx, lines, chain, act); p != "" {
 		x.way(act, "cone", why)
-		return x.ask(ctx, question+"\n\nExplain only the last thing the home did (the last line of the cone) and what led to it inside its domain: what started it, which rules it relied on and what they mean. Nothing else.", p, []string{act.Domain}, len(chain))
+		return x.ask(ctx, question+"\n\nExplain only the last thing the home did (the last line of the cone) and what led to it inside its domain: what started it, which rules it relied on and what they mean. Nothing else.", p, []string{act.Domain}, chain)
 	} else if x.UseCone { // off: nothing logged, as before
 		x.way(act, "window", why)
 	}
@@ -602,7 +622,11 @@ func (x *Explainer) Surprises(ctx context.Context, question string) (string, err
 	if x.Persona != "" {
 		sys = x.Persona + "\n\n# Your surprises\n\n" + sys
 	}
-	return x.Ask(ctx, sys, p.String())
+	out, err := x.Ask(ctx, sys, p.String())
+	if err != nil {
+		return "", err
+	}
+	return out, nil
 }
 
 // waiting is the last request, of the act's domain, that was still being answered when the act came (-1: none).
@@ -639,13 +663,14 @@ func (x *Explainer) narrate(ctx context.Context, question string, lines []Line, 
 	for _, l := range lines {
 		fmt.Fprintf(&p, "%s %s\n", time.Unix(int64(l.At), 0).Format("15:04:05"), l.modelText())
 	}
-	return x.ask(ctx, question, p.String(), doms, len(lines))
+	return x.ask(ctx, question, p.String(), doms, lines)
 }
 
-// ask puts the question after the prompt and asks the model (both ways: the window's and the cone's).
-func (x *Explainer) ask(ctx context.Context, question, prompt string, doms []string, nlines int) (string, error) {
+// ask puts the question after the prompt and asks the model (both ways: the window's and the cone's). When the model
+// fails, the answer is what her record holds of those lines (recordText), with the error: said, not nothing.
+func (x *Explainer) ask(ctx context.Context, question, prompt string, doms []string, lines []Line) (string, error) {
 	if x.Ask == nil {
-		return "", fmt.Errorf("no model to narrate with")
+		return recordText(lines), fmt.Errorf("no model to narrate with")
 	}
 	prompt += fmt.Sprintf("\n# The question\n\n%s\n", question)
 	sys := System
@@ -654,8 +679,33 @@ func (x *Explainer) ask(ctx context.Context, question, prompt string, doms []str
 	}
 	t0 := time.Now()
 	out, err := x.Ask(ctx, sys, prompt)
-	x.dump(ctx, question, sys, prompt, doms, nlines, time.Since(t0), out, err)
+	x.dump(ctx, question, sys, prompt, doms, len(lines), time.Since(t0), out, err)
+	if err != nil {
+		return recordText(lines), err
+	}
 	return out, err
+}
+
+// recordFrom: how many of the record's last sentences an answer without the model says.
+const recordFrom = 4
+
+// recordText is the explanation without the model (every model failed, Pascal 2026-12-18): the last few things in
+// the lines, each in her record's own words (a request's words as the person said them, a rule's sentence as it
+// said it), in order. "" when the lines hold none.
+func recordText(lines []Line) string {
+	var said []string
+	for _, l := range lines {
+		if t := strings.TrimRight(strings.TrimSpace(l.said), ". "); t != "" && (len(said) == 0 || said[len(said)-1] != t) {
+			said = append(said, t)
+		}
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	if len(said) > recordFrom {
+		said = said[len(said)-recordFrom:]
+	}
+	return "My explanation didn't come together, so here is what my record holds: " + strings.Join(said, "; then ") + "."
 }
 
 // firedRules is the rules that fired in the lines, each once, in the order they fired: each one's entry in

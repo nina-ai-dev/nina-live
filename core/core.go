@@ -1297,7 +1297,7 @@ func (k *Core) ExplainTool() tasks.Tool {
 					if err != nil {
 						k.Explain.RecordFailure(err)
 					}
-					if text = strings.TrimSpace(text); err != nil || text == "" {
+					if text = strings.TrimSpace(text); text == "" { // a failed model still gives what her record holds (explain.recordText)
 						text = "I could not put my explanation together this time. Ask me again in a moment."
 					}
 					d.Do("say", text)
@@ -1307,6 +1307,9 @@ func (k *Core) ExplainTool() tasks.Tool {
 			text, err := narrate(ctx) // her tasks: the explanation as the result
 			if err != nil {
 				k.Explain.RecordFailure(err)
+				if t := strings.TrimSpace(text); t != "" { // what her record holds, without the model
+					return "done", t
+				}
 				return "error", "I couldn't put my explanation together this time."
 			}
 			return "done", strings.TrimSpace(text)
