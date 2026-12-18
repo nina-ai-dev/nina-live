@@ -22,7 +22,8 @@
 #   DIR             her home (default ~/nina-harness/office); she runs with HOME=DIR and nothing else of the machine's
 #   REPO_ROOT       the checkouts beside this nina-live (default its parent): nina-kiosk (her screens, ha-ui/www/nina),
 #                   nina-office-worker, nina-tuya-plugin, nina-host-plugin
-#   OFFICE_REF, TUYA_REF, HOST_REF, KIOSK_REF   what is exported from them (git refs; default origin/main each);
+#   OFFICE_REF, TUYA_REF, HOST_REF, KIOSK_REF, NARRATIVES_REF   what is exported from them (git refs; default origin/main
+#                   each; nina-narratives: its ontology/ only, the office's link);
 #                   NO_FETCH=1: their remotes are not fetched first
 #   METIS_LANG_DIR  metis-lang at nina-live's pin (ci.yml PIN_METIS_LANG): its runtime (libmetis_rt) and src/metisc
 #   PANEL_PORT      her panel (default 18871, 127.0.0.1 only); MPD_PORT her player (default 6611, 127.0.0.1 only)
@@ -113,6 +114,14 @@ db=$DIR/.local/share/nina/nina.db
 alive() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
 
 # export REPO REF DEST: the checkout's REF as files (no worktree of anyone's is touched), its commit noted
+# certified REPORT GOLDEN: the image metisc built (its "image NAME v-HASH" line) is certified by one of GOLDEN's lines
+# ("<hash>" or "<hash> nina-core …", one for each nina-core, comments aside), as she checks it (app/binding.go
+# certifiedAs); prints the hash
+certified() {
+  local h; h=$(grep -oE '^image [A-Za-z0-9_]+ v-[0-9a-f]+' <<<"$1" | head -1 | sed 's/.*v-//')
+  [ -n "$h" ] && grep -vE '^[[:space:]]*(#|$)' "$2" | awk '{print $1}' | grep -Fxq "$h" && echo "$h"
+}
+
 export_ref() {
   local repo=$REPO_ROOT/$1 ref=$2 dest=$3
   [ -d "$repo/.git" ] || [ -f "$repo/.git" ] || { echo "no checkout $repo" >&2; exit 1; }
@@ -161,6 +170,16 @@ prepare)
   P=$DIR/plugins
   rm -rf "$P/nina-office-worker"
   [ "$PREMISES" = office ] && export_ref nina-office-worker "${OFFICE_REF:-origin/main}" "$P/nina-office-worker"
+  # its ontology is a link to nina-narratives' beside it (office-worker baf3a31, 2026-12-15: never a copy), so that
+  # ontology is exported beside it too, at NARRATIVES_REF (default origin/main), or its office_director does not compile
+  rm -rf "$P/nina-narratives"
+  if [ "$PREMISES" = office ] && [ -L "$P/nina-office-worker/domains/ontology" ]; then
+    r=$REPO_ROOT/nina-narratives ref=${NARRATIVES_REF:-origin/main}
+    [ -d "$r/.git" ] || [ -f "$r/.git" ] || { echo "no checkout $r (the office's ontology)" >&2; exit 1; }
+    [ "${NO_FETCH:-}" = 1 ] || git -C "$r" fetch -q origin
+    mkdir -p "$P/nina-narratives"; git -C "$r" archive "$ref" ontology | tar -x -C "$P/nina-narratives"
+    echo "nina-narratives $ref $(git -C "$r" rev-parse --short "$ref") (ontology/)" >> "$DIR/sources.txt"
+  fi
   export_ref nina-host-plugin "${HOST_REF:-origin/main}" "$P/nina-host-plugin"
   mods="nina-host-plugin:nina-host"
   rm -rf "$P/nina-tuya-plugin" "$P/nina-ha-plugin" "$P/fakehome" "$P/faketravel"
@@ -215,12 +234,12 @@ prepare)
   if [ "$PREMISES" = office ]; then
     od=$P/nina-office-worker/domains
     report=$(cd "$od" && METIS_HOME="$od" "$METISC" build .)
-    grep -Fxq "image office v-$(cat "$od/image.golden")" <<<"$report" || { echo "the office's image is not its image.golden's:" >&2; echo "$report" | tail -3 >&2; exit 1; }
-    echo "office image v-$(cat "$od/image.golden") (certified)"
+    h=$(certified "$report" "$od/image.golden") || { echo "the office's image is not one its image.golden certifies:" >&2; echo "$report" | tail -3 >&2; exit 1; }
+    echo "office image v-$h (certified)"
   else # the house: its catalog's image as build.sh makes it (checked against its image.golden), and its planner's sandbox
     hd=$CATALOG/domains
     report=$(cd "$hd" && "$METISC" build .)
-    grep -q "v-$(cat "$hd/image.golden")" <<<"$report" || { echo "the house's image is not its image.golden's:" >&2; echo "$report" | tail -3 >&2; exit 1; }
+    certified "$report" "$hd/image.golden" >/dev/null || { echo "the house's image is not one its image.golden certifies:" >&2; echo "$report" | tail -3 >&2; exit 1; }
     for im in "$hd"/build/*.image.v-*; do # one image, as build.sh leaves it (two: she does not start)
       case $im in *".image.v-$(cat "$hd/image.golden")") ;; *) rm -rf "$im" ;; esac
     done
