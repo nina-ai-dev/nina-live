@@ -161,6 +161,9 @@ type Config struct {
 	OnChoiceCards func([]metishome.ChoiceCard)
 	// OnConfirmCards: the confirmations open now (core/confirm.go), for every screen: never the voice's to choose
 	OnConfirmCards func([]metishome.ChoiceCard)
+	// OnCard: one card's view, each time it changes (opened, closed with why; core/cardview.go), for every screen and
+	// channel that draws her cards; nil: none
+	OnCard func(CardView)
 	// ReadItem: an item a person touched on one of her cards, read again by its id from whoever provides it (core/
 	// attention.go); nil: a touch reaches nothing
 	ReadItem func(ctx context.Context, it Item) (Entry, error)
@@ -197,6 +200,7 @@ type Core struct {
 	rediscoverMu sync.Mutex                         // one discovery at a time, hers (an ask while one runs waits for it)
 	ways         ways                               // a plan's ways offered to the person (core/ways.go)
 	which        which                              // several answered a tool: which one, asked of the person (core/which.go)
+	views        cardViews                          // her cards as read, last sent (core/cardview.go)
 	pointing     pointing                           // what a person touched on her screens is before them (core/attention.go)
 	attendPrefs  atomic.Pointer[map[string]float64] // her settings' attention weights (core/attention.go)
 	planner      *plan.Planner                      // her planner, once its tool is had (core/plan.go)

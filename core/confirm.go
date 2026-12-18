@@ -199,6 +199,7 @@ func (k *Core) ConfirmTap(card, choice string) error {
 	if choice != ConfirmYes && choice != ConfirmNo && choice != ConfirmAlways {
 		return fmt.Errorf("an answer is yes, no or always")
 	}
+	k.markUnlessMarked(ConfirmCard+a.ID, a.ID, CardAnswered, choice, ByTap)
 	k.answerConfirm(a, choice, ViaRoom)
 	return nil
 }
@@ -206,6 +207,11 @@ func (k *Core) ConfirmTap(card, choice string) error {
 // answerConfirm tells her rules the answer and does what they conclude.
 func (k *Core) answerConfirm(a *asking, choice, via string) {
 	edge := map[string]string{ConfirmYes: "confirm_given", ConfirmAlways: "confirm_always", ConfirmNo: "confirm_refused"}[choice]
+	by := BySaid // the host's reading of a turn in the room (a tap marked its own first)
+	if via == ViaDirect {
+		by = ByMessage
+	}
+	k.markUnlessMarked(ConfirmCard+a.ID, a.ID, CardAnswered, choice, by)
 	// the question is the host's to keep (her link hands each conclusion over): told again with its answer
 	atom := fmt.Sprintf("%s(%s,%s,%s)", edge, a.Deed, a.Class, via)
 	out, err := k.tellSecurity(a.question(), atom)
@@ -235,6 +241,7 @@ func (k *Core) confirmLapse() {
 	}
 	k.confirm.mu.Unlock()
 	for _, a := range late {
+		k.markCard(ConfirmCard+a.ID, a.ID, CardLapsed, "", "")
 		atom := fmt.Sprintf("confirm_lapsed(%s,%s)", a.Deed, a.Class)
 		out, err := k.tellSecurity(a.question(), atom)
 		k.confirmLog("lapsed", a.Held, map[string]any{"told": atom, "concluded": out, "error": errText(err)})
@@ -292,6 +299,7 @@ func (k *Core) publishConfirms() {
 	if k.Cfg.OnConfirmCards != nil {
 		k.Cfg.OnConfirmCards(k.ConfirmCards())
 	}
+	k.publishViews()
 }
 
 // tellSecurity tells her rules an edge of the confirmation protocol (nil, nil without them).

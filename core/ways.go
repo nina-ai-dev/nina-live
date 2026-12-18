@@ -65,6 +65,9 @@ func (k *Core) offerWays(r plan.Result, role string) bool {
 		opts = append(opts, metishome.ChoiceOption{ID: fmt.Sprintf("way%d", i+1), Meaning: l})
 	}
 	k.ways.mu.Lock()
+	if k.ways.card != nil { // a newer plan's ways replace the ones asked
+		k.markCard(k.ways.card.ID, k.ways.card.Generation, CardReplaced, "", "")
+	}
 	k.ways.n++
 	k.ways.card = &metishome.ChoiceCard{Member: "plan", Generation: fmt.Sprintf("ways-%d", k.ways.n),
 		ChoiceOffer: metishome.ChoiceOffer{ID: WaysCard, Addressees: []string{role}, Options: opts, Premises: []string{"plan:" + r.Goal}}}
@@ -83,6 +86,7 @@ func (k *Core) wayCards() []metishome.ChoiceCard {
 		return nil
 	}
 	if k.Cfg.Now() > k.ways.until { // nobody answered: no longer asked
+		k.markCard(k.ways.card.ID, k.ways.card.Generation, CardLapsed, "", "")
 		k.ways.card, k.ways.plans = nil, nil
 		return nil
 	}
@@ -112,6 +116,7 @@ func (k *Core) publishCards() {
 	if k.Cfg.OnScreenChoices != nil && k.screenDue(mine) {
 		k.Cfg.OnScreenChoices(mine) // logged and drawn: on a change, not each beat (Pascal, 2026-12-13: once a second)
 	}
+	k.publishViews()
 	if k.Cfg.OnChoiceCards == nil {
 		return
 	}

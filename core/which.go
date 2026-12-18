@@ -76,6 +76,9 @@ func (k *Core) OfferWhich(w Which) bool {
 		role = k.AsksAs()
 	}
 	k.which.mu.Lock()
+	if k.which.card != nil { // a newer which-one replaces the one asked
+		k.markCard(k.which.card.ID, k.which.card.Generation, CardReplaced, "", "")
+	}
 	k.which.n++
 	k.which.card = &metishome.ChoiceCard{Member: "which", Generation: fmt.Sprintf("which-%d", k.which.n),
 		ChoiceOffer: metishome.ChoiceOffer{ID: WhichCard, Addressees: []string{role}, Options: opts, Premises: []string{w.Tool + ": " + w.What}}}
@@ -94,6 +97,7 @@ func (k *Core) whichCards() []metishome.ChoiceCard {
 		return nil
 	}
 	if k.Cfg.Now() > k.which.until { // nobody answered: no longer asked
+		k.markCard(k.which.card.ID, k.which.card.Generation, CardLapsed, "", "")
 		k.which.card = nil
 		return nil
 	}

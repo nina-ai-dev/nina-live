@@ -795,16 +795,19 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if choosing { // the person here answers, in their role, as a spoken yes is taken (core Yes)
 		a.gate.Here = func() (string, string) { r := k.AsksAs(); return r, r }
 		tools = addChoiceTool(tools, a.gate.Choose(func(an metishome.ChoiceAnswer) (string, error) {
-			if an.Card == core.WaysCard {
-				return k.TakeWay(an)
-			}
-			if an.Card == core.WhichCard { // which one of a tool's several (core/which.go)
-				return k.TakeWhich(an)
-			}
 			if strings.HasPrefix(an.Card, core.ConfirmCard) { // a held call's question: the person's own answer only
 				return "", errConfirmNotYours
 			}
-			return "", k.Home.Choose(an)
+			// an answer in words, her model's and judged by the gate: its card's view says "said" (core/cardview.go)
+			return k.AnswerSaid(an, core.BySaid, func() (string, error) {
+				if an.Card == core.WaysCard {
+					return k.TakeWay(an)
+				}
+				if an.Card == core.WhichCard { // which one of a tool's several (core/which.go)
+					return k.TakeWhich(an)
+				}
+				return "", k.Home.Choose(an)
+			})
 		}), true)
 	} else if cc.ChoiceHooks != nil {
 		tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice), false)
@@ -989,29 +992,26 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		if action == "gesture" { // a touch on a thing on one of her cards (gesture.go; core/attention.go)
 			return true, a.gesture(arg)
 		}
-		if action == "choice_answer" { // a tap on a choice card (core/which.go: which one; her plan's ways)
+		if action == "choice_answer" { // a tap on any of her cards (core/cardview.go): no words, the card's own option
+			// (a guest's session cannot ask it: the panel lets a guest only the actions its grant names, type and wake
+			// by default; the controller, 2026-12-18: no card answers from guests)
 			var t struct{ Card, Generation, Option string }
 			if err := json.Unmarshal([]byte(arg), &t); err != nil {
 				return true, fmt.Errorf("choice_answer: {card, generation, option}: %v", err)
 			}
-			switch t.Card {
-			case core.WhichCard:
-				return true, k.WhichTap(t.Generation, t.Option)
-			case core.WaysCard:
-				res, err := k.TakeWay(metishome.ChoiceAnswer{Card: t.Card, Generation: t.Generation, Option: t.Option, Speaker: k.AsksAs()})
-				if err == nil && k.View != nil {
-					k.View.Say("plan", "info", res)
-				}
-				return true, err
+			res, err := k.CardAnswer(t.Card, t.Generation, t.Option)
+			if err == nil && strings.TrimSpace(res) != "" && k.View != nil {
+				k.View.Say("card", "info", res) // what came of it: the call made again, the way's steps
 			}
-			return true, fmt.Errorf("choice_answer: no such card on her screens")
+			return true, err
 		}
-		if action == "confirm_answer" { // a tap on the card of a question she asked before a held call (core/confirm.go)
+		if action == "confirm_answer" { // the older screens' tap on a held call's question: as choice_answer
 			var t struct{ Card, Choice string }
 			if err := json.Unmarshal([]byte(arg), &t); err != nil {
 				return true, fmt.Errorf("confirm_answer: {card, choice}: %v", err)
 			}
-			return true, k.ConfirmTap(t.Card, t.Choice)
+			_, err := k.CardAnswer(t.Card, strings.TrimPrefix(t.Card, core.ConfirmCard), t.Choice)
+			return true, err
 		}
 		if action == "presence" { // a radar's reading, posted to her panel (fsttm-live cmd/radar -nina)
 			if c.Radar != nil && !*c.Radar {
@@ -1286,6 +1286,7 @@ func (a *App) Start(ctx context.Context) error {
 	k.Cfg.OnConfirmCards = func(cards []metishome.ChoiceCard) { d.Log("confirm", map[string]any{"cards": cards}) }
 	// which one and her plan's ways on her screens: a touch answers them (choice_answer)
 	k.Cfg.OnScreenChoices = func(cards []metishome.ChoiceCard) { d.Log("choices", map[string]any{"cards": cards}) }
+	k.Cfg.OnCard = func(v core.CardView) { d.Log("card", map[string]any{"card": v}) }  // every screen's chat card (core/cardview.go)
 	k.Cfg.AttendWeights = func() map[string]float64 { return a.procs.AttendWeights() } // w_attend: her plugins' weights
 	k.Cfg.ReadItem = a.readItem                                                        // what a person touches on her cards, read again by its id (gesture.go)
 	k.Cfg.Heed = func() { _ = d.Do("wake", "") }                                       // a touch opens her ear, before it is told of (gesture.go)
