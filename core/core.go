@@ -40,6 +40,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/escalate"
 	"github.com/nina-ai-dev/nina-live/explain"
+	"github.com/nina-ai-dev/nina-live/glow"
 	"github.com/nina-ai-dev/nina-live/habits"
 	"github.com/nina-ai-dev/nina-live/held"
 	"github.com/nina-ai-dev/nina-live/internal/display"
@@ -143,10 +144,13 @@ type Config struct {
 	Map       string            // the home's map (home.map.json; "": Root/world/home.map.json): discovered, or written by hand
 	Persona   string            // Nina's character (her persona plugin's, personas/nina/persona.md): the explainer's voice
 	Character string            // the home's character (default Root/character.yaml): the taste's priors, loaded when it changes
-	// Hosts: her plugins' rules' hosts (a package of a plugin's domains with a Go side: Home Assistant's glow, the
-	// bedroom light through Alexa), each registered when the composition has its package; a package without one
-	// reaches nothing
-	Hosts       []PluginHost
+	// Hosts: her plugins' rules' hosts (a package of a plugin's domains with a Go side), each registered when the
+	// composition has its package; a package without one reaches nothing. The glow's is her own (glow/) unless one
+	// is given here
+	Hosts []PluginHost
+	// GlowRoom: the room of her home's map whose light the glow's rules drive, by its slot, name or words (default
+	// the bedroom), whichever plugin provides it
+	GlowRoom    string
 	Music       *music.Host // the music package's host (MPD through Home Assistant), its taste rebuilt from the log; nil when Composed: one that plays nothing
 	Workspace   string      // the Metis loop's workspace .metis dir (default Root/domains/.metis; the app gives hers: app.workspaceOf): surprises dropped there for the pi loop
 	Records     string      // the Metis runtime's surprise records ("catalog", the default: each domain's records/ in the catalog, the formalization loop's input; "off")
@@ -238,8 +242,9 @@ type Core struct {
 	View   *view.Port
 	Agenda *agenda.Host
 	Music  *music.Host
+	Glow   *glow.Host // her own glow host (nil: none, or a plugin's)
 	Habits *habits.Host
-	moody  []Moody // the plugins' hosts that follow the home's moods (Home Assistant's glow)
+	moody  []Moody // the hosts that follow the home's moods (the glow's)
 	// Cognition: the cognition members' world (the redesign's W4), when the composition has them
 	Cognition *cognition.World
 	Taste     *taste.World // the semantic world's taste, as the hosts use it
@@ -525,7 +530,24 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			c.Packages = append(slices.Clone(c.Packages), "music")
 		}
 	}
-	for _, ph := range c.Hosts { // her plugins' rules' hosts (Home Assistant's glow)
+	if c.Composed && has(glowPackage) && !slices.ContainsFunc(c.Hosts, func(ph PluginHost) bool { return ph.Package == glowPackage && ph.Host != nil }) {
+		// the glow's host, her own: her map's light in its room, through her device layer (the user, 2026-12-18:
+		// the bedroom light a Tuya one, no other assistant between)
+		room := c.GlowRoom
+		if room == "" {
+			room = defaultGlowRoom
+		}
+		gh := &glow.Host{
+			Light: func(op string, value any) bool {
+				slot := k.lightIn(room)
+				return slot != "" && c.Device != nil && c.Device.Do("light", slot, op, value)
+			},
+			LitNow: func() (bool, bool) { return k.litIn(room) },
+		}
+		k.Glow = gh
+		c.Hosts = append(slices.Clone(c.Hosts), PluginHost{Package: glowPackage, Host: gh, Outcomes: glow.Outcomes})
+	}
+	for _, ph := range c.Hosts { // her plugins' rules' hosts (her glow's)
 		if ph.Host == nil || !has(ph.Package) {
 			continue
 		}

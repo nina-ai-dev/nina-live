@@ -33,8 +33,8 @@ nina-live's mcp, tasks and taste):
   normal after 10 minutes); `music` (play, stop, volume, pause, resume, state of `media_player.music_player_daemon`);
   `hush` (the person's chosen players paused while they talk, played on after); `agenda` (calendar.create_event,
   todo add/remove/get_items); `read` (her read tools: named lists, calendars, weathers; items, events, forecast);
-  `host` (the glow package's rule host: tick, event, name, her_mood, set_moods; the bedroom light's colours through
-  Alexa, `script.<glow_script>`, chosen from a taste of its own in memory); `publish` (her persona on
+  `host` (a package's rule host: tick, event, name, her_mood, set_moods; the glow's was one until 2026-12-18, when it
+  came back to nina-live, glow/: her map's light through her device layer); `publish` (her persona on
   `sensor.nina_persona`); `albums` (Google Photos' albums through Home Assistant's media source, a websocket
   browse); `nina_plugin_test` (her Settings' Test: connected, its home discovered in words).
 - **Her tasks' tools**: `ha_find`, `ha_automation`, `ha_diagnose` (hatools: her three over Home Assistant's own MCP
@@ -88,7 +88,7 @@ plugin: module size, and zero allocations per call across the boundary on hot pa
 | Need | Already in Nina | New in Nina (this subject) | In the module |
 |---|---|---|---|
 | REST (HA's services, states, config; Google's APIs) | `http` (TLS, HTTP/2, timeouts; the answer into a module-sized buffer) | – | request lines, answers read with its JSON |
-| A request that must not hold her lock (glow's Alexa script, the observer's service reads, radar polls) | `http_start` + `nina_recv` kinds 5/6 | – | its queue of requests under way |
+| A request that must not hold her lock (the observer's service reads, radar polls) | `http_start` + `nina_recv` kinds 5/6 | – | its queue of requests under way |
 | HA's websocket stream (state_changed) | `sock_open` with no codec (`Codec: raw`, the default: one websocket message's bytes a frame), pushed to `nina_recv`; its answer sent at once (the auth frame) | – | auth, subscribe, reconnect from `nina_tick` |
 | A websocket exchange inside one tool call (registries, album browse, the Test) | – (events were only pushed, under the module's lock: a tool could not wait for them) | **pulled sockets**: option `Pull: yes`, `sock_recv(id, wait_ms, out)` | the exchange |
 | OAuth sign-in and refresh | – (the module refreshed its own token) | **`token(name)`**: access tokens of a sign-in Nina holds, for a module whose plugin.yaml names it (`module: signin: [google]`); its file refused to that module's `data_get` | asks per call; `NAME renew` on a 401 |
@@ -131,7 +131,6 @@ overrides). The same `nina_home_*` tools and answers, her tasks' three tools (st
 
 Differences from the process, each forced by the contract (no goroutines, no sleeping, no files):
 - a Prana fan call that drops is retried at once, not after a second;
-- the glow's Alexa commands go by `http_start` (the process ran them in a goroutine): the rule host does not wait;
 - the sunset fade's stages and a boost's end come from `nina_tick` (the process's timers): up to a tick late;
 - the glow's taste is her world's (as the linked binding had; the process had a memory of its own, lost at restart);
   its part of the day in her clock's zone (the process: the machine's);

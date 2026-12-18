@@ -6,8 +6,8 @@ import (
 	"github.com/nina-ai-dev/nina-live/taste"
 )
 
-// PluginHost is a plugin's rules' host: a package of its domains with a Go side (Home Assistant's glow: the bedroom
-// light through Alexa, nina-ha-plugin glow/), registered when the composition has the package (Config.Hosts). The
+// PluginHost is a plugin's rules' host: a package of its domains with a Go side, registered when the composition has
+// the package (Config.Hosts). The
 // persona knows only these faces (2026-12-03: Home Assistant's code out of the persona).
 type PluginHost struct {
 	Package  string

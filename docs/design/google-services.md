@@ -29,7 +29,6 @@ measurement plan: **measured against today's behaviour, no regression merged.**
 | Device commands (lights, air, media, comfort, scenes) | `hass.NewDevice` | home only |
 | The world's feed (state websocket) | `ha.Follow` → `obs.Feed(k.World.Apply)` | home only |
 | Radar presence | `/api/states/sensor.nina_viewer` | home only |
-| Glow (the Echo silenced) | `script.alexa_quiet` | home only |
 | Her persona on the dashboard | POST `sensor.nina_persona` | home only |
 | People, location | `person`, `device_tracker` observed | home only |
 | MCP (Assist, ha-mcp) | `hatools.Dial` | home only |

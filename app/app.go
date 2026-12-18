@@ -82,7 +82,10 @@ type Config struct {
 		CheckpointEvery int           `yaml:"checkpoint_every"`
 		CallTimeout     time.Duration `yaml:"call_timeout"`
 		Composed        bool          `yaml:"composed"`
-		WorldBeat       time.Duration `yaml:"world_beat"` // the semantic world's own clock (0: the rules' beat)
+		// GlowRoom: the room of her home's map whose light her glow's rules drive (its colours by her taste and the
+		// home's character), whichever plugin provides it; default the bedroom
+		GlowRoom  string        `yaml:"glow_room"`
+		WorldBeat time.Duration `yaml:"world_beat"` // the semantic world's own clock (0: the rules' beat)
 		// the ontology's source folder, when it is not beside the catalog (core ontologyOf); its gate is always on
 		Ontology               string   `yaml:"ontology"`
 		ChoiceShadowAddressees []string `yaml:"choice_shadow_addressees"`
@@ -577,7 +580,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	} else if c.Persona != "" {
 		stdlog.Printf("persona: %v", ninaErr)
 	}
-	cc := core.Config{Workspace: workspaceOf(c), Still: c.Screen.Still, Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, NoHome: premisesIssue != "", PlanOff: c.Plan.Off, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
+	cc := core.Config{Workspace: workspaceOf(c), Still: c.Screen.Still, Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, GlowRoom: c.Home.GlowRoom, NoHome: premisesIssue != "", PlanOff: c.Plan.Off, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
 		Device: b.Device, Carrier: b.Carrier, Discovered: b.Discovered, Rediscover: b.Rediscover, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout, RulesKeep: c.Rules.Keep, Spans: c.Rules.Spans,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Everybody: place.Everybody, Trusted: place.Trusted, GreetAfter: place.GreetAfter, SmallTalkAfter: place.SmallTalkAfter, DeviceSalt: deviceSalt(filepath.Dir(expand(c.Log))), Quiet: func() bool { return place.quietAt(now()) }, Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
 	if clock := clockOf(c); clock != nil { // a harness's simulated clock: her world's time is the desk's world's
