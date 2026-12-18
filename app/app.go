@@ -759,6 +759,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		tool:    func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
 		judge:   k.JudgeDeedAs,
 		confirm: k.HoldForConfirmation, confirmFrom: k.ConfirmFromLater, turnOf: a.hooks.turnOf, which: k.OfferWhich, it: k.ItFor,
+		cards:   &cardsHooks{open: k.OpenCards, answer: k.CardAnswerAs, tick: k.CardTickAs},
 		ready:   k.StockReady, // a provider ready: its stock looked at (core/stock.go)
 		observe: k.Observe, task: a.hooks.Task, event: a.hooks.Event, changed: k.WhatsAppChanged,
 		whatsapp: func(w *remoteWhatsApp) { k.UseWhatsApp(w) }, world: k.World, taste: k.Taste,

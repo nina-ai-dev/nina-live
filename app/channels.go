@@ -42,7 +42,7 @@ func (p *procs) chatHub() (*chat.Hub, error) {
 	if path == "" {
 		path = filepath.Join(filepath.Dir(p.data), "chat.db")
 	}
-	h, err := chat.Open(path, chat.Hooks{Task: p.task, Logf: p.logf, Confirm: p.confirmFrom, Here: p.hereNow,
+	h, err := chat.Open(path, chat.Hooks{Task: p.task, Logf: p.logf, Confirm: p.confirmFrom, Here: p.hereNow, Cards: p.directCards,
 		Event: func(plugin, kind string, data map[string]any) {
 			if p.event == nil {
 				return
@@ -150,6 +150,9 @@ func (p *procs) chatTools() []tasks.Tool {
 	t := tasks.Tool{Name: rt.Name, Description: rt.Description, Parameters: rt.Parameters, Domain: "chat",
 		Call: func(_ context.Context, a map[string]any) (string, string) { return "done", rt.Call(a) }}
 	out := []tasks.Tool{t, p.chatSend(h), p.chatGroupCreate(h)}
+	if p.cards != nil { // her open cards, answered from a direct chat (chatchoose.go)
+		out = append(out, p.chatChoose())
+	}
 	if p.tool != nil {
 		for i := range out {
 			out[i] = p.tool(out[i])

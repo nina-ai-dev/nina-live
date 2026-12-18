@@ -162,6 +162,7 @@ type procs struct {
 	it func(deed string) (core.Entry, string)
 	// confirmFrom: a message's words to her open questions (core.ConfirmFrom), where they came from
 	confirmFrom func(via, words string) bool
+	cards       *cardsHooks                                         // her open cards, for a direct chat's answer (chatchoose.go); nil: none
 	here        atomic.Pointer[func() (string, []string, []string)] // who is here, for her chats (setHere)
 	turnOf      func(task string) (chat.Turn, bool)                 // the turn of a known person's direct message behind a task (pluginHooks.turnOf)
 	ready       func(plugin string)                                 // each generation of a plugin ready (her start, turned on, started again); nil: nobody

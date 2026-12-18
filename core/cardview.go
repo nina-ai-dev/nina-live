@@ -246,6 +246,21 @@ func sameView(a, b CardView) bool {
 // must be open in that generation and the option one of its own; the person here answers in their role, and a card
 // that names whom it asks takes only them. → what she is to say of it ("" nothing), or why it was not taken.
 func (k *Core) CardAnswer(card, generation, option string) (string, error) {
+	return k.CardAnswerAs(card, generation, option, k.AsksAs(), ByTap)
+}
+
+// OpenCards: the cards open now, as read (a direct chat's task lists them: app chatChoose).
+func (k *Core) OpenCards() []CardView {
+	vs := k.openViews()
+	for i := range vs {
+		vs[i].State = CardOpen
+	}
+	return vs
+}
+
+// CardAnswerAs: CardAnswer for one answering in a role, by a way (ByMessage: a direct chat's reply, its quote found in
+// the person's message; app chatChoose).
+func (k *Core) CardAnswerAs(card, generation, option, role, by string) (string, error) {
 	var v *CardView
 	for _, o := range k.openViews() {
 		if o.Card == card && o.Generation == generation {
@@ -265,11 +280,10 @@ func (k *Core) CardAnswer(card, generation, option string) (string, error) {
 	if v.Multiple && option == CardDone && !slices.ContainsFunc(v.Options, func(o CardOption) bool { return o.Ticked }) {
 		return "", errNothingTicked
 	}
-	role := k.AsksAs()
 	if len(v.To) > 0 && !slices.Contains(v.To, role) {
 		return "", errNotAsked
 	}
-	k.markCard(card, generation, CardAnswered, option, ByTap)
+	k.markCard(card, generation, CardAnswered, option, by)
 	var said string
 	var err error
 	switch v.Kind {
@@ -317,6 +331,11 @@ func (k *Core) markUnlessMarked(card, generation, state, chosen, by string) {
 // A tap (ViaRoom) or her model's choose with tick (judged by the gate, as an answer is). Asked of the card's
 // addressees only, as an answer.
 func (k *Core) CardTick(card, generation, option string, on bool) error {
+	return k.CardTickAs(card, generation, option, on, k.AsksAs())
+}
+
+// CardTickAs: CardTick for one in a role (a direct chat's person).
+func (k *Core) CardTickAs(card, generation, option string, on bool, role string) error {
 	var v *CardView
 	for _, o := range k.openViews() {
 		if o.Card == card && o.Generation == generation {
@@ -332,7 +351,7 @@ func (k *Core) CardTick(card, generation, option string, on bool) error {
 	if !slices.ContainsFunc(v.Options, func(o CardOption) bool { return o.ID == option }) {
 		return errNotAnOption
 	}
-	if role := k.AsksAs(); len(v.To) > 0 && !slices.Contains(v.To, role) {
+	if len(v.To) > 0 && !slices.Contains(v.To, role) {
 		return errNotAsked
 	}
 	switch v.Kind {

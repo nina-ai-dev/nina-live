@@ -650,3 +650,28 @@ func TestOnlyTheOwnersOwnWordsAreHeard(t *testing.T) {
 		t.Error("CONTROL: no owner set: the number 42 is the owner's")
 	}
 }
+
+// Her open questions are told to a direct chat's task (Hooks.Cards: numbered there, answered by chat_choose), never to
+// a group's (the controller's review: numbered lists in direct chats only). CONTROL: a group's message that names her
+// gets no list.
+func TestHerOpenCardsAreToldToADirectChatOnly(t *testing.T) {
+	MinGapOff(t)
+	r := newRig(t)
+	r.h.h.Cards = func() string { return "\nQuestions she has open for them: invented" }
+	r.choose(t, "-100")
+	r.in(t, grp("1", "Nina, are you there?", ""))
+	r.wait()
+	r.in(t, `{"chat":"7","chat_name":"Bob","kind":"direct","id":"2","sender":"7","from":"Bob","text":"1 3"}`)
+	r.wait()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.goals) != 2 {
+		t.Fatalf("goals: %q", r.goals)
+	}
+	if strings.Contains(r.goals[0], "Questions she has open") {
+		t.Errorf("CONTROL: a group's task told her cards:\n%s", r.goals[0])
+	}
+	if !strings.HasSuffix(r.goals[1], "\nQuestions she has open for them: invented") {
+		t.Errorf("a direct chat's task not told her cards:\n%s", r.goals[1])
+	}
+}

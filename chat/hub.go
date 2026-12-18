@@ -26,9 +26,11 @@ type Sender interface {
 
 // Hooks are what the hub needs of her.
 type Hooks struct {
-	Task   func(ctx context.Context, goal string) (string, error) // her quiet task: its result is the answer
-	Event  func(plugin, kind string, data map[string]any)         // her screens: an event of the channel's plugin
-	Strain func(err error)                                        // a failure to answer (her models busy…)
+	Task func(ctx context.Context, goal string) (string, error) // her quiet task: its result is the answer
+	// Cards: her questions open now, as a direct chat's task is told them (numbered); never a group's ("": none)
+	Cards  func() string
+	Event  func(plugin, kind string, data map[string]any) // her screens: an event of the channel's plugin
+	Strain func(err error)                                // a failure to answer (her models busy…)
 	Logf   func(string, ...any)
 	Now    func() time.Time
 	// Confirm: a message's words told to her questions before a held call (core ConfirmFrom) with where they came from:
@@ -562,7 +564,11 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		h.event(c, "chat_asked", map[string]any{"channel": c.name, "chat": m.ChatName, "from": m.SenderName, "text": m.Text})
 		text, err := "", errors.New("no task runner (her config's tasks:)")
 		if h.h.Task != nil {
-			text, err = h.h.Task(ctx, Goal(title, h.herName(), h.accountName(c.name), m, recent))
+			goal := Goal(title, h.herName(), h.accountName(c.name), m, recent)
+			if turn.Via == ViaDirect && h.h.Cards != nil { // her open questions: a direct chat may answer them (app chatChoose)
+				goal += h.h.Cards()
+			}
+			text, err = h.h.Task(ctx, goal)
 		}
 		written()
 		if turn.answered.Load() { // a send in the task was its answer: sent once, and logged as it
