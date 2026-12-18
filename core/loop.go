@@ -1117,7 +1117,8 @@ func (k *Core) ConsiderTool() (tasks.Tool, bool) {
 			"called": map[string]any{"type": "string", "description": "the person's own word for the occurrence, when they named it " +
 				"(the sourdough, the dog barking): she uses it when she speaks. Required with occurrence=unnamed"},
 			"quality": enum(v.qs, "for is, wanted, why: the quality spoken of, its level read on that quality's own scale (stuffy or stale air is freshness LOW; dry air is humidity LOW, damp air humidity high)"),
-			"level": enum(v.ls, "required with is and wanted: the level it is at, or is wanted at (stuffy, stale, dry: low; too loud, humid: high). "+
+			"level": enum(v.ls, "required with is and wanted: the level it is at, or is wanted at, on its quality's own scale (stuffy, stale, dry: low; "+
+				"too loud, humid: high; cold, chilly, freezing: temperature LOW; hot, warm, boiling: temperature high). "+
 				"A wish for comfort is the level fair: fresher, drier, warmer, quieter, when it is not right now"),
 			"where": enum(v.ss, "where it is so: here (the place in question, the default), beside (the next room), outside"),
 			"occurrence": enum(append([]string{"unnamed"}, v.os...), "for going, coming, over, supposed: what goes on or is coming. unnamed: "+
