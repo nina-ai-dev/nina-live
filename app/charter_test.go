@@ -216,7 +216,7 @@ func TestTheSharedArgumentsAreToldOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, w := range []string{"- step: they asked for something else", "I would like", "`evidence`", "`also`",
-		"`for_minutes`: only when they asked for it for a limited time", "`it`: true only when their words name the deed",
+		"`for_minutes`: only when they asked for it for a limited time", "`it`: true only when their words name the deed", "`to`: always: whom the person said the turn to",
 		"name it yourself (its number, as HOME lists it) and leave `it` out"} {
 		if !strings.Contains(string(v), w) {
 			t.Errorf("CONTROL: the protocol does not tell %q", w)

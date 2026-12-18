@@ -13,6 +13,20 @@ import "context"
 // 2026-12-13, both said as the request). Her rules take it as hers: a mild one done, a lasting one held for a yes.
 var Forces = []string{"request", "question", "supposition", "condition", "withdrawal", "report", "farewell", "statement", "step"}
 
+// Addressees: whom the person's turn was said to, as its interpreter names it with each call (the argument "to"; the
+// dialogue act's addressee, ISO 24617-2). A turn said to someone else is theirs, whatever it names and even with her
+// name in it (claudia's voice explorer, 2026-12-18, case 6: "Nina picked this photo… but Elena, turn that down a
+// little" woke her on her name, and she put photos on the screen and asked a light dimmed). The gate reads no words to
+// find it out: the interpreter says it. None named: hers (a call with no reading of a turn, an older interpreter).
+var Addressees = []string{AddressedHer, AddressedOther, AddressedAll}
+
+// The addressees: her, another person present (named or not), everyone present.
+const (
+	AddressedHer   = "you"
+	AddressedOther = "someone else"
+	AddressedAll   = "everyone"
+)
+
 // Request is the one force that asks for a deed.
 const Request = "request"
 

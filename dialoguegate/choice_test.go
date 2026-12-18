@@ -329,7 +329,9 @@ func TestACardIsHeardWhenItsReplyIsDeliveredOnThePersonsChannel(t *testing.T) {
 		g.Observe(map[string]any{"ev": "turn", "turn": "2", "speaker": "member", "role": "member", "text": "The second one."})
 		return choose(context.Background(), map[string]any{"card": "which", "generation": "which-1", "option": "g-2", "evidence": "The second one."})
 	}
-	if got := run(func(g *Gate) { g.Observe(map[string]any{"ev": "delivered", "by": "screen", "said": " did you mean kit ora or kit orr "}) }); got["gate"] != Committed {
+	if got := run(func(g *Gate) {
+		g.Observe(map[string]any{"ev": "delivered", "by": "screen", "said": " did you mean kit ora or kit orr "})
+	}); got["gate"] != Committed {
 		t.Errorf("drawn in the chat, her voice off: %v", got)
 	}
 	if got := run(func(*Gate) {}); got["gate"] != Clarify || got["reason"] != "not heard" {

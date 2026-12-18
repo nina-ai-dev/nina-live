@@ -268,3 +268,33 @@ func TestATurnTakenAsHerQuestionsAnswerAsksForNothingElse(t *testing.T) {
 		t.Fatalf("the next turn: %v calls=%d", s.verdicts, *calls)
 	}
 }
+
+// A request said to someone else is not hers, whatever it names, her name in it or not (claudia's voice explorer,
+// 2026-12-18, case 6: "Nina picked this photo… but Elena, turn that down a little" put photos on her screen and asked a
+// light dimmed). The interpreter names the addressee (to); the gate reads no words for it. CONTROLS: the same words said
+// to her, or to everyone, go through; a call that names no addressee is hers, as before.
+func TestARequestSaidToSomeoneElseIsNotHers(t *testing.T) {
+	const words = "Nina picked this photo, but Elena, turn that down a little."
+	for _, c := range []struct {
+		to   any
+		want string
+	}{{"someone else", Rejected}, {"Someone Else", Rejected}, {"you", Committed}, {"everyone", Committed}, {nil, Committed}} {
+		g, s, calls := setup(true)
+		f := g.Wrap("home_lights", tool(calls))
+		turn(g, "u1", words, false)
+		args := map[string]any{"intent": "DIMMER", "act": "request", "evidence": "turn that down a little"}
+		if c.to != nil {
+			args["to"] = c.to
+		}
+		r := call(g, f, args)
+		if got := last(s); got != c.want {
+			t.Errorf("to %v: %s, want %s (%v)", c.to, got, c.want, s.verdicts)
+		}
+		if c.want == Rejected && (*calls != 0 || r["status"] != "refused" || !strings.Contains(str(r["text"]), "someone else")) {
+			t.Errorf("to %v: the home was asked (%d) or she was not told why: %v", c.to, *calls, r)
+		}
+		if c.want == Committed && *calls != 1 {
+			t.Errorf("CONTROL to %v: not done", c.to)
+		}
+	}
+}

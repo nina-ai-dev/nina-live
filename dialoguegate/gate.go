@@ -61,6 +61,7 @@ type Proposal struct {
 	Args       map[string]any `json:"args"`
 	Evidence   string         `json:"evidence,omitempty"`
 	Act        string         `json:"act,omitempty"` // the turn's force, as the interpreter named it (Forces)
+	To         string         `json:"to,omitempty"`  // whom the turn was said to, as the interpreter named it (Addressees)
 	Also       []string       `json:"also,omitempty"`
 	// a card of several (choice-cards 7b): Tick "tick" or "untick" an option, or Option ChoiceDone, the go
 	Tick    string `json:"tick,omitempty"`
@@ -225,9 +226,14 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 	if spent {
 		return Verdict{Rejected, "their answer"}
 	}
-	// 2. force: the interpreter says what the turn was; the gate reads no words to find it out
-	if p.Kind == "request" && !knownForce(p.Act) {
-		return Verdict{Clarify, "no act"}
+	// 2. force: the interpreter says what the turn was, and to whom; the gate reads no words to find either out
+	if p.Kind == "request" {
+		if !knownForce(p.Act) {
+			return Verdict{Clarify, "no act"}
+		}
+		if p.To == AddressedOther { // 2a. said to someone else: it asks nothing of her, whatever it names (Addressees)
+			return Verdict{Rejected, "said to someone else"}
+		}
 	}
 	// 2b. evidence: a quote must have been said in this turn; with none, a request is the interpreter's reading alone
 	// (quote "none": her rules hold it for the person's yes, quoteOf)
@@ -301,6 +307,8 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 				p.Also = strs(v)
 			case "act":
 				p.Act = strings.ToLower(strings.TrimSpace(str(v)))
+			case "to":
+				p.To = strings.ToLower(strings.TrimSpace(str(v)))
 			case "force": // the gate's own: never the model's to set
 			default:
 				p.Args[k] = v
@@ -420,6 +428,8 @@ func refusal(v Verdict) map[string]any {
 		"no act":            "Say what the person's turn was (act): request, question, supposition, condition, withdrawal, report, farewell or statement. A wish (I would like, I want it warmer) is a request. Call it again with everything else as it was.",
 		"not what was said": "The person did not ask for this: their words were about something else. Do not do it; ask if unsure.",
 		"their answer":      "That was their answer to your question: nothing else was asked. Call nothing for it; say only what became of it.",
+		"said to someone else": "Not yours: the person said it to someone else, not to you. Call nothing for it, and say nothing " +
+			"of it unless they turn to you.",
 	}[v.Reason]
 	if text == "" {
 		text = v.Reason
