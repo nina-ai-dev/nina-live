@@ -17,6 +17,9 @@ import (
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
+// undated: fakeTasks answers nina_agenda_events as a provider older than its dated events
+var undated bool
+
 // fakeTasks: a plugin's MCP endpoint with her Tasks panel's tools (nina-google-plugin 0.18.5), its calls recorded.
 func fakeTasks(t *testing.T) (*httptest.Server, func() []string) {
 	var mu sync.Mutex
@@ -59,8 +62,13 @@ func fakeTasks(t *testing.T) (*httptest.Server, func() []string) {
 					items = append(items, map[string]any{"id": "t1", "title": "Water the invented ferns", "due": "2026-12-14", "done": false})
 				}
 				res = text(map[string]any{"list": list, "lists": []map[string]string{{"id": "l-mine", "title": "My Tasks"}, {"id": "l-shop", "title": "Invented shop"}}, "items": items})
-			case "nina_agenda_events": // the provider's words: a weekday, not a date (nina-google-plugin gmod Events)
-				res = text(map[string]any{"Events": []string{time.Now().Add(90*time.Minute).Format("Mon 15:04") + " Invented dentist"}})
+			case "nina_agenda_events": // its words, and the same dated (nina-google-plugin gmod: Dated); undated: an older one
+				at := time.Now().Add(90 * time.Minute)
+				ev := map[string]any{"Events": []string{at.Format("Mon 15:04") + " Invented dentist"}}
+				if !undated {
+					ev["Dated"] = []map[string]any{{"start": at.Format(time.RFC3339), "end": at.Add(time.Hour).Format(time.RFC3339), "all_day": false, "summary": "Invented dentist"}}
+				}
+				res = text(ev)
 			case "nina_task_add", "nina_task_done":
 				res = text(map[string]any{"ok": true})
 				if q.Params.Args["id"] == "t9" {
@@ -201,41 +209,24 @@ func TestHerKeepIsHerMemory(t *testing.T) {
 	}
 }
 
-// Her own Calendar panel's week (calendar_read): the provider words events with their weekday only ("Fri 10:00 …",
-// "Sat (all day) …"), so the week is read in seven growing windows and each event dated by the window it first came
-// in. Friday 2026-12-18 20:00: an event going on since 18:00 today is today's; next Friday's 10:00 (in the seventh
-// window) is the 25th, not today; Thursday's all-day comes before its timed event; three Standups on three weekdays
-// are three. CONTROL: words not worded as the provider does are left out.
-func TestHerCalendarWeekDatesEachEventByItsWindow(t *testing.T) {
-	now := time.Date(2026, 12, 18, 20, 0, 0, 0, time.UTC) // a Friday
-	week := map[string][]string{                          // what each window holds: an event and every one before it
-		"Fri 18:00 Invented rehearsal (Hall)": {"1"},
-		"Sat (all day) Invented fair":         {"1"},
-		"Mon 09:30 Standup":                   {"3"},
-		"Thu (all day) Invented holiday":      {"6"},
-		"Thu 08:00 Invented breakfast":        {"6"},
-		"Fri 10:00 Standup":                   {"7"},
-		"Wed 12:00 Standup":                   {"5"},
-		"no weekday here":                     {"2"},
-	}
-	order := []string{"Fri 18:00 Invented rehearsal (Hall)", "Sat (all day) Invented fair", "no weekday here", "Mon 09:30 Standup",
-		"Wed 12:00 Standup", "Thu (all day) Invented holiday", "Thu 08:00 Invented breakfast", "Fri 10:00 Standup"}
-	var asked []int
-	read := func(days int) ([]string, error) {
-		asked = append(asked, days)
-		var in []string
-		for _, s := range order {
-			first := int(week[s][0][0] - '0')
-			if first <= days {
-				in = append(in, s)
-			}
-		}
-		return in, nil
-	}
-	got, err := calendarWeek(read, now)
+// Her own Calendar panel's week (calendar_read) from the provider's dated events, in her zone, Friday 2026-12-18
+// 20:00 (Bucharest): an event going on since 18:00 today is today's; an all-day of two days is on both; one late
+// Saturday in UTC is Sunday's in her zone; a timed event through midnight is on its second day too, as all day; next
+// Friday is past the week. CONTROL: dates that do not read are left out.
+func TestHerCalendarWeekFromDatedEvents(t *testing.T) {
+	zone, err := time.LoadLocation("Europe/Bucharest")
 	if err != nil {
-		t.Fatal(err)
+		t.Skip(err)
 	}
+	now := time.Date(2026, 12, 18, 20, 0, 0, 0, zone)
+	got := calendarWeek([]datedEvent{
+		{Start: "2026-12-18T18:00:00+02:00", End: "2026-12-18T21:00:00+02:00", Summary: "Invented rehearsal", Location: "Hall"},
+		{Start: "2026-12-19", End: "2026-12-21", AllDay: true, Summary: "Invented fair"},
+		{Start: "2026-12-19T22:30:00Z", End: "2026-12-19T23:30:00Z", Summary: "Invented late call"},
+		{Start: "2026-12-23T22:00:00+02:00", End: "2026-12-24T02:00:00+02:00", Summary: "Invented night shift"},
+		{Start: "2026-12-25T10:00:00+02:00", End: "2026-12-25T11:00:00+02:00", Summary: "Invented next Friday"},
+		{Start: "Fri 10:00", Summary: "Invented undated"},
+	}, now)
 	var lines []string
 	for _, e := range got {
 		lines = append(lines, fmt.Sprintf("%s %s %v %s", e.Date, e.Time, e.AllDay, e.Title))
@@ -243,22 +234,19 @@ func TestHerCalendarWeekDatesEachEventByItsWindow(t *testing.T) {
 	want := []string{
 		"2026-12-18 18:00 false Invented rehearsal (Hall)",
 		"2026-12-19  true Invented fair",
-		"2026-12-21 09:30 false Standup",
-		"2026-12-23 12:00 false Standup",
-		"2026-12-24  true Invented holiday",
-		"2026-12-24 08:00 false Invented breakfast",
-		"2026-12-25 10:00 false Standup",
+		"2026-12-20  true Invented fair",
+		"2026-12-20 00:30 false Invented late call",
+		"2026-12-23 22:00 false Invented night shift",
+		"2026-12-24  true Invented night shift",
 	}
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the week:\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
 	}
-	if fmt.Sprint(asked) != "[1 2 3 4 5 6 7]" {
-		t.Errorf("windows asked: %v", asked)
-	}
 }
 
-// calendar_read through the provider's own tool, answered as the event calendar; CONTROL: no provider running says so
-// and asks nothing.
+// calendar_read through the provider's own tool, once, answered as the event calendar. CONTROLS: a provider without
+// dated events (older) is said to need an update, nothing guessed from weekdays; no provider running says so and asks
+// nothing.
 func TestHerCalendarPanelReadsThroughTheProvider(t *testing.T) {
 	srv, calls := fakeTasks(t)
 	p := &procs{logf: t.Logf, sups: map[string]*plugSup{}, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://")}}
@@ -275,9 +263,7 @@ func TestHerCalendarPanelReadsThroughTheProvider(t *testing.T) {
 	if ok, err := p.Action("calendar_read", ""); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	c := calls()
-	if len(c) != calendarDays || !strings.HasPrefix(c[0], `nina_agenda_events {"days":1,"id":"primary","n":50}`) ||
-		!strings.HasPrefix(c[6], `nina_agenda_events {"days":7,`) {
+	if c := calls(); len(c) != 1 || c[0] != `nina_agenda_events {"days":7,"id":"primary","n":50}` {
 		t.Errorf("asked: %v", c)
 	}
 	if len(events) != 1 || events[0]["error"] != nil || events[0]["days"] != calendarDays {
@@ -288,6 +274,12 @@ func TestHerCalendarPanelReadsThroughTheProvider(t *testing.T) {
 		evs[0].Date != at.Format("2006-01-02") {
 		t.Errorf("the week: %+v", events[0]["events"])
 	}
+	undated = true
+	if ok, err := p.Action("calendar_read", ""); !ok || err != nil || !strings.Contains(fmt.Sprint(events[len(events)-1]["error"]), "gives no dates yet") ||
+		len(events[len(events)-1]["events"].([]CalEvent)) != 0 {
+		t.Errorf("CONTROL: an older provider: %v %v %v", ok, err, events[len(events)-1])
+	}
+	undated = false
 	s.state = "stopped"
 	n := len(calls())
 	if ok, err := p.Action("calendar_read", ""); !ok || err != nil || len(calls()) != n ||

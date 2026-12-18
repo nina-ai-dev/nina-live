@@ -245,7 +245,8 @@ func TestHerAgendasCallsAndNoWorld(t *testing.T) {
 	if got := call(d, "nina_agenda_event", `{"id": "primary", "summary": "Call Ines", "start": "2027-03-08 16:00:00", "end": "2027-03-08 16:30:00", "note": "(set by Nina)"}`); got != "{}" {
 		t.Errorf("event: %s", got)
 	}
-	if got := call(d, "nina_agenda_events", `{"id": "primary", "days": "1"}`); got != `{"Events":["Mon 16:00 Call Ines"]}` {
+	if got := call(d, "nina_agenda_events", `{"id": "primary", "days": "1"}`); got != `{"Events":["Mon 16:00 Call Ines"],"Dated":[`+
+		`{"start":"2027-03-08T16:00:00+01:00","end":"2027-03-08T16:30:00+01:00","all_day":false,"summary":"Call Ines","location":""}]}` {
 		t.Errorf("events: %s", got)
 	}
 	if got := call(d, "nina_agenda_remove", `{"id": "My tasks", "item": "Send signed contract"}`); got != "{}" {

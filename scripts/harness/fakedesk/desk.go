@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	_ "time/tzdata" // its world's zone in a module (wasip1 has no zone files): her agenda's dated events
 )
 
 // JSON reads a value of a document by its path (a.b.3.c; a string unquoted, anything else its JSON; ok false when
@@ -664,13 +665,27 @@ func (d *Desk) tool(name string, arg func(string) string) (string, error) {
 		}
 		return `{"Items":` + quotes(ts) + `}`, nil
 	case "nina_agenda_events":
-		var ev []string
-		// her agenda host's own call: days of 24 hours from now, as the Google plugin answers it
+		var ev, dated []string
+		// her agenda host's own call: days of 24 hours from now, as the Google plugin answers it: in words, and dated
+		// (RFC 3339 in the world's zone, as Google's; its zone unknown here: UTC)
+		zone, err := time.LoadLocation(d.Zone)
+		if err != nil || d.Zone == "" {
+			zone = time.UTC
+		}
 		for _, e := range d.ahead(d.Now().Add(time.Duration(num(arg("days"), 7, 1, 60)) * 24 * time.Hour)) {
 			t, _ := time.Parse(stamp, e.Start)
 			ev = append(ev, t.Format("Mon 15:04")+" "+e.Summary)
+			end, err := time.Parse(stamp, e.End)
+			if err != nil {
+				end = t.Add(time.Hour)
+			}
+			in := func(x time.Time) string {
+				return time.Date(x.Year(), x.Month(), x.Day(), x.Hour(), x.Minute(), 0, 0, zone).Format(time.RFC3339)
+			}
+			dated = append(dated, `{"start":`+quote(in(t))+`,"end":`+quote(in(end))+`,"all_day":false,"summary":`+quote(e.Summary)+
+				`,"location":`+quote(e.Location)+`}`)
 		}
-		return `{"Events":` + quotes(ev) + `}`, nil
+		return `{"Events":` + quotes(ev) + `,"Dated":[` + strings.Join(dated, ",") + `]}`, nil
 	case "nina_agenda_add":
 		_, err := d.tool("google_task_add", func(k string) string {
 			return map[string]string{"list": arg("id"), "title": arg("summary"), "due": arg("due"), "note": arg("note")}[k]

@@ -189,7 +189,7 @@ type CalEvent struct {
 const calendarDays = 7
 
 // calendarAction: her Calendar panel's calendar_read: the week from today, read through the plugin that provides the
-// agenda (its own tool nina_agenda_events, as her voice's agenda reads it), never by the page from Google. The answer:
+// agenda (its own tool nina_agenda_events, one call: its Dated events), never by the page from Google. The answer:
 // the event calendar {from, days, zone, events} (error: why not, in her words). The controller, 2026-12-18: on
 // Nina Pocket Google's embed said "no permission" (the WebView is signed in to nothing).
 func (p *procs) calendarAction(action, arg string) (bool, error) {
@@ -215,61 +215,85 @@ func (p *procs) calendarAction(action, arg string) (bool, error) {
 	ps := &procSkill{name: plugin, procs: func() *procs { return p }}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	evs, err := calendarWeek(func(days int) ([]string, error) {
-		var r struct{ Events []string }
-		err := ps.call(ctx, "nina_agenda_events", map[string]any{"id": "primary", "days": days, "n": 50}, &r)
-		return r.Events, err
-	}, now)
-	if err != nil {
+	var r struct {
+		Events []string
+		Dated  *[]datedEvent
+	}
+	if err := ps.call(ctx, "nina_agenda_events", map[string]any{"id": "primary", "days": calendarDays, "n": 50}, &r); err != nil {
 		say([]CalEvent{}, "Your calendar could not be read: "+err.Error())
 		return true, nil
 	}
-	say(evs, "")
+	if r.Dated == nil { // a provider older than its dated events: its words name weekdays, never dates
+		say([]CalEvent{}, "The plugin that keeps your calendar gives no dates yet: update it (her Settings: Plugins).")
+		return true, nil
+	}
+	say(calendarWeek(*r.Dated, now), "")
 	return true, nil
 }
 
-// calendarWeek: the week's events, each with its date. The provider words an event "Mon 15:04 What (where)" or
-// "Mon (all day) What" (nina-google-plugin gmod Events: the weekday, not the date). So the week is read as seven
-// windows from now, one day longer each: an event first in the k-day window starts within its k-th 24 hours, which
-// hold two dates of two weekdays: its weekday is its date. One in the first window that started before now (going on)
-// is on the last date of its weekday up to today. Words the provider did not word so are left out.
-func calendarWeek(read func(days int) ([]string, error), now time.Time) ([]CalEvent, error) {
-	seen := map[string]int{}
-	var out []CalEvent
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	for k := 1; k <= calendarDays; k++ {
-		evs, err := read(k)
-		if err != nil {
-			return nil, err
+// datedEvent: an event as the agenda's provider dates it (nina_agenda_events Dated): start and end in RFC 3339, or, all
+// day, dates with the end the day after the last.
+type datedEvent struct {
+	Start    string `json:"start"`
+	End      string `json:"end"`
+	AllDay   bool   `json:"all_day"`
+	Summary  string `json:"summary"`
+	Location string `json:"location"`
+}
+
+// calendarWeek: the provider's dated events on the days of the week from today, in her zone (now's): an event on each
+// day it covers (one going on since before today from today; an all-day one of three days on each), a day's all-day
+// events first, then by start. An event whose dates do not read is left out.
+func calendarWeek(evs []datedEvent, now time.Time) []CalEvent {
+	loc := now.Location()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	last := today.AddDate(0, 0, calendarDays)
+	out := []CalEvent{}
+	for _, e := range evs {
+		title := e.Summary
+		if e.Location != "" {
+			title += " (" + e.Location + ")"
 		}
-		count := map[string]int{}
-		for _, s := range evs {
-			count[s]++
-			if count[s] <= seen[s] { // in an earlier window: dated there
+		var from, to time.Time // its days: from the first, to before the end's day
+		at := ""
+		if e.AllDay {
+			s, err1 := time.ParseInLocation("2006-01-02", e.Start, loc)
+			t, err2 := time.ParseInLocation("2006-01-02", e.End, loc)
+			if err1 != nil {
 				continue
 			}
-			seen[s]++
-			wd, at, allDay, title, ok := calendarWords(s)
-			if !ok {
+			if err2 != nil || !t.After(s) {
+				t = s.AddDate(0, 0, 1)
+			}
+			from, to = s, t
+		} else {
+			s, err := time.Parse(time.RFC3339, e.Start)
+			if err != nil {
 				continue
 			}
-			from := now.Add(time.Duration(k-1) * 24 * time.Hour)
-			var date time.Time
-			for d := 0; d <= 1; d++ { // the window's two dates
-				c := time.Date(from.Year(), from.Month(), from.Day()+d, 0, 0, 0, 0, now.Location())
-				if c.Weekday() == wd {
-					date = c
-				}
+			s = s.In(loc)
+			t, err := time.Parse(time.RFC3339, e.End)
+			if err != nil || !t.After(s) {
+				t = s
 			}
-			if date.IsZero() { // going on since an earlier day: its weekday's last date up to today
-				for d := 1; d < 7; d++ {
-					if c := today.AddDate(0, 0, -d); c.Weekday() == wd {
-						date = c
-						break
-					}
-				}
+			t = t.In(loc)
+			from = time.Date(s.Year(), s.Month(), s.Day(), 0, 0, 0, 0, loc)
+			to = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
+			if t.After(to) || to.Equal(from) { // ends within its last day: that day is one of its days
+				to = to.AddDate(0, 0, 1)
 			}
-			out = append(out, CalEvent{Date: date.Format("2006-01-02"), Time: at, AllDay: allDay, Title: title})
+			at = s.Format("15:04")
+		}
+		for d := from; d.Before(to); d = d.AddDate(0, 0, 1) {
+			if d.Before(today) || !d.Before(last) {
+				continue
+			}
+			c := CalEvent{Date: d.Format("2006-01-02"), AllDay: e.AllDay, Title: title, Time: at}
+			if !e.AllDay && !d.Equal(from) {
+				c.Time = "" // a day it goes on through: from the day's start
+				c.AllDay = true
+			}
+			out = append(out, c)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -281,29 +305,5 @@ func calendarWeek(read func(days int) ([]string, error), now time.Time) ([]CalEv
 		}
 		return out[i].Time < out[j].Time
 	})
-	if out == nil {
-		out = []CalEvent{}
-	}
-	return out, nil
-}
-
-// calendarWords: an event as the provider words it: its weekday, its start ("" all day), its words.
-func calendarWords(s string) (wd time.Weekday, at string, allDay bool, title string, ok bool) {
-	day, rest, found := strings.Cut(s, " ")
-	if !found {
-		return 0, "", false, "", false
-	}
-	w, known := map[string]time.Weekday{"Sun": time.Sunday, "Mon": time.Monday, "Tue": time.Tuesday, "Wed": time.Wednesday,
-		"Thu": time.Thursday, "Fri": time.Friday, "Sat": time.Saturday}[day]
-	if !known {
-		return 0, "", false, "", false
-	}
-	if t, ok := strings.CutPrefix(rest, "(all day) "); ok {
-		return w, "", true, strings.TrimSpace(t), true
-	}
-	hm, t, found := strings.Cut(rest, " ")
-	if _, err := time.Parse("15:04", hm); !found || err != nil {
-		return 0, "", false, "", false
-	}
-	return w, hm, false, strings.TrimSpace(t), true
+	return out
 }
