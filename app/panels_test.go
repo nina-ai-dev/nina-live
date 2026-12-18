@@ -69,6 +69,10 @@ func fakeTasks(t *testing.T) (*httptest.Server, func() []string) {
 					ev["Dated"] = []map[string]any{{"start": at.Format(time.RFC3339), "end": at.Add(time.Hour).Format(time.RFC3339), "all_day": false, "summary": "Invented dentist"}}
 				}
 				res = text(ev)
+			case "nina_agenda_names":
+				res = text(map[string]any{"Calendars": []map[string]string{{"ID": "primary", "Name": "Invented Pero"}}})
+			case "nina_agenda_event":
+				res = text(map[string]any{})
 			case "nina_task_add", "nina_task_done":
 				res = text(map[string]any{"ok": true})
 				if q.Params.Args["id"] == "t9" {
@@ -226,18 +230,19 @@ func TestHerCalendarWeekFromDatedEvents(t *testing.T) {
 		{Start: "2026-12-23T22:00:00+02:00", End: "2026-12-24T02:00:00+02:00", Summary: "Invented night shift"},
 		{Start: "2026-12-25T10:00:00+02:00", End: "2026-12-25T11:00:00+02:00", Summary: "Invented next Friday"},
 		{Start: "Fri 10:00", Summary: "Invented undated"},
-	}, now)
+	}, time.Date(2026, 12, 18, 0, 0, 0, 0, zone), 7)
+	_ = now
 	var lines []string
 	for _, e := range got {
-		lines = append(lines, fmt.Sprintf("%s %s %v %s", e.Date, e.Time, e.AllDay, e.Title))
+		lines = append(lines, fmt.Sprintf("%s %s-%s %v %s @%s", e.Date, e.Time, e.End, e.AllDay, e.Title, e.Where))
 	}
 	want := []string{
-		"2026-12-18 18:00 false Invented rehearsal (Hall)",
-		"2026-12-19  true Invented fair",
-		"2026-12-20  true Invented fair",
-		"2026-12-20 00:30 false Invented late call",
-		"2026-12-23 22:00 false Invented night shift",
-		"2026-12-24  true Invented night shift",
+		"2026-12-18 18:00-21:00 false Invented rehearsal @Hall",
+		"2026-12-19 - true Invented fair @",
+		"2026-12-20 - true Invented fair @",
+		"2026-12-20 00:30-01:30 false Invented late call @",
+		"2026-12-23 22:00-24:00 false Invented night shift @",
+		"2026-12-24 00:00-02:00 false Invented night shift @",
 	}
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the week:\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
@@ -263,7 +268,8 @@ func TestHerCalendarPanelReadsThroughTheProvider(t *testing.T) {
 	if ok, err := p.Action("calendar_read", ""); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if c := calls(); len(c) != 1 || c[0] != `nina_agenda_events {"days":7,"id":"primary","n":50}` {
+	today := time.Now().Format("2006-01-02")
+	if c := calls(); len(c) != 2 || c[0] != `nina_agenda_events {"days":7,"from":"`+today+`","id":"primary","n":50}` || c[1] != `nina_agenda_names {}` {
 		t.Errorf("asked: %v", c)
 	}
 	if len(events) != 1 || events[0]["error"] != nil || events[0]["days"] != calendarDays {
@@ -304,5 +310,47 @@ func TestHerCalendarAnswerIsADeclaredShownKind(t *testing.T) {
 		if !strings.Contains(string(decl[1]), want) {
 			t.Errorf("declared %s; want %s in it", decl[1], want)
 		}
+	}
+}
+
+// Her Calendar panel's +: calendar_add {title, date, start, end} adds the event to her own calendar through the
+// provider's nina_agenda_event (local times), then reads the days the panel shows again (a month's here). CONTROLS: an
+// end not after its start, and no title, are refused and nothing is asked of the provider.
+func TestHerCalendarPanelAddsAnEvent(t *testing.T) {
+	srv, calls := fakeTasks(t)
+	p := &procs{logf: t.Logf, sups: map[string]*plugSup{}, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://")}}
+	s := &plugSup{name: "google-services", state: "ready", gen: 1}
+	s.proc.Provides.Agenda = &AgendaProvides{}
+	s.pp.Store(p)
+	p.sups["google-services"] = s
+	var events []map[string]any
+	p.event = func(kind string, data map[string]any) {
+		if kind == "calendar" {
+			events = append(events, data)
+		}
+	}
+	ok, err := p.Action("calendar_add", `{"title":" Invented tea ","date":"2026-12-22","start":"16:00","end":"17:30","from":"2026-11-29","days":35}`)
+	if !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	c := calls()
+	if len(c) < 2 || c[0] != `nina_agenda_event {"end":"2026-12-22 17:30:00","id":"primary","start":"2026-12-22 16:00:00","summary":"Invented tea"}` ||
+		c[1] != `nina_agenda_events {"days":35,"from":"2026-11-29","id":"primary","n":50}` {
+		t.Errorf("asked: %v", c)
+	}
+	if len(events) != 1 || events[0]["from"] != "2026-11-29" || events[0]["days"] != 35 || events[0]["calendar"] != "Invented Pero" {
+		t.Errorf("the answer: %v", events)
+	}
+	n := len(calls())
+	for _, bad := range []string{
+		`{"title":"Invented tea","date":"2026-12-22","start":"17:00","end":"16:00"}`,
+		`{"title":" ","date":"2026-12-22","start":"16:00","end":"17:00"}`,
+	} {
+		if ok, err := p.Action("calendar_add", bad); !ok || err == nil {
+			t.Errorf("CONTROL %s: %v %v", bad, ok, err)
+		}
+	}
+	if len(calls()) != n {
+		t.Errorf("CONTROL: the provider was asked: %v", calls()[n:])
 	}
 }

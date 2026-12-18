@@ -144,12 +144,14 @@ func panelURL(addr string) string {
 
 // procs runs the plugins' processes.
 type procs struct {
-	clock *simClock // a harness's simulated clock (simclock.go); nil: the machine's, as every deployed start
-	logf  func(string, ...any)
-	panel string                      // her panel (NINA_URL)
-	data  string                      // where their data folders are (plugins-data)
-	tool  func(tasks.Tool) tasks.Tool // a plugin's tool as her tasks call it (her log's uncovered call); nil: as it is
-	judge Judge                       // her rules asked about a tool's deed (adapter.go); nil: not asked
+	calMu    sync.Mutex // her Calendar panel's calendar names, by provider (panels.go calendarName)
+	calNames map[string]string
+	clock    *simClock // a harness's simulated clock (simclock.go); nil: the machine's, as every deployed start
+	logf     func(string, ...any)
+	panel    string                      // her panel (NINA_URL)
+	data     string                      // where their data folders are (plugins-data)
+	tool     func(tasks.Tool) tasks.Tool // a plugin's tool as her tasks call it (her log's uncovered call); nil: as it is
+	judge    Judge                       // her rules asked about a tool's deed (adapter.go); nil: not asked
 	// confirm: a call a provider asks the person to confirm, to her registry (core.HoldForConfirmation; confirm.go).
 	// nil: nothing held goes.
 	confirm func(core.Held) string
