@@ -677,7 +677,7 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 		gateOf = k.gateOf
 	}
 	k.Home, err = metishome.Open(metishome.Options{GateOf: gateOf, Root: c.Root, Packages: c.Packages, Metisc: c.Metisc,
-		Sem: k.World.Home, Apply: k.World.Apply, Device: c.Device, Carrier: c.Carrier, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
+		Sem: k.World.Home, Apply: k.World.Apply, Now: c.Now, Device: c.Device, Carrier: c.Carrier, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
 		OnSurprise:  func(domain string, r map[string]any) { k.surprise(domain, r) },
 		OnReasoning: k.reasoning, OnTick: k.tick, Choices: c.ChoiceHooks, QuestionSeed: k.questionSeed, Keeps: c.RulesKeep})
 	if err != nil {
