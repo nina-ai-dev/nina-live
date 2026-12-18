@@ -171,6 +171,7 @@ type Host struct {
 	pref      float64              // the person's own radio volume (0..1; 0: none set, the mood's)
 	named     string               // the words the panel said are a station's name (Named), for the next tune
 	namedAt   time.Time
+	namedID   string    // the very station those words stand for (Picked: a search's result, a tile by its id); "" by name
 	query     string    // her Radio card's search (Find), until cleared
 	found     []Station // its stations, shown in place of her list until then
 	// the beat's selections, kept while the taste is at the revision they were made at, and a minute at most (its
@@ -816,7 +817,10 @@ func (h *Host) choose(g, words string, st Station) pick {
 	// other words (said: "something calm for reading") are her taste's to match, as before
 	named := g == "gx" && words != "" && h.named == norm(words) && h.now().Sub(h.namedAt) < time.Minute
 	if named {
-		h.named = ""
+		if x, ok := h.pickable(h.namedID); ok && h.namedID != "" && st.URL == "" { // the very station picked
+			st = x
+		}
+		h.named, h.namedID = "", ""
 	}
 	picked := named
 	if st.URL == "" && g == "gx" && words != "" {
@@ -1831,8 +1835,36 @@ func byName(sts []Station, name string) []Station {
 // name, the person's pick (the user, 2026-12-06).
 func (h *Host) Named(name string) {
 	h.mu.Lock()
-	h.named, h.namedAt = norm(name), h.now()
+	h.named, h.namedAt, h.namedID = norm(name), h.now(), ""
 	h.mu.Unlock()
+}
+
+// Picked: the station with that id (a search's result, a tile), the person's own pick, for her rules' next tune: the
+// panel's music_play_id and a single Find go through her rules as a play said does (home_music PLAY with the name it
+// returns), so her world knows it plays and ⏸ stops it (one path for deeds; R3's finding 2, 2026-12-18: played
+// straight to the radio, her rules said "Nothing is on." to ⏸). Error: no such station.
+func (h *Host) Picked(id string) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	st, ok := h.pickable(id)
+	if !ok {
+		return "", fmt.Errorf("music: no station %q", id)
+	}
+	h.named, h.namedAt, h.namedID = norm(st.Name), h.now(), id
+	return st.Name, nil
+}
+
+// pickable: the station with that id, known or among the search's results. Holds h.mu.
+func (h *Host) pickable(id string) (Station, bool) {
+	if st, ok := h.station(id); ok && st.URL != "" {
+		return st, true
+	}
+	for _, x := range h.found {
+		if x.ID() == id && x.URL != "" {
+			return x, true
+		}
+	}
+	return Station{}, false
 }
 
 // PlainWhy: why a station gave no sound, in a few plain words for her voice and her screens (the player's raw error,
@@ -1894,15 +1926,8 @@ func (h *Host) Find(ctx context.Context, name string) ([]Station, error) {
 // may stand for several). Error: no such station.
 func (h *Host) PlayID(id string) error {
 	h.mu.Lock()
-	st, ok := h.station(id)
-	if !ok || st.URL == "" {
-		for _, x := range h.found {
-			if x.ID() == id {
-				st, ok = x, true
-			}
-		}
-	}
-	if !ok || st.URL == "" {
+	st, ok := h.pickable(id)
+	if !ok {
 		h.mu.Unlock()
 		return fmt.Errorf("music: no station %q", id)
 	}

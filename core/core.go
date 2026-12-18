@@ -148,7 +148,7 @@ type Config struct {
 	// reaches nothing
 	Hosts       []PluginHost
 	Music       *music.Host // the music package's host (MPD through Home Assistant), its taste rebuilt from the log; nil when Composed: one that plays nothing
-	Workspace   string      // the Metis loop's workspace .metis dir (default Root/domains/.metis): surprises dropped there for the pi loop
+	Workspace   string      // the Metis loop's workspace .metis dir (default Root/domains/.metis; the app gives hers: app.workspaceOf): surprises dropped there for the pi loop
 	Records     string      // the Metis runtime's surprise records ("catalog", the default: each domain's records/ in the catalog, the formalization loop's input; "off")
 	Temperament string      // Nina's temperament (default Root/persona.yaml; "-": none): her mood, its prompt and persona
 	// Publish puts Nina's persona where the dashboard sees it (Home Assistant's sensor.nina_persona); nil: nowhere

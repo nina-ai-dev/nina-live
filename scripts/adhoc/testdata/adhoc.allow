@@ -73,7 +73,6 @@ X1	app/app.go | New | test | verb == "LOUDER"
 X1	app/app.go | New | test | verb == "MUTE"
 MECH1	app/app.go | New | switch | switch verb
 MECH1	app/app.go | New | limit | 20 * time.Second
-MECH2	app/app.go | New | test | o.Status == "error"
 MECH1	app/app.go | New | test | action == "music_search"
 MECH1	app/app.go | New | test | action == "music_play_id"
 MECH1	app/app.go | New | test | action == "music_play_id"
@@ -85,7 +84,6 @@ MECH1	app/app.go | New | test | on == "on"
 MECH1	app/app.go | New | test | on == "on"
 MECH1	app/app.go | New | test | action == "music_play"
 MECH1	app/app.go | New | limit | 20 * time.Second
-MECH2	app/app.go | New | test | o.Status == "error"
 MECH1	app/app.go | New | test | action == "weather_series"
 MECH1	app/app.go | New | limit | 20 * time.Second
 MECH1	app/app.go | New | test | action == "backup_now"

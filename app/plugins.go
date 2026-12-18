@@ -97,7 +97,11 @@ func loadPlugins(list []Plugin, warn func(string, ...any)) []plugin {
 // servePlugins serves the folder of her plugins' web parts at /plugins/ (her web panel's static folders; livereg.go
 // keeps plugins-web/<name> as the plugins shown now). plugins is the dialogue config's plugins block (the web
 // plugin's under "web"); without a web panel there is nothing to serve them on.
-func servePlugins(blocks map[string]yaml.Node, dir string, some bool) error {
+//
+// /metis/ is her Metis workspace (ws: its surprises and rulings, her Surprises card's), served by her panel in every
+// install, not only where a config mounts it (the house's alone did: a shipped Nina's card said nothing surprised her,
+// R3's finding 1, 2026-12-18); a config's own /metis/ is replaced by her workspace, the one she drops surprises in.
+func servePlugins(blocks map[string]yaml.Node, dir, ws string, some bool) error {
 	node, ok := blocks["web"]
 	if !ok {
 		if some {
@@ -120,6 +124,14 @@ func servePlugins(blocks map[string]yaml.Node, dir string, some bool) error {
 		return err
 	}
 	static["/plugins/"] = dir
+	if ws != "" {
+		for _, sub := range []string{"surprises", "rulings"} { // listed empty, not missing, before the first surprise
+			if err := os.MkdirAll(filepath.Join(ws, sub), 0o755); err != nil {
+				return err
+			}
+		}
+		static["/metis/"] = ws
+	}
 	static["/personas/"] = filepath.Join(filepath.Dir(dir), "personas-web") // the personas' faces (personas.go)
 	web["static"] = static
 	var out yaml.Node
@@ -398,4 +410,12 @@ func providesView(p Provides, proc Process) map[string]any {
 		out["messaging"] = []string{proc.Channel}
 	}
 	return out
+}
+
+// workspaceOf: her Metis workspace (Config.Workspace), by default metis beside her log.
+func workspaceOf(c Config) string {
+	if c.Workspace != "" {
+		return expand(c.Workspace)
+	}
+	return filepath.Join(filepath.Dir(expand(c.Log)), "metis")
 }

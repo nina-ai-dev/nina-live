@@ -48,6 +48,9 @@ import (
 // Config is nina.yaml (the persona's part: a deployment's own sections beside it, as the home plugin's hass).
 type Config struct {
 	Log string `yaml:"log"`
+	// Workspace: her Metis workspace, where her surprises are dropped for the loop to take and rule, and her panel's
+	// /metis/ ("": metis beside her log, her own data; never the catalog's checkout, 2026-12-18)
+	Workspace string `yaml:"workspace"`
 	// Backups: her log copied each day to backups/ beside it, the newest Keep kept (0: 7; negative: none)
 	Backups struct {
 		Keep int `yaml:"keep"`
@@ -574,7 +577,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	} else if c.Persona != "" {
 		stdlog.Printf("persona: %v", ninaErr)
 	}
-	cc := core.Config{Still: c.Screen.Still, Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, NoHome: premisesIssue != "", PlanOff: c.Plan.Off, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
+	cc := core.Config{Workspace: workspaceOf(c), Still: c.Screen.Still, Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, NoHome: premisesIssue != "", PlanOff: c.Plan.Off, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
 		Device: b.Device, Carrier: b.Carrier, Discovered: b.Discovered, Rediscover: b.Rediscover, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout, RulesKeep: c.Rules.Keep, Spans: c.Rules.Spans,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Everybody: place.Everybody, Trusted: place.Trusted, GreetAfter: place.GreetAfter, SmallTalkAfter: place.SmallTalkAfter, DeviceSalt: deviceSalt(filepath.Dir(expand(c.Log))), Quiet: func() bool { return place.quietAt(now()) }, Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
 	if clock := clockOf(c); clock != nil { // a harness's simulated clock: her world's time is the desk's world's
@@ -735,7 +738,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// their cards: served at /plugins/<name>/, told in the settings event; as they are now (livereg.go)
 	a.live = &livePlugins{web: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-web"), disabled: disabled}
 	plugins := a.live.show(listed, settings, stdlog.Printf)
-	if err := servePlugins(dcfg.Plugins, a.live.web, len(plugins) > 0); err != nil {
+	if err := servePlugins(dcfg.Plugins, a.live.web, workspaceOf(c), len(plugins) > 0); err != nil {
 		return fail(err)
 	}
 	if len(plugins) > 0 {
@@ -1104,19 +1107,38 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			defer cancel()
 			o := k.Home.Call(metishome.WithRole(ctx, core.FromPanel), "home_music", map[string]any{"intent": verb})
 			d.Log("music_button", map[string]any{"intent": verb, "status": o.Status, "text": o.Text}) // her screens: what it did
-			if o.Status == "error" {
-				return true, errors.New(o.Text)
+			return true, cardOutcome(o)
+		}
+		// playPicked: a station picked on her card (its tile, a search's result), through her music rules as a play
+		// said (one path for deeds: her world knows it plays, and ⏸ stops it); id "": by its name alone
+		playPicked := func(id, name string) error {
+			if k.Home == nil || k.Music == nil { // no rules to play it through (no premises), or no radio here
+				return errors.New(firstOf(premisesIssue, "music: no music here"))
 			}
-			return true, nil
+			if !k.Music.HasPlayer() {
+				return errors.New(music.NoPlayer)
+			}
+			if id != "" {
+				n, err := k.Music.Picked(id)
+				if err != nil {
+					return err
+				}
+				name = n
+			} else {
+				k.Music.Named(name) // a station's name: looked up by it, the person's pick
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			o := k.Home.Call(metishome.WithRole(ctx, core.FromPanel), "home_music", map[string]any{"intent": "PLAY", "genre": name, "words": name})
+			d.Log("music_button", map[string]any{"intent": "PLAY", "station": name, "id": id, "status": o.Status, "text": o.Text})
+			return cardOutcome(o)
 		}
 		if action == "music_search" || action == "music_play_id" { // her Radio card's search, and a station by its id
 			if k.Music == nil {
 				return true, errors.New("music: no music here")
 			}
 			if action == "music_play_id" {
-				err := k.Music.PlayID(strings.TrimSpace(arg))
-				d.Log("music_button", map[string]any{"intent": "PLAY", "id": strings.TrimSpace(arg), "status": map[bool]string{true: "error", false: "done"}[err != nil]})
-				return true, err
+				return true, playPicked(strings.TrimSpace(arg), "")
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
@@ -1126,8 +1148,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 				f["status"], f["text"] = "error", err.Error()
 			}
 			d.Log("music_button", f)
-			if err == nil && len(found) == 1 { // one: it plays
-				err = k.Music.PlayID(found[0].ID())
+			if err == nil && len(found) == 1 { // one: it plays, through her rules
+				err = playPicked(found[0].ID(), "")
 			}
 			return true, err
 		}
@@ -1151,18 +1173,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			if name == "" {
 				return true, fmt.Errorf("music_play: which station")
 			}
-			if k.Music != nil {
-				k.Music.Named(name) // a station's name: looked up by it, the person's pick
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			defer cancel()
-			o := k.Home.Call(metishome.WithRole(ctx, core.FromPanel), "home_music", map[string]any{"intent": "PLAY", "genre": name, "words": name})
-			d.Log("music_button", map[string]any{"intent": "PLAY", "station": name, "status": o.Status, "text": o.Text})
-			if o.Status == "error" {
-				return true, errors.New(o.Text)
-			}
-			return true, nil
+			return true, playPicked("", name)
 		}
+
 		if action == "weather_series" { // her weather card's meteogram: the hourly forecast as an event (not in the log)
 			if b.Weather == nil {
 				return true, fmt.Errorf("weather: no place for the forecast (services.weather: lat, lon in her config)")
@@ -1709,3 +1722,19 @@ func weatherSource(w *weather.Source) string {
 
 // errConfirmNotYours: her model's choose given a held call's card (core/confirm.go): never hers to answer.
 var errConfirmNotYours = errors.New("this question is the person's to answer, on her screen or in their own words: not yours")
+
+// an outcome's statuses that are not a deed done (metishome.Outcome.Status)
+const (
+	outcomeError   = "error"
+	outcomeRefused = "refused"
+)
+
+// cardOutcome: what her rules answered a card's action, as her panel returns it: an error or a refusal is its text (the
+// card shows it: R3's finding 2, 2026-12-18, a refused ⏸ showed nothing), done is no error.
+func cardOutcome(o metishome.Outcome) error {
+	switch o.Status {
+	case outcomeError, outcomeRefused:
+		return errors.New(o.Text)
+	}
+	return nil
+}
