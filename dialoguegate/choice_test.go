@@ -273,3 +273,36 @@ func TestChoiceOfSeveralTicksByWordsThenGoes(t *testing.T) {
 		t.Fatalf("CONTROL: a go on a card of one: %v", got)
 	}
 }
+
+// A choose the gate did not take says so plainly (choice-cards explore run 1, defect 4: on a note's turn her own
+// choose was refused, and she told the person "I've noted your preference"): nothing was answered, why, and that the
+// card is still open with nothing chosen. CONTROLS: a card gone says no such question is open; an answer the gate
+// takes says neither.
+func TestARefusedChoiceSaysNothingWasAnsweredAndTheCardIsOpen(t *testing.T) {
+	g := New(false, nil)
+	choose := g.ShadowChoose(func(metishome.ChoiceAnswer) error { return nil })
+	card := metishome.ChoiceCard{Generation: "which-1", ChoiceOffer: metishome.ChoiceOffer{ID: "which", Addressees: []string{"member"},
+		Options: []metishome.ChoiceOption{{ID: "g-1", Meaning: "Kit Ora"}, {ID: "g-2", Meaning: "Kit Orr"}}}}
+	g.SetChoiceCards([]metishome.ChoiceCard{card})
+	args := func(gen, ev string) map[string]any {
+		return map[string]any{"card": "which", "generation": gen, "option": "g-1", "evidence": ev}
+	}
+	g.Observe(map[string]any{"ev": "turn", "turn": "1", "note": true, "text": "NOTE " + ChoiceMarker(card)})
+	got := choose(context.Background(), args("which-1", "kit ora"))
+	text, _ := got["text"].(string)
+	if got["status"] != "refused" || got["open"] != true || !strings.HasPrefix(text, "Nothing was answered: these were not the person's words") ||
+		!strings.Contains(text, "The card is still open and nothing is chosen: do not say they chose, or that anything was noted.") {
+		t.Errorf("her own choose on a note's turn: %v", got)
+	}
+	g.Observe(map[string]any{"ev": "reply_done", "audio": true, "said": "Did you mean Kit Ora or Kit Orr?"})
+	g.Observe(map[string]any{"ev": "turn", "turn": "2", "speaker": "member", "role": "member", "text": "Kit Orr please"})
+	got = choose(context.Background(), args("which-0", "Kit Orr please"))
+	if text, _ := got["text"].(string); got["open"] != false || !strings.Contains(text, "No such question is open") {
+		t.Errorf("CONTROL: a card gone: %v", got)
+	}
+	a := args("which-1", "Kit Orr please")
+	a["option"] = "g-2"
+	if got = choose(context.Background(), a); got["status"] == "refused" || strings.Contains(fmt.Sprint(got["text"]), "Nothing was answered") {
+		t.Errorf("CONTROL: the person's answer, heard: %v", got)
+	}
+}
