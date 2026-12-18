@@ -471,8 +471,9 @@ func TestATasksMessageSaysWhoseTurnItIs(t *testing.T) {
 
 // TestMessagesWhileSheAnswersWaitForIt: Pascal, 2026-12-17. A person sent addresses one a message while she was writing
 // her answer in that chat; each was "throttled (busy in this chat)" and never answered. Now three one-liners that come
-// while she answers wait for it, and are then taken up as one turn, their words in order; nothing is dropped.
-// CONTROL: a message in another chat is not held up by hers.
+// while she answers wait for it, and are then taken up as one turn, their words in order; nothing is dropped. Her
+// task names each of them and asks for an answer to each (the lab's L9, 2026-12-18: two questions joined as one text
+// got one answer, the last's). CONTROL: a message in another chat is not held up by hers.
 func TestMessagesWhileSheAnswersWaitForIt(t *testing.T) {
 	MinGapOff(t)
 	r := newRig(t)
@@ -501,7 +502,9 @@ func TestMessagesWhileSheAnswersWaitForIt(t *testing.T) {
 	r.mu.Unlock()
 	var taken []string
 	for _, g := range goals {
-		if strings.Contains(g, `wrote to you directly: "ana@example.org\nbo@example.org\ncy@example.org"`) {
+		if strings.Contains(g, "wrote to you directly: 3 messages, while you were answering\n"+
+			`1. "ana@example.org"`+"\n"+`2. "bo@example.org"`+"\n"+`3. "cy@example.org".`) &&
+			strings.Contains(g, "one short Telegram message that answers each of their 3 messages:") {
 			taken = append(taken, g)
 		}
 	}

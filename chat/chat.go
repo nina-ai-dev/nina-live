@@ -53,9 +53,12 @@ type Msg struct {
 	ReplyToHer  bool   `json:"reply_to_her,omitempty"` // it replies to one of hers
 	MentionsHer bool   `json:"mentions_her,omitempty"` // it names her as the channel does (@her, a mention of her account)
 	FromHer     bool   `json:"me,omitempty"`           // hers (sent by her, through this channel)
-	Self        bool   `json:"self,omitempty"`         // the number's chat with itself (as the channel tells; answered as any direct chat)
-	Bot         bool   `json:"bot,omitempty"`          // written by a bot: kept, never answered
-	Addressed   bool   `json:"to_her,omitempty"`       // hers to answer, as the policy found
+	// Joined: how many of their messages this turn holds (those that came while she answered, taken up together;
+	// Text their words, one a line); 0 or 1: one
+	Joined    int  `json:"joined,omitempty"`
+	Self      bool `json:"self,omitempty"`   // the number's chat with itself (as the channel tells; answered as any direct chat)
+	Bot       bool `json:"bot,omitempty"`    // written by a bot: kept, never answered
+	Addressed bool `json:"to_her,omitempty"` // hers to answer, as the policy found
 }
 
 // Limits of what a channel tells.
@@ -192,7 +195,16 @@ func Goal(title, me, account string, m Msg, recent []Msg) string {
 	if m.Kind == Group {
 		where = fmt.Sprintf("in the %s group %q", title, m.ChatName)
 	}
-	said := fmt.Sprintf("%q", m.Text)
+	said, each := fmt.Sprintf("%q", m.Text), ""
+	if words := strings.Split(m.Text, "\n"); m.Joined > 1 && len(words) == m.Joined {
+		// the lab's L9 (s-d94b4fc0, 2026-12-18): two questions joined as one quoted text got one answer, the last's
+		items := make([]string, len(words))
+		for i, w := range words {
+			items[i] = fmt.Sprintf("%d. %q", i+1, w)
+		}
+		said = fmt.Sprintf("%d messages, while you were answering\n%s", m.Joined, strings.Join(items, "\n"))
+		each = fmt.Sprintf(" that answers each of their %d messages", m.Joined)
+	}
 	switch m.Type {
 	case "voice":
 		said = "a voice message (you cannot listen to voice messages yet: say so briefly)"
@@ -207,9 +219,9 @@ func Goal(title, me, account string, m Msg, recent []Msg) string {
 		lines = append(lines, Line(r, "you ("+account+")"))
 	}
 	return fmt.Sprintf("%s: %s wrote to you %s: %s.\nThe chat's last messages, oldest first:\n%s\n"+
-		"Answer them as %s in one short %s message: plain text, no markdown, in their language. Use your tools "+
+		"Answer them as %s in one short %s message%s: plain text, no markdown, in their language. Use your tools "+
 		"when the request needs them (the calendar, the tasks, timers, the web). Your answer is sent as it is: only the message.",
-		title, firstOf(m.SenderName, "someone"), where, said, strings.Join(lines, "\n"), me, title)
+		title, firstOf(m.SenderName, "someone"), where, said, strings.Join(lines, "\n"), me, title, each)
 }
 
 // Line is one message as she reads it: "- Ana (Mon 15:04): text".

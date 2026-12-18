@@ -603,7 +603,7 @@ func joined(q []Msg) Msg {
 		for i, o := range q {
 			words[i] = o.Text
 		}
-		m.Text = strings.Join(words, "\n")
+		m.Text, m.Joined = strings.Join(words, "\n"), len(q)
 	}
 	return m
 }
