@@ -62,19 +62,16 @@ func (k *Core) OfferWhich(w Which) bool {
 	if (k.Cfg.OnChoiceCards == nil && k.Cfg.OnScreenChoices == nil) || len(w.Options) == 0 || w.Again == nil {
 		return false
 	}
-	var opts []metishome.ChoiceOption
+	var shown []CardOption
 	seen := map[string]bool{}
 	for _, o := range w.Options {
 		if o.ID == "" || o.ID == WhichNone || seen[o.ID] || o.Label == "" {
 			return false
 		}
 		seen[o.ID] = true
-		m := o.Label
-		if o.Detail != "" {
-			m += ", " + o.Detail
-		}
-		opts = append(opts, metishome.ChoiceOption{ID: o.ID, Meaning: m})
+		shown = append(shown, CardOption{ID: o.ID, Label: o.Label, Detail: o.Detail})
 	}
+	opts := choiceOptions(shown) // as she says them (SpokenForms): the label, its detail only where labels repeat
 	role := w.Role
 	if role == "" {
 		role = k.AsksAs()

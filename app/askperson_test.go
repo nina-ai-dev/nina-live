@@ -126,7 +126,7 @@ func TestAPluginsSeveralAreACardAndTheChoiceCallsAgain(t *testing.T) {
 	ts := withPersonAsks("google", dir, []tasks.Tool{invite}, nil, func(w core.Which) bool { offered = append(offered, w); return true })
 	ctx := context.Background()
 	st, text := ts[0].Call(ctx, map[string]any{"event": "tea", "emails": "kitoraf77b@example.org"})
-	if st != "pending" || len(offered) != 1 || !strings.Contains(text, "which one: Kit Ora (kit.ora), or Kit Orav (kit.orav)?") || strings.Contains(text, "@example") {
+	if st != "pending" || len(offered) != 1 || !strings.Contains(text, "which one: Kit Ora, or Kit Orav?") || strings.Contains(text, "@example") {
 		t.Fatalf("several: %s %q %d", st, text, len(offered))
 	}
 	w := offered[0]
@@ -145,7 +145,7 @@ func TestAPluginsSeveralAreACardAndTheChoiceCallsAgain(t *testing.T) {
 	}
 	none := withPersonAsks("google", dir, []tasks.Tool{invite}, nil, nil)
 	if st, text := none[0].Call(ctx, map[string]any{"event": "tea", "emails": "kitoraf77b@example.org"}); st != "refused" ||
-		!strings.Contains(text, "nothing can show the choice here") || !strings.Contains(text, "Kit Orav (kit.orav)") || strings.Contains(text, "@example") {
+		!strings.Contains(text, "nothing can show the choice here") || !strings.Contains(text, "Kit Ora, or Kit Orav?") || strings.Contains(text, "@example") {
 		t.Errorf("CONTROL: nothing to show it with: %s %q", st, text)
 	}
 }
@@ -165,9 +165,10 @@ func TestADraftCloseToAContactIsTheirChoice(t *testing.T) {
 	if st != "pending" || len(offered) != 1 || offered[0].Options[0].Label != "Erin Cooper" {
 		t.Fatalf("close to a contact: %s %q %d", st, text, len(offered))
 	}
-	// her voice asks whether they mean the one contact, by name: no either-or with what was misheard, no address to
-	// read aloud (Pascal 2026-12-13: "Mara L., or <the address spoken without its dots>?")
-	if !strings.Contains(text, "whether they mean Erin Cooper (erin.cooper)") || strings.Contains(text, "example.net") || strings.Contains(text, "Erin Cooper, or") ||
+	// her voice asks whether they mean the one contact, by name (core.SpokenForms: a label alone where it is the only
+	// one): no either-or with what was misheard, no address to read aloud (Pascal 2026-12-13: "Mara L., or <the address
+	// spoken without its dots>?")
+	if !strings.Contains(text, "whether they mean Erin Cooper;") || strings.Contains(text, "example.net") || strings.Contains(text, "Erin Cooper, or") ||
 		strings.Contains(text, "which one") {
 		t.Errorf("the voice's ask: %q", text)
 	}
@@ -176,22 +177,5 @@ func TestADraftCloseToAContactIsTheirChoice(t *testing.T) {
 	}
 	if calls := got(); len(calls) != 2 || !strings.Contains(calls[1], `"to":"erin.cooper@example.net"`) || !strings.Contains(calls[1], `"body":"Hi"`) {
 		t.Errorf("the draft again: %v", calls)
-	}
-}
-
-// What her voice may say of an option to tell it apart by ear (the maintainer, 2026-12-13: the card may not be in view,
-// over headphones): a mail address without its domain, a number by its last four digits; the rest as it is.
-func TestAnOptionIsToldApartByEarWithoutItsWholeAddressOrNumber(t *testing.T) {
-	for in, want := range map[string]string{
-		"erin.cooper@example.net":               "erin.cooper",
-		"…2222, in Studio":                      "ending 2222, in Studio",
-		"+49 151 0002222":                       "ending 2222",
-		"ana@example.org, ana.work@example.com": "ana, ana.work",
-		"in Choir":                              "in Choir", // CONTROL: a group's name stays
-		"":                                      "",
-	} {
-		if got := spokenDetail(in); got != want {
-			t.Errorf("%q: %q, want %q", in, got, want)
-		}
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -120,15 +119,12 @@ func chooseOf(text string) (personChoose, bool) {
 // the first call's arguments and the chosen option's over them. → the task's status and words.
 func offerChoose(which func(core.Which) bool, tool string, c personChoose, args map[string]any, again func(map[string]any) (string, error)) (string, string) {
 	var opts []core.WhichOption
-	var spoken []string
+	var shown []core.CardOption
 	for _, o := range c.Options {
 		opts = append(opts, core.WhichOption{ID: o.ID, Label: o.Label, Detail: o.Detail, Args: o.Args})
-		w := o.Label
-		if d := spokenDetail(o.Detail); d != "" {
-			w += " (" + d + ")"
-		}
-		spoken = append(spoken, w)
+		shown = append(shown, core.CardOption{ID: o.ID, Label: o.Label, Detail: o.Detail})
 	}
+	spoken := core.SpokenForms(shown) // the words the card is heard by (the dialogue gate): one source
 	w := core.Which{What: c.What, Tool: tool, Options: opts, Multiple: c.Multiple, Again: func(chosen map[string]any) (string, error) {
 		merged := make(map[string]any, len(args)+len(chosen))
 		for k, v := range args {
@@ -150,37 +146,13 @@ func offerChoose(which func(core.Which) bool, tool string, c personChoose, args 
 	if len(spoken) == 1 {
 		ask = "ask the person whether they mean " + spoken[0] + "; what they said is not in the book and cannot be used"
 	}
-	const byEar = ". Say each so it can be told apart by ear: of an address only what comes before the @, of a number only its last four digits; never a whole address or number"
+	const byEar = ". Say each in these words (a name; where two share it, what tells them apart by ear); never a whole address or number"
 	if which == nil || !which(w) {
 		return "refused", "Not done: " + c.What + ": nothing can show the choice here; " + ask + byEar + ". Then call it again with the one they choose."
 	}
 	return "pending", "Not done yet: " + c.What + "? Her screens show the choice, but the person may not see it (headphones, the screen off); " +
 		ask + byEar + ". It goes only with the one they choose (a touch, or choose with their words); do not call it again for it."
 }
-
-// spokenDetail: an option's detail as her voice may say it: each mail address by what comes before its @, each number
-// by its last four digits ("ending 1234"); the rest (a group's name) as it is.
-func spokenDetail(d string) string {
-	d = mailAddress.ReplaceAllStringFunc(d, maskMail) // as her screens show it (contacts.go)
-	d = phoneNumber.ReplaceAllStringFunc(d, func(m string) string {
-		var digits []rune
-		for _, r := range m {
-			if r >= '0' && r <= '9' {
-				digits = append(digits, r)
-			}
-		}
-		if len(digits) > 4 {
-			digits = digits[len(digits)-4:]
-		}
-		return "ending " + string(digits)
-	})
-	return strings.TrimSpace(d)
-}
-
-var (
-	mailAddress = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
-	phoneNumber = regexp.MustCompile(`[+…]?\d[\d ().\-]{2,}\d`)
-)
 
 // withPersonAsks: a plugin's tools for her tasks (tied: judged first), each call's confirmed taken away, an
 // ask_person answer held for the person's yes, and a choose answer offered as a card (which).

@@ -164,7 +164,7 @@ func TestTwoOfOneNameAreACardAndTheChoiceSends(t *testing.T) {
 	send := p.chatSend(h).Call
 	st, text := send(tasks.WithTask(context.Background(), "t1"), map[string]any{"to": "Tomas", "text": "lunch is at one"})
 	if st != "pending" || len(offered) != 1 || len(out.got) != 0 || len(judged) != 0 || !strings.Contains(text, "Her screens show") ||
-		!strings.Contains(text, "which one: Tomas Brand (ending 2222, in Studio), or Tomas Okafor (ending 3333, in Studio)?") || strings.Contains(text, "…") { // CONTROL: two, which one (by ear: the last four digits)
+		!strings.Contains(text, "which one: Tomas Brand, or Tomas Okafor?") || strings.Contains(text, "…") || strings.Contains(text, "2222") { // CONTROL: two, which one (by name: the labels differ, no number said)
 		t.Fatalf("two of one name: %s %q offered %d sent %v judged %v", st, text, len(offered), out.got, judged)
 	}
 	w := offered[0]

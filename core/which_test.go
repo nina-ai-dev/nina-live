@@ -53,7 +53,7 @@ func TestSeveralAreACardAndTheChoiceCallsAgainWithItsOwnArguments(t *testing.T) 
 	}
 	c := screens[0][0]
 	if c.ID != WhichCard || c.Generation != "which-1" || c.Addressees[0] != "owner" || len(c.Options) != 2 ||
-		c.Options[0].ID != "wa-1" || c.Options[0].Meaning != "Erin Cooper, …1234, in Choir" || !strings.Contains(c.Premises[0], "which Erin") {
+		c.Options[0].ID != "wa-1" || c.Options[0].Meaning != "Erin Cooper" || !strings.Contains(c.Premises[0], "which Erin") {
 		t.Fatalf("the card: %+v", c)
 	}
 	for _, a := range []metishome.ChoiceAnswer{{Card: WhichCard, Generation: "which-0", Option: "wa-1"},

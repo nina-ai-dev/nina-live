@@ -12,6 +12,7 @@ package core
 import (
 	"encoding/json"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -150,6 +151,59 @@ func (k *Core) openViews() []CardView {
 	}
 	return out
 }
+
+// SpokenForms: each option of a card as her voice says it, and as the dialogue gate counts the card heard and an
+// answer naming it (each option's meaning; choice-cards explore run 1: the meaning was "Kit Ora, kit.ora@example.org",
+// never said, so no answer in words was ever heard). Every kind alike: an option's label alone; where labels repeat
+// within the card (two entries named Erin Cooper), the label and its detail as told apart by ear (SpokenDetail).
+func SpokenForms(opts []CardOption) []string {
+	n := map[string]int{}
+	for _, o := range opts {
+		n[strings.ToLower(strings.TrimSpace(o.Label))]++
+	}
+	out := make([]string, len(opts))
+	for i, o := range opts {
+		out[i] = o.Label
+		if d := SpokenDetail(o.Detail); d != "" && n[strings.ToLower(strings.TrimSpace(o.Label))] > 1 {
+			out[i] += ", " + d
+		}
+	}
+	return out
+}
+
+// choiceOptions: a card's options for her voice and the dialogue gate, each meaning its spoken form (SpokenForms).
+func choiceOptions(opts []CardOption) []metishome.ChoiceOption {
+	out := make([]metishome.ChoiceOption, len(opts))
+	for i, m := range SpokenForms(opts) {
+		out[i] = metishome.ChoiceOption{ID: opts[i].ID, Meaning: m}
+	}
+	return out
+}
+
+// SpokenDetail: an option's detail as her voice may say it: each mail address by what comes before its @, each number
+// by its last four digits ("ending 1234"); the rest (a group's name) as it is. Never a whole address or number (read
+// aloud, an address was mangled, Pascal 2026-12-13).
+func SpokenDetail(d string) string {
+	d = mailAddress.ReplaceAllStringFunc(d, func(a string) string { local, _, _ := strings.Cut(a, "@"); return local })
+	d = phoneNumber.ReplaceAllStringFunc(d, func(m string) string {
+		var digits []rune
+		for _, r := range m {
+			if r >= '0' && r <= '9' {
+				digits = append(digits, r)
+			}
+		}
+		if len(digits) > 4 {
+			digits = digits[len(digits)-4:]
+		}
+		return "ending " + string(digits)
+	})
+	return strings.TrimSpace(d)
+}
+
+var (
+	mailAddress = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+	phoneNumber = regexp.MustCompile(`[+…]?\d[\d ().\-]{2,}\d`)
+)
 
 // sentence: words as a question's sentence: its first letter capital, a question mark at its end.
 func sentence(s string) string {

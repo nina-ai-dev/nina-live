@@ -55,15 +55,16 @@ func (k *Core) offerWays(r plan.Result, role string) bool {
 		return false
 	}
 	seen := map[string]bool{}
-	var opts []metishome.ChoiceOption
+	var shown []CardOption
 	for i, p := range r.Plans {
 		l := wayLabel(p)
 		if l == "" || seen[l] {
 			return false
 		}
 		seen[l] = true
-		opts = append(opts, metishome.ChoiceOption{ID: fmt.Sprintf("way%d", i+1), Meaning: l})
+		shown = append(shown, CardOption{ID: fmt.Sprintf("way%d", i+1), Label: l})
 	}
+	opts := choiceOptions(shown)
 	k.ways.mu.Lock()
 	if k.ways.card != nil { // a newer plan's ways replace the ones asked
 		k.markCard(k.ways.card.ID, k.ways.card.Generation, CardReplaced, "", "")
