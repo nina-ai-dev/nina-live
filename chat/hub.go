@@ -241,11 +241,16 @@ func (tr Turn) Sent(t Target) {
 	}
 }
 
-// Answers: a send to t goes back to the person whose own direct message this turn is, in the chat they wrote it in:
-// their message is its provenance (dialogue's requested), not her reading of it. A group's turn never is (a send to
-// the group reaches the others in it), nor a send to anyone else, or to another chat.
+// Answers: a send to t goes back where this turn's message was written: a known person's direct chat, or the group
+// where she was addressed. That message is its provenance (dialogue's requested), not her reading of it; it is the
+// turn's answer, as the one she gives when her task ends (Pascal's lib, 2026-12-18: in a group, her send to the group
+// was held for a yes while her task's answer to it went). Never a send to anyone else or to another chat, nor in a
+// stranger's turn.
 func (tr Turn) Answers(t Target) bool {
-	return tr.Via == ViaDirect && t.Kind == Direct && t.Channel == tr.Channel && t.Chat == tr.Chat && tr.Chat != ""
+	if tr.Chat == "" || t.Channel != tr.Channel || t.Chat != tr.Chat {
+		return false
+	}
+	return tr.Via == ViaDirect && t.Kind == Direct || tr.Via == ViaGroup && t.Kind == Group
 }
 
 type turnKey struct{}

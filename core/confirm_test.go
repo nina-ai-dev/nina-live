@@ -186,8 +186,12 @@ func TestARequestedHoldGoesAtOnce(t *testing.T) {
 	if r.k.gate == nil {
 		t.Skip("no ontology")
 	}
+	var heldAs func(id, class string, requested bool) Held
 	h := func(id string, requested bool) Held {
-		return Held{ID: id, Demander: "plugin", Plugin: "chat", Tool: "chat_send", Deed: "tell", Class: "person", What: "send a word to Ana",
+		return heldAs(id, "person", requested)
+	}
+	heldAs = func(id, class string, requested bool) Held {
+		return Held{ID: id, Demander: "plugin", Plugin: "chat", Tool: "chat_send", Deed: "tell", Class: class, What: "send a word to Ana",
 			Requested: requested, Answer: func(string) (string, error) { return "sent", nil }}
 	}
 	if got := r.k.HoldForConfirmation(h("r-1", true)); got != "released" {
@@ -195,5 +199,11 @@ func TestARequestedHoldGoesAtOnce(t *testing.T) {
 	}
 	if got := r.k.HoldForConfirmation(h("r-2", false)); got != "asked" {
 		t.Errorf("CONTROL: not requested: %s, want asked", got)
+	}
+	if got := r.k.HoldForConfirmation(heldAs("r-3", "group", true)); got != "released" {
+		t.Errorf("the answer in the group where she was addressed: %s, want released", got)
+	}
+	if got := r.k.HoldForConfirmation(heldAs("r-4", "group", false)); got != "asked" {
+		t.Errorf("CONTROL: a send to a group, not requested: %s, want asked", got)
 	}
 }

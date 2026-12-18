@@ -179,7 +179,8 @@ func TestTwoOfOneNameAreACardAndTheChoiceSends(t *testing.T) {
 	}
 }
 
-// TestAReplyToWhoeverWroteIsTheirsToAsk: Pascal, 2026-12-17. A person wrote to her directly; her task answered and,
+// TestAReplyToWhoeverWroteIsTheirsToAsk: Pascal, 2026-12-17 (and the group, Pascal's lib, 2026-12-18: a send back to
+// the group where she was addressed is that turn's answer too). A person wrote to her directly; her task answered and,
 // beside its answer, sent them a word with chat_send: that send was held for their yes, so every reply asked "may I
 // send …?" and one such yes froze her WhatsApp. A send back to the person whose own direct message the task answers,
 // in the chat they wrote in, has their message as its provenance: held as Requested (her rules' by_request lets it
@@ -224,8 +225,12 @@ func TestAReplyToWhoeverWroteIsTheirsToAsk(t *testing.T) {
 	call("t-ana", "Bo")    // CONTROL: a third person
 	call("t-group", "Ana") // CONTROL: a group's turn
 	call("t-none", "Ana")  // CONTROL: no turn behind the task
-	if len(held) != 4 || !held[0].Requested || held[0].Class != "person" {
+	call("t-group", "Studio")
+	if len(held) != 5 || !held[0].Requested || held[0].Class != "person" {
 		t.Fatalf("the reply to Ana: %+v", held)
+	}
+	if !held[4].Requested || held[4].Class != "group" { // Pascal's lib, 2026-12-18: the answer in the group, held for a yes
+		t.Errorf("the answer in the group where she was addressed: %+v", held[4])
 	}
 	for i, why := range []string{"a third person", "a group's turn", "no turn"} {
 		if held[i+1].Requested {
@@ -248,7 +253,7 @@ func (s *sentLocked) Send(_ context.Context, c, text, _ string) (string, error) 
 func (s *sentLocked) Typing(context.Context, string) {}
 func (s *sentLocked) all() []string                  { s.mu.Lock(); defer s.mu.Unlock(); return slices.Clone(s.got) }
 
-// TestOneTurnGetsOneAnswerInItsChat: Pascal, 2026-12-17. A person wrote to her; her task sent them a word with
+// TestOneTurnGetsOneAnswerInItsChat (and in a group where she is addressed: Pascal's lib, 2026-12-18): Pascal, 2026-12-17. A person wrote to her; her task sent them a word with
 // chat_send and then answered, so they got two of one thing. A send in the task that Answers its turn (back to whoever
 // wrote, where they wrote) is the turn's answer: the task's own answer is not sent again. CONTROL: a send to a third
 // person in a task leaves that task's answer in place.
@@ -316,5 +321,13 @@ func TestOneTurnGetsOneAnswerInItsChat(t *testing.T) {
 	}
 	if got := wait(3); len(got) != 3 || got[1] != ana+"|added" || got[2] != bo+"|I've added them" {
 		t.Errorf("CONTROL: Bo's turn: sent %q, want the send to Ana and Bo's answer", got)
+	}
+	// the group where she is addressed (Pascal's lib, 2026-12-18): her send to it is the turn's answer, sent once
+	sendTo["Nina, what time is it?"] = "Studio"
+	if got, err := h.In("whatsapp", []byte(`{"chat":"g1","chat_name":"Studio","kind":"group","id":"g9","sender":"`+bo+`","from":"Bo Okafor","text":"Nina, what time is it?"}`)); err != nil || got != chat.Answering {
+		t.Fatalf("the group's message: %q %v", got, err)
+	}
+	if got := wait(4); len(got) != 4 || got[3] != "g1|added" {
+		t.Errorf("the group's turn: sent %q, want her send to the group only", got)
 	}
 }

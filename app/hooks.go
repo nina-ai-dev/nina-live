@@ -20,7 +20,7 @@ type pluginHooks struct {
 	task    func(ctx context.Context, goal string) (string, error)
 	event   func(kind string, data map[string]any)
 	changed func()
-	turns   sync.Map // a task's id → the turn of a known person's direct message behind it (turnOf)
+	turns   sync.Map // a task's id → the turn of a known person's direct message, or a group's, behind it (turnOf)
 }
 
 // give puts the hooks into each active plugin's Env.
@@ -33,8 +33,8 @@ func (h *pluginHooks) give(active []registry.Active) {
 	}
 }
 
-// turnOf: the turn of a known person's direct message behind a task (chat.TurnOf), by the task's id: where a reply to
-// them goes back to (chat.Turn.Answers).
+// turnOf: the turn of a known person's direct message, or a group's, behind a task (chat.TurnOf), by the task's id:
+// where its answer goes back to (chat.Turn.Answers).
 func (h *pluginHooks) turnOf(task string) (chat.Turn, bool) {
 	t, ok := h.turns.Load(task)
 	if !ok {
@@ -81,7 +81,7 @@ func (h *pluginHooks) useCore(k *core.Core) {
 	}
 	h.task = func(ctx context.Context, goal string) (string, error) {
 		t := k.Tasks.Delegate(goal, tasks.Quiet)
-		if tr, ok := chat.TurnOf(ctx); ok && tr.Via == chat.ViaDirect {
+		if tr, ok := chat.TurnOf(ctx); ok && tr.Via != "" { // a known person's or a group's: a stranger's is none
 			h.turns.Store(t.ID, tr)
 			defer h.turns.Delete(t.ID)
 		}
