@@ -33,6 +33,9 @@ type Hooks struct {
 	// direct (a known person's direct message: their own chat with her number, or somebody of a group of hers) or
 	// group_chat (never a person's yes: her rules refuse it). → whether the words were taken as an answer.
 	Confirm func(via, words string) bool
+	// Here: who is here (her persona, or one standing in for her): the name she goes by, the names that call her, and
+	// the other personas' names, which are not hers while it is here (nil: Nina, the channel's names alone).
+	Here func() (name string, names, others []string)
 }
 
 // sleep waits out a chat's MinGap (a test's: none).
@@ -190,6 +193,7 @@ func (h *Hub) In(name string, b []byte) (string, error) {
 	h.mu.Lock()
 	set, names := c.set, c.names
 	h.mu.Unlock()
+	names = h.namesNow(set, names)
 	why := addressed(&m, set, names)
 	h.someoneElse(c, m)
 	if err := h.st.keep(name, m, now); err != nil {
@@ -294,6 +298,36 @@ func (h *Hub) known(channel, sender string, groups []string) bool {
 		}
 	}
 	return false
+}
+
+// namesNow: the words that name her in a group now: the channel's, and who is here's own; another persona's never
+// (Elio standing in answers to "Elio", not to "Nina": the plan of s-d94b4fc0, Pascal's lib 2026-12-18).
+func (h *Hub) namesNow(set Settings, channels *regexp.Regexp) *regexp.Regexp {
+	if h.h.Here == nil {
+		return channels
+	}
+	_, mine, others := h.h.Here()
+	not := map[string]bool{}
+	for _, o := range others {
+		not[strings.ToLower(strings.TrimSpace(o))] = true
+	}
+	var words []string
+	for _, w := range append(append([]string(nil), set.Names...), mine...) {
+		if !not[strings.ToLower(strings.TrimSpace(w))] {
+			words = append(words, w)
+		}
+	}
+	return namesRe(words)
+}
+
+// herName: the name she goes by now (who is here's), "Nina" without one.
+func (h *Hub) herName() string {
+	if h.h.Here != nil {
+		if n, _, _ := h.h.Here(); strings.TrimSpace(n) != "" {
+			return n
+		}
+	}
+	return "Nina"
 }
 
 // addressed: whether a message is hers to answer (m.Addressed), and when it names her but she will not, why.
@@ -484,7 +518,7 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		h.event(c, "chat_asked", map[string]any{"channel": c.name, "chat": m.ChatName, "from": m.SenderName, "text": m.Text})
 		text, err := "", errors.New("no task runner (her config's tasks:)")
 		if h.h.Task != nil {
-			text, err = h.h.Task(ctx, Goal(title, m, recent))
+			text, err = h.h.Task(ctx, Goal(title, h.herName(), m, recent))
 		}
 		written()
 		if turn.answered.Load() { // a send in the task was its answer: sent once, and logged as it
@@ -541,7 +575,7 @@ func (h *Hub) sent(ctx context.Context, c *channel, m Msg, text, reply string) e
 	if id == "" {
 		id = fmt.Sprintf("nina-%d", h.h.Now().UnixNano())
 	}
-	mine := Msg{Channel: c.name, Chat: m.Chat, ChatName: m.ChatName, Kind: m.Kind, ID: id, SenderName: "Nina", Text: text, Type: "text",
+	mine := Msg{Channel: c.name, Chat: m.Chat, ChatName: m.ChatName, Kind: m.Kind, ID: id, SenderName: h.herName(), Text: text, Type: "text",
 		At: h.h.Now().Unix(), ReplyTo: reply, FromHer: true}
 	if err := h.st.keep(c.name, mine, h.h.Now()); err != nil {
 		h.h.Logf("chat %s: her answer not kept: %v", c.name, err)
@@ -682,7 +716,7 @@ func (h *Hub) Read(channel, chat string, n int) string {
 			if i == 10 {
 				break
 			}
-			out = append(out, h.titleOf(g.c.channel)+", "+firstOf(g.c.Name, "a chat")+": "+strings.TrimPrefix(Line(g.m, "Nina"), "- "))
+			out = append(out, h.titleOf(g.c.channel)+", "+firstOf(g.c.Name, "a chat")+": "+strings.TrimPrefix(Line(g.m, h.herName()), "- "))
 		}
 		return strings.Join(out, "\n")
 	}
@@ -691,7 +725,7 @@ func (h *Hub) Read(channel, chat string, n int) string {
 		if strings.EqualFold(c.Name, want) || c.Chat.Chat == want {
 			var out []string
 			for _, m := range h.st.recent(c.channel, c.Chat.Chat, n) {
-				out = append(out, Line(m, "Nina"))
+				out = append(out, Line(m, h.herName()))
 			}
 			if len(out) == 0 {
 				return "nothing written there yet"

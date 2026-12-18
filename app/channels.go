@@ -41,7 +41,7 @@ func (p *procs) chatHub() (*chat.Hub, error) {
 	if path == "" {
 		path = filepath.Join(filepath.Dir(p.data), "chat.db")
 	}
-	h, err := chat.Open(path, chat.Hooks{Task: p.task, Logf: p.logf, Confirm: p.confirmFrom,
+	h, err := chat.Open(path, chat.Hooks{Task: p.task, Logf: p.logf, Confirm: p.confirmFrom, Here: p.hereNow,
 		Event: func(plugin, kind string, data map[string]any) {
 			if p.event == nil {
 				return

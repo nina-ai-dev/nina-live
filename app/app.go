@@ -846,6 +846,16 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		if k != nil {
 			k.SetHere(a.personas.wakeWord) // the name of who is here, in her lines and her words' addresses
 		}
+		if a.procs != nil { // and in her chats: the name she answers as, the names that call her there
+			ph := a.personas
+			a.procs.setHere(func() (string, []string, []string) {
+				b := ph.Active()
+				if b == nil {
+					return "", nil, nil
+				}
+				return b.Said, b.Names, ph.othersThan(b)
+			})
+		}
 	}
 	if choosing || cc.ChoiceHooks != nil {
 		k.Cfg.OnChoiceCards = publishChoices(d, a.gate, choosing)

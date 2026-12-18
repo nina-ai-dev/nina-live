@@ -177,9 +177,9 @@ func namesRe(names []string) *regexp.Regexp {
 // Busy is her word when no answer came in time (her models overloaded).
 const Busy = "Sorry, I can't think straight right now (my models are overloaded). Please ask me again in a few minutes."
 
-// Goal is her task for a message she answers: who wrote, where, what, and the chat's last messages (recent, oldest
-// first, the message last).
-func Goal(title string, m Msg, recent []Msg) string {
+// Goal is her task for a message she answers, as me (who is here: Nina, or one standing in): who wrote, where, what,
+// and the chat's last messages (recent, oldest first, the message last).
+func Goal(title, me string, m Msg, recent []Msg) string {
 	where := "directly"
 	if m.Kind == Group {
 		where = fmt.Sprintf("in the %s group %q", title, m.ChatName)
@@ -196,12 +196,12 @@ func Goal(title string, m Msg, recent []Msg) string {
 	}
 	var lines []string
 	for _, r := range recent {
-		lines = append(lines, Line(r, "you (Nina)"))
+		lines = append(lines, Line(r, "you ("+me+")"))
 	}
 	return fmt.Sprintf("%s: %s wrote to you %s: %s.\nThe chat's last messages, oldest first:\n%s\n"+
-		"Answer them as Nina in one short %s message: plain text, no markdown, in their language. Use your tools "+
+		"Answer them as %s in one short %s message: plain text, no markdown, in their language. Use your tools "+
 		"when the request needs them (the calendar, the tasks, timers, the web). Your answer is sent as it is: only the message.",
-		title, firstOf(m.SenderName, "someone"), where, said, strings.Join(lines, "\n"), title)
+		title, firstOf(m.SenderName, "someone"), where, said, strings.Join(lines, "\n"), me, title)
 }
 
 // Line is one message as she reads it: "- Ana (Mon 15:04): text".

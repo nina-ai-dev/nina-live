@@ -512,3 +512,62 @@ func TestMessagesWhileSheAnswersWaitForIt(t *testing.T) {
 		t.Errorf("answers sent: %q, want 3 (the first, hello's, the three's)", sent)
 	}
 }
+
+// TestWhoIsHereIsWhoTheyCall: her names in a group are the channel's (the number's own: "Vlad" on a person's number)
+// and who is here's; another persona's are not hers while it stands in (the plan of s-d94b4fc0, layer 2.2; Pascal's
+// lib, 2026-12-18: Elio here, her message kept as from "Nina"). With Elio here: "Elio, …" is answered, as Elio (her
+// task's words, her kept message's name); "Nina, …" is not. CONTROL: with Nina here, the reverse; "Vlad" both times.
+func TestWhoIsHereIsWhoTheyCall(t *testing.T) {
+	MinGapOff(t)
+	r := newRig(t)
+	r.choose(t, "-100")
+	vlad := "Vlad"
+	if err := r.h.Set("telegram", Change{Names: &vlad}); err != nil {
+		t.Fatal(err)
+	}
+	here := func(name string, names, others []string) {
+		r.mu.Lock()
+		r.h.h.Here = func() (string, []string, []string) { return name, names, others }
+		r.mu.Unlock()
+	}
+	n := 0
+	ask := func(text string) string {
+		n++
+		got := r.in(t, grp(fmt.Sprint("w", n), text, ""))
+		r.wait()
+		return got
+	}
+	here("Elio", []string{"Elio"}, []string{"Nina"})
+	if got := ask("Elio, what time is it?"); got != Answering {
+		t.Errorf("Elio here, called Elio: %q", got)
+	}
+	if got := ask("Nina, what time is it?"); got != Kept {
+		t.Errorf("Elio here, called Nina: %q, want kept", got)
+	}
+	if got := ask("Vlad, are you there?"); got != Answering {
+		t.Errorf("Elio here, the channel's own name: %q", got)
+	}
+	r.mu.Lock()
+	goal := r.goals[0]
+	r.mu.Unlock()
+	if !strings.Contains(goal, "Answer them as Elio ") {
+		t.Errorf("her task's words, Elio here: %q", goal)
+	}
+	if read := r.h.Read("telegram", "Office", 10); !strings.Contains(read, "- Elio (") || strings.Contains(read, "- Nina (") {
+		t.Errorf("her kept answer's name, Elio here: %q", read)
+	}
+
+	here("Nina", []string{"Nina"}, []string{"Elio"}) // CONTROL
+	r.mu.Lock()
+	r.now = r.now.Add(time.Hour) // past the run of her answers in a row
+	r.mu.Unlock()
+	if got := ask("Nina, what time is it?"); got != Answering {
+		t.Errorf("CONTROL: Nina here, called Nina: %q", got)
+	}
+	if got := ask("Elio, what time is it?"); got != Kept {
+		t.Errorf("CONTROL: Nina here, called Elio: %q, want kept", got)
+	}
+	if got := ask("Vlad, are you there?"); got != Answering {
+		t.Errorf("CONTROL: Nina here, the channel's own name: %q", got)
+	}
+}
