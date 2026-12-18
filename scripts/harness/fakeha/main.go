@@ -229,6 +229,52 @@ func clone(s map[string]any) map[string]any {
 
 func num(v any) (float64, bool) { x, ok := v.(float64); return x, ok }
 
+// presets: the preset modes a fan takes (its preset_modes).
+func (f *ha) presets(id string) map[string]bool {
+	out := map[string]bool{}
+	s := f.get(id)
+	if s == nil {
+		return out
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	l, _ := s["attributes"].(map[string]any)["preset_modes"].([]any)
+	for _, x := range l {
+		if p, ok := x.(string); ok {
+			out[p] = true
+		}
+	}
+	return out
+}
+
+// unitFans: the other fans with presets on the device fan ID is on: a unit whose preset is one for all its fans, as a
+// Prana recuperator's supply and extract fans are (nina-ha-plugin sets it once, on the supply fan).
+func (f *ha) unitFans(id string) []string {
+	f.mu.Lock()
+	dev := ""
+	ents, _ := f.reg["config/entity_registry/list"].([]any)
+	for _, e := range ents {
+		if m, _ := e.(map[string]any); m["entity_id"] == id {
+			dev, _ = m["device_id"].(string)
+		}
+	}
+	var out []string
+	for _, e := range ents {
+		m, _ := e.(map[string]any)
+		if o, _ := m["entity_id"].(string); dev != "" && m["device_id"] == dev && o != id && strings.HasPrefix(o, "fan.") {
+			out = append(out, o)
+		}
+	}
+	f.mu.Unlock()
+	var fans []string
+	for _, o := range out {
+		if len(f.presets(o)) > 0 {
+			fans = append(fans, o)
+		}
+	}
+	return fans
+}
+
 // serve: what Home Assistant's service does to the invented entity (its state, as the device would report it).
 func (f *ha) serve(svc string, a map[string]any) (int, string) {
 	ids := []string{}
@@ -291,6 +337,8 @@ func (f *ha) serve(svc string, a map[string]any) (int, string) {
 			state = "on"
 			if p, ok := a["preset_mode"].(string); ok {
 				attrs["preset_mode"] = p
+			} else if dom == "fan" && s["state"] == "off" && f.presets(id)["normal"] {
+				attrs["preset_mode"] = "normal" // a unit started again is at normal (the Prana's: hamod/device.go)
 			}
 		case "light.toggle", "switch.toggle", "fan.toggle":
 			if s["state"] == "on" {
@@ -301,6 +349,9 @@ func (f *ha) serve(svc string, a map[string]any) (int, string) {
 		case "fan.set_preset_mode":
 			state = "on"
 			attrs["preset_mode"] = a["preset_mode"]
+			for _, o := range f.unitFans(id) { // one preset for the unit: every fan of its device (the Prana's)
+				f.set(o, "on", map[string]any{"preset_mode": a["preset_mode"]})
+			}
 		case "fan.set_percentage":
 			if v, ok := num(a["percentage"]); ok {
 				attrs["percentage"] = v

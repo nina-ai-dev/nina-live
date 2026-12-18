@@ -142,3 +142,41 @@ func TestTheLogGivesEachCallOnce(t *testing.T) {
 		t.Fatalf("CONTROL: read again, the log is empty: %q", body)
 	}
 }
+
+// A recuperator's preset is one for the unit, as the Prana the home-assistant plugin is written against
+// (nina-ha-plugin hamod/device.go: the preset set once, on the supply fan; normal as off then on): set on one fan it
+// is every fan's of its device, and a fan started again from off is at normal (the live suite's air3, 2026-12-16:
+// "back to normal" left the supply fan at night here, while the plugin did what the unit needs). CONTROLS: the other
+// recuperator's fans keep their preset; a fan turned on with a preset named takes that one.
+func TestAUnitsPresetIsOneForItsFans(t *testing.T) {
+	s, f := server(t)
+	preset := func(e string) any { return f.get(e)["attributes"].(map[string]any)["preset_mode"] }
+	svc := func(name, body string) {
+		t.Helper()
+		if code, b := call(t, s, token, "POST", "/api/services/fan/"+name, body); code != 200 {
+			t.Fatalf("%s: %d %s", name, code, b)
+		}
+	}
+	lr, br := "fan.living_room_recuperator_", "fan.bedroom_recuperator_"
+	svc("set_preset_mode", `{"entity_id":"`+br+`supply_fan","preset_mode":"boost"}`)
+	svc("set_preset_mode", `{"entity_id":"`+lr+`supply_fan","preset_mode":"night"}`)
+	if preset(lr+"supply_fan") != "night" || preset(lr+"extract_fan") != "night" {
+		t.Errorf("night on the supply fan: supply %v, extract %v", preset(lr+"supply_fan"), preset(lr+"extract_fan"))
+	}
+	if preset(br+"extract_fan") != "boost" {
+		t.Errorf("CONTROL: the bedroom unit's extract fan is %v", preset(br+"extract_fan"))
+	}
+	for _, op := range []string{"turn_off", "turn_on"} {
+		for _, fan := range []string{"supply_fan", "extract_fan"} {
+			svc(op, `{"entity_id":"`+lr+fan+`"}`)
+		}
+	}
+	if preset(lr+"supply_fan") != "normal" || preset(lr+"extract_fan") != "normal" {
+		t.Errorf("started again: supply %v, extract %v", preset(lr+"supply_fan"), preset(lr+"extract_fan"))
+	}
+	svc("turn_off", `{"entity_id":"`+lr+`supply_fan"}`)
+	svc("turn_on", `{"entity_id":"`+lr+`supply_fan","preset_mode":"boost"}`)
+	if preset(lr+"supply_fan") != "boost" {
+		t.Errorf("CONTROL: turned on with boost: %v", preset(lr+"supply_fan"))
+	}
+}
