@@ -17,6 +17,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -307,7 +308,7 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 				p.Also = strs(v)
 			case "act":
 				p.Act = strings.ToLower(strings.TrimSpace(str(v)))
-			case "to":
+			case SaidTo:
 				p.To = strings.ToLower(strings.TrimSpace(str(v)))
 			case "force": // the gate's own: never the model's to set
 			default:
@@ -359,6 +360,34 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 			}
 		}
 		return res
+	}
+}
+
+// Addressed puts the addressee's check alone in front of a voice tool the gate does not otherwise judge (her screen,
+// her lists, her reads: every tool of hers made on the person's words): a call made on words said to someone else is
+// not hers, whatever the tool, and is refused quietly. Her own showing (no request, what she talks about) is said to
+// the person or to everyone, and passes; none named: as before. The argument is the gate's; the rest goes to the tool.
+func (g *Gate) Addressed(name string, fn ToolFunc) ToolFunc {
+	return func(ctx context.Context, args map[string]any) map[string]any {
+		to, named := args[SaidTo]
+		if named {
+			args = maps.Clone(args)
+			delete(args, SaidTo)
+		}
+		if strings.ToLower(strings.TrimSpace(str(to))) != AddressedOther {
+			return fn(ctx, args)
+		}
+		turn := ""
+		if t := g.current(); t != nil {
+			turn = t.ID
+		}
+		v := Verdict{Rejected, SaidToOther}
+		g.rec("verdict", turn, map[string]any{"tool": name, "outcome": v.Outcome, "reason": v.Reason, "enforced": g.Enforce})
+		RecordToolVerdict(ctx, "dialogue", v.Outcome, v.Reason, g.Enforce)
+		if !g.Enforce {
+			return fn(ctx, args)
+		}
+		return refusal(v)
 	}
 }
 

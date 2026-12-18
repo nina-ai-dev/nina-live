@@ -285,7 +285,7 @@ func TestARequestSaidToSomeoneElseIsNotHers(t *testing.T) {
 		turn(g, "u1", words, false)
 		args := map[string]any{"intent": "DIMMER", "act": "request", "evidence": "turn that down a little"}
 		if c.to != nil {
-			args["to"] = c.to
+			args[SaidTo] = c.to
 		}
 		r := call(g, f, args)
 		if got := last(s); got != c.want {
@@ -300,6 +300,45 @@ func TestARequestSaidToSomeoneElseIsNotHers(t *testing.T) {
 		}
 		if c.want == Committed && *calls != 1 {
 			t.Errorf("CONTROL to %v: not done", c.to)
+		}
+	}
+}
+
+// Every other tool of hers made on the person's words carries the addressee too (Addressed): said to someone else, it
+// is refused quietly and not run, whatever the tool (case 6: "Nina picked this photo… but Elena, …" closed and showed
+// photos on her screen). CONTROLS: her own showing said to the person, or to everyone, runs (without the gate's
+// argument); none named runs as before; with the gate not enforced, it runs and the verdict is only recorded.
+func TestAnyToolOfHersMadeOnWordsToSomeoneElseIsNotRun(t *testing.T) {
+	for _, c := range []struct {
+		to      any
+		enforce bool
+		runs    bool
+	}{{"someone else", true, false}, {"you", true, true}, {"everyone", true, true}, {nil, true, true}, {"someone else", false, true}} {
+		g, s, _ := setup(c.enforce)
+		var got map[string]any
+		f := g.Addressed("screen", func(_ context.Context, a map[string]any) map[string]any {
+			got = a
+			return map[string]any{"status": "done", "text": "the photos are on the screen"}
+		})
+		turn(g, "u1", "Nina picked this photo, but Elena, turn that down a little.", false)
+		args := map[string]any{"show": "photos"}
+		if c.to != nil {
+			args[SaidTo] = c.to
+		}
+		r := f(context.Background(), args)
+		if (got != nil) != c.runs {
+			t.Errorf("said to %v (enforced %v): ran %v", c.to, c.enforce, got != nil)
+		}
+		if _, leaked := got[SaidTo]; leaked {
+			t.Errorf("said to %v: the gate's argument reached the tool: %v", c.to, got)
+		}
+		if !c.runs {
+			if quiet, _ := r[dialogue.QuietField].(bool); !quiet || r["status"] != "refused" || last(s) != Rejected {
+				t.Errorf("said to someone else: not refused quietly: %v %v", r, s.verdicts)
+			}
+		}
+		if c.to == "someone else" && !c.enforce && last(s) != Rejected {
+			t.Errorf("CONTROL: shadow: the verdict was not recorded: %v", s.verdicts)
 		}
 	}
 }

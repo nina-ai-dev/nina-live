@@ -15,7 +15,7 @@ func TestEveryVoiceCallMustQuoteTheirWords(t *testing.T) {
 	} {
 		got, _ := withEvidence(s).(map[string]any)
 		req, _ := got["required"].([]any)
-		for _, want := range []any{"act", "to", "evidence"} {
+		for _, want := range []any{"act", "said_to", "evidence"} {
 			if !slices.Contains(req, want) {
 				t.Errorf("%v: required %v, no %v", s, req, want)
 			}

@@ -13,7 +13,7 @@ import "context"
 // 2026-12-13, both said as the request). Her rules take it as hers: a mild one done, a lasting one held for a yes.
 var Forces = []string{"request", "question", "supposition", "condition", "withdrawal", "report", "farewell", "statement", "step"}
 
-// Addressees: whom the person's turn was said to, as its interpreter names it with each call (the argument "to"; the
+// Addressees: whom the person's turn was said to, as its interpreter names it with each call (the argument SaidTo; the
 // dialogue act's addressee, ISO 24617-2). A turn said to someone else is theirs, whatever it names and even with her
 // name in it (claudia's voice explorer, 2026-12-18, case 6: "Nina picked this photo… but Elena, turn that down a
 // little" woke her on her name, and she put photos on the screen and asked a light dimmed). The gate reads no words to
@@ -26,6 +26,10 @@ const (
 	AddressedOther = "someone else"
 	AddressedAll   = "everyone"
 )
+
+// SaidTo is the calls' argument that names the addressee: not "to", which tools of hers take for a recipient (a mail's,
+// a card's route).
+const SaidTo = "said_to"
 
 // SaidToOther: the gate's reason for a request said to someone else. Its refusal owes the person nothing (quiet: her
 // voice is not asked to say a word of it, fsttm-live's dialogue.QuietField).

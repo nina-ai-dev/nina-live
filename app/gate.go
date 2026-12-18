@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"strings"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
@@ -84,7 +85,11 @@ func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core) dialogue.To
 	}
 	for _, tl := range t.Decls {
 		for _, d := range tl.FunctionDeclarations {
-			if !asks[d.Name] {
+			if !asks[d.Name] { // every other tool of hers: the addressee alone (Addressed); one that has it already as is
+				if f := t.Funcs[d.Name]; f != nil && !hasProperty(d.ParametersJsonSchema, dialoguegate.SaidTo) {
+					d.ParametersJsonSchema = withAddressee(d.ParametersJsonSchema)
+					t.Funcs[d.Name] = g.Addressed(d.Name, f)
+				}
 				continue
 			}
 			d.ParametersJsonSchema = withEvidence(d.ParametersJsonSchema)
@@ -94,6 +99,39 @@ func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core) dialogue.To
 		}
 	}
 	return t
+}
+
+// addressee: the argument that names whom the person's turn was said to (dialoguegate.SaidTo), told once in Acts.
+func addressee() map[string]any {
+	tos := make([]any, len(dialoguegate.Addressees))
+	for i, a := range dialoguegate.Addressees {
+		tos[i] = a
+	}
+	return map[string]any{"type": "string", "enum": tos, "description": "whom the person's turn was said to (Acts)"}
+}
+
+// withAddressee: a tool's schema with the addressee beside its own arguments, not required (none named: as before).
+func withAddressee(schema any) any {
+	s, ok := schema.(map[string]any)
+	if !ok {
+		return schema
+	}
+	out := maps.Clone(s)
+	props := map[string]any{}
+	if p, ok := s["properties"].(map[string]any); ok {
+		maps.Copy(props, p)
+	}
+	props[dialoguegate.SaidTo] = addressee()
+	out["properties"] = props
+	return out
+}
+
+// hasProperty: does the schema declare the argument already?
+func hasProperty(schema any, name string) bool {
+	s, _ := schema.(map[string]any)
+	p, _ := s["properties"].(map[string]any)
+	_, ok := p[name]
+	return ok
 }
 
 func withEvidence(schema any) any {
@@ -119,17 +157,13 @@ func withEvidence(schema any) any {
 	// some twenty tools (the user, 2026-12-14, "please check tokens they occupy": they were about 9 000 of the 18 500
 	// tokens her voice's tools cost on every call)
 	props["act"] = map[string]any{"type": "string", "enum": acts, "description": "what the person's turn was, for this call (Acts)"}
-	tos := make([]any, len(dialoguegate.Addressees))
-	for i, a := range dialoguegate.Addressees {
-		tos[i] = a
-	}
-	props["to"] = map[string]any{"type": "string", "enum": tos, "description": "whom the person's turn was said to (Acts)"}
+	props[dialoguegate.SaidTo] = addressee()
 	props["for_minutes"] = map[string]any{"type": "number", "description": "only for a limited time they asked for: its minutes (Acts)"}
 	// act and evidence are required on every call: a model fills a required field far more often than it follows a
 	// sentence asking for it (before 2026-12-16, 56 of 89 logged requests came with no quote, and a request with none
 	// is now held for the person's yes: s-2d98c0b9 step 6 slice 2)
 	req, _ := s["required"].([]any)
-	out["required"] = append(append([]any{}, req...), "act", "to", "evidence")
+	out["required"] = append(append([]any{}, req...), "act", dialoguegate.SaidTo, "evidence")
 	props["evidence"] = map[string]any{"type": "string", "description": "their words this call is about, quoted exactly (Acts)"}
 	props["also"] = map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 		"description": "other steps their words name that this call does not do (Acts)"}

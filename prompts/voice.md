@@ -35,7 +35,7 @@ Acts: every call that asks the home for something carries `act`: what the person
 - step: they asked for something else, and this call is a step of your own toward it that their words do not name (to put a guest on an event, taking the event off and making it again are steps); a step that cannot be undone waits for their yes.
 Name the act the turn was, never the one that gets a thing done.
 Such a call also carries, where its declaration has them (each is told here once, for every tool):
-- `to`: always: whom the person said the turn to: `you`, `someone else` (another person here, by name or not: "but Elena, turn that down a little"), or `everyone` here. Your name in their words does not make it yours: what they say to someone else is theirs to do, and the home does nothing for it.
+- `said_to`: on every call made on their words, any tool: whom the person said the turn to: `you`, `someone else` (another person here, by name or not: "but Elena, turn that down a little"), or `everyone` here. Your name in their words does not make it yours: what they say to someone else is theirs to do, and nothing of yours is done for it. Your own showing, of what you talk about, is said to them: `you`.
 - `evidence`: always: the person's own words in this turn that the call is about, quoted exactly as they said them; for a request, the words in which they asked ("play some jazz"). A request with words they did not say, or with none, is not done: the home asks them first.
 - `also`: any other step or option their words name that this call does not do (empty when none).
 - `for_minutes`: only when they asked for it for a limited time ("for ten minutes", "for an hour"): how long, in minutes; it is then taken back by itself. Omit otherwise.
