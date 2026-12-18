@@ -219,3 +219,21 @@ func TestTheRoutinesCardsButtons(t *testing.T) {
 		}
 	}
 }
+
+// TestARoutinesWaitWakesItAndItGoesOn: with the real world and rules. A routine's wait ends on the world's schedule,
+// and its next step is done. Seen on Pascal (2026-12-18): the wake came inside the world's Apply, the routines host
+// took the wait off the schedule there (Apply again, its lock held: the world and the routines stopped, her
+// routines tool hung). CONTROL: the step before the wait rings.
+func TestARoutinesWaitWakesItAndItGoesOn(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.Routines == nil {
+		t.Skip("the composition has no routines member")
+	}
+	homeCall(t, r.k, "home_routines", map[string]any{"intent": "PROPOSE", "name": "Steps", "minutes": 0.02,
+		"steps": `[{"card":"home_timers","intent":"SET","minutes":0.01,"subject":"routine one"},{"wait":0.02},` +
+			`{"card":"home_timers","intent":"SET","minutes":0.01,"subject":"routine two"}]`})
+	homeCall(t, r.k, "home_routines", map[string]any{"intent": "KEEP"})
+	waitHeard(t, r.v, "Time's up: routine one")
+	waitHeard(t, r.v, "Time's up: routine two")
+	homeCall(t, r.k, "home_routines", map[string]any{"intent": "OFF", "name": "steps"})
+}

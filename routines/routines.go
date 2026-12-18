@@ -386,7 +386,21 @@ func (h *Host) Changed(c sw.Changed) {
 	h.fired(c.Watch.Slot, words)
 }
 
+// fired is called from inside the world's Apply (its schedule's or its watches' firing), the world's lock held: what
+// it changes in the schedule or the watches (Apply again) is done after, on its own goroutine, once that Apply has
+// returned. Done here, it waited on the lock its own caller held: the world and the routines stopped (Pascal,
+// 2026-12-18: a routine's wait woke, and her routines tool hung).
 func (h *Host) fired(slot, words string) {
+	var after []func()
+	defer func() {
+		if len(after) > 0 {
+			go func() {
+				for _, f := range after {
+					f()
+				}
+			}()
+		}
+	}()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	kind, id, _ := strings.Cut(slot, ":")
@@ -397,9 +411,13 @@ func (h *Host) fired(slot, words string) {
 			return
 		}
 		if d.When.Sun != "" { // tomorrow's
-			if err := h.setMoment(d); err != nil {
-				h.record(Event{Kind: "ignored", ID: id, Moment: words, Why: err.Error()})
-			}
+			after = append(after, func() {
+				if err := h.setMoment(d); err != nil {
+					h.mu.Lock()
+					h.record(Event{Kind: "ignored", ID: id, Moment: words, Why: err.Error()})
+					h.mu.Unlock()
+				}
+			})
 		}
 		// its own gap ("at most once in …"): too soon after its last start, this moment is let go. A change that
 		// flaps is the watch's to hold back (its margin, its held-for), not this
@@ -424,7 +442,7 @@ func (h *Host) fired(slot, words string) {
 		h.queue = append(h.queue, moment{id, words})
 	case "w": // a waiting run's wake: whichever came first, the change or the time
 		if r := h.runs[id]; r != nil && r.state == "waiting" {
-			h.unwait(id)
+			after = append(after, func() { h.unwait(id) })
 			h.lines = append(h.lines, "+reported(wake,"+id+")")
 		}
 	}
