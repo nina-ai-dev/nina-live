@@ -6,6 +6,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,11 +48,31 @@ func TestPluginCards(t *testing.T) {
 	var web struct {
 		Addr   string            `yaml:"addr"`
 		Static map[string]string `yaml:"static"`
+		Guests map[string]any    `yaml:"guests"`
 	}
 	n := blocks["web"]
 	n.Decode(&web)
 	if web.Addr != "127.0.0.1:8770" || web.Static["/nina/"] != "/srv/nina" || web.Static["/plugins/"] != webDir || web.Static["/metis/"] != ws {
 		t.Errorf("served: %+v", web)
+	}
+	if web.Guests != nil {
+		t.Errorf("CONTROL: no guests block, none made (it would guard her panel): %+v", web)
+	}
+	// with guests (her panel guarded, a phone's hour by her QR code), her workspace is never a guest's
+	yaml.Unmarshal([]byte("web:\n  addr: 127.0.0.1:8770\n  guests: {open: [local], deny: [/records/]}\n"), &blocks)
+	if err := servePlugins(blocks, webDir, ws, true); err != nil {
+		t.Fatal(err)
+	}
+	var guarded struct {
+		Guests struct {
+			Open []string `yaml:"open"`
+			Deny []string `yaml:"deny"`
+		} `yaml:"guests"`
+	}
+	n = blocks["web"]
+	n.Decode(&guarded)
+	if g := guarded.Guests; !slices.Equal(g.Deny, []string{"/records/", "/metis/"}) || !slices.Equal(g.Open, []string{"local"}) {
+		t.Errorf("guests: %+v", g)
 	}
 	v := pluginsView(ps)
 	if len(v) != 1 || v[0]["cards"].(map[string]any)["title"] != "Google" {

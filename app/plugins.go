@@ -101,6 +101,8 @@ func loadPlugins(list []Plugin, warn func(string, ...any)) []plugin {
 // /metis/ is her Metis workspace (ws: its surprises and rulings, her Surprises card's), served by her panel in every
 // install, not only where a config mounts it (the house's alone did: a shipped Nina's card said nothing surprised her,
 // R3's finding 1, 2026-12-18); a config's own /metis/ is replaced by her workspace, the one she drops surprises in.
+// Where her panel has guests (fsttm-live web guests: a phone's hour by her QR code), /metis/ is never a guest's
+// (guests.deny: the panel knows none of her routes); without a guests block the panel is as it was.
 func servePlugins(blocks map[string]yaml.Node, dir, ws string, some bool) error {
 	node, ok := blocks["web"]
 	if !ok {
@@ -131,6 +133,9 @@ func servePlugins(blocks map[string]yaml.Node, dir, ws string, some bool) error 
 			}
 		}
 		static["/metis/"] = ws
+		if g, has := web["guests"]; has {
+			denyGuests(web, g, "/metis/")
+		}
 	}
 	static["/personas/"] = filepath.Join(filepath.Dir(dir), "personas-web") // the personas' faces (personas.go)
 	web["static"] = static
@@ -140,6 +145,20 @@ func servePlugins(blocks map[string]yaml.Node, dir, ws string, some bool) error 
 	}
 	blocks["web"] = out
 	return nil
+}
+
+// denyGuests: prefix in the guests block's deny list (g, the block as decoded: a map, or nil for "guests:").
+func denyGuests(web map[string]any, g any, prefix string) {
+	m, _ := g.(map[string]any)
+	if m == nil {
+		m = map[string]any{}
+	}
+	deny, _ := m["deny"].([]any)
+	if !slices.Contains(deny, any(prefix)) {
+		deny = append(deny, prefix)
+	}
+	m["deny"] = deny
+	web["guests"] = m
 }
 
 // pluginsView: the plugins as her screens see them (the settings event's plugins).
