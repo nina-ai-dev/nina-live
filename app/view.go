@@ -38,8 +38,10 @@ type view struct {
 	// rooms: her rooms as her Sensors card shows them, her rooms' line's items (RoomsKey; kept by watchRooms, which
 	// reads them outside this lock: her world's is not taken under it)
 	rooms []sensorRoom
-	every time.Duration
-	sent  time.Time // the last view event
+	// coming: her Agenda's "what's coming", its line's items (ComingKey; kept by watchComing)
+	coming []Coming
+	every  time.Duration
+	sent   time.Time // the last view event
 }
 
 // TimersKey is her timers' line on her screens: the Timers card lists them, each counting down (the user, 2026-12-02).
@@ -345,6 +347,8 @@ func (v *view) send() {
 			}
 		} else if k == RadioKey && v.radio != nil {
 			ls[i]["items"] = []music.NowPlaying{v.radio()}
+		} else if own, ok := map[string]any{ComingKey: v.coming}[k]; ok { // hers, kept here
+			ls[i]["items"] = own
 		} else if k == RoomsKey && len(v.rooms) > 0 {
 			ls[i]["items"] = v.rooms
 		} else if k == StationsKey && v.stations != nil {

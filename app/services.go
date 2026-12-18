@@ -92,6 +92,7 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 	b.Observed = o.Lines
 	b.ViewItems = o.Items // her screens' lists, item by item
 	b.AgendaChanged = o.Poke
+	b.AgendaFollow = o.Follow
 	watch := b.Watch
 	b.Watch = func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string)) {
 		go o.Run(ctx, line)
@@ -294,6 +295,14 @@ func (o *observer) Poke() {
 	}
 }
 
+// Follow: F at each of its rounds, as one of its parts (her Agenda's "what's coming" reads her agenda too): at its
+// start, at its poll, at each Poke; in its own reading's context (its calls poke nobody).
+func (o *observer) Follow(f func(ctx context.Context)) {
+	o.mu.Lock()
+	o.parts = append(o.parts, func(ctx context.Context) []line { f(ctx); return nil })
+	o.mu.Unlock()
+}
+
 // ownRead marks a context as the observer's own reading: a call made in it changes nothing, and pokes nobody.
 type ownRead struct{}
 
@@ -348,7 +357,10 @@ func (o *observer) Run(ctx context.Context, changed func(key, text string)) {
 	tk := time.NewTicker(5 * time.Minute)
 	defer tk.Stop()
 	for {
-		for _, p := range o.parts {
+		o.mu.Lock()
+		parts := o.parts
+		o.mu.Unlock()
+		for _, p := range parts {
 			c, cancel := context.WithTimeout(ctx, 20*time.Second)
 			ls := p(c)
 			cancel()

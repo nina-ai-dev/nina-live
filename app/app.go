@@ -334,6 +334,7 @@ type Backends struct {
 	// AgendaChanged: something may have changed her calendars or lists: they are read again now, and every card that
 	// shows them follows (Direct's observer; nil: none)
 	AgendaChanged func()
+	AgendaFollow  func(func(ctx context.Context)) // F at each reading of her agenda's lines, AgendaChanged's too (nil: none)
 	// Presence runs until ctx ends: the radar's presence and distance (her voice's aim)
 	Presence func(ctx context.Context, set func(core.Presence))
 	Albums   func(ctx context.Context) ([]string, error) // the photo albums her screen can show
@@ -386,6 +387,7 @@ type App struct {
 	Market  *marketUI                          // the plugin marketplaces on her screens (nil: plugin_store none)
 	narr    atomic.Pointer[narration.Narrator] // the narration, once started (its switch: the panel's action "narration")
 	procs   *procs                             // her plugins' own processes (processes.go), started by Start
+	coming  *comingAgenda                      // her Agenda's what's coming: her agenda as last read (coming.go)
 	listed  []Plugin                           // her plugins, listed and installed (at her start)
 	live    *livePlugins                       // her plugins as they are now (livereg.go)
 	binding *binding                           // her premises (binding.go): nil premise-free
@@ -760,6 +762,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		n.Decode(&web)
 	}
 	a.listed = runtimePlugins
+	a.coming = newComingAgenda(agendaComing(func() *procs { return a.procs })) // her Agenda's what's coming (coming.go)
+	if b.AgendaFollow != nil {
+		b.AgendaFollow(a.coming.refresh) // read with her agenda's lines, after any change to it
+	}
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"), clock: clockOf(c),
 		tool:  func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
 		judge: k.JudgeDeedAs, hold: k.HoldDoubted, agendaChanged: b.AgendaChanged,
@@ -1386,6 +1392,13 @@ func (a *App) Start(ctx context.Context) error {
 			v = newView(d.Log)
 		}
 		go v.watchRoutines(ctx, k.Routines.Items)
+	}
+	{ // her Agenda: what's coming, one list by time (coming.go)
+		if v == nil {
+			v = newView(d.Log)
+		}
+		ts, rs := herComing(k)
+		go v.watchComing(ctx, a.coming, ts, rs)
 	}
 	if k.Music != nil { // her Radio card's lines, with or without a home integration (her own player: MPD)
 		if v == nil {

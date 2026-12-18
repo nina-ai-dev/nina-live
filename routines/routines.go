@@ -898,20 +898,54 @@ type Item struct {
 	On   bool      `json:"on"`
 	Hers bool      `json:"hers,omitempty"` // her character's own: turned off, never forgotten
 	Last time.Time `json:"last,omitempty"` // when it last started
+	// Next: when it starts next by its time, if it is on (its schedule's entry); zero: it is off, or it starts on a
+	// change, not at a time (her Agenda's "what's coming": today's runs of the ones that are on)
+	Next time.Time `json:"next,omitempty"`
 }
 
 // Items are the routines kept, hers after the person's, each by its name.
 func (h *Host) Items() []Item {
 	var out []Item
+	next := h.nexts()
 	for _, d := range h.Defs() {
 		it := Item{ID: d.ID, Name: d.Name, On: d.Armed, Hers: d.Hers}
 		it.When, it.Text = Moment(d), Plain(d)
 		if d.Last > 0 {
 			it.Last = time.Unix(int64(d.Last), 0)
 		}
+		if at, ok := next["m:"+d.ID]; ok && d.Armed {
+			it.Next = at
+		}
 		out = append(out, it)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return !out[i].Hers && out[j].Hers })
+	return out
+}
+
+// nexts: when each of the host's schedule entries is due next, by its slot: its At, or a periodic one's next after now.
+func (h *Host) nexts() map[string]time.Time {
+	h.mu.Lock()
+	sched, now := h.sched, h.Now
+	h.mu.Unlock()
+	out := map[string]time.Time{}
+	if sched == nil || now == nil {
+		return out
+	}
+	t := now()
+	for _, e := range sched.Entries() {
+		switch at := e.At; {
+		case at > 0:
+			out[e.Slot] = time.Unix(int64(at), int64((at-float64(int64(at)))*1e9))
+		case e.Every > 0:
+			out[e.Slot] = time.Unix(int64(t+e.Every), 0)
+		case e.Cron != "":
+			if c, err := sw.ParseCron(e.Cron); err == nil {
+				if n := c.Next(time.Unix(int64(t), 0)); !n.IsZero() {
+					out[e.Slot] = n
+				}
+			}
+		}
+	}
 	return out
 }
 
