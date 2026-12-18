@@ -853,6 +853,28 @@ func (d *Desk) tool(name string, arg func(string) string) (string, error) {
 				`,"location":`+quote(e.Location)+`}`)
 		}
 		return `{"Events":` + quotes(ev) + `,"Dated":[` + strings.Join(dated, ",") + `]}`, nil
+	// her Tasks panel's own calls (nina-live app/panels.go), in nina-google-plugin's shapes: an item's id is its title
+	case "nina_tasks_read":
+		l, err := d.list(arg("list"))
+		if err != nil {
+			return "", err
+		}
+		var lists, items []string
+		for _, x := range d.Lists {
+			lists = append(lists, `{"id":`+quote(x.Title)+`,"title":`+quote(x.Title)+`}`)
+		}
+		for _, it := range l.Items {
+			items = append(items, `{"id":`+quote(it.Title)+`,"title":`+quote(it.Title)+`,"due":`+quote(it.Due)+`,"done":false}`)
+		}
+		return `{"list":` + quote(l.Title) + `,"lists":[` + strings.Join(lists, ",") + `],"items":[` + strings.Join(items, ",") + `]}`, nil
+	case "nina_task_add":
+		_, err := d.tool("google_task_add", func(k string) string {
+			return map[string]string{"list": arg("list"), "title": arg("title"), "due": arg("due")}[k]
+		})
+		return "{}", err
+	case "nina_task_done": // ticked: no longer open (the desk keeps open tasks only)
+		_, err := d.tool("google_task_remove", func(k string) string { return map[string]string{"list": arg("list"), "title": arg("id")}[k] })
+		return "{}", err
 	case "nina_agenda_add":
 		_, err := d.tool("google_task_add", func(k string) string {
 			return map[string]string{"list": arg("id"), "title": arg("summary"), "due": arg("due"), "note": arg("note")}[k]

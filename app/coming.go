@@ -214,16 +214,16 @@ func agendaComing(procsOf func() *procs, now func() time.Time) func(ctx context.
 		if ps.who() == "" {
 			return nil, nil, nil // no plugin keeps her agenda: nothing of it is coming
 		}
+		// each read on its own: a provider with no tasks (or no dated events) still gives the other
 		var e struct{ Dated *[]datedEvent }
 		today := now().Format("2006-01-02")
-		if err := ps.call(ctx, "nina_agenda_events", map[string]any{"id": "primary", "from": today, "days": 3, "n": 50}, &e); err != nil {
-			return nil, nil, err
-		}
+		errE := ps.call(ctx, "nina_agenda_events", map[string]any{"id": "primary", "from": today, "days": 3, "n": 50}, &e)
 		var t struct {
 			Items []TaskItem `json:"items"`
 		}
-		if err := ps.call(ctx, "nina_tasks_read", map[string]any{"list": ""}, &t); err != nil {
-			return nil, nil, err
+		errT := ps.call(ctx, "nina_tasks_read", map[string]any{"list": ""}, &t)
+		if errE != nil && errT != nil {
+			return nil, nil, errE
 		}
 		var evs []datedEvent
 		if e.Dated != nil {

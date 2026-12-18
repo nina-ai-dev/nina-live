@@ -82,6 +82,15 @@ module:
     - name: nina_agenda_events
       description: "Nina's agenda: a calendar's coming events."
       input_schema: {"properties": {"days": {"description": "how many days", "type": "string"}, "id": {"description": "the calendar", "type": "string"}, "n": {"description": "how many", "type": "string"}}, "required": ["id"], "type": "object"}
+    - name: nina_tasks_read
+      description: "Nina's Tasks panel: a list's open tasks, and the lists."
+      input_schema: {"properties": {"list": {"description": "the list (none: the first)", "type": "string"}}, "required": [], "type": "object"}
+    - name: nina_task_add
+      description: "Nina's Tasks panel: a task the person typed, on a list."
+      input_schema: {"properties": {"due": {"description": "YYYY-MM-DD", "type": "string"}, "list": {"description": "the list", "type": "string"}, "title": {"description": "the task", "type": "string"}}, "required": ["title"], "type": "object"}
+    - name: nina_task_done
+      description: "Nina's Tasks panel: a task the person ticked."
+      input_schema: {"properties": {"id": {"description": "the task", "type": "string"}, "list": {"description": "the list", "type": "string"}}, "required": ["id"], "type": "object"}
     - name: nina_agenda_add
       description: "Nina's agenda: an item on a list (her rules decided it)."
       input_schema: {"properties": {"due": {"description": "YYYY-MM-DD", "type": "string"}, "id": {"description": "the list", "type": "string"}, "note": {"description": "her mark", "type": "string"}, "summary": {"description": "the item", "type": "string"}}, "required": ["id", "summary"], "type": "object"}

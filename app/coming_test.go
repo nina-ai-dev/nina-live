@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -124,6 +127,52 @@ func TestHerAgendaIsFollowedWithNoLinesOfItsOwn(t *testing.T) {
 		case <-read:
 		case <-time.After(3 * time.Second):
 			t.Fatalf("her agenda not read %s", why)
+		}
+	}
+}
+
+// Her Agenda reads her calendar's dated events and her open tasks through the plugin that keeps her agenda, each read
+// on its own: one with no tasks tool still gives its events (the office harness's desk, before it had them).
+func TestHerAgendaReadsEventsAndTasksEachOnItsOwn(t *testing.T) {
+	for _, tasksToo := range []bool{true, false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var q struct {
+				ID     json.RawMessage `json:"id"`
+				Method string          `json:"method"`
+				Params struct {
+					Name string `json:"name"`
+				} `json:"params"`
+			}
+			json.NewDecoder(r.Body).Decode(&q)
+			if len(q.ID) == 0 {
+				w.WriteHeader(http.StatusAccepted)
+				return
+			}
+			text := func(s string) any { return map[string]any{"content": []any{map[string]any{"type": "text", "text": s}}} }
+			var res any = map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{"tools": map[string]any{}}}
+			switch {
+			case q.Params.Name == "nina_agenda_events":
+				res = text(`{"Dated":[{"start":"2027-03-09T15:00:00+02:00","end":"2027-03-09T15:30:00+02:00","summary":"Water the plants"}]}`)
+			case q.Params.Name == "nina_tasks_read" && tasksToo:
+				res = text(`{"items":[{"id":"t1","title":"Send signed contract","due":"2027-03-10"}]}`)
+			case q.Params.Name == "nina_tasks_read":
+				res = map[string]any{"isError": true, "content": []any{map[string]any{"type": "text", "text": "no tool nina_tasks_read"}}}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": res})
+		}))
+		p := &procs{logf: t.Logf, sups: map[string]*plugSup{}, running: map[string]string{"google-services": strings.TrimPrefix(srv.URL, "http://")}}
+		s := &plugSup{name: "google-services", state: "ready", gen: 1}
+		s.proc.Provides.Agenda = &AgendaProvides{}
+		s.pp.Store(p)
+		p.sups["google-services"] = s
+		evs, tasks, err := agendaComing(func() *procs { return p }, time.Now)(context.Background())
+		srv.Close()
+		if err != nil || len(evs) != 1 || evs[0].Summary != "Water the plants" {
+			t.Fatalf("tasks too %v: events %v, %v", tasksToo, evs, err)
+		}
+		if n := len(tasks); tasksToo && (n != 1 || tasks[0].Title != "Send signed contract") || !tasksToo && n != 0 {
+			t.Fatalf("tasks too %v: tasks %v", tasksToo, tasks)
 		}
 	}
 }

@@ -249,6 +249,18 @@ func TestHerAgendasCallsAndNoWorld(t *testing.T) {
 		`{"start":"2027-03-08T16:00:00+01:00","end":"2027-03-08T16:30:00+01:00","all_day":false,"summary":"Call Ines","location":""}]}` {
 		t.Errorf("events: %s", got)
 	}
+	// her Tasks panel's: read, add, tick (the user's case, 2026-12-19: a task removed from the list opened on the Agenda)
+	if got := call(d, "nina_tasks_read", `{}`); got != `{"list":"My tasks","lists":[{"id":"My tasks","title":"My tasks"},{"id":"Shopping","title":"Shopping"}],`+
+		`"items":[{"id":"Send signed contract","title":"Send signed contract","due":"2027-03-10","done":false}]}` {
+		t.Errorf("tasks: %s", got)
+	}
+	if got := call(d, "nina_task_add", `{"list": "My tasks", "title": "Water the invented ferns"}`); got != "{}" {
+		t.Errorf("task add: %s", got)
+	}
+	if got := call(d, "nina_task_done", `{"list": "My tasks", "id": "Water the invented ferns"}`); got != "{}" ||
+		strings.Contains(call(d, "nina_tasks_read", `{}`), "ferns") || !strings.Contains(call(d, "nina_tasks_read", `{}`), "Send signed contract") {
+		t.Errorf("a ticked task still open, or the other gone (CONTROL)")
+	}
 	if got := call(d, "nina_agenda_remove", `{"id": "My tasks", "item": "Send signed contract"}`); got != "{}" {
 		t.Errorf("remove: %s", got)
 	}
@@ -289,7 +301,7 @@ func TestItsManifestAndAdapterNameWhatItAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := regexp.MustCompile(`(?m)^    - name: (\w+)$`).FindAllStringSubmatch(string(manifest), -1)
-	if len(names) != 28 {
+	if len(names) != 31 { // 28, and her Tasks panel's three (2026-12-19)
 		t.Fatalf("its manifest has %d tools", len(names))
 	}
 	d := load(t, world)
