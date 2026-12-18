@@ -182,6 +182,7 @@ type Config struct {
 }
 
 type Core struct {
+	late lateAnswers // the person's requests left pending by her voice's call: their outcome owed to them (late.go)
 	keep                   keeping    // rules.keep (keep.go)
 	mbr                    memberHost // her host under rules.keep (member.go)
 	again                  againHost  // her again-guards under rules.keep (again.go)
@@ -1624,6 +1625,9 @@ func (k *Core) reasoning(r metishome.Reasoning) {
 		}
 	}
 	k.Log.Append(k.Cfg.Now(), "reasoning", r.Kind, r.Domain, "", d, 1)
+	if k.lateReasoning(r) {
+		return // the outcome of a request of the person's that her voice left pending: said to them (late.go)
+	}
 	if !adapterFailure && k.loopAdvice(r, ref.Event) {
 		return // a domain's own advice is an idea of hers: her director says what becomes of it (core/loop.go)
 	}
@@ -1767,7 +1771,8 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		defer stop()
 		wrote = c
 	}
-	o := k.Home.Call(ctx, tool, args)
+	ctx, late := k.lateExpect(ctx, firstNonEmpty(dialoguegate.PersonWords(ctx), k.lastSaid(ctx)))
+	o := k.lateCalled(late, k.Home.Call(ctx, tool, args))
 	if o.Status == "done" && wrote != nil {
 		o = k.agendaTold(ctx, o, wrote)
 	}
