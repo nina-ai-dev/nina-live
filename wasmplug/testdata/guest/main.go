@@ -178,6 +178,13 @@ func ninaTool(nlen, alen uint32) uint64 {
 	switch string(name) {
 	case "echo":
 		return answer(out[:copy(out[:], arg(args, "text"))])
+	case "nina_plugin_test": // her Settings' Test: its settings as saved ({"config": {"url"}}), or why not
+		u := arg(args, "config.url")
+		if len(u) == 0 {
+			return fail("no url set")
+		}
+		o := append(out[:0], "reached "...)
+		return answer(append(o, u...))
 	case "nina_web_search": // a search plugin's answer, in SearXNG's JSON (app: searchPlugin)
 		o := append(out[:0], `{"query":"`...)
 		o = append(o, arg(args, "query")...)

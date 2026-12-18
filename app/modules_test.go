@@ -142,3 +142,43 @@ func TestAChannelModuleIsHerWhatsApp(t *testing.T) {
 		}
 	}
 }
+
+// Her Settings' Test for a module plugin that is not running (installed, her next start loads it: a home module) is
+// its own nina_plugin_test, its module loaded from its copy for the check alone, with the settings as saved; its
+// failure is its own words; it changes nothing (no data of it left). CONTROL: a module without nina_plugin_test among
+// its tools has no test of its own (ok false: her Test then says so), and nor has a folder with no module.
+func TestAModulesTestAnswersWhileItIsNotRunning(t *testing.T) {
+	build := func(tools string) string {
+		root := t.TempDir()
+		os.MkdirAll(filepath.Join(root, "bin"), 0o755)
+		os.WriteFile(filepath.Join(root, "plugin.yaml"), []byte("name: guest\nmodule:\n  wasm: guest.wasm\n  tools:\n"+tools), 0o644)
+		cmd := exec.Command("go", "build", "-buildmode=c-shared", "-o", filepath.Join(root, "bin", "guest.wasm"), ".")
+		cmd.Dir = "../wasmplug/testdata/guest"
+		cmd.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm", "GOWORK=off", "GOFLAGS=", "CGO_ENABLED=0")
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("the guest: %v\n%s", err, b)
+		}
+		return root
+	}
+	ctx := context.Background()
+	with := build("    - {name: nina_plugin_test, description: its check, input_schema: {type: object}}\n")
+	tmp, _ := filepath.Glob(filepath.Join(os.TempDir(), "nina-test-guest-*"))
+	said, ok, err := testModule(ctx, "guest", with, map[string]any{"url": "http://ha.example:8123"})
+	if !ok || err != nil || said != "reached http://ha.example:8123" {
+		t.Errorf("its Test, its settings as saved: %q %v %v", said, ok, err)
+	}
+	said, ok, err = testModule(ctx, "guest", with, map[string]any{})
+	if !ok || err == nil || err.Error() != "no url set" {
+		t.Errorf("its Test with nothing set: its own words: %q %v %v", said, ok, err)
+	}
+	if after, _ := filepath.Glob(filepath.Join(os.TempDir(), "nina-test-guest-*")); len(after) != len(tmp) {
+		t.Errorf("its Test left its data: %q", after)
+	}
+	without := build("    - {name: echo, description: says it back, input_schema: {type: object}}\n")
+	if said, ok, err := testModule(ctx, "guest", without, map[string]any{"url": "x"}); ok || said != "" || err != nil {
+		t.Errorf("CONTROL: no nina_plugin_test, no test of its own: %q %v %v", said, ok, err)
+	}
+	if _, ok, _ := testModule(ctx, "guest", t.TempDir(), nil); ok {
+		t.Error("CONTROL: a folder with no module has a test")
+	}
+}

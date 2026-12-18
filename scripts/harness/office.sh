@@ -505,15 +505,16 @@ start)
     nohup "${her[@]}" >> "$DIR/nina.log" 2>&1 < /dev/null &
     echo $! > "$DIR/nina.pid"
   else # her store on (STORE=1): she ends herself after an install, an uninstall or her setup, for her service to
-    # start her again (nina.service: Restart=always); here this loop is her service. Five quick ends in a row (each
-    # under 30 s): it gives up, as a crash loop
+    # start her again (nina.service: Restart=always); here this loop is her service. Her own 75 (she asks to be
+    # started again: her setup's new keys, an install) is never a crash; five other ends in a row, each within 10 s of
+    # her start, are a crash loop: it gives up
     ( trap '' HUP; trap 'kill "$(cat "$DIR/nina.pid" 2>/dev/null)" 2>/dev/null; exit 0' TERM
       quick=0
       while :; do
         t0=$(date +%s)
         "${her[@]}" >> "$DIR/nina.log" 2>&1 < /dev/null & echo $! > "$DIR/nina.pid"; rc=0; wait $! || rc=$? # set -e: her 75 is no end of this loop
-        if [ $(( $(date +%s) - t0 )) -lt 30 ]; then quick=$((quick+1)); else quick=0; fi
-        [ "$quick" -ge 5 ] && { echo "office.sh: she ended 5 times within 30 s each: not started again" >> "$DIR/nina.log"; exit 1; }
+        if [ "$rc" != 75 ] && [ $(( $(date +%s) - t0 )) -lt 10 ]; then quick=$((quick+1)); else quick=0; fi
+        [ "$quick" -ge 5 ] && { echo "office.sh: she ended 5 times within 10 s of her start: not started again" >> "$DIR/nina.log"; exit 1; }
         echo "office.sh: she ended ($rc): started again, as her service would" >> "$DIR/nina.log"; sleep 1
       done ) > /dev/null 2>&1 < /dev/null & # its own output closed: office.sh start | tail must end
     echo $! > "$DIR/nina.sup.pid"

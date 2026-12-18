@@ -436,3 +436,93 @@ func TestAPluginsOwnRulesAreLoadedAsItIsInstalled(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 }
+
+// A plugin installed where her premises do not admit it is never started, and her screens say so: the install's own
+// words, its installed entry (started false, why), and, at her next start, her store's message (Pascal, 2026-12-18:
+// feeds, kitchen and travel on office premises showed "installed" and never ran). CONTROL: a plugin the premises admit
+// says only "installed", its entry carries no "started", and her store's message at her start is empty.
+func TestAPluginHerPremisesRefuseSaysSo(t *testing.T) {
+	tgz := func(files map[string]string) []byte {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		w := tar.NewWriter(z)
+		for n, c := range files {
+			w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "top/" + n, Mode: 0o644, Size: int64(len(c))})
+			w.Write([]byte(c))
+		}
+		w.Close()
+		z.Close()
+		return b.Bytes()
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-plugins/"):
+			w.Write(tgz(map[string]string{market.ManifestPath: `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
+			  {"name": "feeds", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-feeds-plugin"}},
+			  {"name": "search", "kind": "endpoints", "source": {"source": "github", "repo": "nina-ai-dev/nina-search-plugin"}}]}`}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-feeds-plugin/"):
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: feeds\nversion: 0.3.0\nmodule: {wasm: nina-feeds.wasm}\n"}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-search-plugin/"):
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: search\nversion: 0.2.0\nmodule: {wasm: nina-search.wasm}\n"}))
+		case strings.Contains(r.URL.Path, "/releases/download/"):
+			w.Write([]byte("\x00asm\x01\x00\x00\x00"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	office := &binding{Plugin: "office-worker", Binds: Binds{Premises: "office", Composition: "domains/composition.yaml"}}
+	office.Tasks.Plugins = []string{"search"}
+	store := t.TempDir()
+	open := func() *marketUI {
+		m := newMarket(Config{PluginStore: store}, nil)
+		m.st.Codeload, m.st.Releases = srv.URL, srv.URL
+		m.reload = func() {}
+		m.refuses = premisesRefuse(office)
+		return m
+	}
+	m := open()
+	entry := func(name string) map[string]any {
+		for _, in := range m.View()["installed"].([]map[string]any) {
+			if in["name"] == name {
+				return in
+			}
+		}
+		return nil
+	}
+	const why = "not started: the office premises (office-worker) do not admit it"
+	said, err := m.Action("plugin_install", "search")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := m.View()["last"].(string); strings.Contains(last, "not started") {
+		t.Errorf("CONTROL: admitted, said refused: %q (%v)", last, said)
+	}
+	if in := entry("search"); in == nil || in["started"] != nil || in["why"] != nil {
+		t.Errorf("CONTROL: admitted, its entry: %v", in)
+	}
+	m.refusedAtStart()
+	if _, err := m.Action("plugin_install", "feeds"); err != nil {
+		t.Fatal(err)
+	}
+	if last := m.View()["last"].(string); !strings.HasPrefix(last, "feeds 0.3.0 installed") || !strings.HasSuffix(last, "; "+why) {
+		t.Errorf("its install's words: %q", last)
+	}
+	if in := entry("feeds"); in == nil || in["started"] != false || in["why"] != why {
+		t.Errorf("its entry: %v", in)
+	}
+	m = open() // her next start
+	m.refusedAtStart()
+	if last := m.View()["last"].(string); last != "feeds: "+why {
+		t.Errorf("her store's words at her start: %q", last)
+	}
+	if in := entry("feeds"); in == nil || in["why"] != why {
+		t.Errorf("its entry at her start: %v", in)
+	}
+	m.refuses = premisesRefuse(nil) // CONTROL: no premises, nothing refused, nothing said at her start
+	m.last = ""
+	m.refusedAtStart()
+	if last := m.View()["last"].(string); last != "" || entry("feeds")["started"] != nil {
+		t.Errorf("CONTROL: no premises: %q %v", last, entry("feeds"))
+	}
+}

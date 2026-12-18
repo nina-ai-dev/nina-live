@@ -38,6 +38,10 @@ type marketUI struct {
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
 	procs     func() *procs                                          // her plugins' processes (supervisor.go): one restarted alone
+	// refuses: why her premises keep a plugin from starting ("" admitted): the same gate that logs it at her start
+	// and at a reload (binding.allowsPlugin). Installed and refused, her screens say so, never a bare "installed"
+	// (Pascal, 2026-12-18: feeds, kitchen and travel on office premises, "installed" and never started)
+	refuses func(name string) string
 	// listed: the plugins her config lists by path (nina.yaml plugins:), which she runs over their installed copies at
 	// her start and at every reload (withInstalled): an upgrade installs the new copy and leaves the listed one running
 	listed map[string]string
@@ -45,6 +49,44 @@ type marketUI struct {
 	mu      sync.Mutex
 	pending bool   // installed or uninstalled since her start: a restart loads it
 	last    string // the last action's outcome, in words
+}
+
+// premisesRefuse: her premises' gate in words, for her store (nil premises: every plugin admitted).
+func premisesRefuse(b *binding) func(name string) string {
+	return func(name string) string {
+		if b != nil && !b.allowsPlugin(name) {
+			return fmt.Sprintf("not started: the %s premises (%s) do not admit it", b.Premises, b.Plugin)
+		}
+		return ""
+	}
+}
+
+// notStarted: why her premises keep it from starting ("" admitted, or no gate).
+func (m *marketUI) notStarted(name string) string {
+	if m == nil || m.refuses == nil {
+		return ""
+	}
+	return m.refuses(name)
+}
+
+// refusedAtStart puts in her store's message, at her start, the installed plugins her premises keep from starting:
+// an install that restarts her (her setup's new keys) would otherwise leave its message empty.
+func (m *marketUI) refusedAtStart() {
+	all, err := m.st.Installed()
+	if err != nil {
+		return
+	}
+	var lines []string
+	for _, n := range sortedKeys(all) {
+		if why := m.notStarted(n); why != "" {
+			lines = append(lines, n+": "+why)
+		}
+	}
+	m.mu.Lock()
+	if m.last == "" {
+		m.last = strings.Join(lines, "; ")
+	}
+	m.mu.Unlock()
 }
 
 func newMarket(c Config, restart func()) *marketUI {
@@ -345,6 +387,9 @@ func (m *marketUI) install(spec string) (string, error) {
 	if hasRules(in.Path) { // its domains are her composition's, made at her start
 		said += "; its rules take effect at her next start"
 	}
+	if why := m.notStarted(in.Name); why != "" {
+		return said + "; " + why, nil // kept from starting: nothing of its to wire
+	}
 	proc, _, ok, _ := pluginProcess(expand(in.Path))
 	if w := m.wireHome(in.Name, ok && proc.Home); w != "" {
 		return said + w, nil // her start wires its skills too
@@ -534,6 +579,9 @@ func (m *marketUI) View() map[string]any {
 		}
 		if m.off != nil && m.off(n) {
 			in["off"] = true
+		}
+		if why := m.notStarted(n); why != "" {
+			in["started"], in["why"] = false, why
 		}
 		if st, ok := states[n]; ok { // its process (supervisor.go)
 			in["state"], in["generation"] = st.State, st.Generation

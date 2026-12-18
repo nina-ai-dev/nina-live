@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/mcp"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/setup"
+	"github.com/nina-ai-dev/nina-live/wasmplug"
 )
 
 // A plugin's own settings (the user, 2026-11-29: "plugins ... should have their own card in the settings ... the
@@ -362,17 +364,7 @@ func configAction(cards []pluginSettings, arg string) (string, error) {
 // testProcess: a plugin process's own check (its MCP tool nina_plugin_test {config}: its words), with its settings as
 // saved now (the person may have just saved them; the process runs with those it was started with).
 func testProcess(ctx context.Context, name, url string, list []Plugin) (string, error) {
-	conf := map[string]any{}
-	for _, l := range list {
-		if l.Name == name {
-			for k, v := range l.Config {
-				conf[k] = v
-			}
-		}
-	}
-	for k, v := range PluginConfig(name) {
-		conf[k] = v
-	}
+	conf := savedConfig(name, list)
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cl, err := mcp.Dial(cctx, mcp.Server{Name: name, URL: url, Bare: true})
@@ -384,6 +376,62 @@ func testProcess(ctx context.Context, name, url string, list []Plugin) (string, 
 		err = fmt.Errorf("%s", text)
 	}
 	return text, err
+}
+
+// savedConfig is a plugin's settings as her config lists them, then as saved now (her Settings' card).
+func savedConfig(name string, list []Plugin) map[string]any {
+	conf := map[string]any{}
+	for _, l := range list {
+		if l.Name == name {
+			for k, v := range l.Config {
+				conf[k] = v
+			}
+		}
+	}
+	for k, v := range PluginConfig(name) {
+		conf[k] = v
+	}
+	return conf
+}
+
+// testModule runs a module plugin's own check, its nina_plugin_test, while the module is not running: an installed
+// home module waits for her next start, and its Test answered "has no test in this Nina" (Pascal, 2026-12-18:
+// home-assistant on the release check). Its module is loaded from its copy (root) for the check alone, with a data
+// folder of its own that is thrown away after (the Test changes nothing), and closed. ok false: not a module, or one
+// without nina_plugin_test among its tools: no test of its own.
+func testModule(ctx context.Context, name, root string, conf map[string]any) (said string, ok bool, err error) {
+	if root == "" {
+		return "", false, nil
+	}
+	proc, bin, isModule, err := pluginProcess(root)
+	if err != nil || !isModule || proc.Wasm == "" ||
+		!slices.ContainsFunc(proc.Tools, func(t wasmplug.Tool) bool { return t.Name == "nina_plugin_test" }) {
+		return "", false, nil
+	}
+	wasm, err := os.ReadFile(bin)
+	if err != nil {
+		return "", true, err
+	}
+	data, err := os.MkdirTemp("", "nina-test-"+name+"-")
+	if err != nil {
+		return "", true, err
+	}
+	defer os.RemoveAll(data)
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cfg, _ := json.Marshal(conf)
+	m, err := wasmplug.Load(cctx, wasm, wasmplug.Config{Name: name, Data: data, Tools: proc.Tools,
+		Env: map[string]string{"NINA_PLUGIN_NAME": name, "NINA_PLUGIN_CONFIG": string(cfg)}})
+	if err != nil {
+		return "", true, fmt.Errorf("%s: %v", name, err)
+	}
+	defer m.Close(context.Background())
+	args, _ := json.Marshal(map[string]any{"config": conf})
+	b, err := m.Tool(cctx, []byte("nina_plugin_test"), args)
+	if err != nil {
+		return "", true, err // its own words (a Failure's reason)
+	}
+	return string(b), true, nil
 }
 
 // testPlugin runs a plugin's own check (registry.Tester) with its settings as saved now (read again, since the person

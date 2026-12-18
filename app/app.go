@@ -934,12 +934,17 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		a.Market.dir = func(name string) string { return a.listedPlugin(name).Path }
 		a.Market.procs = func() *procs { return a.procs }
+		a.Market.refuses = premisesRefuse(a.binding)
+		a.Market.refusedAtStart()
 		a.Market.reload = a.reloadPlugins
 		a.Market.rules = a.packageAgain // a plugin's own rules, installed or upgraded, loaded while she runs
 		a.Market.disable, a.Market.enable, a.Market.off = a.DisablePlugin, a.EnablePlugin, a.live.isOff
 		a.Market.test = func(ctx context.Context, name string) (string, error) {
 			if addr := a.procs.addr(name); addr != "" { // a plugin's own process: its nina_plugin_test, with its settings as saved now
 				return testProcess(ctx, name, "http://"+addr+"/mcp", listed)
+			}
+			if said, ok, err := testModule(ctx, name, a.listedPlugin(name).Path, savedConfig(name, listed)); ok {
+				return said, err // a module not running (installed, her next start loads it): its own check
 			}
 			return testPlugin(ctx, c, listed, name)
 		}
