@@ -176,14 +176,14 @@ func (g *Gate) Observe(e map[string]any) {
 				}
 			}
 		}
-	case "reply_done":
-		audio, _ := e["audio"].(bool)
-		if audio {
-			g.choices.finish(str(e["said"]))
+	case "reply_done": // heard only once a renderer says it reached the person (delivered)
+		if len(g.choices.pending) > 0 {
+			g.choices.reply = str(e["said"])
 		}
-		g.choices.pending = nil
+	case "delivered": // a renderer showed her reply to the person (her voice played it, a screen drew it)
+		g.choices.reached(str(e["said"]))
 	case "barge_in":
-		g.choices.pending = nil
+		g.choices.pending, g.choices.reply = nil, ""
 	case "sleep", "program_sleep":
 		g.cur = nil
 		g.choices.pending = nil

@@ -51,6 +51,7 @@ func TestChoiceChecksDeliveryGenerationAndSpeaker(t *testing.T) {
 	note()
 	expect(Rejected, "no person's turn")
 	g.Observe(map[string]any{"ev": "reply_done", "audio": true, "said": "Shall I open a window?"})
+	g.Observe(map[string]any{"ev": "delivered", "by": "voice", "said": "Shall I open a window?"})
 	speak("host", "owner")
 	expect(Clarify, "not heard")
 
@@ -58,11 +59,13 @@ func TestChoiceChecksDeliveryGenerationAndSpeaker(t *testing.T) {
 	g.Observe(map[string]any{"ev": "barge_in"})
 	complete := map[string]any{"ev": "reply_done", "audio": true, "said": "Shall I open a window or start the cooling?"}
 	g.Observe(complete)
+	g.Observe(map[string]any{"ev": "delivered", "by": "voice", "said": complete["said"].(string)})
 	speak("host", "owner")
 	expect(Clarify, "not heard")
 
 	note()
 	g.Observe(complete)
+	g.Observe(map[string]any{"ev": "delivered", "by": "voice", "said": complete["said"].(string)})
 	speak("visitor", "guest")
 	expect(Clarify, "who is answering")
 	speak("", "")
@@ -115,6 +118,7 @@ func TestChoiceLiveHandsTheAnswerOfThePersonHere(t *testing.T) {
 		turn++
 		g.Observe(map[string]any{"ev": "turn", "turn": "n" + string(rune('0'+turn)), "note": true, "text": "NOTE " + ChoiceMarker(card)})
 		g.Observe(map[string]any{"ev": "reply_done", "audio": true, "said": said})
+		g.Observe(map[string]any{"ev": "delivered", "by": "voice", "said": said})
 		turn++
 		g.Observe(map[string]any{"ev": "turn", "turn": "p" + string(rune('0'+turn)), "text": "open the window"}) // no speaker named
 		return choose(context.Background(), args)
@@ -156,6 +160,7 @@ func TestChoiceWithNoCardNamedIsTheCardOfItsGeneration(t *testing.T) {
 	g.SetChoiceCards([]metishome.ChoiceCard{card, other})
 	g.Observe(map[string]any{"ev": "turn", "turn": "n1", "note": true, "text": "NOTE " + ChoiceMarker(card)})
 	g.Observe(map[string]any{"ev": "reply_done", "audio": true, "said": "Shall I invite Mara L.?"})
+	g.Observe(map[string]any{"ev": "delivered", "by": "voice", "said": "Shall I invite Mara L.?"})
 	g.Observe(map[string]any{"ev": "turn", "turn": "p2", "text": "Mara, the first one."})
 	if got := choose(context.Background(), map[string]any{"generation": "which-9", "option": "g-1"}); got["gate"] != Rejected || len(handed) != 0 {
 		t.Fatalf("CONTROL: a generation not open: %v", got)
@@ -240,6 +245,7 @@ func TestChoiceOfSeveralTicksByWordsThenGoes(t *testing.T) {
 		turn++
 		g.Observe(map[string]any{"ev": "turn", "turn": fmt.Sprintf("n%d", turn), "note": true, "text": "NOTE " + ChoiceMarker(card)})
 		g.Observe(map[string]any{"ev": "reply_done", "audio": true, "said": "Which of these: Erin Cooper, Mara Lind?"})
+		g.Observe(map[string]any{"ev": "delivered", "by": "voice", "said": "Which of these: Erin Cooper, Mara Lind?"})
 		turn++
 		g.Observe(map[string]any{"ev": "turn", "turn": fmt.Sprintf("p%d", turn), "text": "both of them"})
 		args["card"], args["generation"], args["evidence"] = "which", "which-1", "both of them"
@@ -293,6 +299,7 @@ func TestARefusedChoiceSaysNothingWasAnsweredAndTheCardIsOpen(t *testing.T) {
 		t.Errorf("her own choose on a note's turn: %v", got)
 	}
 	g.Observe(map[string]any{"ev": "reply_done", "audio": true, "said": "Did you mean Kit Ora or Kit Orr?"})
+	g.Observe(map[string]any{"ev": "delivered", "by": "voice", "said": "Did you mean Kit Ora or Kit Orr?"})
 	g.Observe(map[string]any{"ev": "turn", "turn": "2", "speaker": "member", "role": "member", "text": "Kit Orr please"})
 	got = choose(context.Background(), args("which-0", "Kit Orr please"))
 	if got["answered"] != false || got["card_open"] != false || got["reason"] != "stale" {
@@ -302,5 +309,39 @@ func TestARefusedChoiceSaysNothingWasAnsweredAndTheCardIsOpen(t *testing.T) {
 	a["option"] = "g-2"
 	if got = choose(context.Background(), a); got["status"] == "refused" || got["answered"] != nil {
 		t.Errorf("CONTROL: the person's answer, heard: %v", got)
+	}
+}
+
+// A card is heard when her reply that says its options reached the person on their channel, as the renderer that
+// showed it says (its delivered event): played by her voice, or drawn in the chat where they typed with her voice off. CONTROLS:
+// a reply neither played nor drawn leaves it unheard; a delivery of other words, or after the next turn, does too.
+func TestACardIsHeardWhenItsReplyIsDeliveredOnThePersonsChannel(t *testing.T) {
+	card := metishome.ChoiceCard{Generation: "which-1", ChoiceOffer: metishome.ChoiceOffer{ID: "which", Addressees: []string{"member"},
+		Options: []metishome.ChoiceOption{{ID: "g-1", Meaning: "Kit Ora"}, {ID: "g-2", Meaning: "Kit Orr"}}}}
+	const said = "Did you mean Kit Ora or Kit Orr?"
+	run := func(deliver func(g *Gate)) map[string]any {
+		g := New(false, nil)
+		choose := g.ShadowChoose(func(metishome.ChoiceAnswer) error { return nil })
+		g.SetChoiceCards([]metishome.ChoiceCard{card})
+		g.Observe(map[string]any{"ev": "turn", "turn": "1", "note": true, "text": "NOTE " + ChoiceMarker(card)})
+		g.Observe(map[string]any{"ev": "reply_done", "audio": false, "said": said})
+		deliver(g)
+		g.Observe(map[string]any{"ev": "turn", "turn": "2", "speaker": "member", "role": "member", "text": "The second one."})
+		return choose(context.Background(), map[string]any{"card": "which", "generation": "which-1", "option": "g-2", "evidence": "The second one."})
+	}
+	if got := run(func(g *Gate) { g.Observe(map[string]any{"ev": "delivered", "by": "screen", "said": " did you mean kit ora or kit orr "}) }); got["gate"] != Committed {
+		t.Errorf("drawn in the chat, her voice off: %v", got)
+	}
+	if got := run(func(*Gate) {}); got["gate"] != Clarify || got["reason"] != "not heard" {
+		t.Errorf("CONTROL: neither played nor drawn: %v", got)
+	}
+	if got := run(func(g *Gate) { g.Observe(map[string]any{"ev": "delivered", "by": "screen", "said": "Anything else?"}) }); got["reason"] != "not heard" {
+		t.Errorf("CONTROL: other words delivered: %v", got)
+	}
+	if got := run(func(g *Gate) {
+		g.Observe(map[string]any{"ev": "turn", "turn": "1b", "speaker": "member", "role": "member", "text": "hm"})
+		g.Observe(map[string]any{"ev": "delivered", "by": "voice", "said": said})
+	}); got["reason"] != "not heard" {
+		t.Errorf("CONTROL: delivered after the next turn: %v", got)
 	}
 }

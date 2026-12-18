@@ -22,6 +22,7 @@ type choiceBook struct {
 	open      map[string]metishome.ChoiceCard
 	delivered map[string]string
 	pending   []metishome.ChoiceCard
+	reply     string // her reply to the note that asks the pending cards, until a renderer says it reached the person
 }
 
 // ChoiceMarker goes in the note to correlate playback with the exact generation.
@@ -63,7 +64,7 @@ func (g *Gate) cardOf(generation string) string {
 func (b *choiceBook) heard() map[string]string { return maps.Clone(b.delivered) }
 
 func (b *choiceBook) begin(t *Turn) {
-	b.pending = nil
+	b.pending, b.reply = nil, ""
 	if t.Note {
 		for _, c := range b.open {
 			if strings.Contains(t.Words, ChoiceMarker(c)) {
@@ -82,6 +83,20 @@ func (b *choiceBook) finish(words string) {
 			b.delivered[c.ID] = c.Generation
 		}
 	}
+}
+
+// reached: her reply reached the person on the channel they use, as the renderer that showed it says (fsttm-live's
+// "delivered" event): her voice played it (the person's voice is on), or a screen drew it in the chat where they typed
+// (it is off). One notion, by whichever renderer (the controller, 2026-12-18, choice-cards explore run 1: with her voice
+// off, typed chat could never answer a card in words). A reply's cards are heard only when each option was said in it
+// and it was delivered; a reply neither played nor drawn leaves them unheard. Only the reply to the note that asked
+// them, before the next turn.
+func (b *choiceBook) reached(said string) {
+	if len(b.pending) == 0 || b.reply == "" || strings.Join(tokens(said), " ") != strings.Join(tokens(b.reply), " ") {
+		return
+	}
+	b.finish(b.reply)
+	b.pending, b.reply = nil, ""
 }
 
 // answerWords: words that, beside an option's own, only say it is the answer ("yes, Mara L.", "I mean that one").
