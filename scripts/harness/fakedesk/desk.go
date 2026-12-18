@@ -451,6 +451,23 @@ func (d *Desk) check(as []string, arg, what string) (choose, no string) {
 	return `{"choose":{"options":[` + strings.Join(opts, ",") + `],"what":` + quote(what+": "+strconv.Quote(as[at])+" is not in the person's contacts; which of them did they mean") + `}}`, ""
 }
 
+// pick: a name in a list of addresses, as the Google plugin's (gmod/book.go pick): the addresses of the contacts
+// that answer to it, as a choose answer that says pick (her host asks her rules: several, the person chooses on a
+// card; one, it is taken; none, she says so). Each option is the list with that address in the name's place.
+func (d *Desk) pick(as []string, at int, arg, what string) string {
+	var opts []string
+	for _, c := range d.Contacts {
+		if !named(c.Name, as[at]) {
+			continue
+		}
+		list := append([]string(nil), as...)
+		list[at] = c.Address
+		opts = append(opts, `{"id":`+quote("g-"+strconv.Itoa(len(opts)+1))+`,"label":`+quote(or(c.Name, c.Address))+`,"detail":`+quote(c.Address)+
+			`,"args":{`+quote(arg)+`:`+quote(strings.Join(list, ", "))+`}}`)
+	}
+	return `{"choose":{"pick":{"channel":"by_mail","subject":"person"},"options":[` + strings.Join(opts, ",") + `],"what":` + quote(what) + `}}`
+}
+
 // addressesOf: the addresses in a list said with commas or semicolons, as the Google plugin's (gmod/book.go): a name's
 // spaces are kept, so a name is never taken for an address.
 func addressesOf(s string) []string {
@@ -767,14 +784,18 @@ func (d *Desk) tool(name string, arg func(string) string) (string, error) {
 				"the person adds them to their Google contacts first. Never make an address up", nil
 		}
 		return "the person's contacts that answer to \"" + words + "\":\n" + strings.Join(out, "\n") +
-			"\nWhen more than one, ask the person which; use the address as it is here.", nil
+			"\nTo write to one of them, give the deed their name as the person said it: when they have more than one " +
+			"address, the person is shown them and chooses. Never choose an address for them.", nil
 	case "nina_mail_draft":
 		if arg("body") == "" || (arg("to") == "" && arg("reply_to") == "") {
 			return "", errors.New("to (or reply_to) and body")
 		}
 		if to := addressesOf(arg("to")); len(to) > 0 && len(d.Contacts) > 0 { // the book's check (a world with contacts)
-			for _, e := range to {
-				if !strings.Contains(e, "@") || strings.ContainsAny(e, " \t") {
+			for i, e := range to {
+				if !strings.Contains(e, "@") { // a name: which of their addresses is the person's to choose (a pick)
+					return d.pick(to, i, "to", "which address the mail to "+e+" goes to"), nil
+				}
+				if strings.ContainsAny(e, " \t") {
 					return "", errors.New(strconv.Quote(e) + " is not an address (a name's address: google_contacts_find)")
 				}
 			}

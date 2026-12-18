@@ -344,10 +344,56 @@ func TestTheBookChecksADraftsAddresses(t *testing.T) {
 	if got := call(d, "nina_mail_draft", `{"to": "zed@nowhere.example", "body": "Hi"}`); !strings.HasPrefix(got, "not drafted:") || len(d.Drafts) != 1 {
 		t.Errorf("CONTROL: an address outside the book: %s", got)
 	}
-	if got := call(d, "nina_mail_draft", `{"to": "Erin Cooper", "body": "Hi"}`); got != `error: "Erin Cooper" is not an address (a name's address: google_contacts_find)` {
-		t.Errorf("CONTROL: a name for an address: %s", got)
-	}
 	if got := call(load(t, world), "nina_mail_draft", `{"to": "zed@nowhere.example", "body": "Hi"}`); !strings.HasPrefix(got, "drafted") {
 		t.Errorf("CONTROL: a world without contacts: %s", got)
+	}
+}
+
+// A name where an address goes is a pick (her host asks her rules, core/pick.go): the addresses of the contacts that
+// answer to it, each option the list with that address in the name's place; one address is still a pick of one,
+// and no one is a pick of none (her rules say so). CONTROLS: nothing is drafted before the choice; a name inside an
+// address list keeps the other addresses; a known address asks nothing.
+func TestANameInADraftIsAPickOfTheirAddresses(t *testing.T) {
+	d := load(t, `{"now": "2027-03-08 09:00", "contacts": [
+	  {"name": "Erin Cooper", "emails": ["erin.cooper@example.org", "erin@cooper-studio.example"]},
+	  {"name": "Tomas Reuter", "emails": ["tomas@studio.example"]}]}`)
+	type pick struct {
+		Choose struct {
+			What    string
+			Pick    struct{ Channel, Subject string }
+			Options []struct {
+				ID, Label, Detail string
+				Args              map[string]string
+			}
+		}
+	}
+	of := func(args string) pick {
+		var p pick
+		got := call(d, "nina_mail_draft", args)
+		if json.Unmarshal([]byte(got), &p) != nil {
+			t.Fatalf("not a choose: %s", got)
+		}
+		return p
+	}
+	p := of(`{"to": "Erin Cooper", "body": "Hi"}`)
+	if p.Choose.Pick.Channel != "by_mail" || p.Choose.Pick.Subject != "person" || len(p.Choose.Options) != 2 ||
+		p.Choose.Options[1].Args["to"] != "erin@cooper-studio.example" || !strings.Contains(p.Choose.What, "Erin Cooper") {
+		t.Errorf("two addresses: %+v", p)
+	}
+	if p := of(`{"to": "Tomas", "body": "Hi"}`); len(p.Choose.Options) != 1 || p.Choose.Options[0].Args["to"] != "tomas@studio.example" {
+		t.Errorf("one address: %+v", p)
+	}
+	if p := of(`{"to": "Ada", "body": "Hi"}`); len(p.Choose.Options) != 0 || p.Choose.Pick.Channel != "by_mail" {
+		t.Errorf("no one: %+v", p)
+	}
+	if p := of(`{"to": "tomas@studio.example, Erin Cooper", "body": "Hi"}`); len(p.Choose.Options) != 2 ||
+		p.Choose.Options[0].Args["to"] != "tomas@studio.example, erin.cooper@example.org" {
+		t.Errorf("CONTROL: a name in a list: %+v", p)
+	}
+	if len(d.Drafts) != 0 {
+		t.Errorf("CONTROL: drafted before the person chose: %v", d.Drafts)
+	}
+	if got := call(d, "nina_mail_draft", `{"to": "tomas@studio.example", "body": "Hi"}`); !strings.HasPrefix(got, "drafted") {
+		t.Errorf("CONTROL: a known address: %s", got)
 	}
 }
