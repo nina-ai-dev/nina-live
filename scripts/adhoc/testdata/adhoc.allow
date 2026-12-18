@@ -1324,7 +1324,6 @@ H8	timers/timers.go | CronOf | test | w == "on"
 H8	timers/timers.go | CronOf | test | w == "every"
 MECH3	timers/timers.go | CronOf | test | strings.TrimSuffix(w, "s")
 MECH3	timers/timers.go | CronOf | limit | len(d) > 3
-X4	timers/timers.go | checkAt | test | tool != "home_timers"
 MECH3	timers/timers.go | checkAt | switch | switch in
 H7	timers/timers.go | Suggest | test | strings.Index(rest, " at ")
 MECH3	view/view.go | Port.Deliver | test | l.Domain == "tasks"

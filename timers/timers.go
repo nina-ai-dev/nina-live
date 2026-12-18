@@ -823,8 +823,21 @@ func CronOf(at, every string) (string, error) {
 // The same for a SET and an ALARM whose when is missing, cannot be read, or has gone: each was given one minute.
 func Check(tool string, args map[string]any) string { return checkAt(tool, args, time.Now()) }
 
+// Tool is her timers' tool, as her voice and her tasks call it.
+const Tool = "home_timers"
+
+// Told is what a call of her timers' tool that went well adds to the rules' sentence: what is set now, each with its
+// time left ("" for another tool). The rules say "Here is what is set." to a question and name nothing (F3, the
+// screen-tools exploration, 2026-12-18: she answered "two minutes left" from the conversation, not from the result).
+func (h *Host) Told(tool string) string {
+	if tool != Tool {
+		return ""
+	}
+	return h.Summary()
+}
+
 func checkAt(tool string, args map[string]any, now time.Time) string {
-	if tool != "home_timers" {
+	if tool != Tool {
 		return ""
 	}
 	in, _ := args["intent"].(string)

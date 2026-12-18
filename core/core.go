@@ -1794,6 +1794,9 @@ func (k *Core) Call(ctx context.Context, tool string, args map[string]any) metis
 		o.Text = strings.TrimSpace(o.Text + " " + k.owe(ctx, tool, args))
 	}
 	if o.Status == "done" {
+		if k.Timers != nil { // her timers' own: what is set now, with its time left
+			o.Text = strings.TrimSpace(o.Text + " " + k.Timers.Told(tool))
+		}
 		if bad, failed := k.keepDone(ctx, from, tool, args); failed {
 			return bad
 		}
