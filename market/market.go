@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -259,26 +260,65 @@ func (s *Store) now() string {
 }
 
 func (s *Store) load(file string, v any) error {
-	b, err := os.ReadFile(filepath.Join(s.Root, file))
+	p := filepath.Join(s.Root, file)
+	b, err := os.ReadFile(p)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		b, err = nil, nil // between save's two renames: the last one is the backup
 	}
 	if err != nil {
 		return err
 	}
+	if len(b) > 0 && json.Unmarshal(b, v) == nil {
+		return nil
+	}
+	// empty or broken: a save that never reached the disk (an AVD stopped at 00:04, 2026-12-18: installed_plugins.json
+	// of 0 bytes, and her market refused every install after it). The previous save's copy, when there is one
+	if k, kerr := os.ReadFile(p + ".bak"); kerr == nil && len(k) > 0 {
+		if err := json.Unmarshal(k, v); err == nil {
+			log.Printf("plugins: %s was %s: its last good copy used", file, map[bool]string{true: "empty", false: "unreadable"}[len(b) == 0])
+			return nil
+		}
+	}
+	if len(b) == 0 {
+		return nil // nothing kept, nothing to read: as if none (installed plugins are found again by installing them)
+	}
 	return json.Unmarshal(b, v)
 }
 
+// save writes file whole or not at all, kept through a power cut: the new copy synced before it takes the name, the
+// one before it kept as file.bak (load reads it when the file is empty or broken).
 func (s *Store) save(file string, v any) error {
 	if err := os.MkdirAll(s.Root, 0o755); err != nil {
 		return err
 	}
 	b, _ := json.MarshalIndent(v, "", "  ")
-	tmp := filepath.Join(s.Root, file+".tmp")
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+	p := filepath.Join(s.Root, file)
+	tmp := p + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(s.Root, file))
+	_, err = f.Write(append(b, '\n'))
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	if old, err := os.ReadFile(p); err == nil && len(old) > 0 && json.Valid(old) {
+		_ = os.Rename(p, p+".bak")
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		return err
+	}
+	if d, err := os.Open(s.Root); err == nil { // the renames themselves on the disk
+		_ = d.Sync()
+		d.Close()
+	}
+	return nil
 }
 
 // Marketplaces are the marketplaces added, by name.
