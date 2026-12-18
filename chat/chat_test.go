@@ -571,3 +571,60 @@ func TestWhoIsHereIsWhoTheyCall(t *testing.T) {
 		t.Errorf("CONTROL: Nina here, the channel's own name: %q", got)
 	}
 }
+
+// TestOnlyTheOwnersOwnWordsAreHeard: whose message is the owner's own words, for her task's reading (Turn.Reading;
+// s-d94b4fc0, nina-controller 2026-12-18): the owner's direct chat (Settings.Owner) and the number's chat with itself
+// (secretary mode). Not: a known person's direct message, a group's (the owner's own in a group too), a stranger's.
+// CONTROL: with no owner set, the owner's number is anyone's.
+func TestOnlyTheOwnersOwnWordsAreHeard(t *testing.T) {
+	MinGapOff(t)
+	r := newRig(t)
+	r.choose(t, "-100")
+	var turns []Turn
+	r.answer = func(string) (string, error) { return "ok", nil }
+	r.h.h.Task = func(ctx context.Context, _ string) (string, error) {
+		tr, _ := TurnOf(ctx)
+		r.mu.Lock()
+		turns = append(turns, tr)
+		r.mu.Unlock()
+		return "ok", nil
+	}
+	owner := "42"
+	if err := r.h.Set("telegram", Change{Owner: &owner}); err != nil {
+		t.Fatal(err)
+	}
+	if bad := "4\x012"; r.h.Set("telegram", Change{Owner: &bad}) == nil {
+		t.Error("an owner that is no chat's id was taken")
+	}
+	send := func(js string) Turn {
+		t.Helper()
+		if got := r.in(t, js); got != Answering {
+			t.Fatalf("%s: %q", js, got)
+		}
+		r.wait()
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return turns[len(turns)-1]
+	}
+	if tr := send(dm("42", "1", "turn the heating up")); !tr.Owner {
+		t.Error("the owner's direct message: not theirs")
+	}
+	self := `{"chat":"7","chat_name":"self","kind":"direct","id":"2","sender":"7","from":"Vlad","text":"turn the heating up","self":true}`
+	if tr := send(self); !tr.Owner {
+		t.Error("the number's own chat (secretary mode): not the owner's")
+	}
+	if tr := send(dm("43", "3", "turn the heating up")); tr.Owner {
+		t.Error("someone else's direct message: the owner's")
+	}
+	if tr := send(grp("4", "nina, turn the heating up", `,"sender":"42"`)); tr.Owner {
+		t.Error("the owner's message in a group: heard as their own direct words")
+	}
+	none := ""
+	r.h.Set("telegram", Change{Owner: &none}) // CONTROL
+	r.mu.Lock()
+	r.now = r.now.Add(time.Hour)
+	r.mu.Unlock()
+	if tr := send(dm("42", "5", "turn the heating up")); tr.Owner {
+		t.Error("CONTROL: no owner set: the number 42 is the owner's")
+	}
+}

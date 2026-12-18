@@ -113,11 +113,14 @@ func idOK(s string) bool {
 // channel). On the person's own number she is their secretary; on a number of her own, active in its chats or not.
 // Nothing is approved chat by chat: choosing a group, and the switch, are the choice.
 type Settings struct {
-	Show    []string `json:"show,omitempty"`   // the groups (ids) that are hers: on her screens, answered when meant for her
-	Silent  bool     `json:"silent,omitempty"` // her answering switch off (her home card): she answers no one
-	Names   []string `json:"names,omitempty"`  // words naming her in a group (default: nina)
-	MinGap  int      `json:"min_gap"`          // seconds between two answers in one chat (default 10)
-	PerHour int      `json:"per_hour"`         // answers an hour in all on this channel (default 30)
+	Show   []string `json:"show,omitempty"`   // the groups (ids) that are hers: on her screens, answered when meant for her
+	Silent bool     `json:"silent,omitempty"` // her answering switch off (her home card): she answers no one
+	Names  []string `json:"names,omitempty"`  // words naming her in a group (default: nina)
+	// Owner: the owner's own direct chat on this channel (their number): their messages are their own words; the
+	// number's chat with itself always is (on the owner's own number, secretary mode). Anyone else's are not.
+	Owner   string `json:"owner,omitempty"`
+	MinGap  int    `json:"min_gap"`  // seconds between two answers in one chat (default 10)
+	PerHour int    `json:"per_hour"` // answers an hour in all on this channel (default 30)
 }
 
 // Defaults: no group chosen, answering, 10 s apart, 30 an hour.

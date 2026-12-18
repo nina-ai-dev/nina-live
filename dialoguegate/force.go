@@ -23,6 +23,12 @@ const Request = "request"
 // of a turn is behind the call: a button, a routine, a task's step.
 type Said struct{ Force, Quote string }
 
+// The quotes: the reading's words were the person's own (heard), or not (none).
+const (
+	QuoteHeard = "heard"
+	QuoteNone  = "none"
+)
+
 type quoteKey struct{}
 
 // WithQuote carries where the reading of the turn a call belongs to comes from ("heard" or "none").

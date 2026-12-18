@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 )
 
 // Sender is a channel's plugin as she sends through it.
@@ -234,7 +236,21 @@ func (h *Hub) In(name string, b []byte) (string, error) {
 // (their request is the yes for the deed it names); a group's never is.
 type Turn struct {
 	Via, Words, Channel, Chat string
+	Owner                     bool         // the owner's own direct message (Settings.Owner, or the number's own chat)
 	answered                  *atomic.Bool // its answer went, by a send in its task (Sent): the task's own is not sent again
+}
+
+// Reading: a task's context with its turn's reading, the voice's contract (dialoguegate: force, quote): a request,
+// its words heard only when they are the owner's own; anyone else's (a known person's, a group's, a stranger's) are
+// none, so her rules hold a deed they ask for (agency's unheard) and the owner's yes is asked, a group's yes being
+// mute (s-d94b4fc0, nina-controller 2026-12-18: a chat task's calls carried no reading, so a deed in it went as a
+// routine's step, whoever wrote).
+func (tr Turn) Reading(ctx context.Context) context.Context {
+	q := dialoguegate.QuoteNone
+	if tr.Owner {
+		q = dialoguegate.QuoteHeard
+	}
+	return dialoguegate.WithQuote(dialoguegate.WithForce(ctx, dialoguegate.Request), q)
 }
 
 // Sent: her message went to t in the turn's task; when it Answers the turn it is the turn's answer (one turn, one
@@ -465,6 +481,7 @@ func (h *Hub) ask(c *channel, m Msg) string {
 	}
 	c.busy[m.Chat] = true
 	c.hour = append(c.hour, now)
+	owner := m.Kind == Direct && (m.Self || c.set.Owner != "" && m.Chat == c.set.Owner)
 	wait := time.Duration(c.set.MinGap)*time.Second - now.Sub(c.last[m.Chat])
 	send, title := c.send, c.title
 	h.mu.Unlock()
@@ -486,7 +503,7 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), AnswerIn)
 		defer cancel()
-		turn := Turn{Via: h.via(c.name, m, c.set.Show), Words: m.Text, Channel: c.name, Chat: m.Chat, answered: new(atomic.Bool)}
+		turn := Turn{Via: h.via(c.name, m, c.set.Show), Words: m.Text, Channel: c.name, Chat: m.Chat, Owner: owner, answered: new(atomic.Bool)}
 		ctx = WithTurn(ctx, turn) // whose turn asked for the task
 		send.Typing(ctx, m.Chat)
 		// her sign ends before her answer goes: stopped and waited for as soon as the answer is written, so none
@@ -628,6 +645,7 @@ func (h *Hub) ShowState(name string) error {
 type Change struct {
 	Answering *bool           `json:"answering"`
 	Names     *string         `json:"names"` // comma separated
+	Owner     *string         `json:"owner"` // the owner's own direct chat ("" none: only the number's own chat)
 	MinGap    *int            `json:"min_gap"`
 	PerHour   *int            `json:"per_hour"`
 	Show      map[string]bool `json:"show"`
@@ -653,6 +671,13 @@ func (h *Hub) Set(name string, ch Change) error {
 				set.Names = append(set.Names, n)
 			}
 		}
+	}
+	if ch.Owner != nil {
+		o := strings.TrimSpace(*ch.Owner)
+		if o != "" && !idOK(o) {
+			return fmt.Errorf("owner: %q is not a chat's id", o)
+		}
+		set.Owner = o
 	}
 	if ch.MinGap != nil {
 		if *ch.MinGap < 1 || *ch.MinGap > 3600 {

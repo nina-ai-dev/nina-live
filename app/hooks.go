@@ -80,8 +80,9 @@ func (h *pluginHooks) useCore(k *core.Core) {
 		return
 	}
 	h.task = func(ctx context.Context, goal string) (string, error) {
-		t := k.Tasks.Delegate(goal, tasks.Quiet)
-		if tr, ok := chat.TurnOf(ctx); ok && tr.Via != "" { // a known person's or a group's: a stranger's is none
+		tctx, tr, chatTurn := taskContext(ctx)
+		t := k.Tasks.DelegateContext(tctx, goal, tasks.Quiet)
+		if chatTurn && tr.Via != "" { // a known person's or a group's: a stranger's is none
 			h.turns.Store(t.ID, tr)
 			defer h.turns.Delete(t.ID)
 		}
@@ -95,6 +96,16 @@ func (h *pluginHooks) useCore(k *core.Core) {
 		}
 		return strings.TrimSpace(t.Result), nil
 	}
+}
+
+// taskContext: what a plugin's task carries into its calls: a chat message's turn and its reading (chat.Turn.Reading:
+// heard only for the owner's own words), else nothing (a plugin's own task, as before).
+func taskContext(ctx context.Context) (context.Context, chat.Turn, bool) {
+	tr, ok := chat.TurnOf(ctx)
+	if !ok {
+		return context.Background(), chat.Turn{}, false
+	}
+	return tr.Reading(ctx), tr, true
 }
 
 func (h *pluginHooks) setEvent(e func(kind string, data map[string]any)) {

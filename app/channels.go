@@ -24,6 +24,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-live/chat"
 	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
@@ -247,14 +248,18 @@ func (p *procs) chatSend(h *chat.Hub) tasks.Tool {
 		if target.Kind == chat.Group { // the chat layer's word for whom it reaches: the tie's class, or a group
 			class = "group"
 		}
+		tr, _ := p.turnOfTask(ctx) // a reply to whoever wrote, where they wrote: their message is its provenance
+		said := saidOf(ctx, a)
+		if tr.Answers(target) { // its words are theirs, whoever they are (a chat task's own reading is heard only for the owner's)
+			said = dialoguegate.Said{Force: dialoguegate.Request, Quote: dialoguegate.QuoteHeard}
+		}
 		done := func(bool) {}
 		if p.judge != nil {
 			var refusal string
-			if done, refusal = p.judge("chat", "chat_send", deed, class, saidOf(ctx, a)); refusal != "" {
+			if done, refusal = p.judge("chat", "chat_send", deed, class, said); refusal != "" {
 				return "refused", refusal
 			}
 		}
-		tr, _ := p.turnOfTask(ctx) // a reply to the person whose own message the task answers, where they wrote: theirs is its provenance
 		send := func() (string, error) {
 			err := h.Post(context.WithoutCancel(ctx), target, text)
 			done(err == nil)
