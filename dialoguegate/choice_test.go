@@ -2,6 +2,7 @@ package dialoguegate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -205,5 +206,70 @@ func TestATurnThatIsAnOptionOfAnOpenCardIsItsAnswer(t *testing.T) {
 	call(g, f, night)
 	if last(s) != Committed || *calls != 3 {
 		t.Fatalf("CONTROL: other words too: %v", s.verdicts)
+	}
+}
+
+// A card of several (choice-cards 7b): words tick and untick through choose with tick, judged as an answer, handed to
+// the Tick hook (nothing answered); the go is choose with option done, handed as the answer. CONTROLS: a tick or a go
+// on a card of one is refused and nothing handed; a tick with a word other than tick or untick is refused; a go the
+// host refuses (nothing ticked) is rejected with that reason, so she can say it.
+func TestChoiceOfSeveralTicksByWordsThenGoes(t *testing.T) {
+	var handed []metishome.ChoiceAnswer
+	var ticks []string
+	refuse := false
+	several := true
+	g := New(false, nil)
+	g.Here = func() (string, string) { return "owner", "owner" }
+	g.Several = func(card, gen string) bool { return several }
+	g.Tick = func(a metishome.ChoiceAnswer, on bool) (string, error) {
+		ticks = append(ticks, a.Option+map[bool]string{true: "+", false: "-"}[on])
+		return "Ticked now: …", nil
+	}
+	choose := g.Choose(func(a metishome.ChoiceAnswer) (string, error) {
+		if refuse {
+			return "", errors.New("nothing is ticked yet")
+		}
+		handed = append(handed, a)
+		return "They chose …", nil
+	})
+	card := metishome.ChoiceCard{Generation: "which-1", ChoiceOffer: metishome.ChoiceOffer{ID: "which", Addressees: []string{"owner"},
+		Options: []metishome.ChoiceOption{{ID: "o1", Meaning: "Erin Cooper"}, {ID: "o2", Meaning: "Mara Lind"}}}}
+	g.SetChoiceCards([]metishome.ChoiceCard{card})
+	turn := 0
+	say := func(args map[string]any) map[string]any {
+		turn++
+		g.Observe(map[string]any{"ev": "turn", "turn": fmt.Sprintf("n%d", turn), "note": true, "text": "NOTE " + ChoiceMarker(card)})
+		g.Observe(map[string]any{"ev": "reply_done", "audio": true, "said": "Which of these: Erin Cooper, Mara Lind?"})
+		turn++
+		g.Observe(map[string]any{"ev": "turn", "turn": fmt.Sprintf("p%d", turn), "text": "both of them"})
+		args["card"], args["generation"], args["evidence"] = "which", "which-1", "both of them"
+		return choose(context.Background(), args)
+	}
+	if got := say(map[string]any{"option": "o1", "tick": "tick"}); got["gate"] != Committed || got["text"] != "Ticked now: …" {
+		t.Fatalf("a tick: %v", got)
+	}
+	say(map[string]any{"option": "o2", "tick": "tick"})
+	say(map[string]any{"option": "o1", "tick": "untick"})
+	if fmt.Sprint(ticks) != "[o1+ o2+ o1-]" || len(handed) != 0 {
+		t.Fatalf("ticks %v, handed %v (nothing is answered by a tick)", ticks, handed)
+	}
+	if got := say(map[string]any{"option": "o1", "tick": "maybe"}); got["gate"] != Rejected || len(ticks) != 3 {
+		t.Fatalf("CONTROL: a tick word not tick or untick: %v", got)
+	}
+	refuse = true
+	if got := say(map[string]any{"option": ChoiceDone}); got["gate"] != Rejected || !strings.Contains(fmt.Sprint(got), "nothing is ticked yet") {
+		t.Fatalf("CONTROL: a go the host refuses: %v", got)
+	}
+	refuse = false
+	if got := say(map[string]any{"option": ChoiceDone}); got["status"] != "done" || len(handed) != 1 || handed[0].Option != ChoiceDone {
+		t.Fatalf("the go: %v, handed %v", got, handed)
+	}
+	several = false
+	n := len(handed)
+	if got := say(map[string]any{"option": "o1", "tick": "tick"}); got["gate"] != Rejected || len(ticks) != 3 {
+		t.Fatalf("CONTROL: a tick on a card of one: %v", got)
+	}
+	if got := say(map[string]any{"option": ChoiceDone}); got["gate"] != Rejected || len(handed) != n {
+		t.Fatalf("CONTROL: a go on a card of one: %v", got)
 	}
 }
