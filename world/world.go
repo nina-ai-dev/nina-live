@@ -617,12 +617,36 @@ func (s *Watches) Entries() []sw.Watch {
 }
 
 // Watchable are the world's variables as a routine can name them, each with the readings it can have: "entry.variable
-// (a|b|c)", "(yes|no)" or "(a number)"; sorted, at most max of them (0: all).
-func (w *World) Watchable(max int) []string {
+// (a|b|c)", "(yes|no)" or "(a number)"; at most max of them (0: all), and how many were left out. Never an alphabetical
+// cut (revisor's Pascal check, 2026-12-18: sorted by name and cut at 80, her map's units fell past it and a routine
+// was written on another name of the unit): what a person names comes first, devices, then places, then the rest
+// (people, things, quantities, the members' conclusions); an entry's variables stay together, and only whole entries
+// are left out.
+func (w *World) Watchable(max int) (keys []string, left int) {
 	w.Home.W.Lock()
 	defer w.Home.W.Unlock()
-	var out []string
+	rank := map[sw.Kind]int{sw.KDevice: 0, sw.KPlace: 1, sw.KAgent: 2, sw.KThing: 3, sw.KQuantity: 4, sw.KInferred: 5}
+	ids := make([]string, 0, len(w.Home.W.Entries))
 	for id, e := range w.Home.W.Entries {
+		if len(e.Vars) > 0 {
+			ids = append(ids, id)
+		}
+	}
+	order := func(id string) int {
+		if r, ok := rank[w.Home.W.Entries[id].Kind]; ok {
+			return r
+		}
+		return len(rank)
+	}
+	sort.Slice(ids, func(a, b int) bool {
+		if ra, rb := order(ids[a]), order(ids[b]); ra != rb {
+			return ra < rb
+		}
+		return ids[a] < ids[b]
+	})
+	for _, id := range ids {
+		e := w.Home.W.Entries[id]
+		var one []string
 		for name, v := range e.Vars {
 			what := "yes|no"
 			switch {
@@ -631,14 +655,16 @@ func (w *World) Watchable(max int) []string {
 			case v.Kind == sw.VGauss:
 				what = "a number"
 			}
-			out = append(out, id+"."+name+" ("+what+")")
+			one = append(one, id+"."+name+" ("+what+")")
 		}
+		sort.Strings(one)
+		if max > 0 && (left > 0 || len(keys)+len(one) > max) {
+			left += len(one)
+			continue
+		}
+		keys = append(keys, one...)
 	}
-	sort.Strings(out)
-	if max > 0 && len(out) > max {
-		out = out[:max]
-	}
-	return out
+	return keys, left
 }
 
 // Var is a copy of the world's variable for a key (entry.variable) as it is believed now; false when the world

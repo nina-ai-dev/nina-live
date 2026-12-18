@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -268,7 +269,10 @@ func TestTheTasteOutlivesAMemberChange(t *testing.T) {
 	}
 }
 
-// TestWatchable: the world's variables by the names a routine uses, each with its readings.
+// TestWatchable: the world's variables by the names a routine uses, each with its readings; devices first, then
+// places, then the rest, an entry whole, and a cut leaves whole entries out and counts them. Never an alphabetical cut
+// (revisor's Pascal check, 2026-12-18: her map's units fell past the 80 cut). CONTROL: at the same size, a cut by name
+// would have left a device out (so the order is what keeps it).
 func TestWatchable(t *testing.T) {
 	l, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
 	if err != nil {
@@ -282,17 +286,51 @@ func TestWatchable(t *testing.T) {
 	for _, ev := range day(t) {
 		w.Apply(ev)
 	}
-	got := w.Watchable(0)
-	if len(got) == 0 {
-		t.Fatal("no variable of the world can be named")
+	got, left := w.Watchable(0)
+	if len(got) == 0 || left != 0 {
+		t.Fatalf("no variable of the world can be named (%d left)", left)
 	}
+	rank := map[sw.Kind]int{sw.KDevice: 0, sw.KPlace: 1}
+	of := map[string]int{} // each variable's key: its entry's rank (an id may hold a dot)
+	for id, e := range w.Home.W.Entries {
+		for name := range e.Vars {
+			r, ok := rank[e.Kind]
+			if !ok {
+				r = 2
+			}
+			of[id+"."+name] = r
+		}
+	}
+	kind := func(k string) int { return of[k[:strings.LastIndex(k, " (")]] }
+	devices, last := 0, 0
 	for _, k := range got {
 		if !strings.Contains(k, ".") || !strings.HasSuffix(k, ")") {
 			t.Fatalf("not a key with its readings: %q", k)
 		}
+		if r := kind(k); r < last {
+			t.Fatalf("%q after a later kind: %v", k, got)
+		} else {
+			last = r
+		}
+		if kind(k) == 0 {
+			devices++
+		}
 	}
-	if one := w.Watchable(1); len(one) != 1 || one[0] != got[0] {
-		t.Fatalf("capped: %v", one)
+	if devices == 0 || devices == len(got) {
+		t.Fatalf("the day has %d devices' variables of %d: no test", devices, len(got))
+	}
+	cut, left := w.Watchable(devices)
+	if len(cut) != devices || left != len(got)-devices || kind(cut[len(cut)-1]) != 0 {
+		t.Fatalf("cut at the devices: %d kept, %d left, of %d: %v", len(cut), left, len(got), cut)
+	}
+	byName := append([]string(nil), got...)
+	sort.Strings(byName)
+	lost := false
+	for _, k := range byName[devices:] {
+		lost = lost || kind(k) == 0
+	}
+	if !lost {
+		t.Errorf("CONTROL: a cut by name at %d would have kept every device: the order is not tested", devices)
 	}
 }
 

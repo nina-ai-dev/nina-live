@@ -1148,8 +1148,11 @@ func (k *Core) routinesContext() {
 	if v := k.Voice(); v != nil && k.Routines != nil {
 		text := k.Routines.Summary()
 		if k.World != nil { // what a routine can start on, or test: the world's own variables, by their names
-			if keys := k.World.Watchable(80); len(keys) > 0 {
+			if keys, left := k.World.Watchable(80); len(keys) > 0 {
 				text += "\nA routine can start on, or test, one of these (the world's variables and their readings): " + strings.Join(keys, "; ")
+				if left > 0 {
+					text += fmt.Sprintf("; and %d more, not listed here", left)
+				}
 			}
 		}
 		v.Context("routines", text)
