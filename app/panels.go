@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -305,9 +306,17 @@ func eventTimes(date, start, end string) (string, string, error) {
 // calendarName: her primary calendar's name as its provider calls it (nina_agenda_names), asked once and kept with the
 // provider ("": none told).
 func (p *procs) calendarName(ctx context.Context, ps *procSkill) string {
+	key := ps.name // by its generation: an upgraded or restarted provider is asked again (its name may have changed)
+	p.mu.Lock()
+	if s := p.sups[ps.name]; s != nil {
+		s.mu.Lock()
+		key += "#" + strconv.Itoa(s.gen)
+		s.mu.Unlock()
+	}
+	p.mu.Unlock()
 	p.calMu.Lock()
 	defer p.calMu.Unlock()
-	if n, ok := p.calNames[ps.name]; ok {
+	if n, ok := p.calNames[key]; ok {
 		return n
 	}
 	var r struct{ Calendars []struct{ ID, Name string } }
@@ -323,7 +332,9 @@ func (p *procs) calendarName(ctx context.Context, ps *procSkill) string {
 	if p.calNames == nil {
 		p.calNames = map[string]string{}
 	}
-	p.calNames[ps.name] = name
+	if name != "" {
+		p.calNames[key] = name
+	}
 	return name
 }
 

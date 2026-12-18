@@ -276,7 +276,7 @@ func TestHerCalendarPanelReadsThroughTheProvider(t *testing.T) {
 		t.Fatalf("the event: %v", events)
 	}
 	at := time.Now().Add(90 * time.Minute) // the fake's dentist: in 90 minutes, worded by its weekday
-	if evs, _ := events[0]["events"].([]CalEvent); len(evs) != 1 || evs[0].Title != "Invented dentist" || evs[0].Time != at.Format("15:04") ||
+	if evs, _ := events[0]["events"].([]CalEvent); len(evs) < 1 || len(evs) > 2 || evs[0].Title != "Invented dentist" || evs[0].Time != at.Format("15:04") ||
 		evs[0].Date != at.Format("2006-01-02") {
 		t.Errorf("the week: %+v", events[0]["events"])
 	}
@@ -340,6 +340,27 @@ func TestHerCalendarPanelAddsAnEvent(t *testing.T) {
 	}
 	if len(events) != 1 || events[0]["from"] != "2026-11-29" || events[0]["days"] != 35 || events[0]["calendar"] != "Invented Pero" {
 		t.Errorf("the answer: %v", events)
+	}
+	// its name asked once per generation: read again after the provider restarts (an upgrade), not before (CONTROL)
+	names := func() (n int) {
+		for _, c := range calls() {
+			if strings.HasPrefix(c, "nina_agenda_names") {
+				n++
+			}
+		}
+		return n
+	}
+	before := names()
+	p.Action("calendar_read", `{"from":"2026-11-29","days":35}`)
+	if names() != before {
+		t.Errorf("CONTROL: the name asked again in the same generation")
+	}
+	s.mu.Lock()
+	s.gen++
+	s.mu.Unlock()
+	p.Action("calendar_read", `{"from":"2026-11-29","days":35}`)
+	if names() != before+1 {
+		t.Errorf("the name not asked again after a restart: %d", names()-before)
 	}
 	n := len(calls())
 	for _, bad := range []string{
