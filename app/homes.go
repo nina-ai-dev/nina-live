@@ -83,6 +83,18 @@ func mergeHome(m map[string]any, prev map[string]any, source string, devices []h
 		}
 		return []string{source + ": not reached; its devices as the last map had them"}
 	}
+	// reached: what it brings now is all of its. Its entries the map started with (a devices-only provider's map is
+	// the last one) go first, so a device it moved to another room is not also left in the old one (the user,
+	// 2026-12-18: the T&H sensor moved from the kitchen to the living room read in both). Their slots come back
+	// from the last map below, by entity or prefix. Every kind of device the map has: an entry names its source.
+	for _, member := range m {
+		es, _ := member.(map[string]any)
+		for slot, v := range es {
+			if e, _ := v.(map[string]any); e != nil && e["source"] == source {
+				delete(es, slot)
+			}
+		}
+	}
 	room := func(word string) string {
 		w := strings.ToLower(strings.TrimSpace(word))
 		if w == "" {
@@ -152,6 +164,13 @@ func mergeHome(m map[string]any, prev map[string]any, source string, devices []h
 			for k, v := range units {
 				if e, _ := v.(map[string]any); e != nil && fmt.Sprint(e["prefix"]) == d.Prefix {
 					slot = k
+				}
+			}
+			if slot == "" { // its slot in the last map
+				for k, v := range obj(prev, "units") {
+					if e, _ := v.(map[string]any); e != nil && fmt.Sprint(e["prefix"]) == d.Prefix && units[k] == nil {
+						slot = k
+					}
 				}
 			}
 			if slot == "" {

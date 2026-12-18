@@ -63,6 +63,31 @@ func TestAFurtherProvidersDevicesJoinHerHomesMap(t *testing.T) {
 		t.Errorf("again: %s", b2)
 	}
 
+	// a devices-only provider (its map the last one): a thermometer moved to another room is in that room only, and
+	// a light and a unit keep their slots. CONTROL: another provider's entries stay.
+	last := map[string]any{"rooms": map[string]any{"r1": map[string]any{"name": "bedroom"}, "r2": map[string]any{"name": "living room"},
+		"r4": map[string]any{"name": "kitchen"}},
+		"lights":       map[string]any{"l1": map[string]any{"room": "r1", "entity": "light.tuya_a", "source": "tuya"}},
+		"thermometers": map[string]any{"r4": map[string]any{"temperature": "sensor.tuya_b_temperature", "source": "tuya"}},
+		"units": map[string]any{"u1": map[string]any{"room": "r1", "prefix": "p_one", "source": "prana"},
+			"u2": map[string]any{"room": "r2", "prefix": "p_two", "source": "prana"}}}
+	lb, _ := json.Marshal(last)
+	moved, _ := devicesOnlyMap(lb, "tuya", []homeDevice{{Kind: "light", Entity: "light.tuya_a", Room: "bedroom"},
+		{Kind: "thermometer", Name: "T&H 1", Room: "living room", Temperature: "sensor.tuya_b_temperature"}}, nil)
+	var mm struct {
+		Lights, Thermometers, Units map[string]map[string]any
+	}
+	json.Unmarshal(moved, &mm)
+	if len(mm.Thermometers) != 1 || mm.Thermometers["r2"]["temperature"] != "sensor.tuya_b_temperature" || mm.Lights["l1"] == nil ||
+		len(mm.Units) != 2 {
+		t.Errorf("a moved thermometer: %s", moved)
+	}
+	units, _ := devicesOnlyMap(moved, "prana", []homeDevice{{Kind: "unit", Prefix: "p_two", Room: "living room"}, {Kind: "unit", Prefix: "p_one", Room: "bedroom"}}, nil)
+	json.Unmarshal(units, &mm)
+	if mm.Units["u1"]["prefix"] != "p_one" || mm.Units["u2"]["prefix"] != "p_two" || mm.Thermometers["r2"] == nil {
+		t.Errorf("the units' slots again: %s", units)
+	}
+
 	// not reached: its entries and their rooms from the last map; CONTROL: the first's are not its to carry
 	m3 := first()
 	delete(m3["lights"].(map[string]any), "l2")
