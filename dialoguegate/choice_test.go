@@ -345,3 +345,41 @@ func TestACardIsHeardWhenItsReplyIsDeliveredOnThePersonsChannel(t *testing.T) {
 		t.Errorf("CONTROL: delivered after the next turn: %v", got)
 	}
 }
+
+// A card is heard from any reply of hers after it opened that says each option and reached the person, not only the
+// reply to its note (choice-cards retest, 2026-12-18: the note's reply was "Kit Ora.", and her "Did you mean Kit Ora
+// or Kit Orr?" in the turn the card opened never counted): in the turn it opened, or a later turn's asking again.
+// CONTROL: a reply that says one option leaves it unheard.
+func TestACardIsHeardFromAnyDeliveredReplyThatSaysItsOptions(t *testing.T) {
+	card := metishome.ChoiceCard{Generation: "which-1", ChoiceOffer: metishome.ChoiceOffer{ID: "which", Addressees: []string{"member"},
+		Options: []metishome.ChoiceOption{{ID: "g-1", Meaning: "Kit Ora"}, {ID: "g-2", Meaning: "Kit Orr"}}}}
+	answer := func(g *Gate) map[string]any {
+		choose := g.ShadowChoose(func(metishome.ChoiceAnswer) error { return nil })
+		g.Observe(map[string]any{"ev": "turn", "turn": "9", "speaker": "member", "role": "member", "text": "The second one."})
+		return choose(context.Background(), map[string]any{"card": "which", "generation": "which-1", "option": "g-2", "evidence": "The second one."})
+	}
+	reply := func(g *Gate, said string) {
+		g.Observe(map[string]any{"ev": "reply_done", "audio": false, "said": said})
+		g.Observe(map[string]any{"ev": "delivered", "by": "screen", "said": said})
+	}
+	// the card opens in the person's turn (a tool found several), and her reply to that turn asks it
+	g := New(false, nil)
+	g.Observe(map[string]any{"ev": "turn", "turn": "1", "speaker": "member", "role": "member", "text": "Draft a mail to kit.or@example.org"})
+	g.SetChoiceCards([]metishome.ChoiceCard{card})
+	reply(g, "I can't send that mail yet. Did you mean Kit Ora or Kit Orr?")
+	if got := answer(g); got["gate"] != Committed {
+		t.Errorf("asked in the turn it opened: %v", got)
+	}
+	// its note's reply says one; her asking again in the next turn says both
+	g = New(false, nil)
+	g.SetChoiceCards([]metishome.ChoiceCard{card})
+	g.Observe(map[string]any{"ev": "turn", "turn": "1", "note": true, "text": "NOTE " + ChoiceMarker(card)})
+	reply(g, "Kit Ora.")
+	if got := answer(g); got["reason"] != "not heard" {
+		t.Errorf("CONTROL: one option said: %v", got)
+	}
+	reply(g, "I didn't catch that. Were you saying Kit Ora or Kit Orr?")
+	if got := answer(g); got["gate"] != Committed {
+		t.Errorf("asked again: %v", got)
+	}
+}

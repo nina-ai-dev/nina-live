@@ -43,6 +43,13 @@ func (g *Gate) SetChoiceCards(cards []metishome.ChoiceCard) {
 			delete(g.choices.delivered, id)
 		}
 	}
+	for _, card := range cards { // opened in this turn: its reply may ask it (begin)
+		if g.choices.delivered[card.ID] != card.Generation && !slices.ContainsFunc(g.choices.pending, func(c metishome.ChoiceCard) bool {
+			return c.ID == card.ID && c.Generation == card.Generation
+		}) {
+			g.choices.pending = append(g.choices.pending, card)
+		}
+	}
 }
 
 // cardOf: the open card whose generation this is, "" when none or more than one.
@@ -63,13 +70,15 @@ func (g *Gate) cardOf(generation string) string {
 
 func (b *choiceBook) heard() map[string]string { return maps.Clone(b.delivered) }
 
-func (b *choiceBook) begin(t *Turn) {
+// begin: a turn's reply may make heard every open card not heard yet (its note's, and any other turn's after it
+// opened: her question in the turn the card opened, her asking again; choice-cards retest, 2026-12-18: the note's
+// reply was "Kit Ora.", and "Did you mean Kit Ora or Kit Orr?" in the person's own turn never counted). The words
+// tie a reply to a card: each option said in it (finish), the card's generation the one open.
+func (b *choiceBook) begin(*Turn) {
 	b.pending, b.reply = nil, ""
-	if t.Note {
-		for _, c := range b.open {
-			if strings.Contains(t.Words, ChoiceMarker(c)) {
-				b.pending = append(b.pending, c)
-			}
+	for _, c := range b.open {
+		if b.delivered[c.ID] != c.Generation {
+			b.pending = append(b.pending, c)
 		}
 	}
 }
