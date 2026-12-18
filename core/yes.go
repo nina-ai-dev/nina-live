@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
@@ -25,18 +26,7 @@ const Owner = "owner"
 // (only the administrator's where her premises say so: an office is on trust) releases the request as it was asked,
 // once, while it waits; a no, or nobody, leaves it.
 func (k *Core) askRules(q metishome.Request, t ontolink.Ticket) {
-	what := fmt.Sprintf("%s %s (%s %s", t.Deed, t.Class, q.Domain, q.Verb)
-	keys := make([]string, 0, len(q.Args))
-	for key := range q.Args {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		if v := q.Args[key]; v != nil && v != "" {
-			what += fmt.Sprintf(", %s %v", key, v)
-		}
-	}
-	what += ")"
+	what := heldWords(t.Deed, t.Class, q.Args)
 	k.HoldForConfirmation(Held{ID: "r-" + q.ID, Demander: "rules", Plugin: q.Domain, Tool: q.Verb, Deed: t.Deed, Class: t.Class, What: what,
 		Answer: func(choice string) (string, error) {
 			if choice == ConfirmNo {
@@ -65,6 +55,34 @@ func (k *Core) askRules(q metishome.Request, t ontolink.Ticket) {
 // ErrNotTheirs: a yes from somebody whose yes does not count here (not the administrator, in an office): she still
 // waits for one that does.
 var ErrNotTheirs = errors.New("only the administrator can say yes to this: if the person is the administrator, they say so first, then yes")
+
+// heldWords: a doubted request as the person is asked it, on every screen's card and in her voice's question
+// (choice-cards explore run 1, defect 5: "remove entry (agenda REMOVE, calendar nina, force request, quote heard,
+// summary water the plants)"): the deed and the class in words, then what the person named, slot by slot. Never the
+// domain, the verb or the gate's own arguments (the force and quote of the turn, its manner, its act). → "remove the
+// entry: calendar “nina”, summary “water the plants”".
+func heldWords(deed, class string, args map[string]any) string {
+	what := plainWord(deed) + " the " + plainWord(class)
+	keys := make([]string, 0, len(args))
+	for key := range args {
+		switch key {
+		case "intent", "force", "quote", "manner", "for_minutes", "act", "evidence", "also", "plugin", "consent":
+			continue
+		}
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var named []string
+	for _, key := range keys {
+		if v := strings.TrimSpace(fmt.Sprint(args[key])); args[key] != nil && v != "" {
+			named = append(named, plainWord(key)+" “"+v+"”")
+		}
+	}
+	if len(named) > 0 {
+		what += ": " + strings.Join(named, ", ")
+	}
+	return what
+}
 
 // requestArgs: a held request's arguments as her tool gave them (its verb is the tool's intent).
 func requestArgs(q metishome.Request) map[string]any {
