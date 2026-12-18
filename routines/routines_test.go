@@ -167,6 +167,7 @@ func (r *rig) beat() bool {
 		case "step_ok":
 			fire("step")
 		case "step_no":
+			r.state[arg] = ""
 			fire("step_refused")
 		case "step_hand":
 			fire("step_yielded")
@@ -354,11 +355,36 @@ func TestTheTestReadsTheBelief(t *testing.T) {
 	}
 }
 
-// TestARefusedStepAndAPersonsHand: a card's refusal is told and the run goes on; a step on what a person set by
-// hand a moment ago is left alone.
-func TestARefusedStepAndAPersonsHand(t *testing.T) {
+// TestARefusedStepEndsItsRun: a card's refusal is told and the run ends there, its other steps not done (the user's
+// decision, 2026-12-18: on Pascal a routine's ON was refused, and its run went on to its wait, then its OFF). CONTROL
+// (TestAPersonsHandIsNoRefusal): a step on what a person set by hand a moment ago is left alone, and the run goes on.
+func TestARefusedStepEndsItsRun(t *testing.T) {
 	r := newRig(t, nil)
-	r.answer["home_lights"] = "refused"
+	r.answer["home_air"] = "refused"
+	r.ask("PROPOSE", map[string]any{"name": "Air", "minutes": 60,
+		"steps": `[{"card":"home_air","intent":"ON"},{"wait":60},{"card":"home_air","intent":"OFF"}]`})
+	r.ask("KEEP", map[string]any{})
+	r.h.Due("m:air")
+	r.settle()
+	want := []string{"proposed", "armed", "started", "begin", "step:refused", "ended:stopped"}
+	if got := r.kinds(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("the log %v, want %v", got, want)
+	}
+	if len(r.calls) != 1 {
+		t.Fatalf("calls after the refusal: %v", r.calls)
+	}
+	for _, e := range r.log {
+		if e.Kind == "ended" && !strings.HasPrefix(e.Why, "its step was refused") {
+			t.Errorf("ended, why: %q", e.Why)
+		}
+	}
+	if len(r.h.Members(0)) == 0 || r.state["r1"] != "" {
+		t.Errorf("its slot not free: %v", r.state)
+	}
+}
+
+func TestAPersonsHandIsNoRefusal(t *testing.T) {
+	r := newRig(t, nil)
 	r.h.Touches = func(card string, _ map[string]any) []string {
 		if card == "home_music" {
 			return []string{"lamp.power"}
@@ -376,9 +402,9 @@ func TestARefusedStepAndAPersonsHand(t *testing.T) {
 	}
 	r.h.Due("m:night")
 	r.settle()
-	want := []string{"proposed", "armed", "started", "begin", "step:refused", "step:yielded", "begin", "step:done", "ended:finished"}
+	want := []string{"proposed", "armed", "started", "begin", "step:done", "step:yielded", "begin", "step:done", "ended:finished"}
 	if got := r.kinds(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("the log %v, want %v", got, want)
+		t.Fatalf("CONTROL: the log %v, want %v", got, want)
 	}
 	if len(r.calls) != 2 { // the yielded step asked no card
 		t.Fatalf("calls %v", r.calls)

@@ -739,6 +739,15 @@ func (h *Host) advance(slot string) {
 			line = "+reported(step_ok," + slot + ")"
 		}
 		h.push(slot, line, Event{Kind: "step", Run: slot, N: n, Card: st.Card, Status: status, Text: text})
+		if status == "refused" { // a refused step ends its run: what comes after it may build on it (a wait, then its
+			// undo), and it did not happen (the user's decision, 2026-12-18). Its rules free the slot (step_refused).
+			h.mu.Lock()
+			if h.runs[slot] != nil {
+				h.record(Event{Kind: "ended", Run: slot, Status: "stopped", Why: "its step was refused: " + text})
+			}
+			h.mu.Unlock()
+			return
+		}
 	}
 }
 
