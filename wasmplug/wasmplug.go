@@ -120,6 +120,7 @@ func Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
 		hc: &http.Client{Transport: c.Out, Timeout: 30 * time.Second}}
 	p.mcpc.onList, p.mcpc.onCheck = p.mcpListed, p.mcpMisfit
 	p.mcpc.onConfirm = c.Confirm
+	p.mcpc.logf = func(format string, args ...any) { fmt.Fprintf(p.c.Log, format+"\n", args...) } // in the plugin's log
 	fail := func(err error) (*Plugin, error) {
 		p.closeWire()
 		p.rt.Close(ctx)

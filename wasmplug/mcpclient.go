@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -26,6 +27,21 @@ import (
 
 const statelessVersion = "2026-07-28"
 
+// sessionVersions: the session form's protocol versions (initialize), newest first. A server that refuses the
+// stateless form's version (400 "Unsupported protocol version": Google's Gmail MCP server, 2026-12-18, while Tasks
+// and Photos answered) is spoken to in the session form; initialize offers these in turn while one is refused, and
+// the server's own answer (its protocolVersion) is the one used, in each request's MCP-Protocol-Version after it.
+var sessionVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
+
+// versionRefused: the server refused the protocol version sent (an HTTP 400, or a JSON-RPC error, saying so).
+func versionRefused(err error) bool {
+	if err == nil {
+		return false
+	}
+	e := strings.ToLower(err.Error())
+	return strings.Contains(e, "protocol version") && (strings.Contains(e, "unsupported") || strings.Contains(e, "not supported"))
+}
+
 // clientName is who Nina says she is to MCP servers: one name, so a person's "Always allow" for her holds for
 // every plugin (Pascal, 2026-12-05: granted to "nina" for Gmail's search_threads and get_thread).
 const clientName = "nina"
@@ -34,6 +50,9 @@ type mcpClient struct {
 	mu       sync.Mutex
 	id       int
 	sessions map[string]string // server → its session ("" initialized without one)
+	versions map[string]string // server → the session form's protocol version it agreed to
+	plain    map[string]bool   // server → it refused the stateless form: its calls go in the session form
+	logf     func(format string, args ...any)
 	// listed: each server's tools as it describes them (tools/list, asked once at the first call): name → input schema.
 	// Every call is checked against it; a mismatch is told (onCheck) and the call still made: the server decides.
 	listed  map[string]map[string]json.RawMessage
@@ -126,8 +145,15 @@ func parseMCP(b []byte) (mcpReq, error) {
 // call is one tool call: its structured result's JSON (structuredContent) when it has one, else its text.
 func (c *mcpClient) call(ctx context.Context, hc *http.Client, q mcpReq) ([]byte, error) {
 	defer c.check(q)
-	if q.stateless {
+	return c.callForm(ctx, hc, q)
+}
+
+// callForm: the call in the server's form (stateless, unless it refused that, then the session form).
+func (c *mcpClient) callForm(ctx context.Context, hc *http.Client, q mcpReq) ([]byte, error) {
+	if q.stateless && !c.refusedStateless(q.url) {
 		c.list(ctx, hc, q, "")
+	}
+	if q.stateless && !c.refusedStateless(q.url) {
 		params := map[string]any{"name": q.tool, "arguments": q.args, "_meta": map[string]any{
 			"io.modelcontextprotocol/protocolVersion":    statelessVersion,
 			"io.modelcontextprotocol/clientInfo":         map[string]any{"name": clientName, "version": "1"},
@@ -135,6 +161,10 @@ func (c *mcpClient) call(ctx context.Context, hc *http.Client, q mcpReq) ([]byte
 		h := append(q.headers, [2]string{"MCP-Protocol-Version", statelessVersion}, [2]string{"Mcp-Method", "tools/call"},
 			[2]string{"Mcp-Name", q.tool})
 		res, _, err := c.rpc(ctx, hc, q.url, "", "tools/call", params, h)
+		if versionRefused(err) {
+			c.toSession(q.url, err)
+			return c.callForm(ctx, hc, q)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -154,8 +184,7 @@ func (c *mcpClient) call(ctx context.Context, hc *http.Client, q mcpReq) ([]byte
 		sid, ready := c.sessions[q.url]
 		c.mu.Unlock()
 		if !ready {
-			_, got, err := c.rpc(ctx, hc, q.url, "", "initialize", map[string]any{"protocolVersion": "2025-03-26",
-				"capabilities": map[string]any{}, "clientInfo": map[string]any{"name": clientName, "version": "1"}}, q.headers)
+			got, err := c.initialize(ctx, hc, q)
 			if err != nil {
 				return nil, err
 			}
@@ -167,7 +196,7 @@ func (c *mcpClient) call(ctx context.Context, hc *http.Client, q mcpReq) ([]byte
 			c.mu.Unlock()
 		}
 		c.list(ctx, hc, q, sid)
-		res, _, err := c.rpc(ctx, hc, q.url, sid, "tools/call", map[string]any{"name": q.tool, "arguments": q.args}, q.headers)
+		res, _, err := c.rpc(ctx, hc, q.url, sid, "tools/call", map[string]any{"name": q.tool, "arguments": q.args}, c.sessionHeaders(q))
 		var gone *httpStatus
 		if errors.As(err, &gone) && gone.code == http.StatusNotFound && sid != "" && attempt == 0 { // the server forgot it
 			c.mu.Lock()
@@ -203,8 +232,9 @@ func (c *mcpClient) list(ctx context.Context, hc *http.Client, q mcpReq, sid str
 		if cursor != "" {
 			params["cursor"] = cursor
 		}
-		h := q.headers
-		if q.stateless {
+		h := c.sessionHeaders(q)
+		stateless := q.stateless && !c.refusedStateless(q.url)
+		if stateless {
 			params["_meta"] = map[string]any{"io.modelcontextprotocol/protocolVersion": statelessVersion,
 				"io.modelcontextprotocol/clientInfo":         map[string]any{"name": clientName, "version": "1"},
 				"io.modelcontextprotocol/clientCapabilities": map[string]any{"elicitation": map[string]any{"form": map[string]any{}}}}
@@ -212,6 +242,13 @@ func (c *mcpClient) list(ctx context.Context, hc *http.Client, q mcpReq, sid str
 				[2]string{"Mcp-Method", "tools/list"})
 		}
 		res, _, err := c.rpc(ctx, hc, q.url, sid, "tools/list", params, h)
+		if stateless && versionRefused(err) { // the session form, listed at its first call
+			c.toSession(q.url, err)
+			c.mu.Lock()
+			delete(c.listed, q.url)
+			c.mu.Unlock()
+			return
+		}
 		var st *httpStatus
 		if errors.As(err, &st) && len(st.result) > 0 { // Google's Tasks server: 403, and the list in its body
 			res, err = st.result, nil
@@ -606,4 +643,81 @@ func (p *Plugin) mcpMisfit(url, tool, why string) {
 // or declined. Her host gives it only when her rules release or drop the call (the person's own answer).
 func (p *Plugin) Answer(ctx context.Context, id string, choice Choice) ([]byte, error) {
 	return p.mcpc.answer(ctx, p.hc, id, choice)
+}
+
+// refusedStateless: the server at u refused the stateless form's version, once: it is spoken to in the session form.
+func (c *mcpClient) refusedStateless(u string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.plain[u]
+}
+
+// toSession: the server at u refused the stateless form (err, its words): the session form from now on, said once.
+func (c *mcpClient) toSession(u string, err error) {
+	c.mu.Lock()
+	if c.plain == nil {
+		c.plain = map[string]bool{}
+	}
+	was := c.plain[u]
+	c.plain[u] = true
+	c.mu.Unlock()
+	if !was {
+		c.log("mcp %s: the stateless form (%s) refused: %v; the session form", host(u), statelessVersion, err)
+	}
+}
+
+// initialize opens a session with the server: the versions offered newest first while one is refused, the server's
+// answer the one agreed (said, and sent in each request after it).
+func (c *mcpClient) initialize(ctx context.Context, hc *http.Client, q mcpReq) (string, error) {
+	var last error
+	for _, v := range sessionVersions {
+		res, sid, err := c.rpc(ctx, hc, q.url, "", "initialize", map[string]any{"protocolVersion": v,
+			"capabilities": map[string]any{}, "clientInfo": map[string]any{"name": clientName, "version": "1"}}, q.headers)
+		if versionRefused(err) {
+			last = err
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		var r struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		json.Unmarshal(res, &r)
+		agreed := r.ProtocolVersion
+		if agreed == "" {
+			agreed = v
+		}
+		c.mu.Lock()
+		if c.versions == nil {
+			c.versions = map[string]string{}
+		}
+		was := c.versions[q.url]
+		c.versions[q.url] = agreed
+		c.mu.Unlock()
+		if was != agreed {
+			c.log("mcp %s: protocol version %s agreed", host(q.url), agreed)
+		}
+		return sid, nil
+	}
+	return "", last
+}
+
+// sessionHeaders: the request's headers, with the session form's agreed version when there is one.
+func (c *mcpClient) sessionHeaders(q mcpReq) [][2]string {
+	c.mu.Lock()
+	v := c.versions[q.url]
+	c.mu.Unlock()
+	if v == "" {
+		return q.headers
+	}
+	return append(append([][2]string(nil), q.headers...), [2]string{"MCP-Protocol-Version", v})
+}
+
+func (c *mcpClient) log(format string, args ...any) {
+	if c.logf != nil {
+		c.logf(format, args...)
+		return
+	}
+	log.Printf(format, args...)
 }
