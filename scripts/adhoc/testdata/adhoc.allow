@@ -448,6 +448,7 @@ X8	core/core.go | Core.RoutineButton | limit | 20 * time.Second
 MECH2	core/core.go | Core.RoutineButton | test | o.Status != "done"
 X4	core/core.go | Core.deedOf | test | strings.TrimPrefix(card, "home_")
 NAR	core/core.go | Core.routinesContext | edit | text += "\nA routine can start on, or test, one of these (the world's variables and their readings): " + strings.Join(keys, "; ")
+NAR	core/core.go | Core.routinesContext | edit | text += fmt.Sprintf("; and %d more, not listed here", left)
 MECH2	core/core.go | Core.ExplainTool | list | tasks.Tool{Name: "narrate", Domain: "explain", Bound: true, Description: "Narrate yourself from the home's trace and its rules' comments (Metis's narrate). inte…
 MECH1	core/core.go | Core.Floor | test | to == "USER"
 MECH1	core/core.go | Core.Floor | test | to == "SYSTEM"
