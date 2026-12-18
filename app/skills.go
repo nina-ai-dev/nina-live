@@ -171,7 +171,22 @@ func (m *procSkill) call(ctx context.Context, tool string, args map[string]any, 
 	}
 	rh := m.rh
 	m.mu.Unlock()
-	return rh.call(ctx, tool, args, out)
+	err := rh.call(ctx, tool, args, out)
+	if err == nil {
+		m.procs().touched(ctx, name)
+	}
+	return err
+}
+
+// touched: a call into plugin NAME went through (her skill's, a card's, a task's tool): when that plugin keeps her
+// agenda, her calendars and lists are read again now, so every card showing them follows, whoever changed them (the
+// user, 2026-12-19: "I removed the task by opening task list from agenda, but agenda did not update"). The observer's
+// own reads (isOwnRead) poke nobody.
+func (p *procs) touched(ctx context.Context, name string) {
+	if p == nil || p.agendaChanged == nil || isOwnRead(ctx) || p.providesOf(name).Agenda == nil {
+		return
+	}
+	p.agendaChanged()
 }
 
 // procAgenda: a provider's calendars and lists, as the agenda domain's backend (agenda.Backend) and her read tools'

@@ -331,6 +331,9 @@ type Backends struct {
 	Watch func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string))
 	// ViewItems: a list line's items for her screens (the direct services' lists: a numbered list with their times)
 	ViewItems func(key string) []registry.Item
+	// AgendaChanged: something may have changed her calendars or lists: they are read again now, and every card that
+	// shows them follows (Direct's observer; nil: none)
+	AgendaChanged func()
 	// Presence runs until ctx ends: the radar's presence and distance (her voice's aim)
 	Presence func(ctx context.Context, set func(core.Presence))
 	Albums   func(ctx context.Context) ([]string, error) // the photo albums her screen can show
@@ -759,7 +762,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.listed = runtimePlugins
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"), clock: clockOf(c),
 		tool:  func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
-		judge: k.JudgeDeedAs, hold: k.HoldDoubted,
+		judge: k.JudgeDeedAs, hold: k.HoldDoubted, agendaChanged: b.AgendaChanged,
 		surprises: func() *explain.Workspace {
 			if k.Explain == nil {
 				return nil

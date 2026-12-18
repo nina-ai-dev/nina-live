@@ -91,6 +91,7 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 	o.parts = lines
 	b.Observed = o.Lines
 	b.ViewItems = o.Items // her screens' lists, item by item
+	b.AgendaChanged = o.Poke
 	watch := b.Watch
 	b.Watch = func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string)) {
 		go o.Run(ctx, line)
@@ -280,13 +281,23 @@ type poked struct {
 
 func (p poked) after(err error) error {
 	if err == nil {
-		select {
-		case p.o.poke <- struct{}{}:
-		default:
-		}
+		p.o.Poke()
 	}
 	return err
 }
+
+// Poke: read the lines again now (a write may have changed them); pokes while a read is due are one.
+func (o *observer) Poke() {
+	select {
+	case o.poke <- struct{}{}:
+	default:
+	}
+}
+
+// ownRead marks a context as the observer's own reading: a call made in it changes nothing, and pokes nobody.
+type ownRead struct{}
+
+func isOwnRead(ctx context.Context) bool { v, _ := ctx.Value(ownRead{}).(bool); return v }
 
 func (p poked) CreateEvent(ctx context.Context, id, summary, start, end, note string) error {
 	return p.after(p.Backend.CreateEvent(ctx, id, summary, start, end, note))
@@ -333,6 +344,7 @@ func (o *observer) Lines() []string {
 }
 
 func (o *observer) Run(ctx context.Context, changed func(key, text string)) {
+	ctx = context.WithValue(ctx, ownRead{}, true) // its reads poke nobody (procs.touched)
 	tk := time.NewTicker(5 * time.Minute)
 	defer tk.Stop()
 	for {

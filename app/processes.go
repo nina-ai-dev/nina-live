@@ -154,6 +154,9 @@ type procs struct {
 	tool     func(tasks.Tool) tasks.Tool // a plugin's tool as her tasks call it (her log's uncovered call); nil: as it is
 	judge    Judge                       // her rules asked about a tool's deed (adapter.go); nil: not asked
 	hold     Hold                        // a deed her rules doubt, asked on her card (core.HoldDoubted); nil: in words
+	// agendaChanged: her calendars and lists read again, every card showing them following (Backends.AgendaChanged);
+	// told by touched, after any call into the plugin that keeps her agenda. nil: none
+	agendaChanged func()
 	// confirm: a call a provider asks the person to confirm, to her registry (core.HoldForConfirmation; confirm.go).
 	// nil: nothing held goes.
 	// surprises: her workspace, for her Surprises page (panels.go surprisesAction); nil: none

@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -338,7 +339,11 @@ func (s *plugSup) listTools(ctx context.Context, gen int) {
 			if now != gen || state != "ready" {
 				return "error", fmt.Sprintf("plugin %s changed since this task began (generation %d, now %d, %s): not called", s.name, gen, now, state)
 			}
-			return call(ctx, args)
+			st, text := call(ctx, args)
+			if !(metishome.Outcome{Status: st}).Failed() {
+				p.touched(ctx, s.name) // her agenda's plugin: every card showing it follows
+			}
+			return st, text
 		}
 		if p.tool != nil {
 			t = p.tool(t)
