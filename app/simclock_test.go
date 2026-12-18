@@ -1,11 +1,14 @@
 package app
 
 import (
+	"context"
 	"math"
 	"strings"
 	"testing"
 	"time"
 
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"gopkg.in/yaml.v3"
 )
 
@@ -90,5 +93,56 @@ func TestTheDeskSetsAndMovesHerSimulatedClock(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if d := k.Now().Sub(time.Date(2027, 3, 8, 9, 0, 0, 0, time.Local)); d < 5*time.Second || d > 30*time.Second {
 		t.Fatalf("at speed 60, a tenth of a second is %v of hers", d)
+	}
+}
+
+// Her world reads her clock (R1, 2026-12-18): in a harness's start the settles of her world and a reading a module
+// posts without a time are stamped by her simulated clock, the one a timer's deadline is set on; before, they had the
+// machine's, and a timer set on the world's day (79 days ahead of the machine) never rang. CONTROL: with no
+// simulated clock (a deployed start) both are the machine's.
+func TestHerWorldSettlesOnHerClock(t *testing.T) {
+	harnessClock = simClock{}
+	defer func() { harnessClock = simClock{} }()
+	k := clockOf(Config{SimClock: true})
+	if _, err := (&procs{clock: k}).Action("sim_clock", `{"at":"2027-03-08 09:00","speed":1,"token":"x"}`); err != nil {
+		t.Fatal(err)
+	}
+	world := time.Date(2027, 3, 8, 9, 0, 0, 0, time.Local)
+	for _, c := range []struct {
+		name  string
+		clock *simClock
+		at    func() time.Time
+	}{{"a harness's start", k, func() time.Time { return world }}, {"CONTROL: a deployed start", nil, time.Now}} {
+		h := &remoteHome{name: "home-assistant", clock: c.clock}
+		var hw registry.HomeWiring
+		h.wire(homeCaps{}, &hw)
+		got := make(chan semhome.Event, 16)
+		ctx, cancel := context.WithCancel(context.Background())
+		go hw.Watch(ctx, func(e semhome.Event) (semhome.Out, error) { got <- e; return semhome.Out{}, nil }, func(string, string) {})
+		near := func(what string, e semhome.Event) {
+			t.Helper()
+			if d := math.Abs(e.At - float64(c.at().UnixNano())/1e9); d > 5 {
+				t.Errorf("%s: %s at %s, %.0fs off her clock", c.name, what, time.Unix(int64(e.At), 0).Format(time.DateTime), d)
+			}
+		}
+		select {
+		case e := <-got:
+			if e.Kind != "settle" {
+				t.Fatalf("%s: %s, not a settle", c.name, e.Kind)
+			}
+			near("a settle", e)
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%s: no settle in 3 s", c.name)
+		}
+		if _, err := h.posted("home_event", []byte(`{"event":{"kind":"settle"}}`)); err != nil {
+			t.Fatal(err)
+		}
+		for e := range got {
+			if e.At != 0 {
+				near("a module's post without a time", e)
+				break
+			}
+		}
+		cancel()
 	}
 }

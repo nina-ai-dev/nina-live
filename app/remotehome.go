@@ -118,6 +118,10 @@ type remoteHome struct {
 	// rediscover: a provider asks her to discover its home again (home_rediscover: Home Assistant back after a loss),
 	// or its process started anew; the first's, shared by the others (subject.go)
 	rediscover chan string
+	// clock: her clock, a harness's simulated one (simclock.go) or nil (the machine's): her world's settles and the
+	// readings a module posts without a time are stamped by it, so her world and what she sets on her clock (a timer's
+	// deadline) read one time (R1, 2026-12-18: under DESK=fake a timer set on the world's day never rang)
+	clock *simClock
 }
 
 // rewire: its process started anew (a new generation, plugin-lifecycle): the map and the hosts' moods it had from her
@@ -294,7 +298,7 @@ func startRemoteHome(ctx context.Context, c Config, listed []Plugin) (*procs, re
 			stdlog.Printf("home: plugin %s: %v", pl.Name, err)
 			continue
 		}
-		h := &remoteHome{name: pl.Name, url: "http://" + addr + "/mcp", key: providerKey(pl)}
+		h := &remoteHome{name: pl.Name, url: "http://" + addr + "/mcp", key: providerKey(pl), clock: p.clock}
 		if first != nil { // a further provider: its devices join the first's map
 			h.first = first
 			first.more = append(first.more, h)
@@ -490,8 +494,8 @@ func (h *remoteHome) wire(caps homeCaps, hw *registry.HomeWiring) {
 			select {
 			case <-ctx.Done():
 				return
-			case now := <-t.C:
-				_, _ = apply(semhome.Event{At: float64(now.UnixNano()) / 1e9, Kind: "settle"})
+			case <-t.C:
+				_, _ = apply(semhome.Event{At: h.clock.unix(), Kind: "settle"})
 			}
 		}
 	}
@@ -531,8 +535,8 @@ func (h *remoteHome) posted(action string, arg []byte) (any, error) {
 		if apply == nil {
 			return nil, errHomeNotReady
 		}
-		if a.Event.At == 0 { // a module has no clock of its own to give: her time
-			a.Event.At = float64(time.Now().UnixNano()) / 1e9
+		if a.Event.At == 0 { // a module has no clock of its own to give: her time (her clock's: simclock.go)
+			a.Event.At = h.clock.unix()
 		}
 		return apply(a.Event)
 	case "home_line":
