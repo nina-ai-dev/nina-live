@@ -148,8 +148,14 @@ func ninaTool(nlen, alen uint32) uint64 {
 		h := `{"runs":` + strconv.FormatBool(!disrupted) + `,"disrupted":` + strconv.FormatBool(disrupted) + `,"disruption":` + q(dis) +
 			`,"arrives":` + q(arr) + `,"changes":[]}`
 		return answer(`{"journeys":[` + j + `],"held":` + h + `,"times":"UTC","source":` + q(source) + `}`)
-	case "travel_departures":
-		return answer(`{"departures":[],"stop":"Altstadt Hbf","times":"UTC","source":` + q(source) + `}`)
+	case "travel_departures": // its one train (t1), from Altstadt Hbf, as its journeys give it: the same world asked
+		// another way (the release check's P5, 2026-12-18: "the next train" read here found none)
+		if leaves == 0 {
+			leaves = (now/60 + 11) * 60
+		}
+		dep := utc(leaves)
+		return answer(`{"departures":[{"means":"train","line":"RE 5","direction":"Neustadt","carrier":"Invented Rail","planned":` + q(dep) +
+			`,"expected":` + q(dep) + `,"platform":"2","delay_minutes":0,"cancelled":false}],"stop":"Altstadt Hbf","times":"UTC","source":` + q(source) + `}`)
 	}
 	return fail("no tool " + name)
 }
