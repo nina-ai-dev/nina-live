@@ -291,7 +291,7 @@ func TestTheGoogleSignIn(t *testing.T) {
 	si := active(s)["signin"].(map[string]any)
 	u, _ := url.Parse(si["url"].(string))
 	if u.Query().Get("redirect_uri") != fmt.Sprintf("http://localhost:%d/", gOf[s].SignInPort) || u.Query().Get("access_type") != "offline" ||
-		u.Query().Get("scope") != strings.Join(byDefault, " ")+" openid email" || u.Query().Get("include_granted_scopes") != "true" ||
+		u.Query().Get("scope") != strings.Join(byDefault, " ")+" openid email profile" || u.Query().Get("include_granted_scopes") != "true" ||
 		u.Query().Get("code_challenge_method") != "S256" || u.Query().Get("code_challenge") == "" ||
 		u.Query().Get("client_id") != "nina-id.apps.googleusercontent.com" || u.Query().Get("prompt") != "select_account consent" {
 		t.Fatalf("the sign-in's page: %s", u)
@@ -448,7 +448,7 @@ func TestIncrementalConsent(t *testing.T) {
 	do(t, s, "setup_add", "google")
 	do(t, s, "setup_services", "calendar,tasks,photos")
 	u := signIn(t, s)
-	if got := u.Query().Get("scope"); got != strings.Join(Scopes[:6], " ")+" openid email" {
+	if got := u.Query().Get("scope"); got != strings.Join(Scopes[:6], " ")+" openid email profile" {
 		t.Fatalf("asked for %q, want every chosen scope and the account", got)
 	}
 	if u.Query().Get("include_granted_scopes") != "true" {
@@ -615,7 +615,7 @@ func TestASignInKeepsWhatGoogleGranted(t *testing.T) {
 	do(t, s, "setup_add", "google")
 	do(t, s, "setup_services", "calendar,tasks,photos")
 	u := signIn(t, s)
-	if got := u.Query().Get("scope"); got != strings.Join(Scopes[:6], " ")+" openid email" {
+	if got := u.Query().Get("scope"); got != strings.Join(Scopes[:6], " ")+" openid email profile" {
 		t.Fatalf("asked for %q, want every chosen scope", got)
 	}
 	r := active(s)["result"].(map[string]any)

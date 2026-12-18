@@ -53,6 +53,7 @@ MECH1	app/app.go | New | limit | 4 * time.Second
 MECH1	app/app.go | New | test | action == "task"
 MECH1	app/app.go | New | test | action == "gesture"
 MECH1	app/app.go | New | test | action == "choice_answer"
+MECH1	app/app.go | New | test | action == "choice_tick"
 MECH1	app/app.go | New | test | action == "confirm_answer"
 MECH1	app/app.go | New | test | action == "presence"
 MECH1	app/app.go | New | test | action == "dnd"
@@ -129,9 +130,6 @@ MECH1	app/app.go | logDialogue | switch | switch kind
 MECH1	app/askperson.go | askOf | test | strings.HasPrefix(t, `{"ask_person"`)
 D10	app/askperson.go | holdAsk | switch | switch confirm(h)
 MECH1	app/askperson.go | chooseOf | test | strings.HasPrefix(t, `{"choose"`)
-MECH1	core/cardview.go | SpokenDetail | limit | len(digits) > 4
-X5	core/cardview.go | - | list | regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
-X5	core/cardview.go | - | list | regexp.MustCompile(`[+…]?\d[\d ().\-]{2,}\d`)
 MECH2	app/askperson.go | withPersonAsks | test | st == "error"
 MECH2	app/askperson.go | withPersonAsks | test | st == "refused"
 MECH2	app/askperson.go | withPersonAsks | test | st == "error"
@@ -169,6 +167,9 @@ NAR	app/charter.go | charterWith | edit | strings.ReplaceAll(text, "{{name}}", s
 X5	app/charter.go | - | list | regexp.MustCompile(`^[a-z][a-z0-9]*(?:_[a-z0-9]+)*`)
 X5	app/charter.go | - | list | regexp.MustCompile(`[^.!?]*[.!?]+(?:\s+|$)|[^.!?]+$`)
 X5	app/charter.go | namesAny | list | regexp.MustCompile(`(^|[^a-z0-9_])` + regexp.QuoteMeta(n) + `($|[^a-z0-9_])`)
+MECH1	app/chatchoose.go | chatCards | test | v.Kind == "confirm"
+MECH1	app/chatchoose.go | procs.chatChoose | list | []string{"card", "generation", "options", "quote"}
+MECH1	app/chatchoose.go | procs.chatChooseCall | test | v.Kind == "confirm"
 CONTRACT	app/choice.go | remedyChoices | test | t.Pred != "offered"
 MECH2	app/choice.go | addChoiceTool | list | []string{"card", "generation", "option", "evidence"}
 MECH1	app/confirm.go | procs.confirmFor | switch | switch p.confirm(h)
@@ -252,6 +253,11 @@ MECH1	app/panels.go | notesAction | test | action != "notes_read"
 MECH1	app/panels.go | notesAction | test | action != "note_add"
 MECH1	app/panels.go | notesAction | test | action != "note_remove"
 MECH1	app/panels.go | notesAction | switch | switch action
+MECH1	app/panels.go | procs.calendarAction | test | action != "calendar_read"
+MECH1	app/panels.go | procs.calendarAction | test | action != "calendar_add"
+MECH1	app/panels.go | procs.calendarAction | limit | 60 * time.Second
+MECH1	app/panels.go | procs.calendarAction | test | action == "calendar_add"
+MECH1	app/panels.go | procs.calendarName | test | c.ID == "primary"
 MECH2	app/personas.go | newPersonaHost | switch | switch e.Kind
 MECH1	app/personas.go | personaHost.reload | edit | reg.Nina.Said + " is here now"
 MECH1	app/personas.go | personaHost.Action | switch | switch action
@@ -400,6 +406,12 @@ T3	core/attention.go | Core.goalWithIt | list | regexp.MustCompile(`(?i)\s*(\(\s
 T3	core/attention.go | Core.goalWithIt | list | regexp.MustCompile(`(?i)` + q)
 T3	core/attention.go | Core.goalWithIt | list | regexp.MustCompile(`(?i)` + p)
 T3	core/attention.go | Core.goalWithIt | limit | len([]rune(first)) < 3
+NAR	core/cardview.go | - | list | map[string]string{ConfirmYes: "Yes, this once", ConfirmNo: "No", ConfirmAlways: "Always for this"}
+MECH1	core/cardview.go | SpokenDetail | limit | len(digits) > 4
+X5	core/cardview.go | - | list | regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+X5	core/cardview.go | - | list | regexp.MustCompile(`[+…]?\d[\d ().\-]{2,}\d`)
+MECH1	core/cardview.go | Core.CardAnswerAs | switch | switch v.Kind
+MECH1	core/cardview.go | Core.CardTickAs | switch | switch v.Kind
 MECH1	core/coming.go | Core.comingArgs | switch | switch str
 MECH1	core/coming.go | plannedOn | limit | len(rs) > 80
 X3	core/confirm.go | Core.HoldForConfirmation | test | h.Demander == "rules"
@@ -746,7 +758,6 @@ NAR	core/memory.go | playedEpisode | edit | "played " + stationLine(e.Station, e
 X4	core/owed.go | Core.owe | test | strings.TrimPrefix(tool, "home_")
 MECH1	core/owed.go | Core.owe | list | []string{"manner", "for_minutes", "force", "evidence", "also", "act"}
 X8	core/packages.go | - | limit | 2 * time.Second
-MECH1	core/packages.go | personsFrame | switch | switch key
 MECH2	core/packages.go | Core.callPackage | test | o.Status == "confirmed"
 MECH2	core/packages.go | Core.callPackage | test | o.Status == "doubted"
 MECH2	core/packages.go | Core.callPackage | test | o.Status == "declined"
@@ -756,6 +767,7 @@ R8	core/packages.go | Core.carryWait | test | t.Deed != "begin"
 R8	core/packages.go | Core.carryWait | test | t.Class != "timer"
 R8	core/packages.go | Core.carryWait | test | o.Status != "done"
 X5	core/packages.go | Core.waitWords | test | strings.HasPrefix(strings.ToLower(what), "the ")
+MECH1	core/packages.go | personsFrame | switch | switch key
 NAR	core/plan.go | planTool | edit | text += "\nThese ways are now an open choice for the person: ask which they want, each way in the words you are given, " + "and give their answer with choose. T…
 NAR	core/plan.go | Core.Replan | edit | text += "\nThese ways are an open choice for the person: ask which, and give their answer with choose."
 MECH1	core/plan_steps.go | stepsHow | limit | len(ts) > 4
@@ -864,7 +876,10 @@ X2	core/toldkeys.go | oldToldKey | test | strings.CutPrefix(rel, "again_alert_")
 MECH1	core/ways.go | Core.offerWays | limit | len(r.Plans) < 2
 MECH2	core/yes.go | Core.askRules | test | o.Status != "done"
 D2	dialoguegate/choice.go | - | list | []string{"yes", "yeah", "yep", "sure", "ok", "okay", "please", "i", "mean", "meant", "that", "this", "one", "the", "him", "her", "them", "da"}
+MECH1	dialoguegate/choice.go | choiceBook.check | test | p.Tick != "tick"
+MECH1	dialoguegate/choice.go | choiceBook.check | test | p.Tick != "untick"
 MECH1	dialoguegate/choice.go | choiceBook.check | switch | switch t.Role
+MECH1	dialoguegate/choice.go | Gate.choose | test | p.Tick == "tick"
 S6	dialoguegate/force.go | - | list | []string{"request", "question", "supposition", "condition", "withdrawal", "report", "farewell", "statement", "step"}
 A9	dialoguegate/force.go | NotAsked | switch | switch Force(ctx)
 MECH1	dialoguegate/gate.go | Gate.Observe | switch | switch kind

@@ -250,8 +250,10 @@ type signin struct {
 	srv                            *http.Server
 }
 
-// identity: the account's address in the sign-in's id_token (asked with openid email)
-var identity = []string{"openid", "email"}
+// identity: the account's address in the sign-in's id_token (asked with openid email), and its name (profile: the
+// user, 2026-12-18, "show her name" under her Calendar panel, as Google's embed heads it; Google lists her calendar
+// only by its address, and People's people/me wants profile)
+var identity = []string{"openid", "email", "profile"}
 
 // askScopes: what a sign-in asks for: every chosen scope, each time, and the account's address (Google's consent
 // page then asks the person only for what is new). Not only the missing ones: an incremental sign-in's token was
