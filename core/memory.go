@@ -242,7 +242,11 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 			"ask":   map[string]any{"type": "string", "enum": []any{"LAST", "LIKES", "TELL", "KEEP", "FORGET"}},
 			"fact":  map[string]any{"type": "string", "description": "KEEP: the fact supported by the person's words. FORGET: optional words identifying the saved fact."},
 			"kind":  map[string]any{"type": "string", "enum": []any{"music", "light"}, "description": "LIKES: what of (default music)"},
-			"liked": map[string]any{"type": "boolean", "description": "TELL: true, they love it; false, they dislike it"}},
+			"liked": map[string]any{"type": "boolean", "description": "TELL: true, they love it; false, they dislike it"},
+			"playing": map[string]any{"type": "boolean", "description": "TELL, required: true when what they love or dislike is " +
+				"the music playing now (\"this\", \"it\", \"this station\", \"this song\"); false when they name something " +
+				"else (an artist, a song, a genre or a station that is not the one playing: \"I love Nina Simone\" while " +
+				"a classical station plays)"}},
 			"required": []any{"ask"}},
 		Call: func(ctx context.Context, a map[string]any) (string, string) {
 			ask, _ := a["ask"].(string)
@@ -283,6 +287,13 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 				liked, stated := a["liked"].(bool)
 				if !stated {
 					return "refused", "Tell me whether you like what is playing before I record a preference."
+				}
+				// what they like must be what plays: a liking of something else ("I love Nina Simone" while a classical
+				// station plays) would be noted of the station (voice-explore, book 1 ch. III, 2026-12-18)
+				if this, said := a["playing"].(bool); !said || !this {
+					return "refused", fmt.Sprintf("Nothing was noted: what they spoke of is not what is playing (%s), or you did "+
+						"not say whether it is. Never say it was noted. If they want it, play it; they can tell you they like it while it plays.",
+						stationLine(st, "", ""))
 				}
 				d := -2.0
 				if liked {

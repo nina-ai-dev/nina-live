@@ -73,7 +73,7 @@ func TestMemoryAndRecall(t *testing.T) {
 		t.Fatalf("LAST while jazz plays: %s", s)
 	}
 	likeCtx := dialoguegate.WithPersonWords(context.Background(), "This is great, I love it")
-	if status, reply := r.k.MemoryTool().Call(likeCtx, map[string]any{"ask": "TELL", "liked": true}); status != "done" {
+	if status, reply := r.k.MemoryTool().Call(likeCtx, map[string]any{"ask": "TELL", "liked": true, "playing": true}); status != "done" {
 		t.Fatalf("TELL: %s %s", status, reply)
 	}
 	// jazz kept, then left at once for rock: no skip (its evidence was in)
@@ -81,16 +81,26 @@ func TestMemoryAndRecall(t *testing.T) {
 	homeCall(t, r.k, "home_music", map[string]any{"intent": "PLAY", "genre": "rock", "words": "some rock"})
 	time.Sleep(200 * time.Millisecond)
 	tell := r.k.MemoryTool()
-	if status, reply := tell.Call(dialoguegate.WithPersonWords(context.Background(), "I don’t like this station."), map[string]any{"ask": "TELL"}); status != "refused" {
+	if status, reply := tell.Call(dialoguegate.WithPersonWords(context.Background(), "I don’t like this station."), map[string]any{"ask": "TELL", "playing": true}); status != "refused" {
 		t.Fatalf("TELL without a polarity: %s %s", status, reply)
 	}
+	// a liking of something that is not playing is not noted of what plays (voice-explore, book 1 ch. III: "I love
+	// Nina Simone" was noted as a love of the classical station), nor one that does not say what it is of
+	simone := dialoguegate.WithPersonWords(context.Background(), "I love Nina Simone. Could you play her instead?")
+	if status, reply := tell.Call(simone, map[string]any{"ask": "TELL", "liked": true, "playing": false}); status != "refused" ||
+		!strings.Contains(reply, "Nothing was noted") || !strings.Contains(reply, "Rock FM") {
+		t.Fatalf("TELL of what is not playing: %s %s", status, reply)
+	}
+	if status, reply := tell.Call(simone, map[string]any{"ask": "TELL", "liked": true}); status != "refused" {
+		t.Fatalf("TELL not saying whether it is of what plays: %s %s", status, reply)
+	}
 	tellCtx := dialoguegate.WithPersonWords(context.Background(), "I don’t like this station.")
-	if status, reply := tell.Call(tellCtx, map[string]any{"ask": "TELL", "liked": false}); status != "done" || !strings.Contains(reply, "does not like Rock FM") {
+	if status, reply := tell.Call(tellCtx, map[string]any{"ask": "TELL", "liked": false, "playing": true}); status != "done" || !strings.Contains(reply, "does not like Rock FM") {
 		t.Fatalf("TELL: %s %s", status, reply)
 	}
 	homeCall(t, r.k, "home_music", map[string]any{"intent": "STOP"})
 	time.Sleep(200 * time.Millisecond)
-	if st, s := r.k.MemoryTool().Call(context.Background(), map[string]any{"ask": "TELL", "liked": true}); st != "refused" {
+	if st, s := r.k.MemoryTool().Call(context.Background(), map[string]any{"ask": "TELL", "liked": true, "playing": true}); st != "refused" {
 		t.Fatalf("TELL with nothing playing: %s %s", st, s)
 	}
 	last := memoryCall(t, r.k.MemoryTool(), map[string]any{"ask": "LAST"})
