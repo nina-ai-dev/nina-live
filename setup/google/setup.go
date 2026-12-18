@@ -704,7 +704,7 @@ func (s *gs) googleView() map[string]any {
 		}
 		v["scopes"] = sc
 		if ps := projectLinks(t.Account, t.Projects); len(ps) > 0 {
-			v["projects"], v["projects_note"], v["pricing"] = ps, ProjectsNote, Pricing
+			v["projects"], v["projects_note"] = ps, ProjectsNote
 		}
 	}
 	if _, err := os.Stat(setup.Expand(s.P.Google) + ".prev"); err == nil {
@@ -713,17 +713,13 @@ func (s *gs) googleView() map[string]any {
 	return v
 }
 
-// The person's own projects on her setup card and her settings' Google row (the user, 2026-12-18), for those who want a
-// paid service: each project's billing and dashboard pages in Google Cloud, opened as the signed-in account. She never
-// adds billing herself: the person does, there, if they want; nothing preselected, said once, here only. Pricing and
-// data terms are Google's (Pricing): no claim of hers.
-const (
-	ProjectsNote = "Nina runs on Google's free tier. For faster answers and higher limits you can add billing to them in Google Cloud."
-	Pricing      = "https://ai.google.dev/gemini-api/docs/pricing"
-)
+// The person's own projects on her setup card's Google row (the user, 2026-12-18): their names and ids, each with its
+// dashboard in Google Cloud opened as the signed-in account; Nina runs on Google's free tier, nothing to pay. No
+// billing link, no pricing: what the person does with their projects is their business.
+const ProjectsNote = "Nina runs on Google's free tier."
 
 // projectLinks: the person's projects (role → id, as her setup keeps them), voice then tasks, each with its title and
-// its pages in Google Cloud as account; none when no project is kept.
+// its dashboard in Google Cloud as account; none when no project is kept.
 func projectLinks(account string, projects map[string]string) []map[string]string {
 	titles := map[string]string{"voice": "Nina voice", "tasks": "Nina tasks"}
 	var out []map[string]string
@@ -737,7 +733,6 @@ func projectLinks(account string, projects map[string]string) []map[string]strin
 			q.Set("authuser", account)
 		}
 		out = append(out, map[string]string{"role": role, "title": titles[role], "id": id,
-			"billing":   "https://console.cloud.google.com/billing/linkedaccount?" + q.Encode(),
 			"dashboard": "https://console.cloud.google.com/home/dashboard?" + q.Encode()})
 	}
 	return out
