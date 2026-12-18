@@ -159,6 +159,9 @@ type Config struct {
 		Under     float64  `yaml:"under"`     // unused since the hush (2026-12-05: the music stops while the person and she talk); kept so old configs load
 		Curve     string   `yaml:"curve"`     // the player's volume law: mpd (software mixer) | pulse (MPD's mixer_type hardware on PulseAudio)
 		Languages []string `yaml:"languages"` // the stations' languages this place listens to (Radio Browser's: english, romanian…; empty: any)
+		// Directory: Radio Browser's address ("": its own); a harness's stand-in (office.sh FAKEWEB=1), where the web is
+		// not asked
+		Directory string `yaml:"directory"`
 		// MPD: the player, a Music Player Daemon spoken to directly (host:port, 127.0.0.1:6600), where no plugin gives her
 		// one (the persona alone in Docker on a Pi: the user, 2026-12-04, "we lost music in the Docker image")
 		MPD         string `yaml:"mpd"`
@@ -561,6 +564,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		mu = &music.Host{Backend: b.Music}
 		// stations in the place's languages first (2026-11-26)
 		mu.Languages = c.Music.Languages
+		mu.Directory = c.Music.Directory
 		mu.KeepAfter, mu.SkipWithin = c.Music.KeepAfter, c.Music.SkipWithin
 	}
 	persona := ""

@@ -79,6 +79,12 @@
 #   EMPTY_HOUSE=1   with PREMISES=house: her catalog's own map left out (DIR/catalog: its files linked, its world/ an
 #                   empty house), so her rooms and devices are only what her home's providers discover: the invented
 #                   home's and the invented unit's, the unit then her air member's first (u1)
+#   FAKEWEB=1       the web's stand-ins (scripts/harness/fakeweb, on 127.0.0.1:FAKEWEB_PORT, default 18895; started and
+#                   stopped with her): Met.no's forecast (her services.weather, at an invented place 45.0 N 21.0 E, no
+#                   Open-Meteo), and a Radio Browser directory (her music.directory) whose one station, Invented FM, is
+#                   ten minutes of silence served there, played into her own mpd (null output): a weather series drawn
+#                   and a station played with nothing fetched from the web (the release check's R3). What was asked:
+#                   curl 127.0.0.1:18895/fake/log
 #   STORE=1         her plugin store on (plugin_store: DIR/store, emptied at prepare), and nina-plugins' marketplace
 #                   exported at PLUGINS_REF (default origin/main) to DIR/marketplace, for a test to add through her own
 #                   screens (plugin_market_add DIR/marketplace) and install from: the release check's plugins
@@ -114,7 +120,7 @@ REPO_ROOT=${REPO_ROOT:-$(cd "$NINA/.." && pwd)}
 DIR=${DIR:-$HOME/nina-harness/office}
 PANEL_PORT=${PANEL_PORT:-18871}; MPD_PORT=${MPD_PORT:-6611}; WAKE=${WAKE:-cloud}; HOME_PROVIDER=${HOME_PROVIDER:-tuya}
 PREMISES=${PREMISES:-office}; CATALOG=${CATALOG:-$NINA/catalog}
-FAKEPRANA_PORT=${FAKEPRANA_PORT:-18891}; FAKEHA_PORT=${FAKEHA_PORT:-18893}
+FAKEPRANA_PORT=${FAKEPRANA_PORT:-18891}; FAKEHA_PORT=${FAKEHA_PORT:-18893}; FAKEWEB_PORT=${FAKEWEB_PORT:-18895}
 if [ "${FAKEHA:-}" = 1 ]; then HOME_PROVIDER=ha; HA_URL=http://127.0.0.1:$FAKEHA_PORT; HA_TOKEN=$DIR/fakeha.token; fi
 if [ "${FAKEPRANA:-}" = 1 ]; then PRANA=1; PRANA_UNITS=${PRANA_UNITS:-127.0.0.1:$FAKEPRANA_PORT=kitchen}; fi
 case $PREMISES in office|house) ;; *) echo "PREMISES: office or house" >&2; exit 2 ;; esac
@@ -199,7 +205,11 @@ prepare)
   [ "${STORE:-}" = 1 ] && export_ref nina-plugins "${PLUGINS_REF:-origin/main}" "$DIR/marketplace"
   mods="nina-host-plugin:nina-host"
   rm -rf "$P/nina-tuya-plugin" "$P/nina-ha-plugin" "$P/fakehome" "$P/faketravel"
-  rm -rf "$P/fakedesk" "$DIR/bin/fakeprana" "$DIR/bin/fakeha"
+  rm -rf "$P/fakedesk" "$DIR/bin/fakeprana" "$DIR/bin/fakeha" "$DIR/bin/fakeweb"
+  if [ "${FAKEWEB:-}" = 1 ]; then # the web's stand-ins: Met.no and a Radio Browser with one silent station
+    (cd "$NINA" && GOWORK=off go build -o "$DIR/bin/fakeweb" ./scripts/harness/fakeweb)
+    echo "fakeweb (Met.no and a Radio Browser, invented, this nina-live)" >> "$DIR/sources.txt"; echo "built $DIR/bin/fakeweb"
+  fi
   if [ "${FAKEHA:-}" = 1 ]; then # an invented Home Assistant, and its own invented token (never a real one)
     (cd "$NINA/scripts/harness/fakeha" && GOWORK=off go build -o "$DIR/bin/fakeha" .)
     cp "$NINA/scripts/harness/fakeha/home.json" "$DIR/fakeha.home.json"
@@ -377,6 +387,9 @@ music:
   curve: mpd                   # her player's software mixer
   languages: [english]
   mpd: 127.0.0.1:$MPD_PORT      # her own silent player (office.sh), never the house's
+$([ "${FAKEWEB:-}" = 1 ] && echo "  directory: http://127.0.0.1:$FAKEWEB_PORT   # FAKEWEB=1: an invented Radio Browser, one silent station
+services:
+  weather: {lat: 45.0, lon: 21.0, name: the harness, url: \"http://127.0.0.1:$FAKEWEB_PORT/weatherapi/locationforecast/2.0/complete\", open_meteo: \"off\"}   # FAKEWEB=1: an invented Met.no")
 radar: false
 rules: {keep: $([ "${KEEP:-}" = 1 ] && echo true || echo false)${SPANS:+, spans: $SPANS}}   # rules-run-on (KEEP=1; SPANS: her deeds' spans, minutes)
 narration: {enabled: false}
@@ -483,6 +496,13 @@ start)
     echo $! > "$DIR/fakeprana.pid"
     echo "fakeprana: pid $(cat "$DIR/fakeprana.pid") on 127.0.0.1:$FAKEPRANA_PORT (effect ${PRANA_EFFECT:-none})"
   fi
+  if [ -x "$DIR/bin/fakeweb" ] && ! alive "$DIR/fakeweb.pid"; then # the web's stand-ins, before her weather asks
+    if ss -ltn "sport = :$FAKEWEB_PORT" | grep -q LISTEN; then echo "port $FAKEWEB_PORT is taken by another" >&2; exit 1; fi
+    nohup "$DIR/bin/fakeweb" -addr "127.0.0.1:$FAKEWEB_PORT" >> "$DIR/fakeweb.log" 2>&1 < /dev/null &
+    echo $! > "$DIR/fakeweb.pid"
+    for _ in $(seq 20); do curl -fsS -o /dev/null "http://127.0.0.1:$FAKEWEB_PORT/fake/log" 2>/dev/null && break; sleep 0.2; done
+    echo "fakeweb: pid $(cat "$DIR/fakeweb.pid") on 127.0.0.1:$FAKEWEB_PORT"
+  fi
   if [ -x "$DIR/bin/fakeha" ] && ! alive "$DIR/fakeha.pid"; then # the invented Home Assistant, before her module asks it
     if ss -ltn "sport = :$FAKEHA_PORT" | grep -q LISTEN; then echo "port $FAKEHA_PORT is taken by another" >&2; exit 1; fi
     nohup "$DIR/bin/fakeha" -addr "127.0.0.1:$FAKEHA_PORT" -home "$DIR/fakeha.home.json" -token "$DIR/fakeha.token" \
@@ -528,7 +548,7 @@ start)
   echo "started: pid $(cat "$DIR/nina.pid"), log $DIR/nina.log, her screen $panel/nina/shell.html"
   ;;
 stop)
-  for pf in "$DIR/nina.sup.pid" "$DIR/nina.pid" "$DIR/mpd/mpd.pid" "$DIR/fakeprana.pid" "$DIR/fakeha.pid"; do # her service first
+  for pf in "$DIR/nina.sup.pid" "$DIR/nina.pid" "$DIR/mpd/mpd.pid" "$DIR/fakeprana.pid" "$DIR/fakeha.pid" "$DIR/fakeweb.pid"; do # her service first
     [ -f "$pf" ] || continue
     pid=$(cat "$pf")
     if kill "$pid" 2>/dev/null; then

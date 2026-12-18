@@ -507,7 +507,8 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 		}
 		fresh := music.New(past) // the stations played last at each time of day: from the log
 		fresh.Backend, fresh.Search, fresh.Now, fresh.KeepAfter, fresh.SkipWithin = mh.Backend, mh.Search, mh.Now, mh.KeepAfter, mh.SkipWithin
-		fresh.Languages = mh.Languages
+		// Directory too (it was not carried: music.directory was dropped, 2026-12-18)
+		fresh.Languages, fresh.Directory = mh.Languages, mh.Directory
 		fresh.Taste = k.Taste // the person's taste: the semantic world's
 		fresh.Save = func(e music.Event) {
 			ev, err := c.Log.Append(c.Now(), "music", e.Kind, e.Genre, "", e, 1)

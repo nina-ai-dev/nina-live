@@ -99,7 +99,10 @@ type Host struct {
 	// (2026-11-26, pero: "news" was Radio Browser's most played news station, a French one).
 	Languages []string
 	// Search finds stations for a genre's tag or the person's words (default: Radio Browser)
-	Search     func(ctx context.Context, tag, words string) ([]Station, error)
+	Search func(ctx context.Context, tag, words string) ([]Station, error)
+	// Directory: Radio Browser's address (music.directory; "": RadioBrowser's), a harness's stand-in where the web
+	// is not asked (nina-live scripts/harness/fakeweb)
+	Directory  string
 	Taste      taste.Client // the semantic world's taste (nil: a memory of its own)
 	Save       func(Event)
 	Now        func() time.Time
@@ -887,7 +890,7 @@ func (h *Host) tuneChosen(c pick) {
 		}
 		search := h.Search
 		if search == nil {
-			search = RadioBrowserIn(h.Languages...)
+			search = RadioBrowserAt(h.Directory, h.Languages...)
 		}
 		sts, err := search(ctx, tag, q)
 		h.mu.Lock()
@@ -1039,7 +1042,7 @@ func (h *Host) playOne(ctx context.Context, st Station, alts []Station, g, words
 			}
 			search := h.Search
 			if search == nil {
-				search = RadioBrowserIn(h.Languages...)
+				search = RadioBrowserAt(h.Directory, h.Languages...)
 			}
 			if sts, err := search(ctx, tag, q); err == nil {
 				h.mu.Lock()
@@ -1115,7 +1118,7 @@ func (h *Host) next(expect string, failed bool) error {
 		}
 		search := h.Search
 		if search == nil {
-			search = RadioBrowserIn(h.Languages...)
+			search = RadioBrowserAt(h.Directory, h.Languages...)
 		}
 		sts, err := search(ctx, tag, q)
 		if err != nil {
@@ -1589,12 +1592,27 @@ func (h *Host) Name(handle string) (string, bool) {
 	return "", false
 }
 
-// RadioBrowserIn searches in each language in turn (the first that has stations), then in any.
+// RadioBrowser: Radio Browser's own address, the directory searched when no other is named.
+const RadioBrowser = "https://de1.api.radio-browser.info"
+
+// RadioBrowserIn searches Radio Browser itself (RadioBrowserAt).
 func RadioBrowserIn(languages ...string) func(ctx context.Context, tag, words string) ([]Station, error) {
+	return RadioBrowserAt("", languages...)
+}
+
+// RadioBrowserAt searches the directory at base ("": RadioBrowser) in each language in turn (the first that has
+// stations), then in any.
+func RadioBrowserAt(base string, languages ...string) func(ctx context.Context, tag, words string) ([]Station, error) {
+	if base == "" {
+		base = RadioBrowser
+	}
+	ask := func(ctx context.Context, tag, words, language string) ([]Station, error) {
+		return radioBrowser(ctx, base, tag, words, language)
+	}
 	return func(ctx context.Context, tag, words string) ([]Station, error) {
 		var found []Station
 		for _, l := range languages {
-			if out, err := radioBrowser(ctx, tag, words, l); err == nil && len(out) > 0 {
+			if out, err := ask(ctx, tag, words, l); err == nil && len(out) > 0 {
 				if words == "" {
 					return out, nil
 				}
@@ -1603,11 +1621,11 @@ func RadioBrowserIn(languages ...string) func(ctx context.Context, tag, words st
 			}
 		}
 		if words == "" {
-			return radioBrowser(ctx, tag, words, "")
+			return ask(ctx, tag, words, "")
 		}
 		// a name: the place's languages first, then any (the user, 2026-12-06: "Radio Swiss Jazz" has no language in the
 		// directory, and the English answers held only other stations)
-		all, err := radioBrowser(ctx, tag, words, "")
+		all, err := ask(ctx, tag, words, "")
 		if err != nil && len(found) == 0 {
 			return nil, err
 		}
@@ -1623,7 +1641,7 @@ func RadioBrowserIn(languages ...string) func(ctx context.Context, tag, words st
 	}
 }
 
-func radioBrowser(ctx context.Context, tag, words, language string) ([]Station, error) {
+func radioBrowser(ctx context.Context, base, tag, words, language string) ([]Station, error) {
 	q := url.Values{"order": {"clickcount"}, "reverse": {"true"}, "hidebroken": {"true"}, "limit": {"10"}}
 	if language != "" {
 		q.Set("language", language)
@@ -1634,7 +1652,7 @@ func radioBrowser(ctx context.Context, tag, words, language string) ([]Station, 
 		q.Set("name", words)
 	}
 	get := func(q url.Values) ([]Station, error) {
-		req, _ := http.NewRequestWithContext(ctx, "GET", "https://de1.api.radio-browser.info/json/stations/search?"+q.Encode(), nil)
+		req, _ := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(base, "/")+"/json/stations/search?"+q.Encode(), nil)
 		req.Header.Set("User-Agent", "nina-live/0")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -1847,7 +1865,7 @@ func (h *Host) Find(ctx context.Context, name string) ([]Station, error) {
 	}
 	search := h.Search
 	if search == nil {
-		search = RadioBrowserIn(h.Languages...)
+		search = RadioBrowserAt(h.Directory, h.Languages...)
 	}
 	sts, err := search(ctx, "", name)
 	if err != nil {
