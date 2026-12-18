@@ -45,3 +45,16 @@ func TestProtocolDiagnosticStaysOutsideReasoning(t *testing.T) {
 		t.Fatal("the raw error was missing from the local diagnostics log")
 	}
 }
+
+// A result that waits on the person says beside its words that nothing is done yet (case 9: "I have drafted the
+// email" for a call that waited on the which-address card); one that is done, refused or failed says nothing of it.
+func TestAResultWaitingOnThePersonSaysNothingIsDoneYet(t *testing.T) {
+	if r := ToolResult("pending", "Not done yet: which address?"); r[WaitingField] != WaitingWords || r["text"] != "Not done yet: which address?" {
+		t.Fatalf("waiting: %v", r)
+	}
+	for _, status := range []string{"done", "refused", "error"} {
+		if r := ToolResult(status, "words"); r[WaitingField] != nil {
+			t.Fatalf("CONTROL: %s says %v", status, r[WaitingField])
+		}
+	}
+}

@@ -1985,12 +1985,23 @@ const SentNote = "Sent to the device: not confirmed until it reports back. Say i
 // apart from it the model's note (SentNote), which her popups and cards never show.
 func ToolResult(status, text string) map[string]any {
 	r := map[string]any{"status": status, "text": text}
+	if (metishome.Outcome{Status: status}).Pending() { // waits on the person: what is done is said beside it, in words
+		r[WaitingField] = WaitingWords
+	}
 	if i := strings.Index(text, " ("+SentNote+")"); i >= 0 {
 		r["text"] = text[:i] + text[i+len(SentNote)+3:]
 		r["note"] = SentNote
 	}
 	return r
 }
+
+// WaitingField, WaitingWords: a result that waits on the person (a card asked, a yes awaited) says beside its words
+// what is done of it: nothing yet. Its words said "Not done yet", and her voice still said "I have drafted the email.
+// Which address…" (case 9, the office harness, 2026-12-18, the which-Erin card).
+const (
+	WaitingField = "done"
+	WaitingWords = "nothing yet: it waits on the person. Say only what it asks them; never say or imply it is done"
+)
 
 // commanded: whether the world took a device command since log row FROM (a call that switched something).
 func (k *Core) commanded(ctx context.Context, from int64) bool {
