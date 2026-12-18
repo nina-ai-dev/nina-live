@@ -711,6 +711,28 @@
     "name": "Living room window",
     "name_by_user": null,
     "via_device_id": null
+   },
+   {
+    "area_id": "kitchen",
+    "config_entries": [
+     "ce_fake"
+    ],
+    "connections": [],
+    "disabled_by": null,
+    "entry_type": null,
+    "id": "d_kettle",
+    "identifiers": [
+     [
+      "fakeha",
+      "d_kettle"
+     ]
+    ],
+    "labels": [],
+    "manufacturer": "Invented",
+    "model": "Plug P1",
+    "name": "Kettle",
+    "name_by_user": null,
+    "via_device_id": null
    }
   ],
   "entities": [
@@ -1713,6 +1735,26 @@
     "platform": "fakeha",
     "translation_key": null,
     "unique_id": "u1004"
+   },
+   {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "ce_fake",
+    "device_id": "d_kettle",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "switch.kitchen_kettle",
+    "has_entity_name": true,
+    "hidden_by": null,
+    "icon": null,
+    "id": "e1005",
+    "labels": [],
+    "name": null,
+    "options": {},
+    "original_name": null,
+    "platform": "fakeha",
+    "translation_key": null,
+    "unique_id": "u1005"
    }
   ]
  },
@@ -2151,6 +2193,13 @@
     "friendly_name": "Living room recuperator Outside temperature",
     "device_class": "temperature",
     "unit_of_measurement": "\u00b0C"
+   }
+  },
+  {
+   "entity_id": "switch.kitchen_kettle",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Kettle"
    }
   }
  ]
