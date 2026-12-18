@@ -326,6 +326,7 @@ MECH2	app/skills.go | mailTool | switch | switch str(a, "action")
 MECH2	app/skills.go | mailTool | list | []string{"to", "subject", "body", "reply_to"}
 MECH2	app/skills.go | mailTool | test | st == "refused"
 X4	app/skills.go | hasNews | test | t.Name == "news"
+X4	app/skills.go | liveOffer | switch | switch name
 MECH2	app/subject.go | discoveredOf | test | x.Kind == "light"
 MECH2	app/subject.go | discoveredOf | test | x.Kind == "thermometer"
 MECH1	app/subject.go | toldHome | test | string(home) == "null"
