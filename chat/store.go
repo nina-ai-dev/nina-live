@@ -79,7 +79,7 @@ func (s *store) keep(channel string, m Msg, now time.Time) error {
 		return err
 	}
 	c := Chat{Chat: m.Chat, Name: m.ChatName, Kind: m.Kind, Last: m.At, LastFrom: m.SenderName, LastText: firstWords(m.Text, 80)}
-	if m.FromHer {
+	if m.FromHer && m.SenderName == "" { // her own message carries the account's name (Hub.sent); before, hers
 		c.LastFrom = "Nina"
 	}
 	if old, ok := s.chat(channel, m.Chat); ok {

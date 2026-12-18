@@ -316,16 +316,29 @@ func (h *Hub) known(channel, sender string, groups []string) bool {
 	return false
 }
 
-// namesNow: the words that name her in a group now: the channel's, and who is here's own; another persona's never
-// (Elio standing in answers to "Elio", not to "Nina": the plan of s-d94b4fc0, Pascal's lib 2026-12-18).
+// namesNow: the words that name her in a group now. On a number of her own (its names are one of her personas'):
+// the channel's and who is here's own, another persona's never (Elio standing in answers to "Elio", not to "Nina":
+// the plan of s-d94b4fc0). On a person's own number (secretary mode: its names are theirs, "Vlad"): the channel's
+// alone, whoever is here (the user, 2026-12-18).
 func (h *Hub) namesNow(set Settings, channels *regexp.Regexp) *regexp.Regexp {
 	if h.h.Here == nil {
 		return channels
 	}
 	_, mine, others := h.h.Here()
-	not := map[string]bool{}
+	not, hers := map[string]bool{}, map[string]bool{}
 	for _, o := range others {
 		not[strings.ToLower(strings.TrimSpace(o))] = true
+		hers[strings.ToLower(strings.TrimSpace(o))] = true
+	}
+	for _, o := range mine {
+		hers[strings.ToLower(strings.TrimSpace(o))] = true
+	}
+	own := false
+	for _, w := range set.Names {
+		own = own || hers[strings.ToLower(strings.TrimSpace(w))]
+	}
+	if !own {
+		return channels
 	}
 	var words []string
 	for _, w := range append(append([]string(nil), set.Names...), mine...) {
@@ -336,11 +349,25 @@ func (h *Hub) namesNow(set Settings, channels *regexp.Regexp) *regexp.Regexp {
 	return namesRe(words)
 }
 
-// herName: the name she goes by now (who is here's), "Nina" without one.
+// herName: who is here (how she speaks), "Nina" without one.
 func (h *Hub) herName() string {
 	if h.h.Here != nil {
 		if n, _, _ := h.h.Here(); strings.TrimSpace(n) != "" {
 			return n
+		}
+	}
+	return "Nina"
+}
+
+// accountName: the name her messages carry on a channel: its account's own (Settings.Account), "Nina" before its
+// plugin told it. Never who is here's (a persona does not rename the account).
+func (h *Hub) accountName(channel string) string {
+	if c := h.channel(channel); c != nil {
+		h.mu.Lock()
+		a := c.set.Account
+		h.mu.Unlock()
+		if a != "" {
+			return a
 		}
 	}
 	return "Nina"
@@ -535,7 +562,7 @@ func (h *Hub) ask(c *channel, m Msg) string {
 		h.event(c, "chat_asked", map[string]any{"channel": c.name, "chat": m.ChatName, "from": m.SenderName, "text": m.Text})
 		text, err := "", errors.New("no task runner (her config's tasks:)")
 		if h.h.Task != nil {
-			text, err = h.h.Task(ctx, Goal(title, h.herName(), m, recent))
+			text, err = h.h.Task(ctx, Goal(title, h.herName(), h.accountName(c.name), m, recent))
 		}
 		written()
 		if turn.answered.Load() { // a send in the task was its answer: sent once, and logged as it
@@ -592,7 +619,7 @@ func (h *Hub) sent(ctx context.Context, c *channel, m Msg, text, reply string) e
 	if id == "" {
 		id = fmt.Sprintf("nina-%d", h.h.Now().UnixNano())
 	}
-	mine := Msg{Channel: c.name, Chat: m.Chat, ChatName: m.ChatName, Kind: m.Kind, ID: id, SenderName: h.herName(), Text: text, Type: "text",
+	mine := Msg{Channel: c.name, Chat: m.Chat, ChatName: m.ChatName, Kind: m.Kind, ID: id, SenderName: h.accountName(c.name), Text: text, Type: "text",
 		At: h.h.Now().Unix(), ReplyTo: reply, FromHer: true}
 	if err := h.st.keep(c.name, mine, h.h.Now()); err != nil {
 		h.h.Logf("chat %s: her answer not kept: %v", c.name, err)
@@ -644,8 +671,9 @@ func (h *Hub) ShowState(name string) error {
 // groups on or off by id; Answering is her home card's switch.
 type Change struct {
 	Answering *bool           `json:"answering"`
-	Names     *string         `json:"names"` // comma separated
-	Owner     *string         `json:"owner"` // the owner's own direct chat ("" none: only the number's own chat)
+	Names     *string         `json:"names"`   // comma separated
+	Owner     *string         `json:"owner"`   // the owner's own direct chat ("" none: only the number's own chat)
+	Account   *string         `json:"account"` // the account's own name (its plugin's)
 	MinGap    *int            `json:"min_gap"`
 	PerHour   *int            `json:"per_hour"`
 	Show      map[string]bool `json:"show"`
@@ -671,6 +699,13 @@ func (h *Hub) Set(name string, ch Change) error {
 				set.Names = append(set.Names, n)
 			}
 		}
+	}
+	if ch.Account != nil {
+		a := strings.TrimSpace(*ch.Account)
+		if a != "" && !idOK(a) { // as a chat's id: no control characters, not too long
+			return fmt.Errorf("account: %q is not a name", a)
+		}
+		set.Account = a
 	}
 	if ch.Owner != nil {
 		o := strings.TrimSpace(*ch.Owner)
@@ -741,7 +776,7 @@ func (h *Hub) Read(channel, chat string, n int) string {
 			if i == 10 {
 				break
 			}
-			out = append(out, h.titleOf(g.c.channel)+", "+firstOf(g.c.Name, "a chat")+": "+strings.TrimPrefix(Line(g.m, h.herName()), "- "))
+			out = append(out, h.titleOf(g.c.channel)+", "+firstOf(g.c.Name, "a chat")+": "+strings.TrimPrefix(Line(g.m, h.accountName(g.c.channel)), "- "))
 		}
 		return strings.Join(out, "\n")
 	}
@@ -750,7 +785,7 @@ func (h *Hub) Read(channel, chat string, n int) string {
 		if strings.EqualFold(c.Name, want) || c.Chat.Chat == want {
 			var out []string
 			for _, m := range h.st.recent(c.channel, c.Chat.Chat, n) {
-				out = append(out, Line(m, h.herName()))
+				out = append(out, Line(m, h.accountName(c.channel)))
 			}
 			if len(out) == 0 {
 				return "nothing written there yet"

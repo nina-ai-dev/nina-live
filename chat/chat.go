@@ -118,7 +118,11 @@ type Settings struct {
 	Names  []string `json:"names,omitempty"`  // words naming her in a group (default: nina)
 	// Owner: the owner's own direct chat on this channel (their number): their messages are their own words; the
 	// number's chat with itself always is (on the owner's own number, secretary mode). Anyone else's are not.
-	Owner   string `json:"owner,omitempty"`
+	Owner string `json:"owner,omitempty"`
+	// Account: the account's own name on the channel, as its people see it ("Vlad" on a person's number, "Nina Pero
+	// TM" on hers; its plugin tells it): the name her messages there carry, whoever is here (the user, 2026-12-18:
+	// a persona never renames the account).
+	Account string `json:"account,omitempty"`
 	MinGap  int    `json:"min_gap"`  // seconds between two answers in one chat (default 10)
 	PerHour int    `json:"per_hour"` // answers an hour in all on this channel (default 30)
 }
@@ -180,9 +184,10 @@ func namesRe(names []string) *regexp.Regexp {
 // Busy is her word when no answer came in time (her models overloaded).
 const Busy = "Sorry, I can't think straight right now (my models are overloaded). Please ask me again in a few minutes."
 
-// Goal is her task for a message she answers, as me (who is here: Nina, or one standing in): who wrote, where, what,
-// and the chat's last messages (recent, oldest first, the message last).
-func Goal(title, me string, m Msg, recent []Msg) string {
+// Goal is her task for a message she answers, as me (who is here: Nina, or one standing in: how she speaks), on the
+// account (whose name her messages carry there): who wrote, where, what, and the chat's last messages (recent, oldest
+// first, the message last).
+func Goal(title, me, account string, m Msg, recent []Msg) string {
 	where := "directly"
 	if m.Kind == Group {
 		where = fmt.Sprintf("in the %s group %q", title, m.ChatName)
@@ -199,7 +204,7 @@ func Goal(title, me string, m Msg, recent []Msg) string {
 	}
 	var lines []string
 	for _, r := range recent {
-		lines = append(lines, Line(r, "you ("+me+")"))
+		lines = append(lines, Line(r, "you ("+account+")"))
 	}
 	return fmt.Sprintf("%s: %s wrote to you %s: %s.\nThe chat's last messages, oldest first:\n%s\n"+
 		"Answer them as %s in one short %s message: plain text, no markdown, in their language. Use your tools "+

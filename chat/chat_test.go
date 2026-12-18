@@ -513,21 +513,25 @@ func TestMessagesWhileSheAnswersWaitForIt(t *testing.T) {
 	}
 }
 
-// TestWhoIsHereIsWhoTheyCall: her names in a group are the channel's (the number's own: "Vlad" on a person's number)
-// and who is here's; another persona's are not hers while it stands in (the plan of s-d94b4fc0, layer 2.2; Pascal's
-// lib, 2026-12-18: Elio here, her message kept as from "Nina"). With Elio here: "Elio, …" is answered, as Elio (her
-// task's words, her kept message's name); "Nina, …" is not. CONTROL: with Nina here, the reverse; "Vlad" both times.
+// TestWhoIsHereIsWhoTheyCall: a persona changes how she speaks and, on a number of her own, the name she answers to;
+// never the account (the user, 2026-12-18, correcting 9f40e93: on the personal number her messages were "Elio"). On
+// the person's own number (its names theirs, "Vlad"), Elio here: "Vlad, …" answered, "Elio, …" and "Nina, …" not;
+// her answer kept as the account's ("Vlad"), her task told to answer as Elio and that her lines are the account's.
+// On her own number (its names "Nina", its account "Nina Pero TM"), Elio here: "Elio, …" answered, "Nina, …" not;
+// her answer kept as "Nina Pero TM". CONTROL: Nina here on her own number, the reverse.
 func TestWhoIsHereIsWhoTheyCall(t *testing.T) {
 	MinGapOff(t)
 	r := newRig(t)
 	r.choose(t, "-100")
-	vlad := "Vlad"
-	if err := r.h.Set("telegram", Change{Names: &vlad}); err != nil {
-		t.Fatal(err)
+	set := func(names, account string) {
+		if err := r.h.Set("telegram", Change{Names: &names, Account: &account}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	here := func(name string, names, others []string) {
 		r.mu.Lock()
 		r.h.h.Here = func() (string, []string, []string) { return name, names, others }
+		r.now = r.now.Add(time.Hour) // past the run of her answers in a row
 		r.mu.Unlock()
 	}
 	n := 0
@@ -537,38 +541,53 @@ func TestWhoIsHereIsWhoTheyCall(t *testing.T) {
 		r.wait()
 		return got
 	}
+	lastGoal := func() string { r.mu.Lock(); defer r.mu.Unlock(); return r.goals[len(r.goals)-1] }
+	kept := func(name string) bool { // her last answer as kept (the chat card's, her context's), and as read
+		var last Msg
+		for _, m := range r.h.st.recent("telegram", "-100", 10) {
+			if m.FromHer {
+				last = m
+			}
+		}
+		return last.SenderName == name && strings.Contains(r.h.Read("telegram", "Office", 3), "- "+name+" (")
+	}
+
+	set("Vlad", "Vlad") // the person's own number
 	here("Elio", []string{"Elio"}, []string{"Nina"})
-	if got := ask("Elio, what time is it?"); got != Answering {
-		t.Errorf("Elio here, called Elio: %q", got)
+	if got := ask("Vlad, are you there?"); got != Answering {
+		t.Errorf("their number, the account's name: %q", got)
+	}
+	if g := lastGoal(); !strings.Contains(g, "Answer them as Elio ") {
+		t.Errorf("their number: her task's words: %q", g)
+	}
+	if !kept("Vlad") || kept("Elio") {
+		t.Errorf("their number: her answer not kept as the account's: %q", r.h.Read("telegram", "Office", 3))
+	}
+	if got := ask("Elio, what time is it?"); got != Kept {
+		t.Errorf("their number, Elio here, called Elio: %q, want kept (secretary mode: their names only)", got)
 	}
 	if got := ask("Nina, what time is it?"); got != Kept {
-		t.Errorf("Elio here, called Nina: %q, want kept", got)
+		t.Errorf("their number, called Nina: %q, want kept", got)
 	}
-	if got := ask("Vlad, are you there?"); got != Answering {
-		t.Errorf("Elio here, the channel's own name: %q", got)
+
+	set("Nina", "Nina Pero TM") // a number of her own
+	here("Elio", []string{"Elio"}, []string{"Nina"})
+	if got := ask("Elio, what time is it?"); got != Answering {
+		t.Errorf("her number, Elio here, called Elio: %q", got)
 	}
-	r.mu.Lock()
-	goal := r.goals[0]
-	r.mu.Unlock()
-	if !strings.Contains(goal, "Answer them as Elio ") {
-		t.Errorf("her task's words, Elio here: %q", goal)
+	if !kept("Nina Pero TM") || kept("Elio") {
+		t.Errorf("her number: her answer not kept as the account's: %q", r.h.Read("telegram", "Office", 3))
 	}
-	if read := r.h.Read("telegram", "Office", 10); !strings.Contains(read, "- Elio (") || strings.Contains(read, "- Nina (") {
-		t.Errorf("her kept answer's name, Elio here: %q", read)
+	if got := ask("Nina, what time is it?"); got != Kept {
+		t.Errorf("her number, Elio here, called Nina: %q, want kept", got)
 	}
 
 	here("Nina", []string{"Nina"}, []string{"Elio"}) // CONTROL
-	r.mu.Lock()
-	r.now = r.now.Add(time.Hour) // past the run of her answers in a row
-	r.mu.Unlock()
 	if got := ask("Nina, what time is it?"); got != Answering {
-		t.Errorf("CONTROL: Nina here, called Nina: %q", got)
+		t.Errorf("CONTROL: her number, Nina here, called Nina: %q", got)
 	}
 	if got := ask("Elio, what time is it?"); got != Kept {
-		t.Errorf("CONTROL: Nina here, called Elio: %q, want kept", got)
-	}
-	if got := ask("Vlad, are you there?"); got != Answering {
-		t.Errorf("CONTROL: Nina here, the channel's own name: %q", got)
+		t.Errorf("CONTROL: her number, Nina here, called Elio: %q, want kept", got)
 	}
 }
 
