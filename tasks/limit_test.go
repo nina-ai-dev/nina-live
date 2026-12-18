@@ -104,9 +104,11 @@ func TestATaskStoppedAtItsLimitWithNothingDoneSaysSo(t *testing.T) {
 
 // control: a run whose last turn, at the limit, has no calls ends by itself: its answer is its note
 func TestATaskAnsweringOnItsLastTurnIsDone(t *testing.T) {
-	g := newLimitRig(t, "faux_limit_last", 2, call("hold"), say("Held: the RE 5 at 08:00."))
+	// (its answer says only what its call returned: an answer naming a train or a time its calls did not is held,
+	// grounded.go)
+	g := newLimitRig(t, "faux_limit_last", 2, call("hold"), say("Held: journey_x is read again before its time."))
 	task, note := g.run(t)
-	if task.Err != nil || note != "Held: the RE 5 at 08:00." {
+	if task.Err != nil || note != "Held: journey_x is read again before its time." {
 		t.Fatalf("err %v note %q", task.Err, note)
 	}
 }

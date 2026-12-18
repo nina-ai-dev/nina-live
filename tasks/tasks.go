@@ -214,6 +214,7 @@ type Task struct {
 	missed            int          // its calls that failed or were refused
 	last              atomic.Int64 // the last agent event (unix ns): the watchdog's
 	tooling           atomic.Int32 // tools running: their time is not the model's silence
+	began             float64      // her clock when it began to run (grounded.go: the minutes it ran are evidence)
 	sent              sentContext  // Trace: the latest request as sent (TransformContext), for its turn event
 }
 
@@ -850,6 +851,7 @@ func (r *Runner) watched(ctx context.Context, t *Task, f func(context.Context) e
 
 func (r *Runner) run(parent context.Context, t *Task) {
 	defer close(t.Done)
+	t.began = r.now()
 	ctx, cancel := context.WithTimeout(parent, r.cfg.Timeout)
 	defer cancel()
 	try := func() agent.AgentState {
@@ -914,10 +916,20 @@ func (r *Runner) run(parent context.Context, t *Task) {
 			}
 		}
 	}
+	var held string // an answer that reports its calls says only names and times its evidence has (grounded.go)
+	var missing []string
+	if t.Err == nil && t.Calls > 0 && t.Result != "" {
+		if said, miss := ground(t.Result, r.cfg.System, st.Messages, time.Local, t.began, r.now()); len(miss) > 0 {
+			held, missing, t.Result = t.Result, miss, said
+		}
+	}
 	r.mu.Lock()
 	delete(r.live, t.ID)
 	r.mu.Unlock()
 	f := map[string]any{"result": t.Result, "turns": t.Turns, "calls": t.Calls, "steered": t.Steered, "followed": t.Followed}
+	if held != "" {
+		f["held"], f["ungrounded"] = held, missing
+	}
 	if errors.Is(t.Err, ErrTurnLimit) { // not a failure with no word: what it did, and that the rest was not reached
 		r.mu.Lock()
 		text := stoppedNote(t, r.cfg.MaxTurns)
