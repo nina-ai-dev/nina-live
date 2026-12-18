@@ -13,8 +13,8 @@ import (
 
 // Her cards as read (choice-cards s-eeceac6b): a which-one opened is one view, its question and options in plain words
 // (the address in full, "None of these"), whom it asks; a tap answers it (the view closes answered, the option and
-// "tapped"), words through her model's choose (AnswerSaid: "said"); a newer one replaces it, its time lapses it; an
-// open view is sent again for a screen opened since, not each beat. CONTROLS: a tap for another generation, for an
+// "tapped"), words through her model's choose (AnswerSaid: "said"); a newer one replaces it, its time lapses it; a view
+// is sent once per change, not each beat nor on a timer (the panel keeps it with the conversation). CONTROLS: a tap for another generation, for an
 // option not offered, or a refused answer by words, closes nothing; a closed card is told once.
 func TestACardIsOneViewWhoseCloseSaysWhy(t *testing.T) {
 	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
@@ -51,8 +51,8 @@ func TestACardIsOneViewWhoseCloseSaysWhy(t *testing.T) {
 	}
 	now += screenAgain
 	k.publishCards()
-	if len(views) != 2 || last().State != CardOpen {
-		t.Fatalf("an open view was not sent again for a screen opened since: %+v", views)
+	if len(views) != 1 {
+		t.Fatalf("an open view was sent again on a timer (the panel keeps it with the conversation): %+v", views)
 	}
 
 	for _, c := range [][3]string{{WhichCard, "which-0", "o1"}, {WhichCard, "which-1", "o9"}, {WaysCard, "which-1", "o1"}} {
@@ -60,7 +60,7 @@ func TestACardIsOneViewWhoseCloseSaysWhy(t *testing.T) {
 			t.Fatalf("CONTROL: %v taken", c)
 		}
 	}
-	if len(calls) != 0 || len(views) != 2 {
+	if len(calls) != 0 || len(views) != 1 {
 		t.Fatalf("CONTROL: a refused tap closed something: calls %v, views %+v", calls, views)
 	}
 	if _, err := k.CardAnswer(WhichCard, "which-1", "o2"); err != nil {

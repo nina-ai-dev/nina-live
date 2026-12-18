@@ -5,8 +5,9 @@ package core
 // host-side, into a view every renderer draws (her chat's card on every screen; a numbered list on a direct chat):
 // the question and the options in plain words, an address or a name in full, no ids, no atoms. A view is sent on
 // every change: opened, and closed with why (answered, by whom and how; lapsed; replaced by a newer one; withdrawn
-// when its premise went), so a screen keeps a closed card in the conversation with its state in words. An open view
-// is sent again every screenAgain for a screen opened since. Renderers never parse premises or meanings.
+// when its premise went), so a screen keeps a closed card in the conversation with its state in words. Each view is
+// sent once per change, never again on a timer: the panel keeps them with the conversation (a "card" event is one of
+// its kinds), so a screen opened since gets them there. Renderers never parse premises or meanings.
 
 import (
 	"encoding/json"
@@ -62,10 +63,9 @@ var confirmLabels = map[string]string{ConfirmYes: "Yes, this once", ConfirmNo: "
 type closing struct{ state, chosen, by string }
 
 type cardViews struct {
-	mu     sync.Mutex
-	open   map[string]CardView // by card and generation
-	shut   map[string]closing  // why a card closes, marked before it does
-	sentAt float64
+	mu   sync.Mutex
+	open map[string]CardView // by card and generation
+	shut map[string]closing  // why a card closes, marked before it does
 }
 
 func viewKey(card, generation string) string { return card + "\x00" + generation }
@@ -155,7 +155,7 @@ func capital(s string) string {
 }
 
 // publishViews: the views that changed since last sent, each told (OnCard): a card opened; a card gone, with why
-// (its mark; withdrawn without one). The open ones again every screenAgain.
+// (its mark; withdrawn without one).
 func (k *Core) publishViews() {
 	if k.Cfg.OnCard == nil {
 		return
@@ -167,7 +167,6 @@ func (k *Core) publishViews() {
 	if k.views.open == nil {
 		k.views.open = map[string]CardView{}
 	}
-	again := now-k.views.sentAt >= screenAgain
 	seen := map[string]bool{}
 	for _, v := range cur {
 		key := viewKey(v.Card, v.Generation)
@@ -179,7 +178,7 @@ func (k *Core) publishViews() {
 			v.Opened = now
 		}
 		v.State = CardOpen
-		if !had || !sameView(was, v) || again {
+		if !had || !sameView(was, v) {
 			send = append(send, v)
 		}
 		k.views.open[key] = v
@@ -196,9 +195,6 @@ func (k *Core) publishViews() {
 		}
 		v.State, v.Chosen, v.By = c.state, c.chosen, c.by
 		shut = append(shut, v)
-	}
-	if again && len(cur) > 0 {
-		k.views.sentAt = now
 	}
 	k.views.mu.Unlock()
 	asked := func(a, b CardView) int { // in the order asked: a screen draws them so
