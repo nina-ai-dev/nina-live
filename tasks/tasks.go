@@ -191,10 +191,11 @@ func (r *Runner) RemoveTool(name string) bool {
 type Task struct {
 	ID, Goal, Level   string
 	Agent             *agent.Agent
-	used              map[string]bool // the packages it called
-	pending           map[string]bool // its calls answered pending, by package
-	named             map[string]bool // what its calls named (their string arguments, lower case)
-	refusedOn         map[string]bool // … in a call the rules refused (a unit not yet confirmed: worth a retry)
+	used              map[string]bool   // the packages it called
+	pending           map[string]bool   // its calls answered pending, by package
+	waiting           map[string]string // its calls still waiting on the person: their own words, by package (or tool)
+	named             map[string]bool   // what its calls named (their string arguments, lower case)
+	refusedOn         map[string]bool   // … in a call the rules refused (a unit not yet confirmed: worth a retry)
 	Done              chan struct{}
 	start             int   // the chain's model it began with (pick)
 	chain             []alt // the chain when it began (her screens may change the runner's meanwhile)
@@ -354,7 +355,7 @@ func (r *Runner) DelegateContext(ctx context.Context, goal, level string) *Task 
 	r.mu.Lock()
 	r.n++
 	t := &Task{ID: fmt.Sprintf("task%d", r.n), Goal: goal, Level: level, used: map[string]bool{}, named: map[string]bool{}, refusedOn: map[string]bool{},
-		pending: map[string]bool{}, Done: make(chan struct{})}
+		pending: map[string]bool{}, waiting: map[string]string{}, Done: make(chan struct{})}
 	t.reading = Reading(ctx)
 	t.only, _ = ctx.Value(onlyKey{}).(string)
 	r.live[t.ID] = t
@@ -957,6 +958,12 @@ func (r *Runner) run(parent context.Context, t *Task) {
 		}
 		return
 	}
+	r.mu.Lock()
+	if w := waitingNote(t); w != "" { // waiting on the person: said as asked, never as done, whatever its answer says
+		f["answered"], t.Result = t.Result, w
+		f["waiting"] = true
+	}
+	r.mu.Unlock()
 	r.log("done", t.ID, f)
 	if r.cfg.Note != nil && t.Result != "" && t.Level != Quiet {
 		r.cfg.Note(t.Level, t.Result)
@@ -1020,8 +1027,16 @@ func (r *Runner) tools(t *Task) []agent.AgentTool {
 					text = safe
 				}
 				r.mu.Lock()
-				if status == "pending" && tl.Domain != "" {
-					t.pending[tl.Domain] = true
+				w := tl.Domain // what it waits on, in the call's words: by package, else by tool; its latest call speaks for it
+				if w == "" {
+					w = tl.Name
+				}
+				delete(t.waiting, w)
+				if status == "pending" {
+					if tl.Domain != "" {
+						t.pending[tl.Domain] = true
+					}
+					t.waiting[w] = text
 				}
 				for _, v := range params {
 					if s, ok := v.(string); ok && len(s) > 2 {
@@ -1078,6 +1093,7 @@ func (r *Runner) Reasoning(domain, kind, line string) {
 		switch {
 		case kind == "result" && t.pending[domain] && r.cfg.Mech.FollowUp:
 			delete(t.pending, domain)
+			delete(t.waiting, domain)
 			t.Agent.FollowUp(msg)
 			t.Followed++
 			r.log("followup", t.ID, map[string]any{"line": line})
@@ -1168,6 +1184,9 @@ func textOf(m agent.AgentMessage) string {
 	return b.String()
 }
 
+// pendingMark: what marks a deed whose call waits on the person, in the ledger.
+const pendingMark = " (pending)"
+
 // deed: a call that worked, in a few words for a note: its tool, and its answer's first sentence (a lookup's
 // JSON is named, not read out)
 func deed(name, status, text string) string {
@@ -1183,7 +1202,7 @@ func deed(name, status, text string) string {
 		s = string(rs[:120]) + "…"
 	}
 	if status == "pending" {
-		s += " (pending)"
+		s += pendingMark
 	}
 	return name + " (" + s + ")"
 }
@@ -1213,6 +1232,31 @@ func ledger(t *Task) string {
 	}
 	return "DONE in this task (by your own calls; read, not said): " + strings.Join(parts, "; ") +
 		". Say as done only these; anything else asked is not done."
+}
+
+// waitingNote: a task that ends while a call of its waits on the person (a card asked, a yes awaited) is told as that:
+// the call's own words, and what its calls did, never its model's answer, which may say it done (case 9, the office
+// harness, 2026-12-18: "I have drafted that email" while the which-Erin card was still open). "" when nothing waits.
+// Called with r.mu held.
+func waitingNote(t *Task) string {
+	if len(t.waiting) == 0 {
+		return ""
+	}
+	words := make([]string, 0, len(t.waiting))
+	for _, k := range slices.Sorted(maps.Keys(t.waiting)) {
+		words = append(words, strings.TrimSpace(t.waiting[k]))
+	}
+	var done []string
+	for _, d := range t.did {
+		if !strings.HasSuffix(d, pendingMark+")") {
+			done = append(done, d)
+		}
+	}
+	out := "Waiting on the person, not done: " + strings.Join(words, " ")
+	if len(done) > 0 {
+		out += " Done in this task: " + strings.Join(done, "; ") + "."
+	}
+	return out
 }
 
 // stoppedNote: a run stopped at its own limit of turns says so and what its calls did; never that it
