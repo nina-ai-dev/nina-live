@@ -72,6 +72,12 @@
 #   EMPTY_HOUSE=1   with PREMISES=house: her catalog's own map left out (DIR/catalog: its files linked, its world/ an
 #                   empty house), so her rooms and devices are only what her home's providers discover: the invented
 #                   home's and the invented unit's, the unit then her air member's first (u1)
+#   STORE=1         her plugin store on (plugin_store: DIR/store, emptied at prepare), and nina-plugins' marketplace
+#                   exported at PLUGINS_REF (default origin/main) to DIR/marketplace, for a test to add through her own
+#                   screens (plugin_market_add DIR/marketplace) and install from: the release check's plugins
+#                   (nina-testing plugins/RELEASE-DESIGN.md). Its plugins' modules come from their GitHub releases.
+#                   She ends herself after an install or an uninstall: start then starts her again each time, as her
+#                   service does on a house (stop ends both)
 #   KEEP=1          rules.keep on (rules-run-on): what her director keeps is rebuilt from her log at a start
 #   SPANS           rules.spans, how long each span of her deeds is, in minutes (rules-run-on step 3: shows_within),
 #                   e.g. '{moment: 0.1, quarter: 0.33, half_hour: 0.67, hour: 1}' for a test's short ones; none: hers
@@ -181,6 +187,8 @@ prepare)
     echo "nina-narratives $ref $(git -C "$r" rev-parse --short "$ref") (ontology/)" >> "$DIR/sources.txt"
   fi
   export_ref nina-host-plugin "${HOST_REF:-origin/main}" "$P/nina-host-plugin"
+  rm -rf "$DIR/store" "$DIR/marketplace" # her store starts empty at every prepare: what a test installs, it installs
+  [ "${STORE:-}" = 1 ] && export_ref nina-plugins "${PLUGINS_REF:-origin/main}" "$DIR/marketplace"
   mods="nina-host-plugin:nina-host"
   rm -rf "$P/nina-tuya-plugin" "$P/nina-ha-plugin" "$P/fakehome" "$P/faketravel"
   rm -rf "$P/fakedesk" "$DIR/bin/fakeprana"
@@ -358,7 +366,7 @@ music:
 radar: false
 rules: {keep: $([ "${KEEP:-}" = 1 ] && echo true || echo false)${SPANS:+, spans: $SPANS}}   # rules-run-on (KEEP=1; SPANS: her deeds' spans, minutes)
 narration: {enabled: false}
-plugin_store: none             # her plugins are the ones listed here, nothing installed from a marketplace
+plugin_store: $([ "${STORE:-}" = 1 ] && echo "$DIR/store   # STORE=1: what a test installs from DIR/marketplace" || echo "none             # her plugins are the ones listed here, nothing installed from a marketplace")
 plugins:
 $([ "$PREMISES" = office ] && echo "  - {name: office-worker, path: $P/nina-office-worker}")
   - {name: host, path: $P/nina-host-plugin}
@@ -468,15 +476,33 @@ start)
   # -simulated-clock: a harness's alone, no key of nina.yaml turns it on)
   simclock=()
   [ -d "$DIR/plugins/fakedesk" ] && simclock=(-simulated-clock)
-  nohup env -i HOME="$DIR" PATH="$PATH" LANG=C.UTF-8 TZ="${TZ:-$(cat /etc/timezone 2>/dev/null || echo UTC)}" "${offline[@]}" \
-    "$DIR/bin/nina" -config "$DIR/nina/nina.yaml" "${simclock[@]}" >> "$DIR/nina.log" 2>&1 < /dev/null &
-  echo $! > "$DIR/nina.pid"
+  her=(env -i HOME="$DIR" PATH="$PATH" LANG=C.UTF-8 TZ="${TZ:-$(cat /etc/timezone 2>/dev/null || echo UTC)}" "${offline[@]}"
+    "$DIR/bin/nina" -config "$DIR/nina/nina.yaml" "${simclock[@]}")
+  rm -f "$DIR/nina.pid"
+  if grep -q '^plugin_store: none' "$DIR/nina/nina.yaml"; then
+    nohup "${her[@]}" >> "$DIR/nina.log" 2>&1 < /dev/null &
+    echo $! > "$DIR/nina.pid"
+  else # her store on (STORE=1): she ends herself after an install, an uninstall or her setup, for her service to
+    # start her again (nina.service: Restart=always); here this loop is her service. Five quick ends in a row (each
+    # under 30 s): it gives up, as a crash loop
+    ( trap '' HUP; trap 'kill "$(cat "$DIR/nina.pid" 2>/dev/null)" 2>/dev/null; exit 0' TERM
+      quick=0
+      while :; do
+        t0=$(date +%s)
+        "${her[@]}" >> "$DIR/nina.log" 2>&1 < /dev/null & echo $! > "$DIR/nina.pid"; wait $!; rc=$?
+        if [ $(( $(date +%s) - t0 )) -lt 30 ]; then quick=$((quick+1)); else quick=0; fi
+        [ "$quick" -ge 5 ] && { echo "office.sh: she ended 5 times within 30 s each: not started again" >> "$DIR/nina.log"; exit 1; }
+        echo "office.sh: she ended ($rc): started again, as her service would" >> "$DIR/nina.log"; sleep 1
+      done ) > /dev/null 2>&1 < /dev/null & # its own output closed: office.sh start | tail must end
+    echo $! > "$DIR/nina.sup.pid"
+    for _ in $(seq 25); do [ -s "$DIR/nina.pid" ] && break; sleep 0.2; done
+  fi
   for _ in $(seq 120); do curl -fsS -o /dev/null "$panel/api/state" 2>/dev/null && break; alive "$DIR/nina.pid" || break; sleep 0.5; done
   alive "$DIR/nina.pid" || { echo "she stopped at once: tail $DIR/nina.log" >&2; tail -20 "$DIR/nina.log" >&2; exit 1; }
   echo "started: pid $(cat "$DIR/nina.pid"), log $DIR/nina.log, her screen $panel/nina/shell.html"
   ;;
 stop)
-  for pf in "$DIR/nina.pid" "$DIR/mpd/mpd.pid" "$DIR/fakeprana.pid"; do
+  for pf in "$DIR/nina.sup.pid" "$DIR/nina.pid" "$DIR/mpd/mpd.pid" "$DIR/fakeprana.pid"; do # her service first
     [ -f "$pf" ] || continue
     pid=$(cat "$pf")
     if kill "$pid" 2>/dev/null; then
