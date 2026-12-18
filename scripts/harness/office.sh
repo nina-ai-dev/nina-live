@@ -148,6 +148,16 @@ certified() {
   [ -n "$h" ] && grep -vE '^[[:space:]]*(#|$)' "$2" | awk '{print $1}' | grep -Fxq "$h" && echo "$h"
 }
 
+# keep_golden DOMAINS HASH: only the image HASH stays in DOMAINS/build (two images: she does not choose, and does not
+# start their premises; revisor, 2026-12-19: an office image of an earlier prepare stayed beside the new one)
+keep_golden() {
+  local im
+  for im in "$1"/build/*.image.v-*; do
+    [ -e "$im" ] || continue
+    case $im in *".image.v-$2") ;; *) rm -rf "$im" ;; esac
+  done
+}
+
 export_ref() {
   local repo=$REPO_ROOT/$1 ref=$2 dest=$3
   [ -d "$repo/.git" ] || [ -f "$repo/.git" ] || { echo "no checkout $repo" >&2; exit 1; }
@@ -273,14 +283,13 @@ prepare)
     od=$P/nina-office-worker/domains
     report=$(cd "$od" && METIS_HOME="$od" "$METISC" build .)
     h=$(certified "$report" "$od/image.golden") || { echo "the office's image is not one its image.golden certifies:" >&2; echo "$report" | tail -3 >&2; exit 1; }
+    keep_golden "$od" "$h"
     echo "office image v-$h (certified)"
   else # the house: its catalog's image as build.sh makes it (checked against its image.golden), and its planner's sandbox
     hd=$CATALOG/domains
     report=$(cd "$hd" && "$METISC" build .)
     certified "$report" "$hd/image.golden" >/dev/null || { echo "the house's image is not one its image.golden certifies:" >&2; echo "$report" | tail -3 >&2; exit 1; }
-    for im in "$hd"/build/*.image.v-*; do # one image, as build.sh leaves it (two: she does not start)
-      case $im in *".image.v-$(cat "$hd/image.golden")") ;; *) rm -rf "$im" ;; esac
-    done
+    keep_golden "$hd" "$(cat "$hd/image.golden")" # one image, as build.sh leaves it
     echo "house image v-$(cat "$hd/image.golden") ($CATALOG)"
     ont=$(cd "$hd" && cd "$(pwd -P)/../ontology" 2>/dev/null && pwd || true)
     plan="$ont/plan"; [ -n "$ont" ] && [ ! -f "$plan/domain.yaml" ] && plan=$(dirname "$(ls "$ont"/*/plan/domain.yaml 2>/dev/null | head -1)")
@@ -637,5 +646,13 @@ else:
     print('(no reply within %ds)' % wait)
 EOF
   ;;
-*) echo "prepare|start|stop|state|say TEXT|task GOAL" >&2; exit 2 ;;
+selftest) # its own helpers, checked: keep_golden leaves the golden's image alone and nothing else
+  t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+  mkdir -p "$t/build/office.image.v-aaaaaaaaaaaa" "$t/build/office.image.v-bbbbbbbbbbbb"; touch "$t/build/office.build"
+  keep_golden "$t" bbbbbbbbbbbb
+  [ "$(ls "$t/build" | tr '\n' ' ')" = "office.build office.image.v-bbbbbbbbbbbb " ] || { echo "keep_golden: left $(ls "$t/build")" >&2; exit 1; }
+  rm -rf "$t/build"; keep_golden "$t" bbbbbbbbbbbb || { echo "keep_golden: no build/" >&2; exit 1; } # CONTROL: nothing built
+  echo "selftest: ok"
+  ;;
+*) echo "prepare|start|stop|state|say TEXT|task GOAL|selftest" >&2; exit 2 ;;
 esac

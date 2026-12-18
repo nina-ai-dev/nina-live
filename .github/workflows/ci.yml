@@ -71,3 +71,6 @@ jobs:
             d=$(dirname "$t")
             (cd "$d" && go vet . && go test -count=1 .) || exit 1
           done
+      - name: the harness's own helpers (office.sh selftest)
+        working-directory: nina-live
+        run: bash scripts/harness/office.sh selftest
