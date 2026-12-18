@@ -232,7 +232,7 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 			return Verdict{Clarify, "no act"}
 		}
 		if p.To == AddressedOther { // 2a. said to someone else: it asks nothing of her, whatever it names (Addressees)
-			return Verdict{Rejected, "said to someone else"}
+			return Verdict{Rejected, SaidToOther}
 		}
 	}
 	// 2b. evidence: a quote must have been said in this turn; with none, a request is the interpreter's reading alone
@@ -428,8 +428,8 @@ func refusal(v Verdict) map[string]any {
 		"no act":            "Say what the person's turn was (act): request, question, supposition, condition, withdrawal, report, farewell or statement. A wish (I would like, I want it warmer) is a request. Call it again with everything else as it was.",
 		"not what was said": "The person did not ask for this: their words were about something else. Do not do it; ask if unsure.",
 		"their answer":      "That was their answer to your question: nothing else was asked. Call nothing for it; say only what became of it.",
-		"said to someone else": "Not yours: the person said it to someone else, not to you. Call nothing for it, and say nothing " +
-			"of it unless they turn to you.",
+		SaidToOther: "Not yours: the person said it to someone else, not to you. Call nothing for it, and say nothing of " +
+			"it unless they turn to you.",
 	}[v.Reason]
 	if text == "" {
 		text = v.Reason
@@ -437,7 +437,11 @@ func refusal(v Verdict) map[string]any {
 			text = "Ask the person which they mean: " + v.Reason
 		}
 	}
-	return map[string]any{"status": "refused", "gate": v.Outcome, "text": text}
+	r := map[string]any{"status": "refused", "gate": v.Outcome, "text": text}
+	if v.Reason == SaidToOther {
+		r[dialogue.QuietField] = true // nothing of it is owed to the person: no follow-up asks her to speak
+	}
+	return r
 }
 
 // quoteOf: "heard" when the interpreter gave words for its call and they were said in the turn; else "none" (no

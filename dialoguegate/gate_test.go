@@ -3,6 +3,7 @@ package dialoguegate
 import (
 	"context"
 	"fmt"
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"strings"
 	"testing"
 	"time"
@@ -292,6 +293,10 @@ func TestARequestSaidToSomeoneElseIsNotHers(t *testing.T) {
 		}
 		if c.want == Rejected && (*calls != 0 || r["status"] != "refused" || !strings.Contains(str(r["text"]), "someone else")) {
 			t.Errorf("to %v: the home was asked (%d) or she was not told why: %v", c.to, *calls, r)
+		}
+		// nothing of it is owed to the person: the result is quiet, and her voice is not asked to speak of it
+		if quiet, _ := r[dialogue.QuietField].(bool); quiet != (c.want == Rejected) {
+			t.Errorf("to %v: quiet %v", c.to, r[dialogue.QuietField])
 		}
 		if c.want == Committed && *calls != 1 {
 			t.Errorf("CONTROL to %v: not done", c.to)

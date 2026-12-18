@@ -27,6 +27,10 @@ const (
 	AddressedAll   = "everyone"
 )
 
+// SaidToOther: the gate's reason for a request said to someone else. Its refusal owes the person nothing (quiet: her
+// voice is not asked to say a word of it, fsttm-live's dialogue.QuietField).
+const SaidToOther = "said to someone else"
+
 // Request is the one force that asks for a deed.
 const Request = "request"
 
