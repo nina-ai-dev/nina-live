@@ -130,7 +130,11 @@ func (k *Core) openViews() []CardView {
 		k.which.mu.Lock()
 		ticked := maps.Clone(k.which.ticked)
 		k.which.mu.Unlock()
-		v := CardView{Card: c.ID, Generation: c.Generation, Kind: "which", Question: sentence(w.What), None: "None of these",
+		kind := "which"
+		if w.Pick != nil && w.Pick.Outcome == PickAsk { // asked by her rules (core/pick.go): the same card
+			kind = "pick"
+		}
+		v := CardView{Card: c.ID, Generation: c.Generation, Kind: kind, Question: sentence(w.What), None: "None of these",
 			To: c.Addressees, Opened: until - whichOpen, Until: until, Multiple: w.Multiple}
 		if w.Multiple {
 			v.Done = "Done"

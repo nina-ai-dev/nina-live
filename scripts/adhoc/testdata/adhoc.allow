@@ -770,6 +770,7 @@ R8	core/packages.go | Core.carryWait | test | t.Class != "timer"
 R8	core/packages.go | Core.carryWait | test | o.Status != "done"
 X5	core/packages.go | Core.waitWords | test | strings.HasPrefix(strings.ToLower(what), "the ")
 MECH1	core/packages.go | personsFrame | switch | switch key
+MECH1	core/pick.go | Core.pickSlot | test | t.Pred == "ask_pick"
 NAR	core/plan.go | planTool | edit | text += "\nThese ways are now an open choice for the person: ask which they want, each way in the words you are given, " + "and give their answer with choose. T…
 NAR	core/plan.go | Core.Replan | edit | text += "\nThese ways are an open choice for the person: ask which, and give their answer with choose."
 MECH1	core/plan_steps.go | stepsHow | limit | len(ts) > 4

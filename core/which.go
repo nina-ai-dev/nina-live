@@ -46,6 +46,19 @@ type Which struct {
 	// Again makes the call again with the chosen option's arguments, in the first call's context (its task, its
 	// turn): its answer is what she says.
 	Again func(args map[string]any) (string, error)
+	// Pick: the several are an agent's contact points for a word going on a channel (a provider's choose answer that
+	// says so): whether the card is asked at all is her rules' (core/pick.go), and her host fills in what they
+	// concluded.
+	Pick *Pick
+}
+
+// Pick is a which-one her rules decide (ontology/behavior/reach): the channel and the agent's class, from the
+// provider's answer; Slot and Outcome, from her rules, when OfferWhich has asked them.
+type Pick struct {
+	Channel string // reach's: by_mail, by_phone
+	Class   string // the agent's: person
+	Slot    string // the point they ask: mail_address, phone_number
+	Outcome PickOutcome
 }
 
 type which struct {
@@ -59,6 +72,12 @@ type which struct {
 
 // OfferWhich opens the card; false when it cannot be answered here (no screen and no voice to ask, no option).
 func (k *Core) OfferWhich(w Which) bool {
+	if w.Pick != nil { // her rules first: several, the card; one, taken without asking; none, said (the caller's)
+		w.Pick.Slot, w.Pick.Outcome = k.PickPoint(w.Pick.Channel, w.Pick.Class, len(w.Options))
+		if w.Pick.Outcome != PickAsk && w.Pick.Outcome != PickUnknown {
+			return false
+		}
+	}
 	if (k.Cfg.OnChoiceCards == nil && k.Cfg.OnScreenChoices == nil) || len(w.Options) == 0 || w.Again == nil {
 		return false
 	}
@@ -110,6 +129,13 @@ func (k *Core) whichCards() []metishome.ChoiceCard {
 // TakeWhich: the person chose one (said, and judged by the gate; or touched): the card closes and the tool is called
 // again with that option's arguments. WhichNone closes it with nothing done.
 func (k *Core) TakeWhich(a metishome.ChoiceAnswer) (string, error) {
+	k.which.mu.Lock()
+	p := k.which.w.Pick
+	k.which.mu.Unlock()
+	// a pick's choice goes on only when her rules take it (outside the lock: they are asked on her home's loop)
+	if p != nil && p.Outcome == PickAsk && a.Option != WhichNone && !k.PickTaken(p.Channel, p.Class, p.Slot) {
+		return "", fmt.Errorf("her rules did not take that choice")
+	}
 	k.which.mu.Lock()
 	c := k.which.card
 	if c == nil || a.Card != WhichCard || a.Generation != c.Generation || k.Cfg.Now() > k.which.until {

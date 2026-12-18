@@ -87,7 +87,14 @@ func holdAsk(confirm func(core.Held) string, plugin, tool, deed, class string, a
 type personChoose struct {
 	What     string `json:"what"`
 	Multiple bool   `json:"multiple"` // several may be chosen (choice-cards 7b): the call made again once per option chosen
-	Options  []struct {
+	// Pick: the options are an agent's contact points for a word on a channel, none named in the call (a mail to
+	// Erin, who has two addresses): her rules decide whether it is asked (core/pick.go). With it, one option or
+	// none is an answer too: one is taken without asking, none is said.
+	Pick *struct {
+		Channel string `json:"channel"` // by_mail, by_phone
+		Subject string `json:"subject"` // the agent's class: person
+	} `json:"pick"`
+	Options []struct {
 		ID     string         `json:"id"`
 		Label  string         `json:"label"`
 		Detail string         `json:"detail"`
@@ -104,7 +111,7 @@ func chooseOf(text string) (personChoose, bool) {
 	var a struct {
 		C *personChoose `json:"choose"`
 	}
-	if json.Unmarshal([]byte(t), &a) != nil || a.C == nil || strings.TrimSpace(a.C.What) == "" || len(a.C.Options) == 0 {
+	if json.Unmarshal([]byte(t), &a) != nil || a.C == nil || strings.TrimSpace(a.C.What) == "" || len(a.C.Options) == 0 && a.C.Pick == nil {
 		return personChoose{}, false
 	}
 	for _, o := range a.C.Options {
@@ -125,7 +132,11 @@ func offerChoose(which func(core.Which) bool, tool string, c personChoose, args 
 		shown = append(shown, core.CardOption{ID: o.ID, Label: o.Label, Detail: o.Detail})
 	}
 	spoken := core.SpokenForms(shown) // the words the card is heard by (the dialogue gate): one source
-	w := core.Which{What: c.What, Tool: tool, Options: opts, Multiple: c.Multiple, Again: func(chosen map[string]any) (string, error) {
+	var pick *core.Pick
+	if c.Pick != nil {
+		pick = &core.Pick{Channel: c.Pick.Channel, Class: c.Pick.Subject}
+	}
+	w := core.Which{What: c.What, Tool: tool, Options: opts, Multiple: c.Multiple, Pick: pick, Again: func(chosen map[string]any) (string, error) {
 		merged := make(map[string]any, len(args)+len(chosen))
 		for k, v := range args {
 			merged[k] = v
@@ -147,7 +158,23 @@ func offerChoose(which func(core.Which) bool, tool string, c personChoose, args 
 		ask = "ask the person whether they mean " + spoken[0] + "; what they said is not in the book and cannot be used"
 	}
 	const byEar = ". Say each in these words (a name; where two share it, what tells them apart by ear); never a whole address or number"
-	if which == nil || !which(w) {
+	offered := which != nil && which(w)
+	if pick != nil && !offered { // her rules decided it without a card (core/pick.go)
+		switch pick.Outcome {
+		case core.PickSole: // one point: taken without asking, the call made again with it
+			res, err := w.Again(opts[0].Args)
+			if err != nil {
+				return "error", err.Error()
+			}
+			return "done", res
+		case core.PickNone:
+			return "refused", "Not done: " + c.What + ": there is no address of that kind for them in the book. Tell the person so, in a sentence; nothing was sent."
+		}
+	}
+	if len(opts) == 0 {
+		return "refused", "Not done: " + c.What + ": there is nothing to choose from. Tell the person so, in a sentence; nothing was sent."
+	}
+	if !offered {
 		return "refused", "Not done: " + c.What + ": nothing can show the choice here; " + ask + byEar + ". Then call it again with the one they choose."
 	}
 	return "pending", "Not done yet: " + c.What + "? Her screens show the choice, but the person may not see it (headphones, the screen off); " +

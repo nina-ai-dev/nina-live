@@ -179,3 +179,63 @@ func TestADraftCloseToAContactIsTheirChoice(t *testing.T) {
 		t.Errorf("the draft again: %v", calls)
 	}
 }
+
+// A provider's choose that says pick (an agent's contact points for a word on a channel, none named) is her rules'
+// to decide (core/pick.go, here as her host's which says they did): several, the card; one, taken without asking,
+// the call made again with it; none, refused in words, nothing sent. CONTROLS: the pick's channel and subject reach
+// her rules; a choose with no options and no pick is no choose (it passes as words).
+func TestAProvidersPickIsDecidedByHerRules(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "ontology.yaml"), []byte("tools:\n  send: {deed: tell, class: person}\n"), 0o644)
+	opt := func(id, addr string) string {
+		return `{"id":"` + id + `","label":"Erin Cooper","detail":"` + addr + `","args":{"to":"` + addr + `"}}`
+	}
+	answers := map[string]string{
+		"erin":  `{"choose":{"what":"which address for Erin","pick":{"channel":"by_mail","subject":"person"},"options":[` + opt("a", "erin@work.example") + `,` + opt("b", "erin@home.example") + `]}}`,
+		"one":   `{"choose":{"what":"which address for One","pick":{"channel":"by_mail","subject":"person"},"options":[` + opt("a", "one@example.org") + `]}}`,
+		"none":  `{"choose":{"what":"which number for Nobody","pick":{"channel":"by_phone","subject":"person"},"options":[]}}`,
+		"plain": `{"choose":{"what":"which","options":[]}}`,
+	}
+	var sent []string
+	send := tasks.Tool{Name: "send", Call: func(_ context.Context, a map[string]any) (string, string) {
+		if to, _ := a["to"].(string); strings.Contains(to, "@") {
+			sent = append(sent, to)
+			return "done", "sent to " + to
+		}
+		return "done", answers[a["to"].(string)]
+	}}
+	var asked []core.Pick
+	which := func(w core.Which) bool { // her rules, as core.OfferWhich asks them
+		if w.Pick == nil {
+			return true
+		}
+		asked = append(asked, *w.Pick)
+		switch len(w.Options) {
+		case 0:
+			w.Pick.Outcome = core.PickNone
+		case 1:
+			w.Pick.Outcome = core.PickSole
+		default:
+			w.Pick.Outcome = core.PickAsk
+			return true
+		}
+		return false
+	}
+	ts := withPersonAsks("google", dir, []tasks.Tool{send}, nil, which)
+	ctx := context.Background()
+	if st, text := ts[0].Call(ctx, map[string]any{"to": "erin"}); st != "pending" || len(sent) != 0 || !strings.Contains(text, "which address for Erin") {
+		t.Errorf("several: %s %q, sent %v", st, text, sent)
+	}
+	if st, text := ts[0].Call(ctx, map[string]any{"to": "one"}); st != "done" || text != "sent to one@example.org" || len(sent) != 1 {
+		t.Errorf("one: %s %q, sent %v", st, text, sent)
+	}
+	if st, text := ts[0].Call(ctx, map[string]any{"to": "none"}); st != "refused" || !strings.Contains(text, "no address of that kind") || len(sent) != 1 {
+		t.Errorf("none: %s %q, sent %v", st, text, sent)
+	}
+	if len(asked) != 3 || asked[0].Channel != "by_mail" || asked[0].Class != "person" || asked[2].Channel != "by_phone" {
+		t.Errorf("CONTROL: what her rules were asked: %+v", asked)
+	}
+	if st, text := ts[0].Call(ctx, map[string]any{"to": "plain"}); st != "done" || !strings.HasPrefix(text, `{"choose"`) {
+		t.Errorf("CONTROL: a choose of nothing with no pick: %s %q", st, text)
+	}
+}
