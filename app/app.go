@@ -762,7 +762,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		n.Decode(&web)
 	}
 	a.listed = runtimePlugins
-	a.coming = newComingAgenda(agendaComing(func() *procs { return a.procs })) // her Agenda's what's coming (coming.go)
+	a.coming = newComingAgenda(agendaComing(func() *procs { return a.procs }, herClock(k))) // her Agenda's what's coming (coming.go)
 	if b.AgendaFollow != nil {
 		b.AgendaFollow(a.coming.refresh) // read with her agenda's lines, after any change to it
 	}
@@ -1398,7 +1398,7 @@ func (a *App) Start(ctx context.Context) error {
 			v = newView(d.Log)
 		}
 		ts, rs := herComing(k)
-		go v.watchComing(ctx, a.coming, ts, rs)
+		go v.watchComing(ctx, a.coming, ts, rs, herClock(k))
 	}
 	if k.Music != nil { // her Radio card's lines, with or without a home integration (her own player: MPD)
 		if v == nil {

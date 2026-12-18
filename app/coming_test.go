@@ -76,7 +76,7 @@ func TestHerAgendaLineFollowsHerAgenda(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go o.Run(ctx, nil)
-	go v.watchComing(ctx, a, nil, nil)
+	go v.watchComing(ctx, a, nil, nil, time.Now)
 	shows := func(what string) {
 		t.Helper()
 		deadline := time.After(3 * time.Second)

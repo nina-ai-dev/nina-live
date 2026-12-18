@@ -158,7 +158,8 @@ func (a *comingAgenda) now() ([]datedEvent, []TaskItem) {
 
 // watchComing puts her Agenda's line on her screens and keeps it as what is coming changes (at her view's own pace:
 // her timers and routines are read from memory; her agenda as comingAgenda last read it).
-func (v *view) watchComing(ctx context.Context, a *comingAgenda, ts func() []timers.Item, rs func() []routines.Item) {
+// now: her clock (a harness's simulated one too: her timers and routines are by it).
+func (v *view) watchComing(ctx context.Context, a *comingAgenda, ts func() []timers.Item, rs func() []routines.Item, now func() time.Time) {
 	last := "-"
 	for {
 		evs, tasks := a.now()
@@ -170,7 +171,7 @@ func (v *view) watchComing(ctx context.Context, a *comingAgenda, ts func() []tim
 		if rs != nil {
 			r = rs()
 		}
-		cs := comingOf(evs, tasks, t, r, time.Now())
+		cs := comingOf(evs, tasks, t, r, now())
 		if l := comingLine(cs); l != last {
 			if cs == nil {
 				cs = []Coming{} // an empty list, never none: her screens show their empty line
@@ -189,6 +190,11 @@ func (v *view) watchComing(ctx context.Context, a *comingAgenda, ts func() []tim
 	}
 }
 
+// herClock: her clock as a time (core.Config.Now: a harness's simulated one too).
+func herClock(k *core.Core) func() time.Time {
+	return func() time.Time { n := k.Cfg.Now(); return time.Unix(int64(n), int64((n-float64(int64(n)))*1e9)) }
+}
+
 // herComing: her timers' and her routines' items, for her Agenda (nil: she has none).
 func herComing(k *core.Core) (ts func() []timers.Item, rs func() []routines.Item) {
 	if k.Timers != nil {
@@ -202,14 +208,14 @@ func herComing(k *core.Core) (ts func() []timers.Item, rs func() []routines.Item
 
 // agendaComing reads her calendar's next days (nina_agenda_events, dated) and her default list's open tasks
 // (nina_tasks_read) through the plugin that keeps her agenda now.
-func agendaComing(procsOf func() *procs) func(ctx context.Context) ([]datedEvent, []TaskItem, error) {
+func agendaComing(procsOf func() *procs, now func() time.Time) func(ctx context.Context) ([]datedEvent, []TaskItem, error) {
 	ps := liveSkill(procsOf, func(p Provides) bool { return p.Agenda != nil })
 	return func(ctx context.Context) ([]datedEvent, []TaskItem, error) {
 		if ps.who() == "" {
 			return nil, nil, nil // no plugin keeps her agenda: nothing of it is coming
 		}
 		var e struct{ Dated *[]datedEvent }
-		today := time.Now().Format("2006-01-02")
+		today := now().Format("2006-01-02")
 		if err := ps.call(ctx, "nina_agenda_events", map[string]any{"id": "primary", "from": today, "days": 3, "n": 50}, &e); err != nil {
 			return nil, nil, err
 		}
