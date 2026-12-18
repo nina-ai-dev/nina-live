@@ -67,6 +67,9 @@ module:
     - name: nina_mail_read
       description: "One Gmail thread, its messages in order as plain text (by the thread id her mail search gave)."
       input_schema: {"properties": {"thread": {"description": "the thread's id", "type": "string"}}, "required": ["thread"], "type": "object"}
+    - name: google_contacts_find
+      description: "The person's contacts (Google Contacts, the people they mailed, the people they sent mail to) that answer to a name, or to an address as heard: each one's name and address, the closest first. Reads only. Every address you invite, share with or write to is one of these: never make one up."
+      input_schema: {"properties": {"words": {"description": "a name (\"Ana\", \"Ana Example\"), or an address as the person said it", "type": "string"}}, "required": ["words"], "type": "object"}
     - name: nina_mail_draft
       description: "Write a draft in the person's Gmail (never sent: the person reads and sends it). A reply: reply_to is the message's id (her mail read gives it). body: plain text, no Markdown."
       input_schema: {"properties": {"body": {"description": "the text", "type": "string"}, "reply_to": {"description": "a message's id, to reply to it", "type": "string"}, "subject": {"description": "the subject (not needed for a reply)", "type": "string"}, "to": {"description": "the recipients' addresses, comma separated (not needed for a reply)", "type": "string"}}, "required": ["body"], "type": "object"}

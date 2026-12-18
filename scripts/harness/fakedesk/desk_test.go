@@ -289,7 +289,7 @@ func TestItsManifestAndAdapterNameWhatItAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := regexp.MustCompile(`(?m)^    - name: (\w+)$`).FindAllStringSubmatch(string(manifest), -1)
-	if len(names) != 27 {
+	if len(names) != 28 {
 		t.Fatalf("its manifest has %d tools", len(names))
 	}
 	d := load(t, world)
@@ -300,5 +300,51 @@ func TestItsManifestAndAdapterNameWhatItAnswers(t *testing.T) {
 		if strings.HasPrefix(n[1], "google_") && !regexp.MustCompile(`(?m)^  `+n[1]+`: `).Match(adapter) {
 			t.Errorf("%s has no tie in its adapter", n[1])
 		}
+	}
+}
+
+// The person's book, as the Google plugin's (gmod/book.go, from 0.16.0): a name finds every address of everyone it
+// names; a draft to an address the book has is made; one a character or two from a contact's (misheard) is the
+// person's choice among those contacts (a choose answer: her host's card, each option the draft's address list with
+// that contact's address in its place); one close to no one is refused. CONTROLS: no draft is made before the choice,
+// nor for an address outside the book; a world without contacts drafts as before (no book to check).
+func TestTheBookChecksADraftsAddresses(t *testing.T) {
+	d := load(t, `{"now": "2027-03-08 09:00", "contacts": [
+	  {"name": "Erin Cooper", "emails": ["erin.cooper@example.org", "erin@cooper-studio.example"]},
+	  {"name": "Erin Shaw", "emails": ["erin@shaw.example"]},
+	  {"name": "Tomas Reuter", "emails": ["tomas@studio.example"]}]}`)
+	if got := call(d, "google_contacts_find", `{"words": "Erin"}`); !strings.Contains(got, "Erin Cooper <erin.cooper@example.org>") ||
+		!strings.Contains(got, "Erin Cooper <erin@cooper-studio.example>") || !strings.Contains(got, "Erin Shaw <erin@shaw.example>") ||
+		strings.Contains(got, "Tomas") {
+		t.Errorf("a name: %s", got)
+	}
+	if got := call(d, "google_contacts_find", `{"words": "Ada"}`); !strings.HasPrefix(got, "no one in the person's contacts") {
+		t.Errorf("CONTROL: no one by that name: %s", got)
+	}
+	if got := call(d, "nina_mail_draft", `{"to": "tomas@studio.example", "body": "Hi"}`); !strings.HasPrefix(got, "drafted") || len(d.Drafts) != 1 {
+		t.Errorf("a known address: %s", got)
+	}
+	got := call(d, "nina_mail_draft", `{"to": "tomas@studio.example, erin@shaw.exampel", "body": "Hi"}`)
+	var c struct {
+		Choose struct {
+			What    string
+			Options []struct {
+				ID, Label, Detail string
+				Args              map[string]string
+			}
+		}
+	}
+	if json.Unmarshal([]byte(got), &c) != nil || len(c.Choose.Options) != 1 || c.Choose.Options[0].Label != "Erin Shaw" ||
+		c.Choose.Options[0].Args["to"] != "tomas@studio.example, erin@shaw.example" || !strings.Contains(c.Choose.What, "whom the mail is for") {
+		t.Errorf("a misheard address: %s", got)
+	}
+	if len(d.Drafts) != 1 {
+		t.Errorf("CONTROL: drafted before the person chose: %v", d.Drafts)
+	}
+	if got := call(d, "nina_mail_draft", `{"to": "zed@nowhere.example", "body": "Hi"}`); !strings.HasPrefix(got, "not drafted:") || len(d.Drafts) != 1 {
+		t.Errorf("CONTROL: an address outside the book: %s", got)
+	}
+	if got := call(load(t, world), "nina_mail_draft", `{"to": "zed@nowhere.example", "body": "Hi"}`); !strings.HasPrefix(got, "drafted") {
+		t.Errorf("CONTROL: a world without contacts: %s", got)
 	}
 }

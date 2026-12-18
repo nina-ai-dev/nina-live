@@ -8,6 +8,7 @@ tools:
   google_free_time: {read: appointment}
   google_docs_find: {read: document}
   google_doc_read: {read: document}
+  google_contacts_find: {read: person}                      # the person's book (the plugin's from 0.16.0: every address checked against it)
   google_calendar_invite: {deed: invite, class: person}     # the desk's invite (mild): people added to an event
   google_calendar_remove: {deed: remove, class: appointment}   # lasting: one of her own events off the calendar (never the person's)
   google_doc_write: {deed: add, class: record}              # write_document

@@ -53,6 +53,10 @@ type File struct {
 
 type Draft struct{ To, Subject, Body, ReplyTo string }
 
+// Contact is one address of one of the person's people (a person with two addresses: two contacts, one name), as the
+// Google plugin's book has them (gmod/book.go).
+type Contact struct{ Name, Address string }
+
 // Arrival is something the world does while she works: a mail comes, an event is put in the calendar by someone
 // else, or one is taken out of it (Gone: its id, or its title and start for one she made herself). After seconds
 // from the world's start, or (On "answer") from the moment a test says she has answered the person: the reply to
@@ -84,6 +88,7 @@ type Desk struct {
 	Mails    []Mail
 	Files    []File
 	Drafts   []Draft
+	Contacts []Contact // the person's book: every address a mail, an invitation or a share goes to is one of these
 	Arrivals []Arrival
 	Ignore   map[string]bool // tools acknowledged and not carried out (a provider that says yes and does nothing)
 	Calls    []Call
@@ -198,6 +203,14 @@ func (d *Desk) Load(doc []byte) error {
 	}
 	for k := 0; k < d.J.Count(doc, "mail"); k++ {
 		d.Mails = append(d.Mails, mail(sub(doc, "mail."+strconv.Itoa(k))))
+	}
+	for k := 0; k < d.J.Count(doc, "contacts"); k++ { // {name, emails: [...]}: one contact per address
+		r := sub(doc, "contacts."+strconv.Itoa(k))
+		name, _ := d.J.Get(r, "name")
+		for m := 0; m < d.J.Count(r, "emails"); m++ {
+			a, _ := d.J.Get(r, "emails."+strconv.Itoa(m))
+			d.Contacts = append(d.Contacts, Contact{name, a})
+		}
 	}
 	for k := 0; k < d.J.Count(doc, "files"); k++ {
 		r := sub(doc, "files."+strconv.Itoa(k))
@@ -352,6 +365,90 @@ func (d *Desk) found(words, on string) []int {
 	}
 	sort.SliceStable(found, func(a, b int) bool { return d.Calendar[found[a]].Start < d.Calendar[found[b]].Start })
 	return found
+}
+
+// named: every word of the query is one of the name's words (case aside), as the book's Find (no near words here).
+func named(name, words string) bool {
+	ns := strings.Fields(strings.ToLower(name))
+	for _, w := range strings.Fields(strings.ToLower(words)) {
+		found := false
+		for _, n := range ns {
+			found = found || n == w
+		}
+		if !found {
+			return false
+		}
+	}
+	return words != ""
+}
+
+// meant: the contacts an address not in the book is close to (two characters or fewer apart: a misheard address).
+func (d *Desk) meant(a string) []Contact {
+	var out []Contact
+	for _, c := range d.Contacts {
+		if x := apart(strings.ToLower(a), strings.ToLower(c.Address)); x > 0 && x <= 2 {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// apart: the edit distance of two words.
+func apart(a, b string) int {
+	p := make([]int, len(b)+1)
+	for j := range p {
+		p[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		q := make([]int, len(b)+1)
+		q[0] = i
+		for j := 1; j <= len(b); j++ {
+			c := 1
+			if a[i-1] == b[j-1] {
+				c = 0
+			}
+			q[j] = min(p[j]+1, q[j-1]+1, p[j-1]+c)
+		}
+		p = q
+	}
+	return p[len(b)]
+}
+
+// check: the addresses a deed goes to against the book, as the Google plugin's (gmod/book.go choose and verdict): one not
+// in it and close to none, refused (no); the first close to contacts, the person's choice among them (a choose answer
+// for her host's card: each option the address list with that contact's address in its place); all known: "", "".
+func (d *Desk) check(as []string, arg, what string) (choose, no string) {
+	known := func(a string) bool {
+		for _, c := range d.Contacts {
+			if strings.EqualFold(c.Address, a) {
+				return true
+			}
+		}
+		return false
+	}
+	at := -1
+	for i, a := range as {
+		if known(a) {
+			continue
+		}
+		if len(d.meant(a)) == 0 {
+			return "", quote(a) + " is not in the person's contacts: she sends to no one outside them (the person adds them to their Google contacts first). Nothing was sent."
+		}
+		if at < 0 {
+			at = i
+		}
+	}
+	if at < 0 {
+		return "", ""
+	}
+	var opts []string
+	for k, c := range d.meant(as[at]) {
+		list := append([]string(nil), as...)
+		list[at] = c.Address
+		opts = append(opts, `{"id":`+quote("g-"+strconv.Itoa(k+1))+`,"label":`+quote(or(c.Name, c.Address))+`,"detail":`+quote(c.Address)+
+			`,"args":{`+quote(arg)+`:`+quote(strings.Join(list, ", "))+`}}`)
+	}
+	return `{"choose":{"options":[` + strings.Join(opts, ",") + `],"what":` + quote(what+": "+strconv.Quote(as[at])+" is not in the person's contacts; which of them did they mean") + `}}`, ""
 }
 
 func splitEmails(s string) []string {
@@ -635,9 +732,39 @@ func (d *Desk) tool(name string, arg func(string) string) (string, error) {
 			return "", errors.New("no thread " + strconv.Quote(arg("thread")))
 		}
 		return strings.Join(out, "\n\n----\n\n"), nil
+	case "google_contacts_find":
+		words := arg("words")
+		if words == "" {
+			return "", errors.New("words: a name, or an address as heard")
+		}
+		var out []string
+		for _, c := range d.Contacts {
+			if strings.EqualFold(c.Address, words) || (!strings.Contains(words, "@") && named(c.Name, words)) {
+				out = append(out, c.Name+" <"+c.Address+"> (contacts)")
+			}
+		}
+		if len(out) == 0 {
+			if strings.Contains(words, "@") && len(d.meant(words)) > 0 {
+				return strconv.Quote(words) + " is not an address in the person's contacts, as it is. Do not pick a " +
+					"contact for it yourself: call the deed (invite, share, draft) with the address as the person said it; " +
+					"the person is shown the contacts it is close to and chooses.", nil
+			}
+			return "no one in the person's contacts answers to \"" + words + "\": she sends to no one outside them; " +
+				"the person adds them to their Google contacts first. Never make an address up", nil
+		}
+		return "the person's contacts that answer to \"" + words + "\":\n" + strings.Join(out, "\n") +
+			"\nWhen more than one, ask the person which; use the address as it is here.", nil
 	case "nina_mail_draft":
 		if arg("body") == "" || (arg("to") == "" && arg("reply_to") == "") {
 			return "", errors.New("to (or reply_to) and body")
+		}
+		if to := splitEmails(arg("to")); len(to) > 0 && len(d.Contacts) > 0 { // the book's check (a world with contacts)
+			if c, no := d.check(to, "to", "whom the mail is for"); c != "" || no != "" {
+				if no != "" {
+					return "not drafted: " + no, nil
+				}
+				return c, nil
+			}
 		}
 		if !skip {
 			d.Drafts = append(d.Drafts, Draft{To: arg("to"), Subject: arg("subject"), Body: arg("body"), ReplyTo: arg("reply_to")})

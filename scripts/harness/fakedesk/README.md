@@ -39,6 +39,7 @@ calendars, time zones (a world's times are local and plain), paging.
  "arrivals": [{"after": 120, "mail": {"thread": "T2", "id": "m2", "from": "…", "subject": "…", "body": "…"}},
               {"after": 1, "on": "answer", "event": {"id": "e9", "summary": "…", "start": "…", "end": "…"}},
               {"after": 30, "on": "answer", "gone": {"id": "e1"}}],
+ "contacts": [{"name": "Erin Shaw", "emails": ["erin@shaw.example"]}],
  "ignore": ["google_task_remove"]}
 ```
 
@@ -49,6 +50,9 @@ calendars, time zones (a world's times are local and plain), paging.
   moment a test says she has answered the person (the desk cannot hear her).
 - `ignore` names tools that answer as done and change nothing: a provider that says yes and does not do it.
 - `speed` is the desk's seconds for one of hers (60: a minute of the world each second).
+- `contacts` is the person's book (each person and their addresses). With one, `google_contacts_find` answers from it
+  and a draft's addresses are checked as the Google plugin checks them: an address a character or two from contacts'
+  (misheard) is a `choose` answer, the person's card; one close to no one is refused. Without one, drafts go as before.
 
 nina-narratives `evaluation/personal-assistant/established/desk_world.py` writes a world from a Gaia2 scenario.
 
