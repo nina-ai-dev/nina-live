@@ -52,7 +52,6 @@ func TestNarrationRequiresARecordedSubject(t *testing.T) {
 		{"NARRATE", "recent", compare},
 		{"NARRATE", "last", "Does this home lock the front door?"},
 		{"NARRATE", "recent", "Does the home set the thermostat at night?"},
-		{"SURPRISES", "recent", "Does this home lock the front door?"},
 	} {
 		source := dialoguegate.WithPersonWords(ctx, trial.words)
 		status, answer := tool.Call(source, map[string]any{"intent": trial.intent, "focus": trial.focus, "question": "Why did you do that?"})
@@ -94,5 +93,39 @@ func TestNarrationRequiresARecordedSubject(t *testing.T) {
 	}
 	if status, _ := tool.Call(ctx, map[string]any{"intent": "SURPRISES", "question": "What surprised you?"}); status != "done" || len(prompts) != 12 {
 		t.Fatal("the workspace surprise control did not reach the narrator")
+	}
+}
+
+// Words that do not name the surprises narrate none, and her refusal says what her record holds: with surprises
+// open, how many, and to ask whether those are meant; never "nothing in my record" (the house, 2026-12-14: she had
+// told of 67 surprises waiting, was refused "nothing in my record" on "orient yourself and make investigation plan",
+// and took her own words for a surprise). CONTROL: with none open, nothing in her record is the truth.
+func TestASurprisesRefusalSaysWhatHerRecordHolds(t *testing.T) {
+	root := t.TempDir()
+	L, err := nlog.Open(filepath.Join(root, "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	workspace := &explain.Workspace{Dir: root}
+	asked := 0
+	k := &Core{Explain: &explain.Explainer{Log: L, WS: workspace, Now: func() float64 { return 150 },
+		Ask: func(context.Context, string, string) (string, error) { asked++; return "", nil }}}
+	tool := k.ExplainTool()
+	words := dialoguegate.WithPersonWords(context.Background(), "Orient yourself and make an investigation plan.")
+	if status, answer := tool.Call(words, map[string]any{"intent": "SURPRISES"}); status != "refused" || !strings.Contains(answer, "nothing in my record") {
+		t.Fatalf("CONTROL: none open: %s %q", status, answer)
+	}
+	for i, member := range []string{"lights", "tv"} {
+		if _, err := workspace.Drop(member, map[string]any{"kind": "missing reading"}, "It did not answer.", time.Unix(int64(125+i), 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status, answer := tool.Call(words, map[string]any{"intent": "SURPRISES"})
+	if status != "refused" || strings.Contains(answer, "nothing in my record") || !strings.Contains(answer, "2 surprises are open") {
+		t.Fatalf("two open, the words not naming them: %s %q", status, answer)
+	}
+	if asked != 0 {
+		t.Fatalf("a refusal reached the narrator %d times", asked)
 	}
 }

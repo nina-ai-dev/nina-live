@@ -102,6 +102,14 @@ func (w *Workspace) List() []Surprise {
 }
 
 // Counts are the surprises by status.
+// OpenSurprises: how many surprises wait for the loop (none without a workspace).
+func (x *Explainer) OpenSurprises() int {
+	if x == nil || x.WS == nil {
+		return 0
+	}
+	return Counts(x.WS.List())["open"]
+}
+
 func Counts(ss []Surprise) map[string]int {
 	out := map[string]int{}
 	for _, s := range ss {

@@ -885,12 +885,8 @@ func (k *Core) surprisesNow() {
 	k.mu.Lock()
 	unseen := k.unseen
 	k.mu.Unlock()
-	open := 0
-	if k.Explain != nil && k.Explain.WS != nil {
-		open = explain.Counts(k.Explain.WS.List())["open"]
-	}
 	if l, ok := k.Voice().(interface{ Log(string, map[string]any) }); ok {
-		l.Log("surprises", map[string]any{"unseen": unseen, "open": open})
+		l.Log("surprises", map[string]any{"unseen": unseen, "open": k.Explain.OpenSurprises()})
 	}
 }
 
@@ -1246,6 +1242,12 @@ func (k *Core) ExplainTool() tasks.Tool {
 			switch intent {
 			case "SURPRISES":
 				if !k.Explain.AskedSurprise(subject) {
+					// what is in her record is said as it is: "nothing in my record" with 67 open was untrue, and
+					// she, believing both, took her own words for a surprise (the house, 2026-12-14: "orient yourself
+					// and make investigation plan", after she had told of 67 surprises waiting)
+					if n := k.Explain.OpenSurprises(); n > 0 {
+						return "refused", fmt.Sprintf("Not narrated: %d surprises are open, and the person's words did not name them. Ask whether they mean the surprises; when they say so in their words, call it again.", n)
+					}
 					return "refused", noRecord
 				}
 			case "NARRATE", "":
