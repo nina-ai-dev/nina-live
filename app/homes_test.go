@@ -252,6 +252,17 @@ func TestHerRoomsCarryTheirVentilation(t *testing.T) {
 	if strings.Contains(s, `"name":"kitchen","words":["kitchen"],"ventilation"`) {
 		t.Errorf("CONTROL: the kitchen has none: %s", s)
 	}
+	// stopped, its mode is no news (revisor's Pascal check, 2026-12-18: the rooms line kept "(night)" after the unit
+	// was off)
+	for _, e := range []string{"fan.prana_badriom_supply_fan", "fan.prana_badriom_extract_fan"} {
+		if _, err := h.Apply(semhome.Event{At: 200, Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, _ = p.askHome("rooms")
+	if s = string(b); !strings.Contains(s, `"ventilation":{"unit":"u1","power":"off"}`) {
+		t.Errorf("the bedroom's stopped ventilation: %s", s)
+	}
 }
 
 // A map begun from a provider's devices alone (premises with no map of their own: the office) takes the unnamed words

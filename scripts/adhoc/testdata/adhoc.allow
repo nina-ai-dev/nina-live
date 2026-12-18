@@ -210,6 +210,7 @@ MECH2	app/homes.go | homeRouter.Do | test | kind == "light"
 MECH2	app/homes.go | homeRouter.Do | test | kind == "unit"
 X7	app/homes.go | homeRooms | limit | p >= 0.6
 X7	app/homes.go | homeRooms | limit | pp >= 0.6
+MECH2	app/homes.go | homeRooms | test | v == "on"
 MECH1	app/homes.go | procs.askHome | switch | switch verb
 MECH2	app/keys.go | geminiRefs | test | c.Tasks.Provider == "google"
 MECH2	app/keys.go | geminiRefs | test | c.Tasks.Fallback[i].Provider == "google"

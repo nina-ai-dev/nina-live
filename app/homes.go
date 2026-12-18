@@ -432,7 +432,7 @@ func homeRooms(w *semhome.Home, path string) ([]homeRoom, error) {
 			if pw := w.W.Var(u, "power"); pw != nil && !pw.Unsure {
 				if v, p := pw.Top(); v != "" && p >= 0.6 {
 					vent := &roomVent{Unit: u, Power: v}
-					if pr := w.W.Var(u, "preset"); pr != nil && !pr.Unsure {
+					if pr := w.W.Var(u, "preset"); v == "on" && pr != nil && !pr.Unsure { // a stopped unit's mode is no news
 						if pv, pp := pr.Top(); pv != "" && pp >= 0.6 {
 							vent.Preset = pv
 						}

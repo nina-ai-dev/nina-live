@@ -30,6 +30,41 @@ func TestTheLightsOwnStateIsHerWorldsReading(t *testing.T) {
 	}
 }
 
+// Her mood waits for the light's own state while her world has not read it yet (revisor's Pascal check, 2026-12-18:
+// at each start "The light is off: my mood stays in my voice" was said while the light was on, her mood given at the
+// second beat, before the light's first reading), a minute at most. CONTROL: known, it is given at once; with no
+// world to wait for (LitNow nil), it is never held.
+func TestHerMoodWaitsForTheLightsState(t *testing.T) {
+	now := time.Date(2026, 12, 18, 20, 16, 44, 0, time.UTC)
+	lit, known := true, false
+	h := &Host{LitNow: func() (bool, bool) { return lit, known }, Now: func() time.Time { return now }}
+	h.HerMood("cozy")
+	if out := h.Tick(nil); slices.Contains(out, "+her_mood(cozy)") {
+		t.Errorf("her mood given before the light was read: %v", out)
+	}
+	now = now.Add(5 * time.Second)
+	known = true
+	if out := h.Tick(nil); !slices.Contains(out, "+her_mood(cozy)") || !slices.Contains(out, "+going") {
+		t.Errorf("read lit, her mood not given with it: %v", out)
+	}
+	h.HerMood("calm") // CONTROL: known, at once
+	if out := h.Tick(nil); !slices.Contains(out, "+her_mood(calm)") {
+		t.Errorf("CONTROL: known, her mood held: %v", out)
+	}
+	known = false // never read: a minute at most
+	h.HerMood("sleep")
+	h.Tick(nil)
+	now = now.Add(61 * time.Second)
+	if out := h.Tick(nil); !slices.Contains(out, "+her_mood(sleep)") {
+		t.Errorf("held past a minute: %v", out)
+	}
+	free := &Host{} // CONTROL: no world to wait for
+	free.HerMood("cozy")
+	if out := free.Tick(nil); !slices.Contains(out, "+her_mood(cozy)") {
+		t.Errorf("CONTROL: with no world, her mood held: %v", out)
+	}
+}
+
 // prefs is a taste that also says which items were scored down, in order.
 type prefs struct {
 	taste.Client

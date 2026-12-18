@@ -77,8 +77,9 @@ type Host struct {
 	pend       []string
 	led        bool // the light on follows a mood (hers, or the home's), not the person's own choice
 	bright     int
-	lit        bool // the light is on by its own state (Lit: a reading of it), whoever turned it on
-	fade       int  // a fade's generation: a newer change stops an older fade
+	lit        bool      // the light is on by its own state (Lit: a reading of it), whoever turned it on
+	unread     time.Time // since when her world has not known the light's state (her mood waits, a minute at most)
+	fade       int       // a fade's generation: a newer change stops an older fade
 	queue      chan []op
 }
 
@@ -209,6 +210,29 @@ func (h *Host) Tick(map[string]int) []string {
 	if h.cur != nil && !h.cur.counted && h.now().Sub(h.cur.at) >= keep {
 		h.cur.counted = true
 		out = append(out, "+kept("+h.cur.p.Offer+")")
+	}
+	// her mood waits for the light's own state while her world has not read it (at her start it was "the light is
+	// off" while it was on: her mood came at the second beat, the light's first reading later), a minute at most
+	if h.cur == nil && h.LitNow != nil {
+		if _, known := h.LitNow(); !known {
+			if h.unread.IsZero() {
+				h.unread = h.now()
+			}
+			if h.now().Sub(h.unread) < time.Minute {
+				var held []string
+				for _, l := range h.pend {
+					if strings.HasPrefix(l, "+her_mood(") {
+						held = append(held, l)
+					} else {
+						out = append(out, l)
+					}
+				}
+				h.pend = held
+				return out
+			}
+		} else {
+			h.unread = time.Time{}
+		}
 	}
 	out = append(out, h.pend...)
 	h.pend = nil
