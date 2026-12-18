@@ -253,6 +253,9 @@ func (p *procs) Action(action, arg string) (bool, error) {
 	if ok, err := p.contactsAction(action, arg); ok { // her People card (contacts.go): contacts_find, contacts_read
 		return true, err
 	}
+	if ok, err := p.calendarAction(action, arg); ok { // her own Calendar panel (panels.go): calendar_read
+		return ok, err
+	}
 	if ok, err := p.tasksAction(action, arg); ok { // her Tasks panel (panels.go): tasks_read, task_add, task_done
 		return true, err
 	}
