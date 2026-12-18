@@ -489,7 +489,7 @@ start)
       quick=0
       while :; do
         t0=$(date +%s)
-        "${her[@]}" >> "$DIR/nina.log" 2>&1 < /dev/null & echo $! > "$DIR/nina.pid"; wait $!; rc=$?
+        "${her[@]}" >> "$DIR/nina.log" 2>&1 < /dev/null & echo $! > "$DIR/nina.pid"; rc=0; wait $! || rc=$? # set -e: her 75 is no end of this loop
         if [ $(( $(date +%s) - t0 )) -lt 30 ]; then quick=$((quick+1)); else quick=0; fi
         [ "$quick" -ge 5 ] && { echo "office.sh: she ended 5 times within 30 s each: not started again" >> "$DIR/nina.log"; exit 1; }
         echo "office.sh: she ended ($rc): started again, as her service would" >> "$DIR/nina.log"; sleep 1
