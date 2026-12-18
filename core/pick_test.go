@@ -38,7 +38,8 @@ func TestAContactPointIsPickedByHerRules(t *testing.T) {
 	}
 }
 
-// The card of a pick (her rules asked it): every screen's view says kind pick, the person's tap is taken by her rules
+// The card of a pick (her rules asked it): every screen's view says kind pick, the person's tap (CardAnswer, as a
+// screen's: office.sh 2026-12-19 found a pick's tap sent to the home's choice port) is taken by her rules
 // and the call goes again with the chosen address; one address is no card (the caller is told it is the one), and
 // none is no card either. CONTROLS: a which-one with no pick is kind which; "none of these" calls nothing.
 func TestAPickIsTheWhichCardAskedByHerRules(t *testing.T) {
@@ -52,7 +53,7 @@ func TestAPickIsTheWhichCardAskedByHerRules(t *testing.T) {
 	r.k.Cfg.OnScreenChoices = func([]metishome.ChoiceCard) {}
 	var calls []string
 	offer := func(pick *Pick, addrs ...string) Which {
-		w := Which{What: "which address for Erin", Tool: "mail_send", Role: "owner", Pick: pick,
+		w := Which{What: "which address for Erin", Tool: "mail_send", Role: r.k.AsksAs(), Pick: pick,
 			Again: func(a map[string]any) (string, error) { calls = append(calls, a["to"].(string)); return "Sent.", nil }}
 		for i, a := range addrs {
 			w.Options = append(w.Options, WhichOption{ID: fmt.Sprintf("o%d", i+1), Label: "Erin Cooper", Detail: a, Args: map[string]any{"to": a}})
@@ -67,7 +68,7 @@ func TestAPickIsTheWhichCardAskedByHerRules(t *testing.T) {
 		t.Fatalf("the view: %+v", v)
 	}
 	gen := views[len(views)-1].Generation
-	if _, err := r.k.TakeWhich(metishome.ChoiceAnswer{Card: WhichCard, Generation: gen, Option: "o2", Speaker: "owner"}); err != nil || len(calls) != 1 || calls[0] != "erin@home.example" {
+	if _, err := r.k.CardAnswer(WhichCard, gen, "o2"); err != nil || len(calls) != 1 || calls[0] != "erin@home.example" {
 		t.Fatalf("the tap: %v %v", err, calls)
 	}
 	one := &Pick{Channel: "by_phone", Class: "person"}
@@ -83,7 +84,7 @@ func TestAPickIsTheWhichCardAskedByHerRules(t *testing.T) {
 	}
 	q := &Pick{Channel: "by_mail", Class: "person"}
 	r.k.OfferWhich(offer(q, "erin@work.example", "erin@home.example"))
-	if _, err := r.k.TakeWhich(metishome.ChoiceAnswer{Card: WhichCard, Generation: views[len(views)-1].Generation, Option: WhichNone, Speaker: "owner"}); err != nil || len(calls) != 1 {
+	if _, err := r.k.CardAnswer(WhichCard, views[len(views)-1].Generation, WhichNone); err != nil || len(calls) != 1 {
 		t.Errorf("CONTROL: none of these: %v %v", err, calls)
 	}
 }

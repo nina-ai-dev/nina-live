@@ -349,7 +349,7 @@ func (k *Core) CardAnswerAs(card, generation, option, role, by string) (string, 
 		err = k.ConfirmTap(card, option)
 	case "ways":
 		said, err = k.TakeWay(metishome.ChoiceAnswer{Card: card, Generation: generation, Option: option, Speaker: role})
-	case "which":
+	case "which", "pick": // a pick is the which card, asked by her rules (core/pick.go)
 		said, err = k.TakeWhich(metishome.ChoiceAnswer{Card: card, Generation: generation, Option: option, Speaker: role})
 	default:
 		err = k.Home.Choose(metishome.ChoiceAnswer{Card: card, Generation: generation, Option: option, Speaker: role})
@@ -413,7 +413,7 @@ func (k *Core) CardTickAs(card, generation, option string, on bool, role string)
 		return errNotAsked
 	}
 	switch v.Kind {
-	case "which":
+	case "which", "pick":
 		if err := k.tickWhich(generation, option, on); err != nil {
 			return err
 		}
