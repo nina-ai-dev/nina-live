@@ -63,3 +63,11 @@ jobs:
         working-directory: nina-live
         env: {GOWORK: 'off', METIS_LANG_DIR: '${{ github.workspace }}/perotheia-packages/metis-lang'}
         run: ./build.sh test -count=1 ./...
+      - name: the harness's stand-ins (each its own module; those with tests)
+        working-directory: nina-live
+        env: {GOWORK: 'off'}
+        run: |
+          for t in scripts/harness/*/*_test.go; do
+            d=$(dirname "$t")
+            (cd "$d" && go vet . && go test -count=1 .) || exit 1
+          done

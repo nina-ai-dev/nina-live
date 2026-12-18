@@ -69,6 +69,13 @@
 #                   PRANA_AFTER seconds (default 20) it sets that reading of the invented home (HOME_PROVIDER=fake), as the
 #                   room's air would answer; none: the room does not answer. Changed between cases with no restart:
 #                   curl -d '{"effect":"…","after":20}' 127.0.0.1:18891/fake/effect
+#   FAKEHA=1        HOME_PROVIDER=ha over an invented Home Assistant (scripts/harness/fakeha, on 127.0.0.1:FAKEHA_PORT,
+#                   default 18893; started and stopped with her): its REST API and websocket as nina-ha-plugin speaks them,
+#                   over an invented apartment (fakeha/home.json: eight rooms, dimmable lights, two recuperators, TVs, a
+#                   hallway siren, an armed house alarm, a window contact, the outside air on a recuperator's sensor) and
+#                   an invented token of its own: never the house's Home Assistant. A service call changes the entity's
+#                   state there and is pushed to her; curl 127.0.0.1:18893/fake/log (every call since the last read);
+#                   curl -d '{"entity":"…","state":"…","attributes":{…}}' 127.0.0.1:18893/fake/set (a reading put in place)
 #   EMPTY_HOUSE=1   with PREMISES=house: her catalog's own map left out (DIR/catalog: its files linked, its world/ an
 #                   empty house), so her rooms and devices are only what her home's providers discover: the invented
 #                   home's and the invented unit's, the unit then her air member's first (u1)
@@ -107,7 +114,8 @@ REPO_ROOT=${REPO_ROOT:-$(cd "$NINA/.." && pwd)}
 DIR=${DIR:-$HOME/nina-harness/office}
 PANEL_PORT=${PANEL_PORT:-18871}; MPD_PORT=${MPD_PORT:-6611}; WAKE=${WAKE:-cloud}; HOME_PROVIDER=${HOME_PROVIDER:-tuya}
 PREMISES=${PREMISES:-office}; CATALOG=${CATALOG:-$NINA/catalog}
-FAKEPRANA_PORT=${FAKEPRANA_PORT:-18891}
+FAKEPRANA_PORT=${FAKEPRANA_PORT:-18891}; FAKEHA_PORT=${FAKEHA_PORT:-18893}
+if [ "${FAKEHA:-}" = 1 ]; then HOME_PROVIDER=ha; HA_URL=http://127.0.0.1:$FAKEHA_PORT; HA_TOKEN=$DIR/fakeha.token; fi
 if [ "${FAKEPRANA:-}" = 1 ]; then PRANA=1; PRANA_UNITS=${PRANA_UNITS:-127.0.0.1:$FAKEPRANA_PORT=kitchen}; fi
 case $PREMISES in office|house) ;; *) echo "PREMISES: office or house" >&2; exit 2 ;; esac
 case $HOME_PROVIDER in tuya|fake|ha|none) ;; *) echo "HOME_PROVIDER: tuya, fake, ha or none" >&2; exit 2 ;; esac
@@ -191,7 +199,13 @@ prepare)
   [ "${STORE:-}" = 1 ] && export_ref nina-plugins "${PLUGINS_REF:-origin/main}" "$DIR/marketplace"
   mods="nina-host-plugin:nina-host"
   rm -rf "$P/nina-tuya-plugin" "$P/nina-ha-plugin" "$P/fakehome" "$P/faketravel"
-  rm -rf "$P/fakedesk" "$DIR/bin/fakeprana"
+  rm -rf "$P/fakedesk" "$DIR/bin/fakeprana" "$DIR/bin/fakeha"
+  if [ "${FAKEHA:-}" = 1 ]; then # an invented Home Assistant, and its own invented token (never a real one)
+    (cd "$NINA/scripts/harness/fakeha" && GOWORK=off go build -o "$DIR/bin/fakeha" .)
+    cp "$NINA/scripts/harness/fakeha/home.json" "$DIR/fakeha.home.json"
+    [ -s "$DIR/fakeha.token" ] || (umask 077; head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$DIR/fakeha.token")
+    echo "fakeha (an invented Home Assistant, this nina-live)" >> "$DIR/sources.txt"; echo "built $DIR/bin/fakeha"
+  fi
   if [ "${FAKEPRANA:-}" = 1 ]; then
     (cd "$NINA" && GOWORK=off go build -o "$DIR/bin/fakeprana" ./scripts/harness/fakeprana)
     echo "fakeprana (an invented Prana unit in the kitchen, this nina-live)" >> "$DIR/sources.txt"; echo "built $DIR/bin/fakeprana"
@@ -469,6 +483,14 @@ start)
     echo $! > "$DIR/fakeprana.pid"
     echo "fakeprana: pid $(cat "$DIR/fakeprana.pid") on 127.0.0.1:$FAKEPRANA_PORT (effect ${PRANA_EFFECT:-none})"
   fi
+  if [ -x "$DIR/bin/fakeha" ] && ! alive "$DIR/fakeha.pid"; then # the invented Home Assistant, before her module asks it
+    if ss -ltn "sport = :$FAKEHA_PORT" | grep -q LISTEN; then echo "port $FAKEHA_PORT is taken by another" >&2; exit 1; fi
+    nohup "$DIR/bin/fakeha" -addr "127.0.0.1:$FAKEHA_PORT" -home "$DIR/fakeha.home.json" -token "$DIR/fakeha.token" \
+      >> "$DIR/fakeha.log" 2>&1 < /dev/null &
+    echo $! > "$DIR/fakeha.pid"
+    for _ in $(seq 20); do curl -fsS -o /dev/null "http://127.0.0.1:$FAKEHA_PORT/fake/log" 2>/dev/null && break; sleep 0.2; done
+    echo "fakeha: pid $(cat "$DIR/fakeha.pid") on 127.0.0.1:$FAKEHA_PORT"
+  fi
   cd "$DIR"
   offline=()
   [ -n "${OFFLINE:-}" ] && offline=(HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=127.0.0.1,localhost)
@@ -502,7 +524,7 @@ start)
   echo "started: pid $(cat "$DIR/nina.pid"), log $DIR/nina.log, her screen $panel/nina/shell.html"
   ;;
 stop)
-  for pf in "$DIR/nina.sup.pid" "$DIR/nina.pid" "$DIR/mpd/mpd.pid" "$DIR/fakeprana.pid"; do # her service first
+  for pf in "$DIR/nina.sup.pid" "$DIR/nina.pid" "$DIR/mpd/mpd.pid" "$DIR/fakeprana.pid" "$DIR/fakeha.pid"; do # her service first
     [ -f "$pf" ] || continue
     pid=$(cat "$pf")
     if kill "$pid" 2>/dev/null; then
