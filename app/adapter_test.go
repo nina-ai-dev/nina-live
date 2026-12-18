@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
@@ -346,5 +347,34 @@ func TestTheEscalateCardSaysWhatHerTasksCan(t *testing.T) {
 	}
 	if got := escalateCan(dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: []*genai.FunctionDeclaration{{Name: "home_escalate", Description: "x"}}}}}, nil, false); got.Decls[0].FunctionDeclarations[0].Description != "x" {
 		t.Errorf("CONTROL: her tasks can nothing of her plugins': %q", got.Decls[0].FunctionDeclarations[0].Description)
+	}
+}
+
+// B: a deed her rules doubt, with a hold (core.HoldDoubted), answers pending with the hold's words, and the call is
+// made only when the hold carries it (the person's yes). CONTROL: a hold that asks nothing leaves the refusal.
+func TestADoubtedDeedIsHeldOnHerCardNotRefused(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "ontology.yaml"), []byte("tools:\n  cal_remove: {class: appointment, deed: remove}\n"), 0o600)
+	called := 0
+	ts := []tasks.Tool{{Name: "cal_remove", Call: func(context.Context, map[string]any) (string, string) { called++; return "done", "removed" }}}
+	judge := func(_, _, _, _ string, _ dialoguegate.Said) (func(bool), string) {
+		return nil, "Not done yet: shall I?"
+	}
+	var carry func() metishome.Outcome
+	asks := true
+	hold := func(_, _, _, _ string, _ map[string]any, c func() metishome.Outcome) (string, bool) {
+		carry = c
+		return "Shall I remove it? Her screens show it as a card.", asks
+	}
+	held := tied("cal", dir, ts, judge, nil, nil, func(string, ...any) {}, hold)
+	if st, text := held[0].Call(context.Background(), map[string]any{"summary": "x"}); st != "pending" || !strings.Contains(text, "card") || called != 0 {
+		t.Fatalf("held: %s %q, called %d", st, text, called)
+	}
+	if o := carry(); o.Failed() || called != 1 {
+		t.Fatalf("the yes: %v, called %d", o, called)
+	}
+	asks = false
+	if st, text := held[0].Call(context.Background(), map[string]any{"summary": "x"}); st != "refused" || text != "Not done yet: shall I?" {
+		t.Fatalf("CONTROL: %s %q", st, text)
 	}
 }

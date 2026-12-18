@@ -2,8 +2,11 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 )
@@ -66,6 +69,9 @@ func (k *Core) judgeDeed(plugin, tool, deed, class string, said dialoguegate.Sai
 		return nil, fmt.Sprintf("Not done: her rules could not be asked about it now (%v). Say so; do not try another way.", err)
 	case o.Said != "": // doubted, and the rule that held it says what to ask (agency's unheard, influence's object)
 		log(o.Status)
+		if !t.Expires.IsZero() { // held, a yes may release it until then: HoldDoubted asks it on her card
+			k.doubts.keep(name, t, o)
+		}
 		return nil, o.Asking()
 	case o.Status != "admitted":
 		log(o.Status)
@@ -93,4 +99,96 @@ func (k *Core) judgeDeed(plugin, tool, deed, class string, said dialoguegate.Sai
 			k.stockAfter(class, fmt.Sprintf("%s %s done (%s)", deed, class, tool))
 		}
 	}, ""
+}
+
+// A deed her rules doubted is asked on her confirm card, as a doubted request of her domains' is (askRules), never in
+// words alone (the user's decision, choice-cards item B: "wherever her rules hold a call for consent, the same
+// confirm card opens at the hold"; R9 found google_calendar_remove's hold asked in words, with no card). The ticket her
+// rules doubted is kept by judgeDeed; the caller that can carry the call out asks it here.
+
+type doubtBook struct {
+	mu   sync.Mutex
+	last map[string]doubted // by the deed's offer name (judgeDeed's): the latest doubted, not yet asked
+}
+
+type doubted struct {
+	t ontolink.Ticket
+	o ontolink.Outcome
+}
+
+func (b *doubtBook) keep(name string, t ontolink.Ticket, o ontolink.Outcome) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.last == nil {
+		b.last = map[string]doubted{}
+	}
+	b.last[name] = doubted{t, o}
+}
+
+func (b *doubtBook) take(name string) (doubted, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	d, ok := b.last[name]
+	delete(b.last, name)
+	return d, ok
+}
+
+// HoldDoubted: the deed just doubted by her rules for this plugin's tool, asked on her confirm card, named with the
+// call's own arguments (heldWords, as a held request of her domains is); carry: the call itself, made on their yes once her rules release the ticket (Link.Confirm), its
+// outcome told them (Done). → the words for the caller, and whether it was asked (false: nothing doubted is kept, or
+// her registry would not ask it: the refusal stands).
+func (k *Core) HoldDoubted(plugin, tool, deed, class string, args map[string]any, carry func() metishome.Outcome) (string, bool) {
+	g := k.gate
+	if g == nil || carry == nil {
+		return "", false
+	}
+	d, ok := k.doubts.take(strings.Join([]string{"tool", plugin, tool, deed, class}, ":"))
+	if !ok {
+		return "", false
+	}
+	end := func(status string) {
+		var err error
+		k.Home.Hold(func() { err = g.L.Done(d.t, ontolink.Outcome{Status: status}) })
+		if err != nil {
+			k.Log.Diagnostic(k.Cfg.Now(), "core", "held deed", err.Error())
+		}
+	}
+	id, carried := fmt.Sprintf("d-%d", d.t.ID), ""
+	k.HoldForConfirmation(Held{ID: id, Demander: "rules", Plugin: plugin, Tool: tool, Deed: deed, Class: class,
+		What: heldWords(deed, class, args), Ask: d.o.Said,
+		Answer: func(choice string) (string, error) {
+			if choice == ConfirmNo {
+				end("dropped")
+				return "", nil
+			}
+			role := k.asksAs(Owner)
+			if choice == ConfirmOwnerNear {
+				role = Owner
+			}
+			var t ontolink.Ticket
+			var o ontolink.Outcome
+			var err error
+			k.Home.Hold(func() { t, o, err = g.L.Confirm(d.t, role) })
+			switch {
+			case err != nil:
+				return "", err
+			case t.ID == 0: // declined: no ticket released
+				return "", fmt.Errorf("her rules did not release it (%s)", firstNonEmpty(o.Reason, o.Status))
+			}
+			r := carry()
+			if r.Failed() {
+				end("failed")
+				return "", fmt.Errorf("%s", r.Text)
+			}
+			end("confirmed")
+			carried = firstNonEmpty(r.Text, "done")
+			return r.Text, nil
+		}})
+	switch {
+	case slices.Contains(k.Asking(), id): // open: her card asks it
+		return d.o.Asking() + " Her screens show it as a card (yes, no, always); it goes only on the person's own yes.", true
+	case carried != "": // her rules' own yes (the owner near): done at once
+		return carried, true
+	}
+	return "", false
 }

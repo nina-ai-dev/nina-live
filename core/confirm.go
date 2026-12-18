@@ -57,6 +57,9 @@ type Held struct {
 	Deed     string // its deed and class (the plugin's ontology.yaml)
 	Class    string
 	What     string // the exact call, in words: what she names when she asks
+	// Ask: the question in her rules' own words (the rule that held it: an ontolink Outcome's Said), the card's and
+	// her voice's; "": "may I <What>?"
+	Ask string
 	// Requested: the person's own turn is the call's provenance (a reply to them, where they wrote: chat.Turn.Answers),
 	// told as dialogue's requested(D,K), which security's by_request lets go at once. Otherwise their yes is asked.
 	Requested bool
@@ -68,6 +71,9 @@ type asking struct {
 	Held
 	at float64
 }
+
+// asked: the question the person is asked, on the card and in her voice.
+func (a *asking) asked() string { return firstNonEmpty(a.Ask, sentence("may I "+a.What)) }
 
 // question: her rules' ask_person for it.
 func (a *asking) question() string {
@@ -122,9 +128,9 @@ func (k *Core) HoldForConfirmation(h Held) string {
 	k.confirm.mu.Unlock()
 	k.publishConfirms()
 	k.View.Say("security", "important+ask", fmt.Sprintf("Before %s, ask the person now, in one short question naming exactly "+
-		"what: may you %s? They answer yes, no, or always, in their own words or on your screen's card. Their answer is "+
+		"what: %s They answer yes, no, or always, in their own words or on your screen's card. Their answer is "+
 		"theirs: you cannot give it, and nothing you call answers it; call nothing for it, and do not ask for it again "+
-		"by calling the tool again.", h.Tool, h.What))
+		"by calling the tool again.", h.Tool, firstNonEmpty(h.Ask, "may you "+h.What+"?")))
 	k.loop.mu.Lock()
 	k.loop.askedN++ // a person was asked: a round's gain that is neither progress nor waste (pursuit.go)
 	k.loop.mu.Unlock()
@@ -289,7 +295,7 @@ func (k *Core) ConfirmCards() []metishome.ChoiceCard {
 	var cards []metishome.ChoiceCard
 	for _, a := range k.confirm.open {
 		cards = append(cards, metishome.ChoiceCard{Member: "security", Generation: a.ID, ChoiceOffer: metishome.ChoiceOffer{
-			ID: ConfirmCard + a.ID, Premises: []string{a.question(), "may I " + a.What},
+			ID: ConfirmCard + a.ID, Premises: []string{a.question(), a.asked()},
 			Options: []metishome.ChoiceOption{{ID: ConfirmYes, Meaning: "yes"}, {ID: ConfirmNo, Meaning: "no"}, {ID: ConfirmAlways, Meaning: "always"}}}})
 	}
 	return cards

@@ -26,6 +26,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"gopkg.in/yaml.v3"
 
 	"github.com/nina-ai-dev/nina-live/core"
@@ -226,7 +227,12 @@ const itNote = "When the person's words named no one or nothing for it (\"share 
 // tied gives a plugin's tools to her tasks by its adapter: the unnamed hidden, the deeds judged first.
 // it: what a task's "it" is (core.ItFor; gesture.go fillIt); nil: never filled. confirm: her registry of held calls,
 // which holds a call whose "it" is to be asked of first (gesture.go holdMeant); nil: refused with the question.
-func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (core.Entry, string), confirm func(core.Held) string, logf func(string, ...any)) []tasks.Tool {
+// Hold asks a deed her rules just doubted on her confirm card (core.HoldDoubted), carry its call on the person's yes.
+type Hold func(plugin, tool, deed, class string, args map[string]any, carry func() metishome.Outcome) (string, bool)
+
+// hold (optional, the last): a deed her rules doubt is asked on her card, the call answered pending; without it, the
+// doubt is the refusal's words alone.
+func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (core.Entry, string), confirm func(core.Held) string, logf func(string, ...any), hold ...Hold) []tasks.Tool {
 	ties, err := readAdapter(dir)
 	if err != nil && len(ts) > 0 {
 		logf("plugin %s: %v: its %d tools are hidden from her tasks", plugin, err, len(ts))
@@ -259,6 +265,15 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (cor
 				run := func(ctx context.Context, args map[string]any) (string, string) {
 					done, refusal := judge(plugin, name, deed, class, saidOf(ctx, args))
 					if refusal != "" {
+						first := context.WithoutCancel(ctx)
+						for _, h := range hold { // held for the person's yes: her card at the hold, the call made on it
+							if text, asked := h(plugin, name, deed, class, args, func() metishome.Outcome {
+								st, res := call(withDeed(first, heldDeed{plugin: plugin, tool: name, deed: deed, class: class, args: args}), args)
+								return metishome.Outcome{Status: st, Text: res}
+							}); asked {
+								return "pending", text
+							}
+						}
 						return "refused", refusal
 					}
 					// the deed rides on the call: a provider that asks the person to confirm it is answered by her
@@ -289,7 +304,7 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (cor
 // (Backends.Builtins), as a plugin's are: the tools its adapter names, judged; the others, not its, as they are. A
 // builtin with no adapter keeps its tools as they are, and her log says so (the app carries it: hiding them would
 // leave the device's own actions unreachable).
-func tiedBuiltins(ts []tasks.Tool, builtins map[string]string, judge Judge, logf func(string, ...any)) []tasks.Tool {
+func tiedBuiltins(ts []tasks.Tool, builtins map[string]string, judge Judge, logf func(string, ...any), hold ...Hold) []tasks.Tool {
 	out := ts
 	for plugin, dir := range builtins {
 		ties, err := readAdapter(dir)
@@ -305,7 +320,7 @@ func tiedBuiltins(ts []tasks.Tool, builtins map[string]string, judge Judge, logf
 				rest = append(rest, t)
 			}
 		}
-		out = append(rest, tied(plugin, dir, mine, judge, nil, nil, logf)...)
+		out = append(rest, tied(plugin, dir, mine, judge, nil, nil, logf, hold...)...)
 	}
 	return out
 }

@@ -182,6 +182,7 @@ type Config struct {
 }
 
 type Core struct {
+	doubts                 doubtBook   // the deeds her rules doubted, to be asked on her card (deed.go HoldDoubted)
 	late                   lateAnswers // the person's requests left pending by her voice's call: their outcome owed to them (late.go)
 	keep                   keeping     // rules.keep (keep.go)
 	mbr                    memberHost  // her host under rules.keep (member.go)
