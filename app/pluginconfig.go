@@ -371,12 +371,16 @@ func testProcess(ctx context.Context, name, url string, list []Plugin) (string, 
 	if err != nil {
 		return "", fmt.Errorf("%s: %v", name, err)
 	}
-	text, isErr, err := cl.Call(cctx, "nina_plugin_test", map[string]any{"config": conf})
+	text, isErr, err := cl.Call(cctx, ownTestTool, map[string]any{"config": conf})
 	if err == nil && isErr {
 		err = fmt.Errorf("%s", text)
 	}
 	return text, err
 }
+
+// ownTestTool is a plugin's own check in its contract (a process's MCP tool, a module's tool in its plugin.yaml): her
+// Settings' Test calls it, by this one name, wherever the plugin runs.
+const ownTestTool = "nina_plugin_test"
 
 // savedConfig is a plugin's settings as her config lists them, then as saved now (her Settings' card).
 func savedConfig(name string, list []Plugin) map[string]any {
@@ -405,7 +409,7 @@ func testModule(ctx context.Context, name, root string, conf map[string]any) (sa
 	}
 	proc, bin, isModule, err := pluginProcess(root)
 	if err != nil || !isModule || proc.Wasm == "" ||
-		!slices.ContainsFunc(proc.Tools, func(t wasmplug.Tool) bool { return t.Name == "nina_plugin_test" }) {
+		!slices.ContainsFunc(proc.Tools, func(t wasmplug.Tool) bool { return t.Name == ownTestTool }) {
 		return "", false, nil
 	}
 	wasm, err := os.ReadFile(bin)
@@ -417,17 +421,15 @@ func testModule(ctx context.Context, name, root string, conf map[string]any) (sa
 		return "", true, err
 	}
 	defer os.RemoveAll(data)
-	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	cfg, _ := json.Marshal(conf)
-	m, err := wasmplug.Load(cctx, wasm, wasmplug.Config{Name: name, Data: data, Tools: proc.Tools,
+	cfg, _ := json.Marshal(conf) // her Test's own bound holds (plugin_test: 30 s)
+	m, err := wasmplug.Load(ctx, wasm, wasmplug.Config{Name: name, Data: data, Tools: proc.Tools,
 		Env: map[string]string{"NINA_PLUGIN_NAME": name, "NINA_PLUGIN_CONFIG": string(cfg)}})
 	if err != nil {
 		return "", true, fmt.Errorf("%s: %v", name, err)
 	}
 	defer m.Close(context.Background())
 	args, _ := json.Marshal(map[string]any{"config": conf})
-	b, err := m.Tool(cctx, []byte("nina_plugin_test"), args)
+	b, err := m.Tool(ctx, []byte(ownTestTool), args)
 	if err != nil {
 		return "", true, err // its own words (a Failure's reason)
 	}
