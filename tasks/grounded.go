@@ -282,7 +282,8 @@ const heldNote = "I couldn't give you a sure answer to that from what my tools r
 
 // ground: the answer to say for a task's answer that reports its calls: the answer itself when every name and clock
 // time in it is in the task's evidence, else (with what was missing) a plain line of each tool's last done result
-// (the last few tools that did something).
+// (the last few tools that did something). The lines are for the person: no tool's name in them (nina-controller,
+// 2026-12-18: P5 travel's fallback said "travel_departures: …").
 func ground(answer, system string, ms []agentMessage, loc *time.Location, began, now float64) (string, []string) {
 	pieces := []string{system}
 	var tools []string          // the tools whose calls did something, in the order they last did
@@ -312,7 +313,7 @@ func ground(answer, system string, ms []agentMessage, loc *time.Location, began,
 	var lines []string
 	for _, n := range tools[max(0, len(tools)-plainItems):] {
 		if line := plainLine(last[n], loc); line != "" {
-			lines = append(lines, n+": "+line)
+			lines = append(lines, line)
 		}
 	}
 	if len(lines) == 0 {
@@ -338,8 +339,14 @@ const (
 	plainRunes = 240
 )
 
-// plainLine: a done result's own fields, said plainly: its first items (or itself), each field that has a value, a
-// zoned time as her clock's; a result that is not a JSON object, its own first line. "" when it is not done.
+// ownWords: the field in which a result (or an item of it) says itself in words; said in place of its fields.
+const ownWords = "summary"
+
+// plainLine: a done result's own fields, said plainly: its first items (or itself), each its own words if it has
+// them, else each field that has a value as "label value" (the label the field's name in words), a zoned time as
+// her clock's; the result's own fields beside its items first (where they are from: a departures' stop), but not
+// a field naming a time zone (its times are said as hers). A result that is not a JSON object: its own first line.
+// "" when it is not done.
 func plainLine(result string, loc *time.Location) string {
 	status, body, ok := strings.Cut(result, ": ")
 	if !ok || status != statusDone {
@@ -357,7 +364,7 @@ func plainLine(result string, loc *time.Location) string {
 		}
 		return line
 	}
-	items := []map[string]any{obj}
+	items, head := []map[string]any{obj}, ""
 	for _, k := range sortedKeys(obj) {
 		if arr, ok := obj[k].([]any); ok {
 			var its []map[string]any
@@ -368,6 +375,7 @@ func plainLine(result string, loc *time.Location) string {
 			}
 			if len(its) > 0 {
 				items = its
+				head = plainFields(obj, loc, true)
 				break
 			}
 			if len(arr) == 0 {
@@ -377,30 +385,53 @@ func plainLine(result string, loc *time.Location) string {
 	}
 	var lines []string
 	for _, it := range items {
-		var fs []string
-		for _, k := range sortedKeys(it) {
-			switch x := it[k].(type) {
-			case string:
-				if x == "" {
-					continue
-				}
-				if t, err := time.Parse(time.RFC3339, x); err == nil {
-					x = t.In(loc).Format("15:04")
-				}
-				fs = append(fs, k+" "+x)
-			case float64:
-				fs = append(fs, k+" "+strconv.FormatFloat(x, 'f', -1, 64))
-			case bool:
-				if x {
-					fs = append(fs, k)
-				}
-			}
-		}
-		if len(fs) > 0 {
-			lines = append(lines, strings.Join(fs, ", "))
+		if line := plainFields(it, loc, false); line != "" {
+			lines = append(lines, line)
 		}
 	}
-	return strings.Join(lines, "; ")
+	said := strings.Join(lines, "; ")
+	if head != "" && said != "" {
+		return head + ": " + said
+	}
+	return said
+}
+
+// plainFields: one object's fields as words (plainLine's), or its own words when it has them; beside, the fields
+// said beside its items (a field naming a time zone left out).
+func plainFields(it map[string]any, loc *time.Location, beside bool) string {
+	if w, _ := it[ownWords].(string); strings.TrimSpace(w) != "" {
+		return strings.TrimSpace(w)
+	}
+	var fs []string
+	for _, k := range sortedKeys(it) {
+		label := strings.ReplaceAll(k, "_", " ")
+		switch x := it[k].(type) {
+		case string:
+			if x == "" {
+				continue
+			}
+			if beside && zoneName(x) {
+				continue
+			}
+			if t, err := time.Parse(time.RFC3339, x); err == nil {
+				x = t.In(loc).Format("15:04")
+			}
+			fs = append(fs, label+" "+x)
+		case float64:
+			fs = append(fs, label+" "+strconv.FormatFloat(x, 'f', -1, 64))
+		case bool:
+			if x {
+				fs = append(fs, label)
+			}
+		}
+	}
+	return strings.Join(fs, ", ")
+}
+
+// zoneName: s names a time zone (UTC, Europe/Bucharest): the zone a result's times were in, not something to say.
+func zoneName(s string) bool {
+	_, err := time.LoadLocation(s)
+	return err == nil && s != "" && s != time.Local.String()
 }
 
 func sortedKeys(m map[string]any) []string {

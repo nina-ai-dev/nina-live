@@ -43,8 +43,13 @@ func TestGroundedNamesAndTimesComeFromTheEvidence(t *testing.T) {
 
 func TestGroundedAHeldAnswerIsSaidFromTheResult(t *testing.T) {
 	hers := time.FixedZone("hers", 2*3600)
-	if got := plainLine(departures, hers); got != "carrier Invented Rail, delay_minutes 0, direction Neustadt, expected 16:31, line RE 5, means train, planned 16:31, platform 2" {
+	// where they are from (its stop) before its items; its times' zone not said (they are said as hers); labels in words
+	if got := plainLine(departures, hers); got != "stop Altstadt Hbf: carrier Invented Rail, delay minutes 0, direction Neustadt, expected 16:31, line RE 5, means train, planned 16:31, platform 2" {
 		t.Errorf("plain line: %q", got)
+	}
+	// a result's own words, where it has them, in place of its fields
+	if got := plainLine(`done: {"items":[{"summary":"Walk with Mara at 14:00","id":"e1"}],"calendar":"family"}`, hers); got != "calendar family: Walk with Mara at 14:00" {
+		t.Errorf("its own words: %q", got)
 	}
 	if got := plainLine("done: added: Talk with Joana, 2024-10-15 13:00", hers); got != "added: Talk with Joana, 2024-10-15 13:00" {
 		t.Errorf("a result in words: its own first line, got %q", got)
@@ -52,7 +57,8 @@ func TestGroundedAHeldAnswerIsSaidFromTheResult(t *testing.T) {
 	if got := plainLine("failed: no such stop", hers); got != "" {
 		t.Errorf("CONTROL: a failed result is not said as done: %q", got)
 	}
-	// held, each tool that did something is said by its last result (a calendar entry and a draft: both, not the last)
+	// held, each tool that did something is said by its last result (a calendar entry and a draft: both, not the last),
+	// with no tool's name: the line is the person's
 	tr := func(n, r string) agentMessage {
 		return ai.ToolResultMessage{ToolName: n, Content: ai.ContentList{ai.TextContent{Text: r}}}
 	}
@@ -60,7 +66,7 @@ func TestGroundedAHeldAnswerIsSaidFromTheResult(t *testing.T) {
 		user("Add a walk with Mara at 2 PM and draft a note to her."),
 		tr("calendar_add", "done: added: Walk with Mara, 2024-10-13 14:00"), tr("mail", "failed: no address"),
 		tr("mail", "done: drafted (not sent)")}, hers, 0, -1)
-	if strings.Join(miss, ",") != "Oskarine" || said != "calendar_add: added: Walk with Mara, 2024-10-13 14:00\nmail: drafted (not sent)" {
+	if strings.Join(miss, ",") != "Oskarine" || said != "added: Walk with Mara, 2024-10-13 14:00\ndrafted (not sent)" {
 		t.Errorf("held: missing %v, said %q", miss, said)
 	}
 }
@@ -70,7 +76,7 @@ func TestGroundedAHeldAnswerIsSaidFromTheResult(t *testing.T) {
 func TestGroundedHerTaskHoldsAnUngroundedAnswer(t *testing.T) {
 	local := time.Date(2026, 12, 18, 14, 31, 0, 0, time.UTC).In(time.Local).Format("15:04")
 	for _, c := range []struct{ answer, want string }{
-		{"Here’s the next train from Bucharest Centru: the " + local + " RE 5 bound for Neustadt.", "travel_departures: carrier Invented Rail"},
+		{"Here’s the next train from Bucharest Centru: the " + local + " RE 5 bound for Neustadt.", "stop Altstadt Hbf: carrier Invented Rail"},
 		{"The next train leaves Altstadt Hbf at " + local + " on the RE 5 to Neustadt.", "The next train leaves Altstadt Hbf at " + local}, // CONTROL
 	} {
 		key := filepath.Join(t.TempDir(), "key")
