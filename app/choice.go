@@ -54,7 +54,8 @@ func addChoiceTool(t dialogue.Tools, f dialoguegate.ToolFunc, live bool) dialogu
 	properties := map[string]any{
 		"card":       map[string]any{"type": "string", "description": "ID of the open card in context"},
 		"generation": map[string]any{"type": "string", "description": "generation of the question the person heard"},
-		"option":     map[string]any{"type": "string", "description": "exact ID of the option the person meant"},
+		"option":     map[string]any{"type": "string", "description": "exact ID of the option the person meant; on a card of several, \"done\" when they say to go ahead with the ones ticked"},
+		"tick":       map[string]any{"type": "string", "enum": []string{"tick", "untick"}, "description": "only on a card of several: tick or untick that option (\"and the third one too\", \"not Erin\"); nothing is answered until done"},
 	}
 	schema := map[string]any{"type": "object", "properties": properties,
 		"required": []string{"card", "generation", "option", "evidence"}}
@@ -66,7 +67,7 @@ func addChoiceTool(t dialogue.Tools, f dialoguegate.ToolFunc, live bool) dialogu
 	return t
 }
 
-func publishChoices(v core.Voice, g *dialoguegate.Gate, live bool) func([]metishome.ChoiceCard) {
+func publishChoices(v core.Voice, g *dialoguegate.Gate, live bool, several func(card, generation string) bool) func([]metishome.ChoiceCard) {
 	open := "Open choice cards for review: "
 	if live {
 		open = "Open choices you have offered the person (answer with choose when they reply): "
@@ -93,11 +94,24 @@ func publishChoices(v core.Voice, g *dialoguegate.Gate, live bool) func([]metish
 				for _, opt := range c.Options {
 					labels = append(labels, opt.Meaning)
 				}
-				_ = v.Note("info", dialoguegate.ChoiceMarker(c)+" Ask the person which of these options they want. "+
-					"Speak each option using these words: "+strings.Join(labels, " or ")+". Keep the card marker silent. "+
+				ask := " Ask the person which of these options they want. Speak each option using these words: " + strings.Join(labels, " or ")
+				if several != nil && several(c.ID, c.Generation) { // a card of several (choice-cards 7b)
+					ask = " Several may be chosen: ask the person which of these they want. Speak each option using these words: " +
+						strings.Join(labels, ", ") + ". For each they name, call choose with tick (or untick when they take one back); " +
+						"when they say to go ahead, call choose with option done"
+				}
+				_ = v.Note("info", dialoguegate.ChoiceMarker(c)+ask+". Keep the card marker silent. "+
 					"Wait for their own words, and quote the answer when calling choose.")
 			}
 		}
 		shown = next
 	}
+}
+
+// tickedWords: what her model is told of a tick taken: the ones ticked now, and that nothing is done until the go.
+func tickedWords(ticked []string) string {
+	if len(ticked) == 0 {
+		return "Nothing is ticked now. Nothing is done until they say to go ahead (choose with option done)."
+	}
+	return "Ticked now: " + strings.Join(ticked, ", ") + ". Nothing is done until they say to go ahead (choose with option done)."
 }

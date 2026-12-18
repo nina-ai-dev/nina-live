@@ -11,6 +11,7 @@ package core
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -30,8 +31,12 @@ type CardView struct {
 	Opened     float64      `json:"opened"`
 	Until      float64      `json:"until,omitempty"`
 	State      string       `json:"state"`            // open | answered | lapsed | replaced | withdrawn
-	Chosen     string       `json:"chosen,omitempty"` // the option answered (its id)
+	Chosen     string       `json:"chosen,omitempty"` // the option answered (its id; CardDone: the ticked set)
 	By         string       `json:"by,omitempty"`     // how: tapped | said | message
+	// several may be chosen (choice-cards 7b): each option ticks and unticks, nothing answered until the go (Done)
+	Multiple  bool     `json:"multiple,omitempty"`
+	Done      string   `json:"done,omitempty"`       // the go's words ("Done")
+	ChosenSet []string `json:"chosen_set,omitempty"` // answered by the go: the ticked options, in the card's order
 }
 
 // CardOption is one option, as read: its words, and a detail on a second line (an address in full).
@@ -39,7 +44,11 @@ type CardOption struct {
 	ID     string `json:"id"`
 	Label  string `json:"label"`
 	Detail string `json:"detail,omitempty"`
+	Ticked bool   `json:"ticked,omitempty"` // a card of several: ticked now
 }
+
+// CardDone is the go of a card of several: its ticked options are the answer.
+const CardDone = "done"
 
 // The ways a card was answered (CardView.By).
 const (
@@ -117,10 +126,16 @@ func (k *Core) openViews() []CardView {
 		k.which.mu.Lock()
 		w, until := k.which.w, k.which.until
 		k.which.mu.Unlock()
+		k.which.mu.Lock()
+		ticked := maps.Clone(k.which.ticked)
+		k.which.mu.Unlock()
 		v := CardView{Card: c.ID, Generation: c.Generation, Kind: "which", Question: sentence(w.What), None: "None of these",
-			To: c.Addressees, Opened: until - whichOpen, Until: until}
+			To: c.Addressees, Opened: until - whichOpen, Until: until, Multiple: w.Multiple}
+		if w.Multiple {
+			v.Done = "Done"
+		}
 		for _, o := range w.Options {
-			v.Options = append(v.Options, CardOption{ID: o.ID, Label: o.Label, Detail: o.Detail})
+			v.Options = append(v.Options, CardOption{ID: o.ID, Label: o.Label, Detail: o.Detail, Ticked: ticked[o.ID]})
 		}
 		out = append(out, v)
 	}
@@ -194,6 +209,13 @@ func (k *Core) publishViews() {
 			c = closing{state: CardWithdrawn}
 		}
 		v.State, v.Chosen, v.By = c.state, c.chosen, c.by
+		if v.Multiple && c.chosen == CardDone { // the go: the set ticked when it was given
+			for _, o := range v.Options {
+				if o.Ticked {
+					v.ChosenSet = append(v.ChosenSet, o.ID)
+				}
+			}
+		}
 		shut = append(shut, v)
 	}
 	k.views.mu.Unlock()
@@ -233,8 +255,15 @@ func (k *Core) CardAnswer(card, generation, option string) (string, error) {
 	if v == nil {
 		return "", errNotOpen
 	}
-	if !slices.ContainsFunc(v.Options, func(o CardOption) bool { return o.ID == option }) && (v.None == "" || option != WhichNone) {
+	if !slices.ContainsFunc(v.Options, func(o CardOption) bool { return o.ID == option }) && (v.None == "" || option != WhichNone) &&
+		(!v.Multiple || option != CardDone) {
 		return "", errNotAnOption
+	}
+	if v.Multiple && option != CardDone && option != WhichNone { // a card of several takes a tap on an option as a tick
+		return "", errTickIt
+	}
+	if v.Multiple && option == CardDone && !slices.ContainsFunc(v.Options, func(o CardOption) bool { return o.Ticked }) {
+		return "", errNothingTicked
 	}
 	role := k.AsksAs()
 	if len(v.To) > 0 && !slices.Contains(v.To, role) {
@@ -284,10 +313,72 @@ func (k *Core) markUnlessMarked(card, generation, state, chosen, by string) {
 	}
 }
 
+// CardTick: an option of a card of several ticked (on) or unticked: nothing is answered yet, every screen shows it.
+// A tap (ViaRoom) or her model's choose with tick (judged by the gate, as an answer is). Asked of the card's
+// addressees only, as an answer.
+func (k *Core) CardTick(card, generation, option string, on bool) error {
+	var v *CardView
+	for _, o := range k.openViews() {
+		if o.Card == card && o.Generation == generation {
+			v = &o
+		}
+	}
+	if v == nil {
+		return errNotOpen
+	}
+	if !v.Multiple {
+		return errNotSeveral
+	}
+	if !slices.ContainsFunc(v.Options, func(o CardOption) bool { return o.ID == option }) {
+		return errNotAnOption
+	}
+	if role := k.AsksAs(); len(v.To) > 0 && !slices.Contains(v.To, role) {
+		return errNotAsked
+	}
+	switch v.Kind {
+	case "which":
+		if err := k.tickWhich(generation, option, on); err != nil {
+			return err
+		}
+	default:
+		return errNotSeveral
+	}
+	k.publishViews()
+	return nil
+}
+
+// CardSeveral: whether the card open in that generation takes several (ticks, then the go).
+func (k *Core) CardSeveral(card, generation string) bool {
+	for _, v := range k.openViews() {
+		if v.Card == card && v.Generation == generation {
+			return v.Multiple
+		}
+	}
+	return false
+}
+
+// Ticked: the options of the open card ticked now, in words, in the card's order.
+func (k *Core) Ticked(card, generation string) []string {
+	var out []string
+	for _, v := range k.openViews() {
+		if v.Card == card && v.Generation == generation {
+			for _, o := range v.Options {
+				if o.Ticked {
+					out = append(out, o.Label)
+				}
+			}
+		}
+	}
+	return out
+}
+
 var (
-	errNotOpen     = cardErr("that question is no longer asked")
-	errNotAnOption = cardErr("not one of the options")
-	errNotAsked    = cardErr("that question asks someone else")
+	errNotSeveral    = cardErr("that question takes one answer")
+	errTickIt        = cardErr("several may be chosen: tick them, then Done")
+	errNothingTicked = cardErr("nothing is ticked yet")
+	errNotOpen       = cardErr("that question is no longer asked")
+	errNotAnOption   = cardErr("not one of the options")
+	errNotAsked      = cardErr("that question asks someone else")
 )
 
 type cardErr string

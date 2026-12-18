@@ -160,3 +160,81 @@ func TestAQuestionBeforeAHeldCallIsAViewToo(t *testing.T) {
 		t.Fatalf("said: %+v", v)
 	}
 }
+
+// A card of several (choice-cards 7b, the user, 2026-12-18): taps tick and untick, nothing answered, each tick a new
+// view on every screen; the go (Done) answers with the ticked set: the call made again once per option, the view
+// answered with chosen_set in the card's order. CONTROLS: an option tapped as an answer, a go with nothing ticked,
+// a tick on a card of one, a tick for another generation, are refused and change nothing; a tick by someone the card
+// does not ask is refused.
+func TestACardOfSeveralIsTickedThenGone(t *testing.T) {
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	now := 1000.0
+	k := &Core{Log: L, Cfg: Config{Now: func() float64 { return now }}}
+	var views []CardView
+	k.Cfg.OnCard = func(v CardView) { views = append(views, v) }
+	k.Cfg.OnScreenChoices = func([]metishome.ChoiceCard) {}
+	var calls []string
+	three := Which{What: "who gets the invitation", Tool: "mail_send", Role: "owner", Multiple: true, Options: []WhichOption{
+		{ID: "o1", Label: "Erin Cooper", Args: map[string]any{"to": "o1"}},
+		{ID: "o2", Label: "Mara Lind", Args: map[string]any{"to": "o2"}},
+		{ID: "o3", Label: "Ines Vale", Args: map[string]any{"to": "o3"}}},
+		Again: func(a map[string]any) (string, error) { calls = append(calls, a["to"].(string)); return "Sent.", nil }}
+	last := func() CardView { return views[len(views)-1] }
+	if !k.OfferWhich(three) {
+		t.Fatal("not offered")
+	}
+	if v := last(); !v.Multiple || v.Done != "Done" || v.Options[0].Ticked {
+		t.Fatalf("the view: %+v", v)
+	}
+	if _, err := k.CardAnswer(WhichCard, "which-1", "o1"); err != errTickIt {
+		t.Fatalf("CONTROL: an option tapped as an answer: %v", err)
+	}
+	if _, err := k.CardAnswer(WhichCard, "which-1", CardDone); err != errNothingTicked {
+		t.Fatalf("CONTROL: a go with nothing ticked: %v", err)
+	}
+	if err := k.CardTick(WhichCard, "which-0", "o1", true); err == nil {
+		t.Fatal("CONTROL: a tick for another generation")
+	}
+	n := len(views)
+	for _, c := range []struct {
+		id string
+		on bool
+	}{{"o3", true}, {"o1", true}, {"o2", true}, {"o2", false}} {
+		if err := k.CardTick(WhichCard, "which-1", c.id, c.on); err != nil {
+			t.Fatal(c, err)
+		}
+	}
+	if len(views) != n+4 || len(calls) != 0 {
+		t.Fatalf("each tick a view, nothing called: %d views, calls %v", len(views)-n, calls)
+	}
+	if v := last(); v.State != CardOpen || !v.Options[0].Ticked || v.Options[1].Ticked || !v.Options[2].Ticked {
+		t.Fatalf("ticked: %+v", v.Options)
+	}
+	said, err := k.CardAnswer(WhichCard, "which-1", CardDone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := last(); v.State != CardAnswered || v.Chosen != CardDone || v.By != ByTap || len(v.ChosenSet) != 2 || v.ChosenSet[0] != "o1" || v.ChosenSet[1] != "o3" {
+		t.Fatalf("answered: %+v", v)
+	}
+	if len(calls) != 2 || calls[0] != "o1" || calls[1] != "o3" || said != "They chose Erin Cooper, Ines Vale. Sent. Sent." {
+		t.Fatalf("called again per option: %v, said %q", calls, said)
+	}
+
+	// CONTROL: a card of one takes no tick
+	one := three
+	one.Multiple = false
+	k.OfferWhich(one)
+	if err := k.CardTick(WhichCard, "which-2", "o1", true); err != errNotSeveral {
+		t.Fatalf("CONTROL: a tick on a card of one: %v", err)
+	}
+	// CONTROL: a tick by someone it does not ask
+	k.OfferWhich(Which{What: three.What, Tool: three.Tool, Role: "guest", Multiple: true, Options: three.Options, Again: three.Again})
+	if err := k.CardTick(WhichCard, "which-3", "o1", true); err != errNotAsked {
+		t.Fatalf("CONTROL: a tick by someone not asked: %v", err)
+	}
+}

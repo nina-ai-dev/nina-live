@@ -794,6 +794,14 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	choosing := a.gate != nil && (choiceLive || planned && len(c.Home.ChoiceShadowAddressees) == 0)
 	if choosing { // the person here answers, in their role, as a spoken yes is taken (core Yes)
 		a.gate.Here = func() (string, string) { r := k.AsksAs(); return r, r }
+		// a card of several (choice-cards 7b): ticks by words, judged as an answer is; nothing answered until done
+		a.gate.Several = k.CardSeveral
+		a.gate.Tick = func(an metishome.ChoiceAnswer, on bool) (string, error) {
+			if err := k.CardTick(an.Card, an.Generation, an.Option, on); err != nil {
+				return "", err
+			}
+			return tickedWords(k.Ticked(an.Card, an.Generation)), nil
+		}
 		tools = addChoiceTool(tools, a.gate.Choose(func(an metishome.ChoiceAnswer) (string, error) {
 			if strings.HasPrefix(an.Card, core.ConfirmCard) { // a held call's question: the person's own answer only
 				return "", errConfirmNotYours
@@ -875,7 +883,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 	}
 	if choosing || cc.ChoiceHooks != nil {
-		k.Cfg.OnChoiceCards = publishChoices(d, a.gate, choosing)
+		k.Cfg.OnChoiceCards = publishChoices(d, a.gate, choosing, k.CardSeveral)
 	}
 	d.SavePrefs = func(p dialogue.Prefs) error {
 		_, err := L.Append(now(), "prefs", "set", "", "", p, 1)
@@ -1008,6 +1016,16 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 				k.View.Say("card", "info", res) // what came of it: the call made again, the way's steps
 			}
 			return true, err
+		}
+		if action == "choice_tick" { // a tap ticking or unticking an option of a card of several (choice-cards 7b)
+			var t struct {
+				Card, Generation, Option string
+				On                       bool
+			}
+			if err := json.Unmarshal([]byte(arg), &t); err != nil {
+				return true, fmt.Errorf("choice_tick: {card, generation, option, on}: %v", err)
+			}
+			return true, k.CardTick(t.Card, t.Generation, t.Option, t.On)
 		}
 		if action == "confirm_answer" { // the older screens' tap on a held call's question: as choice_answer
 			var t struct{ Card, Choice string }

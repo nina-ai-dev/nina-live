@@ -86,8 +86,9 @@ func holdAsk(confirm func(core.Held) string, plugin, tool, deed, class string, a
 
 // personChoose: a plugin's choose answer.
 type personChoose struct {
-	What    string `json:"what"`
-	Options []struct {
+	What     string `json:"what"`
+	Multiple bool   `json:"multiple"` // several may be chosen (choice-cards 7b): the call made again once per option chosen
+	Options  []struct {
 		ID     string         `json:"id"`
 		Label  string         `json:"label"`
 		Detail string         `json:"detail"`
@@ -128,7 +129,7 @@ func offerChoose(which func(core.Which) bool, tool string, c personChoose, args 
 		}
 		spoken = append(spoken, w)
 	}
-	w := core.Which{What: c.What, Tool: tool, Options: opts, Again: func(chosen map[string]any) (string, error) {
+	w := core.Which{What: c.What, Tool: tool, Options: opts, Multiple: c.Multiple, Again: func(chosen map[string]any) (string, error) {
 		merged := make(map[string]any, len(args)+len(chosen))
 		for k, v := range args {
 			merged[k] = v
@@ -143,6 +144,9 @@ func offerChoose(which func(core.Which) bool, tool string, c personChoose, args 
 	// number its last four digits; never a whole address or number (read aloud, an address was mangled, Pascal
 	// 2026-12-13). One option is asked as whether they mean it, never an either-or with what they said.
 	ask := "ask the person which one: " + strings.Join(spoken, ", or ") + "?"
+	if c.Multiple && len(spoken) > 1 { // several may be chosen: each named is ticked, then their go
+		ask = "ask the person which of these: " + strings.Join(spoken, ", ") + " (several may be chosen; tick each they name with choose, then done when they say to go ahead)?"
+	}
 	if len(spoken) == 1 {
 		ask = "ask the person whether they mean " + spoken[0] + "; what they said is not in the book and cannot be used"
 	}

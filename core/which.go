@@ -40,17 +40,21 @@ type Which struct {
 	Tool    string        // whose call
 	Options []WhichOption // two or more; one is a "did you mean"
 	Role    string        // who asked (the card is theirs to answer)
+	// Multiple: several may be chosen (choice-cards 7b): ticked, then the go; the call is made again once per option
+	// ticked, each judged by her rules as the first was (several recipients, several items).
+	Multiple bool
 	// Again makes the call again with the chosen option's arguments, in the first call's context (its task, its
 	// turn): its answer is what she says.
 	Again func(args map[string]any) (string, error)
 }
 
 type which struct {
-	mu    sync.Mutex
-	n     int
-	card  *metishome.ChoiceCard
-	w     Which
-	until float64
+	mu     sync.Mutex
+	n      int
+	card   *metishome.ChoiceCard
+	w      Which
+	until  float64
+	ticked map[string]bool // a card of several: its options ticked now (this generation's)
 }
 
 // OfferWhich opens the card; false when it cannot be answered here (no screen and no voice to ask, no option).
@@ -82,7 +86,7 @@ func (k *Core) OfferWhich(w Which) bool {
 	k.which.n++
 	k.which.card = &metishome.ChoiceCard{Member: "which", Generation: fmt.Sprintf("which-%d", k.which.n),
 		ChoiceOffer: metishome.ChoiceOffer{ID: WhichCard, Addressees: []string{role}, Options: opts, Premises: []string{w.Tool + ": " + w.What}}}
-	k.which.w, k.which.until = w, k.Cfg.Now()+whichOpen
+	k.which.w, k.which.until, k.which.ticked = w, k.Cfg.Now()+whichOpen, map[string]bool{}
 	k.which.mu.Unlock()
 	k.Log.Append(k.Cfg.Now(), "which", "offered", "", "", map[string]any{"tool": w.Tool, "what": w.What, "options": len(opts), "to": role}, 1)
 	k.publishCards()
@@ -116,6 +120,22 @@ func (k *Core) TakeWhich(a metishome.ChoiceAnswer) (string, error) {
 		return "", fmt.Errorf("that question is no longer asked")
 	}
 	w := k.which.w
+	if w.Multiple && a.Option == CardDone { // the go: the ticked ones, in the card's order
+		var set []WhichOption
+		for _, o := range w.Options {
+			if k.which.ticked[o.ID] {
+				set = append(set, o)
+			}
+		}
+		if len(set) == 0 {
+			k.which.mu.Unlock()
+			return "", errNothingTicked
+		}
+		k.which.card = nil
+		k.which.mu.Unlock()
+		k.publishCards()
+		return k.whichAgain(w, set, a.Speaker)
+	}
 	var chosen *WhichOption
 	for i, o := range w.Options {
 		if o.ID == a.Option {
@@ -140,6 +160,53 @@ func (k *Core) TakeWhich(a metishome.ChoiceAnswer) (string, error) {
 		return "", err
 	}
 	return "They chose " + chosen.Label + ". " + res, nil
+}
+
+// tickWhich: an option of the open card of several ticked or unticked.
+func (k *Core) tickWhich(generation, option string, on bool) error {
+	k.which.mu.Lock()
+	defer k.which.mu.Unlock()
+	c := k.which.card
+	if c == nil || c.Generation != generation || k.Cfg.Now() > k.which.until {
+		return errNotOpen
+	}
+	if !k.which.w.Multiple {
+		return errNotSeveral
+	}
+	if on {
+		k.which.ticked[option] = true
+	} else {
+		delete(k.which.ticked, option)
+	}
+	return nil
+}
+
+// whichAgain: the call made again once per option of the set, each judged by her rules as the first; what each
+// answered, said in turn. A refusal of one does not stop the rest.
+func (k *Core) whichAgain(w Which, set []WhichOption, by string) (string, error) {
+	var names, said []string
+	ids := []string{}
+	for _, o := range set {
+		names, ids = append(names, o.Label), append(ids, o.ID)
+	}
+	k.Log.Append(k.Cfg.Now(), "which", "chosen", "", "", map[string]any{"tool": w.Tool, "options": ids, "by": by}, 1)
+	failed := 0
+	for _, o := range set {
+		res, err := w.Again(maps.Clone(o.Args))
+		if err != nil {
+			failed++
+			k.Log.Append(k.Cfg.Now(), "which", "failed", "", "", map[string]any{"tool": w.Tool, "option": o.ID, "error": err.Error()}, 1)
+			said = append(said, o.Label+": "+err.Error())
+			continue
+		}
+		if res = strings.TrimSpace(res); res != "" {
+			said = append(said, res)
+		}
+	}
+	if failed == len(set) {
+		return "", fmt.Errorf("%s", strings.Join(said, "; "))
+	}
+	return "They chose " + strings.Join(names, ", ") + ". " + strings.Join(said, " "), nil
 }
 
 // WhichTap: an option touched on one of her screens (a person in the room, in the role a spoken answer is taken in):

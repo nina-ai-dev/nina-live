@@ -9,6 +9,15 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 )
 
+type gateErr string
+
+func (e gateErr) Error() string { return string(e) }
+
+const errNoTick = gateErr("no card here takes ticks")
+
+// ChoiceDone is the go of a card of several: the options ticked are the answer (core.CardDone).
+const ChoiceDone = "done"
+
 type choiceBook struct {
 	open      map[string]metishome.ChoiceCard
 	delivered map[string]string
@@ -122,8 +131,12 @@ func (b *choiceBook) check(t *Turn, p Proposal) Verdict {
 	if !ok || card.Generation != p.Generation {
 		return Verdict{Rejected, "stale"}
 	}
-	if !slices.ContainsFunc(card.Options, func(o metishome.ChoiceOption) bool { return o.ID == p.Option }) {
+	if !slices.ContainsFunc(card.Options, func(o metishome.ChoiceOption) bool { return o.ID == p.Option }) &&
+		!(p.Option == ChoiceDone && p.Several && p.Tick == "") {
 		return Verdict{Rejected, "stale"}
+	}
+	if p.Tick != "" && (!p.Several || p.Tick != "tick" && p.Tick != "untick") {
+		return Verdict{Rejected, "this card takes one answer"}
 	}
 	if t.ChoiceHeard[p.Card] != p.Generation {
 		return Verdict{Clarify, "not heard"}
@@ -158,10 +171,11 @@ func (g *Gate) choose(hand func(metishome.ChoiceAnswer) (string, error), shadow 
 		t := g.current()
 		p := Proposal{Kind: "answer", Tool: "choose", Card: str(args["card"]),
 			Generation: str(args["generation"]), Option: str(args["option"]),
-			Evidence: str(args["evidence"]), Also: strs(args["also"])}
+			Evidence: str(args["evidence"]), Also: strs(args["also"]), Tick: str(args["tick"])}
 		if p.Card == "" { // the live model leaves the card out though it is required (Pascal, 2026-12-13): the
 			p.Card = g.cardOf(p.Generation) // generation names it, when one open card has it
 		}
+		p.Several = g.Several != nil && g.Several(p.Card, p.Generation)
 		if t != nil {
 			p.Turn = t.ID
 			if !shadow && g.Here != nil { // the voice names nobody: the person here answers
@@ -178,8 +192,20 @@ func (g *Gate) choose(hand func(metishome.ChoiceAnswer) (string, error), shadow 
 		if v.Outcome == Committed {
 			a := metishome.ChoiceAnswer{Card: p.Card, Generation: p.Generation, Option: p.Option, Speaker: t.Speaker}
 			var err error
-			if told, err = hand(a); err != nil {
+			if p.Tick != "" && !shadow { // a tick: nothing is answered yet
+				if g.Tick == nil {
+					err = errNoTick
+				} else {
+					told, err = g.Tick(a, p.Tick == "tick")
+				}
+			} else {
+				told, err = hand(a)
+			}
+			if err != nil {
 				v = Verdict{Rejected, "stale"}
+				if p.Several { // why, for her words: nothing ticked yet, the card gone
+					v.Reason = err.Error()
+				}
 			}
 		}
 		g.rec("verdict", p.Turn, map[string]any{"tool": "choose", "outcome": v.Outcome, "reason": v.Reason, "enforced": !shadow})

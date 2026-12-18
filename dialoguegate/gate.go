@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"unicode"
 )
@@ -61,6 +62,9 @@ type Proposal struct {
 	Evidence   string         `json:"evidence,omitempty"`
 	Act        string         `json:"act,omitempty"` // the turn's force, as the interpreter named it (Forces)
 	Also       []string       `json:"also,omitempty"`
+	// a card of several (choice-cards 7b): Tick "tick" or "untick" an option, or Option ChoiceDone, the go
+	Tick    string `json:"tick,omitempty"`
+	Several bool   `json:"-"` // the card takes several (Gate.Several): its go is an answer
 }
 
 // Verdict is the gate's finding on a proposal.
@@ -77,8 +81,12 @@ type Gate struct {
 	Enforce bool
 	// Here: who answers an open choice when the voice names no speaker (the person here and their role); nil: nobody
 	// is taken for granted, and such an answer is asked back ("who is answering")
-	Here   func() (speaker, role string)
-	Record Recorder
+	Here func() (speaker, role string)
+	// Several: whether an open card takes several (ticked, then the go: choice-cards 7b); Tick: an option of one ticked
+	// (on) or unticked by words, judged as an answer is. nil: no card takes several.
+	Several func(card, generation string) bool
+	Tick    func(a metishome.ChoiceAnswer, on bool) (string, error)
+	Record  Recorder
 	// Wait: how long a tool call waits for its turn's event (the event stream and the tool call
 	// race: the turn is logged once Live has it, the call comes back from Live) (0: 300 ms)
 	Wait time.Duration
