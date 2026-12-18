@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -110,6 +111,31 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 		if err = m.official(); err == nil {
 			if said, err = m.install(arg); err == nil {
 				said += m.choiceSaid() // a second plugin binding her: said with the install, not only in her log
+			}
+		}
+	case "plugin_switch": // name@marketplace: the installed plugin from another marketplace listing it (its card's choice)
+		name, mk, _ := strings.Cut(arg, "@")
+		all, _ := m.st.Installed()
+		in, ok := all[name]
+		switch {
+		case mk == "":
+			err = fmt.Errorf("%s: which marketplace (name@marketplace)", arg)
+		case !ok:
+			if err = m.official(); err == nil {
+				said, err = m.install(arg)
+			}
+		case in.Marketplace == mk:
+			said = fmt.Sprintf("%s is installed from %s already", name, mk)
+		default:
+			if err = m.st.Uninstall(name); err != nil {
+				break
+			}
+			if said, err = m.install(arg); err != nil { // the one it had, back
+				if _, back := m.install(name + "@" + in.Marketplace); back != nil {
+					err = fmt.Errorf("%w; and %s from %s again: %v", err, name, in.Marketplace, back)
+				} else {
+					err = fmt.Errorf("%w (%s from %s kept)", err, name, in.Marketplace)
+				}
 			}
 		}
 	case "plugin_uninstall":
@@ -438,6 +464,48 @@ func (m *marketUI) dirOf(name, installed string) string {
 	return installed
 }
 
+// listing: one plugin on her Plugins card, whichever marketplaces list it.
+type listing struct {
+	name, pick string   // its name; the marketplace its card shows (installed from, else the official, else the first)
+	from       []string // every marketplace listing it, sorted
+}
+
+// onePerName: each plugin name once (the user's Pixel, 2026-12-18: a test marketplace listing the same plugins made
+// every plugin two cards). ids are name@marketplace, sorted. Installed from a marketplace that no longer lists it: no
+// card (as before: its install from another would be refused).
+func onePerName(ids []string, installed map[string]market.Installed, official func(string) bool) []listing {
+	var out []listing
+	for _, id := range ids {
+		name, mk, _ := strings.Cut(id, "@")
+		if len(out) == 0 || out[len(out)-1].name != name {
+			out = append(out, listing{name: name})
+		}
+		l := &out[len(out)-1]
+		l.from = append(l.from, mk)
+	}
+	kept := out[:0]
+	for _, l := range out {
+		in, ok := installed[l.name]
+		switch {
+		case ok:
+			if !slices.Contains(l.from, in.Marketplace) {
+				continue
+			}
+			l.pick = in.Marketplace
+		default:
+			l.pick = l.from[0]
+			for _, mk := range l.from {
+				if official(mk) {
+					l.pick = mk
+					break
+				}
+			}
+		}
+		kept = append(kept, l)
+	}
+	return kept
+}
+
 // View is the settings event's market.
 func (m *marketUI) View() map[string]any {
 	if m == nil {
@@ -477,16 +545,22 @@ func (m *marketUI) View() map[string]any {
 	}
 	ids, all, _ := m.st.Available()
 	var av []map[string]any
-	for _, id := range ids {
+	for _, g := range onePerName(ids, installed, func(mk string) bool { return known[mk].From == market.Official && known[mk].Ref == "" }) {
+		id := g.name + "@" + g.pick
 		e := all[id]
-		name, mk, _ := strings.Cut(id, "@")
-		i, ok := installed[name]
-		if ok && i.Marketplace != mk {
-			continue // installed from another marketplace: one card per plugin (its install would be refused anyway)
+		i, ok := installed[g.name]
+		a := map[string]any{"id": id, "name": g.name, "marketplace": g.pick, "kind": e.Kind, "category": market.CategoryOf(e, m.dirOf(g.name, i.Path)), "version": e.Version,
+			"description": e.Description, "builtin": e.Source.Kind == "builtin", "installed": ok && i.Marketplace == g.pick, "needs": e.Needs,
+			"upgradable": e.Source.Kind == "builtin" && e.Source.Repo != ""} // a builtin whose data part installs from here
+		if len(g.from) > 1 { // listed by several marketplaces: the others a choice on its card (plugin_install, or plugin_switch)
+			var src []map[string]any
+			for _, mk := range g.from {
+				src = append(src, map[string]any{"marketplace": mk, "version": all[g.name+"@"+mk].Version,
+					"official": known[mk].From == market.Official && known[mk].Ref == "", "installed": ok && i.Marketplace == mk})
+			}
+			a["sources"] = src
 		}
-		av = append(av, map[string]any{"id": id, "name": name, "marketplace": mk, "kind": e.Kind, "category": market.CategoryOf(e, m.dirOf(name, i.Path)), "version": e.Version,
-			"description": e.Description, "builtin": e.Source.Kind == "builtin", "installed": ok && i.Marketplace == mk, "needs": e.Needs,
-			"upgradable": e.Source.Kind == "builtin" && e.Source.Repo != ""}) // a builtin whose data part installs from here
+		av = append(av, a)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()

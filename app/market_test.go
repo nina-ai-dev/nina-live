@@ -89,15 +89,18 @@ func TestHerSettingsInstallAPlugin(t *testing.T) {
 	}
 }
 
-// A plugin installed from one marketplace is one card: the same name another marketplace lists is not offered beside
-// it (its install would be refused). CONTROL: before the install, both listings are offered.
+// A plugin is one card whichever marketplaces list it (the user's Pixel, 2026-12-18: a test marketplace listing the
+// same plugins made each two cards): before an install, the official marketplace's listing, the other a choice
+// (sources); installed, its installed source, marked; plugin_switch moves it to the other. CONTROL: listed by one
+// marketplace only, no sources.
 func TestOnePluginIsOneCard(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var b bytes.Buffer
 		z := gzip.NewWriter(&b)
 		tw := tar.NewWriter(z)
 		c := `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
-		  {"name": "google-services", "source": {"source": "github", "repo": "nina-ai-dev/nina-google-plugin"}}]}`
+		  {"name": "google-services", "version": "0.1.0", "source": {"source": "github", "repo": "nina-ai-dev/nina-google-plugin"}},
+		  {"name": "weather", "version": "0.3.0", "source": {"source": "github", "repo": "nina-ai-dev/nina-weather-plugin"}}]}`
 		tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "top/" + market.ManifestPath, Mode: 0o644, Size: int64(len(c))})
 		tw.Write([]byte(c))
 		tw.Close()
@@ -109,8 +112,8 @@ func TestOnePluginIsOneCard(t *testing.T) {
 	os.MkdirAll(filepath.Join(local, ".nina-plugin"), 0o755)
 	os.MkdirAll(filepath.Join(local, "google-services"), 0o755)
 	os.WriteFile(filepath.Join(local, ".nina-plugin", "marketplace.json"), []byte(`{"name": "here", "owner": {"name": "me"},
-	  "plugins": [{"name": "google-services", "source": {"source": "path", "path": "google-services"}}]}`), 0o644)
-	os.WriteFile(filepath.Join(local, "google-services", "plugin.yaml"), []byte("name: google-services\nversion: 0.2.0\n"), 0o644)
+	  "plugins": [{"name": "google-services", "version": "0.2.0-test", "source": {"source": "path", "path": "google-services"}}]}`), 0o644)
+	os.WriteFile(filepath.Join(local, "google-services", "plugin.yaml"), []byte("name: google-services\nversion: 0.2.0-test\n"), 0o644)
 	m := newMarket(Config{PluginStore: t.TempDir()}, func() {})
 	m.st.Codeload = srv.URL
 	if _, err := m.st.AddMarketplace(market.Official); err != nil {
@@ -119,20 +122,108 @@ func TestOnePluginIsOneCard(t *testing.T) {
 	if _, err := m.st.AddMarketplace(local); err != nil {
 		t.Fatal(err)
 	}
-	ids := func() (out []string) {
+	card := func(name string) (map[string]any, int) {
+		var hit map[string]any
+		n := 0
 		for _, a := range m.View()["available"].([]map[string]any) {
-			out = append(out, a["id"].(string))
+			if a["name"] == name {
+				hit, n = a, n+1
+			}
+		}
+		return hit, n
+	}
+	sources := func(a map[string]any) (out []string) {
+		for _, s := range a["sources"].([]map[string]any) {
+			mark := ""
+			if s["installed"] == true {
+				mark = "*"
+			}
+			out = append(out, s["marketplace"].(string)+" "+s["version"].(string)+mark)
 		}
 		return
 	}
-	if got := ids(); len(got) != 2 {
-		t.Fatalf("CONTROL: before the install: %v", got)
+	g, n := card("google-services")
+	if n != 1 || g["marketplace"] != "nina-plugins" || g["installed"] != false {
+		t.Fatalf("before the install: %d cards, %v", n, g)
+	}
+	if got := sources(g); len(got) != 2 || got[0] != "here 0.2.0-test" || got[1] != "nina-plugins 0.1.0" {
+		t.Fatalf("its sources: %v", got)
+	}
+	if w, n := card("weather"); n != 1 || w["sources"] != nil {
+		t.Fatalf("CONTROL: listed once, no choice: %d %v", n, w)
 	}
 	if _, err := m.st.Install("google-services@here"); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(); len(got) != 1 || got[0] != "google-services@here" {
-		t.Errorf("after the install: %v, want only google-services@here", got)
+	g, n = card("google-services")
+	if n != 1 || g["marketplace"] != "here" || g["installed"] != true || sources(g)[0] != "here 0.2.0-test*" {
+		t.Fatalf("installed from here: %d cards, %v %v", n, g, sources(g))
+	}
+	if ok, err := m.Action("plugin_switch", "google-services@here"); !ok || err != nil || !strings.Contains(m.View()["last"].(string), "already") {
+		t.Fatalf("CONTROL: the source it has: %v %v", err, m.View()["last"])
+	}
+	if ok, err := m.Action("plugin_switch", "google-services"); !ok || err == nil {
+		t.Fatalf("no marketplace named: %v", err)
+	}
+	in, _ := m.st.Installed()
+	if in["google-services"].Marketplace != "here" {
+		t.Fatalf("a refused switch moved it: %v", in["google-services"])
+	}
+}
+
+// plugin_switch moves an installed plugin to another marketplace listing it; one whose install fails puts back the one
+// it had (the official listing's repository is not there here).
+func TestASwitchThatFailsKeepsThePluginItHad(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-plugins/") {
+			http.NotFound(w, r)
+			return
+		}
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		tw := tar.NewWriter(z)
+		c := `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
+		  {"name": "google-services", "version": "0.1.0", "source": {"source": "github", "repo": "nina-ai-dev/nina-google-plugin"}}]}`
+		tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "top/" + market.ManifestPath, Mode: 0o644, Size: int64(len(c))})
+		tw.Write([]byte(c))
+		tw.Close()
+		z.Close()
+		w.Write(b.Bytes())
+	}))
+	defer srv.Close()
+	local := t.TempDir()
+	os.MkdirAll(filepath.Join(local, ".nina-plugin"), 0o755)
+	os.MkdirAll(filepath.Join(local, "google-services"), 0o755)
+	os.WriteFile(filepath.Join(local, ".nina-plugin", "marketplace.json"), []byte(`{"name": "here", "owner": {"name": "me"},
+	  "plugins": [{"name": "google-services", "version": "0.2.0-test", "source": {"source": "path", "path": "google-services"}}]}`), 0o644)
+	os.WriteFile(filepath.Join(local, "google-services", "plugin.yaml"), []byte("name: google-services\nversion: 0.2.0-test\n"), 0o644)
+	m := newMarket(Config{PluginStore: t.TempDir()}, func() {})
+	m.st.Codeload = srv.URL
+	m.st.AddMarketplace(market.Official)
+	m.st.AddMarketplace(local)
+	there := t.TempDir() // a second local marketplace listing it: a switch that works
+	os.MkdirAll(filepath.Join(there, ".nina-plugin"), 0o755)
+	os.MkdirAll(filepath.Join(there, "google-services"), 0o755)
+	os.WriteFile(filepath.Join(there, ".nina-plugin", "marketplace.json"), []byte(`{"name": "there", "owner": {"name": "me"},
+	  "plugins": [{"name": "google-services", "version": "0.3.0-test", "source": {"source": "path", "path": "google-services"}}]}`), 0o644)
+	os.WriteFile(filepath.Join(there, "google-services", "plugin.yaml"), []byte("name: google-services\nversion: 0.3.0-test\n"), 0o644)
+	m.st.AddMarketplace(there)
+	if _, err := m.st.Install("google-services@here"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := m.Action("plugin_switch", "google-services@there"); !ok || err != nil {
+		t.Fatalf("the switch: %v", err)
+	}
+	if in, _ := m.st.Installed(); in["google-services"].Marketplace != "there" || in["google-services"].Version != "0.3.0-test" {
+		t.Fatalf("switched: %v", in["google-services"])
+	}
+	m.Action("plugin_switch", "google-services@here")
+	if ok, err := m.Action("plugin_switch", "google-services@nina-plugins"); !ok || err == nil || !strings.Contains(err.Error(), "kept") {
+		t.Fatalf("the failed switch: %v", err)
+	}
+	in, _ := m.st.Installed()
+	if in["google-services"].Marketplace != "here" || in["google-services"].Version != "0.2.0-test" {
+		t.Fatalf("not put back: %v", in["google-services"])
 	}
 }
 
