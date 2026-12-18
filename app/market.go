@@ -107,6 +107,21 @@ func newMarket(c Config, restart func()) *marketUI {
 	return &marketUI{st: st, restart: restart, listed: listed}
 }
 
+// ownRestart: plugin_restart with no name is her own restart (her Backups' and her Settings' "Restart her"), which a
+// Nina without a plugin store (plugin_store: none: no market) has all the same: there the action was unknown and both
+// buttons did nothing, their error swallowed (R2, 2026-12-18: a restore never came back). With a market it is the
+// market's (Action), as a named plugin's restart always is.
+func ownRestart(m *marketUI, restart func(), action, arg string) (bool, error) {
+	if m != nil || action != "plugin_restart" || strings.TrimSpace(arg) != "" {
+		return false, nil
+	}
+	if restart == nil {
+		return true, fmt.Errorf("plugin_restart: she cannot start herself again here")
+	}
+	go restart()
+	return true, nil
+}
+
 // Action is a plugin_… action ("": not the market's).
 //
 //	plugin_market_add FROM   (owner/repo, a git URL, a path)   plugin_market_remove NAME   plugin_market_update [NAME]

@@ -1059,6 +1059,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		if ok, err := a.Market.Action(action, arg); ok { // the plugin marketplaces' (plugin_…)
 			return true, err
 		}
+		if ok, err := ownRestart(a.Market, a.Setup.Restart, action, arg); ok { // her own restart, with no market
+			return true, err
+		}
 		if action == "routine" { // her Routines card's switch and its remove: "on|off|forget <id>", the person's own hand
 			o, err := k.RoutineButton(arg)
 			if o.Status != "" {

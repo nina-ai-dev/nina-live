@@ -526,3 +526,36 @@ func TestAPluginHerPremisesRefuseSaysSo(t *testing.T) {
 		t.Errorf("CONTROL: no premises: %q %v", last, entry("feeds"))
 	}
 }
+
+// Her own restart (plugin_restart with no name: her Backups' and Settings' "Restart her") is hers with no plugin store
+// too (R2, 2026-12-18: with plugin_store none the action was unknown, and a restore never came back). CONTROLS: a
+// named plugin's restart and a market's own are not taken from the market; another action is not hers.
+func TestHerRestartWithNoPluginStore(t *testing.T) {
+	restarted := make(chan bool, 1)
+	restart := func() { restarted <- true }
+	if ok, err := ownRestart(nil, restart, "plugin_restart", " "); !ok || err != nil {
+		t.Fatalf("no market: %v %v", ok, err)
+	}
+	select {
+	case <-restarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no market: she was not started again")
+	}
+	if ok, _ := ownRestart(nil, restart, "plugin_restart", "home-assistant"); ok {
+		t.Fatal("CONTROL: a named plugin's restart is not hers")
+	}
+	if ok, _ := ownRestart(newMarket(Config{PluginStore: t.TempDir()}, restart), restart, "plugin_restart", ""); ok {
+		t.Fatal("CONTROL: with a market it is the market's")
+	}
+	if ok, _ := ownRestart(nil, restart, "plugin_refresh", ""); ok {
+		t.Fatal("CONTROL: another action is not hers")
+	}
+	if ok, err := ownRestart(nil, nil, "plugin_restart", ""); !ok || err == nil {
+		t.Fatal("no restart to call: said, not silent")
+	}
+	select {
+	case <-restarted:
+		t.Fatal("restarted by a CONTROL")
+	default:
+	}
+}

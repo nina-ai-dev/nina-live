@@ -524,13 +524,11 @@ start)
   her=(env -i HOME="$DIR" PATH="$PATH" LANG=C.UTF-8 TZ="${TZ:-$(cat /etc/timezone 2>/dev/null || echo UTC)}" "${offline[@]}"
     "$DIR/bin/nina" -config "$DIR/nina/nina.yaml" "${simclock[@]}")
   rm -f "$DIR/nina.pid"
-  if grep -q '^plugin_store: none' "$DIR/nina/nina.yaml"; then
-    nohup "${her[@]}" >> "$DIR/nina.log" 2>&1 < /dev/null &
-    echo $! > "$DIR/nina.pid"
-  else # her store on (STORE=1): she ends herself after an install, an uninstall or her setup, for her service to
-    # start her again (nina.service: Restart=always); here this loop is her service. Her own 75 (she asks to be
-    # started again: her setup's new keys, an install) is never a crash; five other ends in a row, each within 10 s of
-    # her start, are a crash loop: it gives up
+  { # her service: she ends herself after an install, an uninstall, her setup or her Restart her (a restore, with or
+    # without her store), for her service to start her again (nina.service: Restart=always); here this loop is her
+    # service, store or none (R2, 2026-12-18: without a store she was started once, and a restore never came back).
+    # Her own 75 (she asks to be started again) is never a crash; five other ends in a row, each within 10 s of her
+    # start, are a crash loop: it gives up
     ( trap '' HUP; trap 'kill "$(cat "$DIR/nina.pid" 2>/dev/null)" 2>/dev/null; exit 0' TERM
       quick=0
       while :; do
@@ -542,7 +540,7 @@ start)
       done ) > /dev/null 2>&1 < /dev/null & # its own output closed: office.sh start | tail must end
     echo $! > "$DIR/nina.sup.pid"
     for _ in $(seq 25); do [ -s "$DIR/nina.pid" ] && break; sleep 0.2; done
-  fi
+  }
   for _ in $(seq 120); do curl -fsS -o /dev/null "$panel/api/state" 2>/dev/null && break; alive "$DIR/nina.pid" || break; sleep 0.5; done
   alive "$DIR/nina.pid" || { echo "she stopped at once: tail $DIR/nina.log" >&2; tail -20 "$DIR/nina.log" >&2; exit 1; }
   echo "started: pid $(cat "$DIR/nina.pid"), log $DIR/nina.log, her screen $panel/nina/shell.html"
