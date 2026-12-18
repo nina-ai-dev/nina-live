@@ -98,8 +98,8 @@ github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261216212110-4d19d276ffd4 h1:
 github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261216212110-4d19d276ffd4/go.mod h1:/cXKO8fkP/8o3WjXdDYK0AgpG4vW60V5ARJpitK5Oko=
 github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261216213012-0090f7489dcf h1:T0HeS+dvwvnh1ugv7iO5QufBpvBm33QP5g8SwMYbZE4=
 github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261216213012-0090f7489dcf/go.mod h1:/cXKO8fkP/8o3WjXdDYK0AgpG4vW60V5ARJpitK5Oko=
-github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261218144458-aca4532a501b h1:YSv20qEWLxKDAxTxX0ANdmng4LJoqMSA8Fj2zAXLehk=
-github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261218144458-aca4532a501b/go.mod h1:/cXKO8fkP/8o3WjXdDYK0AgpG4vW60V5ARJpitK5Oko=
+github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261218145902-15ee2b866b43 h1:SlYUR1v4WnxMbeOwIVhsMFoQ6Silr2kHrgygf9vHqqw=
+github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261218145902-15ee2b866b43/go.mod h1:/cXKO8fkP/8o3WjXdDYK0AgpG4vW60V5ARJpitK5Oko=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261216052531-ef167b6f30b7 h1:4k3G+yZH6UJC5mypoX7ukgjrjGILQblIzZoOdjFZknc=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261216052531-ef167b6f30b7/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261216055959-45fd662cd884 h1:WuaBWdvniirtrCxhZbarBaSQINLkuJB3PpsBNyS5pW8=
