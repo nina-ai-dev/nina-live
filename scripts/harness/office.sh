@@ -29,6 +29,9 @@
 #   PANEL_PORT      her panel (default 18871, 127.0.0.1 only); MPD_PORT her player (default 6611, 127.0.0.1 only)
 #   CRED_KEYS       the Gemini key files copied (default ~/.config/fsttm/gemini*.key); TUYA_DATA the tuya plugin's data
 #                   (default ~/.local/share/nina/plugins-data/tuya). Copied 0600 into DIR, never printed.
+#   NOKEY=1         no Gemini key at all: her first run, as a fresh install's (the release check's R4); needs FAKEWEB=1,
+#                   whose invented Gemini her setup's key check asks (services.gemini.endpoint): the one key it takes
+#                   is fakeweb's InventedKey. Her voice and her tasks have no key: TASKS=local
 #   SAY_WAIT        seconds say waits for her reply (default 60)
 #   TRAVEL=fake     also an invented travel provider (scripts/harness/faketravel: two stops, one train ~11 minutes
 #                   ahead, travel's own adapter with its watch: section; held and read again, cancelled from the 2nd read)
@@ -288,10 +291,16 @@ prepare)
   # credentials: the Gemini key files and the tuya plugin's data, 0600, never printed; nothing else of the machine's Nina
   shopt -s nullglob
   # shellcheck disable=SC2206 # a glob (or the listed files), split on purpose
-  keys=(${CRED_KEYS:-$HOME/.config/fsttm/gemini*.key})
-  [ ${#keys[@]} -gt 0 ] || { echo "no Gemini key files (CRED_KEYS)" >&2; exit 1; }
-  for k in "${keys[@]}"; do install -m 600 "$k" "$DIR/.config/fsttm/$(basename "$k")"; done
-  [ -e "$DIR/.config/fsttm/gemini-tasks.key" ] || install -m 600 "$DIR/.config/fsttm/gemini.key" "$DIR/.config/fsttm/gemini-tasks.key"
+  if [ "${NOKEY:-}" = 1 ]; then # her first run: no key anywhere in DIR, her setup asks for one
+    [ "${FAKEWEB:-}" = 1 ] || { echo "NOKEY=1 needs FAKEWEB=1: her key check asks fakeweb's invented Gemini" >&2; exit 1; }
+    rm -f "$DIR"/.config/fsttm/gemini*.key "$DIR"/.config/nina/gemini*.key
+    echo "keys: none (NOKEY=1: her first-run setup; the key fakeweb takes is its InventedKey)"
+  else
+    keys=(${CRED_KEYS:-$HOME/.config/fsttm/gemini*.key})
+    [ ${#keys[@]} -gt 0 ] || { echo "no Gemini key files (CRED_KEYS)" >&2; exit 1; }
+    for k in "${keys[@]}"; do install -m 600 "$k" "$DIR/.config/fsttm/$(basename "$k")"; done
+    [ -e "$DIR/.config/fsttm/gemini-tasks.key" ] || install -m 600 "$DIR/.config/fsttm/gemini.key" "$DIR/.config/fsttm/gemini-tasks.key"
+  fi
   TUYA_DATA=${TUYA_DATA:-$HOME/.local/share/nina/plugins-data/tuya}
   rm -rf "$DIR/.local/share/nina/plugins-data/tuya"
   if [ "$HOME_PROVIDER" != tuya ]; then
@@ -390,6 +399,7 @@ music:
 $([ "${FAKEWEB:-}" = 1 ] && echo "  directory: http://127.0.0.1:$FAKEWEB_PORT   # FAKEWEB=1: an invented Radio Browser, one silent station
 services:
   weather: {lat: 45.0, lon: 21.0, name: the harness, url: \"http://127.0.0.1:$FAKEWEB_PORT/weatherapi/locationforecast/2.0/complete\", open_meteo: \"off\"}   # FAKEWEB=1: an invented Met.no")
+$([ "${NOKEY:-}" = 1 ] && echo "  gemini: {endpoint: http://127.0.0.1:$FAKEWEB_PORT}   # NOKEY=1: her setup's key check at fakeweb's invented Gemini")
 radar: false
 rules: {keep: $([ "${KEEP:-}" = 1 ] && echo true || echo false)${SPANS:+, spans: $SPANS}}   # rules-run-on (KEEP=1; SPANS: her deeds' spans, minutes)
 narration: {enabled: false}

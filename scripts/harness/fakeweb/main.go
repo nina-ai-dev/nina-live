@@ -6,7 +6,9 @@
 //   - a Radio Browser directory (her music.directory) with one invented station, Invented FM, for any genre and for its
 //     own name;
 //   - the station's stream: silence (8 kHz, mono, ten minutes), so the harness's mpd, whose output is null, plays it and
-//     nothing is heard anywhere.
+//     nothing is heard anywhere;
+//   - Gemini's model list as her setup's key check asks it (her services.gemini.endpoint, office.sh NOKEY=1; the
+//     release check's R4): InventedKey lists one model, any other key is refused as Google refuses it.
 //
 // GET /fake/log: every request since the last read (its path, without its query), one per line.
 //
@@ -45,6 +47,7 @@ func main() {
 	http.HandleFunc("/weatherapi/locationforecast/2.0/complete", logged(forecast))
 	http.HandleFunc("/json/stations/search", logged(stations(*addr)))
 	http.HandleFunc("/invented.wav", logged(stream))
+	http.HandleFunc("/v1beta/models", logged(geminiModels))
 	log.Printf("fakeweb on %s", *addr)
 	log.Fatal(http.ListenAndServe(*addr, nil))
 }
@@ -149,3 +152,24 @@ var silence = func() []byte {
 	}
 	return b
 }()
+
+// InventedKey: the one Gemini key the fake takes (a harness's first-run setup types it; never a real key's shape)
+const InventedKey = "invented-gemini-key-for-a-harness"
+
+// geminiModels: Gemini's GET /v1beta/models as her key check reads it: 200 and a model for InventedKey (x-goog-api-key
+// or ?key=), else Google's 400 for a key that is not valid.
+func geminiModels(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	k := r.Header.Get("x-goog-api-key")
+	if k == "" {
+		k = r.URL.Query().Get("key")
+	}
+	if k != InventedKey {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": 400,
+			"message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT"}})
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]any{"models": []map[string]any{{"name": "models/invented-flash",
+		"displayName": "Invented Flash", "supportedGenerationMethods": []string{"generateContent"}}}})
+}

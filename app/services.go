@@ -30,6 +30,11 @@ type Services struct {
 		// Endpoint: one base URL for every Google API (the SITL's fake: /token, /calendar, /tasks, /photos, /picker)
 		Endpoint string `yaml:"endpoint"`
 	} `yaml:"google"`
+	// Gemini: Endpoint, the base URL her setup checks a Gemini key against ("": Google's; a harness's fake: its
+	// /v1beta/models, office.sh NOKEY=1). Her key check alone: her voice and tasks keep their own.
+	Gemini struct {
+		Endpoint string `yaml:"endpoint"`
+	} `yaml:"gemini"`
 	// Weather: Met.no for this place (lat, lon), instead of the integration's
 	Weather *struct {
 		Lat float64 `yaml:"lat"`
