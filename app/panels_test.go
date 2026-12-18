@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -291,5 +293,24 @@ func TestHerCalendarPanelReadsThroughTheProvider(t *testing.T) {
 	if ok, err := p.Action("calendar_read", ""); !ok || err != nil || len(calls()) != n ||
 		!strings.Contains(events[len(events)-1]["error"].(string), "No plugin keeps your calendar") {
 		t.Errorf("CONTROL: no provider: %v %v %v", ok, err, events[len(events)-1])
+	}
+}
+
+// An event kind the panel does not know never reaches a page (fsttm-live's web plugin draws its own kinds and the
+// host's declared ones): her Calendar panel's "calendar" answer was dropped so on an AVD (2026-12-18, the panel stayed
+// "…"). So her host declares it, shown. CONTROL: "card" is declared kept with the conversation as well.
+func TestHerCalendarAnswerIsADeclaredShownKind(t *testing.T) {
+	src, err := os.ReadFile("app.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	decl := regexp.MustCompile(`d\.DeclareKinds\(map\[string\]dialogue\.Kind\{([^\n]*)\}\)`).FindSubmatch(src)
+	if decl == nil {
+		t.Fatal("no DeclareKinds in app.go")
+	}
+	for _, want := range []string{`"calendar": {Shown: true}`, `"card": {Shown: true, Convo: true}`} {
+		if !strings.Contains(string(decl[1]), want) {
+			t.Errorf("declared %s; want %s in it", decl[1], want)
+		}
 	}
 }

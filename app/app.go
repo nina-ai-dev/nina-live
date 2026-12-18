@@ -849,8 +849,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	a.D = d
 	// her cards' views (core/cardview.go): every screen draws them in the conversation, and a screen starting gets
-	// them again with it (/api/conversation), as asked, answered or gone
-	d.DeclareKinds(map[string]dialogue.Kind{"card": {Shown: true, Convo: true}})
+	// them again with it (/api/conversation), as asked, answered or gone; her own Calendar panel's week (panels.go
+	// calendar_read): to the page that asked, drawn as it comes (an undeclared kind never reaches a page)
+	d.DeclareKinds(map[string]dialogue.Kind{"card": {Shown: true, Convo: true}, "calendar": {Shown: true}})
 	// no key yet: a line typed to her is answered with where her setup asks for it
 	d.Unreachable = unreachableWords(voiceKey, func() *setup.Setup { return a.Setup })
 	if charterFor != nil { // who can be here: Nina (#0) and the installed personas; who was here before her start
