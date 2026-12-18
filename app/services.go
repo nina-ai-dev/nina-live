@@ -84,7 +84,16 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 		r.weather = b.Weather
 		lines = append(lines, r.weatherLines)
 	}
-	if len(lines) == 0 && w.Lists == nil {
+	if len(lines) == 0 && w.Lists == nil { // no lines of its own: it still follows her agenda (its writes, any change
+		// to it: procs.touched), for her Agenda's what's coming (coming.go)
+		b.AgendaChanged, b.AgendaFollow = o.Poke, o.Follow
+		watch := b.Watch
+		b.Watch = func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string)) {
+			go o.Run(ctx, line)
+			if watch != nil {
+				watch(ctx, apply, line)
+			}
+		}
 		return b, nil
 	}
 	b.Reader = r

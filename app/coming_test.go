@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/routines"
 	"github.com/nina-ai-dev/nina-live/timers"
 )
@@ -100,4 +101,29 @@ func TestHerAgendaLineFollowsHerAgenda(t *testing.T) {
 	mu.Unlock()
 	o.Poke()
 	shows("Invented dentist, moved")
+}
+
+// A deployment with no lines of its own (the office harness: no weather, no plugin lines) still follows her agenda:
+// her Agenda's what's coming is read at its start and after any change (2026-12-19: Direct returned early, its
+// observer with it, and the Agenda showed no event, no task).
+func TestHerAgendaIsFollowedWithNoLinesOfItsOwn(t *testing.T) {
+	b, err := Direct(Config{}, Backends{Reader: baseReader{}}, registry.Wiring{})
+	if err != nil || b.AgendaChanged == nil || b.AgendaFollow == nil || b.Watch == nil {
+		t.Fatalf("no following: %v", err)
+	}
+	read := make(chan struct{}, 8)
+	b.AgendaFollow(func(context.Context) { read <- struct{}{} })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go b.Watch(ctx, nil, func(string, string) {})
+	for i, why := range []string{"at its start", "after a change"} {
+		if i > 0 {
+			b.AgendaChanged()
+		}
+		select {
+		case <-read:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("her agenda not read %s", why)
+		}
+	}
 }
