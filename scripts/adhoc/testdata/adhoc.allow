@@ -129,9 +129,9 @@ MECH1	app/app.go | logDialogue | switch | switch kind
 MECH1	app/askperson.go | askOf | test | strings.HasPrefix(t, `{"ask_person"`)
 D10	app/askperson.go | holdAsk | switch | switch confirm(h)
 MECH1	app/askperson.go | chooseOf | test | strings.HasPrefix(t, `{"choose"`)
-MECH1	app/askperson.go | spokenDetail | limit | len(digits) > 4
-X5	app/askperson.go | - | list | regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
-X5	app/askperson.go | - | list | regexp.MustCompile(`[+…]?\d[\d ().\-]{2,}\d`)
+MECH1	core/cardview.go | SpokenDetail | limit | len(digits) > 4
+X5	core/cardview.go | - | list | regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+X5	core/cardview.go | - | list | regexp.MustCompile(`[+…]?\d[\d ().\-]{2,}\d`)
 MECH2	app/askperson.go | withPersonAsks | test | st == "error"
 MECH2	app/askperson.go | withPersonAsks | test | st == "refused"
 MECH2	app/askperson.go | withPersonAsks | test | st == "error"
@@ -746,7 +746,7 @@ NAR	core/memory.go | playedEpisode | edit | "played " + stationLine(e.Station, e
 X4	core/owed.go | Core.owe | test | strings.TrimPrefix(tool, "home_")
 MECH1	core/owed.go | Core.owe | list | []string{"manner", "for_minutes", "force", "evidence", "also", "act"}
 X8	core/packages.go | - | limit | 2 * time.Second
-MECH1	core/packages.go | Core.callPackage | switch | switch key
+MECH1	core/packages.go | personsFrame | switch | switch key
 MECH2	core/packages.go | Core.callPackage | test | o.Status == "confirmed"
 MECH2	core/packages.go | Core.callPackage | test | o.Status == "doubted"
 MECH2	core/packages.go | Core.callPackage | test | o.Status == "declined"

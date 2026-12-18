@@ -150,36 +150,17 @@ func (b *choiceBook) check(t *Turn, p Proposal) Verdict {
 	return Verdict{Clarify, "who is answering"}
 }
 
-// choiceRefused: a choose the gate did not take, told plainly (choice-cards explore run 1, defect 4: after her own
-// choose was refused on a note's turn she told the person "I've noted your preference"): nothing was answered, why,
-// and whether the card is still open, so her words follow the result.
+// choiceRefused: a choose the gate did not take, told plainly (choice-cards explore run 1, defect 4: on a note's turn
+// her own choose was refused, and she told the person "I've noted your preference"): the gate's refusal, and that
+// nothing was answered, why, and whether the card is still open (answered, card_open, reason), so her words follow it.
 func (g *Gate) choiceRefused(v Verdict, p Proposal) map[string]any {
 	g.mu.Lock()
 	c, ok := g.choices.open[p.Card]
 	open := ok && c.Generation == p.Generation
 	g.mu.Unlock()
-	why := map[string]string{
-		"no person's turn":           "these were not the person's words (no one answered in this turn)",
-		"not heard":                  "its options were not said aloud to them yet",
-		"who is answering":           "it is not known who answered, or the card does not ask them",
-		"stale":                      "that question is no longer asked, or that is not one of its options",
-		"this card takes one answer": "this card takes one answer, not ticks",
-	}[v.Reason]
-	if why == "" {
-		why = v.Reason
-	}
-	text := "Nothing was answered: " + why + "."
-	switch {
-	case !open:
-		text += " No such question is open: do not say they chose anything."
-	case v.Outcome == Clarify:
-		text += " The card is still open and nothing is chosen: do not say they chose, or that anything was noted. Ask " +
-			"the person which they mean, saying each option."
-	default:
-		text += " The card is still open and nothing is chosen: do not say they chose, or that anything was noted. Wait " +
-			"for the person's own answer."
-	}
-	return map[string]any{"status": "refused", "gate": v.Outcome, "reason": v.Reason, "open": open, "text": text}
+	r := refusal(v)
+	r["answered"], r["card_open"], r["reason"] = false, open, v.Reason
+	return r
 }
 
 // ShadowChoose interprets a reply through the dialogue gate, then sends it to

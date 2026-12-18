@@ -60,21 +60,18 @@ var ErrNotTheirs = errors.New("only the administrator can say yes to this: if th
 // (choice-cards explore run 1, defect 5: "remove entry (agenda REMOVE, calendar nina, force request, quote heard,
 // summary water the plants)"): the deed and the class in words, then what the person named, slot by slot. Never the
 // domain, the verb or the gate's own arguments (the force and quote of the turn, its manner, its act). → "remove the
-// entry: calendar “nina”, summary “water the plants”".
+// entry: calendar “nina”, summary “water the plants”". The person's slots are personsFrame's (packages.go).
 func heldWords(deed, class string, args map[string]any) string {
 	what := plainWord(deed) + " the " + plainWord(class)
-	keys := make([]string, 0, len(args))
-	for key := range args {
-		switch key {
-		case "intent", "force", "quote", "manner", "for_minutes", "act", "evidence", "also", "plugin", "consent":
-			continue
-		}
+	f := personsFrame(args)
+	keys := make([]string, 0, len(f))
+	for key := range f {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
 	var named []string
 	for _, key := range keys {
-		if v := strings.TrimSpace(fmt.Sprint(args[key])); args[key] != nil && v != "" {
+		if v := strings.TrimSpace(f[key]); v != "" {
 			named = append(named, plainWord(key)+" “"+v+"”")
 		}
 	}

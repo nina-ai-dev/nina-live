@@ -363,16 +363,7 @@ func (k *Core) callPackage(from, name string, args map[string]any) (status, text
 	if verb == "" {
 		return "error", "the call needs an intent"
 	}
-	f := ontolink.Frame{}
-	for key, v := range args {
-		switch key {
-		case "intent", "force", "quote", "manner", "for_minutes", "act":
-			continue
-		}
-		if v != nil {
-			f[key] = fmt.Sprint(v)
-		}
-	}
+	f := personsFrame(args)
 	k.pk.mu.Lock()
 	_, on := k.pk.loaded[name]
 	k.pk.mu.Unlock()
@@ -472,6 +463,23 @@ func (k *Core) waitWords(f ontolink.Frame) string {
 		}
 		s = fmt.Sprintf("%s (%d)", what, i)
 	}
+}
+
+// personsFrame: a call's arguments that are the person's (its slots), without the gate's own (the intent, the force
+// and quote of the turn, its manner, its act): what a package is asked, and what a doubted request is asked in words
+// (yes.go heldWords).
+func personsFrame(args map[string]any) ontolink.Frame {
+	f := ontolink.Frame{}
+	for key, v := range args {
+		switch key {
+		case "intent", "force", "quote", "manner", "for_minutes", "act":
+			continue
+		}
+		if v != nil {
+			f[key] = fmt.Sprint(v)
+		}
+	}
+	return f
 }
 
 // frameWords: the person's words in a call's frame ({recipe: pasta} → "pasta"), its slots in order.
