@@ -1354,5 +1354,6 @@ MECH2	world/world.go | key | switch | switch ev.Kind
 MECH1	app/panels.go | procs.surprisesAction | test | action != "surprises_read"
 MECH1	app/panels.go | procs.surprisesAction | test | action != "surprises_seen"
 MECH1	app/panels.go | procs.surprisesAction | test | action == "surprises_seen"
+MECH1	app/ownsecond.go | ownSecond.wrap | test | ev.Kind == "settle"
 MECH1	core/core.go | Core.SurprisedTool | list | []any{"heard", "believed", "about"}
 MECH2	explain/page.go | Sentence | test | str("kind") == "heard"
