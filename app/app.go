@@ -452,9 +452,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		stdlog.Printf("premises: %v: premise-free until it is there", bindErr)
 	}
 	premisesIssue := ""
-	var unusable map[string]bool // images her start tried and could not take
-	homeOff, issueOf := false, ""  // no image taken: home controls off; issueOf: the plugin whose image was refused
-	before := c // as her config says, for another image's try when this one cannot be taken
+	var unusable map[string]bool  // images her start tried and could not take
+	homeOff, issueOf := false, "" // no image taken: home controls off; issueOf: the plugin whose image was refused
+	before := c                   // as her config says, for another image's try when this one cannot be taken
 	if err := bound.selectComposition(ctx, &c); err != nil {
 		problem := "missing or unreadable"
 		if errors.Is(err, errUncertifiedImage) {
@@ -731,7 +731,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		reads = append(reads, pt)
 	}
 	reads = append(reads, tiedBuiltins(b.Tools, b.Builtins, k.JudgeDeedIn, stdlog.Printf, k.HoldDoubted)...) // a builtin's by its adapter
-	news := &stageNews{voice: k.Voice} // the person's ✕ on her stage, told to her voice (stagenews.go)
+	news := &stageNews{voice: k.Voice}                                                                       // the person's ✕ on her stage, told to her voice (stagenews.go)
 	reads = append(reads, stage.Tool(yt, b.Albums, func(d map[string]any) {
 		news.shown(d)
 		if stageLog != nil {
@@ -877,7 +877,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	tools = withToolDiagnostics(tools, L, k.Cfg.Now)
 	tools.Offer = liveOffer(procsOf, photosLive) // a plugin's skills, declared to each voice session while it runs
-	if a.gate != nil { // a question's call refused names her reads offered now (dialoguegate Gate.Reads)
+	if a.gate != nil {                           // a question's call refused names her reads offered now (dialoguegate Gate.Reads)
 		a.gate.Reads = readsOffered(reads, tools)
 	}
 	// her charter, once her voice's tools are known: it names only those (cardsHad; the user, 2026-12-14: "There is no
@@ -1018,6 +1018,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.settings = a.live.settingsNow
 		a.Market.choice = func() string { return premisesChoiceNow(c) }
 		a.Market.readsNow = func() map[string]bool { return a.voiceReads }
+		a.Market.offered = liveOffer(procsOf, true) // her voice's facilities while a plugin provides them
 		a.Market.binder = func() (string, string, string) {
 			now := ""
 			if bound != nil {

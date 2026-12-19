@@ -76,15 +76,41 @@ func TestAPluginsNewReadStartsHerAgain(t *testing.T) {
 		}
 	}
 	kitchen := Process{Tools: []wasmplug.Tool{{Name: "kitchen_stock", Read: true}, {Name: "kitchen_add"}}}
-	if s := m.wireReads(kitchen, true); !strings.Contains(s, "starts again") || !soon() {
+	if s := m.wireReads(kitchen, true, nil); !strings.Contains(s, "starts again") || !soon() {
 		t.Fatalf("a new read: %q, or no start", s)
 	}
 	host := Process{Tools: []wasmplug.Tool{{Name: "host_temperature", Read: true}}}
-	if s := m.wireReads(host, true); s != "" || soon() {
+	if s := m.wireReads(host, true, nil); s != "" || soon() {
 		t.Fatalf("its read is hers already: %q, or a start", s)
 	}
 	none := Process{Tools: []wasmplug.Tool{{Name: "tuya_control"}}}
-	if s := m.wireReads(none, true); s != "" || soon() {
+	if s := m.wireReads(none, true, nil); s != "" || soon() {
 		t.Fatalf("no reads: %q, or a start", s)
+	}
+}
+
+// A plugin that provides one of her facilities (news) not offered to her voice before it came makes her start again,
+// her session's tools being declared at its start (Pocket 185: feeds installed, "news" never offered); CONTROL: one
+// already offered (another plugin provides news) does not.
+func TestAFacilityNotOfferedBeforeStartsHerAgain(t *testing.T) {
+	restarted := make(chan struct{}, 4)
+	m := &marketUI{restart: func() { restarted <- struct{}{} }}
+	old := HomeRestartAfter
+	HomeRestartAfter = 0
+	defer func() { HomeRestartAfter = old }()
+	soon := func() bool {
+		select {
+		case <-restarted:
+			return true
+		case <-time.After(300 * time.Millisecond):
+			return false
+		}
+	}
+	feeds := Process{Provides: Provides{News: []string{"headlines"}}}
+	if s := m.wireReads(feeds, true, map[string]bool{"news": false, "mail": true, "contacts": true}); !strings.Contains(s, "starts again") || !soon() {
+		t.Fatalf("news not offered before: %q, or no start", s)
+	}
+	if s := m.wireReads(feeds, true, map[string]bool{"news": true}); s != "" || soon() {
+		t.Fatalf("CONTROL: news offered already: %q, or a start", s)
 	}
 }
