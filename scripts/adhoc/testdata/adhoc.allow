@@ -859,6 +859,9 @@ MECH1	core/told.go | toldAbout | switch | switch strings.ToLower(about)
 A11	core/told.go | Core.toldMissing | test | which == "KEEP"
 A11	core/told.go | Core.toldMissing | test | which == "KEEP"
 A11	core/told.go | Core.toldMissing | test | relation == "named"
+A11	core/told.go | Core.toldMissing | test | which == "KEEP"
+A11	core/told.go | Core.toldMissing | test | relation == "named"
+A11	core/told.go | namesSomebody | list | []string{" i'm ", " i am ", " im ", " my name ", " name is ", " call me ", " this is ", " it's ", " is called ", " named "}
 A11	core/told.go | Core.toldMissing | test | relation == "part"
 A11	core/told.go | Core.toldMissing | edit | "Not noted: the person's words did not say " + argText(args, "value")
 X1	core/told.go | Core.toldMissing | test | which == "UNLINK"

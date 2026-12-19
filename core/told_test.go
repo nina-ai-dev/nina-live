@@ -82,6 +82,22 @@ func TestWhatSheIsToldIsKeptByTheWorld(t *testing.T) {
 	if st := said("call me Ana Lind", map[string]any{"intent": "KEEP", "about": "me", "relation": "named", "value": "Ana Lind"}); st != "done" {
 		t.Errorf("CONTROL: a name in their words: %s", st)
 	}
+	// a note is not a name (Pascal's harness, 2026-12-19: "the person here now is the person who knows the spare key is
+	// under the blue pot"); CONTROL: a name said in lower case, and another's name written as one, are kept
+	for _, v := range []string{"spare key under the invented blue pot", "spare key location"} {
+		if st := said("Remember that the spare key is under the invented blue pot.", map[string]any{"intent": "KEEP", "about": "me", "relation": "named", "value": v}); st != "refused" {
+			t.Errorf("a note kept as a name (%q): %s", v, st)
+		}
+	}
+	if v, _ := told(Here, "named"); v != "Ana Lind" {
+		t.Errorf("a note replaced their name: %q", v)
+	}
+	if st := said("i'm ana", map[string]any{"intent": "KEEP", "about": "me", "relation": "named", "value": "ana"}); st != "done" {
+		t.Errorf("CONTROL: a name said in lower case: %s", st)
+	}
+	if st := said("this is my colleague Maria", map[string]any{"intent": "KEEP", "about": "Maria", "relation": "named", "value": "Maria"}); st != "done" {
+		t.Errorf("CONTROL: another's name: %s", st)
+	}
 	call(dialoguegate.Request, map[string]any{"intent": "KEEP", "about": "me", "relation": "named", "value": "Ana"})
 	lines := strings.Join(r.k.ToldLines(), "\n")
 	for _, want := range []string{"the person here now is Ana", "administrator", "maria is away (until Friday)"} {

@@ -86,6 +86,10 @@ func (k *Core) toldMissing(tool string, args map[string]any, words string) (meti
 		return metishome.Outcome{Status: "refused", Text: "Not noted: the person's words did not say " + argText(args, "value") +
 			". Note only what they say of themselves or of somebody; ask them if you need to know."}, true
 	}
+	if which == "KEEP" && relation == "named" && strings.TrimSpace(words) != "" && !namesSomebody(words, argText(args, "value")) {
+		return metishome.Outcome{Status: "refused", Text: "Not noted as a name: the person's words name nobody. What they ask " +
+			"you to remember is for the memory tool (KEEP), not a name."}, true
+	}
 	if which == "UNLINK" || strings.EqualFold(relation, "device") {
 		return metishome.Outcome{}, false // a device is linked or unlinked by keepDevice, not a statement about them
 	}
@@ -280,6 +284,29 @@ func (e errNotSaid) Error() string { return string(e) }
 // AsksAs: the role the person here asks in now (the place's everybody, the owner where none is set, the trusted
 // person recognised): who answers an open choice.
 func (k *Core) AsksAs() string { return k.asksAs(Owner) }
+
+// namesSomebody: whether the person's words name somebody: a way of saying who one is ("I'm", "my name", "call me",
+// "this is"), or a word of the name written as a name is, with a capital (Pascal's harness, 2026-12-19: "Remember that
+// the spare key is under the blue pot." was kept as "the person here now is the person who knows the spare key is
+// under the blue pot", and her context then led each later "remember" to it). Its words said (saidAny) are not
+// enough: a note says its own words too.
+func namesSomebody(words, value string) bool {
+	low := " " + strings.Join(strings.FieldsFunc(strings.ToLower(strings.ReplaceAll(words, "’", "'")), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\''
+	}), " ") + " "
+	for _, p := range []string{" i'm ", " i am ", " im ", " my name ", " name is ", " call me ", " this is ", " it's ", " is called ", " named "} {
+		if strings.Contains(low, p) {
+			return true
+		}
+	}
+	name := strings.FieldsFunc(strings.ToLower(value), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for _, w := range strings.FieldsFunc(words, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if r := []rune(w); unicode.IsUpper(r[0]) && slices.Contains(name, strings.ToLower(w)) {
+			return true
+		}
+	}
+	return false
+}
 
 // saidAny: whether the person's words hold any word of value (of three letters or more; all of a shorter value).
 func saidAny(words, value string) bool {
