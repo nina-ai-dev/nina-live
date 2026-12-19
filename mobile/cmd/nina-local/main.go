@@ -45,8 +45,8 @@ func main() {
 	var again atomic.Bool
 	b := app.Backends{Device: app.NoDevice{}, // an empty house, as on the phone before the home-assistant plugin
 		Restart: func() { again.Store(true); stop() }, // her setup's Restart: this program again (below)
-		Has:     []string{"desktop-local"},
-		Weather: nina.Weather(h)} // her place for the weather, as the phone keeps it
+		Has:     []string{"desktop-local"},            // no Target: the phone's code on a desktop, for development, offered every plugin
+		Weather: nina.Weather(h)}                      // her place for the weather, as the phone keeps it
 	b.Setup = nina.Setup(h, b.Weather) // the phone's own steps: her place for the weather (set at once)
 	if b, err = app.WithHome(ctx, c, b); err != nil {
 		stdlog.Fatalf("the home: %v", err)

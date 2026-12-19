@@ -357,6 +357,9 @@ type Backends struct {
 	// Has: what this deployment has, for the plugins' needs (market Entry.Needs): "hass" (Pascal: Home Assistant),
 	// "android" (her app), "machine" (a computer of her own: cmd/nina); her screens hide a marketplace's plugin whose needs are not all here
 	Has []string
+	// Target: the device this deployment is (market targets.go): "host" (cmd/nina), "android" (her app), "ios"; a plugin
+	// whose plugin.yaml names other targets is neither offered on her screens nor installed
+	Target string
 	// Weather: Met.no for her place (services.weather; set by Direct): her weather card's meteogram (weather_series).
 	// A deployment may give its own (her app: its place typed in her setup, set while she runs; Unset until then)
 	Weather *weather.Source
@@ -454,7 +457,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		c.Home.Root, c.Home.Map, c.Home.Discover, c.Home.Composed = baseRoot, "", false, false
 		c.Home.Packages, c.MCP = nil, nil
 		os.Unsetenv("METIS_HOME_MAP")
-		b = Backends{Restart: b.Restart, Has: b.Has, Setup: b.Setup, Presence: b.Presence}
+		b = Backends{Restart: b.Restart, Has: b.Has, Target: b.Target, Setup: b.Setup, Presence: b.Presence}
 	} else if bound != nil && bound.Composition != "" && bound.Map != "" && bound.Map != "discover" {
 		if _, err := HomeMap(ctx, c, nil); err != nil {
 			return nil, err
@@ -970,6 +973,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil { // the plugin marketplaces (market.go): plugin_… actions
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
 		a.Market.st.Has = b.Has
+		a.Market.st.Target = b.Target
 		a.Market.settings = a.live.settingsNow
 		a.Market.choice = func() string { return premisesChoiceNow(c) }
 		a.Market.binder = func() (string, string, string) {

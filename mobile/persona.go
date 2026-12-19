@@ -65,6 +65,7 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 		Builtins: map[string]string{"nina-android": androidDir},
 		Restart:  func() { fmobile.Act("app.restart", nil) },
 		Has:      []string{"android", "android-actions/1"}, // for the plugins' needs: her app on a phone or tablet (its action set 1)
+		Target:   "android",                                // the plugins' targets: a plugin for a computer only is not offered here
 		Weather:  Weather(files)}                           // her place, from the app's own files: never in a committed config
 	b.Setup = Setup(files, b.Weather) // the app's own steps in her setup: her place for the weather (set at once)
 	// the home: the home-assistant plugin's when it is installed (its Settings: the address, e.g. http://192.168.1.140:8123,

@@ -81,6 +81,8 @@ type Entry struct {
 	// Needs: what the deployment must have for it to work ("hass": a Home Assistant; "android": her app on a phone or
 	// tablet; "machine": a computer of her own, a Pi or a PC, whose temperature the host plugin watches); her screens hide a plugin whose needs the deployment lacks
 	Needs []string `json:"needs,omitempty"`
+	// Targets: a copy of its plugin.yaml's targets, the devices it is deployed on (targets.go: host, android, ios)
+	Targets []string `json:"targets,omitempty"`
 }
 
 // Source is where a plugin is: "./path" inside the marketplace's repository, or {source: github, repo}, {source:
@@ -229,6 +231,7 @@ type Store struct {
 	Releases string       // GitHub's release downloads (default https://github.com): a plugin's module
 	Now      func() time.Time
 	Has      []string // what the deployment has (nil: not checked): an install needing more is refused
+	Target   string   // the device this Nina runs on (targets.go; "": not checked): a plugin for others is refused
 }
 
 // Default is the store at ~/.local/share/nina/plugins.
@@ -597,6 +600,9 @@ func (s *Store) stage(spec string) (*Staged, error) {
 			}
 		}
 	}
+	if !ForTarget(e.Targets, s.Target) { // its listing's word, before anything is fetched
+		return nil, notForTarget(e.Name, e.Targets, s.Target)
+	}
 	final := filepath.Join(s.ensure(filepath.Join("cache", strings.ReplaceAll(mk, "/", "%2F"))), e.Name) // a branch's key flat
 	dir := final + ".new"                                                                                // fetched here; Swap puts it in place
 	_ = os.RemoveAll(dir)
@@ -670,6 +676,7 @@ func (s *Store) stage(spec string) (*Staged, error) {
 		Module struct {
 			Wasm string `yaml:"wasm"`
 		} `yaml:"module"`
+		Targets []string `yaml:"targets"`
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
 	if err == nil {
@@ -681,6 +688,10 @@ func (s *Store) stage(spec string) (*Staged, error) {
 			err = fmt.Errorf("its plugin.yaml names %q", man.Name)
 		}
 		return nil, fmt.Errorf("%s@%s is not a plugin of that name: %v", e.Name, mk, err)
+	}
+	if !ForTarget(man.Targets, s.Target) { // its own word, the one that counts (a listing may be older)
+		os.RemoveAll(dir)
+		return nil, notForTarget(e.Name, man.Targets, s.Target)
 	}
 	if man.Process.Exec != "" && man.Module.Wasm == "" { // a plugin process: no longer run (plugin-unification, 2026-12-09)
 		os.RemoveAll(dir)

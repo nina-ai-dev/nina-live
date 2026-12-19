@@ -641,7 +641,7 @@ func (m *marketUI) View() map[string]any {
 		e := all[id]
 		i, ok := installed[g.name]
 		a := map[string]any{"id": id, "name": g.name, "marketplace": g.pick, "kind": e.Kind, "category": market.CategoryOf(e, m.dirOf(g.name, i.Path)), "version": e.Version,
-			"description": e.Description, "builtin": e.Source.Kind == "builtin", "installed": ok && i.Marketplace == g.pick, "needs": e.Needs,
+			"description": e.Description, "builtin": e.Source.Kind == "builtin", "installed": ok && i.Marketplace == g.pick, "needs": e.Needs, "targets": market.TargetsOf(e, m.dirOf(g.name, i.Path)),
 			"upgradable": e.Source.Kind == "builtin" && e.Source.Repo != ""} // a builtin whose data part installs from here
 		if len(g.from) > 1 { // listed by several marketplaces: the others a choice on its card (plugin_install, or plugin_switch)
 			var src []map[string]any
@@ -655,7 +655,7 @@ func (m *marketUI) View() map[string]any {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	v := map[string]any{"marketplaces": mks, "installed": ins, "available": av, "categories": m.st.Categories(), "restart": m.pending, "last": m.last, "has": m.has,
+	v := map[string]any{"marketplaces": mks, "installed": ins, "available": av, "categories": m.st.Categories(), "restart": m.pending, "last": m.last, "has": m.has, "target": m.st.Target,
 		"settings": settingsView(m.settingsNow())}
 	if m.choice != nil {
 		if c := m.choice(); c != "" {
