@@ -461,7 +461,8 @@ plugins:
 $([ "$PREMISES" = office ] && echo "  - {name: office-worker, path: $P/nina-office-worker}")
   - {name: host, path: $P/nina-host-plugin}
 EOF
-  for s in ${SKILLS:-}; do echo "  - {name: $s, path: $P/nina-$s}" >> "$DIR/nina/nina.yaml"; done
+  for s in ${SKILLS:-}; do # personality as nina-core lists it: shipped (a later version from her store runs in its place)
+    echo "  - {name: $s, path: $P/nina-$s$([ "$s" = personality ] && echo ", shipped: true")}" >> "$DIR/nina/nina.yaml"; done
   case $HOME_PROVIDER in
   tuya) echo "  - {name: tuya, path: $P/nina-tuya-plugin}" >> "$DIR/nina/nina.yaml" ;;
   fake) echo "  - {name: fakehome, path: $P/fakehome}" >> "$DIR/nina/nina.yaml" ;;
