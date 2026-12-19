@@ -705,7 +705,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		pick = &pt
 		reads = append(reads, pt)
 	}
-	reads = append(reads, tiedBuiltins(b.Tools, b.Builtins, k.JudgeDeedAs, stdlog.Printf, k.HoldDoubted)...) // a builtin's by its adapter
+	reads = append(reads, tiedBuiltins(b.Tools, b.Builtins, k.JudgeDeedIn, stdlog.Printf, k.HoldDoubted)...) // a builtin's by its adapter
 	reads = append(reads, stage.Tool(yt, b.Albums, func(d map[string]any) {
 		if stageLog != nil {
 			stageLog("stage", d)
@@ -773,7 +773,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	a.procs = &procs{logf: stdlog.Printf, panel: panelURL(web.Addr), data: filepath.Join(filepath.Dir(expand(c.Log)), "plugins-data"), clock: clockOf(c),
 		tool:  func(t tasks.Tool) tasks.Tool { return uncovered(L, t) }, // each call: an action no card covered (as Home Assistant's MCP)
-		judge: k.JudgeDeedAs, hold: k.HoldDoubted, agendaChanged: b.AgendaChanged,
+		judge: k.JudgeDeedIn, hold: k.HoldDoubted, agendaChanged: b.AgendaChanged,
 		surprises: func() *explain.Workspace {
 			if k.Explain == nil {
 				return nil

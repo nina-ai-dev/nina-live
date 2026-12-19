@@ -218,7 +218,7 @@ func parentOf(own map[string]string, class string) string {
 
 // Judge asks her rules about a deed a plugin's tool would do (core.JudgeDeed): done, to call with what became of it
 // when admitted; or the refusal to give the task.
-type Judge func(plugin, tool, deed, class string, said dialoguegate.Said) (done func(ok bool), refusal string)
+type Judge func(ctx context.Context, plugin, tool, deed, class string, said dialoguegate.Said) (done func(ok bool), refusal string)
 
 // itNote: what a deed tool says of "it".
 const itNote = "When the person's words named no one or nothing for it (\"share it with her\", \"invite him\") and something is " +
@@ -263,7 +263,7 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (cor
 					return call(ctx, args)
 				}
 				run := func(ctx context.Context, args map[string]any) (string, string) {
-					done, refusal := judge(plugin, name, deed, class, saidOf(ctx, args))
+					done, refusal := judge(ctx, plugin, name, deed, class, saidOf(ctx, args))
 					if refusal != "" {
 						first := context.WithoutCancel(ctx)
 						for _, h := range hold { // held for the person's yes: her card at the hold, the call made on it

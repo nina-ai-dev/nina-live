@@ -67,7 +67,7 @@ func TestATasksItIsWhatIsBeforeThem(t *testing.T) {
 		return "done", "invited"
 	}}
 	var deeds []string
-	judge := func(_, _, deed, class string, _ dialoguegate.Said) (func(bool), string) {
+	judge := func(_ context.Context, _, _, deed, class string, _ dialoguegate.Said) (func(bool), string) {
 		deeds = append(deeds, deed+" "+class)
 		return func(bool) {}, ""
 	}

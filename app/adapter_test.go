@@ -34,7 +34,7 @@ func TestAPluginsToolsByItsAdapter(t *testing.T) {
 		}}
 	}
 	admit := true
-	judge := func(plugin, tl, deed, class string, said dialoguegate.Said) (func(bool), string) {
+	judge := func(_ context.Context, plugin, tl, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, strings.TrimSpace(plugin+" "+tl+" "+deed+" "+class+" "+said.Force))
 		if !admit {
 			return nil, "Not done: doubted"
@@ -80,7 +80,7 @@ tools:
   diffuser: {class: scenting, by: action, deeds: {"on": begin, mist: {deed: set, class: misting}, light: {deed: begin, class: lighting}}}
 `), 0o600)
 	var asked []string
-	judge := func(plugin, tl, deed, class string, said dialoguegate.Said) (func(bool), string) {
+	judge := func(_ context.Context, plugin, tl, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, deed+" "+class)
 		return func(bool) {}, ""
 	}
@@ -106,7 +106,7 @@ func TestABuiltinsToolTiedValueByValue(t *testing.T) {
   android: {class: play, by: intent, deeds: {book_pause: pause, clock_timer: {deed: begin, class: timer}}}
 `), 0o600)
 	var asked, called []string
-	judge := func(plugin, tl, deed, class string, said dialoguegate.Said) (func(bool), string) {
+	judge := func(_ context.Context, plugin, tl, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, plugin+" "+tl+" "+deed+" "+class)
 		return func(bool) {}, ""
 	}
@@ -272,7 +272,7 @@ provides: {desk: [feed, statement]}
 		t.Errorf("CONTROL: google stopped, its line leaves: %q", got)
 	}
 	var asked []string
-	judge := func(plugin, tl, deed, class string, said dialoguegate.Said) (func(bool), string) {
+	judge := func(_ context.Context, plugin, tl, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, tl)
 		return func(bool) {}, ""
 	}
@@ -357,7 +357,7 @@ func TestADoubtedDeedIsHeldOnHerCardNotRefused(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "ontology.yaml"), []byte("tools:\n  cal_remove: {class: appointment, deed: remove}\n"), 0o600)
 	called := 0
 	ts := []tasks.Tool{{Name: "cal_remove", Call: func(context.Context, map[string]any) (string, string) { called++; return "done", "removed" }}}
-	judge := func(_, _, _, _ string, _ dialoguegate.Said) (func(bool), string) {
+	judge := func(_ context.Context, _, _, _, _ string, _ dialoguegate.Said) (func(bool), string) {
 		return nil, "Not done yet: shall I?"
 	}
 	var carry func() metishome.Outcome

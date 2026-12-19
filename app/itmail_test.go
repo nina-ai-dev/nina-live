@@ -99,7 +99,7 @@ func TestChatSendToATouchedMailSaysDraftIt(t *testing.T) {
 	var judged []string
 	p := &procs{logf: t.Logf,
 		confirm: func(core.Held) string { return "released" },
-		judge: func(_, _, deed, class string, _ dialoguegate.Said) (func(bool), string) {
+		judge: func(_ context.Context, _, _, deed, class string, _ dialoguegate.Said) (func(bool), string) {
 			judged = append(judged, deed+" "+class)
 			return func(bool) {}, ""
 		},
@@ -183,7 +183,10 @@ func TestACallOnWhatWasBeforeThemAWhileAgoWaitsForTheirYes(t *testing.T) {
 		return "done", "invited"
 	}}
 	var judged int
-	judge := func(_, _, _, _ string, _ dialoguegate.Said) (func(bool), string) { judged++; return func(bool) {}, "" }
+	judge := func(_ context.Context, _, _, _, _ string, _ dialoguegate.Said) (func(bool), string) {
+		judged++
+		return func(bool) {}, ""
+	}
 	ts := tied("google", dir, []tasks.Tool{invite}, judge, p.it, p.confirm, t.Logf)
 	if st, _ := ts[0].Call(ctx, map[string]any{"event": "tea", "emails": "it"}); st != "pending" || len(invited) != 0 || judged != 0 || len(held) != 2 {
 		t.Fatalf("the invite while she asks: %s %v, judged %d", st, invited, judged)
@@ -206,7 +209,9 @@ func TestACallOnWhatWasBeforeThemAWhileAgoWaitsForTheirYes(t *testing.T) {
 	h.Set("whatsapp", chat.Change{Show: map[string]bool{"g1": true}})
 	h.In("whatsapp", []byte(`{"chat":"g1","chat_name":"Studio","kind":"group","id":"1","sender":"p7","from":"Bob","text":"hi","bot":true}`))
 	addr = "g1"
-	p.judge = func(_, _, _, _ string, _ dialoguegate.Said) (func(bool), string) { return func(bool) {}, "" }
+	p.judge = func(_ context.Context, _, _, _, _ string, _ dialoguegate.Said) (func(bool), string) {
+		return func(bool) {}, ""
+	}
 	p.confirm = func(x core.Held) string { held = append(held, x); return "asked" } // a task's send: asked, on the card
 	send := p.chatSend(h).Call
 	if st, _ := send(tasks.WithTask(ctx, "t1"), map[string]any{"to": "it", "text": "case ten"}); st != "pending" || len(out.got) != 0 {

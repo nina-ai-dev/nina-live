@@ -329,7 +329,7 @@ func TestADeedOverKindsIsTheCalledDevicesKinds(t *testing.T) {
 		}
 	}
 	var asked []string
-	judge := func(plugin, tool, deed, class string, said dialoguegate.Said) (func(bool), string) {
+	judge := func(_ context.Context, plugin, tool, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, deed+" "+class)
 		return func(bool) {}, ""
 	}
@@ -405,7 +405,7 @@ func TestADeviceIsDeclaredByItsPluginsLabel(t *testing.T) {
 		}
 	}
 	var asked []string
-	judge := func(plugin, tool, deed, class string, said dialoguegate.Said) (func(bool), string) {
+	judge := func(_ context.Context, plugin, tool, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, deed+" "+class)
 		return func(bool) {}, ""
 	}
@@ -474,7 +474,7 @@ func TestAProvidersDevicesAreDeclaredFromItsDiscovery(t *testing.T) {
 	declareFound("tuya", found, logf)
 	dir := onlyThe(t, "tuya", "port.rows", nil)
 	var asked []string
-	judge := func(plugin, tool, deed, class string, said dialoguegate.Said) (func(bool), string) {
+	judge := func(_ context.Context, plugin, tool, deed, class string, said dialoguegate.Said) (func(bool), string) {
 		asked = append(asked, deed+" "+class)
 		return func(bool) {}, ""
 	}

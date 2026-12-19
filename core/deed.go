@@ -27,12 +27,21 @@ func (k *Core) JudgeDeed(plugin, tool, deed, class string) (done func(ok bool), 
 // deed a question's task only mentions is left, as a home tool's is (2026-12-11: plugins' deeds were asked with an
 // empty frame, so as requests, whatever the person's turn had been).
 func (k *Core) JudgeDeedAs(plugin, tool, deed, class string, said dialoguegate.Said) (done func(ok bool), refusal string) {
-	return k.judgeDeed(plugin, tool, deed, class, said, true)
+	return k.JudgeDeedIn(context.Background(), plugin, tool, deed, class, said)
+}
+
+// JudgeDeedIn: JudgeDeedAs for the call's own context. A call of her own acting task (pursuit.go herOwnTask) is her
+// own idea, and is asked as her agency's nina, as her home's tools in that task are (core.go FromHerTask): one path
+// for every deed of hers, whichever tool carries it (nina-controller, 2026-12-19; decided 2026-12-15: a task acts
+// under her role, a lasting deed by the card). Before, a plugin's deed in her own task was asked as the owner's
+// request, so a lasting one was weighed as theirs instead of put to them.
+func (k *Core) JudgeDeedIn(ctx context.Context, plugin, tool, deed, class string, said dialoguegate.Said) (done func(ok bool), refusal string) {
+	return k.judgeDeed(ctx, plugin, tool, deed, class, said, true)
 }
 
 // judgeDeed: JudgeDeedAs; way: whether an admitted deed is offered to her loop as a way to carry it out (a plugin's
 // tool is; her own memory is not her idea's to write).
-func (k *Core) judgeDeed(plugin, tool, deed, class string, said dialoguegate.Said, way bool) (done func(ok bool), refusal string) {
+func (k *Core) judgeDeed(ctx context.Context, plugin, tool, deed, class string, said dialoguegate.Said, way bool) (done func(ok bool), refusal string) {
 	g := k.gate
 	if g == nil || k.Home == nil {
 		return func(bool) {}, ""
@@ -52,6 +61,9 @@ func (k *Core) judgeDeed(plugin, tool, deed, class string, said dialoguegate.Sai
 	var o ontolink.Outcome
 	var err error
 	role := k.asksAs("owner")
+	if ctx.Value(herOwnTask{}) != nil { // her own idea: asked as her agency's nina (JudgeDeedIn)
+		role = FromHer
+	}
 	frame := ontolink.Frame{}
 	if said.Force != "" {
 		frame["force"] = said.Force
