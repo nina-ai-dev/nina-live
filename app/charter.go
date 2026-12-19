@@ -11,11 +11,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Her charter, premise-free (subject premises-binding, work 3; design PREMISES-AND-ROLES.md): her core persona and
-// voice (personas/nina/persona.md, prompts/voice.md) say who she is anywhere; where a place makes her someone (a house's housekeeper,
-// an office's community organizer) they hold a slot, {{premises.<name>}}, which the active binding's charter fills
-// (binds: charter:, the plugin's file, e.g. Home Assistant's charter/house.md), and with no binding her own defaults
-// (prompts/premises.md). {{premises}} is the place's own line: its rooms, from its map.
+// Her charter (design: nina-narratives methodology/PREMISES-AND-ROLES.md, "One Nina, many skills"): her core persona
+// and voice (personas/nina/persona.md, prompts/voice.md) say who she is anywhere. Their slots, {{premises.<name>}},
+// are filled by her own text (prompts/premises.md, the name kept): no place makes her someone, and a plugin that
+// brings a skill brings no charter. Its cards slot names every card a skill may give her, and her start leaves out
+// those she was not given (cardsHad). Only a plugin from before skill: (binds: charter:, e.g. an office's) still
+// fills the slots for its place. {{premises}} is the place's own line: its rooms, from its map.
 //
 // {{skills}} is her installed plugins' skills (plugin.yaml skills: NAME: {charter: FILE}; the maintainer, 2026-12-05:
 // a plugin teaches her skills, Home Assistant its automations; SKILLS-AND-PROVIDERS.md): each skill's lines, in

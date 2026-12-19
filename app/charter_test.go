@@ -62,13 +62,35 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 	if _, err := skillsCharter([]Plugin{{Name: "comedian", Path: "testdata/skills/comedian"}}, nil); err == nil {
 		t.Error("CONTROL: a skill's charter outside its plugin")
 	}
-	none, err := charterOf(persona, voice, "", "", "", nil)
+	// with no place, her own charter: given only her own cards, it names no home card (her start leaves out every card
+	// she was not given, cardsHad); given a home's (a skill's image: the household's), it names them, with no plugin's
+	// charter (nina-narratives methodology/PREMISES-AND-ROLES.md: a skill brings no charter)
+	own := map[string]bool{"home_timers": true, "home_music": true, "home_habits": true, "delegate": true, "explain": true}
+	none, err := charterOf(persona, voice, "", "", "", own)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []string{"{{", "the house", "this home", "Home Assistant", "home_lights", "home_air", "ventilation", "lives here too"} {
+	for _, w := range []string{"{{", "the house", "this home", "Home Assistant", "home_lights", "home_air", "home_devices", "ventilation", "lives here too"} {
 		if strings.Contains(none, w) {
-			t.Errorf("with no premises, her charter says %q", w)
+			t.Errorf("with no place and her own cards, her charter says %q", w)
+		}
+	}
+	home := map[string]bool{"home_devices": true, "home_air": true, "home_scenes": true, "home_comfort": true}
+	for k := range own {
+		home[k] = true
+	}
+	skilled, err := charterOf(persona, voice, "", "", place, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"home_devices (the devices", "home_air (the ventilation units)", "home_scenes", "To switch or change a ventilation unit call home_air."} {
+		if !strings.Contains(skilled, w) {
+			t.Errorf("given a home's cards and no plugin's charter, her charter lacks %q", w)
+		}
+	}
+	for _, w := range []string{"home_glow", "home_routines", "home_told", "home_agenda", "{{"} {
+		if strings.Contains(skilled, w) {
+			t.Errorf("CONTROL: a card she was not given: her charter says %q", w)
 		}
 	}
 	if old, err := charterOf("testdata/charter/today-nina.md", "testdata/charter/today-voice.md", "", "", place, nil); err != nil || old != before {
