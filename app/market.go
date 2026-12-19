@@ -246,6 +246,10 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			said += m.configured(arg)
 		}
 	case "plugin_test": // her Settings' Test: the plugin's own check with what was saved, changing nothing
+		if !m.ownTest(arg) { // none of its own: what her host knows of it (plugintest.go)
+			said = m.health(arg)
+			break
+		}
 		if m.test == nil {
 			err = fmt.Errorf("no test here")
 			break
