@@ -153,3 +153,16 @@ func TestMemoryAndRecall(t *testing.T) {
 		t.Fatalf("recall after a restart: %s", got)
 	}
 }
+
+// TestMemoryKeepsNoNames: who somebody is is told's (home_told), a note is memory's; memory's KEEP offering "a name" led
+// her voice to note "the spare key is under the blue pot" with told, as the person's name (Pascal's harness,
+// 2026-12-19). Its description sends names to told and keeps the note's own example.
+func TestMemoryKeepsNoNames(t *testing.T) {
+	d := (&Core{}).memoryTool(false).Description
+	if strings.Contains(d, "a name,") || !strings.Contains(d, "not who somebody is (home_told)") {
+		t.Errorf("memory's KEEP still takes names: %s", d)
+	}
+	if !strings.Contains(d, "spare key") { // CONTROL: a note of where a thing is stays memory's
+		t.Errorf("memory's KEEP lost its note: %s", d)
+	}
+}

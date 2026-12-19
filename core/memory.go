@@ -235,8 +235,8 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 			"or told you (kind music: stations; kind light: the light colours). TELL: the person says they love (liked " +
 			"true) or dislike (liked false) the music playing now (\"I love this station\"). To play the same again, the " +
 			"music card's AGAIN. KEEP: a fact the person asks you to remember (\"remember that my sister's birthday is " +
-			"on March 3rd\", a name, a habit): kept in your memory for recall; not a reminder at a time (timers) nor " +
-			"one for the next conversation (keep_in_mind). FORGET: find and remove a single saved fact when the person asks. " +
+			"on March 3rd\", \"remember that the spare key is under the blue pot\", a habit): kept in your memory for recall; " +
+			"not who somebody is (home_told), nor a reminder at a time (timers) nor one for the next conversation (keep_in_mind). FORGET: find and remove a single saved fact when the person asks. " +
 			"For what was said before, recall.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"ask":   map[string]any{"type": "string", "enum": []any{"LAST", "LIKES", "TELL", "KEEP", "FORGET"}},
