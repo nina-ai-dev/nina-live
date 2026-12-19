@@ -158,6 +158,9 @@ func (l *Log) FactsAbout(question string) ([]string, error) {
 	return out, nil
 }
 
+// namedWords: how many of a note's words the person must say to name it, the rest unsaid.
+const namedWords = 2
+
 // factsAboutMost: how many notes FactsAbout gives.
 const factsAboutMost = 5
 
@@ -175,7 +178,12 @@ func bestFacts(facts []string, source, subject string) []string {
 	for _, fact := range facts {
 		words := factWords(fact)
 		overlap := factOverlap(words, sourceWords)
-		if overlap == 0 || 2*overlap < len(words) || 2*factOverlap(words, grounded) < len(subjectWords) {
+		// named: every word of the subject the person said is in the note ("You can forget the spare key now." names
+		// "The spare key is under the invented blue pot.", though most of its words are not said: claudia, Pocket 193,
+		// F2, refused "I have no saved note like that"); two words at least: one word names too little ("the note that
+		// only says preferences" is not "preferences for hiking"), and memory asks which note is meant
+		named := len(grounded) >= namedWords && factOverlap(words, grounded) == len(grounded)
+		if overlap == 0 || 2*factOverlap(words, grounded) < len(subjectWords) || !named && 2*overlap < len(words) {
 			continue
 		}
 		// With the same overlap, prefer the note with fewer unmatched words.

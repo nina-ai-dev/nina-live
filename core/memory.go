@@ -353,8 +353,13 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 					return "error", "I couldn't remove that saved note."
 				}
 				switch len(matches) {
-				case 0:
-					return "refused", "I have no saved note like that."
+				case 0: // the notes near it, for her to ask which is meant: never one forgotten on a guess
+					near, _ := k.Log.FactsAbout(fact + " " + source)
+					if len(near) == 0 {
+						return "refused", "I have no saved note like that."
+					}
+					return "refused", "No saved note says exactly that. These are near it:\n- " + strings.Join(near, "\n- ") +
+						"\nAsk the person which one they mean, if any; on their answer call FORGET with that note's words."
 				case 1:
 					return "done", fmt.Sprintf("I forgot the saved note: %q.", matches[0])
 				default:

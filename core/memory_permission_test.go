@@ -111,6 +111,23 @@ func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
 	if memory() != before {
 		t.Fatal("a question wrote to her memory")
 	}
+	// a note is forgotten by the words that name it, the rest unsaid (claudia, Pocket 193, F2: "You can forget the
+	// spare key now." refused "I have no saved note like that"); one word names too little: the notes near it are
+	// given for her to ask which (CONTROL), and none is forgotten on it
+	keyNote := dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, "Remember that the spare key is under the invented blue pot."), dialoguegate.Request)
+	if status, reply := tool.Call(keyNote, map[string]any{"ask": "KEEP", "fact": "The spare key is under the invented blue pot."}); status != "done" {
+		t.Fatalf("the key's note: %s %q", status, reply)
+	}
+	byOne := dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, "You can forget the key now."), dialoguegate.Request)
+	if status, reply := tool.Call(byOne, map[string]any{"ask": "FORGET", "fact": "key"}); status != "refused" ||
+		!strings.Contains(reply, "spare key is under") || !strings.Contains(reply, "which one they mean") {
+		t.Fatalf("CONTROL: one word forgot or gave nothing near: %s %q", status, reply)
+	}
+	byName := dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, "You can forget the spare key now."), dialoguegate.Request)
+	if status, reply := tool.Call(byName, map[string]any{"ask": "FORGET", "fact": "spare key"}); status != "done" ||
+		!strings.Contains(reply, "spare key is under") {
+		t.Fatalf("a note named by its words: %s %q", status, reply)
+	}
 	// a statement asks for its note and nothing else (her agency heeds it for note only): the note is tidied away by
 	// a request (before A10 the statement's own turn ended it too)
 	if status, _ := tool.Call(told, map[string]any{"ask": "FORGET", "fact": "I'm vegetarian"}); status != "refused" {
