@@ -38,8 +38,10 @@ type marketUI struct {
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
 	procs     func() *procs                                          // her plugins' processes (supervisor.go): one restarted alone
 	// listed: the plugins her config lists by path (nina.yaml plugins:), which she runs over their installed copies at
-	// her start and at every reload (withInstalled): an upgrade installs the new copy and leaves the listed one running
-	listed map[string]string
+	// her start and at every reload (withInstalled): an upgrade installs the new copy and leaves the listed one running,
+	// unless it is one she ships (shipped: a later installed copy runs in its place)
+	listed  map[string]string
+	shipped map[string]bool
 
 	mu      sync.Mutex
 	pending bool   // installed or uninstalled since her start: a restart loads it
@@ -55,13 +57,14 @@ func newMarket(c Config, restart func()) *marketUI {
 		st.Root = expand(c.PluginStore)
 	}
 	st.HTTP = &http.Client{Timeout: 90 * time.Second}
-	listed := map[string]string{}
+	listed, shipped := map[string]string{}, map[string]bool{}
 	for _, p := range c.Plugins {
 		if p.Path != "" {
 			listed[p.Name] = expand(p.Path)
 		}
+		shipped[p.Name] = p.Shipped
 	}
-	return &marketUI{st: st, restart: restart, listed: listed}
+	return &marketUI{st: st, restart: restart, listed: listed, shipped: shipped}
 }
 
 // ownRestart: plugin_restart with no name is her own restart (her Backups' and her Settings' "Restart her"), which a
@@ -124,6 +127,7 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 	case "plugin_install":
 		if err = m.official(); err == nil {
 			if said, err = m.install(arg); err == nil {
+				said += m.bring(arg)   // what its listing asks for (a device plugin: the household's rules)
 				said += m.takePlace()  // its image is the widest now: she takes it by herself
 				said += m.choiceSaid() // an image hers does not contain: said with the install, not only in her log
 			}
@@ -154,7 +158,15 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			}
 		}
 	case "plugin_uninstall":
-		if err = m.st.Uninstall(arg); err == nil {
+		if err = m.st.Uninstall(arg); err == nil && m.shipped[arg] && m.listed[arg] != "" {
+			// the upgrade of a plugin she ships: the one she ships is hers again from her start
+			when := "her next start"
+			if m.restart != nil {
+				go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+				when = "a start in a few seconds"
+			}
+			said = fmt.Sprintf("%s uninstalled; she runs the one she ships again, from %s", arg, when)
+		} else if err == nil {
 			said = arg + " uninstalled"
 			place := m.takePlace() // one plugin left that binds her: her place is chosen, as by turning the other off
 			switch {
@@ -326,12 +338,60 @@ func (m *marketUI) settingsNow() []pluginSettings {
 	return m.settings()
 }
 
+// bring: what the listing of a plugin just installed brings along (market.Entry.Brings: a device plugin asks for
+// household), each from the same marketplace, when neither installed nor in her config. What is said ("" nothing).
+func (m *marketUI) bring(spec string) string {
+	name, _, _ := strings.Cut(spec, "@")
+	in, err := m.st.Installed()
+	if err != nil || in[name].Marketplace == "" {
+		return ""
+	}
+	mk := in[name].Marketplace
+	_, all, err := m.st.Available()
+	if err != nil {
+		return ""
+	}
+	var said []string
+	for _, b := range all[name+"@"+mk].Brings {
+		if _, there := in[b]; there || m.listed[b] != "" || b == name {
+			continue
+		}
+		if _, err := m.install(b + "@" + mk); err != nil {
+			said = append(said, fmt.Sprintf("%s, which it asks for, not installed: %v", b, err))
+			continue
+		}
+		said = append(said, fmt.Sprintf("with %s, which it asks for", b))
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	return "; " + strings.Join(said, "; ")
+}
+
 // install installs a plugin, or a new version of one: one whose process runs is upgraded in place (the new version
 // staged, swapped in, its process started; not ready: the old one back), the rest shown with no restart of her; its
 // own rules (package:) loaded into her running gate (packageAgain). Only rules in her composition (its domains,
 // binds) wait for her next start.
 func (m *marketUI) install(spec string) (string, error) {
 	name, _, _ := strings.Cut(spec, "@")
+	if at := m.listedElsewhere(name); at != "" && m.shipped[name] {
+		// a plugin she ships (her personality): its later version installed runs in its place from her start (plugins.go
+		// withInstalled), so she starts again now; the same or an earlier one waits beside it
+		in, err := m.st.Install(spec)
+		if err != nil {
+			return "", err
+		}
+		mine := firstOf(pluginVersion(at), "no version")
+		if !laterVersion(in.Version, pluginVersion(at)) {
+			return fmt.Sprintf("%s %s installed from %s; she keeps the one she ships (%s), as new", in.Name, in.Version, in.Identity(), mine), nil
+		}
+		when := "she runs it from her next start"
+		if m.restart != nil {
+			go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+			when = "she starts again in a few seconds, with it"
+		}
+		return fmt.Sprintf("%s %s installed from %s, in place of the one she ships (%s); %s", in.Name, in.Version, in.Identity(), mine, when), nil
+	}
 	if at := m.listedElsewhere(name); at != "" {
 		// her config lists it at another copy: that copy is hers at her start and at every reload, so swapping the
 		// running module for the installed one would last only until she starts again (Pascal, 2026-12-12: google-services

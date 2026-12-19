@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -543,5 +545,102 @@ func TestHerRestartWithNoPluginStore(t *testing.T) {
 	case <-restarted:
 		t.Fatal("restarted by a CONTROL")
 	default:
+	}
+}
+
+// A device plugin asks for household in the marketplace, and installing one brings it (nina-narratives
+// methodology/PREMISES-AND-ROLES.md: devices she sees and does nothing with until the household's rules are there).
+// And her personality, which she ships (the user, 2026-12-19: "is default into Nina and can be upgraded"): its later
+// version installed runs in place of hers after a start of hers, its uninstall brings hers back the same way.
+// CONTROLS: a second device plugin brings nothing more (household is there); a plugin that asks for nothing brings
+// nothing; the shipped one's same version installed waits beside it, no start.
+func TestADevicePluginBringsHouseholdAndHerPersonalityUpgrades(t *testing.T) {
+	tgz := func(files map[string]string) []byte {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		w := tar.NewWriter(z)
+		for n, c := range files {
+			w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "top/" + n, Mode: 0o644, Size: int64(len(c))})
+			w.Write([]byte(c))
+		}
+		w.Close()
+		z.Close()
+		return b.Bytes()
+	}
+	personality := "0.6.2"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		repo := strings.Split(strings.TrimPrefix(r.URL.Path, "/nina-ai-dev/"), "/")[0]
+		switch repo {
+		case "nina-plugins":
+			w.Write(tgz(map[string]string{market.ManifestPath: `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
+			  {"name": "tuya", "source": {"source": "github", "repo": "nina-ai-dev/nina-tuya-plugin"}, "brings": ["household"]},
+			  {"name": "prana", "source": {"source": "github", "repo": "nina-ai-dev/nina-prana-plugin"}, "brings": ["household"]},
+			  {"name": "household", "source": {"source": "github", "repo": "nina-ai-dev/nina-household-plugin"}},
+			  {"name": "feeds", "source": {"source": "github", "repo": "nina-ai-dev/nina-feeds-plugin"}},
+			  {"name": "personality", "source": {"source": "github", "repo": "nina-ai-dev/nina-personality-plugin"}}]}`}))
+		case "nina-personality-plugin":
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: personality\nversion: " + personality + "\n"}))
+		case "nina-tuya-plugin", "nina-prana-plugin", "nina-household-plugin", "nina-feeds-plugin":
+			name := strings.TrimSuffix(strings.TrimPrefix(repo, "nina-"), "-plugin")
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: " + name + "\nversion: 0.1.0\n"}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	store, opt := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(opt, "plugin.yaml"), []byte("name: personality\nversion: 0.6.1\n"), 0o644)
+	c := Config{PluginStore: store, Plugins: []Plugin{{Name: "personality", Path: opt, Shipped: true}}}
+	restarts := 0
+	HomeRestartAfter = 0
+	defer func() { HomeRestartAfter = 4 * time.Second }()
+	m := newMarket(c, func() { restarts++ })
+	m.st.Codeload, m.st.Releases = srv.URL, srv.URL
+	m.reload = func() {}
+	installed := func() []string {
+		in, _ := m.st.Installed()
+		var n []string
+		for k := range in {
+			n = append(n, k)
+		}
+		sort.Strings(n)
+		return n
+	}
+	do := func(action, arg string) string {
+		t.Helper()
+		if _, err := m.Action(action, arg); err != nil {
+			t.Fatal(action, arg, err)
+		}
+		time.Sleep(50 * time.Millisecond) // a start of hers, if one was asked, has been
+		return m.View()["last"].(string)
+	}
+	if said := do("plugin_install", "feeds"); strings.Contains(said, "asks for") || !slices.Equal(installed(), []string{"feeds"}) {
+		t.Errorf("CONTROL a plugin that asks for nothing: %q %v", said, installed())
+	}
+	if said := do("plugin_install", "tuya"); !strings.Contains(said, "with household, which it asks for") ||
+		!slices.Equal(installed(), []string{"feeds", "household", "tuya"}) {
+		t.Errorf("a device plugin: %q %v", said, installed())
+	}
+	if said := do("plugin_install", "prana"); strings.Contains(said, "asks for") || len(installed()) != 4 {
+		t.Errorf("CONTROL household there already: %q %v", said, installed())
+	}
+	before := restarts
+	if said := do("plugin_install", "personality"); !strings.Contains(said, "in place of the one she ships (0.6.1)") ||
+		!strings.Contains(said, "she starts again") || restarts != before+1 {
+		t.Errorf("her personality's upgrade: %q, %d starts", said, restarts-before)
+	}
+	if got := withInstalled(c.Plugins, store, t.Logf); got[0].Name != "personality" || got[0].Path == opt {
+		t.Errorf("at her start, the upgrade: %+v", got[0])
+	}
+	before = restarts
+	if said := do("plugin_uninstall", "personality"); !strings.Contains(said, "she runs the one she ships again") || restarts != before+1 {
+		t.Errorf("its uninstall: %q, %d starts", said, restarts-before)
+	}
+	if got := withInstalled(c.Plugins, store, t.Logf); got[0].Path != opt {
+		t.Errorf("at her start, the one she ships: %+v", got[0])
+	}
+	personality, before = "0.6.1", restarts
+	if said := do("plugin_install", "personality"); !strings.Contains(said, "she keeps the one she ships (0.6.1)") || restarts != before {
+		t.Errorf("CONTROL the same version: %q, %d starts", said, restarts-before)
 	}
 }

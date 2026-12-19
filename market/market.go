@@ -71,9 +71,13 @@ type Entry struct {
 	Version     string `json:"version,omitempty"`
 	Kind        string `json:"kind,omitempty"` // knowledge | endpoints | full
 	// Category: a copy of its plugin.yaml's tag, branch[/group], for one not installed yet (category.go: "skills/home")
-	Category    string `json:"category,omitempty"`
-	Source      Source `json:"source"`
-	Certificate string `json:"certificate,omitempty"` // where its owner's certificate is (a release asset)
+	Category string `json:"category,omitempty"`
+	// Brings: the plugins of the same marketplace an install of it brings along when they are not there (nina-narratives
+	// methodology/PREMISES-AND-ROLES.md: a device plugin gives her devices she sees and does nothing with until the
+	// household's rules are installed, so a device plugin asks for household here, and installing one brings it)
+	Brings      []string `json:"brings,omitempty"`
+	Source      Source   `json:"source"`
+	Certificate string   `json:"certificate,omitempty"` // where its owner's certificate is (a release asset)
 	// PackageSHA256: the digest of the rules it brings (ontolink.Digest of its package's image and dir), as certified:
 	// what a person trusts when installing it (nina-live packages.go: never the plugin's own word)
 	PackageSHA256 string `json:"package_sha256,omitempty"`
