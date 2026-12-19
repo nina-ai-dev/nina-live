@@ -37,13 +37,14 @@ func TestHerOwnSecondSettlesHerWorldWhereNoProviderDoes(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// CONTROL: a provider settling every period through the wrapped apply
+	// CONTROL: a provider settling every period through the wrapped apply; her period is long beside the provider's,
+	// so a busy machine's pause (nina-testing integration 50546265197: one settle of hers beside 20) is no quiet
 	mu.Lock()
 	mine = nil
 	mu.Unlock()
 	var theirs int
 	o = newOwnSecond(func() float64 { return 1 })
-	o.every = 20 * time.Millisecond
+	o.every = 100 * time.Millisecond
 	provider := o.wrap(func(ev semhome.Event) (semhome.Out, error) {
 		mu.Lock()
 		theirs++
@@ -52,7 +53,7 @@ func TestHerOwnSecondSettlesHerWorldWhereNoProviderDoes(t *testing.T) {
 	})
 	ctx, cancel = context.WithCancel(context.Background())
 	go func() {
-		t := time.NewTicker(10 * time.Millisecond)
+		t := time.NewTicker(5 * time.Millisecond)
 		defer t.Stop()
 		for {
 			select {
@@ -63,8 +64,9 @@ func TestHerOwnSecondSettlesHerWorldWhereNoProviderDoes(t *testing.T) {
 			}
 		}
 	}()
+	_, _ = provider(semhome.Event{Kind: "settle"}) // settled before her first period
 	go o.run(ctx, world)
-	time.Sleep(200 * time.Millisecond)
+	time.Sleep(600 * time.Millisecond)
 	cancel()
 	if n := count(); n != 0 {
 		t.Errorf("CONTROL: a provider settling, and %d settles of hers beside (want none; theirs %d)", n, theirs)
