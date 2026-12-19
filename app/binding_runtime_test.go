@@ -79,6 +79,7 @@ func TestTheWidestImageSelectsTheRuntimeCatalogue(t *testing.T) {
 		name, role, problem, wakeName string
 		skill                         bool // as the household plugin ships it: its own plugin.yaml (skill:), its image/
 		personality                   bool // the personality plugin as it ships: her image with no home in it
+		fallback                      bool // beside the uncertified one, her personality as it ships: hers runs in its place
 	}{
 		{name: "bound office", role: "office"},
 		{name: "bound office with wake name", role: "office", wakeName: "Orla"},
@@ -87,6 +88,7 @@ func TestTheWidestImageSelectsTheRuntimeCatalogue(t *testing.T) {
 		{name: "unbuildable image", role: "office", problem: "missing"},
 		{name: "wrong image certificate", role: "office", problem: "uncertified"},
 		{name: "absent image certificate", role: "office", problem: "uncertified"},
+		{name: "wrong image certificate beside her personality", role: "office", problem: "uncertified", fallback: true},
 		{name: "the household's skill", role: "none", skill: true},
 		{name: "her personality's skill", role: "none", personality: true},
 		{name: "premise-free control"},
@@ -110,7 +112,7 @@ func TestTheWidestImageSelectsTheRuntimeCatalogue(t *testing.T) {
 			// the SITL's studio), never the house's
 			write(filepath.Join(officePlugin, "plugin.yaml"), manifest)
 			write(filepath.Join(officePlugin, "day.yaml"), "arrivals: {greet_after: 10m, small_talk_after: 2m}\n")
-			if trial.personality {
+			if trial.personality || trial.fallback {
 				if m, err := os.ReadFile(filepath.Join(personality, "plugin.yaml")); err != nil || !strings.Contains(string(m), "name: personality") {
 					rigenv.Missing(t, fmt.Sprintf("the personality plugin unavailable (NINA_TEST_PERSONALITY, or ../../nina-personality-plugin): %v", err))
 				}
@@ -133,7 +135,7 @@ func TestTheWidestImageSelectsTheRuntimeCatalogue(t *testing.T) {
 				}
 				if name == "domains" && trial.problem != "" {
 					if trial.problem == "uncertified" {
-						if trial.name == "wrong image certificate" {
+						if strings.HasPrefix(trial.name, "wrong image certificate") {
 							write(filepath.Join(officePlugin, "domains", "image.golden"), "wrong-hash\n")
 						} else if err := os.Mkdir(filepath.Join(officePlugin, "domains"), 0700); err != nil {
 							t.Fatal(err)
@@ -179,6 +181,9 @@ func TestTheWidestImageSelectsTheRuntimeCatalogue(t *testing.T) {
 			if trial.skill {
 				c.Plugins[1].Name = "household"
 			}
+			if trial.fallback {
+				c.Plugins = append(c.Plugins, Plugin{Name: "personality", Path: personality})
+			}
 			if trial.personality {
 				c.Plugins[1].Name = "personality"
 			}
@@ -200,6 +205,27 @@ func TestTheWidestImageSelectsTheRuntimeCatalogue(t *testing.T) {
 			defer func() { stop(); a.L.Close() }()
 			if a.D == nil || a.K.Tasks == nil || a.SetupOnly {
 				t.Fatal("the voice and task runner must be available")
+			}
+			if trial.fallback {
+				// an update left a plugin behind (office-worker 0.4.8 beside personality, the Pocket 2026-12-19): its image
+				// is refused, and the widest one that can be taken runs in its place: never no rules, never no radio
+				tools := map[string]bool{}
+				for _, tool := range a.K.HomeTools() {
+					tools[tool.Name] = true
+				}
+				if a.binding == nil || a.binding.Plugin != "personality" || a.K.Cognition == nil || !tools["home_music"] || !tools["home_timers"] {
+					t.Fatalf("beside an uncertified image her personality's does not run: binding %+v, tools %v", a.binding, tools)
+				}
+				found := false
+				for _, entry := range a.Setup.View()["integrations"].([]map[string]any) {
+					if entry["id"] == "premises" && strings.Contains(entry["why"].(string), "uncertified: she runs personality's in its place") {
+						found = true
+					}
+				}
+				if !found {
+					t.Fatal("Settings did not say which image runs in the uncertified one's place")
+				}
+				return
 			}
 			if trial.problem != "" {
 				if a.K.Home != nil || a.K.World != nil || len(a.K.HomeTools()) != 0 || len(a.b.TaskTools) != 0 {

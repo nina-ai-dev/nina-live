@@ -329,6 +329,32 @@ func activeBinding(listed []Plugin, off map[string]bool, warn func(string, ...an
 	return &widest, nil
 }
 
+// fallbackBinding: when the widest installed image cannot be taken (uncertified: another nina-core's, another
+// ontology; missing or unreadable), the next widest that can, with her config as it set it; nil: none, her own image
+// runs. A plugin an update left behind (office-worker 0.4.8 beside personality, 2026-12-19: the Pocket's radio refused)
+// costs its own rules only, never hers and every other skill's.
+// unusable: the plugins whose image was tried and could not be taken (her store's next-image check passes them by).
+func fallbackBinding(ctx context.Context, c Config, listed []Plugin, off map[string]bool, failed string) (b *binding, set Config, unusable map[string]bool) {
+	unusable = map[string]bool{failed: true}
+	skip := map[string]bool{failed: true}
+	for name, v := range off {
+		skip[name] = v
+	}
+	for {
+		b, err := activeBinding(listed, skip, func(string, ...any) {})
+		if err != nil || b == nil || b.Composition == "" {
+			return nil, c, unusable
+		}
+		try := c
+		err = b.selectComposition(ctx, &try)
+		if err == nil {
+			return b, try, unusable
+		}
+		stdlog.Printf("%s: %v", b.Plugin, err)
+		skip[b.Plugin], unusable[b.Plugin] = true, true
+	}
+}
+
 // premisesChoice: what her screens say when two installed plugins each bring an image and neither contains the
 // other's: which one she runs, and that the other's rules are left out until it is the one left on. "": nothing to say.
 func premisesChoice(listed []Plugin, off map[string]bool) string {
@@ -352,12 +378,18 @@ func premisesChoiceNow(c Config) string {
 }
 
 // nextBinding: the plugin whose image her next start would run, as her plugins are now, and what it is called there
-// (its older premises word, else its own name); "", "": none.
-func nextBinding(c Config) (plugin, premises string) {
+// (its older premises word, else its own name); "", "": none. unusable: images her start could not take.
+func nextBinding(c Config, unusable map[string]bool) (plugin, premises string) {
 	now, _ := pluginList(c)
 	off := map[string]bool{}
 	if st := storeOf(c); st != nil {
 		off, _ = st.Disabled()
+	}
+	if off == nil {
+		off = map[string]bool{}
+	}
+	for name := range unusable { // an image her start could not take: not her next either, unless it changes
+		off[name] = true
 	}
 	b, err := activeBinding(now, off, func(string, ...any) {})
 	if err != nil || b == nil {

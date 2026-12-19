@@ -66,7 +66,7 @@ func TestHerStoreTakesTheWidestImage(t *testing.T) {
 	m.disable = func(name string) error { return m.st.SetDisabled(name, true) }
 	m.enable = func(name string) error { return m.st.SetDisabled(name, false) }
 	running := "" // the plugin whose image she runs ("" her own): after each start, what her next start would take
-	m.binder = func() (string, string, string) { next, called := nextBinding(c); return running, next, called }
+	m.binder = func() (string, string, string) { next, called := nextBinding(c, nil); return running, next, called }
 	old := HomeRestartAfter
 	HomeRestartAfter = 10 * time.Millisecond
 	defer func() { HomeRestartAfter = old }()
@@ -77,7 +77,7 @@ func TestHerStoreTakesTheWidestImage(t *testing.T) {
 		}
 		select {
 		case <-restarted:
-			running, _ = nextBinding(c)
+			running, _ = nextBinding(c, nil)
 		case <-time.After(2 * time.Second):
 			t.Fatalf("%s: she did not start again", what)
 		}

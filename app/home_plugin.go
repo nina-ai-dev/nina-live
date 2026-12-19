@@ -17,9 +17,16 @@ import (
 // as before and the backends unchanged: no home (the user, 2026-11-29: the plugins are installed first).
 func WithHome(ctx context.Context, c Config, b Backends) (Backends, error) {
 	listed, _ := pluginList(c)
-	bound, _ := activeBinding(listed, disabledAtStart(c), stdlog.Printf)
+	off := disabledAtStart(c)
+	bound, _ := activeBinding(listed, off, stdlog.Printf)
+	before := c
 	if err := bound.selectComposition(ctx, &c); err != nil {
-		return b, nil // New reports the disabled premises when it assembles Nina.
+		// the widest that can be taken in its place, as New takes it (fallbackBinding); none: New reports the disabled premises
+		alt, set, _ := fallbackBinding(ctx, before, listed, off, bound.Plugin)
+		if alt == nil {
+			return b, nil
+		}
+		c = set
 	}
 	// a home in its own process (remotehome.go): started now, before her, and wired over its MCP
 	if p, hw, ok, err := startRemoteHome(ctx, c, listed); ok {

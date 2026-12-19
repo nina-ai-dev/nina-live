@@ -450,18 +450,36 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		stdlog.Printf("premises: %v: premise-free until it is there", bindErr)
 	}
 	premisesIssue := ""
+	var unusable map[string]bool // images her start tried and could not take
+	homeOff, issueOf := false, ""  // no image taken: home controls off; issueOf: the plugin whose image was refused
+	before := c // as her config says, for another image's try when this one cannot be taken
 	if err := bound.selectComposition(ctx, &c); err != nil {
 		problem := "missing or unreadable"
 		if errors.Is(err, errUncertifiedImage) {
 			problem = "uncertified"
 		}
-		premisesIssue = fmt.Sprintf("The image %s brings is %s. Home controls are disabled.", bound.Plugin, problem)
-		stdlog.Print(premisesIssue)
 		stdlog.Printf("%s: %v", bound.Plugin, err) // why, for whoever updates its plugin (another ontology than hers: sameOntology)
-		c.Home.Root, c.Home.Map, c.Home.Discover, c.Home.Composed = baseRoot, "", false, false
-		c.Home.Packages, c.MCP = nil, nil
-		os.Unsetenv("METIS_HOME_MAP")
-		b = Backends{Restart: b.Restart, Has: b.Has, Target: b.Target, Setup: b.Setup, Presence: b.Presence}
+		issueOf = bound.Plugin
+		// one plugin left behind by an update never takes her rules down: the widest image that can be taken runs
+		alt, set, skipped := fallbackBinding(ctx, before, listed, disabled, bound.Plugin)
+		unusable = skipped
+		if alt != nil {
+			premisesIssue = fmt.Sprintf("The image %s brings is %s: she runs %s's in its place. Update or uninstall %s.", bound.Plugin, problem, alt.Plugin, bound.Plugin)
+			stdlog.Print(premisesIssue)
+			bound, c = alt, set
+			if place, placeErr = premisesOf(bound); placeErr != nil {
+				stdlog.Printf("premises: %v (her defaults apply: everybody the owner, nobody greeted, no quiet hours)", placeErr)
+				place = Premises{}
+			}
+		} else {
+			homeOff = true
+			premisesIssue = fmt.Sprintf("The image %s brings is %s. Home controls are disabled.", bound.Plugin, problem)
+			stdlog.Print(premisesIssue)
+			c.Home.Root, c.Home.Map, c.Home.Discover, c.Home.Composed = baseRoot, "", false, false
+			c.Home.Packages, c.MCP = nil, nil
+			os.Unsetenv("METIS_HOME_MAP")
+			b = Backends{Restart: b.Restart, Has: b.Has, Target: b.Target, Setup: b.Setup, Presence: b.Presence}
+		}
 	} else if bound != nil && bound.Composition != "" && bound.Map != "" && bound.Map != "discover" {
 		if _, err := HomeMap(ctx, c, nil); err != nil {
 			return nil, err
@@ -482,7 +500,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	fail := func(err error) (*App, error) { L.Close(); return nil, err }
 	if premisesIssue != "" {
-		L.Append(now(), "sys", "premises_unavailable", bound.Plugin, "", map[string]string{"reason": premisesIssue}, 1)
+		L.Append(now(), "sys", "premises_unavailable", issueOf, "", map[string]string{"reason": premisesIssue}, 1)
 	}
 	// her voice's config first: its key's file with her tasks' decides her setup mode (keys.go, PROTOTYPE s-5621d2ba)
 	dcfg, err := dialogue.LoadConfig(expand(c.Dialogue))
@@ -503,7 +521,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// agenda over Home Assistant's, as her services were), for the plugins the config lists or the person installed;
 	// their config, where none is given, the deployment's old sections (services:, youtube:)
 	runtimePlugins := listed // every installed plugin's: no place keeps one from starting, or a tool from her
-	if premisesIssue != "" {
+	if homeOff {
 		runtimePlugins = nil // an image that could not be taken: its providers are not started, their tools not shown
 	}
 	// her plugins' skills (for her task model) and the place (for both minds): charter.go taskSystem, skillsLine
@@ -511,8 +529,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if skillsErr != nil {
 		stdlog.Printf("skills: %v: her charters without them", skillsErr)
 	}
-	placeLine := premisesIssue
-	if placeLine == "" {
+	placeLine := ""
+	if homeOff {
+		placeLine = premisesIssue
+	} else {
 		placeLine = homeLine(MapPath(c))
 	}
 	active := activePlugins(runtimePlugins, L, stdlog.Printf)
@@ -571,7 +591,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	// her own player: the host's MPD, when her config names one, whatever plugin offers another (the user, 2026-12-06:
 	// "music can play without Home Assistant": its plugin off, the radio stopped with it)
-	if premisesIssue == "" && c.Music.MPD != "" {
+	if !homeOff && c.Music.MPD != "" {
 		b.Music = &music.MPD{Addr: c.Music.MPD, Password: c.Music.MPDPassword}
 	}
 	var mu *music.Host
@@ -589,7 +609,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	} else if c.Persona != "" {
 		stdlog.Printf("persona: %v", ninaErr)
 	}
-	cc := core.Config{Workspace: workspaceOf(c), Still: c.Screen.Still, Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, GlowRoom: c.Home.GlowRoom, NoHome: premisesIssue != "", PlanOff: c.Plan.Off, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
+	cc := core.Config{Workspace: workspaceOf(c), Still: c.Screen.Still, Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, GlowRoom: c.Home.GlowRoom, NoHome: homeOff, PlanOff: c.Plan.Off, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: !homeOff && c.Tasks.Enabled && on(c.Tasks.Escalate),
 		Device: b.Device, Carrier: b.Carrier, Discovered: b.Discovered, Rediscover: b.Rediscover, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout, RulesKeep: c.Rules.Keep, Spans: c.Rules.Spans,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), GreetAfter: place.GreetAfter, SmallTalkAfter: place.SmallTalkAfter, DeviceSalt: deviceSalt(filepath.Dir(expand(c.Log))), Quiet: func() bool { return place.quietAt(now()) }, Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
 	dialogue.SetClock(voiceClock(c))       // the day her voice's turns carry: her clock's, as her core tells it
@@ -990,7 +1010,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			if bound != nil {
 				now = bound.Plugin
 			}
-			next, premises := nextBinding(c)
+			next, premises := nextBinding(c, unusable)
 			return now, next, premises
 		}
 		a.Market.dir = func(name string) string { return a.listedPlugin(name).Path }
