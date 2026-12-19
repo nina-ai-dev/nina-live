@@ -143,9 +143,20 @@ func (k *Core) ConfirmFrom(via, words string) bool {
 // counts: the question still waits). F7 (the harness, 2026-12-19): "Yes, remove it." from a person whose yes did not
 // count, and her voice said "Okay, it's been removed from your calendar".
 func (k *Core) ConfirmSays(via, words string) (answered bool, became string) {
+	return k.ConfirmSaysTaken(via, words, nil)
+}
+
+// ConfirmSaysTaken: ConfirmSays, with taken called once the words are known to be the answer, before her rules are
+// told it (they take a while): her voice's calls on the same turn are then refused as their answer's, not run beside
+// it (claudia, Pocket 184, S6: "Yes, delete it." after her question; home_routines KEEP ran before the turn was spent,
+// "I keep the routine, and it is on", and the yes retired it after).
+func (k *Core) ConfirmSaysTaken(via, words string, taken func()) (answered bool, became string) {
 	a, choice := k.answerFor(words)
 	if a == nil {
 		return false, ""
+	}
+	if taken != nil {
+		taken()
 	}
 	return true, k.answerConfirm(a, choice, via)
 }
@@ -351,7 +362,9 @@ func answerIn(words string) string {
 		return slices.ContainsFunc(w, func(x string) bool { return slices.Contains(set, x) })
 	}
 	yes := in("yes", "yeah", "yep", "sure", "ok", "okay", "allow", "confirm", "confirmed", "da")
-	no := in("no", "nope", "don't", "dont", "not", "cancel", "deny", "stop", "nu")
+	// a verb of the person's own (cancel, stop) is a request of theirs, never an answer: "Cancel the tea timer." with a
+	// question open was taken as its no and refused (claudia, Pocket 184, S7); a plain no still answers
+	no := in("no", "nope", "don't", "dont", "not", "deny", "nu")
 	always := in("always", "mereu", "întotdeauna")
 	switch {
 	case always && !no:

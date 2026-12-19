@@ -385,3 +385,27 @@ func TestACardIsHeardFromAnyDeliveredReplyThatSaysItsOptions(t *testing.T) {
 		t.Errorf("asked again: %v", got)
 	}
 }
+
+// A "Yes." her registry took as the answer to her question (the turn spent) is told as answered, with what became of
+// it, when her choose comes after it (claudia, Pocket 184, S6: the entry was removed on the yes, her choose was refused
+// "nothing was answered", and she said "that choice hasn't been processed"). CONTROL: a turn not spent stays unanswered.
+func TestAChooseAfterASpentYesSaysWhatBecameOfIt(t *testing.T) {
+	g := New(true, func(string, string, any) {})
+	choose := g.ShadowChoose(func(metishome.ChoiceAnswer) error { return nil })
+	card := metishome.ChoiceCard{Generation: "g1", ChoiceOffer: metishome.ChoiceOffer{ID: "confirm:c-1", Addressees: []string{"host"},
+		Options: []metishome.ChoiceOption{{ID: "yes", Meaning: "yes"}, {ID: "no", Meaning: "no"}}}}
+	g.SetChoiceCards([]metishome.ChoiceCard{card})
+	args := map[string]any{"card": card.ID, "generation": card.Generation, "option": "yes", "evidence": "Yes."}
+
+	g.Observe(map[string]any{"ev": "turn", "turn": "1", "speaker": "host", "role": "owner", "text": "Yes."})
+	g.Spend("Done on the yes: take the entry off the to-do list.")
+	r := choose(context.Background(), args)
+	if r["answered"] != true || r[AnswerField] != "Done on the yes: take the entry off the to-do list." {
+		t.Fatalf("a spent yes: %v", r)
+	}
+
+	g.Observe(map[string]any{"ev": "turn", "turn": "2", "speaker": "host", "role": "owner", "text": "Yes."})
+	if r := choose(context.Background(), args); r["answered"] != false || r[AnswerField] != nil {
+		t.Fatalf("CONTROL: a turn not spent: %v", r)
+	}
+}

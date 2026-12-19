@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -110,7 +111,9 @@ func TestAnAnswerIsAShortTurn(t *testing.T) {
 	for words, want := range map[string]string{"Yes": ConfirmYes, "yes, share it": ConfirmYes, "OK go ahead": ConfirmYes,
 		"no": ConfirmNo, "No, leave it.": ConfirmNo, "don't": ConfirmNo, "always": ConfirmAlways, "yes, always": ConfirmAlways,
 		"yes no": "", "not always": "", "what is in the folder": "", "": "",
-		"please share the document with my other account and then read me the list": ""} {
+		"please share the document with my other account and then read me the list": "",
+		// a request of the person's own, with a question open, is no answer (claudia, Pocket 184, S7)
+		"Cancel the tea timer.": "", "Nina, cancel all the timers.": "", "stop the music": ""} {
 		if got := answerIn(words); got != want {
 			t.Errorf("%q: %q, want %q", words, got, want)
 		}
@@ -205,5 +208,29 @@ func TestARequestedHoldGoesAtOnce(t *testing.T) {
 	}
 	if got := r.k.HoldForConfirmation(heldAs("r-4", "group", false)); got != "asked" {
 		t.Errorf("CONTROL: a send to a group, not requested: %s, want asked", got)
+	}
+}
+
+// The words are known to be the answer before her rules are told it: taken is called first, so her voice's calls on
+// the same turn are refused as their answer's (claudia, Pocket 184, S6: "Yes, delete it." after her question; a KEEP
+// ran before the turn was spent, "I keep the routine, and it is on"). CONTROL: words that are no answer call nothing.
+func TestAnAnswerIsTakenBeforeHerRulesAreTold(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	var answered []string
+	r.k.HoldForConfirmation(Held{ID: "c-9", Demander: "provider", Plugin: "google", Tool: "google_doc_share", Deed: "publish",
+		Class: "record", What: "share the document Nina test with one person",
+		Answer: func(choice string) (string, error) { answered = append(answered, choice); return "done", nil }})
+	var before []string
+	took := false
+	ok, became := r.k.ConfirmSaysTaken(ViaRoom, "Yes, share it.", func() { took, before = true, slices.Clone(answered) })
+	if !ok || !took || len(before) != 0 || strings.Join(answered, " ") != "yes" || became == "" {
+		t.Fatalf("taken before told: ok %v took %v before %v answered %v became %q", ok, took, before, answered, became)
+	}
+	took = false
+	if ok, _ := r.k.ConfirmSaysTaken(ViaRoom, "Cancel the tea timer.", func() { took = true }); ok || took {
+		t.Fatalf("CONTROL: no answer, nothing taken: %v %v", ok, took)
 	}
 }

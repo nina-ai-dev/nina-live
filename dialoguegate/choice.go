@@ -177,13 +177,24 @@ func (b *choiceBook) check(t *Turn, p Proposal) Verdict {
 // choiceRefused: a choose the gate did not take, told plainly (choice-cards explore run 1, defect 4: on a note's turn
 // her own choose was refused, and she told the person "I've noted your preference"): the gate's refusal, and that
 // nothing was answered, why, and whether the card is still open (answered, card_open, reason), so her words follow it.
-func (g *Gate) choiceRefused(v Verdict, p Proposal) map[string]any {
+//
+// A turn spent as the answer to her question (Turn.Spent: her registry took its yes) was answered already, by those
+// words: it says so, with what became of it (claudia, Pocket 184, S6: "Yes." after her question removed the entry,
+// her choose was refused "nothing was answered", and she said "that choice hasn't been processed").
+func (g *Gate) choiceRefused(v Verdict, p Proposal, t *Turn) map[string]any {
 	g.mu.Lock()
 	c, ok := g.choices.open[p.Card]
 	open := ok && c.Generation == p.Generation
+	spent, became := t != nil && t.Spent, ""
+	if t != nil {
+		became = t.Became
+	}
 	g.mu.Unlock()
 	r := refusal(v)
-	r["answered"], r["card_open"], r["reason"] = false, open, v.Reason
+	r["answered"], r["card_open"], r["reason"] = spent, open, v.Reason
+	if spent && became != "" {
+		r[AnswerField] = became
+	}
 	return r
 }
 
@@ -247,7 +258,7 @@ func (g *Gate) choose(hand func(metishome.ChoiceAnswer) (string, error), shadow 
 		}
 		g.rec("verdict", p.Turn, map[string]any{"tool": "choose", "outcome": v.Outcome, "reason": v.Reason, "enforced": !shadow})
 		if v.Outcome != Committed {
-			return g.choiceRefused(v, p)
+			return g.choiceRefused(v, p, t)
 		}
 		if shadow {
 			return map[string]any{"status": "shadow", "gate": v.Outcome, "text": "The answer was recorded for review."}
