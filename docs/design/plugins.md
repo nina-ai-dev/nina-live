@@ -72,6 +72,15 @@ needs the rules' gate: no calls, no messages sent, no payments.
 | Office | Office Worker, Google Services, Communicator | the secretary |
 | Kitchen | Chef | experimental |
 
+**The devices a plugin is deployed on (2026-12-19).** The user: "we need the tag in plugin, which is reflected in
+marketplace, and installation on device should match this tag." A plugin's `plugin.yaml` says `targets`: `host` (a
+computer of her own, a Pi or a PC: cmd/nina), `android` (her app on a phone or tablet), `ios` (her app on an iPhone or
+iPad, when she runs there). Its marketplace entry carries a copy (nina-plugins check.py keeps the two the same). A
+deployment says what it is (`Backends.Target`); her store offers only the plugins for it and refuses another's
+install, by its entry before the fetch and by its plugin.yaml after (market/targets.go). Today `host` is for a computer
+only, `nina-android` for Android only, the rest for both. `needs` stays for what a deployment has (a Home Assistant,
+Android's action set), not for which device it is.
+
 **Nina with Home Assistant is a deployment variant, not a change to Home Assistant.** Home
 Assistant runs as it is. acasa, renamed nina-ha-integration (2026-11-28; nina-kiosk since 2026-12-09), becomes that variant's pages, which compose Nina (the presenter: her
 face, voice, cards) with Home Assistant's dashboards, plus its install scripts. What it holds of
