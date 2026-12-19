@@ -212,13 +212,13 @@ func TestNinaIsAPersonaPluginAndTheProtocolNamesWhoIsHere(t *testing.T) {
 	voice := filepath.Join("..", "prompts", "voice.md")
 	nina, _ := ninaOf(dir)
 	hers, err := charterWith([]byte(nina.CharacterMD), nina.Said, filepath.Dir(voice), voice, "", "", "", nil)
-	if err != nil || !strings.Contains(hers, "SYSTEM is you, Nina") || !strings.Contains(hers, `("Nina.", "Hey Nina.")`) {
+	if err != nil || !strings.Contains(hers, "You are Nina: one voice") || !strings.Contains(hers, `("Nina.", "Hey Nina.")`) {
 		t.Errorf("Nina's charter: %v", err)
 	}
 	elio := "# Elio\n\n{{premises.intro}}\n\nYou're covering for Nina today.\n"
 	his, err := charterWith([]byte(elio), "Elio", filepath.Dir(voice), voice, "", "", "", nil)
-	if err != nil || !strings.Contains(his, "SYSTEM is you, Elio") || !strings.Contains(his, `("Elio.", "Hey Elio.")`) ||
-		!strings.Contains(his, "You are Elio.") || strings.Contains(his, "SYSTEM is you, Nina") || strings.Contains(his, "{{") {
+	if err != nil || !strings.Contains(his, "You are Elio: one voice") || !strings.Contains(his, `("Elio.", "Hey Elio.")`) ||
+		!strings.Contains(his, "You are Elio.") || strings.Contains(his, "You are Nina: one voice") || strings.Contains(his, "{{") {
 		t.Errorf("a stand-in's charter: %v\n%s", err, his)
 	}
 }

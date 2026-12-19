@@ -158,7 +158,14 @@ func (k *Core) ConfirmSaysTaken(via, words string, taken func()) (answered bool,
 	if taken != nil {
 		taken()
 	}
-	return true, k.answerConfirm(a, choice, via)
+	became = k.answerConfirm(a, choice, via)
+	// her voice's turn takes what became of it in its own context (the caller's, with taken): the note saying it again
+	// is withdrawn, never a NOTE turn later (claudia, G6 on Pascal: "it is already done" came as its own turn twice,
+	// minutes after, and "That's taken care of. Otherwise, your to-do list is empty." over a read of two items)
+	if taken != nil && k.View != nil {
+		k.View.Withdraw(doneKey(a.ID))
+	}
+	return true, became
 }
 
 // ConfirmFromLater: ConfirmFrom for words a plugin hands her while it is running (a channel's message, its chat_in):
@@ -284,8 +291,8 @@ func (k *Core) settle(a *asking, choice, became, why string) string {
 	}
 	// done already, by her host: the deed in words reads as an order ("draft a mail to …"), so it says it is done and
 	// that nothing is to be called (Pascal, 2026-12-13, case 10: the voice drafted again by the name)
-	k.View.Say("security", "important", fmt.Sprintf("The person said yes, and it is already done (call nothing for it, "+
-		"not again): you were to %s. Tell them in a few words that it is done.", h.What))
+	k.View.SayKey("security", "important", doneKey(a.ID), fmt.Sprintf("The person said yes, and it is already done (call "+
+		"nothing for it, not again): you were to %s. Tell them in a few words that it is done.", h.What))
 	return "Done on the yes: " + h.What + "."
 }
 
@@ -301,6 +308,10 @@ func (k *Core) close(a *asking) {
 
 // askKey: the key of a held call's question to her voice (view SayKey, Withdraw).
 func askKey(id string) string { return "ask:" + id }
+
+// doneKey: the key of the note that a held call went on the yes (settle): withdrawn when her voice is told it with
+// the answer's own turn (ConfirmSaysTaken).
+func doneKey(id string) string { return "done:" + id }
 
 // ConfirmCards: the questions open now, each a card with yes, no and always (her plans' card).
 func (k *Core) ConfirmCards() []metishome.ChoiceCard {

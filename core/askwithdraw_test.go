@@ -77,3 +77,40 @@ func TestAnAnsweredQuestionLeavesHerVoice(t *testing.T) {
 		t.Fatalf("answered, its question still with her voice: withdrawn %v", v.withdrawn)
 	}
 }
+
+// A yes taken in her voice's own turn (ConfirmSaysTaken, its context told what became of it) withdraws the note that
+// says it is done, so it never comes later as a turn of its own (claudia, G6 on Pascal: "it is already done" came as
+// a NOTE twice, minutes after, and she said "That's taken care of" over a read of the list). CONTROL: a yes from a
+// message (ConfirmFrom: no voice turn of hers) keeps the note.
+func TestAYesTakenInHerTurnWithdrawsItsDoneNote(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	v := &keyedVoice{keyed: map[string]string{}}
+	r.k.SetVoice(v)
+	hold := func(id string) {
+		r.k.HoldForConfirmation(Held{ID: id, Demander: "provider", Plugin: "google", Tool: "google_doc_share", Deed: "publish",
+			Class: "record", What: "share the document Nina test with one person", Answer: func(string) (string, error) { return "done", nil }})
+	}
+	hold("d-1")
+	if ok, _ := r.k.ConfirmSaysTaken(ViaRoom, "Yes.", func() {}); !ok {
+		t.Fatal("not answered")
+	}
+	v.mu.Lock()
+	_, kept := v.keyed[doneKey("d-1")]
+	gone := slices.Contains(v.withdrawn, doneKey("d-1"))
+	v.mu.Unlock()
+	if kept || !gone {
+		t.Fatalf("the done note of a yes in her turn: kept %v, withdrawn %v", kept, v.withdrawn)
+	}
+	hold("d-2")
+	if !r.k.ConfirmFrom(ViaRoom, "Yes.") {
+		t.Fatal("CONTROL: not answered")
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if _, kept := v.keyed[doneKey("d-2")]; !kept {
+		t.Fatalf("CONTROL: a yes from elsewhere keeps its note: %v", v.keyed)
+	}
+}

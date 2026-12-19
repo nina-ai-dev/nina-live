@@ -51,7 +51,7 @@ func (s *stageNews) shown(d map[string]any) {
 	line := ""
 	if steps {
 		what, _ := d["show"].(string)
-		line = "Your screen shows the " + what + " now: while they are shown, a bare next, previous, pause, play or close, " +
+		line = "Your screen shows the " + what + " now: while they are shown, a bare next, previous, again, pause, play or close, " +
 			"and \"it\" with no thing named (\"next one\", \"go back\", \"pause it\", \"play it again\", \"close it\"), is " +
 			"about them: your screen tool's (show next, previous, pause, play, close), not another card's (the music, a " +
 			"device, a recipe) unless the person names it."
