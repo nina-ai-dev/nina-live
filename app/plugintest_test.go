@@ -9,12 +9,14 @@ import (
 // a check of its own answers with it; one without, with what her host knows of it, in her words. CONTROL:
 // home-assistant's own Test (its card's) is answered by its own check, unchanged.
 func TestEveryPluginAnswersItsTest(t *testing.T) {
+	office := &binding{} // premises that admit host alone
+	office.Premises, office.Plugin, office.Composition, office.Tasks.Plugins = "office", "office-worker", "c", []string{"host"}
 	for _, c := range []struct {
 		h    pluginHealth
 		want string
 	}{
 		{pluginHealth{Name: "prana", Off: true, Process: true, State: "stopped"}, "prana is off: On turns it back on."},
-		{pluginHealth{Name: "feeds", NotStarted: "the office premises (office-worker) do not admit it"},
+		{pluginHealth{Name: "feeds", NotStarted: premisesRefuse(office)("feeds")}, // her premises' words, whole
 			"feeds is not started: the office premises (office-worker) do not admit it."},
 		{pluginHealth{Name: "kitchen", Process: true, State: "ready", Tools: 4, Unset: []string{"Mealie's address"}},
 			"kitchen is waiting for its settings: Mealie's address."},

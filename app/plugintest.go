@@ -18,7 +18,7 @@ import (
 type pluginHealth struct {
 	Name       string
 	Off        bool     // turned off on its card
-	NotStarted string   // why her premises keep it from starting ("": started, or nothing keeps it)
+	NotStarted string   // her premises' words when they keep it from starting ("not started: …"; "": nothing keeps it)
 	Process    bool     // it runs (a module or a process of its own); false: rules, premises or a persona only
 	State      string   // its supervisor's: starting, ready, restarting, failed, stopped
 	Err        string   // its last error
@@ -35,7 +35,7 @@ func (h pluginHealth) words() string {
 	case h.Off:
 		return fmt.Sprintf("%s is off: On turns it back on.", h.Name)
 	case len(h.NotStarted) > 0:
-		return fmt.Sprintf("%s is not started: %s.", h.Name, strings.TrimSuffix(h.NotStarted, "."))
+		return fmt.Sprintf("%s is %s.", h.Name, h.NotStarted) // her premises' own words (premisesRefuse)
 	case len(h.Unset) > 0:
 		return fmt.Sprintf("%s is waiting for its settings: %s.", h.Name, strings.Join(h.Unset, ", "))
 	case !h.Process:
