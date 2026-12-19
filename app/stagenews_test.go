@@ -44,7 +44,8 @@ func TestWhatHerStageShowsIsToldToHerVoice(t *testing.T) {
 		t.Fatalf("CONTROL: the forecast graph told %q", v.context)
 	}
 	s.shown(map[string]any{"show": "photos", stage.Steps: true})
-	if !strings.Contains(v.context, "shows the photos") || !strings.Contains(v.context, "your screen tool's") {
+	if !strings.Contains(v.context, "shows the photos") || !strings.Contains(v.context, "your screen tool's") ||
+		!strings.Contains(v.context, `"close it"`) {
 		t.Fatalf("the photos shown: her voice was told %q", v.context)
 	}
 	s.shown(map[string]any{"show": "next"})

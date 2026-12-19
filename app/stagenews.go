@@ -16,7 +16,8 @@ import (
 //
 // And while the stage shows what is gone through (videos, photos: stage.Steps), a bare "next one", "previous",
 // "pause" is told to be her screen tool's: with the photos shown, "Next one." went to the music's card (SOMETHING) and
-// to the kitchen's (NEXT), twice in four (Pascal, R10 S2, household's image bound).
+// to the kitchen's (NEXT), twice in four (Pascal, R10 S2, household's image bound); and "it" with no thing named
+// ("Close it." went to the devices' OFF with it, "Pause it." to the music's STOP: claudia, G6 S1/S3).
 type stageNews struct {
 	mu    sync.Mutex
 	voice func() core.Voice
@@ -50,9 +51,10 @@ func (s *stageNews) shown(d map[string]any) {
 	line := ""
 	if steps {
 		what, _ := d["show"].(string)
-		line = "Your screen shows the " + what + " now: while they are shown, a bare next, previous, pause or play " +
-			"(\"next one\", \"go back\", \"stop it\") is about them: your screen tool's (show next, previous, pause, play), " +
-			"not another card's (the music, a recipe) unless the person names it."
+		line = "Your screen shows the " + what + " now: while they are shown, a bare next, previous, pause, play or close, " +
+			"and \"it\" with no thing named (\"next one\", \"go back\", \"pause it\", \"play it again\", \"close it\"), is " +
+			"about them: your screen tool's (show next, previous, pause, play, close), not another card's (the music, a " +
+			"device, a recipe) unless the person names it."
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
