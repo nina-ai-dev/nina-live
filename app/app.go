@@ -1011,6 +1011,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	k.SetupView, a.Setup.Changed = a.Setup.View, k.SetupChanged    // each step and check: her screens told
 	if a.Market = newMarket(c, a.Setup.Restart); a.Market != nil { // the plugin marketplaces (market.go): plugin_… actions
+		a.Market.restarting = func() { // her voice, until her start a few seconds away: no deed, and none claimed
+			if v := k.Voice(); v != nil {
+				v.Context("restarting", restartingWords)
+			}
+		}
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
 		a.Market.st.Has = b.Has
 		a.Market.st.Target = b.Target
@@ -1532,6 +1537,10 @@ func (a *App) Start(ctx context.Context) error {
 	go k.Run(ctx, c.Home.Beat)
 	return nil
 }
+
+// restartingWords: her voice's live context while she is about to start again (marketUI restartSoon).
+const restartingWords = "You start again in a few seconds, to take a new skill: until then do nothing the person asks, and " +
+	"never say anything is done, set, added, sent or turned on. Say you will do it in a moment, once you are back."
 
 // readsOffered: the names of her voice's reads (Bound: they change nothing) that it declares, each while it is
 // offered (tools.Offer: news, mail, contacts only while a plugin provides them), in the reads' order.

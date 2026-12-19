@@ -23,6 +23,9 @@ import (
 type marketUI struct {
 	st       *market.Store
 	restart  func()
+	// restarting: told when a start of hers is a few seconds away (restartSoon): her voice, until then, does no deed
+	// and claims none (nil: nobody told)
+	restarting func()
 	Changed  func()
 	dir      func(name string) string // where a plugin of hers is loaded from ("": not loaded)
 	has      []string                 // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
@@ -168,7 +171,7 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			// the upgrade of a plugin she ships: the one she ships is hers again from her start
 			when := "her next start"
 			if m.restart != nil {
-				go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+				m.restartSoon()
 				when = "a start in a few seconds"
 			}
 			said = fmt.Sprintf("%s uninstalled; she runs the one she ships again, from %s", arg, when)
@@ -399,7 +402,7 @@ func (m *marketUI) install(spec string) (string, error) {
 		}
 		when := "she runs it from her next start"
 		if m.restart != nil {
-			go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+			m.restartSoon()
 			when = "she starts again in a few seconds, with it"
 		}
 		return fmt.Sprintf("%s %s installed from %s, in place of the one she ships (%s); %s", in.Name, in.Version, in.Identity(), mine, when), nil
@@ -509,12 +512,22 @@ func (m *marketUI) takePlace() string {
 	if m.restart == nil {
 		return fmt.Sprintf("; she runs %s at her next start", whose)
 	}
-	go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+	m.restartSoon()
 	return fmt.Sprintf("; she starts again in a few seconds, with %s", whose)
 }
 
 // HomeRestartAfter: her screens told before she starts again to wire her home (setup.RestartAfter's reason).
 var HomeRestartAfter = 4 * time.Second
+
+// restartSoon: she starts again in HomeRestartAfter, her voice told so first (restarting): the turn said meanwhile
+// meets a voice whose tools are about to change (metis-releaser's kitchen trial, Pocket 190: "put oat milk and two
+// lemons on the shopping list" in that window, no call made, and she said "I've added…").
+func (m *marketUI) restartSoon() {
+	if m.restarting != nil {
+		m.restarting()
+	}
+	go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+}
 
 // wireHome: a provider of her home (plugin.yaml's home: true) installed, upgraded or turned on while she runs, and
 // not wired into it: her home is put together at her start (startRemoteHome: its map, its devices, its readings
@@ -528,7 +541,7 @@ func (m *marketUI) wireHome(name string, home bool) string {
 	if m.restart == nil {
 		return "; her home is wired at her next start"
 	}
-	go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+	m.restartSoon()
 	return "; she starts again in a few seconds to wire her home"
 }
 
@@ -564,7 +577,7 @@ func (m *marketUI) wireReads(proc Process, ok bool, before map[string]bool) stri
 	if m.restart == nil {
 		return "; its reads are her voice's at her next start"
 	}
-	go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+	m.restartSoon()
 	return "; she starts again in a few seconds, to take its reads"
 }
 
@@ -837,7 +850,7 @@ func (m *marketUI) follow() []string {
 	}
 	if rerun && m.restart != nil {
 		log.Printf("plugins: the image she runs moved: she starts again, with it")
-		go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+		m.restartSoon()
 	}
 	return done
 }

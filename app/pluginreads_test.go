@@ -114,3 +114,24 @@ func TestAFacilityNotOfferedBeforeStartsHerAgain(t *testing.T) {
 		t.Fatalf("CONTROL: news offered already: %q, or a start", s)
 	}
 }
+
+// A start of hers a few seconds away is told to her voice first (metis-releaser's kitchen trial, Pocket 190: in that
+// window "put oat milk and two lemons on the shopping list" made no call, and she said "I've added…"): the line says
+// to do nothing and claim nothing until she is back. CONTROL: a plugin that brings no read tells nothing.
+func TestHerVoiceIsToldOfAStartAboutToCome(t *testing.T) {
+	told := 0
+	m := &marketUI{restart: func() {}, restarting: func() { told++ }}
+	old := HomeRestartAfter
+	HomeRestartAfter = 0
+	defer func() { HomeRestartAfter = old }()
+	if s := m.wireReads(Process{Tools: []wasmplug.Tool{{Name: "kitchen_items"}}}, true, nil); s != "" || told != 0 {
+		t.Fatalf("CONTROL: no read, nothing told: %q, told %d", s, told)
+	}
+	feeds := Process{Provides: Provides{News: []string{"headlines"}}}
+	if s := m.wireReads(feeds, true, map[string]bool{"news": false}); !strings.Contains(s, "starts again") || told != 1 {
+		t.Fatalf("a start to come: %q, told %d", s, told)
+	}
+	if !strings.Contains(restartingWords, "never say anything is done") {
+		t.Fatalf("its words: %q", restartingWords)
+	}
+}
