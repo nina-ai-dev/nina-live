@@ -2,11 +2,13 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -137,5 +139,80 @@ func TestAHeldDeedAsksItsQuestionOnce(t *testing.T) {
 		if err := r.k.ConfirmTap(r.k.ConfirmCards()[0].ID, ConfirmNo); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// her home domain's doubted request: the same (its quote rides in its arguments, from her home tool's call)
+	for i, c := range []struct {
+		who   string
+		args  map[string]any
+		notes int
+	}{
+		{"her voice's turn", map[string]any{"summary": "invented rehearsal", "force": "request", "quote": "none"}, 0},
+		{"a step with no turn behind it (CONTROL)", map[string]any{"summary": "invented rehearsal"}, 1},
+	} {
+		before := notes()
+		q := metishome.Request{ID: fmt.Sprintf("q%d", i), Domain: "agenda", Verb: "home_agenda", Args: c.args}
+		r.k.askRules(q, ontolink.Ticket{Deed: deed, Class: class})
+		if !slices.Contains(r.k.Asking(), "r-"+q.ID) {
+			t.Fatalf("%s: no card (%v)", c.who, r.k.Asking())
+		}
+		n := 0
+		r.v.mu.Lock()
+		for _, s := range r.v.notes[before:] {
+			if strings.HasPrefix(s, "important+ask: ") {
+				n++
+			}
+		}
+		r.v.mu.Unlock()
+		if n != c.notes {
+			t.Fatalf("%s: %d notes asked it, want %d", c.who, n, c.notes)
+		}
+		if err := r.k.ConfirmTap(ConfirmCard+"r-"+q.ID, ConfirmNo); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The second yes (nina-controller's design; the office harness, 2026-12-19: after "Yes, remove it." did not count,
+// "Yes." went as a new request): while a hold's question is open her words go to it first; a yes that does not count
+// is refused again with the same words, and the one question still waits, never a second. CONTROL: with no question
+// open, the same words answer nothing (a new request, the voice's as any turn).
+func TestASecondYesThatDoesNotCountGoesToTheSameQuestion(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	var yeses int
+	h := Held{ID: "x-1", Demander: "rules", Plugin: "google-services", Tool: "google_calendar_remove", Deed: "remove",
+		Class: "appointment", What: "remove the appointment: summary “invented rehearsal”",
+		Answer: func(choice string) (string, error) {
+			if choice == ConfirmNo {
+				return "", nil
+			}
+			yeses++
+			return "", ErrNotTheirs // an office: not the administrator's yes
+		}}
+	if got := r.k.HoldForConfirmation(h); got != "asked" {
+		t.Fatalf("held: %s", got)
+	}
+	var first string
+	for i, words := range []string{"Yes, remove it.", "Yes."} {
+		answered, became := r.k.ConfirmSays(ViaRoom, words)
+		if !answered || !strings.Contains(became, "does not count") || !slices.Equal(r.k.Asking(), []string{"x-1"}) {
+			t.Fatalf("%q: answered %v %q, open %v", words, answered, became, r.k.Asking())
+		}
+		if i == 0 {
+			first = became
+		} else if became != first {
+			t.Fatalf("the second yes in other words: %q, first %q", became, first)
+		}
+	}
+	if yeses != 2 || len(r.k.ConfirmCards()) != 1 {
+		t.Fatalf("yeses %d, cards %v", yeses, r.k.ConfirmCards())
+	}
+	if answered, _ := r.k.ConfirmSays(ViaRoom, "No."); !answered || len(r.k.Asking()) != 0 {
+		t.Fatalf("the no: %v, open %v", answered, r.k.Asking())
+	}
+	if answered, became := r.k.ConfirmSays(ViaRoom, "Yes."); answered || became != "" || yeses != 2 {
+		t.Fatalf("CONTROL: no question open, and \"Yes.\" answered one: %v %q", answered, became)
 	}
 }

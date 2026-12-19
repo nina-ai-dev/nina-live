@@ -25,9 +25,15 @@ const Owner = "owner"
 // askRules opens her rules' question for a doubted request: the exact deed said and on every screen; a person's yes
 // (only the administrator's where her premises say so: an office is on trust) releases the request as it was asked,
 // once, while it waits; a no, or nobody, leaves it.
+//
+// A person's turn behind the request (its quote, from her home tool's call) hears the question in the call's own
+// result (ontolink Outcome.Asking): no note asks it again (Held.Spoken, F4b: the office harness, 2026-12-19, "I need
+// fresh consent… Shall I go ahead?" then "Shall I remove…?").
 func (k *Core) askRules(q metishome.Request, t ontolink.Ticket) {
 	what := heldWords(t.Deed, t.Class, q.Args)
+	quote, _ := q.Args["quote"].(string)
 	k.HoldForConfirmation(Held{ID: "r-" + q.ID, Demander: "rules", Plugin: q.Domain, Tool: q.Verb, Deed: t.Deed, Class: t.Class, What: what,
+		Spoken: len(quote) > 0,
 		Answer: func(choice string) (string, error) {
 			if choice == ConfirmNo {
 				return "", nil // left: it waits no more than its time
