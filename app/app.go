@@ -733,7 +733,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	reads = append(reads, tiedBuiltins(b.Tools, b.Builtins, k.JudgeDeedIn, stdlog.Printf, k.HoldDoubted)...) // a builtin's by its adapter
 	news := &stageNews{voice: k.Voice} // the person's ✕ on her stage, told to her voice (stagenews.go)
 	reads = append(reads, stage.Tool(yt, b.Albums, func(d map[string]any) {
-		news.shown()
+		news.shown(d)
 		if stageLog != nil {
 			stageLog("stage", d)
 		}

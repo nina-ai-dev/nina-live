@@ -17,6 +17,11 @@ import (
 //
 // albums lists the Google Photos albums there are (nil: not checked): an album asked for by name is
 // looked up first, so she knows when it is not there (the screen alone had said "no album").
+// Steps: a stage event's field, whether what it puts on the stage is gone through with next and previous (videos,
+// photos: true; the forecast graph, a close: false). A step on what is shown (next, pause, full…) has none: what is
+// shown stays.
+const Steps = "steps"
+
 func Tool(yt registry.Videos, albums func(context.Context) ([]string, error), stage func(map[string]any)) tasks.Tool {
 	return tasks.Tool{Name: "screen", Domain: "screen",
 		Description: "Show something large on Nina's screen, over its right side, until it is closed: videos (her own playlist; " +
@@ -36,17 +41,17 @@ func Tool(yt registry.Videos, albums func(context.Context) ([]string, error), st
 			str := func(k string) string { s, _ := a[k].(string); return strings.TrimSpace(s) }
 			switch str("show") {
 			case "close":
-				stage(map[string]any{"show": "close"})
+				stage(map[string]any{"show": "close", Steps: false})
 				return "done", "closed"
 			case "weather": // her forecast graph on her screens (the user, 2026-11-29: asking is the only way to see it)
-				stage(map[string]any{"show": "weather"})
+				stage(map[string]any{"show": "weather", Steps: false})
 				return "done", "the forecast graph is on the screen; say the weather in a few words"
 			case "next", "previous", "pause", "play", "full", "window": // on what the stage shows (its ⏭ ⏮ ⏸ ▶ ⤢)
 				stage(map[string]any{"show": str("show")})
 				return "done", map[string]string{"next": "the next one is on the screen", "previous": "the previous one is on the screen",
 					"pause": "paused", "play": "playing", "full": "it fills the screen now", "window": "back in its card"}[str("show")]
 			case "photos":
-				ev := map[string]any{"show": "photos"}
+				ev := map[string]any{"show": "photos", Steps: true}
 				al := str("album")
 				if al != "" && albums != nil {
 					have, err := albums(ctx)
@@ -68,7 +73,7 @@ func Tool(yt registry.Videos, albums func(context.Context) ([]string, error), st
 				return "done", "the photos are on the screen" + map[bool]string{true: " (the album " + al + ")", false: ""}[al != ""] +
 					"; the person can close them with ✕"
 			case "videos":
-				ev := map[string]any{"show": "videos"}
+				ev := map[string]any{"show": "videos", Steps: true}
 				what := "her playlist"
 				if yt == nil && (str("query") != "" || str("playlist") != "") {
 					return "error", "no videos here: the Google plugin (its YouTube) is not on this machine"

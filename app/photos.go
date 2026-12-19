@@ -44,7 +44,8 @@ func pickTool(p Photos, show func(kind string, d map[string]any), note func(leve
 		Description: "Add photos to one of Nina's albums from the person's Google Photos: shows a QR code (and its link) " +
 			"on her screen; the person scans it, picks photos and presses Done; she copies them into the album and says how many. " +
 			"Photos a friend shared as an album with Nina's Google account are picked the same way (accepted first in Google " +
-			"Photos; the copies stay when the friend stops sharing). Only when the person asks to add or bring photos.",
+			"Photos; the copies stay when the friend stops sharing). Only when the person asks to add, bring or pick new photos: never to show them (seeing the photos is your screen " +
+			"tool's alone; a picker's QR over them hides them).",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"album": map[string]any{"type": "string", "description": "the album's name (default Nina's gallery)"}}},
 		Call: func(ctx context.Context, a map[string]any) (string, string) {
