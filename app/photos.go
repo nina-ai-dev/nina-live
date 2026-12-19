@@ -84,6 +84,10 @@ func pickTool(p Photos, show func(kind string, d map[string]any), note func(leve
 		}}, cancel
 }
 
+// Every state of a picking names its id (as its open does): a picking replaced by a new one says "cancelled" after the
+// new one's "open" (its wait ends on its own goroutine), and her screen closes only the picking it shows (Pascal,
+// 2026-12-19, R10 S4: the replaced one's id-less "cancelled" closed the new QR at once).
+//
 // pickPoll: how often a picking is asked whether the person is done; pickFails: polls failing in a row that end it.
 var pickPoll, pickFails = 5 * time.Second, 6
 
@@ -96,7 +100,7 @@ func waitPicking(ctx context.Context, p Photos, s registry.PickerSession, album 
 	for time.Now().Before(end) {
 		select {
 		case <-ctx.Done():
-			show("photos_pick", map[string]any{"state": "cancelled", "album": album})
+			show("photos_pick", map[string]any{"id": s.ID, "state": "cancelled", "album": album})
 			return
 		case <-time.After(pickPoll):
 		}
@@ -112,7 +116,7 @@ func waitPicking(ctx context.Context, p Photos, s registry.PickerSession, album 
 			nlog.ReportDiagnostic(ctx, "photos", "poll picker", err.Error())
 			show("photos_pick_poll", map[string]any{"album": album, "id": s.ID, "poll": polls, "error": err.Error()})
 			if fails >= pickFails {
-				show("photos_pick", map[string]any{"state": "failed", "album": album, "error": "The photo service did not answer: " + err.Error()})
+				show("photos_pick", map[string]any{"id": s.ID, "state": "failed", "album": album, "error": "The photo service did not answer: " + err.Error()})
 				note("important", "I couldn't follow the photo picker: the photo service did not answer.")
 				return
 			}
@@ -125,18 +129,18 @@ func waitPicking(ctx context.Context, p Photos, s registry.PickerSession, album 
 		if !cur.Done {
 			continue
 		}
-		show("photos_pick", map[string]any{"state": "copying", "album": album})
+		show("photos_pick", map[string]any{"id": s.ID, "state": "copying", "album": album})
 		copyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Minute)
 		n, err := p.CopyPicked(copyCtx, s.ID, album)
 		cancel()
 		if err != nil {
 			nlog.ReportDiagnostic(ctx, "photos", "copy selection", err.Error())
 			show("photos_pick_poll", map[string]any{"album": album, "id": s.ID, "step": "copy", "copied": n, "error": err.Error()})
-			show("photos_pick", map[string]any{"state": "failed", "album": album, "copied": n, "error": "The photo service couldn't copy all the photos."})
+			show("photos_pick", map[string]any{"id": s.ID, "state": "failed", "album": album, "copied": n, "error": "The photo service couldn't copy all the photos."})
 			note("important", fmt.Sprintf("I copied %d of the photos into %s before the photo service stopped.", n, album))
 			return
 		}
-		show("photos_pick", map[string]any{"state": "done", "album": album, "copied": n})
+		show("photos_pick", map[string]any{"id": s.ID, "state": "done", "album": album, "copied": n})
 		if n == 0 {
 			note("important", fmt.Sprintf("The picker came back with no photos: nothing was added to %s.", album))
 			return
@@ -144,5 +148,5 @@ func waitPicking(ctx context.Context, p Photos, s registry.PickerSession, album 
 		note("important", fmt.Sprintf("I added %d photos to %s.", n, album))
 		return
 	}
-	show("photos_pick", map[string]any{"state": "expired", "album": album})
+	show("photos_pick", map[string]any{"id": s.ID, "state": "expired", "album": album})
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -123,5 +124,57 @@ func TestAPickerThatCannotBeFollowedEndsOnHerScreen(t *testing.T) {
 	}
 	if s, _ := run(&stuckPhotos{}, 50*time.Millisecond); strings.Join(s, ",") != "open,cancelled" {
 		t.Errorf("cancelled: %v", s)
+	}
+}
+
+// manyPhotos: each picking a new session (s1, s2, …), none ever Done.
+type manyPhotos struct {
+	fakePhotos
+	n int
+}
+
+func (f *manyPhotos) NewPicking(context.Context) (registry.PickerSession, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.n++
+	id := fmt.Sprintf("s%d", f.n)
+	return registry.PickerSession{ID: id, URI: "https://photos.google.com/picker/" + id}, nil
+}
+func (f *manyPhotos) Picking(_ context.Context, id string) (registry.PickerSession, error) {
+	return registry.PickerSession{ID: id}, nil
+}
+
+// TestAReplacedPickingsEndNamesItself: Add photos again while a picking waits: the old one's "cancelled" comes after
+// the new one's "open" (Pascal, 2026-12-19, R10 S4) and names the old session, so her screen keeps the new QR.
+// CONTROL: the open of each names its own session.
+func TestAReplacedPickingsEndNamesItself(t *testing.T) {
+	f := &manyPhotos{}
+	var mu sync.Mutex
+	var evs []string
+	tool, cancel := pickTool(f, func(kind string, d map[string]any) {
+		if kind != "photos_pick" {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		id, _ := d["id"].(string)
+		evs = append(evs, d["state"].(string)+" "+id)
+	}, func(_, _ string) {})
+	defer cancel()
+	tool.Call(context.Background(), map[string]any{})
+	tool.Call(context.Background(), map[string]any{})
+	for i := 0; i < 50; i++ {
+		mu.Lock()
+		n := len(evs)
+		mu.Unlock()
+		if n >= 3 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(evs, ",") != "open s1,open s2,cancelled s1" {
+		t.Fatalf("her screen was told %v; want the replaced picking's end to name s1", evs)
 	}
 }
