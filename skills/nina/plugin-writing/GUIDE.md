@@ -22,6 +22,16 @@ Two kinds of plugin, one path:
 - an **agent-loop plugin** gives her tasks' agent (pi-core) tools for a field she had none for (travel). Ideas for
   these come from OpenClaw's skills; the code never does (see step 1).
 
+**What a plugin may be (2026-12-19, nina-narratives `methodology/PREMISES-AND-ROLES.md`).** Mechanical (a device
+provider, a sensor, a service: tools and discovery, no behaviour) or a field of its own whose rules need nothing of
+her but her world and being asked (the kitchen; the household's rules over a home's devices). Never a part of her
+personality (when she speaks, keeps a promise, brings something up), and never a plugin that only switches a
+behaviour of hers on: that is a setting. A plugin brings no charter, role, premises, principals or list of plugins
+she may use; `binds:` is history (read as `skill:` until no plugin has one). A plugin whose rules are a whole image
+says `skill: {composition: …/composition.yaml, day: …}` and ships the image built and certified (household,
+personality); the widest installed image runs. A device plugin does nothing without the household's rules, so its
+marketplace entry says `"brings": ["household"]` and an install brings it.
+
 ## The order
 
 | Step | Where | Done when |
@@ -353,7 +363,7 @@ reads ports is deployed.
 Nothing changes in nina-live for an agent-loop plugin. The path: `plugin_install <name>@<marketplace>` takes the
 folder at the listed commit and the `.wasm` from the release; her supervisor loads the module with no restart and
 serves MCP for it; `listTools` passes its tools through the adapter; each task gets the tools of the plugins ready
-then (`Tasks.SetCatalog`), less what her premises refuse.
+then (`Tasks.SetCatalog`): every installed plugin's tools, no place keeps one out.
 
 Prove it on the host before any device: a local marketplace folder (`.nina-plugin/marketplace.json` with
 `"source": "./plugins/<name>"`, the plain-Go wasm in its `bin/`), installed in an app test as
@@ -363,7 +373,7 @@ case for the test suite (`test-suite/GUIDE.md`): send it to its queue.
 ## 6. Release and listing
 
 `version:` in `plugin.yaml` equals the tag; the release workflow builds the TinyGo module. Then the marketplace
-entry (name, version, the commit's sha) in nina-plugins, checked with
+entry (name, version, the commit's sha; `brings` for a device plugin) in nina-plugins, checked with
 `scripts/check.py . --fetch --ontology <nina-narratives>/ontology`. Creating a public repository and publishing are
 the maintainer's word.
 

@@ -1,41 +1,42 @@
+# Nina for someone new, or a machine with another job
 
-# Giving Nina a role
+_When:_ setting Nina up for a new person or giving a machine a different job (a home, a studio's desk): her
+per-machine configs (~/.config/nina), the plugins to install, and which accounts, calendars, lists and channels she
+uses there. Also when a request works on one machine and not another because a plugin or a target is missing.
 
-_When:_ Adapt Nina to a new role or place (a home, an office secretary, another person) — her per-machine configs (~/.config/nina), her role's workspace in nina-narratives (workspaces/<role>), and which Google account, calendars, lists and channels the role uses. Use when deploying Nina for someone new, giving a machine a different job, or when a request works on one machine and not another because the role lacks a target.
+There are no roles (nina-narratives `methodology/PREMISES-AND-ROLES.md`, 2026-12-19). Nina is the same person
+everywhere; what she can do on a machine is the plugins installed there, and the widest image among them runs. This
+folder keeps its name; what it described as a role (a `role` file, a workspace per place, role dashboards) is history.
 
-nina-live is the persona; a **role** is its adaptation to one place. The office machine
-(`pero`, role `secretary`) is the worked example next to the home (`Pascal`, no role file).
+## The parts
 
-## The four parts of a role
+1. **Configs** (the machine's `~/.config/nina`: nina-core writes a pair at her first start, never again; start from
+   it): `nina.yaml`, the core (catalog root, tasks, search, `agenda:` targets for this machine's calendars and lists,
+   `music.languages`, `youtube`, its `plugins:`, where nina-core lists her personality `shipped: true`), and
+   `dialogue.yaml` (sound devices, models, vocabulary, wake word, panel). They are the machine's own (no repository
+   holds them since 2026-12-10); keep a copy before a change. A `role:` line is no longer read (her log says so once).
+2. **Plugins** (her skills, from her Plugins card or `nina-plugin install`): a device plugin for each kind of device
+   there (Home Assistant, Tuya, Prana; each brings household, the rules for behaving with them); Google Services for
+   the person's agenda, mail and documents; communication for a WhatsApp number; kitchen, travel, feeds, search as
+   wanted. Her personality comes with her. A studio's desk and a home differ only in what is installed and in the
+   accounts below.
+3. **Accounts and credentials**: the place's own Google account and Cloud project, its own WhatsApp number if any;
+   skills under `nina/credentials`.
+4. **Screens**: her panel's pages (nina-kiosk `ha-ui/www/nina`) on a Pi kiosk, a tablet or a browser. Home
+   Assistant's dashboards and the per-role dashboards are retired (nina-kiosk tag `ha-integration-last`).
 
-1. **Configs** (the machine's `~/.config/nina`: nina-core writes a pair at her first start, never again — start from it):
-   - `nina-HOST.yaml`: the core (catalog root, Home Assistant url + token file, tasks, search, MCP,
-     `agenda:` targets → this place's entities, `music.languages`, `youtube`, `whatsapp`);
-   - `HOST.yaml`: the dialogue (sound devices, models, vocabulary for the place, wake word, panel).
-   They are the machine's own (no repository holds them since 2026-12-10); keep a copy before a change.
-2. **Dashboards** (retired with Home Assistant's dashboards, nina/ha-dashboards; at nina-kiosk's tag `ha-integration-last`): `ha-ui/roles/ROLE/dashboards/<name>.yaml` replaces `ha-ui/dashboards/<name>.yaml`
-   of the same name; others stay the home's. `echo ROLE > ~/.config/nina/role` on the machine;
-   `cmd/ha-ui` (and every update) reads it (`-role` overrides). The office drops the home's lights
-   and air cards and shows its account's calendar, tasks and WhatsApp group.
-3. **Rules** (her catalog for the role): not in the machine's configs. A role is a workspace of nina-narratives
-   (`workspaces/home`, `workspaces/office`: its composition, capacity and director instance over the
-   shared units), formalized and gated there. The core config's `home.root` points at it.
-   (Until nina-live takes its members from a composition, every machine runs nina-live's
-   `catalog/`; see nina-narratives `RUNTIME.md`.)
-4. **Accounts and credentials**: the role's own Google account and Cloud project, its own WhatsApp
-   number if any — skills under `nina/credentials`.
+## Decide with the person
 
-## Decide per role (ask the person)
-
-- Which Google account (her calendar, the person's calendar read-only, task list)?
-- Which lists exist? A target with no entity is refused, and said: the office needs no shopping list.
+- Which Google account (her calendar, the person's calendar read only, the task list)?
+- Which lists exist? A target with no entity is refused, and said: a desk needs no shopping list.
 - Which voice languages and radio station languages (`music.languages`)?
-- WhatsApp: none, a spare number (`answer: named`, groups to `show`), or the person's primary number
-  (`answer: self` only — the "Message yourself" chat).
-- Which screens: kiosk tablet (Pi + Firefox) or a desktop browser.
+- WhatsApp: none, a spare number (`answer: named`, groups to `show`), or the person's primary number (`answer: self`
+  only: the "Message yourself" chat).
+- Greeting whoever comes in: her Settings card's switch (off until turned on); her mood decides how far she goes.
 
 ## Check
 
-- `go run ./cmd/ha-ui` logs `role: ROLE` and the role's dashboards.
-- A silent wake-cycle round on the machine for each capability the role should have — and one it
-  should *not* (e.g. "turn on the lights" in the office: she says there is no such thing).
+- Her log at start: `her rules: …'s image (the widest installed)` names the plugin you expect, and every installed
+  plugin is `ready`.
+- A silent wake-cycle round (persona-testing) for each skill the machine should have, and one it should not (with no
+  device plugin installed, "turn on the lights": she says there is no such thing).

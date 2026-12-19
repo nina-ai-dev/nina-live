@@ -14,7 +14,8 @@ who certified the batch; this guide is how it goes out.
   `PIN_METIS_LANG`), all pinned in `.github/workflows/release.yml`. metis-runtime and
   metis-worlds are Go modules pinned by nina-live's `go.mod`: no release of their own.
 - **Each plugin** is its own repository, tagged `vX.Y.Z`, with `version:` in its `plugin.yaml`. Plugins with a
-  `release.yml` build their binaries or `.wasm` on the tag; household and office-worker have none.
+  `release.yml` build their binaries or `.wasm` on the tag; household and personality have none (their images ship
+  built).
 - **The marketplace** (nina-plugins, `.nina-plugin/marketplace.json`) lists each plugin at a version and a full
   40-hex commit; that commit, not the tag, is what a machine installs.
 - When nina-core's plugin contract changes (0.7.0: a plugin is read by its port, a bridge.yaml refused), the old
@@ -94,7 +95,7 @@ git add -A domains/build .gitignore domains/image.golden && python3 scripts/buil
 One commit on each main: `version:` in `plugin.yaml`, and `const Version` in `plugin/plugin.go` where a plugin has
 one (kitchen, travel, feeds). Find every place with `git grep -F OLD -- ':!*.sum'`. Then tag `vX.Y.Z` on that
 commit and push the tag; a plugin with a `release.yml` builds its assets on the tag: wait for them before the
-marketplace. Order (the dependencies first): household, home-assistant, google, kitchen, office-worker, then
+marketplace. Order (the dependencies first): household, home-assistant, google, kitchen, personality, then
 communication, tuya, prana, host, search, travel, feeds; nina-core first of all (its tag builds the packages).
 
 ```sh
@@ -144,8 +145,10 @@ The check, on each machine, in this order (silent: no sound at night, no message
 1. The service stays up: `systemctl --user is-active nina` → `active`, again ~15 s later; `dpkg-query -W nina-core`
    names the new version. **Restart her a second time after the plugins' update:** her start replays the events the
    first start wrote (2026-12-16: the first start was fine, the second panicked; 0.7.1).
-2. Her image: her log at start names her premises. With office premises: `office.image.v-<office's image.golden>`
-   and no "uncertified". Premise-free (nuc, nina-home): `/opt/nina/catalog/domains/build/persona.image.v-*` is
+2. Her image: her log at start says whose rules she runs (`her rules: household's image and day (the widest
+   installed)`, or personality's, or her own) and no "uncertified". The image is that plugin's shipped build at its
+   `image.golden` (household: `image/domains`; personality: `/opt/nina/plugins/personality/domains`, or its
+   marketplace upgrade); with neither, `/opt/nina/catalog/domains/build/persona.image.v-*` is
    `/opt/nina/catalog/domains/image.golden`'s.
 3. Each plugin starts: her log's `plugin NAME: ready` for every plugin `nina-plugin list` shows, and for a plugin with
    a process its health: the world stream's `plugin` events, `link` `well` (`unset`: its service is not configured,

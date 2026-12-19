@@ -27,9 +27,12 @@ check `reply_done` / `no_reply` in the log.
 
 ## The office on localhost: scripts/harness/office.sh
 
-A second, silent Nina bound to the office premises, beside the machine's own (never 8770, never the house's mpd
-on 6600, never Docker): `prepare` builds cmd/nina from this nina-live and exports the office-worker, tuya and host
-plugins at `OFFICE_REF`/`TUYA_REF`/`HOST_REF` (WASM built with Go, the office image checked against its
+A second, silent Nina beside the machine's own (never 8770, never the house's mpd on 6600, never Docker). Her rules:
+`SKILLS="personality household"` lists those plugins as they ship (nina-personality-plugin at `PERSONALITY_REF`,
+listed `shipped: true` as nina-core does; nina-household-plugin at `HOUSEHOLD_REF`), and the widest image runs;
+`PREMISES=office` (the default without SKILLS) assembles the old office fixture (the last office-worker's files over
+the household's image) for comparisons; neither is a role. `prepare` builds cmd/nina from this nina-live and exports
+the plugins (tuya and host at `TUYA_REF`/`HOST_REF`; WASM built with Go, each image checked against its
 image.golden), copies only the Gemini key files and the tuya plugin's data (0600) into `DIR` (default
 `~/nina-harness/office`); `start` runs her own mpd (null output, 127.0.0.1:6611) and her (HOME=DIR, no mic, no
 sound, no narration; panel 127.0.0.1:18871); `say "TEXT"` is a typed turn (POST /api/do `type`) and prints her

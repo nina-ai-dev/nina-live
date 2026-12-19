@@ -1,6 +1,6 @@
 ---
 name: nina
-description: Work on Nina, the home and office companion (nina-live persona, her Metis rule domains, plugins, Nina Pocket, the Home Assistant integration) and the machines she runs on. Routes to one sub-skill per task — build and test her (her test suite and its queue of cases, the Android emulator), write a benchmark for one of her domains, change her rules, write her reasoning rules (multi-step members, choice points, recursion in her loop), wire her into a deployment, make a persona (dossier, talking head, wake word), install or update a Pi or desktop, a role's configs and dashboards, credentials (Gemini, Google, YouTube, Home Assistant, OpenRouter, WhatsApp), and tuning what she hears (noise floor, echo, barge-in, wake word). Use for any of these; read only the sub-skill the task needs.
+description: Work on Nina, the voice companion (nina-live persona, her Metis rule domains, plugins, Nina Pocket, the Home Assistant integration) and the machines she runs on. Routes to one sub-skill per task — build and test her (her test suite and its queue of cases, the Android emulator), write a benchmark for one of her domains, change her rules, write her reasoning rules (multi-step members, choice points, recursion in her loop), wire her into a deployment, make a persona (dossier, talking head, wake word), install or update a Pi or desktop, a new machine's configs and plugins, credentials (Gemini, Google, YouTube, Home Assistant, OpenRouter, WhatsApp), and tuning what she hears (noise floor, echo, barge-in, wake word). Use for any of these; read only the sub-skill the task needs.
 ---
 
 # Nina
@@ -31,7 +31,7 @@ files it names beside it). Sub-skills are not loaded until you open them.
 | install a Pi 4 or a desktop from scratch | `machine-install/GUIDE.md` |
 | update a running machine, recover a failed update | `machine-update/GUIDE.md` |
 | a release: freeze, gate, pins, versions, tags, the marketplace, the machines' update and checks | `release/GUIDE.md` |
-| a new role or place (configs in live/, role dashboards, workspace) | `role/GUIDE.md` |
+| Nina for someone new, or a machine with another job: her configs, the plugins (skills) to install, accounts (no roles since 2026-12-19) | `role/GUIDE.md` |
 | her screens (her panel's pages: nina-kiosk `ha-ui/www/nina`); Home Assistant's dashboards, retired | `ha-dashboards/GUIDE.md` |
 | tune what she hears (floor, echo, person, barge-in, wake threshold; phone or PC) | `sound-tuning/GUIDE.md` (scripts/) |
 | **Credentials** (read `credentials/GUIDE.md` first: the rules for every secret) | |

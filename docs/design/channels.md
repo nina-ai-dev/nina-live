@@ -93,7 +93,7 @@ warm (tested: `TestARequestsDeliveryAllocatesNothing`); the request itself is ne
 
 `plugin.yaml` `module: {wasm, channel: telegram, channel_title: Telegram}`: at launch the plugin is attached to her
 hub (opened then; no channel plugin, no `chat.db`), its module loaded with `chat_in` bound to it and `/chat/` among
-its routes, and `chat_read` joins her tasks' catalog (as her premises admit it). The WhatsApp process plugin
+its routes, and `chat_read` joins her tasks' catalog (every installed plugin's tools are hers since 2026-12-19: no premises admit or refuse one). The WhatsApp process plugin
 (`process: channel: whatsapp`) is untouched (`remoteWhatsApp`).
 
 ## 3. The Telegram plugin (nina-ai-dev/nina-telegram-plugin)
@@ -134,7 +134,7 @@ step 1's routes into `nina_ui` (`/chat/` beside `/nina/answer` and `/CHANNEL/`),
 allocation-free SQLite space), `config_get/set` (the token, mode 600), `json`, `http`, `tell` (`plugin_event`), `log`.
 
 From Nina's plugins: the supervisor and its tokens, `plugin_event`'s wrapping for cards, `procs.post` (her calls to a
-plugin), her quiet task (`pluginHooks.Task`) and strain (`strainOf`), the task catalog and premises' admission.
+plugin), her quiet task (`pluginHooks.Task`) and strain (`strainOf`), the task catalog.
 
 From the communication plugin, moved into `chat/` and generalised (no WhatsApp names): `comm.Goal`, `comm.Line`,
 `comm.Read` and its `whatsapp_read` tool (→ `chat_read`), and from `whatsapp.go` the addressed policy, the

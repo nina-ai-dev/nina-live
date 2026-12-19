@@ -3,6 +3,14 @@
 The user's architecture, agreed on 2026-11-28. The runtime is nina-lead's; the user gives the
 architecture.
 
+> **Since 2026-12-19: one Nina, many skills** (nina-narratives `methodology/PREMISES-AND-ROLES.md`). There is no
+> place or role, so the "Deployments" below are sets of plugins, not kinds of Nina. Office Worker is gone: its
+> repository is nina-personality-plugin, the `personality` plugin (her cognition over her own domains, shipped with
+> her in nina-core), and its twenty-member image is the household plugin's (how she behaves with a home's
+> devices). A plugin is mechanical (a device provider, a sensor, a service) or a field of its own (the kitchen, the
+> household); her personality is never split into one. Every plugin is a WASM module in her process
+> (plugin-unification.md); every installed plugin's tools are hers; the widest installed image runs.
+
 ## Three layers
 
 **1. The persona: who she is, the same everywhere.** The generalist Nina has:
@@ -31,8 +39,8 @@ packaged:
 
 The domains, their interface and the world's schema are the knowledge. A binding is plumbing:
 the Home Assistant plugin's knowledge (devices, sensors, rooms, scenes, what is safe) works against
-another home hub with another binding. Some plugins have no binding at all: Office Worker is
-knowledge of how to work with people.
+another home hub with another binding. Some plugins have no binding at all: Office Worker was
+knowledge of how to work with people (now her personality and the household: see the note at the top).
 
 **3. The deployment: where she works, and for whom.** The persona, the chosen plugins, their
 bindings' credentials, and the place (a home map, an office's calendars, a kitchen's inventory).
@@ -69,7 +77,7 @@ needs the rules' gate: no calls, no messages sent, no payments.
 |---|---|---|
 | Nina alone | none (the persona); on the tablet Android, and Google Services when given | the tablet |
 | **Nina with Home Assistant** | Home Assistant, Google Services, Communicator | Pascal, the Pi |
-| Office | Office Worker, Google Services, Communicator | the secretary |
+| Office | Office Worker, Google Services, Communicator (since 2026-12-19: the same plugins as anywhere; her personality ships with her) | the secretary |
 | Kitchen | Chef | experimental |
 
 **The devices a plugin is deployed on (2026-12-19).** The user: "we need the tag in plugin, which is reflected in

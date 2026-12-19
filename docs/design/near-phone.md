@@ -1,5 +1,10 @@
 # The owner's phone near (Nina Pocket as Groot)
 
+> **Retired as consent, 2026-12-19** (nina-narratives `methodology/PREMISES-AND-ROLES.md`): there is no owner or
+> administrator; the person speaking answers a held deed's question. nina-live e108031 removed the `owner_near`
+> consent path (`ConfirmOwnerNear`); the rule `by_owner_near` stays in the images, unreached, until a planned
+> recertification removes it. Below is the design as it was decided on 2026-12-07.
+
 The maintainer, 2026-12-07: a Nina Pocket paired with a place's Nina is that place's owner ("I am Groot"). While
 its phone is near her, a lasting deed asked by anyone there is done without asking: the owner in the room is the
 approval. Paired once, not any phone with the app: the app is public, so only a phone that was given the place's key
