@@ -59,6 +59,19 @@ func TestAPremisesImageMustRunHerOntology(t *testing.T) {
 			t.Fatalf("an image built with another ontology was taken, or the unit not named: %v", err)
 		}
 	})
+	// the phone names her catalog from her home, ~/catalog (mobile/nina.yaml): the Fire, Pocket 176, refused every
+	// premises' image with "~/catalog/domains: no image.json", her own never found. CONTROL: no catalog there.
+	t.Run("her catalog named from her home", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		fakeImage(t, filepath.Join(home, "catalog", "domains"), "home", "hhh", units)
+		if err := sameOntology(fakeImage(t, t.TempDir(), "office", "iii", units), "~/catalog"); err != nil {
+			t.Fatalf("her catalog at ~/catalog not found: %v", err)
+		}
+		if err := sameOntology(fakeImage(t, t.TempDir(), "office", "jjj", units), "~/elsewhere"); err == nil {
+			t.Fatal("CONTROL: no catalog at ~/elsewhere, yet a pass")
+		}
+	})
 	t.Run("a unit she has not", func(t *testing.T) {
 		more := map[string]string{"ontology.llp": "k1", "behavior/agency/agency.llp": "k2", "behavior/agency/facts.llp": "k3", "behavior/extra.llp": "k4"}
 		if err := sameOntology(fakeImage(t, t.TempDir(), "office", "ddd", more), catalog); err == nil {
@@ -119,5 +132,25 @@ func TestABoundPremisesReadsHerOntologyNotItsCopy(t *testing.T) {
 	}
 	if want := filepath.Join(house, "domains", "ontology"); c.Home.Ontology != want {
 		t.Fatalf("a bound premises reads the ontology at %s, not hers at %s", c.Home.Ontology, want)
+	}
+	// her house named from her home, as the phone names it (mobile/nina.yaml: root: ~/catalog): hers is found there
+	// (Pocket 177 on the emulator: "no ontology for the catalog's cards ... nor beside the catalog's domains", and she
+	// did not start). CONTROL: a house that is not there gives none.
+	t.Setenv("HOME", filepath.Dir(house))
+	var p Config
+	p.Home.Root = "~/" + filepath.Base(house)
+	if err := b.configureHome(&p); err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(house, "domains", "ontology"); p.Home.Ontology != want {
+		t.Fatalf("her house at %s: her ontology %q, want %s", p.Home.Root, p.Home.Ontology, want)
+	}
+	var q Config
+	q.Home.Root = "~/no-such-house"
+	if err := b.configureHome(&q); err != nil {
+		t.Fatal(err)
+	}
+	if q.Home.Ontology != "" && strings.HasPrefix(q.Home.Ontology, house) {
+		t.Fatalf("CONTROL: no house at ~/no-such-house, yet her ontology %q", q.Home.Ontology)
 	}
 }

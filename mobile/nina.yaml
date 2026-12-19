@@ -49,6 +49,10 @@ radar: false
 # and kept in its private files (~/.config/nina/place: "lat, lon"); persona.go adds services.weather from it
 plugins:           # her plugins' cards on her screens (nina-live docs/design/plugin-cards.md): the app ships them in plugins/
   - {name: google-services, path: ~/plugins/nina-google-plugin}
+  # her personality (the user, 2026-12-19: "keep personality into plugin. is default into Nina and can be upgraded"):
+  # her rules, shipped built in the APK (nina-pocket build.sh), as nina-core ships it; a later version from her
+  # marketplace runs in its place (app/plugins.go Shipped)
+  - {name: personality, path: ~/plugins/personality, shipped: true}
   - {name: nina-android, path: ~/plugins/nina-android}   # the app's own plugin: its card on her settings page (an update installs over its data)
 # the release's marketplace, added at a fresh install's first start (the user, 2026-12-19, G4): the tester picks plugins
 # from it in her settings, and can remove or replace it there; an install that has its own list keeps it

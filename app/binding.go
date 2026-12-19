@@ -67,6 +67,7 @@ func (b *binding) configureHome(c *Config) error {
 	if c.Home.Catalog == "" {
 		c.Home.Catalog = c.Home.Root
 	}
+	c.Home.Catalog = expand(c.Home.Catalog) // ~/catalog on the phone (mobile/nina.yaml): her ontology and image beside it
 	c.Home.Root = root
 	c.Home.Composed = true
 	c.Home.Packages = nil    // the composition defines the package set
@@ -132,7 +133,7 @@ func herOntology(catalog string) string {
 // from running rules of another ontology than hers (a stale copy). Her image with no ontology recorded, or none: an
 // error, never a pass.
 func sameOntology(premises *dagent.Composition, catalog string) error {
-	mine, err := dagent.ReadComposition(filepath.Join(catalog, "domains"))
+	mine, err := dagent.ReadComposition(filepath.Join(expand(catalog), "domains")) // ~/catalog on the phone (mobile/nina.yaml)
 	if err != nil {
 		return fmt.Errorf("her own image, to check the premises' ontology against: %w", err)
 	}
