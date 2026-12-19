@@ -47,25 +47,29 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	office := os.Getenv("NINA_TEST_OFFICE")
-	if office == "" {
-		office, err = filepath.Abs("../../nina-office-worker")
+	// the wide image (the home's members with hers and her personality's) is the household plugin's since
+	// 2026-12-19 (nina-household-plugin image/, from nina-office-worker byte for byte: still named office). Most
+	// trials run it as an older plugin did (binds:, its own day and map: the harness's office fixture); the last but
+	// one as the household plugin ships it (skill:).
+	household := os.Getenv("NINA_TEST_HOUSEHOLD")
+	if household == "" {
+		household, err = filepath.Abs("../../nina-household-plugin")
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	office := filepath.Join(household, "image")
 	if _, err := os.Stat(filepath.Join(office, "domains", "composition.yaml")); err != nil {
-		rigenv.Missing(t, fmt.Sprintf("office composition unavailable (NINA_TEST_OFFICE, or ../../nina-office-worker): %v", err))
+		rigenv.Missing(t, fmt.Sprintf("the household's image unavailable (NINA_TEST_HOUSEHOLD, or ../../nina-household-plugin): %v", err))
 	}
-	manifest, err := os.ReadFile(filepath.Join(office, "plugin.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	const manifest = "name: office-worker\nkind: knowledge\nbinds:\n  premises: office\n  role: community-organizer\n" +
+		"  map: discover\n  composition: domains/composition.yaml\n  day: day.yaml\n"
 	if _, err := os.Stat(filepath.Join(house, "domains", "build")); err != nil {
 		rigenv.Missing(t, fmt.Sprintf("house composition was not built: %v", err))
 	}
 	for _, trial := range []struct {
 		name, role, problem, wakeName string
+		skill                         bool // as the household plugin ships it: its own plugin.yaml (skill:), its image/
 	}{
 		{name: "bound office", role: "office"},
 		{name: "bound office with wake name", role: "office", wakeName: "Orla"},
@@ -74,6 +78,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 		{name: "unbuildable image", role: "office", problem: "missing"},
 		{name: "wrong image certificate", role: "office", problem: "uncertified"},
 		{name: "absent image certificate", role: "office", problem: "uncertified"},
+		{name: "the household's skill", role: "none", skill: true},
 		{name: "premise-free control"},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
@@ -93,8 +98,20 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			// office-worker 0.4.x finds its map from the home's providers (binds.map: discover); this fixture has no provider
 			// that discovers, so she reads the office's own map until one is (binding.go ownMap: its only world/*.map.json,
 			// the SITL's studio), never the house's
-			write(filepath.Join(officePlugin, "plugin.yaml"), string(manifest))
-			for _, name := range []string{"domains", "world", "principals.yaml", "day.yaml"} {
+			write(filepath.Join(officePlugin, "plugin.yaml"), manifest)
+			write(filepath.Join(officePlugin, "day.yaml"), "arrivals: {greet_after: 10m, small_talk_after: 2m}\n")
+			if trial.skill { // the plugin as it is: its manifest, its image, its day
+				if err := os.RemoveAll(officePlugin); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(household, officePlugin); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, name := range []string{"domains", "world"} {
+				if trial.skill {
+					break
+				}
 				if name == "domains" && trial.problem != "" {
 					if trial.problem == "uncertified" {
 						if trial.name == "wrong image certificate" {
@@ -140,11 +157,14 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			if trial.role != "" {
 				c.Plugins = append(c.Plugins, Plugin{Name: "office-worker", Path: officePlugin})
 			}
+			if trial.skill {
+				c.Plugins[1].Name = "household"
+			}
 			ctx, stop := context.WithCancel(context.Background())
 			defer stop()
 			device, provider := make(bindingDevice, 4), make(bindingProvider, 4)
 			backends := Backends{Device: device, TaskTools: []tasks.Tool{{Name: "ha_via_mcp", Domain: "home-assistant"}}}
-			if trial.role == "" { // the house's provider tells her world its home (the office admits none in this fixture)
+			if trial.role == "" || trial.skill { // the home's provider tells her world its home (the older fixture reads its own map)
 				backends.Discovered, backends.Carrier = provider.Discovered, provider
 			}
 			b, err := WithHome(ctx, c, backends)
@@ -197,7 +217,20 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			for _, tool := range a.K.HomeTools() {
 				tools[tool.Name] = true
 			}
-			if trial.role == "" {
+			if trial.skill {
+				// the household's image is hers with nothing in her config naming it: its root, its cognition, the
+				// home's cards with her own, its day read (quiet hours), and the home her providers found
+				if a.K.Cfg.Root != filepath.Join(officePlugin, "image") || a.K.Cognition == nil || !tools["home_devices"] || !tools["home_scenes"] || !tools["home_told"] {
+					t.Fatalf("the household's image is not the one she runs: root=%s, tools=%v", a.K.Cfg.Root, tools)
+				}
+				if a.K.Cfg.Map == c.Home.Map { // a skill carries no map of a place, and takes none from her config
+					t.Fatalf("the household's home is her config's map (%s), not the one her providers find", a.K.Cfg.Map)
+				}
+				if day, err := premisesOf(a.binding); err != nil || a.binding == nil || a.binding.Plugin != "household" || day.QuietFrom == "" {
+					t.Fatalf("the household's day was not read: %+v %v (%+v)", day, err, a.binding)
+				}
+			}
+			if trial.role == "" || trial.skill {
 				if !tools["home_devices"] || !tools["home_scenes"] || tools["home_lights"] {
 					t.Fatalf("the premise-free fixture lost its device cards: %v", tools)
 				}

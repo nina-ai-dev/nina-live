@@ -209,8 +209,21 @@ prepare)
   # her plugins: exported at their refs, each WASM module built with Go (the READMEs: TinyGo or Go), the office's image
   # built with the pinned metisc and checked against its image.golden (she refuses an uncertified one)
   P=$DIR/plugins
+  # The office fixture (PREMISES=office): the last office-worker plugin's own files (its binds:, its day, its charter,
+  # the studio's map), at OFFICE_REF (default OFFICE_PIN: that repository's main is the personality plugin since
+  # 2026-12-19), over the wide image, which is the household plugin's now (nina-household-plugin image/domains, at
+  # HOUSEHOLD_REF, default origin/main: the same image byte for byte, kept in step with her ontology there). An
+  # OFFICE_REF of your own is taken whole, its image with it.
+  OFFICE_PIN=125019b
   rm -rf "$P/nina-office-worker"
-  [ "$PREMISES" = office ] && export_ref nina-office-worker "${OFFICE_REF:-origin/main}" "$P/nina-office-worker"
+  if [ "$PREMISES" = office ]; then
+    export_ref nina-office-worker "${OFFICE_REF:-$OFFICE_PIN}" "$P/nina-office-worker"
+    if [ -z "${OFFICE_REF:-}" ]; then
+      export_ref nina-household-plugin "${HOUSEHOLD_REF:-origin/main}" "$P/.household"
+      rm -rf "$P/nina-office-worker/domains"; mv "$P/.household/image/domains" "$P/nina-office-worker/domains"
+      rm -rf "$P/.household"; ln -sfn ../../nina-narratives/ontology "$P/nina-office-worker/domains/ontology"
+    fi
+  fi
   # its ontology is a link to nina-narratives' beside it (office-worker baf3a31, 2026-12-15: never a copy), so that
   # ontology is exported beside it too, at NARRATIVES_REF (default origin/main), or its office_director does not compile
   rm -rf "$P/nina-narratives"

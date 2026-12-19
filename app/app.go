@@ -455,9 +455,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		if errors.Is(err, errUncertifiedImage) {
 			problem = "uncertified"
 		}
-		premisesIssue = fmt.Sprintf("The %s premises image is %s. Home controls are disabled.", bound.Premises, problem)
+		premisesIssue = fmt.Sprintf("The image %s brings is %s. Home controls are disabled.", bound.Plugin, problem)
 		stdlog.Print(premisesIssue)
-		stdlog.Printf("premises %s: %v", bound.Premises, err) // why, for whoever updates its plugin (another ontology than hers: sameOntology)
+		stdlog.Printf("%s: %v", bound.Plugin, err) // why, for whoever updates its plugin (another ontology than hers: sameOntology)
 		c.Home.Root, c.Home.Map, c.Home.Discover, c.Home.Composed = baseRoot, "", false, false
 		c.Home.Packages, c.MCP = nil, nil
 		os.Unsetenv("METIS_HOME_MAP")
@@ -482,7 +482,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	fail := func(err error) (*App, error) { L.Close(); return nil, err }
 	if premisesIssue != "" {
-		L.Append(now(), "sys", "premises_unavailable", bound.Premises, "", map[string]string{"reason": premisesIssue}, 1)
+		L.Append(now(), "sys", "premises_unavailable", bound.Plugin, "", map[string]string{"reason": premisesIssue}, 1)
 	}
 	// her voice's config first: its key's file with her tasks' decides her setup mode (keys.go, PROTOTYPE s-5621d2ba)
 	dcfg, err := dialogue.LoadConfig(expand(c.Dialogue))

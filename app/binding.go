@@ -19,7 +19,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var errUncertifiedImage = errors.New("the premises image is uncertified")
+var errUncertifiedImage = errors.New("the image is uncertified")
 
 // What a plugin brings beside its tools (nina-narratives methodology/PREMISES-AND-ROLES.md, "One Nina, many skills"):
 // its plugin.yaml's skill: block names its composition (a whole image that contains hers, until her runtime takes a
@@ -55,7 +55,7 @@ func (b *binding) configureHome(c *Config) error {
 	path := filepath.FromSlash(b.Composition)
 	domains := filepath.Dir(path)
 	if !filepath.IsLocal(path) || filepath.Base(path) != "composition.yaml" || filepath.Base(domains) != "domains" {
-		return fmt.Errorf("premises %s: composition %q must name a domains/composition.yaml inside its plugin", b.Premises, b.Composition)
+		return fmt.Errorf("%s: composition %q must name a domains/composition.yaml inside its plugin", b.Plugin, b.Composition)
 	}
 	path, err := filepath.Abs(filepath.Join(b.Dir, path))
 	if err != nil {
@@ -63,7 +63,7 @@ func (b *binding) configureHome(c *Config) error {
 	}
 	root := filepath.Dir(filepath.Dir(path))
 	if _, err := core.Specialists(root); err != nil {
-		return fmt.Errorf("premises %s: %w", b.Premises, err)
+		return fmt.Errorf("%s: %w", b.Plugin, err)
 	}
 	if c.Home.Catalog == "" {
 		c.Home.Catalog = c.Home.Root
@@ -81,7 +81,7 @@ func (b *binding) configureHome(c *Config) error {
 	} else if b.Map != "" {
 		p := filepath.FromSlash(b.Map)
 		if !filepath.IsLocal(p) {
-			return fmt.Errorf("premises %s: map %q leaves the plugin", b.Premises, b.Map)
+			return fmt.Errorf("%s: map %q leaves the plugin", b.Plugin, b.Map)
 		}
 		c.Home.Map, c.Home.Discover = filepath.Join(b.Dir, p), false
 	}
@@ -92,7 +92,7 @@ func (b *binding) configureHome(c *Config) error {
 		c.Home.Ontology = core.OntologyOf(c.Home.Catalog)
 	}
 	if st, err := os.Stat(filepath.Join(root, "domains", "ontology")); err == nil && st.IsDir() {
-		stdlog.Printf("premises %s: its plugin carries domains/ontology: not read, her own is (%s)", b.Premises, c.Home.Ontology)
+		stdlog.Printf("%s: its plugin carries domains/ontology: not read, her own is (%s)", b.Plugin, c.Home.Ontology)
 	}
 	return nil
 }
@@ -200,7 +200,7 @@ func (b *binding) prepareImage(ctx context.Context, c Config) error {
 	}
 	compiler := firstOf(expand(c.Home.Metisc), os.Getenv("METISC"))
 	if compiler == "" {
-		return fmt.Errorf("premises %s: the composition has no readable image; build it with metisc in %s", b.Premises, domains)
+		return fmt.Errorf("%s: the composition has no readable image; build it with metisc in %s", b.Plugin, domains)
 	}
 	cmd := exec.CommandContext(ctx, compiler, "build", ".")
 	cmd.Dir = domains
@@ -211,11 +211,11 @@ func (b *binding) prepareImage(ctx context.Context, c Config) error {
 	}
 	cmd.Env = append(os.Environ(), "METIS_HOME="+home)
 	if output, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("premises %s: build the composition: %w\n%s", b.Premises, err, output)
+		return fmt.Errorf("%s: build the composition: %w\n%s", b.Plugin, err, output)
 	}
 	image, err := dagent.ReadComposition(domains)
 	if err != nil {
-		return fmt.Errorf("premises %s: %w", b.Premises, err)
+		return fmt.Errorf("%s: %w", b.Plugin, err)
 	}
 	return verify(image)
 }
@@ -259,7 +259,8 @@ func bindsOf(dir string) (*Binds, error) {
 		return nil, err
 	}
 	if m.Skill != nil {
-		return &Binds{Composition: m.Skill.Composition, Day: m.Skill.Day}, nil
+		// its home is the one her providers find (Home Assistant, Tuya, Prana): a skill carries no map of a place
+		return &Binds{Composition: m.Skill.Composition, Day: m.Skill.Day, Map: "discover"}, nil
 	}
 	if m.Binds != nil && m.Binds.Premises == "" {
 		return nil, fmt.Errorf("binds: without premises")
@@ -478,11 +479,11 @@ func (b *binding) ownMap(c *Config) (string, error) {
 	if b.FallbackMap != "" {
 		p := filepath.FromSlash(b.FallbackMap)
 		if !filepath.IsLocal(p) {
-			return "", fmt.Errorf("premises %s: fallback_map %q leaves the plugin", b.Premises, b.FallbackMap)
+			return "", fmt.Errorf("%s: fallback_map %q leaves the plugin", b.Plugin, b.FallbackMap)
 		}
 		p = filepath.Join(b.Dir, p)
 		if _, err := os.Stat(p); err != nil {
-			return "", fmt.Errorf("premises %s: fallback_map: %w", b.Premises, err)
+			return "", fmt.Errorf("%s: fallback_map: %w", b.Plugin, err)
 		}
 		return p, nil
 	}
@@ -501,6 +502,6 @@ func (b *binding) ownMap(c *Config) (string, error) {
 	if err := writeIfChanged(empty, []byte("{}\n")); err != nil {
 		return "", err
 	}
-	stdlog.Printf("premises %s: %s: no map until her home's providers discover one", b.Premises, why)
+	stdlog.Printf("%s: %s: no map until her home's providers discover one", b.Plugin, why)
 	return empty, nil
 }
