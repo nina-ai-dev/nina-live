@@ -238,7 +238,7 @@ prepare)
     esac
   done
   # its ontology is a link to nina-narratives' beside it (office-worker baf3a31, 2026-12-15: never a copy), so that
-  # ontology is exported beside it too, at NARRATIVES_REF (default origin/main), or its office_director does not compile
+  # ontology is exported beside it too, at NARRATIVES_REF (default origin/main), or its household_director does not compile
   rm -rf "$P/nina-narratives"
   if [ "$PREMISES" = office ] && [ -L "$P/nina-office-worker/domains/ontology" ]; then
     r=$REPO_ROOT/nina-narratives ref=${NARRATIVES_REF:-origin/main}
@@ -691,9 +691,9 @@ EOF
   ;;
 selftest) # its own helpers, checked: keep_golden leaves the golden's image alone and nothing else
   t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
-  mkdir -p "$t/build/office.image.v-aaaaaaaaaaaa" "$t/build/office.image.v-bbbbbbbbbbbb"; touch "$t/build/office.build"
+  mkdir -p "$t/build/household.image.v-aaaaaaaaaaaa" "$t/build/household.image.v-bbbbbbbbbbbb"; touch "$t/build/household.build"
   keep_golden "$t" bbbbbbbbbbbb
-  [ "$(ls "$t/build" | tr '\n' ' ')" = "office.build office.image.v-bbbbbbbbbbbb " ] || { echo "keep_golden: left $(ls "$t/build")" >&2; exit 1; }
+  [ "$(ls "$t/build" | tr '\n' ' ')" = "household.build household.image.v-bbbbbbbbbbbb " ] || { echo "keep_golden: left $(ls "$t/build")" >&2; exit 1; }
   rm -rf "$t/build"; keep_golden "$t" bbbbbbbbbbbb || { echo "keep_golden: no build/" >&2; exit 1; } # CONTROL: nothing built
   echo "selftest: ok"
   ;;

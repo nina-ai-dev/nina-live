@@ -73,7 +73,7 @@ and keep the pin at the frozen commit.
 - **nina-live `go.mod`**: the metis-runtime and metis-worlds versions are what was certified; nothing to bump at
   release time unless the plan says so.
 - **The shipped images** (a machine has no compiler): the household's (nina-household-plugin
-  `image/domains/build/office.image.v-<hash>`: still named office) and her personality's (nina-personality-plugin
+  `image/domains/build/household.image.v-<hash>`; named office until 2026-12-19) and her personality's (nina-personality-plugin
   `domains/build/personality.image.v-<hash>`, whose units are copies of nina-narratives `workspaces/personality`:
   copy them again first). If nina-narratives moved after a shipped image (its ontology is a link to hers), rebuild
   it before its plugin's tag; the household's, run from its `image/` folder:
@@ -81,11 +81,11 @@ and keep the pin at the frozen commit.
 ```sh
 export METISC=…/metis-lang/src/metisc          # the CI pin (PIN_METIS_LANG); first rebuild the shipped image from
 cd nina-household-plugin/image/domains         # its main and compare it byte for byte, paths neutralized
-rm -rf build/office.image.v-* && METIS_HOME="$PWD" "$METISC" build .        # prints: image office v-NEW
+rm -rf build/household.image.v-* && METIS_HOME="$PWD" "$METISC" build .     # prints: image household v-NEW
 cd .. && python3 scripts/build_paths.py neutral domains                     # no machine's paths in image.lock
-sed -i 's#^!domains/build/office.image.v-OLD/#!domains/build/office.image.v-NEW/#' .gitignore
+sed -i 's#^!image/domains/build/household.image.v-OLD/#!image/domains/build/household.image.v-NEW/#' ../.gitignore   # the repository's, one folder up
 echo "NEW nina-core X.Y.Z with nina-narratives SHA (why)" >> domains/image.golden
-git add -A domains/build .gitignore domains/image.golden && python3 scripts/build_paths.py check   # exit 0
+git add -A domains/build ../.gitignore domains/image.golden && python3 scripts/build_paths.py check   # exit 0
 ```
 
   The image.golden file is one line per nina-core it is certified with; the last line is what ships.

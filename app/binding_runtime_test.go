@@ -41,14 +41,14 @@ func (p bindingProvider) Carry(o semhome.Order) error {
 	return nil
 }
 
-func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
+func TestTheWidestImageSelectsTheRuntimeCatalogue(t *testing.T) {
 	metisc := rigenv.Metisc(t)
 	house, err := filepath.Abs("../catalog")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// the wide image (the home's members with hers and her personality's) is the household plugin's since
-	// 2026-12-19 (nina-household-plugin image/, from nina-office-worker byte for byte: still named office). Most
+	// 2026-12-19 (nina-household-plugin image/, from nina-office-worker byte for byte; named household since ed32550). Most
 	// trials run it as an older plugin did (binds:, its own day and map: the harness's office fixture); the last but
 	// one as the household plugin ships it (skill:).
 	household := os.Getenv("NINA_TEST_HOUSEHOLD")
