@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -137,7 +138,10 @@ func (b *doubtBook) take(name string) (doubted, bool) {
 // call's own arguments (heldWords, as a held request of her domains is); carry: the call itself, made on their yes once her rules release the ticket (Link.Confirm), its
 // outcome told them (Done). → the words for the caller, and whether it was asked (false: nothing doubted is kept, or
 // her registry would not ask it: the refusal stands).
-func (k *Core) HoldDoubted(plugin, tool, deed, class string, args map[string]any, carry func() metishome.Outcome) (string, bool) {
+//
+// ctx: the call's; a person's turn behind it (a quote of theirs: her voice's tool, a task she was handed, their
+// message) hears the question in the call's result, and no note asks it again (Held.Spoken).
+func (k *Core) HoldDoubted(ctx context.Context, plugin, tool, deed, class string, args map[string]any, carry func() metishome.Outcome) (string, bool) {
 	g := k.gate
 	if g == nil || carry == nil {
 		return "", false
@@ -155,7 +159,7 @@ func (k *Core) HoldDoubted(plugin, tool, deed, class string, args map[string]any
 	}
 	id, carried := fmt.Sprintf("d-%d", d.t.ID), ""
 	k.HoldForConfirmation(Held{ID: id, Demander: "rules", Plugin: plugin, Tool: tool, Deed: deed, Class: class,
-		What: heldWords(deed, class, args), Ask: d.o.Said,
+		What: heldWords(deed, class, args), Ask: d.o.Said, Spoken: len(dialoguegate.SaidOf(ctx).Quote) > 0,
 		Answer: func(choice string) (string, error) {
 			if choice == ConfirmNo {
 				end("dropped")
@@ -186,7 +190,7 @@ func (k *Core) HoldDoubted(plugin, tool, deed, class string, args map[string]any
 		}})
 	switch {
 	case slices.Contains(k.Asking(), id): // open: her card asks it
-		return d.o.Asking() + " Her screens show it as a card (yes, no, always); it goes only on the person's own yes.", true
+		return d.o.Asking() + " Ask the person this, once. Her screens show it as a card (yes, no, always); it goes only on the person's own yes.", true
 	case carried != "": // her rules' own yes (the owner near): done at once
 		return carried, true
 	}

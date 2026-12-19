@@ -1090,6 +1090,9 @@ func (r *Runner) Reasoning(domain, kind, line string) {
 			continue
 		}
 		msg := user("HOME (reported by the home's systems, after your call): " + line)
+		if kind == "result" { // its outcome came: that call waits no more, followed up or not (waitingNote)
+			delete(t.waiting, domain)
+		}
 		switch {
 		case kind == "result" && t.pending[domain] && r.cfg.Mech.FollowUp:
 			delete(t.pending, domain)

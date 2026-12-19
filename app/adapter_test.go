@@ -362,7 +362,7 @@ func TestADoubtedDeedIsHeldOnHerCardNotRefused(t *testing.T) {
 	}
 	var carry func() metishome.Outcome
 	asks := true
-	hold := func(_, _, _, _ string, _ map[string]any, c func() metishome.Outcome) (string, bool) {
+	hold := func(_ context.Context, _, _, _, _ string, _ map[string]any, c func() metishome.Outcome) (string, bool) {
 		carry = c
 		return "Shall I remove it? Her screens show it as a card.", asks
 	}

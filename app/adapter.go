@@ -228,7 +228,7 @@ const itNote = "When the person's words named no one or nothing for it (\"share 
 // it: what a task's "it" is (core.ItFor; gesture.go fillIt); nil: never filled. confirm: her registry of held calls,
 // which holds a call whose "it" is to be asked of first (gesture.go holdMeant); nil: refused with the question.
 // Hold asks a deed her rules just doubted on her confirm card (core.HoldDoubted), carry its call on the person's yes.
-type Hold func(plugin, tool, deed, class string, args map[string]any, carry func() metishome.Outcome) (string, bool)
+type Hold func(ctx context.Context, plugin, tool, deed, class string, args map[string]any, carry func() metishome.Outcome) (string, bool)
 
 // hold (optional, the last): a deed her rules doubt is asked on her card, the call answered pending; without it, the
 // doubt is the refusal's words alone.
@@ -267,7 +267,7 @@ func tied(plugin, dir string, ts []tasks.Tool, judge Judge, it func(string) (cor
 					if refusal != "" {
 						first := context.WithoutCancel(ctx)
 						for _, h := range hold { // held for the person's yes: her card at the hold, the call made on it
-							if text, asked := h(plugin, name, deed, class, args, func() metishome.Outcome {
+							if text, asked := h(ctx, plugin, name, deed, class, args, func() metishome.Outcome {
 								st, res := call(withDeed(first, heldDeed{plugin: plugin, tool: name, deed: deed, class: class, args: args}), args)
 								return metishome.Outcome{Status: st, Text: res}
 							}); asked {

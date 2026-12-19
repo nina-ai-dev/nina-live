@@ -60,6 +60,11 @@ type Held struct {
 	// Ask: the question in her rules' own words (the rule that held it: an ontolink Outcome's Said), the card's and
 	// her voice's; "": "may I <What>?"
 	Ask string
+	// Spoken: its question goes back in the call's own result, to the person whose turn made the call (her voice's
+	// tool, a task she was handed, their message): no note asks it again. One question per hold (F4b, the office
+	// harness, 2026-12-19: the remove of "water the plants" asked twice, the result's and the note's). A hold no
+	// person's turn is behind (a plugin's own task, her own) is asked by the note.
+	Spoken bool
 	// Requested: the person's own turn is the call's provenance (a reply to them, where they wrote: chat.Turn.Answers),
 	// told as dialogue's requested(D,K), which security's by_request lets go at once. Otherwise their yes is asked.
 	Requested bool
@@ -127,10 +132,12 @@ func (k *Core) HoldForConfirmation(h Held) string {
 	k.confirm.open = append(k.confirm.open, &asking{Held: h, at: k.Cfg.Now()})
 	k.confirm.mu.Unlock()
 	k.publishConfirms()
-	k.View.Say("security", "important+ask", fmt.Sprintf("Before %s, ask the person now, in one short question naming exactly "+
-		"what: %s They answer yes, no, or always, in their own words or on your screen's card. Their answer is "+
-		"theirs: you cannot give it, and nothing you call answers it; call nothing for it, and do not ask for it again "+
-		"by calling the tool again.", h.Tool, firstNonEmpty(h.Ask, "may you "+h.What+"?")))
+	if !h.Spoken {
+		k.View.Say("security", "important+ask", fmt.Sprintf("Before %s, ask the person now, in one short question naming exactly "+
+			"what: %s They answer yes, no, or always, in their own words or on your screen's card. Their answer is "+
+			"theirs: you cannot give it, and nothing you call answers it; call nothing for it, and do not ask for it again "+
+			"by calling the tool again.", h.Tool, firstNonEmpty(h.Ask, "may you "+h.What+"?")))
+	}
 	k.loop.mu.Lock()
 	k.loop.askedN++ // a person was asked: a round's gain that is neither progress nor waste (pursuit.go)
 	k.loop.mu.Unlock()
