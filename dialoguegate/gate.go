@@ -108,6 +108,7 @@ type Gate struct {
 	// not refused for one, so the same words may also carry the person's request (localhost, 2026-12-15: a comfort
 	// read beside consider refused the person's wish as "the same words for two deeds"). nil: every call is a deed.
 	NoDeed func(tool string, args map[string]any) bool
+	turned *sync.Cond // a turn spent, or the current turn changed (becameOf)
 	// Reads: the voice's reads offered now (tools that change nothing: her calendar, her news, the web, the home's
 	// read…). A question's call that comes back refused carries them (ReadsField), so the voice calls the read that
 	// answers it rather than answering from nothing (G5, Pocket 180: "what's on my calendar tomorrow?" went to the
@@ -154,6 +155,7 @@ func (g *Gate) Spend(became string) bool {
 		return false
 	}
 	g.cur.Spent, g.cur.Became = true, became
+	g.turnedCond().Broadcast()
 	g.rec("spent", g.cur.ID, map[string]any{"words": g.cur.Words})
 	return true
 }
@@ -182,6 +184,7 @@ func (g *Gate) Observe(e map[string]any) {
 		g.choices.begin(t)
 		g.turns[t.ID] = t
 		g.cur = t
+		g.turnedCond().Broadcast()
 		if len(g.turns) > 64 { // the recent turns are enough: a turn is answered within itself
 			for k, v := range g.turns {
 				if v != t && v.At < t.At-600 {
@@ -199,6 +202,7 @@ func (g *Gate) Observe(e map[string]any) {
 		g.choices.pending, g.choices.reply = nil, ""
 	case "sleep", "program_sleep":
 		g.cur = nil
+		g.turnedCond().Broadcast()
 		g.choices.pending = nil
 		g.choices.delivered = nil
 	}
@@ -349,10 +353,13 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		if g.Enforce && v.Outcome != Committed {
 			r := refusal(v)
 			g.mu.Lock()
-			if t != nil && t.Spent && len(t.Became) > 0 { // what became of their answer: hers to say, never guessed
-				r[AnswerField] = t.Became
-			}
+			spent := t != nil && t.Spent
 			g.mu.Unlock()
+			if spent { // what became of their answer: hers to say, never guessed (being told it: waited for)
+				if b := g.becameOf(t); b != "" {
+					r[AnswerField] = b
+				}
+			}
 			if a := g.answerOf(p); v.Outcome == Duplicate && a != "" {
 				r["text"] = "Already called in this turn with the same words, and already answered: " + a +
 					" Go by that answer: this call started nothing more. This is between you and your tools: never " +
@@ -428,6 +435,27 @@ func (g *Gate) answered(p Proposal, res map[string]any) {
 	if _, ok := g.answers[k]; !ok {
 		g.answers[k] = text
 	}
+}
+
+// becameOf: what became of a spent turn's answer, waited for while her rules are told it (the turn is spent the
+// moment its words are known to be the answer, before: claudia, G6 on Pascal, her call on "Yes." was refused with no
+// answer, what became of it known six events later). Its telling always ends in words (core ConfirmSaysTaken); the
+// wait also ends when another turn comes or she sleeps. "": not known.
+func (g *Gate) becameOf(t *Turn) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for t.Became == "" && g.cur == t {
+		g.turnedCond().Wait()
+	}
+	return t.Became
+}
+
+// turnedCond: told when a turn is spent or the current turn changes (g.mu held).
+func (g *Gate) turnedCond() *sync.Cond {
+	if g.turned == nil {
+		g.turned = sync.NewCond(&g.mu)
+	}
+	return g.turned
 }
 
 // answerOf: the first answer of the call p repeats ("": none kept).

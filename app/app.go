@@ -1538,6 +1538,15 @@ func (a *App) Start(ctx context.Context) error {
 	return nil
 }
 
+// answerLine: her voice's live context for a turn that answered her question (became: what became of it); "" for
+// a turn that answered nothing.
+func answerLine(answered bool, became string) string {
+	if !answered || strings.TrimSpace(became) == "" {
+		return ""
+	}
+	return "The person's words just now answered your question: " + became + " Say that in a few words; call nothing for it."
+}
+
 // restartingWords: her voice's live context while she is about to start again (marketUI restartSoon).
 const restartingWords = "You start again in a few seconds, to take a new skill: until then do nothing the person asks, and " +
 	"never say anything is done, set, added, sent or turned on. Say you will do it in a moment, once you are back."
@@ -1809,8 +1818,15 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 							g.Spend("")
 						}
 					}
-					if answered, became := person(words, spend); answered && g != nil { // and what became of it, once told
+					answered, became := person(words, spend)
+					if answered && g != nil { // and what became of it, once told
 						g.Spend(became)
+					}
+					// what became of their answer, in her live context with this turn: the note that says it came after
+					// her reply, and a bare "Yes." met as being called got "Yes?" (claudia, G6 on Pascal: nine of
+					// eleven consented removals said nothing of it). A turn that answers nothing ends it.
+					if d != nil {
+						d.Context("answer", answerLine(answered, became))
 					}
 				}
 			}

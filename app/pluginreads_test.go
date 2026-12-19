@@ -135,3 +135,15 @@ func TestHerVoiceIsToldOfAStartAboutToCome(t *testing.T) {
 		t.Fatalf("its words: %q", restartingWords)
 	}
 }
+
+// A turn that answered her question carries what became of it in her live context, with that turn (claudia, G6 on
+// Pascal: "Yes." to a held removal got "Yes?", the note that said it was done came after her reply). CONTROL: a turn
+// that answered nothing ends the line.
+func TestWhatBecameOfAnAnswerIsInHerContext(t *testing.T) {
+	if l := answerLine(true, "Done on the yes: remove the entry."); !strings.Contains(l, "answered your question: Done on the yes") {
+		t.Fatalf("the line: %q", l)
+	}
+	if answerLine(false, "") != "" || answerLine(true, "") != "" {
+		t.Fatal("CONTROL: nothing answered, no line")
+	}
+}

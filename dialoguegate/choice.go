@@ -186,10 +186,10 @@ func (g *Gate) choiceRefused(v Verdict, p Proposal, t *Turn) map[string]any {
 	c, ok := g.choices.open[p.Card]
 	open := ok && c.Generation == p.Generation
 	spent, became := t != nil && t.Spent, ""
-	if t != nil {
-		became = t.Became
-	}
 	g.mu.Unlock()
+	if spent {
+		became = g.becameOf(t)
+	}
 	r := refusal(v)
 	r["answered"], r["card_open"], r["reason"] = spent, open, v.Reason
 	if spent && became != "" {
