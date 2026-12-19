@@ -10,6 +10,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/internal/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // withPersonWords uses the source turn attached by the dialogue transport in every gate mode.
@@ -67,17 +68,29 @@ func newGate(mode string, L *nlog.Log) *dialoguegate.Gate {
 // gateTools puts the gate in front of the voice's tools that ask the home for something: the
 // attended card, a package's card (cards: ""), delegate. Their declarations get the gate's two
 // arguments, evidence and also; the reads and the director's routing pass as they are.
-func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core) dialogue.Tools {
+//
+// reads: her voice's reads. One that is Asked (the web) is judged as a card's call, so it carries the turn's act and
+// is made only on a question or a request; a read (Bound) is no deed, so it takes no quote from a card's call.
+func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core, reads ...tasks.Tool) dialogue.Tools {
 	if g == nil {
 		return t
 	}
-	if k != nil {
-		g.NoDeed = k.NoDeed // a card's read takes no quote: the same words may carry the person's request
+	bound, asked := map[string]bool{}, map[string]bool{}
+	for _, r := range reads {
+		bound[r.Name], asked[r.Name] = r.Bound, r.Asked
+	}
+	g.NoDeed = func(tool string, args map[string]any) bool { // a read takes no quote: the same words may carry a request
+		return bound[tool] || k != nil && k.NoDeed(tool, args)
 	}
 	// consider (core/loop.go) asks nothing of a device, but what it says of the world is kept as the person's word: it
 	// goes through the same door as a request, so it is said in a person's turn, backed by their words, and claimed and
 	// judged in the gate's journal like everything else she takes from a turn.
 	asks := map[string]bool{"attended": true, "delegate": true, "memory": true, "keep_in_mind": true, "consider": true}
+	for name, a := range asked {
+		if a && t.Funcs[name] != nil {
+			asks[name], t.Funcs[name] = true, askedOnly(t.Funcs[name])
+		}
+	}
 	if k != nil {
 		for _, h := range k.HomeTools() {
 			asks[h.Name] = true
@@ -105,6 +118,22 @@ func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core) dialogue.To
 	}
 	return t
 }
+
+// askedOnly: an Asked read made only on the person's question or request (the force its gate names); a remark, small
+// talk, a statement or a farewell searches nothing (the user, 2026-12-19: "The search is kind of too active"). A call
+// with no force named (a task's) is made.
+func askedOnly(f dialogue.ToolFunc) dialogue.ToolFunc {
+	return func(ctx context.Context, args map[string]any) map[string]any {
+		if force := dialoguegate.Force(ctx); force != "" && force != dialoguegate.Request && force != dialoguegate.Question {
+			return map[string]any{"status": "refused", "text": notLookedUp}
+		}
+		return f(ctx, args)
+	}
+}
+
+// notLookedUp: what a refused Asked read tells her voice.
+const notLookedUp = "Not looked up: the person asked nothing to be looked up (they told you something, or only talked). " +
+	"Answer them in your own words, from what you know and what they said; bring nothing from outside into it."
 
 // addressee: the argument that names whom the person's turn was said to (dialoguegate.SaidTo), told once in Acts.
 func addressee() map[string]any {

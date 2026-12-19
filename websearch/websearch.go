@@ -175,10 +175,11 @@ func (s *Searcher) Search(ctx context.Context, query string) (string, error) {
 
 // Tool is web_search for the voice and the tasks.
 func (s *Searcher) Tool() tasks.Tool {
-	return tasks.Tool{Name: "web_search", Domain: "web", Bound: true,
-		Description: "Search the web (Google) for what you don't know: news and current events, facts about the world, " +
-			"opening hours, prices, people, places, anything outside the home or newer than you. Use it rather than guessing " +
-			"or saying you can't know. One clear question, in the person's language or English. Never for the person's " +
+	return tasks.Tool{Name: "web_search", Domain: "web", Bound: true, Asked: true,
+		Description: "Search the web (Google), only when the person asks you to look something up, or asks a question " +
+			"about the world (news, facts, opening hours, prices, people, places) that you cannot answer from what you know, " +
+			"the home or your other reads. Never on a remark, small talk, a feeling or an opinion, and never to add to a " +
+			"conversation that asked for nothing looked up. One clear question, in the person's language or English. Never for the person's " +
 			"own things (their documents, mail, calendar, tasks, photos, files): the web does not have them; those are " +
 			"your tasks' (delegate), and web results are never theirs.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{

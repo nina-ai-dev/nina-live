@@ -843,7 +843,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.canMu.Lock()
 	a.canSaid = strings.Join(can, "; ")
 	a.canMu.Unlock()
-	tools := withPersonWords(gateTools(voiceTools(k, reads, c.Cards, can), a.gate, k))
+	tools := withPersonWords(gateTools(voiceTools(k, reads, c.Cards, can), a.gate, k, reads...))
 	// choose is live for her director's remedy choices where they are configured, and for her plan's ways wherever
 	// she plans (no shadow trial running: a trial records answers and hands none over)
 	choosing := a.gate != nil && (choiceLive || planned && len(c.Home.ChoiceShadowAddressees) == 0)

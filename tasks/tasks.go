@@ -69,6 +69,11 @@ type Tool struct {
 	// rules with the force of the turn behind the task (a home tool, a plugin's tool tied by its adapter). A task
 	// that only reads (WithReading) is given these tools and no other.
 	Bound bool
+	// Asked: a read her voice makes only on the person's question or request, never on a remark: one that answers
+	// anything (the web), so that small talk would become a search woven into her reply (the user, 2026-12-19: "anything
+	// what I say, she do the search and mix the result from the search into conversation"). Her voice's gate judges it
+	// as a card's call (act, evidence); a task's call (no force) is made as before.
+	Asked bool
 }
 
 type readingKey struct{}
