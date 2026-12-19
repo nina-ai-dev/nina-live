@@ -32,6 +32,7 @@
 #   NOKEY=1         no Gemini key at all: her first run, as a fresh install's (the release check's R4); needs FAKEWEB=1,
 #                   whose invented Gemini her setup's key check asks (services.gemini.endpoint): the one key it takes
 #                   is fakeweb's InventedKey. Her voice and her tasks have no key: TASKS=local
+#   FSTTM_SETUP_FILE  her voice's whole setup (system instruction, tool declarations) written there at each new setup
 #   SAY_WAIT        seconds say waits for her reply (default 60)
 #   TRAVEL=fake     also an invented travel provider (scripts/harness/faketravel: two stops, one train ~11 minutes
 #                   ahead, travel's own adapter with its watch: section; held and read again, cancelled from the 2nd read)
@@ -583,6 +584,8 @@ start)
   # her tasks' Ollama (tasks.modelOf reads it): passed through env -i, as the header says (it was not: 2026-12-18). A
   # closed port (http://127.0.0.1:9/v1) is a Nina with no local model at all, for a run while the GPU is another's.
   [ -n "${OLLAMA_BASE_URL:-}" ] && offline+=(OLLAMA_BASE_URL="$OLLAMA_BASE_URL")
+  # her voice's whole setup to a file (fsttm-live's FSTTM_SETUP_FILE: the SITL's local model is given the same tools)
+  [ -n "${FSTTM_SETUP_FILE:-}" ] && offline+=(FSTTM_SETUP_FILE="$FSTTM_SETUP_FILE")
   # prepared with the invented desk: her clock is the desk's world's from the moment a world is loaded (her flag
   # -simulated-clock: a harness's alone, no key of nina.yaml turns it on)
   simclock=()
