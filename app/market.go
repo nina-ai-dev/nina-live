@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -321,6 +322,29 @@ func (m *marketUI) configured(arg string) string {
 		}
 	}
 	return "; it started again with them"
+}
+
+// seed: the build's marketplaces (plugin_markets:) added to a fresh install's store, so her settings show their plugins
+// from the first start (the user, 2026-12-19, G4: the release's marketplace comes added; the tester just picks plugins).
+// Only an untouched store: what the person added, removed or replaced stays as they left it. One that cannot be reached
+// now (no network yet) is not added: her next start tries again, and an install adds the official one as before.
+func (m *marketUI) seed(markets []string) {
+	if len(markets) == 0 || !m.st.Untouched() {
+		return
+	}
+	added := 0
+	for _, from := range markets {
+		mk, err := m.st.AddMarketplace(from)
+		if err != nil {
+			log.Printf("plugins: marketplace %s not added at the first start: %v", from, err)
+			continue
+		}
+		added++
+		log.Printf("plugins: marketplace %s added at the first start (%s: %d plugins)", mk.Name, from, len(mk.Plugins))
+	}
+	if added > 0 && m.Changed != nil {
+		m.Changed()
+	}
 }
 
 // official: the official marketplace is known from the first use on.

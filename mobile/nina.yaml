@@ -50,6 +50,9 @@ radar: false
 plugins:           # her plugins' cards on her screens (nina-live docs/design/plugin-cards.md): the app ships them in plugins/
   - {name: google-services, path: ~/plugins/nina-google-plugin}
   - {name: nina-android, path: ~/plugins/nina-android}   # the app's own plugin: its card on her settings page (an update installs over its data)
+# the release's marketplace, added at a fresh install's first start (the user, 2026-12-19, G4): the tester picks plugins
+# from it in her settings, and can remove or replace it there; an install that has its own list keeps it
+plugin_markets: [nina-ai-dev/nina-plugins]
 # narration: Google's Gemma with the person's own Gemini key, on the free tier (the user, 2026-12-01), off until they
 # turn it on. What her rules did then goes to Google, without their own words. The app asks for no other key.
 narration:

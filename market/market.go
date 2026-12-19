@@ -321,6 +321,17 @@ func (s *Store) save(file string, v any) error {
 	return nil
 }
 
+// Untouched: no marketplace was ever added to this store, nor removed from it (its known_marketplaces.json never
+// written): a fresh install. A list the person emptied is not untouched.
+func (s *Store) Untouched() bool {
+	for _, f := range []string{"known_marketplaces.json", "known_marketplaces.json.bak"} {
+		if _, err := os.Stat(filepath.Join(s.Root, f)); !errors.Is(err, os.ErrNotExist) {
+			return false
+		}
+	}
+	return true
+}
+
 // Marketplaces are the marketplaces added, by name.
 func (s *Store) Marketplaces() (map[string]Known, error) {
 	m := map[string]Known{}

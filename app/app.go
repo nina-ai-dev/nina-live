@@ -221,6 +221,10 @@ type Config struct {
 	// PluginStore: where nina-plugin keeps the plugins installed from marketplaces (default
 	// ~/.local/share/nina/plugins; "none": none loaded). They load beside Plugins; a name in both is Plugins'.
 	PluginStore string `yaml:"plugin_store"`
+	// PluginMarkets: the marketplaces a fresh install starts with (owner/repo, owner/repo#branch, a git URL), added once
+	// at her first start, in the background, so her settings show their plugins to pick from; the person can remove or
+	// replace them. A store that has had marketplaces (or had them all removed) is never changed by it.
+	PluginMarkets []string `yaml:"plugin_markets"`
 	// Services: the far ends she reaches directly, part by part (services.go: the agenda on Google, the weather on Met.no)
 	Services Services `yaml:"services"`
 	// Cards: the voice's home tools, "" one per package, "two" director and attended (cards.go, the redesign's step 5)
@@ -590,7 +594,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	cc := core.Config{Workspace: workspaceOf(c), Still: c.Screen.Still, Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, GlowRoom: c.Home.GlowRoom, NoHome: premisesIssue != "", PlanOff: c.Plan.Off, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: premisesIssue == "" && c.Tasks.Enabled && on(c.Tasks.Escalate),
 		Device: b.Device, Carrier: b.Carrier, Discovered: b.Discovered, Rediscover: b.Rediscover, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout, RulesKeep: c.Rules.Keep, Spans: c.Rules.Spans,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), Everybody: place.Everybody, Trusted: place.Trusted, GreetAfter: place.GreetAfter, SmallTalkAfter: place.SmallTalkAfter, DeviceSalt: deviceSalt(filepath.Dir(expand(c.Log))), Quiet: func() bool { return place.quietAt(now()) }, Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
-	dialogue.SetClock(voiceClock(c)) // the day her voice's turns carry: her clock's, as her core tells it
+	dialogue.SetClock(voiceClock(c))       // the day her voice's turns carry: her clock's, as her core tells it
 	if clock := clockOf(c); clock != nil { // a harness's simulated clock: her world's time is the desk's world's
 		cc.Now = clock.unix
 		stdlog.Printf("clock: simulated (-simulated-clock): the machine's until a world sets it; never a deployed start's")
@@ -881,7 +885,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// no key yet: a line typed to her is answered with where her setup asks for it
 	d.Unreachable = unreachableWords(voiceKey, func() *setup.Setup { return a.Setup })
 	d.Asking = k.QuestionOpen // her open question holds her attention until it is answered or lapses
-	if charterFor != nil { // who can be here: Nina (#0) and the installed personas; who was here before her start
+	if charterFor != nil {    // who can be here: Nina (#0) and the installed personas; who was here before her start
 		premises := "" // which attire a persona wears unless chosen: work in an office, weekend at home
 		if a.binding != nil {
 			premises = a.binding.Premises
@@ -996,6 +1000,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			a.Market.discovery = filepath.Join(filepath.Dir(mapTarget(c)), "home.discovery.json")
 		}
 		k.MarketView, a.Market.Changed = a.Market.View, k.MarketChanged
+		go a.Market.seed(c.PluginMarkets)
 	}
 	if backupKeep(c) > 0 {
 		logPath := expand(c.Log)
