@@ -119,6 +119,9 @@ func (r rulesAsking) Ask(q metishome.Request) (metishome.Verdict, error) {
 	if t, ok := v.Token.(ontolink.Ticket); ok && err == nil && !v.OK && t.Doubted && t.Deed != "" && t.Class != "" {
 		go r.k.askRules(q, t) // not under the service's lock: her rules are told the question in a Hold
 	}
+	if err == nil && !v.OK && v.Instead != nil { // her rules ask whether to do it otherwise: on the same card (yes.go)
+		go r.k.askInstead(q, *v.Instead)
+	}
 	return v, err
 }
 

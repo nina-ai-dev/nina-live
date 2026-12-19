@@ -58,6 +58,32 @@ func (k *Core) askRules(q metishome.Request, t ontolink.Ticket) {
 		}})
 }
 
+// askInstead opens her rules' question whether to do a request otherwise (asked for a while, and nothing would take it
+// back: done and left so) on her one confirm card, as askRules does (nina-controller, 2026-12-19: claudia's timer for
+// a while was a refusal asked in words only, so no question of hers was open and her attention did not wait for it).
+// The person's yes carries that request as theirs, weighed by her rules again; a no leaves it. A request whose verb
+// is no deed of her rules' opens nothing.
+func (k *Core) askInstead(q, in metishome.Request) {
+	tool := "home_" + in.Domain
+	deed, class := k.offerOf(in.Domain, in.Verb)
+	if len(deed) == 0 {
+		return
+	}
+	quote, _ := q.Args["quote"].(string)
+	k.HoldForConfirmation(Held{ID: "i-" + q.ID, Demander: "rules", Plugin: in.Domain, Tool: in.Verb, Deed: deed, Class: class,
+		What: ontolink.LeftSo(heldWords(deed, class, in.Args)), Spoken: len(quote) > 0,
+		Answer: func(choice string) (string, error) {
+			if choice == ConfirmNo {
+				return "", nil
+			}
+			o := k.Home.Call(metishome.WithRole(context.Background(), q.Role), tool, requestArgs(in))
+			if !o.Done() {
+				return o.Text, fmt.Errorf("%s", firstNonEmpty(o.Text, o.Status))
+			}
+			return o.Text, nil
+		}})
+}
+
 // ErrNotTheirs: a yes from somebody whose yes does not count here (not the administrator, in an office): she still
 // waits for one that does.
 var ErrNotTheirs = errors.New("only the administrator can say yes to this: if the person is the administrator, they say so first, then yes")

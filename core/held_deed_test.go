@@ -6,11 +6,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-live/timers"
 )
 
 // B (choice-cards, the user: "wherever her rules hold a call for consent, the same confirm card opens at the hold"):
@@ -214,5 +216,64 @@ func TestASecondYesThatDoesNotCountGoesToTheSameQuestion(t *testing.T) {
 	}
 	if answered, became := r.k.ConfirmSays(ViaRoom, "Yes."); answered || became != "" || yeses != 2 {
 		t.Fatalf("CONTROL: no question open, and \"Yes.\" answered one: %v %q", answered, became)
+	}
+}
+
+// A timer asked for a while (claudia's harness, 2026-12-18: "do you want it for a while?", then "Yes, set it and
+// leave it." got nothing): her rules ask whether to set it and leave it so, and that hold goes through her one confirm
+// card like every other (nina-controller, 2026-12-19), so it is an open question by itself (QuestionOpen), asked once
+// (her voice's turn: in the call's result, no note), and the yes sets it. CONTROL: a refusal that asks nothing (the
+// same timer, only asked about) opens no card.
+func TestATimerForAWhileIsAskedOnTheConfirmCard(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil || r.k.Timers == nil {
+		t.Skip("no ontology or no timers")
+	}
+	var home *tasks.Tool
+	for _, h := range r.k.HomeTools() {
+		if h.Name == "home_timers" {
+			home = &h
+		}
+	}
+	if home == nil {
+		t.Skip("no timers card")
+	}
+	said := func(force string) context.Context {
+		return dialoguegate.WithQuote(dialoguegate.WithForce(context.Background(), force), "heard")
+	}
+	timer := map[string]any{"intent": "SET", "minutes": 20, "subject": "invented pasta", "for_minutes": 20}
+
+	status, text := home.Call(said("question"), timer) // CONTROL first: only asked about
+	if status == "done" || len(r.k.Asking()) != 0 {
+		t.Fatalf("CONTROL: a refusal that asks nothing: %s %q, open %v", status, text, r.k.Asking())
+	}
+	notes := len(r.v.notes)
+	status, text = home.Call(said("request"), timer)
+	if status == "done" || !strings.Contains(text, "leave it so") {
+		t.Fatalf("a timer for a while: %s %q", status, text)
+	}
+	var open []string
+	for i := 0; i < 50 && len(open) == 0; i++ { // asked on its own goroutine, out of the service's lock
+		time.Sleep(20 * time.Millisecond)
+		open = r.k.Asking()
+	}
+	if len(open) != 1 || !strings.HasPrefix(open[0], "i-") || !r.k.QuestionOpen() {
+		t.Fatalf("no card for it: open %v, question open %v", open, r.k.QuestionOpen())
+	}
+	if q := r.k.ConfirmCards()[0].Premises; !strings.Contains(strings.Join(q, " "), "leave it so") {
+		t.Fatalf("the card's question: %q", q)
+	}
+	r.v.mu.Lock()
+	for _, n := range r.v.notes[notes:] {
+		if strings.HasPrefix(n, "important+ask: ") {
+			t.Errorf("asked twice: %q", n)
+		}
+	}
+	r.v.mu.Unlock()
+	if err := r.k.ConfirmTap(ConfirmCard+open[0], ConfirmYes); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.k.Asking()) != 0 || !slices.ContainsFunc(r.k.Timers.Items(), func(it timers.Item) bool { return strings.Contains(it.Text, "pasta") }) {
+		t.Fatalf("the yes: open %v, timers %v", r.k.Asking(), r.k.Timers.Items())
 	}
 }

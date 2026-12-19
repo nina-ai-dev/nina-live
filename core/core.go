@@ -1133,20 +1133,29 @@ func (k *Core) RoutineButton(arg string) (metishome.Outcome, error) {
 // deedOf is what a call to a card is to the agency ("open door") and whether that is lasting; "" with the ontology
 // off, or for what is no deed (a question).
 func (k *Core) deedOf(card string, args map[string]any) (string, bool) {
-	g := k.gate
-	if g == nil {
+	verb, _ := args["intent"].(string)
+	deed, class := k.offerOf(strings.TrimPrefix(card, "home_"), verb)
+	if len(deed) == 0 {
 		return "", false
 	}
-	p := g.L.Plugins[strings.TrimPrefix(card, "home_")]
-	verb, _ := args["intent"].(string)
+	return deed + " " + class, k.gate.L.T.Lasting[[2]string{deed, class}]
+}
+
+// offerOf: the deed and the class a domain's verb is to her rules ("" each: none, or no rules).
+func (k *Core) offerOf(domain, verb string) (deed, class string) {
+	g := k.gate
+	if g == nil {
+		return "", ""
+	}
+	p := g.L.Plugins[domain]
 	if p == nil {
-		return "", false
+		return "", ""
 	}
 	o, ok := p.Bridge.Offers[strings.ToUpper(strings.TrimSpace(verb))]
 	if !ok {
-		return "", false
+		return "", ""
 	}
-	return o.Deed + " " + o.Class, g.L.T.Lasting[[2]string{o.Deed, o.Class}]
+	return o.Deed, o.Class
 }
 
 // routinesContext gives the voice the routines she keeps (its silent context, keyed "routines").
