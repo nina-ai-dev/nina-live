@@ -36,6 +36,9 @@ func TestADeployedStartIgnoresTheSimulatedClock(t *testing.T) {
 	if p.moduleClock() != nil {
 		t.Fatal("her modules are given a clock of hers in a deployed start")
 	}
+	if voiceClock(c) != nil {
+		t.Fatal("her voice is given a clock of hers in a deployed start")
+	}
 	if d := time.Since(clockOf(c).Now()); d < 0 || d > time.Second {
 		t.Fatalf("her clock is %v off the machine's", d)
 	}
@@ -85,6 +88,9 @@ func TestTheDeskSetsAndMovesHerSimulatedClock(t *testing.T) {
 	}
 	if m := p.moduleClock(); m == nil || m().Sub(k.Now()) > time.Second || k.Now().Sub(m()) > time.Second { // her modules'
 		t.Fatal("her modules do not read her clock")
+	}
+	if v := voiceClock(Config{SimClock: true}); v == nil || v().Sub(k.Now()) > time.Second || k.Now().Sub(v()) > time.Second { // her voice's day
+		t.Fatal("her voice's turns are not told her clock")
 	}
 	// speed: sixty of her seconds for each of the machine's
 	if _, err := p.Action("sim_clock", `{"at":"2027-03-08 09:00","speed":60,"token":"x"}`); err != nil {

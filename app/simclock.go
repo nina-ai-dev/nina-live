@@ -51,6 +51,16 @@ func (c *simClock) now() time.Time {
 	return c.at.Add(time.Duration(float64(time.Since(c.real)) * c.speed))
 }
 
+// voiceClock: the day her voice's turns are told (dialogue.SetClock): a harness's simulated clock, or nil (the
+// machine's). Her core tells her voice its clock too (core.clock): with the machine's on her turns, a harness's day
+// was told two ways, and "tomorrow" went on the machine's (2026-12-19).
+func voiceClock(c Config) func() time.Time {
+	if clock := clockOf(c); clock != nil {
+		return clock.Now
+	}
+	return nil
+}
+
 // unix is Now as her core reads it (seconds).
 func (c *simClock) unix() float64 { return float64(c.Now().UnixNano()) / 1e9 }
 
