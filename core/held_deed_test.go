@@ -174,48 +174,41 @@ func TestAHeldDeedAsksItsQuestionOnce(t *testing.T) {
 	}
 }
 
-// The second yes (nina-controller's design; the office harness, 2026-12-19: after "Yes, remove it." did not count,
-// "Yes." went as a new request): while a hold's question is open her words go to it first; a yes that does not count
-// is refused again with the same words, and the one question still waits, never a second. CONTROL: with no question
-// open, the same words answer nothing (a new request, the voice's as any turn).
-func TestASecondYesThatDoesNotCountGoesToTheSameQuestion(t *testing.T) {
+// The person speaking is the authority (the maintainer, 2026-12-19: "authoritative answer is always the person who's
+// speaking"): while a hold's question is open her words go to it first, and a yes of whoever is here counts: the deed
+// goes once and the question closes. No standing is asked of them and no part ("I am the administrator") said first.
+// CONTROL: with no question open, the same words answer nothing (a new request, the voice's as any turn); and a no
+// leaves the deed undone.
+func TestThePersonSpeakingAnswersTheOpenQuestion(t *testing.T) {
 	r := newRig(t, tasks.All)
 	if r.k.gate == nil {
 		t.Skip("no ontology")
 	}
 	var yeses int
-	h := Held{ID: "x-1", Demander: "rules", Plugin: "google-services", Tool: "google_calendar_remove", Deed: "remove",
-		Class: "appointment", What: "remove the appointment: summary “invented rehearsal”",
-		Answer: func(choice string) (string, error) {
-			if choice == ConfirmNo {
-				return "", nil
-			}
-			yeses++
-			return "", ErrNotTheirs // an office: not the administrator's yes
-		}}
-	if got := r.k.HoldForConfirmation(h); got != "asked" {
-		t.Fatalf("held: %s", got)
-	}
-	var first string
-	for i, words := range []string{"Yes, remove it.", "Yes."} {
-		answered, became := r.k.ConfirmSays(ViaRoom, words)
-		if !answered || !strings.Contains(became, "does not count") || !slices.Equal(r.k.Asking(), []string{"x-1"}) {
-			t.Fatalf("%q: answered %v %q, open %v", words, answered, became, r.k.Asking())
-		}
-		if i == 0 {
-			first = became
-		} else if became != first {
-			t.Fatalf("the second yes in other words: %q, first %q", became, first)
+	hold := func(id string) {
+		h := Held{ID: id, Demander: "rules", Plugin: "google-services", Tool: "google_calendar_remove", Deed: "remove",
+			Class: "appointment", What: "remove the appointment: summary “invented rehearsal”",
+			Answer: func(choice string) (string, error) {
+				if choice == ConfirmNo {
+					return "", nil
+				}
+				yeses++
+				return "removed", nil
+			}}
+		if got := r.k.HoldForConfirmation(h); got != "asked" {
+			t.Fatalf("held: %s", got)
 		}
 	}
-	if yeses != 2 || len(r.k.ConfirmCards()) != 1 {
-		t.Fatalf("yeses %d, cards %v", yeses, r.k.ConfirmCards())
+	hold("x-1")
+	if answered, became := r.k.ConfirmSays(ViaRoom, "Yes, remove it."); !answered || strings.Contains(became, "does not count") || yeses != 1 || len(r.k.Asking()) != 0 {
+		t.Fatalf("the yes of the person here: answered %v %q, yeses %d, open %v", answered, became, yeses, r.k.Asking())
 	}
-	if answered, _ := r.k.ConfirmSays(ViaRoom, "No."); !answered || len(r.k.Asking()) != 0 {
-		t.Fatalf("the no: %v, open %v", answered, r.k.Asking())
-	}
-	if answered, became := r.k.ConfirmSays(ViaRoom, "Yes."); answered || became != "" || yeses != 2 {
+	if answered, became := r.k.ConfirmSays(ViaRoom, "Yes."); answered || became != "" || yeses != 1 {
 		t.Fatalf("CONTROL: no question open, and \"Yes.\" answered one: %v %q", answered, became)
+	}
+	hold("x-2")
+	if answered, _ := r.k.ConfirmSays(ViaRoom, "No."); !answered || len(r.k.Asking()) != 0 || yeses != 1 {
+		t.Fatalf("CONTROL: the no: %v, open %v, yeses %d", answered, r.k.Asking(), yeses)
 	}
 }
 

@@ -216,11 +216,11 @@ func TestAPluginsOwnRulesAreAskedOfHerDirector(t *testing.T) {
 	card := r.packageCard(t, "griddle")
 	ctx := context.Background()
 
-	r.k.Cfg.Everybody = "guest" // CONTROL: a guest's begin cooking is lasting: it waits for a yes
+	r.k.speaker = "guest" // CONTROL: a guest's begin cooking is lasting: it waits for a yes
 	if st, text := card.Call(ctx, map[string]any{"intent": "GO", "dish": "pancakes"}); st != "refused" || !strings.Contains(text, "yes") {
 		t.Errorf("CONTROL: a guest's GO: %s %q", st, text)
 	}
-	r.k.Cfg.Everybody = ""
+	r.k.speaker = ""
 	before := mod.calls.Load()
 	t0 := time.Now()
 	st, text := card.Call(ctx, map[string]any{"intent": "GO", "dish": "pancakes"})

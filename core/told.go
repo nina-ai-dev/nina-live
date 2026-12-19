@@ -229,30 +229,6 @@ type toldHost struct{}
 func (toldHost) Tick(map[string]int) []string             { return nil }
 func (toldHost) OnEvent(string, []string, map[string]any) {}
 
-// Administrator is the part a person may say they have here ("I am the administrator", "I am root").
-const Administrator = "administrator"
-
-// asksAs: the role a person's request is asked as. Where nothing says who is speaking, it is the premises' role for
-// everybody (Cfg.Everybody; the home's: owner). These places are on trust (the user, 2026-12-06): a person who said
-// they are the administrator asks as the owner, for as long as that statement stands (this conversation: told.go).
-// The statement is the world's, with the turn it was said in; the role each request was asked as is in the journal.
-func (k *Core) asksAs(owner string) string {
-	role := k.Cfg.Everybody
-	if role == "" {
-		role = owner
-	}
-	if k.Cfg.Trusted == "" || k.Cfg.Trusted == role || k.World == nil {
-		return role
-	}
-	k.World.Home.W.Lock()
-	s, ok := k.World.Home.W.Told(Here, "part", k.Cfg.Now())
-	k.World.Home.W.Unlock()
-	if ok && strings.EqualFold(s.Value, Administrator) {
-		return k.Cfg.Trusted
-	}
-	return role
-}
-
 // keepDevice: the person here opts in (KEEP) or out of being known by a device they carry. It is linked to them by
 // name: the person here must have said who they are; the person named, not "whoever is here", is who it means.
 func (k *Core) keepDevice(ctx context.Context, id string, keep bool) error {
@@ -281,9 +257,19 @@ type errNotSaid string
 
 func (e errNotSaid) Error() string { return string(e) }
 
-// AsksAs: the role the person here asks in now (the place's everybody, the owner where none is set, the trusted
-// person recognised): who answers an open choice.
-func (k *Core) AsksAs() string { return k.asksAs(Owner) }
+// AsksAs: who answers an open choice of hers: the person here, whose word is the authority (the maintainer,
+// 2026-12-19: "authoritative answer is always the person who's speaking"; no standing, no part taken on trust).
+func (k *Core) AsksAs() string { return k.asksAs() }
+
+// asksAs: the standing the person speaking asks with: the owner's, always. No config, plugin or statement of theirs
+// changes it. Her rules know other standings (a member, a guest: the security ontology's, not deployed until her voice
+// tells one person from another); speaker is how their tests ask as one.
+func (k *Core) asksAs() string {
+	if k.speaker != "" {
+		return k.speaker
+	}
+	return Owner
+}
 
 // namesSomebody: whether the person's words name somebody: a way of saying who one is ("I'm", "my name", "call me",
 // "this is"), or a word of the name written as a name is, with a capital (Pascal's harness, 2026-12-19: "Remember that

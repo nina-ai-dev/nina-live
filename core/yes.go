@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -38,14 +37,8 @@ func (k *Core) askRules(q metishome.Request, t ontolink.Ticket) {
 			if choice == ConfirmNo {
 				return "", nil // left: it waits no more than its time
 			}
-			role := k.asksAs(Owner)
-			if choice == ConfirmOwnerNear { // her rules' own answer: the owner is here, no person's words to place
-				role = Owner
-			}
+			role := Owner // the person who answered: their yes counts
 			k.Log.Append(k.Cfg.Now(), "gate", "yes", q.ID, "", map[string]any{"domain": q.Domain, "verb": q.Verb, "role": role}, 1)
-			if role != Owner {
-				return "", ErrNotTheirs
-			}
 			from := k.Log.Last()
 			o := k.Home.Yes(metishome.WithRole(context.Background(), role), q.ID)
 			if o.Status != "done" {
@@ -83,10 +76,6 @@ func (k *Core) askInstead(q, in metishome.Request) {
 			return o.Text, nil
 		}})
 }
-
-// ErrNotTheirs: a yes from somebody whose yes does not count here (not the administrator, in an office): she still
-// waits for one that does.
-var ErrNotTheirs = errors.New("only the administrator can say yes to this: if the person is the administrator, they say so first, then yes")
 
 // heldWords: a doubted request as the person is asked it, on every screen's card and in her voice's question
 // (choice-cards explore run 1, defect 5: "remove entry (agenda REMOVE, calendar nina, force request, quote heard,

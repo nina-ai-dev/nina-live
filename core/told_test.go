@@ -125,11 +125,11 @@ func TestWhatSheIsToldIsKeptByTheWorld(t *testing.T) {
 	}
 }
 
-// Where nobody is the owner (an office), everybody asks as a member: what only the owner may is not done. A person
-// who says they are the administrator is taken at their word, for as long as they are here.
-func TestWhoSaysTheyAreTheAdministratorAsksAsTheOwner(t *testing.T) {
+// The person speaking is the authority (the maintainer, 2026-12-19): whoever is here notes a thing and removes it,
+// with no part said first ("I am the administrator" gives nothing, and is not needed). CONTROL: her rules still know
+// the other standings (not deployed until her voice tells people apart): asked as a member, the removal is not done.
+func TestWhoeverIsHereRemovesARecordWithNoPartSaid(t *testing.T) {
 	r := newRig(t, tasks.All)
-	r.k.Cfg.Everybody, r.k.Cfg.Trusted = "member", "owner"
 	call := func(args map[string]any) (string, string) {
 		ctx, cancel := context.WithTimeout(dialoguegate.WithForce(context.Background(), dialoguegate.Request), 5*time.Second)
 		defer cancel()
@@ -144,23 +144,16 @@ func TestWhoSaysTheyAreTheAdministratorAsksAsTheOwner(t *testing.T) {
 	away := map[string]any{"intent": "KEEP", "about": "Maria", "relation": "away", "value": "until Friday"}
 	forget := map[string]any{"intent": "FORGET", "about": "Maria", "relation": "away"}
 	if status, text := call(away); status != "done" {
-		t.Fatalf("a member notes: %s %q", status, text)
-	}
-	if status, text := call(forget); status == "done" {
-		t.Fatalf("a member removed a record: %q", text)
-	}
-	if status, text := call(map[string]any{"intent": "KEEP", "about": "me", "relation": "part", "value": "administrator"}); status != "done" {
-		t.Fatalf("I am root: %s %q", status, text)
+		t.Fatalf("noting: %s %q", status, text)
 	}
 	if status, text := call(forget); status != "done" {
-		t.Fatalf("the administrator's removal: %s %q", status, text)
+		t.Fatalf("the person here removes a record, no part said: %s %q", status, text)
 	}
-	r.k.Presence(Presence{Present: true, Near: true, Distance: 1})
-	r.k.Presence(Presence{})
-	if status, _ := call(away); status != "done" {
-		t.Fatal("noting again")
+	r.k.speaker = "member"
+	if status, text := call(away); status != "done" {
+		t.Fatalf("CONTROL: a member notes: %s %q", status, text)
 	}
 	if status, text := call(forget); status == "done" {
-		t.Fatalf("the next person here is the administrator still: %q", text)
+		t.Fatalf("CONTROL: asked as a member, her rules removed a record: %q", text)
 	}
 }

@@ -1064,7 +1064,7 @@ func (k *Core) loopAskPerson(by *loopRoute, deed, class, words string, asking bo
 				k.loopLog("idea", map[string]any{"deed": deed, "class": class, "how": "left: a person's no"})
 				return "", nil
 			}
-			ctx := metishome.WithRole(dialoguegate.WithForce(context.Background(), "request"), k.asksAs(Owner))
+			ctx := metishome.WithRole(dialoguegate.WithForce(context.Background(), "request"), k.asksAs())
 			o := k.Home.Call(ctx, tool, map[string]any{"intent": verb})
 			k.loopLog("idea", map[string]any{"deed": deed, "class": class, "how": "carried out on a person's yes", "tool": tool, "verb": verb, "status": o.Status})
 			if o.Status != "done" {
@@ -1993,7 +1993,7 @@ func (k *Core) loopPlan(q, l string, asking bool) string {
 	if k.planner == nil || cur == "" || cur == k.herVals().fair || l == cur {
 		return ""
 	}
-	role := k.asksAs(Owner)
+	role := k.asksAs()
 	k.planMu.Lock()
 	r, err := k.planner.Ask(k.planWorld(), plan.Question{Want: q + " fair here", As: role})
 	k.planMu.Unlock()

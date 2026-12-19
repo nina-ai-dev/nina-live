@@ -45,7 +45,7 @@ func (k *Core) gateOf(d metishome.DirectorImage) (metishome.DirectorGate, error)
 		if q.Role == FromHer || q.Role == FromHerTask { // her own proposal carried out (loop.go loopCarry), or her
 			return FromHer // acting task's call (pursuit.go): her agency's nina
 		}
-		return k.asksAs(ontolink.Everybody(q))
+		return k.asksAs()
 	}
 	g.L.World = func(f ontolink.Frame) []string {
 		deed, class, ok := strings.Cut(f["consent"], " ")
@@ -53,9 +53,7 @@ func (k *Core) gateOf(d metishome.DirectorImage) (metishome.DirectorGate, error)
 		if k.quietNow() { // a reading: somebody asked not to be disturbed (quiet.go)
 			world = append(world, "quiet")
 		}
-		if k.ownerNear() { // a reading: the owner's paired phone is near her (quiet.go)
-			world = append(world, "owner_near")
-		} else if k.nobodyNear.Load() { // a reading: her radar sees nobody near her (quiet.go)
+		if k.nobodyNear.Load() { // a reading: her radar sees nobody near her (quiet.go)
 			world = append(world, "nobody_near")
 		}
 		world = append(world, k.levelAtoms()...)             // the home's levels (core/levels.go)

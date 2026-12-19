@@ -83,14 +83,14 @@ func TestRemovingAnAppointmentIsWeighedByHerRules(t *testing.T) {
 	if done, refusal := r.k.JudgeDeedAs("google-services", "google_calendar_remove", "remove", "appointment", dialoguegate.Said{Force: "question"}); refusal == "" || done != nil {
 		t.Fatalf("CONTROL: a question's task removed an appointment (%q)", refusal)
 	}
-	r.k.Cfg.Everybody = "guest"
+	r.k.speaker = "guest"
 	if done, refusal := r.k.JudgeDeed("google-services", "google_calendar_remove", "remove", "appointment"); done != nil || !strings.Contains(refusal, "Not done") {
 		t.Fatalf("CONTROL: a guest removed an appointment (%q)", refusal)
 	}
 	if d := last(); d["status"] == "admitted" {
 		t.Fatalf("CONTROL: a guest's removal in her log as %v", d)
 	}
-	r.k.Cfg.Everybody = ""
+	r.k.speaker = ""
 	if _, refusal := r.k.JudgeDeed("google-services", "google_calendar_pry", "open", "appointment"); !strings.Contains(refusal, "Not done") {
 		t.Fatalf("CONTROL: open an appointment was let through (%q)", refusal)
 	}

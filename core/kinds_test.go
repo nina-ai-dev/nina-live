@@ -74,10 +74,11 @@ func (h *kindsHome) orders() []string {
 // kindsRig: a core over kindsHome (and EXTRA things of it), everybody asking as everybody ("": the owner).
 func kindsRig(t *testing.T, everybody string, extra ...semhome.DDevice) (*Core, *kindsHome) {
 	home := &kindsHome{extra: extra}
-	rigConfig = func(c *Config) { c.Discovered, c.Carrier, c.Everybody = home.Discovered, home, everybody }
+	rigConfig = func(c *Config) { c.Discovered, c.Carrier = home.Discovered, home }
 	t.Cleanup(func() { rigConfig = nil })
 	r := newRig(t, tasks.All)
 	rigConfig = nil
+	r.k.speaker = everybody
 	home.mu.Lock()
 	home.core = r.k
 	home.mu.Unlock()

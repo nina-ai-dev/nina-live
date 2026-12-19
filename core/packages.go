@@ -370,7 +370,7 @@ func (k *Core) callPackage(from, name string, args map[string]any) (status, text
 	if !on {
 		return "refused", fmt.Sprintf("Not done: %s is off (its rules are not loaded). Say so.", name)
 	}
-	role := k.asksAs("owner")
+	role := k.asksAs()
 	var o ontolink.Outcome
 	var err error
 	k.Home.Hold(func() {

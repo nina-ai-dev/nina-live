@@ -49,7 +49,9 @@ func TestAnAnsweredQuestionLeavesHerVoice(t *testing.T) {
 	if done, refusal := r.k.JudgeDeedAs(plugin, tool, deed, class, dialoguegate.Said{Force: "request", Quote: "none"}); done != nil || refusal == "" {
 		t.Fatalf("not doubted: %q", refusal)
 	}
-	carry := func() metishome.Outcome { return metishome.Outcome{Status: "done", Text: "Removed the invented rehearsal."} }
+	carry := func() metishome.Outcome {
+		return metishome.Outcome{Status: "done", Text: "Removed the invented rehearsal."}
+	}
 	// HoldDoubted speaks its question in her tool's answer when words were heard; here none were: her note asks it
 	if _, asked := r.k.HoldDoubted(context.Background(), plugin, tool, deed, class, map[string]any{"summary": "invented rehearsal"}, carry); !asked {
 		t.Fatal("not held")

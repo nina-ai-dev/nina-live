@@ -6,7 +6,6 @@ import (
 	"github.com/nina-ai-dev/nina-live/internal/rigenv"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -240,10 +239,9 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			if len(device) != 0 || len(provider) != 0 {
 				t.Fatal("the office sent a command to the home provider")
 			}
-			// its own files: nobody owns the studio, the manager is taken at their word, an arrival is greeted
-			if !tools["home_told"] || a.K.Cfg.Everybody != "member" || a.K.Cfg.Trusted != "owner" || a.K.Cfg.GreetAfter <= 0 {
-				t.Fatalf("the office's principals and day were not read: told=%v everybody=%q trusted=%q greet=%v",
-					tools["home_told"], a.K.Cfg.Everybody, a.K.Cfg.Trusted, a.K.Cfg.GreetAfter)
+			// its own files: an arrival is greeted (its principals are not read: the person speaking is the authority)
+			if !tools["home_told"] || a.K.Cfg.GreetAfter <= 0 {
+				t.Fatalf("the office's day was not read: told=%v greet=%v", tools["home_told"], a.K.Cfg.GreetAfter)
 			}
 			// the told card answers on her beats
 			// the studio's player: one that takes every station (no player at all is said so, music.NoPlayer: her rules'
@@ -292,8 +290,8 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			if o := told(gone); o.Status != "doubted" {
 				t.Fatalf("a member's removal in the office: %+v", o)
 			}
-			// her rules' question (security: confirm_asked(D,K,rules)), answered by a person in the room: only the
-			// administrator's yes counts ("I'm Groot, yes": the statement, then the yes)
+			// her rules' question (security: confirm_asked(D,K,rules)), answered by a person in the room: the person
+			// speaking is the authority, so their yes counts, with no part said first (the maintainer, 2026-12-19)
 			open := func() []string {
 				for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 					if ids := a.K.Asking(); len(ids) > 0 {
@@ -307,14 +305,8 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 				t.Fatalf("the office's consent is not asked as her rules' question: %v", asked)
 			}
 			yes := func() bool { return a.K.ConfirmFrom(core.ViaRoom, "yes") }
-			if !yes() || len(a.K.Asking()) != 1 {
-				t.Fatalf("a member's yes released it: %v", a.K.Asking())
-			}
-			if o := told(map[string]any{"intent": "KEEP", "about": "me", "relation": "part", "value": "administrator"}); o.Status != "done" {
-				t.Fatalf("I am the administrator: %+v", o)
-			}
 			if !yes() || len(a.K.Asking()) != 0 {
-				t.Fatalf("the administrator's yes did not release it: %v", a.K.Asking())
+				t.Fatalf("the yes of the person here did not release it: %v", a.K.Asking())
 			}
 			if yes() {
 				t.Fatal("one yes released two things")
@@ -322,41 +314,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			// the yes released it, and the world kept it: the note is gone (released by a yes it was kept by nobody:
 			// "Forgotten" was said and the note stood, 2026-12-12)
 			if o := told(gone); o.Status != "refused" {
-				t.Fatalf("the administrator's yes said it was forgotten, and the note stands: %+v", o)
-			}
-			if o := told(maria); o.Status != "done" {
-				t.Fatalf("a member's note again: %+v", o)
-			}
-			if o := told(gone); o.Status != "doubted" {
-				t.Fatalf("the administrator's removal is asked back too: %+v", o)
-			}
-			if asked := open(); len(asked) != 1 { // its question opened before the owner comes near
-				t.Fatalf("the administrator's removal is not asked: %v", asked)
-			}
-			// the owner's paired phone near her (docs/design/near-phone.md): the owner in the room approves it, unasked.
-			// One protocol (the user, 2026-12-12: the office has no consent of its own): the removal is held as every
-			// lasting deed in the office, her host asks it, and the owner's presence is the answer (security
-			// by_owner_near): released with no question to anybody.
-			waiting := len(a.K.Asking())
-			if _, err := a.K.World.Apply(semhome.Event{At: a.K.Cfg.Now(), Kind: "near", Value: "-60", Ref: "the owner's phone"}); err != nil {
-				t.Fatal(err)
-			}
-			if o := told(gone); o.Status != "doubted" {
-				t.Fatalf("the removal with the owner's phone near is held as any in the office: %+v", o)
-			}
-			stands := func() bool { // what she was told that stands now: Maria's note, or not
-				return slices.ContainsFunc(a.K.ToldLines(), func(l string) bool { return strings.HasPrefix(l, "maria is away") })
-			}
-			for end := time.Now().Add(5 * time.Second); stands() && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
-			}
-			if stands() {
-				t.Fatalf("the removal with the owner's phone near was not released: asking %v, told %v", a.K.Asking(), a.K.ToldLines())
-			}
-			if o := told(gone); o.Status != "refused" { // "I was told nothing of that kind": it is gone
-				t.Fatalf("the note stands after the owner's phone near released its removal: %+v", o)
-			}
-			if n := len(a.K.Asking()); n != waiting {
-				t.Fatalf("the owner's phone near asked somebody all the same: %d questions open, %d before", n, waiting)
+				t.Fatalf("the yes said it was forgotten, and the note stands: %+v", o)
 			}
 			report := voiceTools(a.K, nil, "", nil).Funcs["keep_in_mind"]
 			if report == nil {

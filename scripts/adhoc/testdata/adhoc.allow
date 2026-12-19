@@ -144,7 +144,6 @@ MECH1	app/binding.go | ontologyKeys | test | strings.LastIndex(inc.Path, "/ontol
 MECH1	app/binding.go | sameOntology | limit | len(differ) > 4
 MECH1	app/binding.go | compositionOnHome | test | slices.Contains(c.Interfaces, "iface/home.llp")
 MECH1	app/binding.go | activeBinding | test | pluginKind(expand(p.Path)) == "persona"
-MECH1	app/binding.go | premisesOf | switch | switch s
 MECH1	app/cards.go | newCards | test | strings.TrimPrefix(t.Name, "home_")
 MECH1	app/cards.go | twoCards | list | []any{"route", "status", "help"}
 MECH1	app/cards.go | twoCards | switch | switch verb
@@ -415,7 +414,6 @@ MECH1	core/cardview.go | Core.CardAnswerAs | switch | switch v.Kind
 MECH1	core/cardview.go | Core.CardTickAs | switch | switch v.Kind
 MECH1	core/coming.go | Core.comingArgs | switch | switch str
 MECH1	core/coming.go | plannedOn | limit | len(rs) > 80
-X3	core/confirm.go | Core.HoldForConfirmation | test | h.Demander == "rules"
 MECH1	core/confirm.go | Core.answerConfirm | list | map[string]string{ConfirmYes: "confirm_given", ConfirmAlways: "confirm_always", ConfirmNo: "confirm_refused"}
 D1	core/confirm.go | answerIn | limit | len(w) > 6
 A1,D1	core/confirm.go | - | list | regexp.MustCompile(`[^\p{L}\p{N}']+`)
@@ -822,7 +820,6 @@ P5	core/pursuit.go | Core.pursuitFailed | test | aim == "question"
 P5	core/pursuit.go | Core.pursuitResume | switch | switch aim
 P6	core/pursuit.go | Core.pursuitActed | edit | words += fmt.Sprintf(". No reading here shows the %s as %s yet: after telling them, ask whether it is right for them now "+ "(their yes is consider with directi…
 X7	core/quiet.go | Core.quietNow | limit | p >= 0.5
-X7	core/quiet.go | Core.ownerNear | limit | p >= 0.5
 X8	core/radio.go | Core.RadioStopped | limit | 20 * time.Second
 X8	core/radio.go | Core.RadioQuiet | limit | 20 * time.Second
 X7	core/seen.go | Core.Seen | limit | s.RSSI < -130

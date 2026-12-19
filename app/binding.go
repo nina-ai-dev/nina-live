@@ -476,10 +476,6 @@ func nextBinding(c Config) (plugin, premises string) {
 
 // Premises is what the bound plugin's own files say of who asks there and of its day, as far as she reads them.
 type Premises struct {
-	// Everybody: the standing of a person nothing identifies ("": the owner's, as at home).
-	Everybody string
-	// Trusted: the standing of a person who says they have the role taken on trust ("": no role is).
-	Trusted string
 	// GreetAfter: somebody coming in after nobody was there this long is greeted (0: nobody is).
 	GreetAfter time.Duration
 	// SmallTalkAfter: somebody greeted who is still here this long later, nobody speaking, may hear a remark (0: no).
@@ -515,34 +511,9 @@ func premisesOf(b *binding) (Premises, error) {
 		}
 		return yaml.Unmarshal(raw, into)
 	}
-	var who struct {
-		Roles map[string]struct {
-			Standing string `yaml:"standing"`
-		} `yaml:"roles"`
-		Unidentified string `yaml:"unidentified"`
-		OnTrust      string `yaml:"on_trust"`
-	}
-	if err := read(b.Principals, &who); err != nil {
-		return out, fmt.Errorf("principals: %w", err)
-	}
-	standing := func(key, role string) (string, error) {
-		if role == "" {
-			return "", nil
-		}
-		switch s := who.Roles[role].Standing; s {
-		case "owner", "member", "guest":
-			return s, nil
-		default:
-			return "", fmt.Errorf("principals: %s: %s has no standing of a person (owner, member, guest)", key, role)
-		}
-	}
+	// its principals (who asks, with what standing) are not read: the person speaking is the authority (the maintainer,
+	// 2026-12-19; nina-narratives methodology/PREMISES-AND-ROLES.md)
 	var err error
-	if out.Everybody, err = standing("unidentified", who.Unidentified); err != nil {
-		return out, err
-	}
-	if out.Trusted, err = standing("on_trust", who.OnTrust); err != nil {
-		return out, err
-	}
 	var day struct {
 		Routines map[string]string `yaml:"routines"`
 		Arrivals yaml.Node         `yaml:"arrivals"`

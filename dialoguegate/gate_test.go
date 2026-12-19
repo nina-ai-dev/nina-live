@@ -255,7 +255,7 @@ func TestATurnTakenAsHerQuestionsAnswerAsksForNothingElse(t *testing.T) {
 	g, s, calls := setup(true)
 	f := g.Wrap("home_told", tool(calls))
 	turn(g, "u1", "Yes, you may share it.", false)
-	const became = "That yes does not count: only the administrator can say yes to this. Nothing was done."
+	const became = "Shared: the document, with the person named."
 	if !g.Spend(became) {
 		t.Fatal("no turn to spend")
 	}

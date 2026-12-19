@@ -22,7 +22,7 @@ func TestThePremisesOwnFilesSayWhoAsksAndItsDay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Everybody != "member" || p.Trusted != "owner" || p.GreetAfter != 10*time.Minute || p.SmallTalkAfter != 2*time.Minute || p.QuietFrom != "22:00" || p.QuietTo != "07:00" {
+	if p.GreetAfter != 10*time.Minute || p.SmallTalkAfter != 2*time.Minute || p.QuietFrom != "22:00" || p.QuietTo != "07:00" {
 		t.Fatalf("%+v", p)
 	}
 	at := func(hhmm string) float64 {
@@ -41,8 +41,10 @@ func TestThePremisesOwnFilesSayWhoAsksAndItsDay(t *testing.T) {
 	if p, err := premisesOf(b); err != nil || p.GreetAfter != 0 {
 		t.Fatalf("%+v %v", p, err)
 	}
+	// its principals are not read: whatever they say of standings, the person speaking is the authority (the
+	// maintainer, 2026-12-19)
 	write("principals.yaml", "roles: {community: {standing: tenant}}\nunidentified: community\n")
-	if _, err := premisesOf(b); err == nil {
-		t.Fatal("a standing that is no person's was taken")
+	if _, err := premisesOf(b); err != nil {
+		t.Fatalf("its principals were read: %v", err)
 	}
 }

@@ -108,12 +108,6 @@ type Config struct {
 	// Ontology: the ontology's source folder, when it is not where the catalog keeps it (ontologyOf). Its gate is
 	// always on: every request of a card is asked of the composition's director, which has the ontology.
 	Ontology string
-	// Everybody: the role a person asks as when nothing says who they are ("": owner, the home's). Premises where
-	// nobody is the owner (an office: the user, 2026-12-06) name member; a person there who says they are the
-	// administrator is taken at their word for the conversation (told.go: asksAs).
-	Everybody string
-	// Trusted: the role of a person who said they are the administrator here ("": saying so gives nothing).
-	Trusted string
 	// ExplainConeOff: "why?" reads the time window, as before. By default (false: the user, 2026-12-01, "keep it
 	// on") it reads the act's why-cone inside its domain (metishome Service.Why) where the act is a rule's row of a
 	// known run. ExplainConeStop: full ("" too), window or repeat; anything else stops her start.
@@ -182,6 +176,7 @@ type Config struct {
 }
 
 type Core struct {
+	speaker                string      // "": the owner's standing, always; a test of her rules' other standings sets it (told.go asksAs)
 	doubts                 doubtBook   // the deeds her rules doubted, to be asked on her card (deed.go HoldDoubted)
 	late                   lateAnswers // the person's requests left pending by her voice's call: their outcome owed to them (late.go)
 	keep                   keeping     // rules.keep (keep.go)

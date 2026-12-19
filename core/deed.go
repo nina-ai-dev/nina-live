@@ -60,7 +60,7 @@ func (k *Core) judgeDeed(ctx context.Context, plugin, tool, deed, class string, 
 	var t ontolink.Ticket
 	var o ontolink.Outcome
 	var err error
-	role := k.asksAs("owner")
+	role := k.asksAs()
 	if ctx.Value(herOwnTask{}) != nil { // her own idea: asked as her agency's nina (JudgeDeedIn)
 		role = FromHer
 	}
@@ -177,10 +177,7 @@ func (k *Core) HoldDoubted(ctx context.Context, plugin, tool, deed, class string
 				end("dropped")
 				return "", nil
 			}
-			role := k.asksAs(Owner)
-			if choice == ConfirmOwnerNear {
-				role = Owner
-			}
+			role := Owner // the person who answered: their yes counts
 			var t ontolink.Ticket
 			var o ontolink.Outcome
 			var err error

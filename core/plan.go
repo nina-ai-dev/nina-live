@@ -45,7 +45,7 @@ func (k *Core) PlanTool() (tasks.Tool, error) {
 	}
 	world := k.planWorld // what her director holds and the home's levels now (core/levels.go)
 	k.planner = pl
-	t := planTool(pl, &k.planMu, world, func() string { return k.asksAs("owner") }, func(d map[string]any) {
+	t := planTool(pl, &k.planMu, world, k.asksAs, func(d map[string]any) {
 		k.Log.Append(k.Cfg.Now(), "plan", "asked", "", "", d, 1)
 	}, func(ps []plan.Found) string { return stepsHow(ps, k.stepTools()) }, func(ctx context.Context, r plan.Result, role string) bool {
 		// the voice's plan in a person's turn: several ways are theirs to choose (core/ways.go); her tasks' are not asked
@@ -135,7 +135,7 @@ func (k *Core) Replan(class, by string) string {
 	if k.planner == nil {
 		return ""
 	}
-	role := k.asksAs("owner")
+	role := k.asksAs()
 	world := k.planWorld()
 	q := plan.Question{Want: class + " safe", Now: []string{class + " threatened " + by}, As: role}
 	k.planMu.Lock()
