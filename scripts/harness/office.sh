@@ -94,7 +94,11 @@
 #   STORE=1         her plugin store on (plugin_store: DIR/store, emptied at prepare), and nina-plugins' marketplace
 #                   exported at PLUGINS_REF (default origin/main) to DIR/marketplace, for a test to add through her own
 #                   screens (plugin_market_add DIR/marketplace) and install from: the release check's plugins
-#                   (nina-testing plugins/RELEASE-DESIGN.md). Its plugins' modules come from their GitHub releases.
+#                   (nina-testing plugins/RELEASE-DESIGN.md). Its plugins' modules come from their GitHub releases;
+#                   with FAKEWEB=1 its search is the harness's stand-in (scripts/harness/fakesearch: nina_web_search
+#                   answered by fakeweb's /search, invented results; curl 127.0.0.1:18895/fake/log shows each query), so a
+#                   web question reaches her web_search with no web asked. Her search is on, as a shipped desktop's
+#                   (packaging/deb): without a search plugin installed her web_search fails (T2a: nina-testing search.spec)
 #                   She ends herself after an install or an uninstall: start then starts her again each time, as her
 #                   service does on a house (stop ends both)
 #   KEEP=1          rules.keep on (rules-run-on): what her director keeps is rebuilt from her log at a start
@@ -225,6 +229,18 @@ prepare)
   if [ "${FAKEWEB:-}" = 1 ]; then # the web's stand-ins: Met.no and a Radio Browser with one silent station
     (cd "$NINA" && GOWORK=off go build -o "$DIR/bin/fakeweb" ./scripts/harness/fakeweb)
     echo "fakeweb (Met.no and a Radio Browser, invented, this nina-live)" >> "$DIR/sources.txt"; echo "built $DIR/bin/fakeweb"
+  fi
+  if [ "${STORE:-}" = 1 ] && [ "${FAKEWEB:-}" = 1 ]; then # the store's search, its stand-in: answered by fakeweb's /search
+    m="$DIR/marketplace/.nina-plugin/marketplace.json"
+    mkdir -p "$DIR/marketplace/fakesearch/bin"; cp "$here/fakesearch/plugin.yaml" "$DIR/marketplace/fakesearch/"
+    (cd "$here/fakesearch" && GOWORK=off GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared \
+      -ldflags "-X main.base=http://127.0.0.1:$FAKEWEB_PORT" -o "$DIR/marketplace/fakesearch/bin/fakesearch.wasm" .)
+    jq '(.plugins[] | select(.name == "search")) |= (.source = "./fakesearch" | .version = "0.0.1" | del(.homepage)
+      | .description = "the harness'"'"'s stand-in (office.sh STORE=1 FAKEWEB=1): her web search answered by fakeweb'"'"'s invented results")' \
+      "$m" > "$m.new" && mv "$m.new" "$m"
+    jq -e '.plugins[] | select(.name == "search" and .source == "./fakesearch")' "$m" > /dev/null \
+      || { echo "the marketplace offers no search to stand in for" >&2; exit 1; }
+    echo "fakesearch (the store's search, answered by fakeweb, this nina-live)" >> "$DIR/sources.txt"; echo "built $DIR/marketplace/fakesearch/bin/fakesearch.wasm"
   fi
   if [ "${FAKEHA:-}" = 1 ]; then # an invented Home Assistant, and its own invented token (never a real one)
     (cd "$NINA/scripts/harness/fakeha" && GOWORK=off go build -o "$DIR/bin/fakeha" .)
@@ -402,8 +418,7 @@ $(if [ "$TASKS" = local ]; then echo "  provider: ollama               # TASKS=l
   transform: true
   steer: true
   follow_up: true
-search:
-  enabled: false
+search: {enabled: true}   # as a shipped desktop's (packaging/deb): her web_search, her search plugin its engine (STORE=1 FAKEWEB=1: the harness's fakesearch); without one it fails (T2a, nina-testing search.spec)
 music:
   curve: mpd                   # her player's software mixer
   languages: [english]

@@ -7,10 +7,12 @@
 //     own name;
 //   - the station's stream: silence (8 kHz, mono, ten minutes), so the harness's mpd, whose output is null, plays it and
 //     nothing is heard anywhere;
+//   - a SearXNG's JSON answer (/search?format=json&q=…) for the search plugin's stand-in (scripts/harness/fakesearch,
+//     office.sh STORE=1 FAKEWEB=1): three invented results naming the query, at invented sites (*.invented.test);
 //   - Gemini's model list as her setup's key check asks it (her services.gemini.endpoint, office.sh NOKEY=1; the
 //     release check's R4): InventedKey lists one model, any other key is refused as Google refuses it.
 //
-// GET /fake/log: every request since the last read (its path, without its query), one per line.
+// GET /fake/log: every request since the last read (its path, without its query; /search with its q), one per line.
 //
 //	go run ./scripts/harness/fakeweb -addr 127.0.0.1:18895
 package main
@@ -48,6 +50,7 @@ func main() {
 	http.HandleFunc("/json/stations/search", logged(stations(*addr)))
 	http.HandleFunc("/invented.wav", logged(stream))
 	http.HandleFunc("/v1beta/models", logged(geminiModels))
+	http.HandleFunc("/search", searx)
 	log.Printf("fakeweb on %s", *addr)
 	log.Fatal(http.ListenAndServe(*addr, nil))
 }
@@ -172,4 +175,38 @@ func geminiModels(w http.ResponseWriter, r *http.Request) {
 	}
 	json.NewEncoder(w).Encode(map[string]any{"models": []map[string]any{{"name": "models/invented-flash",
 		"displayName": "Invented Flash", "supportedGenerationMethods": []string{"generateContent"}}}})
+}
+
+// searx: SearXNG's JSON answer for q (format=json), as her web search reads it (nina-live websearch: results' title,
+// url, content): three invented results naming the query, so a test sees which question reached the web. Logged with
+// its q. No q, or another format: 400, as SearXNG refuses.
+func searx(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	mu.Lock()
+	seen = append(seen, "/search "+q)
+	mu.Unlock()
+	if q == "" || r.URL.Query().Get("format") != "json" {
+		http.Error(w, "q and format=json", http.StatusBadRequest)
+		return
+	}
+	type result struct {
+		Title   string   `json:"title"`
+		URL     string   `json:"url"`
+		Content string   `json:"content"`
+		Engines []string `json:"engines"`
+		Score   float64  `json:"score"`
+	}
+	var out struct {
+		Query   string   `json:"query"`
+		Results []result `json:"results"`
+		Unresp  []string `json:"unresponsive_engines"`
+	}
+	out.Query, out.Unresp = q, []string{}
+	for i, site := range []string{"encyclopedia.invented.test", "news.invented.test", "guide.invented.test"} {
+		out.Results = append(out.Results, result{Title: fmt.Sprintf("%s (invented result %d)", q, i+1),
+			URL: fmt.Sprintf("https://%s/%d", site, i+1), Content: fmt.Sprintf("An invented page about %s, from the harness's fakeweb.", q),
+			Engines: []string{"invented"}, Score: float64(3 - i)})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(out)
 }

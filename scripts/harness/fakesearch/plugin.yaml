@@ -1,0 +1,19 @@
+# fakesearch: the search plugin's stand-in for the harness (scripts/harness/office.sh STORE=1 FAKEWEB=1): its one tool,
+# nina_web_search, answered by fakeweb's /search (SearXNG's JSON, invented results), on her module contract as
+# nina-search-plugin serves it. office.sh puts it in the exported marketplace in search's place, so her store installs
+# and uninstalls it as a person would the real one, and no web is asked. For tests only.
+name: search
+kind: endpoints                 # no Metis domain of its own: its tool is her web search's
+category: services/information
+targets: [host]
+version: 0.0.1
+line: "web search: invented results from the harness's fakeweb"
+module:
+  wasm: fakesearch.wasm
+  mcp: true
+  tools:
+    - name: nina_web_search
+      description: "Nina's own: a web search's results for her web_search, in SearXNG's JSON (the harness's: invented, from fakeweb)"
+      input_schema: {type: object, properties: {query: {type: string}, top: {type: integer}}, required: [query]}
+provides:
+  search: true                  # her web search's own engine, tried first

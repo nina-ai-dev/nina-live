@@ -28,3 +28,28 @@ func TestTheInventedGeminiKeyAloneIsTaken(t *testing.T) {
 		}
 	}
 }
+
+// The search plugin's stand-in reads SearXNG's JSON from /search: results that name the query, and the query in its log.
+// CONTROLS: no q, and another format, are refused with 400.
+func TestSearchAnswersSearXNGsJSONNamingTheQuery(t *testing.T) {
+	ask := func(u string) (int, string) {
+		w := httptest.NewRecorder()
+		searx(w, httptest.NewRequest("GET", u, nil))
+		return w.Code, w.Body.String()
+	}
+	code, b := ask("/search?format=json&q=what+is+a+heat+pump")
+	if code != http.StatusOK || !strings.Contains(b, `"results":[{"title":"what is a heat pump (invented result 1)"`) || !strings.Contains(b, `"url":"https://`) {
+		t.Fatalf("a query: %d %s", code, b)
+	}
+	mu.Lock()
+	logged := strings.Join(seen, "\n")
+	mu.Unlock()
+	if !strings.Contains(logged, "/search what is a heat pump") {
+		t.Fatalf("its query not in the log: %q", logged)
+	}
+	for _, u := range []string{"/search?format=json", "/search?q=x"} {
+		if code, b := ask(u); code != http.StatusBadRequest {
+			t.Fatalf("CONTROL %s: %d %s", u, code, b)
+		}
+	}
+}
