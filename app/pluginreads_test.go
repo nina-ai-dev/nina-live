@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/nina-ai-dev/nina-live/wasmplug"
 )
 
 // fakeModule: a plugin folder with its plugin.yaml and a module file (never run here).
@@ -52,5 +55,36 @@ func TestHerContactsReadSaysWhatHerBooksHold(t *testing.T) {
 	}
 	if offer := liveOffer(func() *procs { return ps }, false); offer("contacts") {
 		t.Fatal("offered with no plugin providing contacts")
+	}
+}
+
+// A plugin installed or turned on while she runs, with a read her voice does not have yet, makes her start again by
+// herself (her voice's tools are declared from her start: kitchen's pantry question was still handed on, T1);
+// CONTROL: one whose reads are hers already, or one with none, does not.
+func TestAPluginsNewReadStartsHerAgain(t *testing.T) {
+	restarted := make(chan struct{}, 4)
+	m := &marketUI{restart: func() { restarted <- struct{}{} }, readsNow: func() map[string]bool { return map[string]bool{"host_temperature": true} }}
+	old := HomeRestartAfter
+	HomeRestartAfter = 0
+	defer func() { HomeRestartAfter = old }()
+	soon := func() bool {
+		select {
+		case <-restarted:
+			return true
+		case <-time.After(300 * time.Millisecond):
+			return false
+		}
+	}
+	kitchen := Process{Tools: []wasmplug.Tool{{Name: "kitchen_stock", Read: true}, {Name: "kitchen_add"}}}
+	if s := m.wireReads(kitchen, true); !strings.Contains(s, "starts again") || !soon() {
+		t.Fatalf("a new read: %q, or no start", s)
+	}
+	host := Process{Tools: []wasmplug.Tool{{Name: "host_temperature", Read: true}}}
+	if s := m.wireReads(host, true); s != "" || soon() {
+		t.Fatalf("its read is hers already: %q, or a start", s)
+	}
+	none := Process{Tools: []wasmplug.Tool{{Name: "tuya_control"}}}
+	if s := m.wireReads(none, true); s != "" || soon() {
+		t.Fatalf("no reads: %q, or a start", s)
 	}
 }

@@ -21,18 +21,21 @@ import (
 // settings event's market: the marketplaces added, what they offer, what is installed, and whether a restart is
 // wanted to load or let go of what changed. The same store as nina-plugin's (market.Default, or plugin_store).
 type marketUI struct {
-	st        *market.Store
-	restart   func()
-	Changed   func()
-	dir       func(name string) string // where a plugin of hers is loaded from ("": not loaded)
-	has       []string                 // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
-	settings  func() []pluginSettings  // the plugins' settings cards as they are now (pluginconfig.go, livereg.go)
-	reload    func()                   // her plugins read again: what changed started, stopped, shown (livereg.go)
-	rules     func(name string) string // a plugin installed or upgraded: its own rules loaded while she runs (packages.go packageAgain)
-	disable   func(name string) error  // a plugin off while she runs, and on again
-	enable    func(name string) error
-	off       func(name string) bool                                 // turned off by the person
-	choice    func() string                                          // an installed image hers does not contain: what to do (binding.go premisesChoice; "": nothing)
+	st       *market.Store
+	restart  func()
+	Changed  func()
+	dir      func(name string) string // where a plugin of hers is loaded from ("": not loaded)
+	has      []string                 // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
+	settings func() []pluginSettings  // the plugins' settings cards as they are now (pluginconfig.go, livereg.go)
+	reload   func()                   // her plugins read again: what changed started, stopped, shown (livereg.go)
+	rules    func(name string) string // a plugin installed or upgraded: its own rules loaded while she runs (packages.go packageAgain)
+	disable  func(name string) error  // a plugin off while she runs, and on again
+	enable   func(name string) error
+	off      func(name string) bool // turned off by the person
+	choice   func() string          // an installed image hers does not contain: what to do (binding.go premisesChoice; "": nothing)
+	// readsNow: the names of her voice's plugin reads, as her start made them (pluginreads.go): a plugin installed or
+	// turned on with a read not among them is her voice's only from a start (wireReads)
+	readsNow  func() map[string]bool
 	binder    func() (now, next, called string)                      // the plugin whose image she runs, and the one her next start would run ("": her own)
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
@@ -202,7 +205,11 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 		} else if err = f(arg); err == nil {
 			said = arg + map[string]string{"plugin_disable": " off", "plugin_enable": " on"}[action]
 			if p := m.procsNow(); action == "plugin_enable" && p != nil && p.sup(arg) != nil {
-				said += m.wireHome(arg, p.sup(arg).proc.Home) // off at her start: not in her home (its skills: found at each use)
+				w := m.wireHome(arg, p.sup(arg).proc.Home) // off at her start: not in her home (its skills: found at each use)
+				if w == "" {
+					w = m.wireReads(p.sup(arg).proc, true)
+				}
+				said += w
 			}
 			said += m.takePlace() // the widest image among those on changed: she takes it by herself
 			if action == "plugin_enable" {
@@ -446,6 +453,9 @@ func (m *marketUI) install(spec string) (string, error) {
 	if w := m.wireHome(in.Name, ok && proc.Home); w != "" {
 		return said + w, nil // her start wires its skills too
 	}
+	if w := m.wireReads(proc, ok); w != "" {
+		return said + w, nil
+	}
 	return said, nil // its skills: found among her running plugins at each use (skills.go liveSkill), no restart
 }
 
@@ -515,6 +525,32 @@ func (m *marketUI) wireHome(name string, home bool) string {
 	}
 	go func() { time.Sleep(HomeRestartAfter); m.restart() }()
 	return "; she starts again in a few seconds to wire her home"
+}
+
+// wireReads: a plugin installed, upgraded or turned on while she runs whose reads (read: true, pluginreads.go) are not
+// her voice's yet: her voice's tools are declared from her start, so she starts again by herself, a few seconds on, as
+// wireHome does (baseline T1, 2026-12-19: kitchen installed on a running Nina, her pantry question still handed to her
+// tasks and left). What is said; "" when its reads are hers already, or it has none.
+func (m *marketUI) wireReads(proc Process, ok bool) string {
+	if !ok || m.readsNow == nil {
+		return ""
+	}
+	have := m.readsNow()
+	missing := false
+	for _, t := range proc.Tools {
+		if t.Read && !have[t.Name] {
+			missing = true
+			break
+		}
+	}
+	if !missing {
+		return ""
+	}
+	if m.restart == nil {
+		return "; its reads are her voice's at her next start"
+	}
+	go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+	return "; she starts again in a few seconds, to take its reads"
 }
 
 // rollback puts a plugin's previous version back (its process, if it runs, started at it; not ready: the newer one

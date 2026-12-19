@@ -376,19 +376,21 @@ type (
 
 // App is Nina assembled: New opens her, Start sets her running, Dialogue is her voice.
 type App struct {
-	active   []registry.Active // her plugins with a Go part (the registry)
-	c        Config
-	b        Backends
-	L        *nlog.Log
-	K        *core.Core
-	D        *dialogue.Dialogue
-	gate     *dialoguegate.Gate
-	programs *programs          // what plays with its sound (program.go)
-	personas *personaHost       // who is here (personas.go)
-	hooks    *pluginHooks       // what her plugins call back once she runs
-	canMu    sync.Mutex         // canSaid's
-	canSaid  string             // what her tasks can read and do, as last told her voice (tasksCan; reloadPlugins)
-	chans    []registry.Channel // her plugins' messaging channels (the communication plugin's WhatsApp)
+	// voiceReads: her voice's plugin reads made at her start (pluginreads.go), for her store's wireReads
+	voiceReads map[string]bool
+	active     []registry.Active // her plugins with a Go part (the registry)
+	c          Config
+	b          Backends
+	L          *nlog.Log
+	K          *core.Core
+	D          *dialogue.Dialogue
+	gate       *dialoguegate.Gate
+	programs   *programs          // what plays with its sound (program.go)
+	personas   *personaHost       // who is here (personas.go)
+	hooks      *pluginHooks       // what her plugins call back once she runs
+	canMu      sync.Mutex         // canSaid's
+	canSaid    string             // what her tasks can read and do, as last told her voice (tasksCan; reloadPlugins)
+	chans      []registry.Channel // her plugins' messaging channels (the communication plugin's WhatsApp)
 	// Setup: her guided setup (setup/): her keys, her Google account, her channels, from her settings
 	Setup   *setup.Setup
 	Market  *marketUI                          // the plugin marketplaces on her screens (nil: plugin_store none)
@@ -567,7 +569,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if b, err = Direct(c, b, w); err != nil { // the plugins' lists and lines, the weather, over the deployment's
 		return fail(err)
 	}
-	a = &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L), binding: bound, SetupOnly: setupOnly, VoiceOff: voiceOff}
+	a = &App{c: c, b: b, L: L, active: active, hooks: hooks, chans: w.Channels, gate: newGate(c.Gate, L), binding: bound, SetupOnly: setupOnly, VoiceOff: voiceOff, voiceReads: map[string]bool{}}
 
 	ents := b.AgendaHandles // the deployment's (its home's: Home Assistant's entities)
 	switch {
@@ -770,7 +772,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	reads = append(reads, k.MemoryTool())
 	// her plugins' reads (pluginreads.go): a tool a plugin marks read: true is her voice's own, with no task; given
 	// her voice only (her tasks have the plugin's tools as they are)
-	reads = append(reads, pluginReads(runtimePlugins, disabled, procsOf, toolNames(reads))...)
+	pr := pluginReads(runtimePlugins, disabled, procsOf, toolNames(reads))
+	for _, t := range pr {
+		a.voiceReads[t.Name] = true
+	}
+	reads = append(reads, pr...)
 	reads = append(reads, contactsRead(procsOf)) // her contacts facility, a read of her voice's (offered while provided)
 
 	// her voice: the dialogue, its preferences from the log, the core's tools (and delegate)
@@ -1005,6 +1011,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.st.Target = b.Target
 		a.Market.settings = a.live.settingsNow
 		a.Market.choice = func() string { return premisesChoiceNow(c) }
+		a.Market.readsNow = func() map[string]bool { return a.voiceReads }
 		a.Market.binder = func() (string, string, string) {
 			now := ""
 			if bound != nil {
