@@ -80,6 +80,11 @@
 #                   an invented token of its own: never the house's Home Assistant. A service call changes the entity's
 #                   state there and is pushed to her; curl 127.0.0.1:18893/fake/log (every call since the last read);
 #                   curl -d '{"entity":"…","state":"…","attributes":{…}}' 127.0.0.1:18893/fake/set (a reading put in place)
+#   SKILLS          the plugins that bring her an image, listed as they ship (their shipped build, which she checks
+#                   against its image.golden at her start, as a machine with no compiler does): personality (the
+#                   nina-office-worker repository at PERSONALITY_REF), household (nina-household-plugin at
+#                   HOUSEHOLD_REF), or both, in quotes; defaults origin/main. The widest runs: household's contains
+#                   personality's. With SKILLS, PREMISES defaults to house (no office fixture)
 #   EMPTY_HOUSE=1   with PREMISES=house: her catalog's own map left out (DIR/catalog: its files linked, its world/ an
 #                   empty house), so her rooms and devices are only what her home's providers discover: the invented
 #                   home's and the invented unit's, the unit then her air member's first (u1)
@@ -130,7 +135,8 @@ here=$(cd "$(dirname "$0")" && pwd); NINA=$(cd "$here/../.." && pwd)
 REPO_ROOT=${REPO_ROOT:-$(cd "$NINA/.." && pwd)}
 DIR=${DIR:-$HOME/nina-harness/office}
 PANEL_PORT=${PANEL_PORT:-18871}; MPD_PORT=${MPD_PORT:-6611}; WAKE=${WAKE:-cloud}; HOME_PROVIDER=${HOME_PROVIDER:-tuya}
-PREMISES=${PREMISES:-office}; CATALOG=${CATALOG:-$NINA/catalog}
+PREMISES=${PREMISES:-$([ -n "${SKILLS:-}" ] && echo house || echo office)}; CATALOG=${CATALOG:-$NINA/catalog}
+for s in ${SKILLS:-}; do case $s in personality|household) ;; *) echo "SKILLS: personality, household, or both" >&2; exit 2 ;; esac; done
 FAKEPRANA_PORT=${FAKEPRANA_PORT:-18891}; FAKEHA_PORT=${FAKEHA_PORT:-18893}; FAKEWEB_PORT=${FAKEWEB_PORT:-18895}
 if [ "${FAKEHA:-}" = 1 ]; then HOME_PROVIDER=ha; HA_URL=http://127.0.0.1:$FAKEHA_PORT; HA_TOKEN=$DIR/fakeha.token; fi
 if [ "${FAKEPRANA:-}" = 1 ]; then PRANA=1; PRANA_UNITS=${PRANA_UNITS:-127.0.0.1:$FAKEPRANA_PORT=kitchen}; fi
@@ -224,6 +230,13 @@ prepare)
       rm -rf "$P/.household"; ln -sfn ../../nina-narratives/ontology "$P/nina-office-worker/domains/ontology"
     fi
   fi
+  rm -rf "$P/nina-personality" "$P/nina-household"
+  for s in ${SKILLS:-}; do
+    case $s in
+    personality) export_ref nina-office-worker "${PERSONALITY_REF:-origin/main}" "$P/nina-personality" ;;
+    household) export_ref nina-household-plugin "${HOUSEHOLD_REF:-origin/main}" "$P/nina-household" ;;
+    esac
+  done
   # its ontology is a link to nina-narratives' beside it (office-worker baf3a31, 2026-12-15: never a copy), so that
   # ontology is exported beside it too, at NARRATIVES_REF (default origin/main), or its office_director does not compile
   rm -rf "$P/nina-narratives"
@@ -448,6 +461,7 @@ plugins:
 $([ "$PREMISES" = office ] && echo "  - {name: office-worker, path: $P/nina-office-worker}")
   - {name: host, path: $P/nina-host-plugin}
 EOF
+  for s in ${SKILLS:-}; do echo "  - {name: $s, path: $P/nina-$s}" >> "$DIR/nina/nina.yaml"; done
   case $HOME_PROVIDER in
   tuya) echo "  - {name: tuya, path: $P/nina-tuya-plugin}" >> "$DIR/nina/nina.yaml" ;;
   fake) echo "  - {name: fakehome, path: $P/fakehome}" >> "$DIR/nina/nina.yaml" ;;

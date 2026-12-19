@@ -62,6 +62,14 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(office, "domains", "composition.yaml")); err != nil {
 		rigenv.Missing(t, fmt.Sprintf("the household's image unavailable (NINA_TEST_HOUSEHOLD, or ../../nina-household-plugin): %v", err))
 	}
+	// her personality's image (the personality plugin: the nina-office-worker repository), as it ships
+	personality := os.Getenv("NINA_TEST_PERSONALITY")
+	if personality == "" {
+		personality, err = filepath.Abs("../../nina-office-worker")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	const manifest = "name: office-worker\nkind: knowledge\nbinds:\n  premises: office\n  role: community-organizer\n" +
 		"  map: discover\n  composition: domains/composition.yaml\n  day: day.yaml\n"
 	if _, err := os.Stat(filepath.Join(house, "domains", "build")); err != nil {
@@ -70,6 +78,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 	for _, trial := range []struct {
 		name, role, problem, wakeName string
 		skill                         bool // as the household plugin ships it: its own plugin.yaml (skill:), its image/
+		personality                   bool // the personality plugin as it ships: her image with no home in it
 	}{
 		{name: "bound office", role: "office"},
 		{name: "bound office with wake name", role: "office", wakeName: "Orla"},
@@ -79,6 +88,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 		{name: "wrong image certificate", role: "office", problem: "uncertified"},
 		{name: "absent image certificate", role: "office", problem: "uncertified"},
 		{name: "the household's skill", role: "none", skill: true},
+		{name: "her personality's skill", role: "none", personality: true},
 		{name: "premise-free control"},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
@@ -100,16 +110,25 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			// the SITL's studio), never the house's
 			write(filepath.Join(officePlugin, "plugin.yaml"), manifest)
 			write(filepath.Join(officePlugin, "day.yaml"), "arrivals: {greet_after: 10m, small_talk_after: 2m}\n")
-			if trial.skill { // the plugin as it is: its manifest, its image, its day
+			if trial.personality {
+				if m, err := os.ReadFile(filepath.Join(personality, "plugin.yaml")); err != nil || !strings.Contains(string(m), "name: personality") {
+					rigenv.Missing(t, fmt.Sprintf("the personality plugin unavailable (NINA_TEST_PERSONALITY, or ../../nina-office-worker at its main): %v", err))
+				}
+			}
+			if trial.skill || trial.personality { // the plugin as it is: its manifest, its image, its day
 				if err := os.RemoveAll(officePlugin); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.Symlink(household, officePlugin); err != nil {
+				from := household
+				if trial.personality {
+					from = personality
+				}
+				if err := os.Symlink(from, officePlugin); err != nil {
 					t.Fatal(err)
 				}
 			}
 			for _, name := range []string{"domains", "world"} {
-				if trial.skill {
+				if trial.skill || trial.personality {
 					break
 				}
 				if name == "domains" && trial.problem != "" {
@@ -159,6 +178,9 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			}
 			if trial.skill {
 				c.Plugins[1].Name = "household"
+			}
+			if trial.personality {
+				c.Plugins[1].Name = "personality"
 			}
 			ctx, stop := context.WithCancel(context.Background())
 			defer stop()
@@ -216,6 +238,40 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			tools := make(map[string]bool)
 			for _, tool := range a.K.HomeTools() {
 				tools[tool.Name] = true
+			}
+			if trial.personality {
+				// her personality's image is hers: its root, her cognition, her own cards and no home's, its day read
+				// (an arrival is greeted), and her radio's rules answer
+				if a.K.Cfg.Root != officePlugin || a.K.Cognition == nil || a.binding == nil || a.binding.Plugin != "personality" {
+					t.Fatalf("her personality's image is not the one she runs: root=%s, binding %+v", a.K.Cfg.Root, a.binding)
+				}
+				if !tools["home_music"] || !tools["home_timers"] || tools["home_devices"] || tools["home_scenes"] {
+					t.Fatalf("her personality's cards: %v", tools)
+				}
+				if a.K.Cfg.GreetAfter <= 0 {
+					t.Fatalf("its day was not read: greet after %v", a.K.Cfg.GreetAfter)
+				}
+				if voiceTools(a.K, nil, "", nil).Funcs["keep_in_mind"] == nil {
+					t.Fatal("her personality has no commitments card")
+				}
+				a.K.Music.Backend = officePlayer{}
+				runCtx, stopRun := context.WithCancel(ctx)
+				defer stopRun()
+				go a.K.Run(runCtx, 50*time.Millisecond)
+				for _, h := range a.K.HomeToolsFrom(core.FromVoice) {
+					if h.Name != "home_music" {
+						continue
+					}
+					callCtx, cancel := context.WithTimeout(dialoguegate.WithForce(ctx, dialoguegate.Request), 5*time.Second)
+					if status, text := h.Call(callCtx, map[string]any{"intent": "STOP"}); status != "refused" || !strings.Contains(text, "Nothing is on") {
+						t.Fatalf("her radio with nothing on: %s %q", status, text)
+					}
+					if status, text := h.Call(callCtx, map[string]any{"intent": "PLAY", "genre": "jazz", "words": "some jazz"}); status != "done" {
+						t.Fatalf("her radio, some jazz: %s %q", status, text)
+					}
+					cancel()
+				}
+				return
 			}
 			if trial.skill {
 				// the household's image is hers with nothing in her config naming it: its root, its cognition, the
