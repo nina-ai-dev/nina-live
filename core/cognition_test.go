@@ -79,6 +79,13 @@ func TestTheCognitionBringsUpWhatShesKeeping(t *testing.T) {
 		t.Fatal("the live composition opened without its cognition")
 	}
 	rt := k.ReportTool()
+	// a fact to remember said as a statement ("Keep in mind that Ana prefers tea.": K7, 2026-12-19) is memory's: this
+	// card refuses it and names memory's KEEP (dialoguegate NotAsked), and keeps nothing
+	told := dialoguegate.WithForce(context.Background(), "statement")
+	if st, txt := rt.Call(told, map[string]any{"verb": "KEEP", "words": "Ana prefers tea"}); st != "refused" ||
+		!strings.Contains(txt, "call memory with ask KEEP") {
+		t.Fatalf("a fact to remember, said as a statement: %s %q", st, txt)
+	}
 	if st, txt := rt.Call(context.Background(), map[string]any{"verb": "KEEP", "words": "call the plumber"}); st != "done" {
 		t.Fatalf("KEEP: %s %s", st, txt)
 	}

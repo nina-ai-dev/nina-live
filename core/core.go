@@ -2389,6 +2389,7 @@ func (k *Core) ReportTool() *tasks.Tool {
 			"call the plumber\"); AGAIN: something you brought up, to bring up again next time (\"not now, remind me again " +
 			"next time\"); LATER: something you brought up that the person puts off without asking to be reminded (kept, not " +
 			"brought up again by itself); DONE: it is done or no longer needed, forget it. " +
+			"Not a fact to remember about someone (\"keep in mind that my sister prefers tea\"): that is memory's KEEP. " +
 			"The words as the person said them (for LATER, AGAIN and DONE, enough of them to tell which).",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"verb":  map[string]any{"type": "string", "enum": []any{"KEEP", "LATER", "AGAIN", "DONE"}},

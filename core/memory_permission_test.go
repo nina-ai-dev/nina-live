@@ -81,6 +81,14 @@ func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
 	if status, reply := tool.Call(told, map[string]any{"ask": "KEEP", "fact": "I'm vegetarian"}); status != "done" {
 		t.Fatalf("a statement was not remembered: %s %q", status, reply)
 	}
+	// someone they know, asked to be kept in mind (K7, 2026-12-19): a fact of the people around her is hers to remember,
+	// with either force the interpreter names
+	for _, force := range []string{"statement", dialoguegate.Request} {
+		other := dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, "Keep in mind that Ana prefers tea."), force)
+		if status, reply := tool.Call(other, map[string]any{"ask": "KEEP", "fact": "Ana prefers tea"}); status != "done" {
+			t.Fatalf("a fact of someone they know, as a %s: %s %q", force, status, reply)
+		}
+	}
 	// a statement asks for its note and nothing else (her agency heeds it for note only): the note is tidied away by
 	// a request (before A10 the statement's own turn ended it too)
 	if status, _ := tool.Call(told, map[string]any{"ask": "FORGET", "fact": "I'm vegetarian"}); status != "refused" {
