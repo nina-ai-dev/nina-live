@@ -233,6 +233,7 @@ type Core struct {
 	Log         *nlog.Log
 	World       *world.World
 	Home        *metishome.Service
+	checkers    map[string]Checker // the domains' hosts that say, doing nothing, what they would refuse (gate.go Checker)
 	Tasks       *tasks.Runner
 	Timers      *timers.Host
 	Held        *held.Host     // the things held for the person (held/)
@@ -495,6 +496,15 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 			ag.Save = func(w agenda.Write) { c.Log.Append(c.Now(), "agenda", w.Kind, w.Entity, "", w, 1) }
 		}
 		k.Agenda = ag
+		if ag.HandleOf == nil { // her card's words for its calendars and lists, for its check before a write
+			ag.HandleOf = func(word string) (string, bool) {
+				if k.Home == nil {
+					return "", false
+				}
+				return k.Home.HandleOf("agenda", "target", word)
+			}
+		}
+		k.checkers = map[string]Checker{"agenda": ag}
 		if hosts == nil {
 			hosts = map[string]metishome.HostSpec{}
 		}

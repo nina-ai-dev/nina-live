@@ -30,6 +30,24 @@ type EventRemover interface {
 	RemoveHerEvent(ctx context.Context, id, words, day, scope, mark string) (Removal, error)
 }
 
+// EventChecker is a backend that can say what RemoveHerEvent would do, doing nothing: the same event found by the
+// same rule, and the same reason it would be left. Optional: a backend without it is not asked, and a removal of the
+// person's own event is then refused only when it is tried (after her consent's question, where one is asked).
+type EventChecker interface {
+	CheckHerEvent(ctx context.Context, id, words, day, scope, mark string) (Removal, error)
+}
+
+// CheckHerEvent: b's own check (EventChecker), or ok false: b cannot say before it tries. A wrapper of backends keeps
+// what it wraps can do by calling this.
+func CheckHerEvent(ctx context.Context, b Backend, id, words, day, scope, mark string) (r Removal, ok bool, err error) {
+	c, ok := b.(EventChecker)
+	if !ok {
+		return Removal{}, false, nil
+	}
+	r, err = c.CheckHerEvent(ctx, id, words, day, scope, mark)
+	return r, true, err
+}
+
 // Removal is what RemoveHerEvent did: Left empty, the event was taken off; else why it was left.
 type Removal struct {
 	Left  Left   `json:"left,omitempty"`  // LeftTheirs, LeftShared, LeftUnclear, LeftRepeating, LeftReadonly

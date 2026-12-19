@@ -532,13 +532,40 @@ func (c *Client) Events(ctx context.Context, id string, window time.Duration, n 
 // all: its series, by the series' own id), else it is left as repeating; a calendar she may only read is left
 // readonly, untouched; every page of events is read; an event deleted already (410) is the outcome wanted.
 func (c *Client) RemoveHerEvent(ctx context.Context, id, words, day, scope, mark string) (agenda.Removal, error) {
+	out, target, err := c.herEvent(ctx, id, words, day, scope, mark)
+	if err != nil || out.Left != "" {
+		return out, err
+	}
+	err = c.call(ctx, "DELETE", c.CalendarURL+"/calendars/"+url.PathEscape(id)+"/events/"+url.PathEscape(target)+"?sendUpdates=none", nil, nil)
+	var ae *APIError
+	if errors.As(err, &ae) {
+		switch ae.Code {
+		case 410: // deleted already: the outcome wanted
+			return out, nil
+		case 404:
+			return out, errors.New("Google found no such event: it is gone already, or the calendar is out of her reach")
+		}
+	}
+	return out, err
+}
+
+// CheckHerEvent: what RemoveHerEvent would do, doing nothing (agenda.EventChecker): the same event by the same rule,
+// and why it would be left; nothing deleted.
+func (c *Client) CheckHerEvent(ctx context.Context, id, words, day, scope, mark string) (agenda.Removal, error) {
+	out, _, err := c.herEvent(ctx, id, words, day, scope, mark)
+	return out, err
+}
+
+// herEvent: the event RemoveHerEvent would take off and its id (the series' for all of a repeating one), or why it
+// would be left (out.Left).
+func (c *Client) herEvent(ctx context.Context, id, words, day, scope, mark string) (out agenda.Removal, target string, err error) {
 	if id != "primary" {
 		var cl struct{ AccessRole string }
 		if err := c.call(ctx, "GET", c.CalendarURL+"/users/me/calendarList/"+url.PathEscape(id), nil, &cl); err != nil {
-			return agenda.Removal{}, err
+			return agenda.Removal{}, "", err
 		}
 		if cl.AccessRole == "reader" || cl.AccessRole == "freeBusyReader" {
-			return agenda.Removal{Left: agenda.LeftReadonly}, nil
+			return agenda.Removal{Left: agenda.LeftReadonly}, "", nil
 		}
 	}
 	now := c.Now()
@@ -565,7 +592,7 @@ func (c *Client) RemoveHerEvent(ctx context.Context, id, words, day, scope, mark
 			NextPageToken string
 		}
 		if err := c.call(ctx, "GET", c.CalendarURL+"/calendars/"+url.PathEscape(id)+"/events?"+q.Encode(), nil, &r); err != nil {
-			return agenda.Removal{}, err
+			return agenda.Removal{}, "", err
 		}
 		for _, e := range r.Items {
 			at := e.Start.Date
@@ -586,17 +613,17 @@ func (c *Client) RemoveHerEvent(ctx context.Context, id, words, day, scope, mark
 	for _, e := range hits {
 		series = series && e.RecurringEventID == hits[0].RecurringEventID
 	}
-	out := agenda.Removal{Event: strings.Join(said, "; ")}
+	out = agenda.Removal{Event: strings.Join(said, "; ")}
 	if len(hits) == 0 || (len(hits) > 1 && !series) {
 		out.Left = agenda.LeftUnclear
-		return out, nil
+		return out, "", nil
 	}
 	e := hits[0]
 	guests := false
 	for _, a := range e.Attendees {
 		guests = guests || (!a.Self && !a.Resource)
 	}
-	target := e.ID
+	target = e.ID
 	switch {
 	case !strings.Contains(e.Description, mark):
 		out.Left = agenda.LeftTheirs
@@ -611,23 +638,10 @@ func (c *Client) RemoveHerEvent(ctx context.Context, id, words, day, scope, mark
 	default:
 		out.Event = said[0]
 	}
-	if out.Left != "" {
-		if out.Left != agenda.LeftRepeating {
-			out.Event = said[0]
-		}
-		return out, nil
+	if out.Left != "" && out.Left != agenda.LeftRepeating {
+		out.Event = said[0]
 	}
-	err := c.call(ctx, "DELETE", c.CalendarURL+"/calendars/"+url.PathEscape(id)+"/events/"+url.PathEscape(target)+"?sendUpdates=none", nil, nil)
-	var ae *APIError
-	if errors.As(err, &ae) {
-		switch ae.Code {
-		case 410: // deleted already: the outcome wanted
-			return out, nil
-		case 404:
-			return out, errors.New("Google found no such event: it is gone already, or the calendar is out of her reach")
-		}
-	}
-	return out, err
+	return out, target, nil
 }
 
 // AccessToken is a current access token for the person (refreshed from the token file's refresh token as it

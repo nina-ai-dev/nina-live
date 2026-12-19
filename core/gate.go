@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -114,8 +115,25 @@ type rulesAsking struct {
 	k *Core
 }
 
+// Checker: a domain's host that can say, doing nothing, that it would refuse a request (agenda.Host.Check: a removal
+// of an event its backend would leave). "" it would go, or it cannot say.
+type Checker interface {
+	Check(ctx context.Context, verb string, args map[string]any) string
+}
+
 func (r rulesAsking) Ask(q metishome.Request) (metishome.Verdict, error) {
 	v, err := r.Gate.Ask(q)
+	// a question for the person's yes (doubted) about a request its host would refuse anyway: the refusal, first and
+	// alone. A yes could carry nothing (nina-controller 2026-12-19, claudia's S5e: the office held the person's own
+	// event for consent, then its calendar left it)
+	if c, ok := r.k.checkers[q.Domain]; ok && err == nil && !v.OK && !v.Until.IsZero() {
+		ctx, cancel := context.WithTimeout(context.Background(), r.k.Cfg.CallTimeout) // bounded as a call is: the service waits
+		refusal := c.Check(ctx, q.Verb, q.Args)
+		cancel()
+		if len(refusal) > 0 {
+			return metishome.Verdict{Text: refusal}, nil // refused: the service keeps no question for a yes
+		}
+	}
 	if t, ok := v.Token.(ontolink.Ticket); ok && err == nil && !v.OK && t.Doubted && t.Deed != "" && t.Class != "" {
 		go r.k.askRules(q, t) // not under the service's lock: her rules are told the question in a Hold
 	}

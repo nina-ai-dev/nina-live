@@ -236,9 +236,18 @@ func TestSheTakesOnlyHerOwnEventOffTheCalendarOnGoogle(t *testing.T) {
 		{"water", "", agenda.LeftUnclear, "Water the plants (2026-12-08 09:00); Water the garden (2026-12-09 09:00)"}, // CONTROL: several
 		{"yoga", "", agenda.LeftUnclear, ""},                                                                          // CONTROL: none
 	} {
+		// its check first (agenda.EventChecker): the same answer, and nothing deleted by it
+		ch, err := c.CheckHerEvent(context.Background(), "primary", k.words, k.day, "", "(set by Nina)")
+		if err != nil || ch.Left != k.left || ch.Event != k.event {
+			t.Errorf("check %s %s: %+v %v, want left %q %q", k.words, k.day, ch, err, k.left, k.event)
+		}
+		before := len(deleted)
 		r, err := c.RemoveHerEvent(context.Background(), "primary", k.words, k.day, "", "(set by Nina)")
 		if err != nil || r.Left != k.left || r.Event != k.event {
 			t.Errorf("%s %s: %+v %v, want left %q %q", k.words, k.day, r, err, k.left, k.event)
+		}
+		if k.left != "" && len(deleted) != before {
+			t.Errorf("%s: deleted though left", k.words)
 		}
 	}
 	if strings.Join(deleted, ",") != "e3?sendUpdates=none,e4?sendUpdates=none" {

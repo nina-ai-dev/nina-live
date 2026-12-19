@@ -246,6 +246,22 @@ func (a *procAgenda) RemoveHerEvent(ctx context.Context, id, words, day, scope, 
 	return r, err
 }
 
+// CheckHerEvent: what RemoveHerEvent would do, doing nothing (agenda.EventChecker), by the provider's own check
+// (nina_agenda_unevent_check, as nina_agenda_unevent's arguments); a provider without that tool answers an error, and
+// her agenda then asks nothing before it tries. Never nina_agenda_unevent itself: an older provider would remove.
+func (a *procAgenda) CheckHerEvent(ctx context.Context, id, words, day, scope, mark string) (agenda.Removal, error) {
+	var r agenda.Removal
+	args := map[string]any{"id": id, "words": words, "day": day, "note": mark}
+	switch scope {
+	case agenda.ScopeOne:
+		args["which"] = "this"
+	case agenda.ScopeAll:
+		args["which"] = "all"
+	}
+	err := a.call(ctx, "nina_agenda_unevent_check", args, &r)
+	return r, err
+}
+
 // Items: a list's open items (agenda.Backend; its status: needs_action only, the provider's open ones).
 func (a *procAgenda) Items(ctx context.Context, id string) ([]string, error) {
 	var r struct{ Items []string }

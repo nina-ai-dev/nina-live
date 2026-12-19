@@ -273,6 +273,9 @@ func TestHerAgendasCallsAndNoWorld(t *testing.T) {
 		{`{"id": "primary", "words": "plants", "note": "(set by Nina)"}`, `{"event":"Water the plants (2027-03-09 15:00)"}`},
 		{`{"id": "primary", "words": "plants"}`, `{"left":"unclear"}`}, // taken off: gone
 	} {
+		if got := call(d, "nina_agenda_unevent_check", c.args); got != c.want { // its check first: the same answer
+			t.Errorf("unevent_check %s:\n got %s\nwant %s", c.args, got, c.want)
+		}
 		if got := call(d, "nina_agenda_unevent", c.args); got != c.want {
 			t.Errorf("unevent %s:\n got %s\nwant %s", c.args, got, c.want)
 		}
@@ -301,7 +304,7 @@ func TestItsManifestAndAdapterNameWhatItAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := regexp.MustCompile(`(?m)^    - name: (\w+)$`).FindAllStringSubmatch(string(manifest), -1)
-	if len(names) != 31 { // 28, and her Tasks panel's three (2026-12-19)
+	if len(names) != 32 { // 28, her Tasks panel's three, and her agenda's check before a removal (2026-12-19)
 		t.Fatalf("its manifest has %d tools", len(names))
 	}
 	d := load(t, world)

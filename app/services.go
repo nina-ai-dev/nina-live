@@ -209,6 +209,9 @@ func (r routed) Items(ctx context.Context, id string) ([]string, error) {
 func (r routed) RemoveHerEvent(ctx context.Context, id, words, day, scope, mark string) (agenda.Removal, error) {
 	return removeHerEvent(ctx, r.pick(id), id, words, day, scope, mark)
 }
+func (r routed) CheckHerEvent(ctx context.Context, id, words, day, scope, mark string) (agenda.Removal, error) {
+	return checkHerEvent(ctx, r.pick(id), id, words, day, scope, mark)
+}
 
 func (m *mixed) Calendars() []Named {
 	if m.lists == nil {
@@ -332,6 +335,20 @@ func (p poked) RemoveHerEvent(ctx context.Context, id, words, day, scope, mark s
 		return r, err
 	}
 	return r, p.after(err)
+}
+
+func (p poked) CheckHerEvent(ctx context.Context, id, words, day, scope, mark string) (agenda.Removal, error) {
+	return checkHerEvent(ctx, p.Backend, id, words, day, scope, mark) // nothing changed: nothing to poke
+}
+
+// checkHerEvent: the backend's own check (agenda.EventChecker), or an error (her agenda then asks nothing before it
+// tries): a wrapper keeps what it wraps can do.
+func checkHerEvent(ctx context.Context, b agenda.Backend, id, words, day, scope, mark string) (agenda.Removal, error) {
+	r, ok, err := agenda.CheckHerEvent(ctx, b, id, words, day, scope, mark)
+	if !ok {
+		return agenda.Removal{}, fmt.Errorf("its calendar service says nothing before it tries")
+	}
+	return r, err
 }
 
 // removeHerEvent: the backend's own (agenda.EventRemover), or an error: a wrapper keeps what it wraps can do.

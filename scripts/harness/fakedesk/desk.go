@@ -883,7 +883,8 @@ func (d *Desk) tool(name string, arg func(string) string) (string, error) {
 	case "nina_agenda_remove":
 		_, err := d.tool("google_task_remove", func(k string) string { return map[string]string{"list": arg("id"), "title": arg("item")}[k] })
 		return "{}", err
-	case "nina_agenda_unevent": // her agenda's remove_cal (nina-live agenda.EventRemover): the plugin's one rule, in its shape
+	case "nina_agenda_unevent", "nina_agenda_unevent_check": // her agenda's remove_cal (nina-live agenda.EventRemover),
+		// and its check (agenda.EventChecker: the same answer, nothing removed): the plugin's one rule, in its shape
 		if arg("words") == "" {
 			return "", errors.New("words: words of the event's title")
 		}
@@ -900,7 +901,7 @@ func (d *Desk) tool(name string, arg func(string) string) (string, error) {
 			left = "theirs"
 		case len(d.Calendar[found[0]].Guests) > 0:
 			left = "shared"
-		case !skip:
+		case !skip && name == "nina_agenda_unevent": // the check removes nothing
 			d.Calendar = append(d.Calendar[:found[0]], d.Calendar[found[0]+1:]...)
 		}
 		b := "{"

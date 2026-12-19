@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,11 +53,58 @@ type Host struct {
 	Backend Backend
 	Save    func(Write)
 	Now     func() time.Time
+	// HandleOf: the target handle a request's word names (its card's intent.yaml; metishome HandleOf), for Check:
+	// nil, no check before a write
+	HandleOf func(word string) (string, bool)
 
 	mu     sync.Mutex
 	failed []string
 	left   []string     // why events were left on a calendar: +left_event(theirs,C), +left_event(shared,C), …
 	next   []chan Write // who waits for the next write's outcome (Next)
+}
+
+// removals: the card's verbs that take an event off a calendar (intent.yaml REMOVE with a calendar slot).
+var removals = []string{"REMOVE"}
+
+// Check: a request the host would refuse, said before it is tried (core's Checker): a removal from a calendar whose
+// event her backend would leave (the person's own, people invited, a calendar she only reads, none or several by those
+// words, a repeating one with no scope), with its refusal in the words the write would have had. "" when it would go,
+// when it is no removal from a calendar, or when nothing can say (no backend check, its handle not known, the check
+// failing): then it is weighed and tried as before. Her consent's question is never asked of what would be refused
+// (nina-controller 2026-12-19, claudia's S5e: on the office's premises the person's own event was held for a yes, then
+// refused).
+func (h *Host) Check(ctx context.Context, verb string, args map[string]any) string {
+	word, summary := str(args["calendar"]), str(args["summary"])
+	if !slices.Contains(removals, verb) || len(word) == 0 || len(summary) == 0 || h.HandleOf == nil || h.Backend == nil {
+		return ""
+	}
+	target, ok := h.HandleOf(word)
+	ents := h.Entities
+	if h.EntitiesOf != nil {
+		ents = h.EntitiesOf()
+	}
+	if !ok || len(ents[target]) == 0 {
+		return ""
+	}
+	day := str(args["due"])
+	if len(day) == 0 {
+		day = str(args["start"])
+	}
+	if t, e := time.ParseInLocation("2006-01-02", day[:min(len(day), 10)], time.Local); e == nil {
+		day = t.Format("2006-01-02")
+	} else {
+		day = ""
+	}
+	scope := str(args["scope"])
+	if scope != ScopeOne && scope != ScopeAll {
+		scope = ""
+	}
+	r, can, err := CheckHerEvent(ctx, h.Backend, ents[target], summary, day, scope, Mark)
+	if !can || err != nil || len(r.Left) == 0 {
+		return ""
+	}
+	_, text := h.Told(Write{Kind: "remove_cal", Target: target, Entity: ents[target], Summary: summary, Err: "left: " + string(r.Left.Known())})
+	return text
 }
 
 // Next: the outcome of the next write (her voice's request waits for it, so she says what the calendar or the list
