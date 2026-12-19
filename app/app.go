@@ -1634,13 +1634,34 @@ func readTools(o Reader) []tasks.Tool {
 
 // voiceTools are Gemini Live's: the home's cards, the read tools and, with tasks, delegate.
 func voiceTools(k *core.Core, reads []tasks.Tool, cards string, can []string) dialogue.Tools {
-	return escalateCan(voiceToolsOf(k, newsToTasks(reads, can), cards, can), can, hasNews(reads))
+	return escalateCan(voiceToolsOf(k, newsToTasks(reads, can), cards, can), can, hasNews(reads), boundNames(reads)...)
+}
+
+// boundNames: the names of the tools that only read (Bound), in order.
+func boundNames(ts []tasks.Tool) []string {
+	var out []string
+	for _, t := range ts {
+		if t.Bound {
+			out = append(out, t.Name)
+		}
+	}
+	return out
+}
+
+// readsFirstWords: escalate's words for her own reads (G5, Pocket 184: "what's in the news today?" was handed to
+// escalate as a question, refused, and her news read was never called, though declared and named in the refusal).
+func readsFirstWords(reads []string) string {
+	if len(reads) == 0 {
+		return ""
+	}
+	return " Never hand over a question one of your own reads answers (they change nothing: " + strings.Join(reads, ", ") +
+		"): call that read yourself. Hand over only what takes several steps, or what none of your tools reads."
 }
 
 // escalateCan: the escalate card, where it takes delegate's place, hands her tasks a goal: its words say what they can
 // read and do, as delegate's do (tasksCanWords).
-func escalateCan(t dialogue.Tools, can []string, news bool) dialogue.Tools {
-	if w := tasksCanWordsOf(can, news); w != "" {
+func escalateCan(t dialogue.Tools, can []string, news bool, reads ...string) dialogue.Tools {
+	if w := readsFirstWords(reads) + tasksCanWordsOf(can, news); w != "" {
 		for _, g := range t.Decls {
 			for _, d := range g.FunctionDeclarations {
 				if d.Name == "home_escalate" {

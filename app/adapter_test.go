@@ -345,6 +345,13 @@ func TestTheEscalateCardSaysWhatHerTasksCan(t *testing.T) {
 	if d[1].Description != "Music." {
 		t.Errorf("CONTROL: another card: %q", d[1].Description)
 	}
+	// G5, Pocket 184: the news, a question, was handed to escalate and refused; her news read never called. Her own
+	// reads are named on the card: a question one of them answers is never handed over.
+	read := escalateCan(dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: []*genai.FunctionDeclaration{{Name: "home_escalate", Description: "x"}}}}},
+		nil, true, "news", "weather")
+	if w := read.Decls[0].FunctionDeclarations[0].Description; !strings.Contains(w, "Never hand over a question one of your own reads answers (they change nothing: news, weather)") {
+		t.Errorf("her reads on the escalate card: %q", w)
+	}
 	if got := escalateCan(dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: []*genai.FunctionDeclaration{{Name: "home_escalate", Description: "x"}}}}}, nil, false); got.Decls[0].FunctionDeclarations[0].Description != "x" {
 		t.Errorf("CONTROL: her tasks can nothing of her plugins': %q", got.Decls[0].FunctionDeclarations[0].Description)
 	}
