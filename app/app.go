@@ -875,6 +875,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 	tools = withToolDiagnostics(tools, L, k.Cfg.Now)
 	tools.Offer = liveOffer(procsOf, photosLive) // a plugin's skills, declared to each voice session while it runs
+	if a.gate != nil { // a question's call refused names her reads offered now (dialoguegate Gate.Reads)
+		a.gate.Reads = readsOffered(reads, tools)
+	}
 	// her charter, once her voice's tools are known: it names only those (cardsHad; the user, 2026-12-14: "There is no
 	// TV", and her voice called the TV's tool the charter named, given none)
 	have := map[string]bool{}
@@ -1518,6 +1521,20 @@ func (a *App) Start(ctx context.Context) error {
 	return nil
 }
 
+// readsOffered: the names of her voice's reads (Bound: they change nothing) that it declares, each while it is
+// offered (tools.Offer: news, mail, contacts only while a plugin provides them), in the reads' order.
+func readsOffered(reads []tasks.Tool, tools dialogue.Tools) func() []string {
+	return func() []string {
+		var out []string
+		for _, t := range reads {
+			if t.Bound && tools.Funcs[t.Name] != nil && (tools.Offer == nil || tools.Offer(t.Name)) {
+				out = append(out, t.Name)
+			}
+		}
+		return out
+	}
+}
+
 // readTools read the lists, the calendars and the weather for the voice and the tasks (whatever
 // keeps each: Home Assistant's integrations, Google's APIs). Reading only: what changes them is a
 // Metis package's command, like the home's.
@@ -1525,7 +1542,7 @@ func readTools(o Reader) []tasks.Tool {
 	obj := func(props map[string]any) map[string]any {
 		return map[string]any{"type": "object", "properties": props}
 	}
-	return []tasks.Tool{
+	ts := []tasks.Tool{
 		{Name: "lists", Domain: "lists", Description: "Read the person's to-do and shopping lists: their open items (whatever keeps them: Google Tasks, Home Assistant). For \"what's on my list\"; adding or removing is home_agenda's.",
 			Parameters: obj(map[string]any{"list": map[string]any{"type": "string", "description": "a list's name; empty: every list"}}),
 			Call: func(ctx context.Context, a map[string]any) (string, string) {
@@ -1600,6 +1617,10 @@ func readTools(o Reader) []tasks.Tool {
 				return "done", strings.Join(out, "\n")
 			}},
 	}
+	for i := range ts { // they only read: Bound (her tasks that only read have them; a refused question names them)
+		ts[i].Bound = true
+	}
+	return ts
 }
 
 // voiceTools are Gemini Live's: the home's cards, the read tools and, with tasks, delegate.

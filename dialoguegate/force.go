@@ -41,6 +41,9 @@ const Request = "request"
 // Withdrawal: the person took something back.
 const Withdrawal = "withdrawal"
 
+// Question: the person asked about something; a read answers it, and no deed is done for it.
+const Question = "question"
+
 // TakenBack: a withdrawal of what is done already asks to undo it (her voice's charter: "when what they took back is
 // done already, call what undoes it, as a withdrawal: the home takes it back"). The home's link knows a deed it saw
 // done in this run (metis-runtime ontolink: taken_back); a host whose own record keeps what was done (a saved note,

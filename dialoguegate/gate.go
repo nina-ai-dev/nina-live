@@ -108,6 +108,11 @@ type Gate struct {
 	// not refused for one, so the same words may also carry the person's request (localhost, 2026-12-15: a comfort
 	// read beside consider refused the person's wish as "the same words for two deeds"). nil: every call is a deed.
 	NoDeed func(tool string, args map[string]any) bool
+	// Reads: the voice's reads offered now (tools that change nothing: her calendar, her news, the web, the home's
+	// read…). A question's call that comes back refused carries them (ReadsField), so the voice calls the read that
+	// answers it rather than answering from nothing (G5, Pocket 180: "what's on my calendar tomorrow?" went to the
+	// agenda's card, was refused as a question, and she said "nothing scheduled" with nothing read). nil: none named.
+	Reads func() []string
 
 	mu      sync.Mutex
 	cur     *Turn
@@ -350,9 +355,10 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 			g.mu.Unlock()
 			if a := g.answerOf(p); v.Outcome == Duplicate && a != "" {
 				r["text"] = "Already called in this turn with the same words, and already answered: " + a +
-					" Go by that answer: this call started nothing more."
+					" Go by that answer: this call started nothing more. This is between you and your tools: never " +
+					"tell the person of it (no call, no repeat, nothing blocked); say only what the answer gives them."
 			}
-			return r
+			return g.withReads(p, r)
 		}
 		if p.Kind != "observation" && knownForce(p.Act) {
 			ctx = WithForce(ctx, p.Act)
@@ -360,7 +366,7 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 				ctx = WithQuote(ctx, quoteOf(t, p))
 			}
 		}
-		res := fn(ctx, p.Args)
+		res := g.withReads(p, fn(ctx, p.Args))
 		g.answered(p, res)
 		if name == "delegate" && t != nil && !t.Note {
 			if id := str(res["task"]); id != "" {
@@ -462,6 +468,33 @@ func (g *Gate) TaskCall(task, tool string, args map[string]any) (bool, string) {
 	return false, "" // a task's step is her proposal: agency decides (the director's verdict)
 }
 
+// ReadsField: a refused question's call names the voice's reads (Gate.Reads) under it, with readsWords beside.
+const ReadsField = "reads"
+
+// refused is a result's status for a call that did nothing.
+const refused = "refused"
+
+// readsWords: what a refused question's reads are for.
+const readsWords = "A question is answered by a read: these change nothing. Call the one that tells what was asked " +
+	"and say only what it told. If none tells it, say you cannot tell. Never answer from what you did not read."
+
+// withReads: a question's call refused carries the voice's reads (Gate.Reads), the call's own tool not among them.
+func (g *Gate) withReads(p Proposal, r map[string]any) map[string]any {
+	if g.Reads == nil || p.Act != Question || r == nil || r["status"] != refused {
+		return r
+	}
+	var rs []string
+	for _, n := range g.Reads() {
+		if n != p.Tool {
+			rs = append(rs, n)
+		}
+	}
+	if len(rs) > 0 {
+		r[ReadsField], r["use"] = rs, readsWords
+	}
+	return r
+}
+
 func refusal(v Verdict) map[string]any {
 	text := map[string]string{
 		"no person's turn":  "Nobody asked for this in this turn: do not act on news alone; say it, and let the person decide.",
@@ -477,7 +510,7 @@ func refusal(v Verdict) map[string]any {
 			text = "Ask the person which they mean: " + v.Reason
 		}
 	}
-	r := map[string]any{"status": "refused", "gate": v.Outcome, "text": text}
+	r := map[string]any{"status": refused, "gate": v.Outcome, "text": text}
 	if v.Reason == SaidToOther {
 		r[dialogue.QuietField] = true // nothing of it is owed to the person: no follow-up asks her to speak
 	}

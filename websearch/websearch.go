@@ -175,7 +175,7 @@ func (s *Searcher) Search(ctx context.Context, query string) (string, error) {
 
 // Tool is web_search for the voice and the tasks.
 func (s *Searcher) Tool() tasks.Tool {
-	return tasks.Tool{Name: "web_search", Domain: "web",
+	return tasks.Tool{Name: "web_search", Domain: "web", Bound: true,
 		Description: "Search the web (Google) for what you don't know: news and current events, facts about the world, " +
 			"opening hours, prices, people, places, anything outside the home or newer than you. Use it rather than guessing " +
 			"or saying you can't know. One clear question, in the person's language or English. Never for the person's " +
