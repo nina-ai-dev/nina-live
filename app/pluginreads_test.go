@@ -1,0 +1,56 @@
+package app
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// fakeModule: a plugin folder with its plugin.yaml and a module file (never run here).
+func fakeModule(t *testing.T, name, tools string) Plugin {
+	t.Helper()
+	d := t.TempDir()
+	y := "name: " + name + "\nkind: endpoints\nversion: 0.1.0\nmodule:\n  wasm: " + name + ".wasm\n  mcp: true\n  tools:\n" + tools
+	if err := os.WriteFile(filepath.Join(d, "plugin.yaml"), []byte(y), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(d, "bin"), 0o755)
+	os.WriteFile(filepath.Join(d, "bin", name+".wasm"), []byte("\x00asm"), 0o644)
+	return Plugin{Name: name, Path: d}
+}
+
+// A question needing a plugin's tool reaches it as her voice's own read (T1): a tool marked read is hers, Bound, by
+// its name; CONTROL: an unmarked tool, a disabled plugin's and a name she has already are not.
+func TestAPluginsReadIsHerVoicesOwn(t *testing.T) {
+	host := fakeModule(t, "host", "    - {name: host_temperature, description: \"How warm the machine is.\", read: true, input_schema: {type: object, properties: {}}}\n    - {name: host_reboot, description: \"Restart it.\"}\n")
+	off := fakeModule(t, "tuya", "    - {name: tuya_devices, description: \"The devices.\", read: true}\n")
+	dup := fakeModule(t, "feeds", "    - {name: news, description: \"Taken.\", read: true}\n")
+	got := pluginReads([]Plugin{host, off, dup}, map[string]bool{"tuya": true}, func() *procs { return nil }, func(n string) bool { return n == "news" })
+	if len(got) != 1 || got[0].Name != "host_temperature" || !got[0].Bound || got[0].Domain != "host" {
+		t.Fatalf("reads: %+v", got)
+	}
+	if !strings.HasPrefix(got[0].Description, "How warm the machine is.") || got[0].Parameters["type"] != "object" {
+		t.Fatalf("its card: %q %v", got[0].Description, got[0].Parameters)
+	}
+	// her plugin not running: said, not a hang or a crash
+	ps := &procs{}
+	r := pluginRead("host", "host_temperature", "", nil, func() *procs { return ps })
+	st, text := r.Call(context.Background(), nil)
+	if st != "error" || !strings.Contains(text, "host") {
+		t.Fatalf("not running: %s %q", st, text)
+	}
+}
+
+// Her contacts read answers from the facility; CONTROL: with no book of hers, it says so (no task, no hang).
+func TestHerContactsReadSaysWhatHerBooksHold(t *testing.T) {
+	ps := &procs{}
+	st, text := contactsRead(func() *procs { return ps }).Call(context.Background(), map[string]any{})
+	if st != "done" || !strings.Contains(text, "No contacts") {
+		t.Fatalf("no books: %s %q", st, text)
+	}
+	if offer := liveOffer(func() *procs { return ps }, false); offer("contacts") {
+		t.Fatal("offered with no plugin providing contacts")
+	}
+}

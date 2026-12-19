@@ -748,6 +748,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	}
 
 	reads = append(reads, k.MemoryTool())
+	// her plugins' reads (pluginreads.go): a tool a plugin marks read: true is her voice's own, with no task; given
+	// her voice only (her tasks have the plugin's tools as they are)
+	reads = append(reads, pluginReads(runtimePlugins, disabled, procsOf, toolNames(reads))...)
+	reads = append(reads, contactsRead(procsOf)) // her contacts facility, a read of her voice's (offered while provided)
 
 	// her voice: the dialogue, its preferences from the log, the core's tools (and delegate)
 	// their cards: served at /plugins/<name>/, told in the settings event; as they are now (livereg.go)

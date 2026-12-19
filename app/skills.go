@@ -540,6 +540,8 @@ func liveOffer(procsOf func() *procs, photosLive bool) func(string) bool {
 			return p.provider(hasMailNow) != ""
 		case "news":
 			return p.provider(hasNewsNow) != ""
+		case "contacts": // her contacts read (pluginreads.go): while a running plugin provides contacts
+			return p != nil && (&contacts{procs: procsOf}).Provided()
 		case "add_photos":
 			return !photosLive || p.provider(hasMedia("photos")) != ""
 		}

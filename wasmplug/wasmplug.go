@@ -37,6 +37,8 @@ type Tool struct {
 	Name        string         `yaml:"name" json:"name"`
 	Description string         `yaml:"description" json:"description"`
 	Schema      map[string]any `yaml:"input_schema" json:"inputSchema"`
+	// Read: it only reads, and is her voice's own read too, with no task (app/pluginreads.go); not served over MCP
+	Read bool `yaml:"read" json:"-"`
 }
 
 // Config is how a module is loaded.

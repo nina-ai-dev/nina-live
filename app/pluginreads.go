@@ -1,0 +1,133 @@
+package app
+
+// Her plugins' reads (the user, 2026-12-19, T1 of the plugin baseline: "go ahead, in that order"): a question that needs
+// a plugin's tool ("how warm is the machine?", "what Tuya devices do I have?", "what is in the pantry?", "when is the
+// next train to Hamburg?") was handed to her tasks (home_escalate) and left by her agency as a question's ("Not done:
+// nobody asked for it"). Her agency stays as it is (the user, 2026-12-13: such fixes go in the plugin, as feeds' news is
+// her voice's own read); so a plugin marks a tool of its own that only reads:
+//
+//	module:
+//	  tools:
+//	    - name: host_temperature
+//	      read: true          # her voice's own read: it changes nothing, answered with no task
+//
+// and each such tool of an installed plugin that is on is her voice's, by its own name, description and schema, called
+// over its plugin's MCP. It is no deed: it is Bound, and her agency judges none (as news, mail's search). Her tasks keep
+// the plugin's tools as they have them (it is given her voice only: a name of theirs already).
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/tasks"
+)
+
+// pluginReads: the reads of the listed plugins (not the disabled ones), in plugin then tool order; a name another tool
+// of hers has already (taken) is not given again.
+func pluginReads(listed []Plugin, disabled map[string]bool, procsOf func() *procs, taken func(string) bool) []tasks.Tool {
+	var out []tasks.Tool
+	seen := map[string]bool{}
+	for _, p := range listed {
+		if p.Path == "" || disabled[p.Name] {
+			continue
+		}
+		proc, _, ok, _ := pluginProcess(expand(p.Path))
+		if !ok {
+			continue
+		}
+		for _, t := range proc.Tools {
+			if !t.Read || t.Name == "" || seen[t.Name] || (taken != nil && taken(t.Name)) {
+				continue
+			}
+			seen[t.Name] = true
+			out = append(out, pluginRead(p.Name, t.Name, t.Description, t.Schema, procsOf))
+		}
+	}
+	return out
+}
+
+// pluginRead: one read of plugin name's, her voice's: its answer said as it comes.
+func pluginRead(name, tool, description string, schema map[string]any, procsOf func() *procs) tasks.Tool {
+	if schema == nil {
+		schema = map[string]any{"type": "object", "properties": map[string]any{}}
+	}
+	m := &procSkill{name: name, procs: procsOf}
+	return tasks.Tool{Name: tool, Domain: name, Bound: true,
+		Description: strings.TrimSpace(description) + " (A read of " + name + "'s: it changes nothing; call it for the person's question.)",
+		Parameters:  schema,
+		Call: func(ctx context.Context, args map[string]any) (string, string) {
+			if args == nil {
+				args = map[string]any{}
+			}
+			var text string
+			err := m.call(ctx, tool, args, &text)
+			var said *toolSaid
+			switch {
+			case errors.As(err, &said): // its own words for what it could not answer
+				return "error", said.Error()
+			case errors.Is(err, errNoProvider):
+				return "error", fmt.Sprintf("%s is not running now.", name)
+			case err != nil:
+				nlog.ReportDiagnostic(ctx, name, tool, err.Error())
+				return "error", fmt.Sprintf("%s couldn't be read just now.", name)
+			}
+			return "done", text
+		}}
+}
+
+// toolNames: a lookup over tools' names.
+func toolNames(ts []tasks.Tool) func(string) bool {
+	names := make([]string, 0, len(ts))
+	for _, t := range ts {
+		names = append(names, t.Name)
+	}
+	return func(n string) bool { return slices.Contains(names, n) }
+}
+
+// contactsRead: her contacts facility (contacts.go) as her voice's own read: "who do I have in my WhatsApp contacts?",
+// "what is Ana's number?" (T1: it went to her tasks and was left). Every book of a plugin that provides contacts; the
+// numbers and mail masked as on her People card; offered only while one provides contacts (liveOffer).
+func contactsRead(procsOf func() *procs) tasks.Tool {
+	return tasks.Tool{Name: "contacts", Domain: "contacts", Bound: true,
+		Description: "The person's contacts (their WhatsApp book, their Google contacts: whichever of her plugins provide " +
+			"them): each entry's name, where it is from, a person or a group, the last four digits of a number. Words narrow " +
+			"it to entries they name (none: every entry, a group's members not listed). It only reads: call it for " +
+			"\"who is in my contacts?\", \"do I have Ana's number?\".",
+		Parameters: map[string]any{"type": "object", "properties": map[string]any{
+			"words": map[string]any{"type": "string", "description": "a name or part of one (none: all)"}}},
+		Call: func(ctx context.Context, args map[string]any) (string, string) {
+			p := procsOf()
+			if p == nil {
+				return "error", "Her contacts are not ready yet."
+			}
+			words, _ := args["words"].(string)
+			cs, unread := p.Contacts(ctx, strings.TrimSpace(words))
+			var b strings.Builder
+			// every entry: a book with no words gives a bounded few already (Google's favourites, the WhatsApp groups
+			// the person chose: contacts.go)
+			for _, c := range cs {
+				fmt.Fprintf(&b, "- %s (%s, %s", c.Name, c.Class, c.Provider)
+				if c.Number != "" {
+					fmt.Fprintf(&b, ", number %s", c.Number)
+				}
+				if c.Members > 0 {
+					fmt.Fprintf(&b, ", %d members", c.Members)
+				}
+				b.WriteString(")\n")
+			}
+			if len(unread) > 0 {
+				fmt.Fprintf(&b, "Not read just now: %s.\n", strings.Join(unread, ", "))
+			}
+			if len(cs) == 0 {
+				if words != "" {
+					return "done", fmt.Sprintf("No contact named %q. %s", words, b.String())
+				}
+				return "done", "No contacts in any book of hers. " + b.String()
+			}
+			return "done", b.String()
+		}}
+}
