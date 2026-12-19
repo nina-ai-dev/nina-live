@@ -256,3 +256,25 @@ func TestTheRulesKnowHowManyAreSet(t *testing.T) {
 		t.Fatalf("numbered: %q", got)
 	}
 }
+
+// A countdown whose length came only as for_minutes takes it as its minutes (claudia, Pocket 191: "Set a timer for two
+// minutes for the tea." → {intent: SET, for_minutes: 2, subject: tea} was refused "SET needs its when"). CONTROL: a
+// SET with its own minutes, a REPEAT, and another tool are as they came.
+func TestACountdownGivenOnlyAsAWhileIsItsLength(t *testing.T) {
+	got := Length(Tool, map[string]any{"intent": "SET", "for_minutes": 2.0, "subject": "tea"})
+	if number(got["minutes"]) != 2 || Check(Tool, got) != "" {
+		t.Fatalf("the while not taken as its length: %v", got)
+	}
+	own := map[string]any{"intent": "SET", "minutes": 5.0, "for_minutes": 2.0}
+	if got := Length(Tool, own); number(got["minutes"]) != 5 {
+		t.Fatalf("CONTROL: its own minutes: %v", got)
+	}
+	rep := map[string]any{"intent": "REPEAT", "for_minutes": 30.0}
+	if got := Length(Tool, rep); got["minutes"] != nil {
+		t.Fatalf("CONTROL: a REPEAT took a while as its period: %v", got)
+	}
+	other := map[string]any{"intent": "SET", "for_minutes": 2.0}
+	if got := Length("home_light", other); got["minutes"] != nil {
+		t.Fatalf("CONTROL: another tool: %v", got)
+	}
+}

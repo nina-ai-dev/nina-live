@@ -2192,6 +2192,7 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 				}
 				// for a while: the manner of the request, for the agency (what is owed when the time is up); a length the
 				// call carries in a slot of its own (a timer's minutes) is that slot's, never a while
+				args = timers.Length(name, args) // a countdown's length given only as a while is its own
 				if ownLength(args) {
 					args = maps.Clone(args)
 					delete(args, "for_minutes")

@@ -18,6 +18,7 @@ package timers
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"sort"
 	"strconv"
@@ -835,6 +836,27 @@ func (h *Host) Told(tool string) string {
 	}
 	return h.Summary()
 }
+
+// Length: a countdown whose length came only as for_minutes (the while the gate offers every card) is that length: a
+// SET or ALARM with no when of its own takes it as its minutes (claudia, Pocket 191 on the phone layout: "Set a timer
+// for two minutes for the tea." came as {intent: SET, for_minutes: 2, subject: tea} and was refused "SET needs its
+// when"). A REPEAT keeps its own question: a period is not a while. Any other call is as it came.
+func Length(tool string, args map[string]any) map[string]any {
+	m := number(args["for_minutes"])
+	in, _ := args["intent"].(string)
+	if m <= 0 || strings.EqualFold(strings.TrimSpace(in), repeat) || Check(tool, args) == "" {
+		return args
+	}
+	own := maps.Clone(args)
+	own["minutes"] = m
+	if Check(tool, own) != "" {
+		return args
+	}
+	return own
+}
+
+// repeat: the intent of what rings again and again.
+const repeat = "REPEAT"
 
 func checkAt(tool string, args map[string]any, now time.Time) string {
 	if tool != Tool {
