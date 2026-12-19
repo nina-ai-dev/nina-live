@@ -280,7 +280,7 @@ func (g *Gate) Judge(t *Turn, p Proposal) Verdict {
 		return Verdict{Clarify, "which step: " + strings.Join(p.Also, "; ")}
 	}
 	// 4b. One quote carries at most one deed in this turn (a read is none: it neither takes the quote nor is refused)
-	q := p.Turn + "|" + strings.Join(tokens(p.Evidence), " ")
+	q := quoteOfCall(p)
 	read := p.Kind == "request" && g.NoDeed != nil && g.NoDeed(p.Tool, p.Args)
 	if first, ok := g.quote[q]; quoted && ok && !read && first != deed(p) {
 		return Verdict{Clarify, "the same words for two deeds: " + first + " and " + deed(p)}
@@ -368,6 +368,9 @@ func (g *Gate) Wrap(name string, fn ToolFunc) ToolFunc {
 		}
 		res := g.withReads(p, fn(ctx, p.Args))
 		g.answered(p, res)
+		if res != nil && res["status"] == refused { // it did nothing: its words are free for the call it points to
+			g.release(p)
+		}
 		if name == "delegate" && t != nil && !t.Note {
 			if id := str(res["task"]); id != "" {
 				g.mu.Lock()
@@ -466,6 +469,21 @@ func (g *Gate) TaskCall(task, tool string, args map[string]any) (bool, string) {
 	}
 	g.rec("claim", turn, map[string]any{"proposal": Proposal{Turn: turn, Kind: "request", Tool: tool, Args: args}, "by": "task", "task": task, "origin": origin})
 	return false, "" // a task's step is her proposal: agency decides (the director's verdict)
+}
+
+// quoteOfCall: a call's quote in its turn (one quote carries at most one deed).
+func quoteOfCall(p Proposal) string { return p.Turn + "|" + strings.Join(tokens(p.Evidence), " ") }
+
+// release: a call that came back refused did nothing, so its quote carries no deed: the call its refusal points to
+// may take the same words (nina-controller, Pocket 185, K7: keep_in_mind refused, naming memory; memory with the same
+// words was then refused "the same words for two deeds").
+func (g *Gate) release(p Proposal) {
+	q := quoteOfCall(p)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.quote[q] == deed(p) {
+		delete(g.quote, q)
+	}
 }
 
 // ReadsField: a refused question's call names the voice's reads (Gate.Reads) under it, with readsWords beside.
@@ -570,10 +588,12 @@ func onceKey(p Proposal) string {
 		b, _ := json.Marshal([]string{p.Turn, p.Card, p.Generation})
 		return string(b)
 	}
+	// its act with it: the same call named another act (a request first labelled a statement, refused for it) is no
+	// repeat (claudia, Pocket 185, S8c: "Remind me next time to call the plumber." as a statement, refused)
 	b, _ := json.Marshal(struct {
-		T, Tool string
-		A       map[string]any
-	}{p.Turn, p.Tool, p.Args})
+		T, Tool, Act string
+		A            map[string]any
+	}{p.Turn, p.Tool, p.Act, p.Args})
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:8])
 }

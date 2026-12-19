@@ -22,6 +22,24 @@ func forMinutes(args map[string]any) (float64, bool) {
 	return m, m > 0
 }
 
+// ownLength: for_minutes is the number a slot of the call's own already holds (a timer of two minutes: minutes 2 and
+// for_minutes 2): the thing's own length, not how long it is asked for (claudia, Pocket 185, S7: "Set a timer for two
+// minutes for the tea." refused as asked for a while with no way back).
+func ownLength(args map[string]any) bool {
+	m, ok := forMinutes(args)
+	if !ok {
+		return false
+	}
+	own := maps.Clone(args)
+	delete(own, "for_minutes") // the others the gate and the agency add are words, never a number
+	for _, v := range own {
+		if number(v) == m {
+			return true
+		}
+	}
+	return false
+}
+
 func number(v any) float64 {
 	switch x := v.(type) {
 	case float64:

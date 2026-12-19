@@ -66,3 +66,15 @@ func TestADeedForAWhileOwesWhatTakesItBack(t *testing.T) {
 		t.Fatalf("a manner from the model: %s %q", status, text)
 	}
 }
+
+// A length the call carries in a slot of its own is that thing's, not how long it is asked for (claudia, Pocket 185,
+// S7: "Set a timer for two minutes for the tea." came as minutes 2 and for_minutes 2, refused as asked for a while).
+// CONTROL: "the radio for ten minutes" (no slot of its own holds ten) is asked for a while.
+func TestATimersOwnLengthIsNoWhile(t *testing.T) {
+	if !ownLength(map[string]any{"intent": "SET", "minutes": 2.0, "for_minutes": 2.0, "subject": "the tea"}) {
+		t.Fatalf("a timer's minutes, said again as for_minutes: its own length")
+	}
+	if ownLength(map[string]any{"intent": "PLAY", "for_minutes": 10.0}) {
+		t.Fatalf("CONTROL: the radio for ten minutes is asked for a while")
+	}
+}

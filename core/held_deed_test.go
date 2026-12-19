@@ -234,7 +234,9 @@ func TestATimerForAWhileIsAskedOnTheConfirmCard(t *testing.T) {
 	said := func(force string) context.Context {
 		return dialoguegate.WithQuote(dialoguegate.WithForce(context.Background(), force), "heard")
 	}
-	timer := map[string]any{"intent": "SET", "minutes": 20, "subject": "invented pasta", "for_minutes": 20}
+	// asked for a while beyond its own length (for_minutes equal to its minutes is its own length, no while: claudia,
+	// Pocket 185, S7; TestATimersOwnLengthIsNoWhile)
+	timer := map[string]any{"intent": "SET", "minutes": 20, "subject": "invented pasta", "for_minutes": 45}
 
 	status, text := home.Call(said("question"), timer) // CONTROL first: only asked about
 	if status == "done" || len(r.k.Asking()) != 0 {

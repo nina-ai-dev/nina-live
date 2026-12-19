@@ -2190,7 +2190,12 @@ func (k *Core) HomeToolsFrom(from string) []tasks.Tool {
 						args["quote"] = s.Quote
 					}
 				}
-				// for a while: the manner of the request, for the agency (what is owed when the time is up)
+				// for a while: the manner of the request, for the agency (what is owed when the time is up); a length the
+				// call carries in a slot of its own (a timer's minutes) is that slot's, never a while
+				if ownLength(args) {
+					args = maps.Clone(args)
+					delete(args, "for_minutes")
+				}
 				if m, ok := forMinutes(args); ok {
 					args = maps.Clone(args)
 					args["manner"], args["for_minutes"] = "while", m
