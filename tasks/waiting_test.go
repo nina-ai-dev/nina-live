@@ -57,3 +57,48 @@ func TestATaskWaitingOnThePersonIsToldAsWaitingNotDone(t *testing.T) {
 		}
 	}
 }
+
+// A call answered pending whose package's outcome then comes (a result line from her rules) waits no more, with
+// FollowUp off as on: the task's answer stands (core's TestALateOutcomeIsAFollowUp, red on main after c2f36dd).
+// CONTROL: an outcome of another package leaves the wait, and the task is told as waiting.
+func TestAPackagesOutcomeEndsItsWait(t *testing.T) {
+	for _, own := range []bool{true, false} {
+		const asked = "the rules have not decided yet"
+		slow := Tool{Name: "slow_unit", Description: "a unit that answers later", Domain: "air", Parameters: map[string]any{"type": "object", "properties": map[string]any{}},
+			Call: func(context.Context, map[string]any) (string, string) { return "pending", asked }}
+		name := map[bool]string{true: "faux-outcome", false: "faux-outcome-control"}[own]
+		p := providers.RegisterFauxProvider(providers.RegisterFauxProviderOptions{Provider: name})
+		t.Cleanup(p.Unregister)
+		var r *Runner
+		from := map[bool]string{true: "air", false: "light"}[own]
+		p.SetResponses([]providers.FauxResponseStep{
+			providers.FauxStatic(providers.FauxAssistantMessage(ai.ContentList{providers.FauxToolCall("slow_unit", map[string]any{})}, ai.StopToolUse)),
+			func(ai.TranscriptContext, *ai.SimpleStreamOptions, *providers.FauxState, *ai.Model) *ai.AssistantMessage {
+				r.Reasoning(from, "result", from+" done: started.") // the outcome, while the model writes
+				return providers.FauxAssistantMessage(ai.ContentList{providers.FauxText("The lab ventilation is started.")}, ai.StopStop)
+			},
+		})
+		var mu sync.Mutex
+		var notes []string
+		var err error
+		r, err = New(Config{ModelValue: p.GetModel(), KeyFile: keyFile(t), System: "test", MaxTurns: 6, Timeout: 20 * time.Second,
+			Tools: []Tool{slow}, Note: func(_, text string) { mu.Lock(); notes = append(notes, text); mu.Unlock() }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		task := r.Delegate("Start the lab ventilation.", "important")
+		r.mu.Lock()
+		task.used["light"] = true // the other package's line reaches this task too (CONTROL)
+		r.mu.Unlock()
+		<-task.Done
+		mu.Lock()
+		got := strings.Join(notes, "\n")
+		mu.Unlock()
+		if own && got != "The lab ventilation is started." {
+			t.Errorf("its package's outcome came, still told as waiting: %q", got)
+		}
+		if !own && !strings.Contains(got, "Waiting on the person, not done: "+asked) {
+			t.Errorf("CONTROL: another package's outcome ended the wait: %q", got)
+		}
+	}
+}
