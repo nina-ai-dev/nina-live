@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	stdlog "log"
@@ -112,31 +111,20 @@ func certifiedAs(golden, hash string) (string, bool) {
 
 // ontologyKeys: the key of each ontology unit an image's lock records (metisc's unit_key: the unit's text as parsed,
 // whatever its path), by its path under ontology/.
-func ontologyKeys(imageDir string) (map[string]string, error) {
-	b, err := os.ReadFile(filepath.Join(imageDir, "image.lock"))
+func ontologyKeys(imageDir string) (map[string]string, error) { return market.OntologyKeys(imageDir) }
+
+// herOntology: her ontology's digest (market.OntologyDigest), from her own catalog's image ("": not readable): what
+// a listing names for the versions certified with it.
+func herOntology(catalog string) string {
+	mine, err := dagent.ReadComposition(filepath.Join(catalog, "domains"))
 	if err != nil {
-		return nil, err
+		return ""
 	}
-	var lock struct {
-		Members map[string]struct {
-			Includes []struct {
-				Path string `json:"path"`
-				Key  string `json:"key"`
-			} `json:"includes"`
-		} `json:"members"`
+	keys, err := ontologyKeys(mine.Dir)
+	if err != nil {
+		return ""
 	}
-	if err := json.Unmarshal(b, &lock); err != nil {
-		return nil, fmt.Errorf("%s/image.lock: %w", imageDir, err)
-	}
-	out := map[string]string{}
-	for _, m := range lock.Members {
-		for _, inc := range m.Includes {
-			if i := strings.LastIndex(inc.Path, "/ontology/"); i >= 0 {
-				out[inc.Path[i+len("/ontology/"):]] = inc.Key
-			}
-		}
-	}
-	return out, nil
+	return market.OntologyDigest(keys)
 }
 
 // sameOntology: nil when every ontology unit of a premises' image is hers, unit for unit, as her own catalog's image

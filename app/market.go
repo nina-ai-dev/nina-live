@@ -677,6 +677,12 @@ func (m *marketUI) View() map[string]any {
 		a := map[string]any{"id": id, "name": g.name, "marketplace": g.pick, "kind": e.Kind, "category": market.CategoryOf(e, m.dirOf(g.name, i.Path)), "version": e.Version,
 			"description": e.Description, "builtin": e.Source.Kind == "builtin", "installed": ok && i.Marketplace == g.pick, "needs": e.Needs, "targets": market.TargetsOf(e, m.dirOf(g.name, i.Path)),
 			"upgradable": e.Source.Kind == "builtin" && e.Source.Repo != ""} // a builtin whose data part installs from here
+		if m.shipped[g.name] { // she ships it (her personality): installed with her, Off but no Uninstall; the store's is its upgrade
+			a["shipped"], a["shipped_version"] = true, pluginVersion(m.listedElsewhere(g.name))
+			if m.off != nil && m.off(g.name) {
+				a["off"] = true
+			}
+		}
 		if len(g.from) > 1 { // listed by several marketplaces: the others a choice on its card (plugin_install, or plugin_switch)
 			var src []map[string]any
 			for _, mk := range g.from {
@@ -718,4 +724,77 @@ func shortCommit(c string) string {
 		return c[:7]
 	}
 	return c
+}
+
+// follow: her plugins follow her (the user, 2026-12-19: "when we release pinned runtime and new version for Nina, the
+// plugins should be upgraded automatically"). At her start, once her marketplaces are read again: each plugin installed
+// from one moves to the version its listing offers for her ontology (market fit.go), and a retired one is replaced by
+// what its listing names, then uninstalled. Each step is her store's own (Action): its old copy kept for a rollback, a
+// failed one leaving what is installed, an image change starting her again. Nothing to change: nothing done, no restart.
+func (m *marketUI) follow() []string {
+	if m == nil || m.st == nil {
+		return nil
+	}
+	installed, err := m.st.Installed()
+	if err != nil || len(installed) == 0 {
+		return nil
+	}
+	read := map[string]bool{}
+	var done []string
+	for _, name := range sortedKeys(installed) {
+		in := installed[name]
+		if in.Marketplace == "" {
+			continue
+		}
+		if !read[in.Marketplace] {
+			read[in.Marketplace] = true
+			if _, err := m.st.UpdateMarketplace(in.Marketplace); err != nil {
+				log.Printf("plugins: follow: marketplace %s not read again (%v): her plugins as installed", in.Marketplace, err)
+			}
+		}
+		e, ok := m.st.Listed(name, in.Marketplace)
+		if !ok {
+			continue
+		}
+		if e.Retired() {
+			for _, r := range e.ReplacedBy {
+				if _, here := installed[r]; here {
+					continue
+				}
+				if _, err := m.Action("plugin_install", r+"@"+in.Marketplace); err != nil {
+					log.Printf("plugins: follow: %s (in %s's place): %v", r, name, err)
+				} else {
+					done = append(done, "installed "+r)
+				}
+			}
+			if _, err := m.Action("plugin_uninstall", name); err != nil {
+				log.Printf("plugins: follow: %s retired, not uninstalled: %v", name, err)
+			} else {
+				done = append(done, "uninstalled "+name+" (retired)")
+			}
+			continue
+		}
+		fit, ok := e.For(m.st.Ontology)
+		if !ok {
+			log.Printf("plugins: follow: %s %s stays: no version listed for her ontology (%s)", name, in.Version, m.st.Ontology)
+			continue
+		}
+		// what its listing pins for her, its version or its commit, is not what is installed (neither pinned: nothing to follow)
+		moved := fit.Version != "" && fit.Version != in.Version
+		if sha := fit.Source.SHA; sha != "" && (len(in.Commit) < len(sha) || in.Commit[:len(sha)] != sha) {
+			moved = true
+		}
+		if !moved {
+			continue
+		}
+		if _, err := m.Action("plugin_install", name+"@"+in.Marketplace); err != nil {
+			log.Printf("plugins: follow: %s %s → %s: %v (the installed one stays)", name, in.Version, fit.Version, err)
+			continue
+		}
+		done = append(done, fmt.Sprintf("%s %s → %s", name, in.Version, fit.Version))
+	}
+	if len(done) > 0 {
+		log.Printf("plugins: followed her: %s", strings.Join(done, "; "))
+	}
+	return done
 }

@@ -624,6 +624,15 @@ func TestADevicePluginBringsHouseholdAndHerPersonalityUpgrades(t *testing.T) {
 	if said := do("plugin_install", "prana"); strings.Contains(said, "asks for") || len(installed()) != 4 {
 		t.Errorf("CONTROL household there already: %q %v", said, installed())
 	}
+	shown := false // her Plugins card: the one she ships is installed with her (K2: Off, no Uninstall; nina-kiosk)
+	for _, a := range m.View()["available"].([]map[string]any) {
+		if a["name"] == "personality" {
+			shown = a["shipped"] == true && a["shipped_version"] == "0.6.1" && a["installed"] == false
+		}
+	}
+	if !shown {
+		t.Errorf("her Plugins card does not say she ships personality: %v", m.View()["available"])
+	}
 	before := restarts
 	if said := do("plugin_install", "personality"); !strings.Contains(said, "in place of the one she ships (0.6.1)") ||
 		!strings.Contains(said, "she starts again") || restarts != before+1 {
@@ -642,5 +651,102 @@ func TestADevicePluginBringsHouseholdAndHerPersonalityUpgrades(t *testing.T) {
 	personality, before = "0.6.1", restarts
 	if said := do("plugin_install", "personality"); !strings.Contains(said, "she keeps the one she ships (0.6.1)") || restarts != before {
 		t.Errorf("CONTROL the same version: %q, %d starts", said, restarts-before)
+	}
+}
+
+// TestHerPluginsFollowHerOntology: the user, 2026-12-19: "if somebody installs older version, it will not be compatible
+// with the pinned runtime ... when we release pinned runtime and new version for Nina, the plugins should be upgraded
+// automatically". A listing offers each version for the ontologies it is certified with (market fit.go); a Nina installs
+// the one for hers, and at her start her plugins follow her: a newer ontology moves them, a retired one is replaced.
+func TestHerPluginsFollowHerOntology(t *testing.T) {
+	tgz := func(files map[string]string) []byte {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		w := tar.NewWriter(z)
+		for n, c := range files {
+			w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "top/" + n, Mode: 0o644, Size: int64(len(c))})
+			w.Write([]byte(c))
+		}
+		w.Close()
+		z.Close()
+		return b.Bytes()
+	}
+	const before, after = "bbbbbbbbbbbb", "aaaaaaaaaaaa" // her ontology before her release, and after it
+	listing := `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
+	  {"name": "feeds", "source": {"source": "github", "repo": "nina-ai-dev/nina-feeds-plugin", "ref": "v0.1.0"}},
+	  {"name": "office-worker", "source": {"source": "github", "repo": "nina-ai-dev/nina-office-worker-plugin", "ref": "v0.4.8"}},
+	  {"name": "household", "version": "0.2.0", "source": {"source": "github", "repo": "nina-ai-dev/nina-household-plugin", "ref": "v0.2.0"},
+	   "versions": [
+	     {"version": "0.3.0", "source": {"source": "github", "repo": "nina-ai-dev/nina-household-plugin", "ref": "v0.3.0"}, "ontologies": ["` + after + `"]},
+	     {"version": "0.2.0", "source": {"source": "github", "repo": "nina-ai-dev/nina-household-plugin", "ref": "v0.2.0"}, "ontologies": ["` + before + `"]}]}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/nina-ai-dev/"), "/")
+		repo, ref := parts[0], parts[len(parts)-1]
+		switch repo {
+		case "nina-plugins":
+			w.Write(tgz(map[string]string{market.ManifestPath: listing}))
+		case "nina-feeds-plugin", "nina-office-worker-plugin", "nina-household-plugin", "nina-personality-plugin":
+			name := strings.TrimSuffix(strings.TrimPrefix(repo, "nina-"), "-plugin")
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: " + name + "\nversion: " + strings.TrimPrefix(ref, "v") + "\n"}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := Config{PluginStore: t.TempDir()}
+	HomeRestartAfter = 0
+	defer func() { HomeRestartAfter = 4 * time.Second }()
+	m := newMarket(c, func() {})
+	m.st.Codeload, m.st.Releases, m.st.API = srv.URL, srv.URL, srv.URL // never GitHub's: a ref's commit not found here, its archive by the ref
+	m.reload = func() {}
+	versions := func() map[string]string {
+		in, _ := m.st.Installed()
+		out := map[string]string{}
+		for k, v := range in {
+			out[k] = v.Version
+		}
+		return out
+	}
+	m.st.Ontology = before // a Nina of the ontology before
+	for _, p := range []string{"feeds", "office-worker", "household"} {
+		if _, err := m.Action("plugin_install", p); err != nil {
+			t.Fatal(p, err)
+		}
+	}
+	if v := versions(); v["household"] != "0.2.0" || v["office-worker"] != "0.4.8" || v["feeds"] != "0.1.0" {
+		t.Fatalf("a Nina of the ontology before installs its versions: %v", v)
+	}
+	if done := m.follow(); len(done) != 0 {
+		t.Errorf("CONTROL nothing moved: she follows nothing, %v", done)
+	}
+	// her release: a new ontology, and the listing retires office-worker for personality and household
+	m.st.Ontology = after
+	listing = strings.Replace(listing, `"ref": "v0.4.8"}}`, `"ref": "v0.4.8"}, "replaced_by": ["personality", "household"]}`, 1)
+	listing = strings.Replace(listing, `"plugins": [`, `"plugins": [
+	  {"name": "personality", "source": {"source": "github", "repo": "nina-ai-dev/nina-personality-plugin", "ref": "v0.6.0"},
+	   "versions": [{"version": "0.6.0", "source": {"source": "github", "repo": "nina-ai-dev/nina-personality-plugin", "ref": "v0.6.0"}, "ontologies": ["`+after+`"]}]},`, 1)
+	done := m.follow()
+	if v := versions(); v["household"] != "0.3.0" || v["personality"] != "0.6.0" || v["office-worker"] != "" || v["feeds"] != "0.1.0" {
+		t.Fatalf("her plugins did not follow her ontology: %v (%v)", v, done)
+	}
+	if done := m.follow(); len(done) != 0 {
+		t.Errorf("CONTROL her next start: nothing to follow, %v", done)
+	}
+	if _, err := m.Action("plugin_install", "office-worker"); err == nil || !strings.Contains(err.Error(), "retired") {
+		t.Errorf("a retired plugin installed again: %v", err)
+	}
+	ids, all, _ := m.st.Available()
+	if slices.Contains(ids, "office-worker@nina-plugins") || all["household@nina-plugins"].Version != "0.3.0" {
+		t.Errorf("her Plugins card offers what is not for her: %v, household %s", ids, all["household@nina-plugins"].Version)
+	}
+	m.st.Ontology = "cccccccccccc" // a Nina of an ontology no version names: what is installed stays
+	if done := m.follow(); len(done) != 0 || versions()["household"] != "0.3.0" {
+		t.Errorf("no version for her ontology: %v %v", done, versions())
+	}
+	if _, err := m.Action("plugin_uninstall", "household"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Action("plugin_install", "household"); err == nil || !strings.Contains(err.Error(), "certified with her ontology") {
+		t.Errorf("a version not certified with her ontology installed: %v", err)
 	}
 }

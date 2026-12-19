@@ -140,7 +140,6 @@ MECH1	app/backup.go | listBackups | test | strings.HasSuffix(n, ".db")
 MECH1	app/binding.go | binding.configureHome | test | filepath.Base(path) != "composition.yaml"
 MECH1	app/binding.go | binding.configureHome | test | filepath.Base(domains) != "domains"
 MECH1	app/binding.go | binding.configureHome | test | b.Map == "discover"
-MECH1	app/binding.go | ontologyKeys | test | strings.LastIndex(inc.Path, "/ontology/")
 MECH1	app/binding.go | sameOntology | limit | len(differ) > 4
 MECH1	app/cards.go | newCards | test | strings.TrimPrefix(t.Name, "home_")
 MECH1	app/cards.go | twoCards | list | []any{"route", "status", "help"}

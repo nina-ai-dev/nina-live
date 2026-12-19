@@ -6,6 +6,7 @@
 //	nina-plugin install <name>[@<marketplace>]
 //	nina-plugin uninstall <name>
 //	nina-plugin update [name]                fetch the marketplaces again and reinstall at their listed commits
+//	nina-plugin ontology DIR                 the ontology digest of each built image under DIR (a listing's versions name it)
 //
 // An installed plugin is loaded at her next start (beside the deployment's own, nina.yaml plugins:).
 package main
@@ -23,7 +24,7 @@ import (
 func main() {
 	root := flag.String("root", "", "the plugins' state (default ~/.local/share/nina/plugins)")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: nina-plugin [-root DIR] marketplace add|list|update|remove … | list [-a] | install NAME[@MARKET] | uninstall NAME | update [NAME]")
+		fmt.Fprintln(os.Stderr, "usage: nina-plugin [-root DIR] marketplace add|list|update|remove … | list [-a] | install NAME[@MARKET] | uninstall NAME | update [NAME] | ontology DIR")
 	}
 	flag.Parse()
 	s := market.Default()
@@ -55,6 +56,25 @@ func run(s *market.Store, a []string) error {
 		return fmt.Errorf("no command")
 	}
 	switch a[0] {
+	case "ontology": // the digest a listing's versions name (market fit.go): of each image under DIR, its plugin's or a catalog's
+		if len(a) != 2 {
+			return fmt.Errorf("ontology DIR (a plugin, a catalog, or an image folder)")
+		}
+		dirs := market.ImageDirs(a[1])
+		if len(dirs) == 0 {
+			return fmt.Errorf("%s: no built image (domains/build/*.image.v-*)", a[1])
+		}
+		for _, d := range dirs {
+			keys, err := market.OntologyKeys(d)
+			if err != nil {
+				return err
+			}
+			if len(keys) == 0 {
+				return fmt.Errorf("%s records no ontology", d)
+			}
+			fmt.Printf("%s  %d units  %s\n", market.OntologyDigest(keys), len(keys), d)
+		}
+		return nil
 	case "marketplace":
 		if len(a) < 2 {
 			return fmt.Errorf("marketplace add|list|update|remove")

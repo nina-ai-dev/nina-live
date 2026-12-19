@@ -1009,6 +1009,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.has = b.Has // what the deployment has, for the plugins' needs
 		a.Market.st.Has = b.Has
 		a.Market.st.Target = b.Target
+		a.Market.st.Ontology = herOntology(baseRoot) // which of a plugin's listed versions fit her (market fit.go)
 		a.Market.settings = a.live.settingsNow
 		a.Market.choice = func() string { return premisesChoiceNow(c) }
 		a.Market.readsNow = func() map[string]bool { return a.voiceReads }
@@ -1038,7 +1039,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			a.Market.discovery = filepath.Join(filepath.Dir(mapTarget(c)), "home.discovery.json")
 		}
 		k.MarketView, a.Market.Changed = a.Market.View, k.MarketChanged
-		go a.Market.seed(c.PluginMarkets)
+		go func() { a.Market.seed(c.PluginMarkets); a.Market.follow() }() // then her plugins follow her (market.go follow)
 	}
 	if backupKeep(c) > 0 {
 		logPath := expand(c.Log)

@@ -87,6 +87,11 @@ type Entry struct {
 	Needs []string `json:"needs,omitempty"`
 	// Targets: a copy of its plugin.yaml's targets, the devices it is deployed on (targets.go: host, android, ios)
 	Targets []string `json:"targets,omitempty"`
+	// Versions: its versions for the ontologies each is certified with, newest first (fit.go): a Nina that reads them
+	// installs the first that fits her; its own Version and Source above stay what an older Nina installs
+	Versions []Version `json:"versions,omitempty"`
+	// ReplacedBy: retired, for a Nina that reads it: never installed again, and replaced by these where it is installed
+	ReplacedBy []string `json:"replaced_by,omitempty"`
 }
 
 // Source is where a plugin is: "./path" inside the marketplace's repository, or {source: github, repo}, {source:
@@ -236,6 +241,7 @@ type Store struct {
 	Now      func() time.Time
 	Has      []string // what the deployment has (nil: not checked): an install needing more is refused
 	Target   string   // the device this Nina runs on (targets.go; "": not checked): a plugin for others is refused
+	Ontology string   // her ontology's digest (fit.go OntologyDigest; "": not known): which of a plugin's versions fit her
 }
 
 // Default is the store at ~/.local/share/nina/plugins.
@@ -513,12 +519,20 @@ func (s *Store) Available() ([]string, map[string]Entry, error) {
 	}
 	all := map[string]Entry{}
 	var names []string
+	installed, _ := s.Installed()
 	for mn, k := range known {
 		m, err := Read(k.Dir)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", mn, err)
 		}
 		for _, e := range m.Plugins {
+			// as this Nina would install it (fit.go): the version for her ontology; none for her, or retired and not
+			// installed here, is not offered
+			fit, ok := e.For(s.Ontology)
+			if _, here := installed[e.Name]; !ok || (e.Retired() && !here) {
+				continue
+			}
+			e = fit
 			id := e.Name + "@" + mn
 			all[id] = e
 			names = append(names, id)
@@ -526,6 +540,24 @@ func (s *Store) Available() ([]string, map[string]Entry, error) {
 	}
 	sort.Strings(names)
 	return names, all, nil
+}
+
+// Listed is a plugin's entry in one marketplace, as its listing has it (not resolved for her: Entry.For).
+func (s *Store) Listed(name, marketplace string) (Entry, bool) {
+	known, err := s.Marketplaces()
+	if err != nil || known[marketplace].Dir == "" {
+		return Entry{}, false
+	}
+	m, err := Read(known[marketplace].Dir)
+	if err != nil {
+		return Entry{}, false
+	}
+	for _, e := range m.Plugins {
+		if e.Name == name {
+			return e, true
+		}
+	}
+	return Entry{}, false
 }
 
 // find resolves name or name@marketplace to one listing.
@@ -593,6 +625,14 @@ func (s *Store) stage(spec string) (*Staged, error) {
 	if err != nil {
 		return nil, err
 	}
+	if e.Retired() {
+		return nil, fmt.Errorf("%s is retired: %s in its place", e.Name, strings.Join(e.ReplacedBy, " and "))
+	}
+	fit, ok := e.For(s.Ontology)
+	if !ok {
+		return nil, unfit(e, s.Ontology)
+	}
+	e = fit
 	if s.Has != nil { // what this deployment has (the app's Backends.Has): a plugin needing more is refused here too
 		have := map[string]bool{}
 		for _, h := range s.Has {
