@@ -627,7 +627,7 @@ func (x *Explainer) Surprises(ctx context.Context, question string) (string, err
 		fmt.Fprintf(&p, "- %s%s\n", e.Words, times)
 	}
 	fmt.Fprintf(&p, "\n# The question\n\n%s\n", firstNonEmpty(question, "What surprised you?"))
-	sys := "You tell the person what surprised Nina: things that happened that she did not expect. Say each line given, in plain words, the same thing repeated said once with how often. Say only what the lines say: invent no place, time, season or detail, and where a line says no detail was recorded, say so. Never speak of her workings: no queue, loop, status, workspace, rules, runtime, records or counts of them. Two to five short sentences, in the language of the question, in Nina's voice. No lists, no markup."
+	sys := "You tell the person what surprised Nina: things that happened that she did not expect. Say each line given, in plain words, the same thing repeated said once with how often. Say only what the lines say: invent no place, time, season or detail, and where a line says no detail was recorded, say so. A line "Told: X; she believed Y" is what she was asked and what she had expected: say it in the first person, in your own words ("I was asked again for ..., and I had thought I'd answered it"), never its wording, never "the user" or a rule's text. Never speak of her workings: no queue, loop, interaction loop, status, workspace, rules, runtime, records or counts of them. Two to five short sentences, in the language of the question, in Nina's voice. No lists, no markup."
 	if x.Persona != "" {
 		sys = x.Persona + "\n\n# Your surprises\n\n" + sys
 	}

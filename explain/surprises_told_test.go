@@ -34,7 +34,7 @@ func TestHerSurprisesAreToldInPlainWordsOnly(t *testing.T) {
 			t.Errorf("her workings given (%q): %s", w, prompt)
 		}
 	}
-	if strings.Contains(sys, "how many wait for the loop") || !strings.Contains(sys, "Never speak of her workings") {
+	if strings.Contains(sys, "how many wait for the loop") || !strings.Contains(sys, "Never speak of her workings") || !strings.Contains(sys, "in the first person") {
 		t.Errorf("the instruction: %s", sys)
 	}
 	// CONTROL: the person dismissed them on her page: nothing to tell, and no model asked
