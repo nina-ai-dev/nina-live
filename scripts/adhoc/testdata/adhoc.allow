@@ -91,6 +91,7 @@ MECH1	app/app.go | New | test | action == "backup_now"
 MECH1	app/app.go | New | test | action == "backup_restore"
 MECH1	app/app.go | New | test | action == "backup_restore"
 MECH1	app/app.go | New | test | action == "stage_audio"
+MECH1	app/app.go | New | test | action == "stage_closed"
 MECH1	app/app.go | New | test | action == "album_photos"
 MECH1	app/app.go | New | limit | 30 * time.Second
 MECH1	app/app.go | New | test | action == "pick_photos_cancel"

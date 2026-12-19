@@ -731,7 +731,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		reads = append(reads, pt)
 	}
 	reads = append(reads, tiedBuiltins(b.Tools, b.Builtins, k.JudgeDeedIn, stdlog.Printf, k.HoldDoubted)...) // a builtin's by its adapter
+	news := &stageNews{voice: k.Voice} // the person's ✕ on her stage, told to her voice (stagenews.go)
 	reads = append(reads, stage.Tool(yt, b.Albums, func(d map[string]any) {
+		news.shown()
 		if stageLog != nil {
 			stageLog("stage", d)
 		}
@@ -1300,6 +1302,13 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			d.Log("backup", map[string]any{"name": bk.Name, "size": bk.Size, "err": errString(err)})
 			k.BackupsChanged()
 			return true, err
+		}
+		if action == "stage_closed" { // a screen's stage closed by the person's ✕ (its arg: videos, photos, weather): her voice told
+			news.closedByPerson(arg)
+			if stageLog != nil {
+				stageLog("stage_closed", map[string]any{"what": arg})
+			}
+			return true, nil
 		}
 		if action == "stage_audio" { // a screen's stage: a video playing with its sound, or not ("SCREEN on|off")
 			return true, a.programs.Action(arg)
