@@ -140,7 +140,7 @@ func (a *App) reloadPlugins() {
 	listed, settings := pluginList(a.c)
 	a.personas.reload(personaDirs(listed)) // a persona installed or taken away: who can be here, read again
 	if a.procs != nil {
-		runtimePlugins := a.binding.runtimePlugins(listed)
+		runtimePlugins := listed
 		if a.K != nil && a.K.Cfg.NoHome {
 			runtimePlugins = nil
 		}
@@ -315,7 +315,7 @@ func (a *App) tellTasksCan(listed []Plugin) {
 	if a.K == nil || a.K.Cfg.NoHome { // no plugins of hers run (reloadPlugins)
 		return
 	}
-	line := strings.Join(tasksCan(a.binding.runtimePlugins(listed), a.live.disabledSnapshot()), "; ")
+	line := strings.Join(tasksCan(listed, a.live.disabledSnapshot()), "; ")
 	a.canMu.Lock()
 	same := line == a.canSaid
 	a.canSaid = line

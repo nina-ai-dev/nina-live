@@ -113,8 +113,8 @@ type Config struct {
 	// every persona's; the user, 2026-12-14), or her character's file (a phone's assets; prompts/nina.md, from before,
 	// is found at ../personas/nina); Voice, the voice's protocol (prompts/voice.md), every persona's: with her
 	// character, the dialogue's charter. Her task model is given neither (taskSystem).
-	// Role: the premises this machine binds her to (house, office): the installed plugin whose binds: names it
-	// (binding.go); "" the only one that binds, or none
+	// Role: no longer read (said once in her log when set): the plugins installed decide her rules, the widest image
+	// among them (binding.go activeBinding)
 	Role    string            `yaml:"role"`
 	Persona string            `yaml:"persona"`
 	Voice   string            `yaml:"voice"`
@@ -437,7 +437,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	UseSignIn("google", GoogleSignIn(c)) // her Google sign-in, for a module that names it (signins.go: the token facility)
 	disabled := disabledAtStart(c)
 	var taskEmit atomic.Pointer[func(string, map[string]any)] // her tasks' events to her stream, once the dialogue is made
-	bound, bindErr := activeBinding(c.Role, listed, disabled, stdlog.Printf)
+	if c.Role != "" {
+		stdlog.Printf("role: %s is no longer read: the plugins installed decide her rules (the widest image among them)", c.Role)
+	}
+	bound, bindErr := activeBinding(listed, disabled, stdlog.Printf)
 	place, placeErr := premisesOf(bound) // who asks there and its day, from the plugin's own files
 	if placeErr != nil {
 		stdlog.Printf("premises: %v (her defaults apply: everybody the owner, nobody greeted, no quiet hours)", placeErr)
@@ -499,19 +502,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// her plugins' Go parts (the registry, docs/design/registry.md): a plugin's part over the deployment's (Google's
 	// agenda over Home Assistant's, as her services were), for the plugins the config lists or the person installed;
 	// their config, where none is given, the deployment's old sections (services:, youtube:)
-	runtimePlugins := bound.runtimePlugins(listed)
-	for _, name := range bound.refused(listed) {
-		stdlog.Printf("plugin %s: not started: the premises %s (%s) do not admit it (its binds: tasks: plugins)", name, bound.Premises, bound.Plugin)
-	}
-	for _, line := range bound.refusedTools(runtimePlugins) {
-		stdlog.Print(line)
-	}
+	runtimePlugins := listed // every installed plugin's: no place keeps one from starting, or a tool from her
 	if premisesIssue != "" {
-		runtimePlugins = nil // a disabled premises cannot start its providers or expose their tools
+		runtimePlugins = nil // an image that could not be taken: its providers are not started, their tools not shown
 	}
-	c.MCP = slices.DeleteFunc(slices.Clone(c.MCP), func(s mcp.Server) bool { return !bound.allowsPlugin(s.Name) })
-	b.Tools = slices.DeleteFunc(slices.Clone(b.Tools), func(t tasks.Tool) bool { return !bound.admitsTool(t) })
-	b.TaskTools = slices.DeleteFunc(slices.Clone(b.TaskTools), func(t tasks.Tool) bool { return !bound.admitsTool(t) })
 	// her plugins' skills (for her task model) and the place (for both minds): charter.go taskSystem, skillsLine
 	skills, skillNames, skillsErr := skillsOf(runtimePlugins, disabled)
 	if skillsErr != nil {
@@ -735,9 +729,6 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if k.Tasks != nil {
 		reads = append(reads, k.ExplainTool()) // the voice's and the tasks' (the loop below)
 	}
-	// her voice's and her tasks' tools as her premises admit them (binds: tasks: refuse): a linked plugin's own
-	// (wirePlugins' w.Tools), a skill over a plugin's tools (mail), the deployment's, whoever made the tool
-	reads = bound.admitted(reads)
 	if k.Tasks != nil {
 		for _, t := range reads {
 			k.Tasks.AddTool(t)
@@ -746,7 +737,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		// the deployment's tools for her tasks only (its home's: Home Assistant's, nina-ha-plugin hatools) and the raw
 		// MCP servers' own (mcp.Raw). Each call is what no card covered: logged (stream mcp, uncovered) for the Metis
 		// workspace and the SITL's coverage metric (the redesign's channel C, s-b478fe59)
-		for _, t := range append(b.TaskTools, bound.admitted(mcp.Raw(ctx, c.MCP, stdlog.Printf))...) {
+		for _, t := range append(b.TaskTools, mcp.Raw(ctx, c.MCP, stdlog.Printf)...) {
 			k.Tasks.AddTool(uncovered(L, t))
 		}
 	}
@@ -797,7 +788,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	if k.Tasks != nil { // each task's tools as it starts: hers, and her plugins' ready now (plugin-lifecycle step 3)
 		k.Tasks.SetCatalog(func(_ *tasks.Task, base []tasks.Tool) []tasks.Tool {
 			base = append(base, k.PackageTools(core.FromTask)...) // installed plugins' own rules' cards (packages.go)
-			return append(base, bound.taskCatalog(a.procs)...)    // a refused tool (binds: tasks: refuse) never among them
+			every := func(string) bool { return true }
+			return append(base, append(a.procs.toolsFor(every), a.procs.chatTools()...)...) // chat_read: her channels' (channels.go)
 		})
 	}
 	a.loadPackages(runtimePlugins) // installed plugins' own rules, before her cards are made (packages.go)
@@ -862,9 +854,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	var charterFor func(character, said string) (string, error) // her charter with another character block (personas.go)
 	if nina != nil && c.Voice != "" {                           // the charter: Nina's character, then the voice's protocol, bound to her premises
 		if bound != nil {
-			stdlog.Printf("premises: %s, bound by %s (%s)", bound.Premises, bound.Plugin, firstOf(bound.Role, "no role named"))
+			stdlog.Printf("her rules: %s's image and day (the widest installed)", bound.Plugin)
 		} else {
-			stdlog.Printf("premises: none (premise-free)")
+			stdlog.Printf("her rules: her own image (no installed plugin brings one)")
 		}
 		// the place's rooms, from its map (one charter for every place, the user's 2026-11-29 discovery); of the
 		// skills only their names: their text is her task model's (taskSystem)
@@ -995,8 +987,6 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		}
 		a.Market.dir = func(name string) string { return a.listedPlugin(name).Path }
 		a.Market.procs = func() *procs { return a.procs }
-		a.Market.refuses = premisesRefuse(a.binding)
-		a.Market.refusedAtStart()
 		a.Market.reload = a.reloadPlugins
 		a.Market.rules = a.packageAgain // a plugin's own rules, installed or upgraded, loaded while she runs
 		a.Market.disable, a.Market.enable, a.Market.off = a.DisablePlugin, a.EnablePlugin, a.live.isOff

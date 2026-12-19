@@ -17,11 +17,10 @@ import (
 // as before and the backends unchanged: no home (the user, 2026-11-29: the plugins are installed first).
 func WithHome(ctx context.Context, c Config, b Backends) (Backends, error) {
 	listed, _ := pluginList(c)
-	bound, _ := activeBinding(c.Role, listed, disabledAtStart(c), stdlog.Printf)
+	bound, _ := activeBinding(listed, disabledAtStart(c), stdlog.Printf)
 	if err := bound.selectComposition(ctx, &c); err != nil {
 		return b, nil // New reports the disabled premises when it assembles Nina.
 	}
-	listed = bound.runtimePlugins(listed)
 	// a home in its own process (remotehome.go): started now, before her, and wired over its MCP
 	if p, hw, ok, err := startRemoteHome(ctx, c, listed); ok {
 		if Stopped(ctx, err) { // her start stopped (the service restarted): a stop, not a home to set

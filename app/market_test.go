@@ -424,11 +424,13 @@ func TestAPluginsOwnRulesAreLoadedAsItIsInstalled(t *testing.T) {
 	if strings.Join(order, ", ") != "reload, rules kitchen" {
 		t.Fatalf("its process first (reload), then its rules: %v", order)
 	}
-	if _, err := m.Action("plugin_install", "oldstyle"); err != nil { // CONTROL: domains are her composition's
+	// CONTROL: a plugin's domains: names where its packages are built into an image, and promises nothing at an
+	// install: rules come with an image (skill: composition, taken by herself) or a package (above)
+	if _, err := m.Action("plugin_install", "oldstyle"); err != nil {
 		t.Fatal(err)
 	}
-	if last := m.View()["last"].(string); !strings.Contains(last, "its rules take effect at her next start") {
-		t.Fatalf("domains wait for her start, and say so: %q", last)
+	if last := m.View()["last"].(string); strings.Contains(last, "at her next start") {
+		t.Fatalf("a plugin's domains: said to wait for her start: %q", last)
 	}
 	select {
 	case <-restarted:
@@ -437,11 +439,12 @@ func TestAPluginsOwnRulesAreLoadedAsItIsInstalled(t *testing.T) {
 	}
 }
 
-// A plugin installed where her premises do not admit it is never started, and her screens say so: the install's own
-// words, its installed entry (started false, why), and, at her next start, her store's message (Pascal, 2026-12-18:
-// feeds, kitchen and travel on office premises showed "installed" and never ran). CONTROL: a plugin the premises admit
-// says only "installed", its entry carries no "started", and her store's message at her start is empty.
-func TestAPluginHerPremisesRefuseSaysSo(t *testing.T) {
+// No place keeps a plugin from starting (nina-narratives methodology/PREMISES-AND-ROLES.md: "every installed plugin's
+// tools are hers"; before, Pascal 2026-12-18: feeds, kitchen and travel on office premises were installed and never
+// ran, an older plugin's binds: tasks: plugins listing who was admitted). With such a plugin installed beside them,
+// a plugin it does not list installs as any other: "installed", its entry with no "started" and no "why", and her
+// store has nothing to say of it at her start.
+func TestNoPlaceKeepsAPluginFromStarting(t *testing.T) {
 	tgz := func(files map[string]string) []byte {
 		var b bytes.Buffer
 		z := gzip.NewWriter(&b)
@@ -471,17 +474,21 @@ func TestAPluginHerPremisesRefuseSaysSo(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	office := &binding{Plugin: "office-worker", Binds: Binds{Premises: "office", Composition: "domains/composition.yaml"}}
-	office.Tasks.Plugins = []string{"search"}
 	store := t.TempDir()
-	open := func() *marketUI {
-		m := newMarket(Config{PluginStore: store}, nil)
-		m.st.Codeload, m.st.Releases = srv.URL, srv.URL
-		m.reload = func() {}
-		m.refuses = premisesRefuse(office)
-		return m
+	older := filepath.Join(t.TempDir(), "office-worker") // an older plugin that listed whom its premises admit
+	if err := os.MkdirAll(older, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	m := open()
+	if err := os.WriteFile(filepath.Join(older, "plugin.yaml"), []byte("name: office-worker\nbinds: {premises: office, tasks: {plugins: [search], refuse: [feeds_read]}}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := Config{PluginStore: store, Plugins: []Plugin{{Name: "office-worker", Path: older}}}
+	if b, err := activeBinding(c.Plugins, nil, t.Logf); err != nil || b == nil || b.Plugin != "office-worker" {
+		t.Fatalf("CONTROL: the older plugin is read: %+v %v", b, err)
+	}
+	m := newMarket(c, nil)
+	m.st.Codeload, m.st.Releases = srv.URL, srv.URL
+	m.reload = func() {}
 	entry := func(name string) map[string]any {
 		for _, in := range m.View()["installed"].([]map[string]any) {
 			if in["name"] == name {
@@ -490,40 +497,19 @@ func TestAPluginHerPremisesRefuseSaysSo(t *testing.T) {
 		}
 		return nil
 	}
-	const why = "not started: the office premises (office-worker) do not admit it"
-	said, err := m.Action("plugin_install", "search")
-	if err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"search", "feeds"} { // the one it listed, and the one it did not
+		if _, err := m.Action("plugin_install", name); err != nil {
+			t.Fatal(name, err)
+		}
+		if last := m.View()["last"].(string); !strings.Contains(last, name+" ") || !strings.Contains(last, "installed") || strings.Contains(last, "not started") {
+			t.Errorf("%s: its install's words: %q", name, last)
+		}
+		if in := entry(name); in == nil || in["started"] != nil || in["why"] != nil {
+			t.Errorf("%s: its entry: %v", name, in)
+		}
 	}
-	if last := m.View()["last"].(string); strings.Contains(last, "not started") {
-		t.Errorf("CONTROL: admitted, said refused: %q (%v)", last, said)
-	}
-	if in := entry("search"); in == nil || in["started"] != nil || in["why"] != nil {
-		t.Errorf("CONTROL: admitted, its entry: %v", in)
-	}
-	m.refusedAtStart()
-	if _, err := m.Action("plugin_install", "feeds"); err != nil {
-		t.Fatal(err)
-	}
-	if last := m.View()["last"].(string); !strings.HasPrefix(last, "feeds 0.3.0 installed") || !strings.HasSuffix(last, "; "+why) {
-		t.Errorf("its install's words: %q", last)
-	}
-	if in := entry("feeds"); in == nil || in["started"] != false || in["why"] != why {
-		t.Errorf("its entry: %v", in)
-	}
-	m = open() // her next start
-	m.refusedAtStart()
-	if last := m.View()["last"].(string); last != "feeds: "+why {
-		t.Errorf("her store's words at her start: %q", last)
-	}
-	if in := entry("feeds"); in == nil || in["why"] != why {
-		t.Errorf("its entry at her start: %v", in)
-	}
-	m.refuses = premisesRefuse(nil) // CONTROL: no premises, nothing refused, nothing said at her start
-	m.last = ""
-	m.refusedAtStart()
-	if last := m.View()["last"].(string); last != "" || entry("feeds")["started"] != nil {
-		t.Errorf("CONTROL: no premises: %q %v", last, entry("feeds"))
+	if m2 := newMarket(c, nil); m2.View()["last"].(string) != "" { // her next start
+		t.Errorf("her store's words at her start: %q", m2.View()["last"])
 	}
 }
 

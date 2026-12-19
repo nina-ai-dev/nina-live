@@ -142,8 +142,6 @@ MECH1	app/binding.go | binding.configureHome | test | filepath.Base(domains) != 
 MECH1	app/binding.go | binding.configureHome | test | b.Map == "discover"
 MECH1	app/binding.go | ontologyKeys | test | strings.LastIndex(inc.Path, "/ontology/")
 MECH1	app/binding.go | sameOntology | limit | len(differ) > 4
-MECH1	app/binding.go | compositionOnHome | test | slices.Contains(c.Interfaces, "iface/home.llp")
-MECH1	app/binding.go | activeBinding | test | pluginKind(expand(p.Path)) == "persona"
 MECH1	app/cards.go | newCards | test | strings.TrimPrefix(t.Name, "home_")
 MECH1	app/cards.go | twoCards | list | []any{"route", "status", "help"}
 MECH1	app/cards.go | twoCards | switch | switch verb
@@ -229,11 +227,9 @@ MECH1	app/market.go | marketUI.Action | edit | said += ": restart to let it go"
 MECH1	app/market.go | marketUI.Action | test | action == "plugin_enable"
 MECH1	app/market.go | marketUI.Action | test | action == "plugin_enable"
 MECH1	app/market.go | marketUI.Action | test | action == "plugin_enable"
-MECH1	app/market.go | marketUI.Action | test | action == "plugin_disable"
 MECH1	app/market.go | marketUI.Action | limit | 30 * time.Second
 MECH1	app/market.go | marketUI.configured | test | now.State == "stopped"
 MECH1	app/market.go | marketUI.install | edit | said + ": restart to load it"
-MECH1	app/market.go | marketUI.install | edit | said += "; its rules take effect at her next start"
 MECH1	app/market.go | - | limit | 4 * time.Second
 MECH2	app/market.go | marketUI.View | test | e.Source.Kind == "builtin"
 MECH2	app/market.go | marketUI.View | test | e.Source.Kind == "builtin"

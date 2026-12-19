@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -15,7 +14,6 @@ import (
 	"time"
 
 	"github.com/nina-ai-dev/nina-live/market"
-	"gopkg.in/yaml.v3"
 )
 
 // marketUI is the plugin marketplaces on her screens (the user, 2026-11-28: the tablet app needs a Go API; only a
@@ -34,15 +32,11 @@ type marketUI struct {
 	disable   func(name string) error  // a plugin off while she runs, and on again
 	enable    func(name string) error
 	off       func(name string) bool                                 // turned off by the person
-	choice    func() string                                          // several plugins bind her, none chosen: what to do (binding.go premisesChoice; "": nothing)
-	binder    func() (now, next, premises string)                    // the plugin that binds her as she runs, and the one (with its premises) her next start would take
+	choice    func() string                                          // an installed image hers does not contain: what to do (binding.go premisesChoice; "": nothing)
+	binder    func() (now, next, called string)                      // the plugin whose image she runs, and the one her next start would run ("": her own)
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
 	procs     func() *procs                                          // her plugins' processes (supervisor.go): one restarted alone
-	// refuses: why her premises keep a plugin from starting ("" admitted): the same gate that logs it at her start
-	// and at a reload (binding.allowsPlugin). Installed and refused, her screens say so, never a bare "installed"
-	// (Pascal, 2026-12-18: feeds, kitchen and travel on office premises, "installed" and never started)
-	refuses func(name string) string
 	// listed: the plugins her config lists by path (nina.yaml plugins:), which she runs over their installed copies at
 	// her start and at every reload (withInstalled): an upgrade installs the new copy and leaves the listed one running
 	listed map[string]string
@@ -50,44 +44,6 @@ type marketUI struct {
 	mu      sync.Mutex
 	pending bool   // installed or uninstalled since her start: a restart loads it
 	last    string // the last action's outcome, in words
-}
-
-// premisesRefuse: her premises' gate in words, for her store (nil premises: every plugin admitted).
-func premisesRefuse(b *binding) func(name string) string {
-	return func(name string) string {
-		if b != nil && !b.allowsPlugin(name) {
-			return fmt.Sprintf("not started: the %s premises (%s) do not admit it", b.Premises, b.Plugin)
-		}
-		return ""
-	}
-}
-
-// notStarted: why her premises keep it from starting ("" admitted, or no gate).
-func (m *marketUI) notStarted(name string) string {
-	if m == nil || m.refuses == nil {
-		return ""
-	}
-	return m.refuses(name)
-}
-
-// refusedAtStart puts in her store's message, at her start, the installed plugins her premises keep from starting:
-// an install that restarts her (her setup's new keys) would otherwise leave its message empty.
-func (m *marketUI) refusedAtStart() {
-	all, err := m.st.Installed()
-	if err != nil {
-		return
-	}
-	var lines []string
-	for _, n := range sortedKeys(all) {
-		if why := m.notStarted(n); why != "" {
-			lines = append(lines, n+": "+why)
-		}
-	}
-	m.mu.Lock()
-	if m.last == "" {
-		m.last = strings.Join(lines, "; ")
-	}
-	m.mu.Unlock()
 }
 
 func newMarket(c Config, restart func()) *marketUI {
@@ -168,7 +124,8 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 	case "plugin_install":
 		if err = m.official(); err == nil {
 			if said, err = m.install(arg); err == nil {
-				said += m.choiceSaid() // a second plugin binding her: said with the install, not only in her log
+				said += m.takePlace()  // its image is the widest now: she takes it by herself
+				said += m.choiceSaid() // an image hers does not contain: said with the install, not only in her log
 			}
 		}
 	case "plugin_switch": // name@marketplace: the installed plugin from another marketplace listing it (its card's choice)
@@ -235,11 +192,9 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			if p := m.procsNow(); action == "plugin_enable" && p != nil && p.sup(arg) != nil {
 				said += m.wireHome(arg, p.sup(arg).proc.Home) // off at her start: not in her home (its skills: found at each use)
 			}
+			said += m.takePlace() // the widest image among those on changed: she takes it by herself
 			if action == "plugin_enable" {
 				said += m.choiceSaid()
-			}
-			if action == "plugin_disable" {
-				said += m.takePlace() // the person chose her place by turning the others off
 			}
 		}
 	case "plugin_config": // a plugin's settings card saved: that plugin started again with them, she goes on
@@ -427,12 +382,6 @@ func (m *marketUI) install(spec string) (string, error) {
 	if m.rules != nil { // its own rules (package:) into the running gate: no new start
 		said += m.rules(in.Name)
 	}
-	if hasRules(in.Path) { // its domains are her composition's, made at her start
-		said += "; its rules take effect at her next start"
-	}
-	if why := m.notStarted(in.Name); why != "" {
-		return said + "; " + why, nil // kept from starting: nothing of its to wire
-	}
 	proc, _, ok, _ := pluginProcess(expand(in.Path))
 	if w := m.wireHome(in.Name, ok && proc.Home); w != "" {
 		return said + w, nil // her start wires its skills too
@@ -465,23 +414,28 @@ func (m *marketUI) choiceSaid() string {
 	return ""
 }
 
-// takePlace: a plugin turned off or uninstalled left exactly one that binds her, and it is not the one she runs
-// bound by: she starts again by herself a few seconds on, as wireHome does, so the place the person chose takes
-// without their starting her again (nina-controller, 2026-12-12). What is said; "" when her place stays as it is.
-// Without a way to restart here, the person is told.
+// takePlace: the plugins installed and on changed, and the widest image among them is no longer the one she runs
+// (binding.go activeBinding): she starts again by herself a few seconds on, as wireHome does, and runs it, without
+// the person starting her (nina-controller, 2026-12-12; any change of the installed set since 2026-12-19: nothing in
+// her config chooses). What is said; "" when her image stays as it is. Without a way to restart here, the person is
+// told. (A start is still a start: taking an image inside her running process is work to come.)
 func (m *marketUI) takePlace() string {
 	if m.binder == nil {
 		return ""
 	}
-	now, next, premises := m.binder()
-	if next == "" || next == now {
+	now, next, _ := m.binder()
+	if next == now {
 		return ""
 	}
+	whose := "her own rules"
+	if next != "" {
+		whose = next + "'s rules"
+	}
 	if m.restart == nil {
-		return fmt.Sprintf("; %s binds her to the %s at her next start", next, premises)
+		return fmt.Sprintf("; she runs %s at her next start", whose)
 	}
 	go func() { time.Sleep(HomeRestartAfter); m.restart() }()
-	return fmt.Sprintf("; she starts again in a few seconds, bound to the %s by %s", premises, next)
+	return fmt.Sprintf("; she starts again in a few seconds, with %s", whose)
 }
 
 // HomeRestartAfter: her screens told before she starts again to wire her home (setup.RestartAfter's reason).
@@ -527,19 +481,6 @@ func (m *marketUI) rollback(name string) (string, error) {
 	}
 	all, _ := m.st.Installed()
 	return fmt.Sprintf("%s rolled back to %s (%s)", name, all[name].Version, all[name].Identity()), nil
-}
-
-// hasRules: its plugin.yaml names domains (Metis rule packages): those enter her composition only at her start.
-func hasRules(dir string) bool {
-	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
-	if err != nil {
-		return false
-	}
-	var m struct {
-		Domains []string `yaml:"domains"`
-		Binds   Binds    `yaml:"binds"`
-	}
-	return yaml.Unmarshal(b, &m) == nil && (len(m.Domains) > 0 || m.Binds.Composition != "")
 }
 
 // dirOf: where the plugin's own plugin.yaml is: the one she loaded (her deployment's, the app's own), else installed.
@@ -622,9 +563,6 @@ func (m *marketUI) View() map[string]any {
 		}
 		if m.off != nil && m.off(n) {
 			in["off"] = true
-		}
-		if why := m.notStarted(n); why != "" {
-			in["started"], in["why"] = false, why
 		}
 		if st, ok := states[n]; ok { // its process (supervisor.go)
 			in["state"], in["generation"] = st.State, st.Generation

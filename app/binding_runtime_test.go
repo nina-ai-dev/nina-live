@@ -230,8 +230,13 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 				t.Fatalf("the office is running the wrong catalogue: root=%s, tools=%v", a.K.Cfg.Root, tools)
 			}
 			lights := a.K.World.Home.M.Lights
-			if _, house := lights["l2"]; house || len(lights) != 1 || len(a.b.TaskTools) != 0 || len(a.listed) != 1 || a.listed[0].Name != "office-worker" {
-				t.Fatalf("the office inherited the house map or provider scope: lights %v, task tools %d", lights, len(a.b.TaskTools))
+			if _, house := lights["l2"]; house || len(lights) != 1 {
+				t.Fatalf("the office inherited the house map: lights %v", lights)
+			}
+			// every installed plugin's tools are hers there too (the maintainer, 2026-12-19: "We need home skill in
+			// Office to check the thermostats and other devices"): the home's provider is started, its task tool hers
+			if len(a.b.TaskTools) != 1 || len(a.listed) != 2 {
+				t.Fatalf("the office kept a plugin or its tool from her: %d task tools, %d plugins", len(a.b.TaskTools), len(a.listed))
 			}
 			if a.K.Cfg.Map != filepath.Join(officePlugin, "world", "office.map.json") {
 				t.Fatalf("the office's map before any discovery is %s, not its own world/office.map.json", a.K.Cfg.Map)

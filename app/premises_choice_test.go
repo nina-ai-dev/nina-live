@@ -6,8 +6,6 @@ import (
 	"compress/gzip"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,11 +13,12 @@ import (
 	"github.com/nina-ai-dev/nina-live/market"
 )
 
-// Two plugins that each bind her to a place (household: house; office-worker: office) installed, her config naming no
-// role: she is bound to neither and runs premise-free. Only her log said so (Nina Pocket, 2026-12-12: "the install
-// says nothing"). The install says it now, her Plugins card keeps saying it (the view's premises), and both stop
-// when the person has chosen: one of them turned off.
-func TestSeveralBindersAreSaidWithTheInstall(t *testing.T) {
+// Her store and the image she runs (nina-narratives methodology/PREMISES-AND-ROLES.md): a plugin that brings an image
+// installed, turned on, turned off or uninstalled changes which image is the widest, and she takes it by herself (she
+// starts again a few seconds on; nothing is asked of the person, and no role in her config chooses). Two images of
+// which neither contains the other: the install says which one she runs, and her Plugins card keeps saying it.
+// CONTROLS: a plugin that brings no image changes nothing; the image she runs already is not taken again.
+func TestHerStoreTakesTheWidestImage(t *testing.T) {
 	tgz := func(files map[string]string) []byte {
 		var b bytes.Buffer
 		z := gzip.NewWriter(&b)
@@ -32,17 +31,22 @@ func TestSeveralBindersAreSaidWithTheInstall(t *testing.T) {
 		z.Close()
 		return b.Bytes()
 	}
+	comp := func(members string) string { return "specialists: [" + members + "]\n" }
+	skill := "kind: knowledge\nskill: {composition: domains/composition.yaml}\n"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-plugins/"):
 			w.Write(tgz(map[string]string{market.ManifestPath: `{"name": "nina-plugins", "owner": {"name": "nina-ai-dev"}, "plugins": [
 			  {"name": "household", "kind": "knowledge", "source": {"source": "github", "repo": "nina-ai-dev/nina-household-plugin"}},
-			  {"name": "office-worker", "kind": "knowledge", "source": {"source": "github", "repo": "nina-ai-dev/nina-office-worker-plugin"}},
+			  {"name": "personality", "kind": "knowledge", "source": {"source": "github", "repo": "nina-ai-dev/nina-personality-plugin"}},
+			  {"name": "car", "kind": "knowledge", "source": {"source": "github", "repo": "nina-ai-dev/nina-car-plugin"}},
 			  {"name": "search", "kind": "full", "source": {"source": "github", "repo": "nina-ai-dev/nina-search-plugin"}}]}`}))
 		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-household-plugin/"):
-			w.Write(tgz(map[string]string{"plugin.yaml": "name: household\nversion: 0.1.0\nkind: knowledge\nbinds: {premises: house, role: housekeeper}\n"}))
-		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-office-worker-plugin/"):
-			w.Write(tgz(map[string]string{"plugin.yaml": "name: office-worker\nversion: 0.4.2\nkind: knowledge\nbinds: {premises: office, role: community-organizer}\n"}))
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: household\nversion: 0.3.0\n" + skill, "domains/composition.yaml": comp("timers, music, attention, devices, air")}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-personality-plugin/"):
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: personality\nversion: 0.6.0\n" + skill, "domains/composition.yaml": comp("timers, music, attention")}))
+		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-car-plugin/"):
+			w.Write(tgz(map[string]string{"plugin.yaml": "name: car\nversion: 0.1.0\n" + skill, "domains/composition.yaml": comp("timers, music, seats, route")}))
 		case strings.HasPrefix(r.URL.Path, "/nina-ai-dev/nina-search-plugin/"):
 			w.Write(tgz(map[string]string{"plugin.yaml": "name: search\nversion: 0.1.0\n"}))
 		default:
@@ -57,140 +61,89 @@ func TestSeveralBindersAreSaidWithTheInstall(t *testing.T) {
 	m.choice = func() string { return premisesChoiceNow(c) }
 	last := func() string { return m.View()["last"].(string) }
 
-	// CONTROL: one binder (and a plugin that binds nothing): nothing to choose, nothing said
-	for _, name := range []string{"household", "search"} {
-		if _, err := m.Action("plugin_install", name); err != nil {
-			t.Fatal(name, err)
-		}
-		if strings.Contains(last(), "bind her") || m.View()["premises"] != nil {
-			t.Fatalf("CONTROL: after %s: %q, premises %v", name, last(), m.View()["premises"])
-		}
-	}
-	// the second binder: the install says who binds her and what to do
-	if _, err := m.Action("plugin_install", "office-worker"); err != nil {
-		t.Fatal(err)
-	}
-	said := last()
-	for _, want := range []string{"office-worker 0.4.2 installed", "household (house) and office-worker (office) each bind her to a place", "bound to none of them", "Turn off"} {
-		if !strings.Contains(said, want) {
-			t.Fatalf("the install said %q: no %q", said, want)
-		}
-	}
-	if p, _ := m.View()["premises"].(string); !strings.HasPrefix(p, "household (house) and office-worker (office) each bind her") {
-		t.Fatalf("her Plugins card is told %q", p)
-	}
-	// a role named in her config: chosen, nothing to say
-	if got := premisesChoiceNow(Config{PluginStore: c.PluginStore, Role: "office"}); got != "" {
-		t.Fatalf("a role named: %q", got)
-	}
-	// the person chose: household turned off, the office is her place at her next start
-	if err := m.st.SetDisabled("household", true); err != nil {
-		t.Fatal(err)
-	}
-	if p := m.View()["premises"]; p != nil {
-		t.Fatalf("one turned off, still told %v", p)
-	}
-	listed, _ := pluginList(c)
-	off, _ := m.st.Disabled()
-	if b, err := activeBinding("", listed, off, t.Logf); err != nil || b == nil || b.Plugin != "office-worker" {
-		t.Fatalf("her next start: %+v %v", b, err)
-	}
-	// turned off through her panel while she runs bound by none: exactly one is left, so she starts again by herself
-	if err := m.st.SetDisabled("household", false); err != nil {
-		t.Fatal(err)
-	}
-	restarted := make(chan bool, 2)
+	restarted := make(chan bool, 4)
 	m.restart = func() { restarted <- true }
 	m.disable = func(name string) error { return m.st.SetDisabled(name, true) }
-	m.binder = func() (string, string, string) { next, premises := nextBinding(c); return "", next, premises }
+	m.enable = func(name string) error { return m.st.SetDisabled(name, false) }
+	running := "" // the plugin whose image she runs ("" her own): after each start, what her next start would take
+	m.binder = func() (string, string, string) { next, called := nextBinding(c); return running, next, called }
 	old := HomeRestartAfter
 	HomeRestartAfter = 10 * time.Millisecond
 	defer func() { HomeRestartAfter = old }()
-	if _, err := m.Action("plugin_disable", "search"); err != nil { // CONTROL: binds nothing, two still bind her
-		t.Fatal(err)
+	took := func(what, whose string) {
+		t.Helper()
+		if !strings.Contains(last(), "she starts again in a few seconds, with "+whose) {
+			t.Fatalf("%s: said %q, not that she takes %s", what, last(), whose)
+		}
+		select {
+		case <-restarted:
+			running, _ = nextBinding(c)
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s: she did not start again", what)
+		}
 	}
-	select {
-	case <-restarted:
-		t.Fatalf("CONTROL: a plugin that binds nothing turned off, and she started again (%q)", last())
-	case <-time.After(60 * time.Millisecond):
+	stays := func(what string) {
+		t.Helper()
+		select {
+		case <-restarted:
+			t.Fatalf("CONTROL: %s, and she started again (%q)", what, last())
+		case <-time.After(60 * time.Millisecond):
+		}
+		if strings.Contains(last(), "she starts again") {
+			t.Fatalf("CONTROL: %s: said %q", what, last())
+		}
 	}
-	if _, err := m.Action("plugin_disable", "household"); err != nil {
-		t.Fatal(err)
+	do := func(action, name string) {
+		t.Helper()
+		if _, err := m.Action(action, name); err != nil {
+			t.Fatal(action, name, err)
+		}
 	}
-	if want := "household off; she starts again in a few seconds, bound to the office by office-worker"; last() != want {
-		t.Fatalf("said %q, want %q", last(), want)
+	// CONTROL: a plugin that brings no image
+	do("plugin_install", "search")
+	stays("a plugin with no image installed")
+	// her personality installed: its image is the widest, she takes it
+	do("plugin_install", "personality")
+	took("her personality installed", "personality's rules")
+	// the household on top: its image contains her personality's, she takes it, and nothing is left to choose
+	do("plugin_install", "household")
+	took("the household installed", "household's rules")
+	if strings.Contains(last(), "each bring") || m.View()["premises"] != nil {
+		t.Fatalf("CONTROL: one image contains the other: %q, card %v", last(), m.View()["premises"])
 	}
-	select {
-	case <-restarted:
-	case <-time.After(2 * time.Second):
-		t.Fatal("exactly one binds her now, and she did not start again")
+	// CONTROL: a plugin with no image turned off: the same image
+	do("plugin_disable", "search")
+	stays("a plugin with no image turned off")
+	// the household turned off: her personality's is the widest left; on again: the household's
+	do("plugin_disable", "household")
+	took("the household turned off", "personality's rules")
+	do("plugin_enable", "household")
+	took("the household turned on", "household's rules")
+	// an image apart: the larger still runs, the install says so and her card keeps saying it
+	do("plugin_install", "car")
+	stays("an image apart installed beside a larger one")
+	for _, want := range []string{"car 0.1.0 installed", "household and car each bring a whole set of rules", "she runs household's"} {
+		if !strings.Contains(last(), want) {
+			t.Fatalf("the install said %q: no %q", last(), want)
+		}
 	}
-	// CONTROL: she runs bound by it already (after that start): turning another plugin off changes nothing
-	m.binder = func() (string, string, string) {
-		next, premises := nextBinding(c)
-		return "office-worker", next, premises
+	if p, _ := m.View()["premises"].(string); !strings.HasPrefix(p, "household and car each bring a whole set of rules") {
+		t.Fatalf("her Plugins card is told %q", p)
 	}
-	if err := m.st.SetDisabled("search", false); err != nil {
-		t.Fatal(err)
+	do("plugin_uninstall", "car")
+	stays("the image apart uninstalled")
+	if m.View()["premises"] != nil {
+		t.Fatalf("the image apart gone, her card still told %v", m.View()["premises"])
 	}
-	if _, err := m.Action("plugin_disable", "search"); err != nil || last() != "search off" {
-		t.Fatalf("CONTROL: bound already: %q %v", last(), err)
-	}
-	select {
-	case <-restarted:
-		t.Fatal("CONTROL: bound by the one left already, and she started again")
-	case <-time.After(60 * time.Millisecond):
-	}
+	// uninstalled down to none: back to her personality's, then to her own
+	do("plugin_uninstall", "household")
+	took("the household uninstalled", "personality's rules")
+	do("plugin_uninstall", "personality")
+	took("her personality uninstalled", "her own rules")
 	// no way to restart here: the person is told
 	m.restart = nil
-	m.binder = func() (string, string, string) { next, premises := nextBinding(c); return "", next, premises }
-	if _, err := m.Action("plugin_disable", "search"); err != nil || last() != "search off; office-worker binds her to the office at her next start" {
-		t.Fatalf("no restart here: %q %v", last(), err)
-	}
-	m.restart = func() {}
-	// on again: the choice is back, said with it (the app's enable is the live registry's: here the store's)
-	m.enable = func(name string) error { return m.st.SetDisabled(name, false) }
-	if _, err := m.Action("plugin_enable", "household"); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(last(), "household on. household (house) and office-worker (office) each bind her") {
-		t.Fatalf("turned on again: %q", last())
-	}
-	// uninstalled, the same as turned off (nina-controller, 2026-12-12): one left that binds her, said, and she starts
-	// again (so "restart to let it go" is not asked of the person: she does). CONTROL: a plugin that binds nothing
-	// uninstalled, two still bind her: nothing of her place is said, and with no reload here the restart is asked
-	m.restart = func() { restarted <- true }
-	if _, err := m.Action("plugin_uninstall", "search"); err != nil || last() != "search uninstalled: restart to let it go" {
-		t.Fatalf("CONTROL: a plugin that binds nothing uninstalled: %q %v", last(), err)
-	}
-	select {
-	case <-restarted:
-		t.Fatal("CONTROL: a plugin that binds nothing uninstalled, and she started again")
-	case <-time.After(60 * time.Millisecond):
-	}
-	if _, err := m.Action("plugin_uninstall", "household"); err != nil {
-		t.Fatal(err)
-	}
-	if want := "household uninstalled; she starts again in a few seconds, bound to the office by office-worker"; last() != want {
-		t.Fatalf("said %q, want %q", last(), want)
-	}
-	select {
-	case <-restarted:
-	case <-time.After(2 * time.Second):
-		t.Fatal("one binds her after the uninstall, and she did not start again")
-	}
-}
-
-func TestPremisesChoiceNamesThreeBinders(t *testing.T) {
-	mk := func(name, premises string) Plugin {
-		d := t.TempDir()
-		if err := os.WriteFile(filepath.Join(d, "plugin.yaml"), []byte("name: "+name+"\nbinds: {premises: "+premises+"}\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return Plugin{Name: name, Path: d}
-	}
-	got := premisesChoice("", []Plugin{mk("shop", "shop"), mk("household", "house"), mk("office-worker", "office")}, nil)
-	if !strings.HasPrefix(got, "household (house), office-worker (office) and shop (shop) each bind her to a place") {
-		t.Fatal(got)
+	do("plugin_install", "personality")
+	if !strings.Contains(last(), "she runs personality's rules at her next start") {
+		t.Fatalf("no restart here: %q", last())
 	}
 }

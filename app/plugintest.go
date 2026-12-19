@@ -16,14 +16,13 @@ import (
 
 // pluginHealth: what her host knows of an installed plugin, for its Test.
 type pluginHealth struct {
-	Name       string
-	Off        bool     // turned off on its card
-	NotStarted string   // her premises' words when they keep it from starting ("not started: …"; "": nothing keeps it)
-	Process    bool     // it runs (a module or a process of its own); false: rules, premises or a persona only
-	State      string   // its supervisor's: starting, ready, restarting, failed, stopped
-	Err        string   // its last error
-	Tools      int      // its tools offered to her tasks now
-	Unset      []string // its required settings not set, by their labels
+	Name    string
+	Off     bool     // turned off on its card
+	Process bool     // it runs (a module or a process of its own); false: rules, premises or a persona only
+	State   string   // its supervisor's: starting, ready, restarting, failed, stopped
+	Err     string   // its last error
+	Tools   int      // its tools offered to her tasks now
+	Unset   []string // its required settings not set, by their labels
 }
 
 // working: the supervisor's states in which a plugin is working.
@@ -34,8 +33,6 @@ func (h pluginHealth) words() string {
 	switch {
 	case h.Off:
 		return fmt.Sprintf("%s is off: On turns it back on.", h.Name)
-	case len(h.NotStarted) > 0:
-		return fmt.Sprintf("%s is %s.", h.Name, h.NotStarted) // her premises' own words (premisesRefuse)
 	case len(h.Unset) > 0:
 		return fmt.Sprintf("%s is waiting for its settings: %s.", h.Name, strings.Join(h.Unset, ", "))
 	case !h.Process:
@@ -73,7 +70,7 @@ func (m *marketUI) ownTest(name string) bool {
 
 // health: what her host knows of an installed plugin, as its Test says it.
 func (m *marketUI) health(name string) string {
-	h := pluginHealth{Name: name, Off: m.off != nil && m.off(name), NotStarted: m.notStarted(name)}
+	h := pluginHealth{Name: name, Off: m.off != nil && m.off(name)}
 	if m.procs != nil {
 		if p := m.procs(); p != nil {
 			if s := p.sup(name); s != nil {

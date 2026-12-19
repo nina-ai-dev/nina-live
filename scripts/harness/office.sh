@@ -49,7 +49,8 @@
 #                   still fire.
 #   NARRATION=important  her notes said at that level and above while she is awake (default off: none; no sound
 #                   either way, her audio goes to a sink that is not there)
-#   PREMISES        office (default: the office-worker plugin binds the premises) or house: no binding, her home's own
+#   PREMISES        which plugins the harness lists, nothing she reads: office (default: the office-worker plugin
+#                   is listed, and its image, the widest, is the one she runs) or house: without it, her home's own
 #                   catalog (CATALOG, default this nina-live's catalog/: its domains' image built, the ontology beside
 #                   them, and its planner's sandbox when it has one), its map discovered from the home's provider
 #   HOME_PROVIDER   her home's provider: tuya (default: the tuya plugin at TUYA_REF, with TUYA_DATA's account), fake (an
@@ -380,7 +381,7 @@ audio_output {
     mixer_type "software"
 }
 EOF
-  # her config: the office premises bound by the office-worker plugin (role: office), her plugins listed by path, no
+  # her config: with PREMISES=office the office-worker plugin listed (its image the widest: she runs it), her plugins listed by path, no
   # store (nothing from a marketplace), her voice's and tasks' keys in DIR
   cat > "$DIR/nina/nina.yaml" <<EOF
 # office.sh: Nina in the office on a desktop (HOME is $DIR)
@@ -395,7 +396,6 @@ home:
   discover: $([ "$PREMISES" = house ] && echo true || echo false)   # the house: its map from the home provider (the office: its binding says)
 dialogue: ~/nina/dialogue.yaml
 levels: {result: context, event: info, surprise: info, error: context}
-$([ "$PREMISES" = office ] && echo "role: office                   # the premises the office-worker plugin binds (its plugin.yaml binds:)")
 persona: ~/nina/nina.md
 voice: ~/nina/voice.md
 gate: ""

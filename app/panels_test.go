@@ -313,7 +313,7 @@ func TestHerCalendarAnswerIsADeclaredShownKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	decl := regexp.MustCompile(`d\.DeclareKinds\(map\[string\]dialogue\.Kind\{([^\n]*)\}\)`).FindSubmatch(src)
+	decl := regexp.MustCompile(`(?s)d\.DeclareKinds\(map\[string\]dialogue\.Kind\{(.*?)\}\)`).FindSubmatch(src)
 	if decl == nil {
 		t.Fatal("no DeclareKinds in app.go")
 	}

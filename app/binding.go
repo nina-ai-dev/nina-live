@@ -10,34 +10,27 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/market"
-	"github.com/nina-ai-dev/nina-live/tasks"
 	"gopkg.in/yaml.v3"
 )
 
 var errUncertifiedImage = errors.New("the premises image is uncertified")
 
-// A plugin binds her to premises (subject premises-binding; design PREMISES-AND-ROLES.md): its plugin.yaml's binds:
-// block says what place and role it gives her and where its parts are. One premises per machine in this release: the
-// config's role: (house, office) names it; with no role, the only installed plugin that binds; with none, she is
-// premise-free (her own defaults, prompts/premises.md).
+// What a plugin brings beside its tools (nina-narratives methodology/PREMISES-AND-ROLES.md, "One Nina, many skills"):
+// its plugin.yaml's skill: block names its composition (a whole image that contains hers, until her runtime takes a
+// package of several members) and its day's data. Nothing in her config chooses among them: the widest installed
+// image runs (activeBinding). binds: is the older block of the same use, read until its plugins have moved; its
+// premises, role and charter words go with them, and its gate on other plugins and their tools is gone (every
+// installed plugin's tools are hers: her consent rules judge deeds).
 //
-//	binds:
-//	  premises: house                 # what she is bound to (the config's role:)
-//	  role: housekeeper               # her own rules' and charter's word for it (office: community-organizer)
-//	  called: housekeeper             # the word to people (office: communication assistant)
-//	  charter: charter/house.md       # the slots of her core charter (app/charter.go), for both persona and voice
-//	  map: discover                   # discover: the plugin's process finds it; a file: fixed (world/office.map.json)
-//	  fallback_map: world/office.map.json   # with discover, until one is discovered ("": its only world/*.map.json)
-//	  composition: domains/composition.yaml   # the binding's complete runtime catalogue
-//	  tasks: {plugins: [home-assistant, google-services, communication, tuya]}   # whose tools her tasks see
-//	  tasks: {plugins: [google-services, tuya], refuse: [tuya_control]}           # an admitted plugin's tool kept from her
+//	skill:
+//	  composition: domains/composition.yaml   # its image
+//	  day: day.yaml                           # its day's data
 type Binds struct {
 	Premises string `yaml:"premises"`
 	Role     string `yaml:"role"`
@@ -52,15 +45,6 @@ type Binds struct {
 	// of the plugin); "" its only world/*.map.json
 	FallbackMap string `yaml:"fallback_map"`
 	Composition string `yaml:"composition"`
-	Tasks       struct {
-		Plugins []string `yaml:"plugins"`
-		// Refuse: tools, by name, these premises keep from her though their plugin is admitted (the office: tuya's
-		// readings are hers, its tuya_control, a light's or a switch's deed, is not), wherever a plugin's tools reach
-		// her: her voice's and her tasks' (Backends.Tools, TaskTools), her plugins' processes and modules (the MCP Nina
-		// serves for a module), the raw MCP servers. Her home's own (nina_home_*: her rules', never her tasks') are not
-		// tools of hers and are not touched.
-		Refuse []string `yaml:"refuse"`
-	} `yaml:"tasks"`
 }
 
 // configureHome selects the catalogue before discovery or opening the rule engine.
@@ -243,112 +227,15 @@ func (b *binding) selectComposition(ctx context.Context, c *Config) error {
 	return b.prepareImage(ctx, *c)
 }
 
-func (b *binding) allowsPlugin(name string) bool {
-	return b == nil || b.Composition == "" || b.Tasks.Plugins == nil || name == b.Plugin || slices.Contains(b.Tasks.Plugins, name) ||
-		b.onHome && slices.Contains(b.homes, name) || slices.Contains(b.personas, name)
-}
-
-func (b *binding) runtimePlugins(list []Plugin) []Plugin {
-	return slices.DeleteFunc(slices.Clone(list), func(p Plugin) bool { return !b.allowsPlugin(p.Name) })
-}
-
-// refused names the installed plugins its premises do not admit (its tasks.plugins), so the log says why each is not
-// started (pero, 2026-12-08: the office's tuya plugin vanished from the log once office-worker bound her there).
-func (b *binding) refused(list []Plugin) []string {
-	var out []string
-	for _, p := range list {
-		if !b.allowsPlugin(p.Name) {
-			out = append(out, p.Name)
-		}
-	}
-	return out
-}
-
-// refusesTool: a tool, by name, its premises keep from her (binds: tasks: refuse), whichever plugin gives it.
-func (b *binding) refusesTool(name string) bool {
-	return b != nil && slices.Contains(b.Tasks.Refuse, name)
-}
-
-// admitsTool: a deployment's or a linked plugin's tool reaches her here: its plugin (its Domain) admitted and the tool
-// not refused.
-func (b *binding) admitsTool(t tasks.Tool) bool {
-	return b.allowsPlugin(t.Domain) && !b.refusesTool(t.Name)
-}
-
-// admitted: the tools of a list that are not refused here (her voice's and tasks' tools, her plugins' processes' and
-// modules' (whose Domain is not their plugin's name), the raw MCP servers').
-func (b *binding) admitted(ts []tasks.Tool) []tasks.Tool {
-	return slices.DeleteFunc(slices.Clone(ts), func(t tasks.Tool) bool { return b.refusesTool(t.Name) })
-}
-
-// taskCatalog: her plugins' tools for a task starting now, as her premises admit them (plugin, then tool).
-func (b *binding) taskCatalog(p *procs) []tasks.Tool {
-	return b.admitted(append(p.toolsFor(b.allowsPlugin), p.chatTools()...)) // chat_read: her channels' (channels.go)
-}
-
-// refusedTools says each tool its premises refuse, once at her start, with the admitted plugins whose plugin.yaml
-// declares it (a module's tools; a process lists its own only when it runs): her log's line beside a plugin's "not
-// started", so a tool missing from her tasks is never a mystery.
-func (b *binding) refusedTools(listed []Plugin) []string {
-	if b == nil {
-		return nil
-	}
-	var out []string
-	for _, name := range b.Tasks.Refuse {
-		var by []string
-		for _, p := range listed {
-			if p.Path == "" || !b.allowsPlugin(p.Name) {
-				continue
-			}
-			proc, _, ok, _ := pluginProcess(expand(p.Path))
-			if !ok {
-				continue
-			}
-			for _, t := range proc.Tools {
-				if t.Name == name {
-					by = append(by, p.Name)
-				}
-			}
-		}
-		of := "no admitted plugin declares it"
-		if len(by) > 0 {
-			of = "plugin " + strings.Join(by, ", ")
-		}
-		out = append(out, fmt.Sprintf("tool %s (%s): not given to her: the premises %s (%s) refuse it (its binds: tasks: refuse)", name, of, b.Premises, b.Plugin))
-	}
-	return out
-}
-
-// binding is the active premises: the plugin that binds her, where it is, what it says.
+// binding is the installed plugin whose image and day she runs with, where it is, what it says.
 type binding struct {
 	Plugin string
 	Dir    string
 	Binds
-	// onHome: its composition sits on top of the home (the maintainer, 2026-12-09: Office Worker on top of Home, the
-	// two orthogonal): it includes the home's interface (iface/home.llp), so sensing and devices are the home's skills
-	// there as in a house. homes: the installed plugins that provide her home (home: true). Such premises admit them
-	// whatever their tasks.plugins says: the home's providers are the home's, not the role's to list.
-	onHome bool
-	homes  []string
-	// personas: the installed plugins that are a persona (kind: persona): who she is to the people there, a look, a
-	// voice and a manner, no tool and no device. Any premises admit them (the maintainer, 2026-12-10: pero's office
-	// turned Juliette and Teodor away, not being among its tasks' plugins).
-	personas []string
-}
-
-// compositionOnHome: a binding's composition includes the home's interface.
-func compositionOnHome(dir, composition string) bool {
-	if composition == "" {
-		return false
-	}
-	raw, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(composition)))
-	if err != nil {
-		return false
-	}
-	var c struct {
-		Interfaces []string `yaml:"interfaces"`
-	}
-	return yaml.Unmarshal(raw, &c) == nil && slices.Contains(c.Interfaces, "iface/home.llp")
+	// members: its composition's members ("" composition: none). leftOut: the other installed plugins whose image
+	// hers does not contain (two images of which neither contains the other cannot run together).
+	members []string
+	leftOut []string
 }
 
 // charterPath is its charter's file ("" none).
@@ -359,13 +246,20 @@ func (b *binding) charterPath() string {
 	return filepath.Join(b.Dir, filepath.FromSlash(b.Charter))
 }
 
-// bindsOf reads a plugin's binds: (nil: it binds her to nothing).
+// bindsOf reads what a plugin brings: its skill: block, else its older binds: (nil: neither).
 func bindsOf(dir string) (*Binds, error) {
 	var m struct {
 		Binds *Binds `yaml:"binds"`
+		Skill *struct {
+			Composition string `yaml:"composition"`
+			Day         string `yaml:"day"`
+		} `yaml:"skill"`
 	}
 	if err := market.Manifest(dir, &m); err != nil {
 		return nil, err
+	}
+	if m.Skill != nil {
+		return &Binds{Composition: m.Skill.Composition, Day: m.Skill.Day}, nil
 	}
 	if m.Binds != nil && m.Binds.Premises == "" {
 		return nil, fmt.Errorf("binds: without premises")
@@ -378,74 +272,71 @@ func bindsOf(dir string) (*Binds, error) {
 	return m.Binds, nil
 }
 
-// activeBinding is her premises: the listed plugin (not turned off) binding the config's role; with no role, the only
-// one that binds. nil: premise-free. A role no plugin binds is an error (the machine says what it is).
-func activeBinding(role string, listed []Plugin, off map[string]bool, warn func(string, ...any)) (*binding, error) {
-	var all []binding
-	var homes, personas []string
+// activeBinding is the installed plugin (not turned off) whose image she runs: of those that bring a composition,
+// the widest, the one whose members contain every other's (the office's skills contain the household's, which
+// contain hers); nothing in her config chooses. Two images of which neither contains the other cannot run together:
+// the one with more members runs (the first by name when equal) and the others are its leftOut, said on her Plugins
+// card. With no image among them: the first by name of those that bring only data; with none, nil (her own image).
+func activeBinding(listed []Plugin, off map[string]bool, warn func(string, ...any)) (*binding, error) {
+	var images, plain []binding
 	for _, p := range listed {
 		if p.Path == "" || off[p.Name] {
 			continue
-		}
-		if proc, _, ok, _ := pluginProcess(expand(p.Path)); ok && proc.Home {
-			homes = append(homes, p.Name)
-		}
-		if pluginKind(expand(p.Path)) == "persona" {
-			personas = append(personas, p.Name)
 		}
 		b, err := bindsOf(expand(p.Path))
 		if err != nil {
 			warn("plugins: %s: %v", p.Name, err)
 			continue
 		}
-		if b != nil {
-			all = append(all, binding{Plugin: p.Name, Dir: expand(p.Path), Binds: *b, onHome: compositionOnHome(expand(p.Path), b.Composition)})
+		if b == nil {
+			continue
+		}
+		one := binding{Plugin: p.Name, Dir: expand(p.Path), Binds: *b}
+		if b.Composition == "" {
+			plain = append(plain, one)
+			continue
+		}
+		root := filepath.Dir(filepath.Dir(filepath.Join(one.Dir, filepath.FromSlash(b.Composition))))
+		if one.members, err = core.Specialists(root); err != nil {
+			// kept, with no member known: beside a readable image it is never the widest; alone it is the one she
+			// would run, and her start says its image cannot be taken (New: home controls off, never another's rules
+			// in its place unsaid)
+			warn("plugins: %s: %v", p.Name, err)
+		}
+		images = append(images, one)
+	}
+	byName := func(a, b binding) int { return strings.Compare(a.Plugin, b.Plugin) }
+	if len(images) == 0 {
+		if len(plain) == 0 {
+			return nil, nil
+		}
+		slices.SortFunc(plain, byName)
+		return &plain[0], nil
+	}
+	slices.SortFunc(images, func(a, b binding) int {
+		if d := len(b.members) - len(a.members); d != 0 {
+			return d
+		}
+		return byName(a, b)
+	})
+	widest := images[0]
+	for _, o := range images[1:] {
+		if slices.ContainsFunc(o.members, func(m string) bool { return !slices.Contains(widest.members, m) }) {
+			widest.leftOut = append(widest.leftOut, o.Plugin)
 		}
 	}
-	for i := range all {
-		all[i].homes, all[i].personas = homes, personas
-	}
-	if role != "" {
-		for i := range all {
-			if all[i].Premises == role {
-				return &all[i], nil
-			}
-		}
-		return nil, fmt.Errorf("role %s: no plugin binds her to it (installed and on)", role)
-	}
-	switch len(all) {
-	case 0:
-		return nil, nil
-	case 1:
-		return &all[0], nil
-	}
-	var names []string
-	for _, b := range all {
-		names = append(names, b.Plugin+" ("+b.Premises+")")
-	}
-	sort.Strings(names)
-	return nil, &severalBind{names: names}
+	return &widest, nil
 }
 
-// severalBind: more than one plugin binds her and her config names no role, so she is bound to none of them.
-type severalBind struct{ names []string } // each "plugin (premises)"
-
-func (e *severalBind) Error() string {
-	return fmt.Sprintf("several plugins bind her (%s): say which with role:", strings.Join(e.names, ", "))
-}
-
-// premisesChoice: what her screens say when several plugins bind her and none is chosen. She runs premise-free then,
-// and only her log said so (Nina Pocket with household and office-worker both installed, 2026-12-12: "the install
-// says nothing"): which they are, and how to choose, in a way the person has on every machine (a plugin turned off
-// binds nothing; a deployment may name the role in her config instead). "": nothing to choose.
-func premisesChoice(role string, listed []Plugin, off map[string]bool) string {
-	_, err := activeBinding(role, listed, off, func(string, ...any) {})
-	var s *severalBind
-	if !errors.As(err, &s) {
+// premisesChoice: what her screens say when two installed plugins each bring an image and neither contains the
+// other's: which one she runs, and that the other's rules are left out until it is the one left on. "": nothing to say.
+func premisesChoice(listed []Plugin, off map[string]bool) string {
+	b, _ := activeBinding(listed, off, func(string, ...any) {})
+	if b == nil || len(b.leftOut) == 0 {
 		return ""
 	}
-	names := strings.Join(s.names[:len(s.names)-1], ", ") + " and " + s.names[len(s.names)-1]
-	return names + " each bind her to a place, so she is bound to none of them. Turn off the ones that are not her place: she takes the one left at her next start."
+	return fmt.Sprintf("%s and %s each bring a whole set of rules, and neither contains the other's: she runs %s's. Turn %s off to run another's.",
+		b.Plugin, strings.Join(b.leftOut, ", "), b.Plugin, b.Plugin)
 }
 
 // premisesChoiceNow: premisesChoice as her next start would find her plugins: what is listed and installed now, less
@@ -456,22 +347,22 @@ func premisesChoiceNow(c Config) string {
 	if st := storeOf(c); st != nil {
 		off, _ = st.Disabled()
 	}
-	return premisesChoice(c.Role, now, off)
+	return premisesChoice(now, off)
 }
 
-// nextBinding: the plugin that binds her at her next start and the premises it binds her to, as her plugins are now
-// ("", "": none would, or several and none chosen).
+// nextBinding: the plugin whose image her next start would run, as her plugins are now, and what it is called there
+// (its older premises word, else its own name); "", "": none.
 func nextBinding(c Config) (plugin, premises string) {
 	now, _ := pluginList(c)
 	off := map[string]bool{}
 	if st := storeOf(c); st != nil {
 		off, _ = st.Disabled()
 	}
-	b, err := activeBinding(c.Role, now, off, func(string, ...any) {})
+	b, err := activeBinding(now, off, func(string, ...any) {})
 	if err != nil || b == nil {
 		return "", ""
 	}
-	return b.Plugin, b.Premises
+	return b.Plugin, firstOf(b.Premises, b.Plugin)
 }
 
 // Premises is what the bound plugin's own files say of who asks there and of its day, as far as she reads them.
@@ -577,17 +468,6 @@ func (p Premises) quietAt(now float64) bool {
 		return t >= p.QuietFrom && t < p.QuietTo
 	}
 	return t >= p.QuietFrom || t < p.QuietTo
-}
-
-// pluginKind: the kind its plugin.yaml says ("" when it cannot be read).
-func pluginKind(root string) string {
-	var m struct {
-		Kind string `yaml:"kind"`
-	}
-	if market.Manifest(root, &m) != nil {
-		return ""
-	}
-	return strings.TrimSpace(m.Kind)
 }
 
 // ownMap is a premises' map until her home's providers have discovered one (the maintainer, 2026-12-13: a home's map
