@@ -41,7 +41,7 @@ goes to whoever certifies the batch (nina-controller) before any tag, with its f
 (`gh run view -R … ID --log-failed`). A stale golden is regenerated with the CI's own pins (its workflow's
 `PIN_METISPY`, `PIN_METIS_LANG`), never with whatever is installed locally.
 
-Goldens a package's CI checks (nina-ha-plugin certify: `goldens/day.out.jsonl` of air, comfort, scenes) go stale
+Goldens a package's CI checks (nina-household-plugin certify: `goldens/day.out.jsonl` of air, comfort, scenes) go stale
 when shared rules move (2026-12-16: "left home; came home; dawn" became "home edge" in each script's line 1). Check
 **every** package the step covers before pushing a fix, not only the one that failed, or CI fails on the next:
 

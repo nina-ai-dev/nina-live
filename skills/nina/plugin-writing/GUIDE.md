@@ -161,7 +161,7 @@ and no table outside the language (`classes/above.tsv`) judges its classes. The 
 (open types, instance rows, interfaces); her side is `individual` and `is_a` in `ontology/port/port.llp` (only ports include it; her own programs keep a closed `class`), under
 her interface `individuals`, which asks for exactly one `is_a`.
 
-The worked example is one plugin, on two unrelated types: nina-ha-plugin's air (a recuperator, with a heater in it) and
+The worked example is one plugin, on two unrelated types: the household's air (nina-household-plugin `domains/air`; in nina-ha-plugin until 2026-12-19) (a recuperator, with a heater in it) and
 its glow light. Both ports, before and after, are in metis-runtime `pkg/ontolink/testdata/typed/`.
 
 ```
