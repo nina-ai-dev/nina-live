@@ -340,6 +340,51 @@ func TestScreensStateAndSettingsKept(t *testing.T) {
 	}
 }
 
+// Her answering switch changed is told on her screens' chat, the fact her chat card is drawn from after a reload (it was
+// told on chat_state alone: the card drew the old switch). CONTROL: a change of neither the switch nor the chats shown
+// (min_gap) tells no chat.
+func TestTheAnsweringSwitchIsToldWhereHerCardIsDrawnFrom(t *testing.T) {
+	MinGapOff(t)
+	var mu sync.Mutex
+	var chats []map[string]any
+	h, err := Open(filepath.Join(t.TempDir(), "chat.db"), Hooks{Event: func(p, k string, d map[string]any) {
+		if k == "chat" {
+			mu.Lock()
+			chats = append(chats, d)
+			mu.Unlock()
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	h.Attach("telegram", "Telegram", "tg", &fakeSender{})
+	last := func() (int, any) {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(chats) == 0 {
+			return 0, nil
+		}
+		return len(chats), chats[len(chats)-1]["answering"]
+	}
+	n0, _ := last()
+	if ok, err := h.Action("chat_set", `{"channel":"telegram","answering":false}`); !ok || err != nil {
+		t.Fatalf("chat_set: %v %v", ok, err)
+	}
+	if n, a := last(); n != n0+1 || a != false {
+		t.Errorf("switched off: %d chat events after %d, answering %v", n, n0, a)
+	}
+	h.Action("chat_set", `{"channel":"telegram","answering":true}`)
+	if n, a := last(); n != n0+2 || a != true {
+		t.Errorf("switched on again: %d chat events after %d, answering %v", n, n0, a)
+	}
+	n1, _ := last()
+	h.Action("chat_set", `{"channel":"telegram","min_gap":20}`)
+	if n, _ := last(); n != n1 {
+		t.Errorf("CONTROL: min_gap told a chat (%d events after %d)", n, n1)
+	}
+}
+
 // What a channel tells is checked: CONTROL a good message passes.
 func TestParseRefusesBadMessages(t *testing.T) {
 	for _, js := range []string{

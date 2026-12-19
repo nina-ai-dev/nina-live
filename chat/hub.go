@@ -745,7 +745,9 @@ func (h *Hub) Set(name string, ch Change) error {
 	c.set, c.names = set, namesRe(set.Names)
 	h.mu.Unlock()
 	h.event(c, "chat_state", h.State(name))
-	if len(ch.Show) > 0 {
+	// her screens' chat (the fact her chat card is drawn from again, after a reload) carries the answering switch: a
+	// change of it is told there too, or the card drew the old one (G6 on Pascal, 2026-12-19: off, reloaded, on again)
+	if len(ch.Show) > 0 || ch.Answering != nil {
 		h.screen(c)
 	}
 	return nil
