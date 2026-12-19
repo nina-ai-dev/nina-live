@@ -858,7 +858,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	var charterFor func(character, said string) (string, error) // her charter with another character block (personas.go)
 	if nina != nil && c.Voice != "" {                           // the charter: Nina's character, then the voice's protocol, bound to her premises
 		if bound != nil {
-			stdlog.Printf("her rules: %s's image and day (the widest installed)", bound.Plugin)
+			if bound.Day != "" {
+				stdlog.Printf("her rules: %s's image and day (the widest installed)", bound.Plugin)
+			} else {
+				stdlog.Printf("her rules: %s's image (the widest installed)", bound.Plugin)
+			}
 		} else {
 			stdlog.Printf("her rules: her own image (no installed plugin brings one)")
 		}
