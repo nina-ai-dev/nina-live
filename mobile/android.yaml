@@ -45,6 +45,14 @@ dialog:
     word: ~/models/oww/nina.onnx
     label: NINA
     threshold: 0.3 # Pascal's (2026-11-26)
+    # stop words heard on the device over her voice, the wake word on or off (the user, 2026-12-19: "the stop command
+    # is weak"): while she speaks or is paused, "stop", "wait" or her name ends her voice at once (fsttm-live's models)
+    stops:
+      words:
+        - {model: ~/models/oww/stop.onnx, say: "Stop."}
+        - {model: ~/models/oww/wait.onnx, say: "Wait."}
+      name: true
+      threshold: 0.3 # the models' (fsttm-live models/oww/README.md): stop 94 %, wait 82 % of held-out clips
 prefs:
   mic: true
   voice: true
