@@ -94,8 +94,8 @@ github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261218210
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261218210356-b0f7f1e6678c/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
 github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL47Hk=
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
-github.com/nina-ai-dev/fsttm-live v0.0.0-20261219003113-b7d52224c3aa h1:HJagqwQcsu/50VRnE3teRrt6Rzs2HUhea10R3oG5ywk=
-github.com/nina-ai-dev/fsttm-live v0.0.0-20261219003113-b7d52224c3aa/go.mod h1:be0MX7Znv1ZWIp63vdvi9B0bJuUhKpdZ/2s/QfQZLXA=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261219075456-5cd4d2de87b9 h1:cgML9aIg30gaVJ9G1UKJFGyOkaJxfza3UnnIoD3WGmQ=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261219075456-5cd4d2de87b9/go.mod h1:be0MX7Znv1ZWIp63vdvi9B0bJuUhKpdZ/2s/QfQZLXA=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
 github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=

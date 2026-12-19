@@ -133,7 +133,7 @@ func (k *Core) HoldForConfirmation(h Held) string {
 	k.confirm.mu.Unlock()
 	k.publishConfirms()
 	if !h.Spoken {
-		k.View.Say("security", "important+ask", fmt.Sprintf("Before %s, ask the person now, in one short question naming exactly "+
+		k.View.SayKey("security", "important+ask", askKey(h.ID), fmt.Sprintf("Before %s, ask the person now, in one short question naming exactly "+
 			"what: %s They answer yes, no, or always, in their own words or on your screen's card. Their answer is "+
 			"theirs: you cannot give it, and nothing you call answers it; call nothing for it, and do not ask for it again "+
 			"by calling the tool again.", h.Tool, firstNonEmpty(h.Ask, "may you "+h.What+"?")))
@@ -302,7 +302,13 @@ func (k *Core) close(a *asking) {
 	k.confirm.open = slices.DeleteFunc(k.confirm.open, func(o *asking) bool { return o == a })
 	k.confirm.mu.Unlock()
 	k.publishConfirms()
+	// its question leaves her voice: a note still waiting, or queued again after the person spoke over it, would ask
+	// what is answered, and she would call its step on the note alone (claudia's addendum 2: a held FORGET's)
+	k.View.Withdraw(askKey(a.ID))
 }
+
+// askKey: the key of a held call's question to her voice (view SayKey, Withdraw).
+func askKey(id string) string { return "ask:" + id }
 
 // ConfirmCards: the questions open now, each a card with yes, no and always (her plans' card).
 func (k *Core) ConfirmCards() []metishome.ChoiceCard {

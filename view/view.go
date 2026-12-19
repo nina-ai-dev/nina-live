@@ -30,7 +30,7 @@ type Line struct {
 	Source string
 	Domain string // rules: the package; note: who asks (timers, tasks, surprise, cognition, photos)
 	Kind   string // rules: result | event | surprise | error
-	Key    string // world, service: the voice's context key
+	Key    string // world, service: the voice's context key; a note: its key (SayKey, Withdraw)
 	Env    bool   // world: an environment line (the tasks' too, keyed in the voice's words)
 	Level  string // note: info | important | urgent
 	Text   string
@@ -40,6 +40,13 @@ type Line struct {
 type Voice interface {
 	Context(key, line string)
 	Note(level, text string) error
+}
+
+// KeyedVoice: a voice whose notes have keys (fsttm-live Dialogue.NoteKey, Withdraw): one said under a key can be taken
+// back while it waits, would be retried, or was filtered to a silent line.
+type KeyedVoice interface {
+	NoteKey(key, level, text string) error
+	Withdraw(key string)
 }
 
 // Tasks is the task runner as the port reaches it.
@@ -83,7 +90,7 @@ func (p *Port) Deliver(l Line) {
 			t.Reasoning(l.Domain, l.Kind, l.Text)
 			td = "reasoning"
 		}
-		vd = deliverVoice(v, "", l.Text, p.Levels[l.Kind])
+		vd = deliverVoice(v, "", l.Text, p.Levels[l.Kind], nil)
 	case World:
 		text := l.Text
 		if l.Env && l.Key != "" {
@@ -93,19 +100,23 @@ func (p *Port) Deliver(l Line) {
 			}
 			text = l.Key + ": " + text
 		}
-		vd = deliverVoice(v, l.Key, text, "context")
+		vd = deliverVoice(v, l.Key, text, "context", nil)
 	case Service:
 		if t != nil {
 			t.World(l.Text)
 			td = "world"
 		}
-		vd = deliverVoice(v, l.Key, l.Text, "context")
+		vd = deliverVoice(v, l.Key, l.Text, "context", nil)
 	case Note:
 		text := l.Text
 		if l.Domain == "tasks" { // her task's answer: for her voice, framed (her log and screens keep it as it is)
 			text = TaskAnswer(text)
 		}
-		vd = deliverVoice(v, "", text, l.Level)
+		var note func(level, text string) error
+		if kv, ok := v.(KeyedVoice); ok && l.Key != "" { // under its key: Withdraw takes it back
+			note = func(level, text string) error { return kv.NoteKey(l.Key, level, text) }
+		}
+		vd = deliverVoice(v, l.Key, text, l.Level, note)
 	}
 	if p.Log != nil {
 		p.Log(l, vd, td)
@@ -115,6 +126,27 @@ func (p *Port) Deliver(l Line) {
 // Say is something she is to say on her own (a ring, a late outcome, a surprise, what she keeps).
 func (p *Port) Say(domain, level, text string) {
 	p.Deliver(Line{Source: Note, Domain: domain, Level: level, Text: text})
+}
+
+// SayKey is Say under a key: Withdraw(key) takes it back (a question the person answered another way, or that lapsed:
+// never said or known after; claudia's addendum 2: a held step's question reached her voice after it was answered).
+func (p *Port) SayKey(domain, level, key, text string) {
+	p.Deliver(Line{Source: Note, Domain: domain, Level: level, Key: key, Text: text})
+}
+
+// Withdraw takes back what was said under key: the voice's note (KeyedVoice), and its silent line.
+func (p *Port) Withdraw(key string) {
+	if p == nil || p.Voice == nil || key == "" {
+		return
+	}
+	v := p.Voice()
+	if v == nil {
+		return
+	}
+	if kv, ok := v.(KeyedVoice); ok {
+		kv.Withdraw(key)
+	}
+	v.Context(key, "") // a note the voice took as context instead
 }
 
 // TaskAnswer: her task's answer as her voice is given it, to say in her own words: each statement in it keeps whose
@@ -150,10 +182,14 @@ var (
 const KeepSources = "Tell the person in your own words, and keep whose each thing is as the answer names it: " +
 	"who published, sent, wrote or said it. Never drop a source the answer gives."
 
-// deliverVoice: context, a note (context when the voice refuses it), or nothing; what was done.
-func deliverVoice(v Voice, key, text, level string) string {
+// deliverVoice: context, a note (context when the voice refuses it), or nothing; what was done. note: how the note is
+// given (nil: the voice's Note).
+func deliverVoice(v Voice, key, text, level string, note func(level, text string) error) string {
 	if v == nil {
 		return ""
+	}
+	if note == nil {
+		note = v.Note
 	}
 	switch strings.TrimSpace(level) {
 	case "drop":
@@ -162,7 +198,7 @@ func deliverVoice(v Voice, key, text, level string) string {
 		v.Context(key, text)
 		return "context"
 	}
-	if v.Note(level, text) != nil {
+	if note(level, text) != nil {
 		v.Context(key, text)
 		return "context"
 	}
