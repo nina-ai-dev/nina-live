@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 
@@ -247,8 +248,9 @@ func (w *World) Report(verb, words string) (string, string, error) {
 		return "", "", fmt.Errorf("the words are needed")
 	}
 	w.mu.Lock()
-	slot, kept := w.find(words)
-	if verb == "KEEP" && slot == "" {
+	keep := verb == "KEEP"
+	slot, kept := w.find(words, !keep)
+	if keep && slot == "" {
 		for _, s := range Slots {
 			if _, used := w.ledger[s]; !used && w.sweeps[s] == 0 {
 				slot, kept = s, words
@@ -277,8 +279,12 @@ func (w *World) Report(verb, words string) (string, string, error) {
 	return slot, kept, nil
 }
 
-// find is the slot whose words are these (agenda.Match: the same words, else the one containing them).
-func (w *World) find(words string) (string, string) {
+// find is the slot whose words are these (agenda.Match: the same words, else the one containing them); named,
+// also the one kept whose words hold every word of these, when it is the only one (a person names what was kept
+// shorter: claudia, Pocket 193, S8c: "call the invented plumber" kept, "I called the plumber, you can drop it." came as
+// DONE "call the plumber" and was refused "I have nothing kept under those words"). A KEEP is never named so: its
+// words are new.
+func (w *World) find(words string, named bool) (string, string) {
 	var items []string
 	by := map[string]string{}
 	for s, ws := range w.ledger {
@@ -289,7 +295,37 @@ func (w *World) find(words string) (string, string) {
 	if m := agenda.Match(items, words); m != "" {
 		return by[m], m
 	}
-	return "", ""
+	if !named {
+		return "", ""
+	}
+	said := wordsOf(words)
+	var found string
+	for _, it := range items {
+		has := wordsOf(it)
+		all := len(said) > 0
+		for wd := range said {
+			all = all && has[wd]
+		}
+		if all {
+			if found != "" { // two hold them: which one is the person's to say
+				return "", ""
+			}
+			found = it
+		}
+	}
+	if found == "" {
+		return "", ""
+	}
+	return by[found], found
+}
+
+// wordsOf: the words of a text, lower case, without punctuation.
+func wordsOf(text string) map[string]bool {
+	out := map[string]bool{}
+	for _, wd := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		out[wd] = true
+	}
+	return out
 }
 
 // Kept is the ledger: slot → words.

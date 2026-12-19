@@ -73,3 +73,23 @@ func TestTheReportVerbsAreTheConversationsEdges(t *testing.T) {
 		t.Fatalf("still kept: %v", w.Kept())
 	}
 }
+
+// What was kept is found by a shorter naming that holds no word of its own (claudia, Pocket 193, S8c: "call the invented
+// plumber" kept, DONE "call the plumber" refused "I have nothing kept under those words"). CONTROL: a naming two kept
+// things both hold finds neither; a word not in it finds nothing; a KEEP's words are never matched so.
+func TestAKeptThingIsFoundByAShorterNaming(t *testing.T) {
+	w := &World{ledger: map[string]string{"k1": "call the invented plumber", "k2": "water the invented ferns"}}
+	if s, kept := w.find("Call the plumber.", true); s != "k1" || kept != "call the invented plumber" {
+		t.Fatalf("a shorter naming: %q %q", s, kept)
+	}
+	w.ledger["k3"] = "call the invented plumber's office"
+	if s, _ := w.find("call the plumber", true); s != "" {
+		t.Fatalf("CONTROL: two hold the words, one was taken: %q", s)
+	}
+	if s, _ := w.find("call the electrician", true); s != "" {
+		t.Fatalf("CONTROL: a word not kept: %q", s)
+	}
+	if s, _ := w.find("water ferns", false); s != "" {
+		t.Fatalf("CONTROL: a KEEP's words matched a kept thing: %q", s)
+	}
+}
