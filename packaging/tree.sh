@@ -2,12 +2,14 @@
 # packaging/tree.sh OPT: Nina's /opt/nina tree (nina-core's: packaging/deb/build.sh packages it), from this checkout
 # and, beside it, nina-narratives (her rules: workspaces/persona), nina-kiosk (her screens only: ha-ui/www/nina) and
 # metis-lang (METIS_LANG_DIR). Built on the machine of its architecture (amd64, arm64: the release's runners). The same
-# script makes the release's and a local one. It refuses a home map that is not empty, and keys. (It was
+# script makes the release's and a local one. Her personality plugin, beside them too (nina-personality-plugin), ships in
+# plugins/personality. It refuses a home map that is not empty, and keys. (It was
 # docker/context.sh: Nina has no Docker image since 2026-12-10, the user: nina-core and the kiosk script instead.)
 set -euo pipefail
 cd "$(dirname "$0")/.."; L=$PWD; UP=$(cd .. && pwd); O=${1:?tree.sh OPT}
 export METIS_LANG_DIR="${METIS_LANG_DIR:-$UP/perotheia-packages/metis-lang}" GOWORK=off
 RULES=${NINA_NARRATIVES:-$UP/nina-narratives}; UI=${NINA_UI:-$UP/nina-kiosk/ha-ui/www/nina}; METISC=$METIS_LANG_DIR/src/metisc
+PERSONALITY=${NINA_PERSONALITY:-$UP/nina-personality-plugin}   # her personality: the plugin she ships (nina.yaml shipped: true)
 RT=$METIS_LANG_DIR/runtime/build
 [ -f "$RT/CMakeCache.txt" ] || cmake -S "$METIS_LANG_DIR/runtime" -B "$RT" > /dev/null
 [ -f "$RT/libmetis_rt.so.0" ] || cmake --build "$RT" --target metis_rt -j4 > /dev/null
@@ -37,6 +39,28 @@ cp -rL "$W" "$O/catalog/domains"; find "$O/catalog/domains" -type d \( -name rec
 # the catalog's domains, where core.ontologyOf looks first
 [ -f "$RULES/ontology/ontology.llp" ] || { echo "context: no ontology at $RULES/ontology" >&2; exit 1; }
 mkdir -p "$O/catalog/domains/ontology" && cp -rL "$RULES/ontology/." "$O/catalog/domains/ontology/"
+# her personality (the user, 2026-12-19: "keep personality into plugin. is default into Nina and can be upgraded"):
+# the plugin as its commit has it (its shipped image built; a later install from her marketplace runs in its place,
+# app/plugins.go Shipped). Its ontology link (for its own certify.sh) is left out: a machine reads the image's lock.
+# Refused when its image's ontology is not her core image's, unit for unit: she would disable her plugins at start
+# (app/binding.go sameOntology), so the two pins move together.
+mkdir -p "$O/plugins/personality"; git -C "$PERSONALITY" archive HEAD | tar -x -C "$O/plugins/personality"
+rm -f "$O/plugins/personality/domains/ontology"
+python3 - "$O/catalog/domains/build/persona.image.v-$v/image.lock" "$O"/plugins/personality/domains/build/*.image.v-*/image.lock <<'E'
+import json, sys
+def keys(path):
+    out = {}
+    for m in json.load(open(path))['members'].values():
+        for inc in m.get('includes', []):
+            i = inc['path'].rfind('/ontology/')
+            if i >= 0:
+                out[inc['path'][i + len('/ontology/'):]] = inc['key']
+    return out
+hers, theirs = keys(sys.argv[1]), keys(sys.argv[2])
+differ = sorted(u for u in theirs if hers.get(u) != theirs[u])
+if not theirs or differ:
+    sys.exit('her personality plugin\'s image is of another ontology than hers: %s' % (differ[:4] or 'none recorded'))
+E
 cp catalog/character.yaml catalog/persona.yaml "$O/catalog/"; cp packaging/home.map.json "$O/catalog/world/"
 python3 - "$O/catalog/world/home.map.json" <<'E'
 import json, sys
@@ -47,7 +71,7 @@ E
 cp prompts/voice.md prompts/premises.md "$O/prompts/"
 mkdir -p "$O/personas"; cp -r personas/nina "$O/personas/" # Nina herself: her persona plugin (the user, 2026-12-14)
 cp -rL "$UI" "$O/ui"; cp LICENSE packaging/THIRD-PARTY.md "$O/"
-{ echo "nina-live $(git rev-parse HEAD)"; for d in "$RULES" "$(dirname "$UI")" "$METIS_LANG_DIR"; do echo "$(basename "$(git -C "$d" rev-parse --show-toplevel)") $(git -C "$d" rev-parse HEAD)"; done
+{ echo "nina-live $(git rev-parse HEAD)"; for d in "$RULES" "$(dirname "$UI")" "$METIS_LANG_DIR" "$PERSONALITY"; do echo "$(basename "$(git -C "$d" rev-parse --show-toplevel)") $(git -C "$d" rev-parse HEAD)"; done
   echo "persona image $v"; go list -m -f '{{.Path}} {{.Version}}' github.com/nina-ai-dev/fsttm-live github.com/metis-lang-dev/metis-runtime github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go; } > "$O/VERSIONS"
 chmod -R a+rX "$O"; chmod 755 "$O"/bin/*
 if grep -rIlE 'AIza[0-9A-Za-z_-]{30}|sk-or-v1-[0-9a-f]{20}|-----BEGIN [A-Z ]*PRIVATE KEY' "$O"; then echo "a key is in the tree" >&2; exit 1; fi

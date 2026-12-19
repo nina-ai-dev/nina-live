@@ -8,8 +8,10 @@ who certified the batch; this guide is how it goes out.
 ## What goes out, and why together
 
 - **nina-core** (nina-live) is one package per architecture (`nina-core_VERSION_amd64.deb`, `_arm64.deb`). It carries
-  her rules and images (nina-narratives at `PIN_NARRATIVES`), her screens (nina-kiosk at `PIN_UI`) and the compiler
-  that built them (metis-lang at `PIN_METIS_LANG`), all pinned in `.github/workflows/release.yml`. metis-runtime and
+  her rules and images (nina-narratives at `PIN_NARRATIVES`), her screens (nina-kiosk at `PIN_UI`), her personality
+  plugin (nina-personality-plugin at `PIN_PERSONALITY`, in /opt/nina/plugins/personality, listed `shipped: true`: a
+  later install from her marketplace runs in its place) and the compiler that built them (metis-lang at
+  `PIN_METIS_LANG`), all pinned in `.github/workflows/release.yml`. metis-runtime and
   metis-worlds are Go modules pinned by nina-live's `go.mod`: no release of their own.
 - **Each plugin** is its own repository, tagged `vX.Y.Z`, with `version:` in its `plugin.yaml`. Plugins with a
   `release.yml` build their binaries or `.wasm` on the tag; household and office-worker have none.
@@ -63,8 +65,9 @@ and keep the pin at the frozen commit.
 
 ## 3. Pins and images that must name the release
 
-- **nina-core**: in `release.yml` set `PIN_NARRATIVES` and `PIN_UI` to the frozen nina-narratives and nina-kiosk
-  mains (full 40-hex), one commit on main; `PIN_METIS_LANG` moves only with the compiler. A main build takes main;
+- **nina-core**: in `release.yml` set `PIN_NARRATIVES`, `PIN_UI` and `PIN_PERSONALITY` to the frozen
+  nina-narratives, nina-kiosk and nina-personality-plugin mains (full 40-hex), one commit on main (tree.sh refuses a
+  personality image whose ontology is not her core image's: rebuild it first, below); `PIN_METIS_LANG` moves only with the compiler. A main build takes main;
   a tag build takes the pins (the release's `VERSIONS` file lists them: check it).
 - **nina-live `go.mod`**: the metis-runtime and metis-worlds versions are what was certified; nothing to bump at
   release time unless the plan says so.

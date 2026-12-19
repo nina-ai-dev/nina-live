@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -27,6 +28,10 @@ type Plugin struct {
 	// PackageSHA256: the pin of its own rules (packages.go): its marketplace listing's, kept at install, or this
 	// entry's (her deployment's word, never the plugin's)
 	PackageSHA256 string `yaml:"package_sha256"`
+	// Shipped: it comes with her package (the user, 2026-12-19: her personality "is default into Nina and can be
+	// upgraded"): its copy installed from a marketplace runs in its place when that copy's version is later, and
+	// uninstalling it brings back the one she ships. Another listed plugin keeps its listed copy whatever is installed.
+	Shipped bool `yaml:"shipped"`
 }
 
 // plugin is a plugin as her screens use it (docs/design/plugin-cards.md): where its web part is served and
@@ -205,6 +210,12 @@ func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plu
 	out := append([]Plugin(nil), list...)
 	for i, p := range out {
 		have[p.Name] = true
+		if ip, ok := in[p.Name]; ok && p.Shipped && p.Path != "" && laterVersion(ip.Version, pluginVersion(expand(p.Path))) {
+			warn("plugins: %s: its upgrade %s runs (%s), in place of the one she ships (%s)", p.Name, ip.Version, ip.Path,
+				firstOf(pluginVersion(expand(p.Path)), "no version"))
+			out[i].Path, out[i].PackageSHA256 = ip.Path, ip.PackageSHA256
+			continue
+		}
 		if ip, ok := in[p.Name]; ok && p.Path != "" && expand(p.Path) != ip.Path && pluginVersion(expand(p.Path)) != ip.Version {
 			warn("plugins: %s: her config lists it at %s (%s), which she runs; its installed copy %s is %s", p.Name, p.Path,
 				firstOf(pluginVersion(expand(p.Path)), "no version"), ip.Path, firstOf(ip.Version, "no version"))
@@ -228,6 +239,43 @@ func withInstalled(list []Plugin, store string, warn func(string, ...any)) []Plu
 		}
 	}
 	return out
+}
+
+// laterVersion: a is a later version than b, both as plugin.yaml writes them (MAJOR.MINOR.PATCH, numbers compared
+// one by one, a missing part 0; a part that is not a number, or a: "", is never later).
+func laterVersion(a, b string) bool {
+	num := func(v string) ([]int, bool) {
+		var out []int
+		for _, f := range strings.Split(v, ".") {
+			n, err := strconv.Atoi(f)
+			if err != nil || n < 0 {
+				return nil, false
+			}
+			out = append(out, n)
+		}
+		return out, v != ""
+	}
+	x, okA := num(a)
+	y, okB := num(b)
+	if !okA {
+		return false
+	}
+	if !okB {
+		return true // a version against none (or one that is not numbers): the versioned copy is later
+	}
+	for i := 0; i < max(len(x), len(y)); i++ {
+		var p, q int
+		if i < len(x) {
+			p = x[i]
+		}
+		if i < len(y) {
+			q = y[i]
+		}
+		if p != q {
+			return p > q
+		}
+	}
+	return false
 }
 
 // pluginVersion: the version its plugin.yaml says ("": none, or none to read).

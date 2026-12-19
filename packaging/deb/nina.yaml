@@ -14,6 +14,10 @@ levels: {result: context, event: info, surprise: info, error: context}
 persona: /opt/nina/personas/nina   # Nina herself: her persona plugin (character, name, voice)
 voice: /opt/nina/prompts/voice.md
 plugin_store: @DATA@/plugins   # as nina-plugin keeps them
+# her personality: the plugin she ships (her cognition's rules over her own); an upgrade installed from her
+# marketplace runs in its place, and uninstalling it brings this one back. Off on her Plugins card: her own five.
+plugins:
+  - {name: personality, path: /opt/nina/plugins/personality, shipped: true}
 # background tasks: Gemini with the person's own key (her setup writes it), read at each use; with none yet she
 # starts without, and says so
 tasks:

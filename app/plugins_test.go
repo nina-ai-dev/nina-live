@@ -170,3 +170,44 @@ func TestALinkedPluginIsOffUntilInstalled(t *testing.T) {
 type linkedFake struct{}
 
 func (linkedFake) Name() string { return "t-linked" }
+
+// The user, 2026-12-19: her personality "is default into Nina and can be upgraded". A plugin she ships (listed,
+// shipped: true) runs its installed copy when that copy's version is later, its pin with it; uninstalled, the one she
+// ships again. CONTROLS: an installed copy of the same or an earlier version does not replace it; a listed plugin
+// that is not shipped keeps its listed copy whatever is installed (a source build's checkouts).
+func TestAShippedPluginRunsItsLaterInstalledCopy(t *testing.T) {
+	root, opt, inst := t.TempDir(), t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(opt, "plugin.yaml"), []byte("name: personality\nversion: 0.6.1\n"), 0o644)
+	idx := func(version string) {
+		os.WriteFile(filepath.Join(root, "installed_plugins.json"), []byte(`{"personality": {"name": "personality", "version": "`+
+			version+`", "path": "`+inst+`", "package_sha256": "abc"}}`), 0o644)
+	}
+	shipped := []Plugin{{Name: "personality", Path: opt, Shipped: true}}
+	idx("0.6.10")
+	if got := withInstalled(shipped, root, t.Logf); len(got) != 1 || got[0].Path != inst || got[0].PackageSHA256 != "abc" {
+		t.Fatalf("its upgrade 0.6.10 over 0.6.1: %+v", got)
+	}
+	for _, v := range []string{"0.6.1", "0.6.0", "0.5.9", ""} {
+		idx(v)
+		if got := withInstalled(shipped, root, t.Logf); got[0].Path != opt {
+			t.Errorf("CONTROL installed %q, shipped 0.6.1: %+v", v, got)
+		}
+	}
+	os.Remove(filepath.Join(root, "installed_plugins.json"))
+	if got := withInstalled(shipped, root, t.Logf); len(got) != 1 || got[0].Path != opt {
+		t.Errorf("uninstalled: %+v", got)
+	}
+	idx("0.7.0")
+	if got := withInstalled([]Plugin{{Name: "personality", Path: opt}}, root, t.Logf); got[0].Path != opt {
+		t.Errorf("CONTROL a listed plugin not shipped: %+v", got)
+	}
+	for _, c := range []struct {
+		a, b  string
+		later bool
+	}{{"0.6.10", "0.6.9", true}, {"1.0", "0.9.9", true}, {"0.6.1", "0.6.1.0", false}, {"0.6.1.1", "0.6.1", true},
+		{"x", "0.1", false}, {"0.1", "", true}, {"", "0.1", false}, {"0.7.0-rc1", "0.6.0", false}} {
+		if laterVersion(c.a, c.b) != c.later {
+			t.Errorf("laterVersion(%q, %q) is not %v", c.a, c.b, c.later)
+		}
+	}
+}
