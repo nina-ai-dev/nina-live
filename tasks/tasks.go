@@ -113,10 +113,13 @@ type Config struct {
 	// Recall: what was said and done before that the words find, the most relevant first (her memory: the log's
 	// episodes), none newer than before (unix seconds: the turn that asked for the task is not its memory); nil: none
 	Recall func(ctx context.Context, words string, before float64) []string
-	Log    *nlog.Log                // nil: nothing logged
-	Note   func(level, text string) // the result to the voice
-	Now    func() float64
-	Mech   Mechanisms
+	Log    *nlog.Log // nil: nothing logged
+	// Emit: an event on her stream (the dialogue's), for what her screens and tests watch live: each tool call of a
+	// task, "task_tool" {task, name, args, error, result} (nil: her log only)
+	Emit func(kind string, data map[string]any)
+	Note func(level, text string) // the result to the voice
+	Now  func() float64
+	Mech Mechanisms
 	// Trace: each request and its answer as a "turn" event (what was put before the transcript, the transcript's size,
 	// her thinking, her words, her calls, the stop reason, the tokens and the time): a harness's or a benchmark's
 	// (tasks.trace), for reading her loop afterwards; off in a house, where the log keeps her words and calls only
@@ -718,6 +721,9 @@ func (r *Runner) agent(t *Task, m *ai.Model) {
 			}
 		case agent.EvToolExecutionEnd:
 			r.log("tool", t.ID, map[string]any{"name": e.ToolName, "args": e.Args, "error": e.IsError, "result": resultText(e.Result)})
+			if r.cfg.Emit != nil {
+				r.cfg.Emit("task_tool", map[string]any{"task": t.ID, "name": e.ToolName, "args": e.Args, "error": e.IsError, "result": resultText(e.Result)})
+			}
 		}
 		return nil
 	})

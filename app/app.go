@@ -436,6 +436,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	listed, settings := pluginList(c)
 	UseSignIn("google", GoogleSignIn(c)) // her Google sign-in, for a module that names it (signins.go: the token facility)
 	disabled := disabledAtStart(c)
+	var taskEmit atomic.Pointer[func(string, map[string]any)] // her tasks' events to her stream, once the dialogue is made
 	bound, bindErr := activeBinding(c.Role, listed, disabled, stdlog.Printf)
 	place, placeErr := premisesOf(bound) // who asks there and its day, from the plugin's own files
 	if placeErr != nil {
@@ -649,7 +650,12 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			MaxTurns: c.Tasks.MaxTurns, Timeout: c.Tasks.Timeout, Thinking: c.Tasks.Thinking, Trace: c.Tasks.Trace,
 			Health: filepath.Join(filepath.Dir(expand(c.Log)), "task-models.json"), // her models' health and the ones found
 			Mech:   tasks.Mechanisms{Transform: on(c.Tasks.Transform), Steer: on(c.Tasks.Steer), FollowUp: on(c.Tasks.FollowUp), Recall: on(c.Tasks.Recall), Account: on(c.Tasks.Account)},
-			Strain: func(err error) { strainOf("mind", err) }}
+			Strain: func(err error) { strainOf("mind", err) },
+			Emit: func(kind string, data map[string]any) { // her stream, once it is there (the dialogue comes after)
+				if f := taskEmit.Load(); f != nil {
+					(*f)(kind, data)
+				}
+			}}
 		if a.gate != nil {
 			cc.Tasks.Gate = a.gate.TaskCall
 			cc.TaskForce = a.gate.TaskFrom
@@ -884,7 +890,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// her cards' views (core/cardview.go): every screen draws them in the conversation, and a screen starting gets
 	// them again with it (/api/conversation), as asked, answered or gone; her own Calendar panel's week (panels.go
 	// calendar_read): to the page that asked, drawn as it comes (an undeclared kind never reaches a page)
-	d.DeclareKinds(map[string]dialogue.Kind{"card": {Shown: true, Convo: true}, "calendar": {Shown: true}, "surprises_page": {Shown: true}})
+	d.DeclareKinds(map[string]dialogue.Kind{"card": {Shown: true, Convo: true}, "calendar": {Shown: true}, "surprises_page": {Shown: true},
+		"task_tool": {Shown: true}}) // task_tool: each tool call of her tasks, live (tests see a plugin's own call)
+	dl := d.Log
+	taskEmit.Store(&dl)
 	// no key yet: a line typed to her is answered with where her setup asks for it
 	d.Unreachable = unreachableWords(voiceKey, func() *setup.Setup { return a.Setup })
 	d.Asking = k.QuestionOpen // her open question holds her attention until it is answered or lapses
