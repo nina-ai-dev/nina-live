@@ -74,15 +74,11 @@ func unfit(e Entry, ontology string) error {
 	for _, v := range e.Versions {
 		named = append(named, v.Version+" ("+strings.Join(v.Ontologies, ", ")+")")
 	}
-	return fmt.Errorf("no version of %s is certified with her ontology (%s): its listing offers %s", e.Name,
-		firstNonEmpty(ontology, "not known"), strings.Join(named, "; "))
-}
-
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
+	if ontology == "" { // nina-plugin with neither -catalog nor -ontology: her store knows hers, this does not
+		return fmt.Errorf("%s's listing offers a version per ontology (%s), and hers is not known here: give her catalog (-catalog, nina.yaml home.root) or -ontology", e.Name, strings.Join(named, "; "))
 	}
-	return b
+	return fmt.Errorf("no version of %s is certified with her ontology (%s): its listing offers %s", e.Name,
+		ontology, strings.Join(named, "; "))
 }
 
 // OntologyKeys reads the ontology units an image was built with, from its image.lock: unit (its path under

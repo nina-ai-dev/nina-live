@@ -741,6 +741,7 @@ func (m *marketUI) follow() []string {
 	}
 	read := map[string]bool{}
 	var done []string
+	rerun := false
 	for _, name := range sortedKeys(installed) {
 		in := installed[name]
 		if in.Marketplace == "" {
@@ -791,10 +792,20 @@ func (m *marketUI) follow() []string {
 			log.Printf("plugins: follow: %s %s → %s: %v (the installed one stays)", name, in.Version, fit.Version, err)
 			continue
 		}
-		done = append(done, fmt.Sprintf("%s %s → %s", name, in.Version, fit.Version))
+		now, _ := m.st.Installed()
+		done = append(done, fmt.Sprintf("%s %s (%s) → %s (%s)", name, in.Version, shortCommit(in.Commit), now[name].Version, shortCommit(now[name].Commit)))
+		if m.binder != nil {
+			if running, _, _ := m.binder(); running == name {
+				rerun = true // the image she runs moved (its commit, if not its version): an install of another keeps it
+			}
+		}
 	}
 	if len(done) > 0 {
 		log.Printf("plugins: followed her: %s", strings.Join(done, "; "))
+	}
+	if rerun && m.restart != nil {
+		log.Printf("plugins: the image she runs moved: she starts again, with it")
+		go func() { time.Sleep(HomeRestartAfter); m.restart() }()
 	}
 	return done
 }

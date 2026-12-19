@@ -696,7 +696,9 @@ func TestHerPluginsFollowHerOntology(t *testing.T) {
 	c := Config{PluginStore: t.TempDir()}
 	HomeRestartAfter = 0
 	defer func() { HomeRestartAfter = 4 * time.Second }()
-	m := newMarket(c, func() {})
+	restarts := 0
+	m := newMarket(c, func() { restarts++ })
+	m.binder = func() (string, string, string) { return "household", "household", "" } // the image she runs: household's
 	m.st.Codeload, m.st.Releases, m.st.API = srv.URL, srv.URL, srv.URL // never GitHub's: a ref's commit not found here, its archive by the ref
 	m.reload = func() {}
 	versions := func() map[string]string {
@@ -726,11 +728,15 @@ func TestHerPluginsFollowHerOntology(t *testing.T) {
 	  {"name": "personality", "source": {"source": "github", "repo": "nina-ai-dev/nina-personality-plugin", "ref": "v0.6.0"},
 	   "versions": [{"version": "0.6.0", "source": {"source": "github", "repo": "nina-ai-dev/nina-personality-plugin", "ref": "v0.6.0"}, "ontologies": ["`+after+`"]}]},`, 1)
 	done := m.follow()
+	time.Sleep(50 * time.Millisecond) // a start of hers, if one was asked, has been
+	if restarts != 1 || !slices.ContainsFunc(done, func(s string) bool { return strings.HasPrefix(s, "household 0.2.0 (") }) {
+		t.Errorf("the image she runs moved: %d starts of hers (want 1), %v", restarts, done)
+	}
 	if v := versions(); v["household"] != "0.3.0" || v["personality"] != "0.6.0" || v["office-worker"] != "" || v["feeds"] != "0.1.0" {
 		t.Fatalf("her plugins did not follow her ontology: %v (%v)", v, done)
 	}
-	if done := m.follow(); len(done) != 0 {
-		t.Errorf("CONTROL her next start: nothing to follow, %v", done)
+	if done := m.follow(); len(done) != 0 || restarts != 1 {
+		t.Errorf("CONTROL her next start: nothing to follow, %v, %d starts", done, restarts)
 	}
 	if _, err := m.Action("plugin_install", "office-worker"); err == nil || !strings.Contains(err.Error(), "retired") {
 		t.Errorf("a retired plugin installed again: %v", err)

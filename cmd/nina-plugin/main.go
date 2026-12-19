@@ -23,13 +23,29 @@ import (
 
 func main() {
 	root := flag.String("root", "", "the plugins' state (default ~/.local/share/nina/plugins)")
+	catalog := flag.String("catalog", "", "her catalog (nina.yaml home.root): its image's ontology picks a plugin's listed version, as her own store does")
+	ontology := flag.String("ontology", "", "her ontology's digest (nina-plugin ontology DIR), in place of -catalog")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: nina-plugin [-root DIR] marketplace add|list|update|remove … | list [-a] | install NAME[@MARKET] | uninstall NAME | update [NAME] | ontology DIR")
+		fmt.Fprintln(os.Stderr, "usage: nina-plugin [-root DIR] [-catalog DIR | -ontology DIGEST] marketplace add|list|update|remove … | list [-a] | install NAME[@MARKET] | uninstall NAME | update [NAME] | ontology DIR")
 	}
 	flag.Parse()
 	s := market.Default()
 	if *root != "" {
 		s.Root = *root
+	}
+	s.Ontology = *ontology
+	if *catalog != "" && s.Ontology == "" { // without one, a plugin whose listing has versions has none for her
+		dirs := market.ImageDirs(*catalog)
+		if len(dirs) == 0 {
+			fmt.Fprintf(os.Stderr, "nina-plugin: -catalog %s: no built image (domains/build/*.image.v-*)\n", *catalog)
+			os.Exit(1)
+		}
+		keys, err := market.OntologyKeys(dirs[0])
+		if err != nil || len(keys) == 0 {
+			fmt.Fprintf(os.Stderr, "nina-plugin: -catalog %s: its image records no ontology (%v)\n", *catalog, err)
+			os.Exit(1)
+		}
+		s.Ontology = market.OntologyDigest(keys)
 	}
 	if err := run(s, flag.Args()); err != nil {
 		fmt.Fprintln(os.Stderr, "nina-plugin:", err)
