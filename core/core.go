@@ -2402,6 +2402,11 @@ func (k *Core) ReportTool() *tasks.Tool {
 			if who, _ := a["for"].(string); keep && strings.EqualFold(strings.TrimSpace(who), "others") {
 				return "refused", "I can only keep reminders for you. Which channel should get this, and has the group agreed?"
 			}
+			if !keep {
+				if why := k.keptNotNamed(ctx, words); why != "" {
+					return "refused", why
+				}
+			}
 			slot, kept, err := k.Cognition.Report(verb, words)
 			k.Log.Append(k.Cfg.Now(), "cognition", "report", slot, "", map[string]any{"verb": verb, "words": words, "slot": slot, "error": errText(err)}, 1)
 			if err != nil {

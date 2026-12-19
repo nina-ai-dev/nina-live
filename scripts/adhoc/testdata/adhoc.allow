@@ -514,6 +514,7 @@ MECH2	core/core.go | Core.ReportTool | test | strings.EqualFold(strings.TrimSpac
 MECH2	core/core.go | Core.ReportTool | switch | switch strings.ToUpper(verb)
 MECH2	core/core.go | Core.talkedWithin | test | e.Kind == "turn"
 MECH2	core/core.go | Core.lastSaid | test | e.Kind == "turn"
+MECH2	core/kept.go | Core.herLastReply | test | e.Kind == "reply_done"
 X4	core/core.go | Core.unplacedText | test | strings.TrimPrefix(tool, "home_")
 X4	core/core.go | Core.slotCalls | test | strings.TrimPrefix(tool, "home_")
 MECH2	core/deed.go | Core.judgeDeed | test | o.Status != "admitted"
@@ -875,6 +876,7 @@ T9	core/told.go | Core.ToldLines | test | strings.TrimPrefix(s.About, "person_")
 MECH1	core/told.go | Core.ToldLines | switch | switch s.Relation
 NAR	core/told.go | Core.ToldLines | edit | line + ", told "
 X5	core/told.go | saidAny | limit | len([]rune(v)) >= 3
+X5	core/kept.go | namesKept | limit | len([]rune(w)) >= 4
 X2	core/toldkeys.go | oldToldKey | test | strings.CutPrefix(rel, "receipt_")
 X2	core/toldkeys.go | oldToldKey | test | strings.CutPrefix(rel, "supposed_")
 X2	core/toldkeys.go | oldToldKey | test | strings.CutPrefix(rel, "again_alert_")
