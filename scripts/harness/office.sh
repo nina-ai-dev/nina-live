@@ -21,7 +21,7 @@
 # Env:
 #   DIR             her home (default ~/nina-harness/office); she runs with HOME=DIR and nothing else of the machine's
 #   REPO_ROOT       the checkouts beside this nina-live (default its parent): nina-kiosk (her screens, ha-ui/www/nina),
-#                   nina-office-worker, nina-tuya-plugin, nina-host-plugin
+#                   nina-personality-plugin (the office fixture's files: its 125019b), nina-tuya-plugin, nina-host-plugin
 #   OFFICE_REF, TUYA_REF, HOST_REF, KIOSK_REF, NARRATIVES_REF   what is exported from them (git refs; default origin/main
 #                   each; nina-narratives: its ontology/ only, the office's link);
 #                   NO_FETCH=1: their remotes are not fetched first
@@ -82,7 +82,7 @@
 #                   curl -d '{"entity":"…","state":"…","attributes":{…}}' 127.0.0.1:18893/fake/set (a reading put in place)
 #   SKILLS          the plugins that bring her an image, listed as they ship (their shipped build, which she checks
 #                   against its image.golden at her start, as a machine with no compiler does): personality (the
-#                   nina-office-worker repository at PERSONALITY_REF), household (nina-household-plugin at
+#                   nina-personality-plugin at PERSONALITY_REF), household (nina-household-plugin at
 #                   HOUSEHOLD_REF), or both, in quotes; defaults origin/main. The widest runs: household's contains
 #                   personality's. With SKILLS, PREMISES defaults to house (no office fixture)
 #   EMPTY_HOUSE=1   with PREMISES=house: her catalog's own map left out (DIR/catalog: its files linked, its world/ an
@@ -223,7 +223,7 @@ prepare)
   OFFICE_PIN=125019b
   rm -rf "$P/nina-office-worker"
   if [ "$PREMISES" = office ]; then
-    export_ref nina-office-worker "${OFFICE_REF:-$OFFICE_PIN}" "$P/nina-office-worker"
+    export_ref nina-personality-plugin "${OFFICE_REF:-$OFFICE_PIN}" "$P/nina-office-worker"   # its history: office-worker
     if [ -z "${OFFICE_REF:-}" ]; then
       export_ref nina-household-plugin "${HOUSEHOLD_REF:-origin/main}" "$P/.household"
       rm -rf "$P/nina-office-worker/domains"; mv "$P/.household/image/domains" "$P/nina-office-worker/domains"
@@ -233,7 +233,7 @@ prepare)
   rm -rf "$P/nina-personality" "$P/nina-household"
   for s in ${SKILLS:-}; do
     case $s in
-    personality) export_ref nina-office-worker "${PERSONALITY_REF:-origin/main}" "$P/nina-personality" ;;
+    personality) export_ref nina-personality-plugin "${PERSONALITY_REF:-origin/main}" "$P/nina-personality" ;;
     household) export_ref nina-household-plugin "${HOUSEHOLD_REF:-origin/main}" "$P/nina-household" ;;
     esac
   done

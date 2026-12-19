@@ -26,7 +26,7 @@ Record each repository's main: the release is those commits. Nobody pushes to th
 published (tell the other agents; in practice: everyone else has stopped).
 
 ```sh
-for r in nina-live nina-kiosk nina-narratives nina-ha-plugin nina-google-plugin nina-kitchen-plugin nina-office-worker \
+for r in nina-live nina-kiosk nina-narratives nina-ha-plugin nina-google-plugin nina-kitchen-plugin nina-personality-plugin \
          nina-household-plugin nina-communication-plugin nina-tuya-plugin nina-prana-plugin nina-host-plugin \
          nina-search-plugin nina-travel-plugin nina-feeds-plugin nina-plugins; do
   echo "$r $(gh api repos/nina-ai-dev/$r/commits/main -q .sha | cut -c1-7)"; done
@@ -36,7 +36,7 @@ for r in nina-live nina-kiosk nina-narratives nina-ha-plugin nina-google-plugin 
 
 Nothing is tagged on red. Check each workflow on the frozen commit (`gh run list -R nina-ai-dev/REPO -b main`):
 nina-live `ci`; nina-narratives `catalog`; nina-ha-plugin `certify`, `python`, `rigs`, `module`; nina-google-plugin
-`certify`, `go`; nina-office-worker `certify`; nina-kitchen-plugin `go`, `package`; each small plugin's `go`. A red
+`certify`, `go`; nina-personality-plugin `certify`; nina-household-plugin `certify`, `image`, `python`; nina-kitchen-plugin `go`, `package`; each small plugin's `go`. A red
 goes to whoever certifies the batch (nina-controller) before any tag, with its failing lines
 (`gh run view -R … ID --log-failed`). A stale golden is regenerated with the CI's own pins (its workflow's
 `PIN_METISPY`, `PIN_METIS_LANG`), never with whatever is installed locally.
@@ -68,13 +68,15 @@ and keep the pin at the frozen commit.
   a tag build takes the pins (the release's `VERSIONS` file lists them: check it).
 - **nina-live `go.mod`**: the metis-runtime and metis-worlds versions are what was certified; nothing to bump at
   release time unless the plan says so.
-- **The office's shipped image** (nina-office-worker `domains/build/office.image.v-<hash>`, a machine has no
-  compiler): if nina-narratives moved after the shipped image (its ontology is a link to hers), rebuild it before
-  the office's tag:
+- **The shipped images** (a machine has no compiler): the household's (nina-household-plugin
+  `image/domains/build/office.image.v-<hash>`: still named office) and her personality's (nina-personality-plugin
+  `domains/build/personality.image.v-<hash>`, whose units are copies of nina-narratives `workspaces/personality`:
+  copy them again first). If nina-narratives moved after a shipped image (its ontology is a link to hers), rebuild
+  it before its plugin's tag; the household's, run from its `image/` folder:
 
 ```sh
 export METISC=…/metis-lang/src/metisc          # the CI pin (PIN_METIS_LANG); first rebuild the shipped image from
-cd nina-office-worker/domains                   # office main and compare it byte for byte, paths neutralized
+cd nina-household-plugin/image/domains         # its main and compare it byte for byte, paths neutralized
 rm -rf build/office.image.v-* && METIS_HOME="$PWD" "$METISC" build .        # prints: image office v-NEW
 cd .. && python3 scripts/build_paths.py neutral domains                     # no machine's paths in image.lock
 sed -i 's#^!domains/build/office.image.v-OLD/#!domains/build/office.image.v-NEW/#' .gitignore

@@ -62,10 +62,10 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(office, "domains", "composition.yaml")); err != nil {
 		rigenv.Missing(t, fmt.Sprintf("the household's image unavailable (NINA_TEST_HOUSEHOLD, or ../../nina-household-plugin): %v", err))
 	}
-	// her personality's image (the personality plugin: the nina-office-worker repository), as it ships
+	// her personality's image (the personality plugin, nina-personality-plugin), as it ships
 	personality := os.Getenv("NINA_TEST_PERSONALITY")
 	if personality == "" {
-		personality, err = filepath.Abs("../../nina-office-worker")
+		personality, err = filepath.Abs("../../nina-personality-plugin")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,7 +112,7 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 			write(filepath.Join(officePlugin, "day.yaml"), "arrivals: {greet_after: 10m, small_talk_after: 2m}\n")
 			if trial.personality {
 				if m, err := os.ReadFile(filepath.Join(personality, "plugin.yaml")); err != nil || !strings.Contains(string(m), "name: personality") {
-					rigenv.Missing(t, fmt.Sprintf("the personality plugin unavailable (NINA_TEST_PERSONALITY, or ../../nina-office-worker at its main): %v", err))
+					rigenv.Missing(t, fmt.Sprintf("the personality plugin unavailable (NINA_TEST_PERSONALITY, or ../../nina-personality-plugin): %v", err))
 				}
 			}
 			if trial.skill || trial.personality { // the plugin as it is: its manifest, its image, its day
