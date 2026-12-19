@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -124,6 +125,41 @@ func FactSupported(fact, source string) bool {
 	words := factWords(fact)
 	return len(words) > 0 && 2*factOverlap(words, factWords(source)) >= len(words)
 }
+
+// FactsAbout: the saved notes that share a content word with a question ("what does Ana like to drink?": "Ana prefers
+// tea"), the most shared first, at most five; none when nothing kept touches it (nina-controller, Pocket 191: a question
+// about a name never kept was answered "I remember Ana766 prefers tea", from other names' notes).
+func (l *Log) FactsAbout(question string) ([]string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	facts, err := savedFacts(l.db)
+	if err != nil {
+		return nil, err
+	}
+	q := factWords(question)
+	type scored struct {
+		fact string
+		n    int
+	}
+	var hits []scored
+	for _, f := range facts {
+		if n := factOverlap(factWords(f), q); n > 0 {
+			hits = append(hits, scored{f, n})
+		}
+	}
+	sort.SliceStable(hits, func(i, j int) bool { return hits[i].n > hits[j].n })
+	var out []string
+	for i, h := range hits {
+		if i == factsAboutMost {
+			break
+		}
+		out = append(out, h.fact)
+	}
+	return out, nil
+}
+
+// factsAboutMost: how many notes FactsAbout gives.
+const factsAboutMost = 5
 
 func bestFacts(facts []string, source, subject string) []string {
 	sourceWords := factWords(source)

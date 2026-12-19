@@ -237,7 +237,8 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 			"music card's AGAIN. KEEP: a fact the person asks you to remember (\"remember that my sister's birthday is " +
 			"on March 3rd\", \"remember that the spare key is under the blue pot\", \"keep in mind that Ana prefers tea\", a habit, of the person or of someone they know): kept in your memory for recall; " +
 			"not who somebody is (home_told), nor a reminder at a time (timers) nor one for the next conversation (keep_in_mind). FORGET: find and remove a single saved fact when the person asks. " +
-			"For what was said before, recall.",
+			"A question about what you were told to remember (\"what does Ana like to drink?\"): KEEP with act question gives " +
+			"the notes kept about it. For what was said before, recall.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"ask":   map[string]any{"type": "string", "enum": []any{"LAST", "LIKES", "TELL", "KEEP", "FORGET"}},
 			"fact":  map[string]any{"type": "string", "description": "KEEP: the fact supported by the person's words. FORGET: optional words identifying the saved fact."},
@@ -311,6 +312,9 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 				}
 				return "done", fmt.Sprintf("Noted: the person does not like %s; I'll choose it less.", stationLine(st, "", ""))
 			case "KEEP", "FORGET":
+				if dialoguegate.Force(ctx) == dialoguegate.Question { // asked about, not asked to keep: what is kept
+					return k.keptAbout(ctx)
+				}
 				if readOnly {
 					return "refused", "Ask me directly to change a saved note."
 				}
@@ -405,4 +409,22 @@ func ftsQuery(q string) string {
 // playedEpisode: a tuned station as an episode's text (recall finds what played as it finds what was said).
 func playedEpisode(e music.Event) string {
 	return "played " + stationLine(e.Station, e.Genre, e.Words)
+}
+
+// keptAbout: a question to her memory's keeping answered from her kept notes that touch it, never a refusal with
+// nothing to say (nina-controller, Pocket 191: "What does Ana766 like to drink?" came as KEEP, was refused, and she
+// said "I remember Ana766 prefers tea", a name never kept, from other names' notes).
+func (k *Core) keptAbout(ctx context.Context) (string, string) {
+	if k.Log == nil {
+		return "error", "no memory here"
+	}
+	notes, err := k.Log.FactsAbout(dialoguegate.PersonWords(ctx))
+	if err != nil {
+		return "error", "I couldn't look through my saved notes."
+	}
+	if len(notes) == 0 {
+		return "done", "Nothing is kept in your memory about that. Say you do not know; never guess, and never say you remember it."
+	}
+	return "done", "Kept in your memory, the notes that touch the question:\n- " + strings.Join(notes, "\n- ") +
+		"\nAnswer from these alone: a note about someone else is not about them. If none answers it, say you do not know."
 }

@@ -68,7 +68,11 @@ func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
 		{"request", "", "KEEP", "preferences"},
 	} {
 		forced := dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, trial.words), trial.force)
-		if status, reply := tool.Call(forced, map[string]any{"ask": trial.ask, "fact": trial.target}); status != "refused" || memory() != last {
+		want := "refused"
+		if trial.force == dialoguegate.Question { // asked about: answered from what is kept, nothing written (keptAbout)
+			want = "done"
+		}
+		if status, reply := tool.Call(forced, map[string]any{"ask": trial.ask, "fact": trial.target}); status != want || memory() != last {
 			t.Fatalf("an unauthorized %s from %q changed memory: %s %q", trial.ask, trial.words, status, reply)
 		}
 	}
@@ -88,6 +92,24 @@ func TestMemoryWritesNeedThePersonsRequestAndForgetIsExact(t *testing.T) {
 		if status, reply := tool.Call(other, map[string]any{"ask": "KEEP", "fact": "Ana prefers tea"}); status != "done" {
 			t.Fatalf("a fact of someone they know, as a %s: %s %q", force, status, reply)
 		}
+	}
+	// a question about what was kept is answered from the notes kept, never a guess (nina-controller, Pocket 191:
+	// "What does Ana766 like to drink?", a name never kept, got "I remember Ana766 prefers tea"); CONTROL: a name never
+	// kept gets nothing kept, and nothing is written either way
+	asked := func(words string) string {
+		q := dialoguegate.WithForce(dialoguegate.WithPersonWords(ctx, words), dialoguegate.Question)
+		_, reply := tool.Call(q, map[string]any{"ask": "KEEP", "fact": "Ana prefers tea"})
+		return reply
+	}
+	before := memory()
+	if r := asked("What does Ana like to drink?"); !strings.Contains(r, "Ana prefers tea") {
+		t.Fatalf("a question about what was kept: %q", r)
+	}
+	if r := asked("What does Ana766 like to drink?"); !strings.Contains(r, "Nothing is kept") || strings.Contains(r, "Ana prefers tea") {
+		t.Fatalf("CONTROL: a name never kept: %q", r)
+	}
+	if memory() != before {
+		t.Fatal("a question wrote to her memory")
 	}
 	// a statement asks for its note and nothing else (her agency heeds it for note only): the note is tidied away by
 	// a request (before A10 the statement's own turn ended it too)
