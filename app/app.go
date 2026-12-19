@@ -1400,7 +1400,13 @@ func (a *App) Start(ctx context.Context) error {
 		ch.Start(ctx) // it connects in the background
 	}
 	// a person's turn (said or typed at any of her devices) may answer a question she asked before a held call
-	go logDialogue(ctx, d, L, k.Floor, k.Woke, a.gate, func(words string, taken func()) (bool, string) {
+	var claim *claims // her reply after a refused deed, read for a claim that it was done (claims.go)
+	if k.Tasks != nil {
+		claim = &claims{ask: k.Tasks.Ask, note: d.Note, log: func(words, said, what string) {
+			L.Append(now(), "gate", "claim", "", "", map[string]any{"turn": words, "said": said, "claim": what}, 1)
+		}}
+	}
+	go logDialogue(ctx, d, L, k.Floor, k.Woke, a.gate, claim, func(words string, taken func()) (bool, string) {
 		return k.ConfirmSaysTaken(core.ViaRoom, words, taken)
 	})
 	if keep := backupKeep(c); keep > 0 { // her memory copied each day
@@ -1794,7 +1800,7 @@ func voiceStrain(kind string, e map[string]any) {
 
 // logDialogue writes the dialogue's events to the log (stream dialog) and indexes what was
 // heard and said for recall.
-func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func(), g *dialoguegate.Gate, person func(words string, taken func()) (bool, string)) {
+func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func(), g *dialoguegate.Gate, claim *claims, person func(words string, taken func()) (bool, string)) {
 	ch, cancel := d.Subscribe()
 	defer cancel()
 	quietOf(d.Prefs().Narration, "her settings at start") // as it stands (the world keeps it only when it changed)
@@ -1812,6 +1818,7 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 				g.Observe(e) // the turns its tool calls belong to
 			}
 			voiceStrain(kind, e)
+			claim.observe(ctx, kind, e)
 			if kind == "prefs" { // what she may bring up by herself, as the person set it: the world's (core/quiet.go)
 				quietOf(d.Prefs().Narration, "settings")
 			}
