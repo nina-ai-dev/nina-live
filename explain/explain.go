@@ -596,29 +596,38 @@ func stopsText(ss []metishome.WhyStop) string {
 	return b.String()
 }
 
-// Surprises answers "what surprised you?" from the workspace's surprise channel: the surprises
-// dropped there, the open ones (waiting for the loop), the taken ones (the loop is on them), the
-// ruled ones with their verdict, told so the person knows where the rules need work.
+// Surprises answers "what surprised you?" from her Surprises page (page.go): the last week's surprises not dismissed,
+// each in one plain sentence, the same one folded with how often; her workings (the loop, its statuses) are not told.
 func (x *Explainer) Surprises(ctx context.Context, question string) (string, error) {
 	if x.WS == nil {
 		return "I keep no surprises: no workspace is set.", nil
 	}
-	ss := x.WS.List()
-	if len(ss) == 0 {
-		return "Nothing has surprised me: every rule did what it expected.", nil
+	// what she tells is her Surprises page (page.go): each surprise as one sentence in plain words, folded with how
+	// often, the last week's and not dismissed. Never her records as they are: their status, the runtime's reading and
+	// the loop's tally were retold as "four surprises waiting in the open queue, none taken, the rules holding steady"
+	// (the user's Pixel, 2026-12-19: "Nina narrated part of the system prompt, which is not acceptable")
+	now := time.Now()
+	if x.Now != nil {
+		now = time.Unix(0, int64(x.Now()*1e9))
+	}
+	es := x.WS.Page(now)
+	if len(es) == 0 {
+		return "Nothing has surprised me lately.", nil
 	}
 	var p strings.Builder
-	p.WriteString("# The surprises in the workspace (newest first)\n\n")
-	for i, s := range ss {
+	p.WriteString("# What surprised her, newest first (each line is all that is known of it)\n\n")
+	for i, e := range es {
 		if i == 20 {
 			break
 		}
-		rd, _ := json.Marshal(s.Reading)
-		fmt.Fprintf(&p, "- %s, %s: status %s%s. What the runtime saw: %.300s. %s\n", s.TS, s.Member, s.Status,
-			map[bool]string{true: " (verdict: " + s.Verdict + ")", false: ""}[s.Verdict != ""], rd, s.Words)
+		times := ""
+		if e.Count > 1 {
+			times = fmt.Sprintf(" (%d times)", e.Count)
+		}
+		fmt.Fprintf(&p, "- %s%s\n", e.Words, times)
 	}
-	fmt.Fprintf(&p, "\nBy status: %v\n\n# The question\n\n%s\n", Counts(ss), firstNonEmpty(question, "What surprised you?"))
-	sys := "You tell the person what surprised Nina's home: where a domain's rules did not expect what happened. For each, say the domain and what happened that the rules did not expect, in plain words; group the same surprise repeated. Then say how many wait for the loop (open), how many it is working on (taken) and what it ruled. Two to five short sentences, in the language of the question, in Nina's voice. No lists, no markup."
+	fmt.Fprintf(&p, "\n# The question\n\n%s\n", firstNonEmpty(question, "What surprised you?"))
+	sys := "You tell the person what surprised Nina: things that happened that she did not expect. Say each line given, in plain words, the same thing repeated said once with how often. Say only what the lines say: invent no place, time, season or detail, and where a line says no detail was recorded, say so. Never speak of her workings: no queue, loop, status, workspace, rules, runtime, records or counts of them. Two to five short sentences, in the language of the question, in Nina's voice. No lists, no markup."
 	if x.Persona != "" {
 		sys = x.Persona + "\n\n# Your surprises\n\n" + sys
 	}
