@@ -62,6 +62,13 @@ type Config struct {
 	MinStay   time.Duration `yaml:"min_stay"`
 	Advantage float64       `yaml:"advantage"`
 	Relative  bool          `yaml:"relative"` // the temperament's similarity rescaled across the moods each time
+	// Engage: how sociable her mood must be (its ideal's sociability) for an occasion to be hers to speak on, by
+	// occasion (greet, small_talk); an occasion not named is taken in every mood
+	Engage map[string]float64 `yaml:"engage"`
+	// GreetAfter, SmallTalkAfter: how long the place was empty before somebody coming in is greeted, and how long they
+	// stay, nobody speaking, before one remark of hers (core/greet.go; 0: never)
+	GreetAfter     time.Duration `yaml:"greet_after"`
+	SmallTalkAfter time.Duration `yaml:"small_talk_after"`
 
 	epoch, moonNew time.Time
 	windows        []window
@@ -243,6 +250,14 @@ func (c *Config) Scores(now time.Time, activity string) map[string]float64 {
 		out[name] = c.Weights.Temperament*s + c.Weights.Circadian*circ[name] + c.Weights.Activity*a
 	}
 	return out
+}
+
+// Engages: is MOOD sociable enough for OCCASION (Engage's threshold against the mood's ideal sociability)? An occasion
+// with no threshold, or a mood she has not: yes, nothing holds her back.
+func (c *Config) Engages(mood, occasion string) bool {
+	need, ok := c.Engage[occasion]
+	m, has := c.Moods[mood]
+	return !ok || !has || m.Ideal["sociability"] >= need
 }
 
 // State is Nina's mood now, and why.

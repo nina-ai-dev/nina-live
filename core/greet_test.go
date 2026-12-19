@@ -9,6 +9,7 @@ import (
 	"time"
 
 	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-live/persona"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
@@ -96,6 +97,100 @@ func TestSomebodyWhoLingersMayHearOneRemark(t *testing.T) {
 	time.Sleep(600 * time.Millisecond)
 	if n := remarks(); n != 1 {
 		t.Fatalf("a remark to nobody: %d", n)
+	}
+}
+
+// Greeting is her own setting (the maintainer, 2026-12-19: a plugin that only turns it on "is just the fancy settings
+// ... it's nina mood which decides how much nina ingage in conversation"): off until the person turns it on, with no
+// plugin's day in play; then her mood decides how far she goes: asleep she greets nobody, composed she greets and
+// leaves it there, lively she also makes one remark to somebody who stays. CONTROLS: nothing chosen, nobody is
+// greeted; turned off again, nobody is. (An older plugin's day turning it on, whatever her mood: the tests above.)
+func TestHerGreetingIsHerSettingAndHerMoodsMeasure(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.gate == nil {
+		t.Skip("no ontology")
+	}
+	if r.k.mood == nil {
+		t.Fatal("the rig has no temperament")
+	}
+	r.k.mood.Tune(func(c *persona.Config) { // her file's own times are minutes: a test's are not
+		if c.GreetAfter <= 0 || c.SmallTalkAfter <= 0 {
+			t.Fatalf("her temperament file has no times for a greeting: %v, %v", c.GreetAfter, c.SmallTalkAfter)
+		}
+		c.GreetAfter, c.SmallTalkAfter = time.Millisecond, 150*time.Millisecond
+	})
+	if r.k.Cfg.GreetAfter != 0 {
+		t.Fatal("the rig's config greets by itself")
+	}
+	said := func(words string) int {
+		r.v.mu.Lock()
+		defer r.v.mu.Unlock()
+		n := 0
+		for _, s := range r.v.notes {
+			if strings.Contains(s, words) {
+				n++
+			}
+		}
+		return n
+	}
+	greetings := func() int { return said("has just come in") }
+	remarks := func() int { return said("still here and nobody has spoken") }
+	mood := func(m string) {
+		t.Helper()
+		r.k.mood.Override(m, time.Unix(int64(r.k.Cfg.Now()), 0).Add(time.Hour))
+		r.k.mu.Lock()
+		r.k.moodAt = time.Time{}
+		r.k.mu.Unlock()
+		r.k.temperament()
+		r.k.mu.Lock()
+		got := r.k.moodState.Mood
+		r.k.mu.Unlock()
+		if got != m {
+			t.Fatalf("her mood is %q, not %q", got, m)
+		}
+	}
+	visit := func() { // somebody comes in after the place was empty, stays past the remark's time, and leaves
+		r.k.Presence(Presence{})
+		time.Sleep(20 * time.Millisecond)
+		r.k.Presence(Presence{Present: true, Distance: 3})
+		time.Sleep(600 * time.Millisecond)
+		r.k.Presence(Presence{})
+		time.Sleep(20 * time.Millisecond)
+	}
+	set := func(arg string) {
+		t.Helper()
+		if ok, err := r.k.Action("greet", arg); !ok || err != nil {
+			t.Fatalf("greet %q: %v %v", arg, ok, err)
+		}
+	}
+	mood("lively")
+	visit()
+	if greetings() != 0 || remarks() != 0 {
+		t.Fatalf("CONTROL: nothing chosen, and she spoke: %d greetings, %d remarks", greetings(), remarks())
+	}
+	set("on")
+	visit()
+	if greetings() != 1 || remarks() != 1 {
+		t.Fatalf("on, lively: %d greetings, %d remarks\n%v", greetings(), remarks(), r.v.notes)
+	}
+	mood("calm") // composed: a greeting, and no remark
+	visit()
+	if greetings() != 2 || remarks() != 1 {
+		t.Fatalf("on, calm: %d greetings, %d remarks", greetings(), remarks())
+	}
+	mood("sleep")
+	visit()
+	if greetings() != 2 || remarks() != 1 {
+		t.Fatalf("on, asleep: %d greetings, %d remarks", greetings(), remarks())
+	}
+	mood("lively")
+	set("off")
+	visit()
+	if greetings() != 2 || remarks() != 1 {
+		t.Fatalf("CONTROL: turned off, and she spoke: %d greetings, %d remarks", greetings(), remarks())
+	}
+	if _, err := r.k.Action("greet", "sometimes"); err == nil {
+		t.Fatal("CONTROL: a switch took a word that is neither on nor off")
 	}
 }
 

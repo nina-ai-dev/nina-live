@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"time"
+
+	"github.com/nina-ai-dev/nina-live/persona"
 )
 
 // Somebody comes in after nobody was there (the radar; later a device seen again): an occasion for a word of hers.
@@ -11,8 +13,45 @@ import (
 // greeting that waited is not worth saying). The words are hers: she is given the occasion, not a sentence. She does
 // not know who came in: what she was told of whoever was here ended when they left (told.go).
 //
-// Off unless Cfg.GreetAfter is set (the premises': her role in an office is its communication; at home a person
-// passing the screen is no occasion).
+// Hers, by her own setting (Settings.Greet, her Settings card), and off until the person turns it on (the maintainer,
+// 2026-12-19: a plugin that only turns a behaviour on "is just the fancy settings ... it's nina mood which decides how
+// much nina ingage in conversation"). How far she goes is her mood's: its sociability against her temperament file's
+// engage thresholds (a greeting in every mood but sleep, a remark to somebody who stays in the sociable ones). An
+// older plugin's day (Cfg.GreetAfter, SmallTalkAfter: an office's arrivals) still turns it on with its own times
+// when the setting was never touched, as it did, whatever her mood.
+
+// greets: after how long an empty place she greets whoever comes in, and after how long a remark follows (0: not).
+// Her own lengths of time are her temperament file's (greet_after, small_talk_after), when no plugin's day gives them.
+func (k *Core) greets() (greet, smallTalk time.Duration) {
+	k.mu.Lock()
+	on, mood, sel := k.settings.Greet, k.moodState.Mood, k.mood
+	k.mu.Unlock()
+	greet, smallTalk = k.Cfg.GreetAfter, k.Cfg.SmallTalkAfter
+	if on == nil {
+		return greet, smallTalk // nothing chosen: an older plugin's day, else off
+	}
+	if !*on {
+		return 0, 0
+	}
+	if sel == nil {
+		return greet, smallTalk // no temperament: only a plugin's day has times for it
+	}
+	sel.Tune(func(c *persona.Config) { // read under its lock: her settings card tunes it
+		if greet <= 0 {
+			greet = c.GreetAfter
+		}
+		if smallTalk <= 0 {
+			smallTalk = c.SmallTalkAfter
+		}
+		if !c.Engages(mood, "greet") {
+			greet, smallTalk = 0, 0
+		}
+		if !c.Engages(mood, "small_talk") {
+			smallTalk = 0
+		}
+	})
+	return greet, smallTalk
+}
 
 // emptyAtStart: since when the place counts as empty when she starts, from her own log: the time of her last presence
 // event before the start (the last "left", or the last of any kind when nobody had left since: whoever was there may
@@ -35,7 +74,8 @@ func (k *Core) emptyAtStart(ctx context.Context) float64 {
 // greet: somebody arrived; the place was empty since EMPTY (the world's time; 0: not known).
 func (k *Core) greet(empty float64) {
 	g := k.gate
-	if g == nil || k.Cfg.GreetAfter <= 0 || empty == 0 || k.Cfg.Now()-empty < k.Cfg.GreetAfter.Seconds() {
+	after, _ := k.greets()
+	if g == nil || after <= 0 || empty == 0 || k.Cfg.Now()-empty < after.Seconds() {
 		return
 	}
 	out, err := k.tellHeld(g, "arose(arrival,here)") // never inside a beat: Presence is the radar's and an action's
@@ -60,10 +100,11 @@ func (k *Core) greet(empty float64) {
 // from what she knows (her context: the day, what she was told, what the community opted into); she asks nothing
 // private and lets it go if it is not taken up.
 func (k *Core) lingerAfter(came float64) {
-	if k.Cfg.SmallTalkAfter <= 0 {
+	_, after := k.greets()
+	if after <= 0 {
 		return
 	}
-	time.AfterFunc(k.Cfg.SmallTalkAfter, func() {
+	time.AfterFunc(after, func() {
 		k.mu.Lock()
 		here, since := k.presence.Present, k.emptySince
 		k.mu.Unlock()

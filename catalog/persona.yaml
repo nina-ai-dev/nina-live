@@ -83,6 +83,13 @@ activity:
 weights: {temperament: .45, circadian: .45, activity: .10}   # tuned by the year's simulation (2026-11-24)
 
 # stability
+# how much she engages by herself, by her mood: an occasion is hers to speak on when the mood's sociability (its
+# ideal, above) reaches this. Greeting whoever comes in: every mood but sleep; a remark to somebody who lingers: the
+# sociable ones (wake, lively, cozy, playful). Read when greeting is on in her settings (core/greet.go).
+engage: {greet: 0.3, small_talk: 0.5}
+greet_after: 10m       # somebody coming in after the place was empty this long is greeted
+small_talk_after: 2m   # still there this long later, nobody speaking: one remark of hers
+
 every: 15m             # the mood evaluated (and on a change of activity)
 min_stay: 90m          # a mood holds at least this long
 advantage: 0.06        # a new mood must score this much more than the current one

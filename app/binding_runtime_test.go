@@ -240,16 +240,13 @@ func TestOfficeBindingSelectsTheRuntimeCatalogue(t *testing.T) {
 				tools[tool.Name] = true
 			}
 			if trial.personality {
-				// her personality's image is hers: its root, her cognition, her own cards and no home's, its day read
-				// (an arrival is greeted), and her radio's rules answer
+				// her personality's image is hers: its root, her cognition, her own cards and no home's, and her radio's
+				// rules answer (greeting is her own setting, core/greet.go: no plugin's day turns it on)
 				if a.K.Cfg.Root != officePlugin || a.K.Cognition == nil || a.binding == nil || a.binding.Plugin != "personality" {
 					t.Fatalf("her personality's image is not the one she runs: root=%s, binding %+v", a.K.Cfg.Root, a.binding)
 				}
 				if !tools["home_music"] || !tools["home_timers"] || tools["home_devices"] || tools["home_scenes"] {
 					t.Fatalf("her personality's cards: %v", tools)
-				}
-				if a.K.Cfg.GreetAfter <= 0 {
-					t.Fatalf("its day was not read: greet after %v", a.K.Cfg.GreetAfter)
 				}
 				if voiceTools(a.K, nil, "", nil).Funcs["keep_in_mind"] == nil {
 					t.Fatal("her personality has no commitments card")

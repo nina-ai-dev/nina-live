@@ -120,3 +120,24 @@ func TestYear(t *testing.T) {
 			tp["energy"], tp["warmth"], tp["curiosity"], tp["playfulness"], tp["introspection"], tp["sociability"], c.MoonPhase(day))
 	}
 }
+
+// How far she engages by herself is her mood's sociability against her temperament file's thresholds: a greeting in
+// every mood but sleep, a remark to somebody who stays in the sociable ones. CONTROLS: an occasion with no threshold
+// and a mood she has not are held back by nothing.
+func TestHerMoodDecidesHowFarSheEngages(t *testing.T) {
+	c, err := Load("../catalog/persona.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for mood, want := range map[string][2]bool{
+		"sleep": {false, false}, "calm": {true, false}, "focus": {true, false}, "evening": {true, false},
+		"wake": {true, true}, "cozy": {true, true}, "lively": {true, true}, "playful": {true, true},
+	} {
+		if got := [2]bool{c.Engages(mood, "greet"), c.Engages(mood, "small_talk")}; got != want {
+			t.Errorf("%s: greets %v, remarks %v; want %v", mood, got[0], got[1], want)
+		}
+	}
+	if !c.Engages("sleep", "an occasion nobody set") || !c.Engages("a mood she has not", "greet") {
+		t.Error("CONTROL: no threshold, or no such mood, and she was held back")
+	}
+}

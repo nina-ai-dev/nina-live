@@ -42,6 +42,10 @@ type Settings struct {
 	// Still: her screens' face does not move while she is asleep (nil: her config's screen.still). A screen's own
 	// setting, not her voice's: the user, 2026-12-08 (pero's Pi 4 runs hot; the screen saver blanks the rest)
 	Still *bool `json:"still,omitempty"`
+	// Greet: she greets whoever comes in after the place was empty, and may make one remark to somebody who stays
+	// (core/greet.go); how far she goes is her mood's. nil: off, unless an installed plugin's day gives the times
+	// (an older office plugin's arrivals)
+	Greet *bool `json:"greet,omitempty"`
 	// Attention: how much each kind of thing deserves to be before them, by how it was drawn ({"timer rang": 0.95});
 	// over each plugin's weight (core/attention.go: w_attend)
 	Attention map[string]float64 `json:"attention,omitempty"`
@@ -221,6 +225,12 @@ func (k *Core) Action(action, arg string) (bool, error) {
 			return true, err
 		}
 		st.Still = v
+	case "greet": // she greets whoever comes in, and may make a remark to somebody who stays: on, off, "" (off)
+		v, err := stillArg(arg) // a switch's words, as still's
+		if err != nil {
+			return true, fmt.Errorf("greet: on, off, or empty for off (not %q)", arg)
+		}
+		st.Greet = v
 	case "attention": // {"class draw": weight}: what deserves to be before them (core/attention.go); "": each plugin's
 		m, err := attentionArg(arg)
 		if err != nil {
@@ -337,7 +347,9 @@ func (k *Core) settingsNow() {
 	k.mu.Lock()
 	st := k.settings
 	k.mu.Unlock()
-	f := map[string]any{"name": st.Name, "persona": st.Persona, "dnd": k.dndView(), "still": k.stillNow(st)}
+	// greet: the switch as it stands (her mood's part is not the switch's)
+	greet := st.Greet != nil && *st.Greet || st.Greet == nil && k.Cfg.GreetAfter > 0
+	f := map[string]any{"name": st.Name, "persona": st.Persona, "dnd": k.dndView(), "still": k.stillNow(st), "greet": greet}
 	if k.Tasks != nil {
 		all, active := k.Tasks.Models()
 		now, health := k.Tasks.Health()
