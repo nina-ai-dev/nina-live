@@ -114,12 +114,19 @@ func forecast(w http.ResponseWriter, r *http.Request) {
 func round(x float64) float64 { return math.Round(x*10) / 10 }
 
 // stations: Radio Browser's search: Invented FM for any genre, and for its own name (none for another's).
+// stations: the directory's one station, its stream named at the address it was asked on (the request's Host: a phone
+// on an emulator asks at 10.0.2.2:PORT, this machine's 127.0.0.1 there, and could not reach a 127.0.0.1 of its own);
+// at its listen address when none is given.
 func stations(addr string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		at := addr
+		if r.Host != "" {
+			at = r.Host
+		}
 		q := r.URL.Query()
 		out := []map[string]any{}
 		if name := strings.ToLower(q.Get("name")); q.Get("tag") != "" || name == "" || strings.Contains("invented fm", name) {
-			out = append(out, map[string]any{"stationuuid": "invented-fm", "name": "Invented FM", "url_resolved": "http://" + addr + "/invented.wav",
+			out = append(out, map[string]any{"stationuuid": "invented-fm", "name": "Invented FM", "url_resolved": "http://" + at + "/invented.wav",
 				"tags": "invented,jazz,news,pop,rock,classical,ambient", "language": "english", "codec": "WAV", "hls": 0})
 		}
 		w.Header().Set("Content-Type", "application/json")

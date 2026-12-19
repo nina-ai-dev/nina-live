@@ -53,3 +53,21 @@ func TestSearchAnswersSearXNGsJSONNamingTheQuery(t *testing.T) {
 		}
 	}
 }
+
+// The station's stream is named at the address the directory was asked on: an emulator's phone asks at 10.0.2.2 (this
+// machine's 127.0.0.1 there). CONTROL: asked with no Host, at fakeweb's own listen address.
+func TestTheStationsStreamIsNamedWhereItWasAsked(t *testing.T) {
+	ask := func(host string) string {
+		r := httptest.NewRequest("GET", "/json/stations/search?name=Invented%20FM", nil)
+		r.Host = host
+		w := httptest.NewRecorder()
+		stations("127.0.0.1:18895")(w, r)
+		return w.Body.String()
+	}
+	if b := ask("10.0.2.2:18895"); !strings.Contains(b, `"url_resolved":"http://10.0.2.2:18895/invented.wav"`) {
+		t.Fatalf("asked at 10.0.2.2: %s", b)
+	}
+	if b := ask(""); !strings.Contains(b, `"url_resolved":"http://127.0.0.1:18895/invented.wav"`) {
+		t.Fatalf("CONTROL no Host: %s", b)
+	}
+}
