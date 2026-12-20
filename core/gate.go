@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -86,6 +87,18 @@ func (k *Core) gateOf(d metishome.DirectorImage) (metishome.DirectorGate, error)
 			k.loopDone(c.What) // a deed let go: her idea for it is open no longer (core/loop.go)
 		}
 	}
+	// what a person had done, for a withdrawal to take back after she starts again as it would have before (ontolink
+	// Kept, RememberDone; Pocket 193, 2026-12-19: "Cancel all the timers." as a withdrawal, the timers set before a
+	// restart, was declined "left"); the latest row is what the link held last
+	if ev, ok, err := k.Log.Latest(context.Background(), "ontology", "done-deeds"); err == nil && ok {
+		var d struct {
+			Deeds []ontolink.DoneDeed `json:"deeds"`
+		}
+		if json.Unmarshal(ev.Data, &d) == nil {
+			g.L.RememberDone(d.Deeds)
+		}
+	}
+	g.L.Kept = func(ds []ontolink.DoneDeed) { log("done-deeds", map[string]any{"deeds": ds}) }
 	g.L.Carry = func(pr ontolink.Proposal) { // her own, while her loop tells her director (loop.go); else an installed plugin's wait
 		if !k.loopHand(pr) {
 			k.carryWait(pr)
