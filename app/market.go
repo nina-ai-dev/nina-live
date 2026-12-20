@@ -203,15 +203,15 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 	case "plugin_rollback":
 		said, err = m.rollback(arg)
 	case "plugin_disable", "plugin_enable":
-		f := m.disable
-		if action == "plugin_enable" {
+		f, on := m.disable, action == "plugin_enable"
+		if on {
 			f = m.enable
 		}
 		if f == nil {
 			err = fmt.Errorf("%s: not while she runs here", action)
 		} else if err = f(arg); err == nil {
 			said = arg + map[string]string{"plugin_disable": " off", "plugin_enable": " on"}[action]
-			if w := m.wireGo(arg, action == "plugin_enable"); w != "" {
+			if w := m.wireGo(arg, on); w != "" {
 				said += w
 			} else if p := m.procsNow(); action == "plugin_enable" && p != nil && p.sup(arg) != nil {
 				w := m.wireHome(arg, p.sup(arg).proc.Home) // off at her start: not in her home (its skills: found at each use)
@@ -537,15 +537,17 @@ func (m *marketUI) wireGo(name string, on bool) string {
 	if m.goWired == nil || m.goLinked == nil || !m.goLinked(name) || m.goWired(name) == on {
 		return ""
 	}
-	why := "to stop its Go part too"
-	if on {
-		why = "to wire its Go part"
-	}
-	if m.restart == nil {
-		return "; at her next start, " + why[3:]
+	switch {
+	case m.restart == nil && on:
+		return "; its Go part is wired at her next start"
+	case m.restart == nil:
+		return "; its Go part stops at her next start"
 	}
 	m.restartSoon()
-	return "; she starts again in a few seconds, " + why
+	if on {
+		return "; she starts again in a few seconds, to wire its Go part"
+	}
+	return "; she starts again in a few seconds, to stop its Go part too"
 }
 
 // wireHome: a provider of her home (plugin.yaml's home: true) installed, upgraded or turned on while she runs, and
