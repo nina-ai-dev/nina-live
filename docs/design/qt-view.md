@@ -120,9 +120,12 @@ of the screen model (`driving: true` in the model; her rules choose), never by t
 1. **The gRPC contract**, mirroring her panel's HTTP (fsttm-live `api/panel/v1/panel.proto`, branch `panel/grpc`).
    *Small; written.*
 2. **Every view through one port** (nina-kiosk `nina-port.js`, branch `refactor/view-presenter`). *Small; done, below.*
-3. **The grpc plugin** (fsttm-live, `//go:build grpc`): `Events` from `Host.Subscribe`, the calls answered by the same
-   code as the HTTP ones, so the JSON is the same; a test that a call answers the same over both. A default build is
-   unchanged. *Small to medium.*
+3. **The gRPC adapter** (fsttm-live branch `panel/grpc`, 2026-12-21). In her panel's plugin, built only with
+   `-tags grpc`; configured by `web.grpc: "127.0.0.1:8771"`. Each gRPC call is answered by her panel's own HTTP
+   handler in the same process, so the routes, the JSON, the token (the call's `authorization` metadata), the
+   writers' and guests' rules (the caller's address) and the event filter are the same. A build without the tag
+   logs that `web.grpc` is not in it and serves HTTP alone. Tests: each call answers the same over both, events
+   alike, the token asked alike; mutation-checked, `-race`. *Done on the branch.*
 4. **What her screens show, kept in her core** (screens-presenter.md steps 2-3): the open card, the docked ones, the
    page, so a view that connects (a browser, a head unit) draws the same. *Medium.*
 5. **Config cards as data** (above). *Medium to large.*
