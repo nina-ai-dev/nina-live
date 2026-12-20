@@ -154,5 +154,3 @@ voice project alone 123 of 123 twice, and the settings and slot tests alone 17 o
   launch an app?
 - **Where her core runs**: on the head unit (local audio; the view draws only), or elsewhere (the audio over the
   socket, as for the phone)?
-- **The contract's licence**: `panel.proto` is in fsttm-live; an integrator generating code from it may want it under
-  a permissive licence.
