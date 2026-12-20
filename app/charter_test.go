@@ -38,7 +38,10 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 	v, _ := os.ReadFile(voice)
 	vs := string(v)
 	shared := vs[strings.Index(vs, "- step: they asked"):strings.Index(vs, "Name the act the turn was")]
-	shared += vs[strings.Index(vs, "Name the act the turn was") : strings.Index(vs, "and leave `it` out.\n")+len("and leave `it` out.\n")]
+	// and they are the outer call's, never a step's written inside it (claudia, Pocket 192, S9: home_routines PROPOSE
+	// with act on its step only, refused "no act", and never called again)
+	end := "each step is its tool's name and its own arguments only.\n"
+	shared += vs[strings.Index(vs, "Name the act the turn was") : strings.Index(vs, end)+len(end)]
 	// and a yes to her own offer asks for it (Pascal, 2026-12-18: "Yes, keep it." was named a statement, and KEEP refused);
 	// and an ask for later is a request (claudia, Pocket 198, S8c, 2026-12-20: "Remind me next time to call the invented
 	// plumber." was named a statement, refused, and never called again: "now" left out what is asked for later)
