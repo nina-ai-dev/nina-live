@@ -297,10 +297,15 @@ func moduleMissing(root string) bool {
 
 // activePlugins are the deployment's plugins (and the installed ones) whose Go part the binary registered
 // (plugin.Register: nina-ha-integration's cmd/nina, the tablet's mobile/): the registry's (docs/design/registry.md).
-// Each is given her log: its choices kept there (Last), its own events (Log).
-func activePlugins(list []Plugin, L *nlog.Log, warn func(string, ...any)) []registry.Active {
+// Each is given her log: its choices kept there (Last), its own events (Log). A plugin the person turned off (off) has
+// none: off is off, its Go part too (the user, 2026-12-20: "Yes, off means off"; before, Google's Go part gave her
+// its agenda and photos while her Plugins card said off).
+func activePlugins(list []Plugin, off map[string]bool, L *nlog.Log, warn func(string, ...any)) []registry.Active {
 	var ls []registry.Listed
 	for _, p := range list {
+		if off[p.Name] {
+			continue
+		}
 		ls = append(ls, registry.Listed{Name: p.Name, Dir: expand(p.Path), Config: p.Config})
 	}
 	act := registry.Activate(ls, expand, warn)

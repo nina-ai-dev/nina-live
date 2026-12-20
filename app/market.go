@@ -39,6 +39,10 @@ type marketUI struct {
 	// readsNow: the names of her voice's plugin reads, as her start made them (pluginreads.go): a plugin installed or
 	// turned on with a read not among them is her voice's only from a start (wireReads)
 	readsNow func() map[string]bool
+	// goWired: a plugin's Go part was wired at her start; goLinked: her binary carries one for it. Off is off (the user,
+	// 2026-12-20): a Go part is wired only at her start, so turning off one that runs, or on one that does not, starts
+	// her again (wireGo)
+	goWired, goLinked func(string) bool
 	binder    func() (now, next, called string)                      // the plugin whose image she runs, and the one her next start would run ("": her own)
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
@@ -207,7 +211,9 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			err = fmt.Errorf("%s: not while she runs here", action)
 		} else if err = f(arg); err == nil {
 			said = arg + map[string]string{"plugin_disable": " off", "plugin_enable": " on"}[action]
-			if p := m.procsNow(); action == "plugin_enable" && p != nil && p.sup(arg) != nil {
+			if w := m.wireGo(arg, action == "plugin_enable"); w != "" {
+				said += w
+			} else if p := m.procsNow(); action == "plugin_enable" && p != nil && p.sup(arg) != nil {
 				w := m.wireHome(arg, p.sup(arg).proc.Home) // off at her start: not in her home (its skills: found at each use)
 				if w == "" {
 					w = m.wireReads(p.sup(arg).proc, true)
@@ -522,6 +528,24 @@ func (m *marketUI) restartSoon() {
 		m.restarting()
 	}
 	go func() { time.Sleep(HomeRestartAfter); m.restart() }()
+}
+
+// wireGo: a plugin turned off whose Go part runs, or turned on whose Go part her binary carries but her start did not
+// wire: a Go part is wired only at her start (activePlugins), so she starts again by herself, a few seconds on (the
+// user, 2026-12-20: "Yes, off means off"). What is said; "" when its Go part is as the switch says already.
+func (m *marketUI) wireGo(name string, on bool) string {
+	if m.goWired == nil || m.goLinked == nil || !m.goLinked(name) || m.goWired(name) == on {
+		return ""
+	}
+	why := "to stop its Go part too"
+	if on {
+		why = "to wire its Go part"
+	}
+	if m.restart == nil {
+		return "; at her next start, " + why[3:]
+	}
+	m.restartSoon()
+	return "; she starts again in a few seconds, " + why
 }
 
 // wireHome: a provider of her home (plugin.yaml's home: true) installed, upgraded or turned on while she runs, and

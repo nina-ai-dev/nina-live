@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -128,7 +129,7 @@ func TestAListedModuleWithoutItsWasmIsTheInstalledOne(t *testing.T) {
 // are empty.
 func TestTheAppWiresARegisteredPlugin(t *testing.T) {
 	registry.Register(appFake{})
-	act := activePlugins([]Plugin{{Name: "t-app-albums", Path: "~/x", Config: map[string]any{"a": 1}}, {Name: "unknown"}}, nil, t.Logf)
+	act := activePlugins([]Plugin{{Name: "t-app-albums", Path: "~/x", Config: map[string]any{"a": 1}}, {Name: "unknown"}}, nil, nil, t.Logf)
 	if len(act) != 1 || act[0].Env.Config["a"] != 1 || strings.HasPrefix(act[0].Env.Dir, "~") {
 		t.Fatalf("%+v", act)
 	}
@@ -211,3 +212,50 @@ func TestAShippedPluginRunsItsLaterInstalledCopy(t *testing.T) {
 		}
 	}
 }
+
+// Off is off, its Go part too (the user, 2026-12-20: "Yes, off means off"): a plugin the person turned off has no Go
+// part at her start, and turning off one whose Go part runs, or on one her binary carries but her start left out,
+// starts her again. CONTROL: a plugin on is wired, and one with no Go part starts nothing at its switch.
+func TestOffIsOffItsGoPartToo(t *testing.T) {
+	registry.Register(offFake{})
+	listed := []Plugin{{Name: "t-off-albums", Path: "~/x"}}
+	if act := activePlugins(listed, map[string]bool{"t-off-albums": true}, nil, t.Logf); len(act) != 0 {
+		t.Fatalf("a plugin turned off, and its Go part wired: %v", activeNames(act))
+	}
+	if act := activePlugins(listed, map[string]bool{}, nil, t.Logf); len(act) != 1 {
+		t.Fatal("CONTROL: a plugin on, and its Go part not wired")
+	}
+
+	restarted := make(chan struct{}, 4)
+	wired := map[string]bool{"t-off-albums": true}
+	m := &marketUI{restart: func() { restarted <- struct{}{} },
+		goWired: func(n string) bool { return wired[n] }, goLinked: func(n string) bool { return n == "t-off-albums" }}
+	old := HomeRestartAfter
+	HomeRestartAfter = 0
+	defer func() { HomeRestartAfter = old }()
+	soon := func() bool {
+		select {
+		case <-restarted:
+			return true
+		case <-time.After(300 * time.Millisecond):
+			return false
+		}
+	}
+	if s := m.wireGo("t-off-albums", false); !strings.Contains(s, "starts again") || !soon() {
+		t.Fatalf("its Go part running, turned off, and no start: %q", s)
+	}
+	wired["t-off-albums"] = false // off at her start
+	if s := m.wireGo("t-off-albums", true); !strings.Contains(s, "starts again") || !soon() {
+		t.Fatalf("its Go part left out at her start, turned on, and no start: %q", s)
+	}
+	if s := m.wireGo("t-off-albums", false); s != "" || soon() {
+		t.Fatalf("CONTROL: turned off with its Go part already not running: %q", s)
+	}
+	if s := m.wireGo("tuya", false); s != "" || soon() {
+		t.Fatalf("CONTROL: no Go part, and a start: %q", s)
+	}
+}
+
+type offFake struct{ appFake }
+
+func (offFake) Name() string { return "t-off-albums" }

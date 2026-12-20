@@ -438,6 +438,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	listed, settings := pluginList(c)
 	UseSignIn("google", GoogleSignIn(c)) // her Google sign-in, for a module that names it (signins.go: the token facility)
 	disabled := disabledAtStart(c)
+	goParts := map[string]bool{} // the plugins whose Go part her start wired (off: none)
 	var taskEmit atomic.Pointer[func(string, map[string]any)] // her tasks' events to her stream, once the dialogue is made
 	if c.Role != "" {
 		stdlog.Printf("role: %s is no longer read: the plugins installed decide her rules (the widest image among them)", c.Role)
@@ -537,7 +538,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	} else {
 		placeLine = homeLine(MapPath(c))
 	}
-	active := activePlugins(runtimePlugins, L, stdlog.Printf)
+	active := activePlugins(runtimePlugins, disabled, L, stdlog.Printf) // off: its Go part not wired either
+	for _, x := range active {
+		goParts[x.Name()] = true
+	}
 	for i := range active {
 		pluginEnv(&active[i].Env, c)
 	}
@@ -1025,6 +1029,8 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.settings = a.live.settingsNow
 		a.Market.choice = func() string { return premisesChoiceNow(c) }
 		a.Market.readsNow = func() map[string]bool { return a.voiceReads }
+		a.Market.goWired = func(n string) bool { return goParts[n] }
+		a.Market.goLinked = func(n string) bool { return slices.Contains(registry.Names(), n) }
 		a.Market.binder = func() (string, string, string) {
 			now := ""
 			if bound != nil {
