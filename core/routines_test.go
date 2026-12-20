@@ -237,3 +237,40 @@ func TestARoutinesWaitWakesItAndItGoesOn(t *testing.T) {
 	waitHeard(t, r.v, "Time's up: routine two")
 	homeCall(t, r.k, "home_routines", map[string]any{"intent": "OFF", "name": "steps"})
 }
+
+// TestARoutineShowsTheWeather: a routine may hold a step that only shows something on her screens (RoutineShows: the
+// forecast graph at seven; the user, 2026-12-20: "Yes, let routines show the weather"). It is proposed, kept, and at
+// its moment the screen's tool is called with its own arguments only. CONTROL: a tool that is not one that shows
+// (a read, a plain function of hers) is still no step: "I have no card".
+func TestARoutineShowsTheWeather(t *testing.T) {
+	r := newRig(t, tasks.All)
+	if r.k.Routines == nil {
+		t.Skip("the composition has no routines member")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	shown := make(chan map[string]any, 2)
+	r.k.RoutineShows([]tasks.Tool{
+		{Name: "screen", Shows: true, Call: func(_ context.Context, a map[string]any) (string, string) {
+			shown <- a
+			return "done", "the forecast graph is on the screen"
+		}},
+		{Name: "weather", Bound: true, Call: func(context.Context, map[string]any) (string, string) { return "done", "sun" }},
+	})
+	bad := r.k.Call(ctx, "home_routines", map[string]any{"intent": "PROPOSE", "name": "forecast words", "minutes": 0.02,
+		"steps": `[{"card":"weather"}]`})
+	if bad.Status != "refused" || !strings.Contains(bad.Text, "no card weather") {
+		t.Fatalf("CONTROL: a read that shows nothing as a step: %s %q", bad.Status, bad.Text)
+	}
+	homeCall(t, r.k, "home_routines", map[string]any{"intent": "PROPOSE", "name": "Forecast", "minutes": 0.02,
+		"steps": `[{"card":"screen","show":"weather"}]`})
+	homeCall(t, r.k, "home_routines", map[string]any{"intent": "KEEP"})
+	select {
+	case a := <-shown:
+		if a["show"] != "weather" || a["routine"] != nil || a["consent"] != nil {
+			t.Fatalf("the screen was asked with %v", a)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("its moment came and nothing was shown")
+	}
+}

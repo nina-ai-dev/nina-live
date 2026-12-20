@@ -238,7 +238,9 @@ type Core struct {
 	pk          packages       // installed plugins' own rules (packages.go)
 	bridgeMu    sync.Mutex
 	bridges     map[string]map[string]bool // a package → its own reads (offered)
-	Routines    *routines.Host             // what she does by herself when its moment comes (catalog/domains/routines), when the composition has it
+	showsMu     sync.Mutex
+	shows       map[string]tasks.Tool // her tools that only show something on her screens: a routine's steps too (RoutineShows)
+	Routines    *routines.Host        // what she does by herself when its moment comes (catalog/domains/routines), when the composition has it
 	// View is the one view port: the rules' lines, the world's, the services' and what she is to say
 	// on her own reach the voice and the tasks through it (view/)
 	View   *view.Port
@@ -405,6 +407,9 @@ func Open(ctx context.Context, c Config) (*Core, error) {
 				go k.routinesContext() // the host's lock is held here
 			}, past)
 			k.Routines.Card = func(card string) bool {
+				if _, ok := k.shownBy(card); ok { // one that only shows something on her screens (RoutineShows)
+					return true
+				}
 				_, err := metishome.ToolFor(c.Root, strings.TrimPrefix(card, "home_"))
 				return err == nil && strings.HasPrefix(card, "home_")
 			}
@@ -1111,8 +1116,36 @@ func (k *Core) standing(o routines.Origin, card string, args map[string]any) (st
 	if o.Consent != "" {
 		args["consent"] = o.Consent
 	}
+	if t, ok := k.shownBy(card); ok { // it only shows something on her screens: no deed, no card's rules to ask
+		delete(args, "routine")
+		delete(args, "consent")
+		return t.Call(ctx, args)
+	}
 	out := k.Home.Call(metishome.WithRole(ctx, FromStanding), card, args)
 	return out.Status, out.Text
+}
+
+// RoutineShows: her tools that only show something on her screens (tasks.Tool.Shows: the forecast graph, photos,
+// videos), which a routine may hold as steps beside her home's cards (the user, 2026-12-20: "Yes, let routines show
+// the weather"). Given by her app once her tools are made; the others are left.
+func (k *Core) RoutineShows(ts []tasks.Tool) {
+	shows := map[string]tasks.Tool{}
+	for _, t := range ts {
+		if t.Shows && t.Call != nil {
+			shows[t.Name] = t
+		}
+	}
+	k.showsMu.Lock()
+	k.shows = shows
+	k.showsMu.Unlock()
+}
+
+// shownBy: the tool a routine's step names, when it is one that only shows (RoutineShows).
+func (k *Core) shownBy(card string) (tasks.Tool, bool) {
+	k.showsMu.Lock()
+	defer k.showsMu.Unlock()
+	t, ok := k.shows[card]
+	return t, ok
 }
 
 // RoutineButton is her Routines card's switch or remove ("on|off|forget <id>"): asked of the routines' card as any

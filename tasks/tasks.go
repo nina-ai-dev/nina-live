@@ -74,6 +74,9 @@ type Tool struct {
 	// what I say, she do the search and mix the result from the search into conversation"). Her voice's gate judges it
 	// as a card's call (act, evidence); a task's call (no force) is made as before.
 	Asked bool
+	// Shows: it only puts something on her screens (the forecast graph, photos, videos), no deed in the world: a
+	// routine may hold it as a step (the user, 2026-12-20: "Yes, let routines show the weather").
+	Shows bool
 }
 
 type readingKey struct{}

@@ -752,6 +752,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			stageLog("stage", d)
 		}
 	}))
+	k.RoutineShows(reads) // what only shows something on her screens: a routine may hold it as a step (the forecast at seven)
 	// memory and recall (core/memory.go): the world's taste and what was said and played, the voice's and the tasks'
 	reads = append(reads, k.Recall(), k.SurprisedTool())
 	if ct, ok := k.ConsiderTool(); ok { // the lift: what is said of the world, to her rules (core/loop.go)

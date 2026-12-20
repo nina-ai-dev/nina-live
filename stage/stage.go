@@ -23,7 +23,7 @@ import (
 const Steps = "steps"
 
 func Tool(yt registry.Videos, albums func(context.Context) ([]string, error), stage func(map[string]any)) tasks.Tool {
-	return tasks.Tool{Name: "screen", Domain: "screen",
+	return tasks.Tool{Name: "screen", Domain: "screen", Shows: true,
 		Description: "Show something large on Nina's screen, over its right side, until it is closed: videos (her own playlist; " +
 			"or a YouTube search, from any channel: query; or a playlist by its name: playlist), photos (the gallery, or an album " +
 			"by its name: album), the weather forecast as a graph (weather: whenever the person asks about the weather or the " +
