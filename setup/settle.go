@@ -15,13 +15,17 @@ import (
 	"time"
 )
 
-// Settle: the waits before each try again of a step Google has not propagated yet: three retries, 17 s in all.
+// Settle: the waits before each try again of a step Google has not propagated yet: three retries, 10 s of waits in all
+// (the maintainer, 2026-12-20: "3 retries within 10 seconds"; a try under way is never cut by them: each wait begins
+// when the try before it has answered, and only her check's own limit, 20 s, ends one).
 // Google's operations are already polled to done before (a project, a batchEnable, a key): what is left is the
 // propagation of the owner's permission and of the service's state to Google's front ends, seen live at 1 to 3 s
 // (2026-12-05: an operation refused at +2 s answered at +3 s); Google's own words are "may take a few minutes". 2 s
-// covers the common case, 5 s and 10 s the slow one; past that the person is told what is not ready yet, per
-// service, and Check tries again (nothing is made twice).
-var Settle = []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second}
+// covers the common case, 3 s and 6 s the slow one; past that the person is told what is not ready yet, per
+// service, and Check tries again (nothing is made twice). Before 2026-12-20 they were 2, 5 and 10 s: 17 s, more than
+// her check's 15 s, so an invalid key retried after a sign-in left her services no time, each "context deadline
+// exceeded" (the maintainer's tablet).
+var Settle = []time.Duration{1 * time.Second, 3 * time.Second, 6 * time.Second}
 
 // Sleeper waits d, or less when ctx ends first (its error then).
 type Sleeper func(ctx context.Context, d time.Duration) error

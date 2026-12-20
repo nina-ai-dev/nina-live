@@ -230,6 +230,18 @@ func googleStatus(ctx context.Context, s *gs) setup.Result {
 	var parts []string
 	ok := true
 	signedIn := false
+	made := false // her keys made in the person's projects (said even once Gemini no longer needs choosing)
+	if t := s.store().Token(); t != nil && len(t.Projects) > 0 {
+		made = true
+	}
+	// her keys checked beside her sign-in and her services, not before them: a key Google still settles (or one
+	// refused, retried while her sign-in is fresh) waits up to Settle's 10 s, and her services are not left the
+	// time that remains (the maintainer's tablet, 2026-12-20: every service "context deadline exceeded")
+	var keys chan setup.Result
+	if s.needsCloud() || made {
+		keys = make(chan setup.Result, 1)
+		go func() { keys <- s.keysWork(ctx) }()
+	}
 	if s.needsSignIn() {
 		s.learnAccount(ctx) // an old sign-in: whose account, before the row says "signed in as …"
 		h := s.store().Health(ctx)
@@ -244,13 +256,19 @@ func googleStatus(ctx context.Context, s *gs) setup.Result {
 		}
 	}
 	var each []setup.Part // per part: her keys, her services (ready, not ready yet, refused)
-	made := false         // her keys made in the person's projects (said even once Gemini no longer needs choosing)
-	if t := s.store().Token(); t != nil && len(t.Projects) > 0 {
-		made = true
+	// her keys' place in the row, kept while her services are checked (keysAt: their words' index, keysEach: their
+	// parts'); filled when they have answered, before the row is said
+	keysAt, keysEach := -1, 0
+	if keys != nil { // her keys (made in the person's projects; an older install's own)
+		keysAt, keysEach = len(parts), len(each)
+		parts = append(parts, "")
 	}
-	if s.needsCloud() || made { // her keys (made in the person's projects; an older install's own)
-		r := s.keysWork(ctx)
-		each = append(each, r.Parts...)
+	keysIn := func() {
+		if keysAt < 0 {
+			return
+		}
+		r := <-keys
+		each = append(each[:keysEach], append(append([]setup.Part{}, r.Parts...), each[keysEach:]...)...)
 		d := r.Detail
 		if t := s.store().Token(); r.OK && t != nil && len(t.Projects) > 0 {
 			var ids []string
@@ -263,11 +281,13 @@ func googleStatus(ctx context.Context, s *gs) setup.Result {
 		} else if !r.OK && setup.ReadKey(s.tasksKeyPath()) == "" && setup.ReadKey(s.P.Gemini) == "" {
 			d = "her keys not made yet"
 		}
-		parts = append(parts, d)
+		parts[keysAt] = d
 		ok = ok && r.OK
+		keysAt = -1
 	}
 	if signedIn && setup.Asked(ctx) { // the person's "Check all again": what is not ready put right, then said
 		if d, said := s.repairCloud(ctx); said {
+			keysIn()
 			return setup.Result{Detail: strings.Join(append(parts, d), "; "), Parts: each}
 		}
 	}
@@ -287,6 +307,7 @@ func googleStatus(ctx context.Context, s *gs) setup.Result {
 			ok = ok && r.OK
 		}
 	}
+	keysIn()
 	if len(parts) == 0 {
 		return setup.Result{Detail: "no Google service chosen"}
 	}

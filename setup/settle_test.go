@@ -27,13 +27,13 @@ func (c *clock) total() (t time.Duration) {
 	return t
 }
 
-// The maintainer, 2026-12-08: a step that depends on what Google just made is tried again three times (2 s, 5 s,
-// 10 s), and not at all after a real refusal; ctx ending stops the waits.
+// The maintainer, 2026-12-08: a step that depends on what Google just made is tried again three times (1 s, 3 s,
+// 6 s since 2026-12-20: 10 s in all), and not at all after a real refusal; ctx ending stops the waits.
 func TestRetryThreeTimes(t *testing.T) {
 	for _, c := range []struct {
 		fails, tries int
 		waited       time.Duration
-	}{{0, 1, 0}, {1, 2, 2 * time.Second}, {3, 4, 17 * time.Second}, {100, 4, 17 * time.Second}} {
+	}{{0, 1, 0}, {1, 2, 1 * time.Second}, {3, 4, 10 * time.Second}, {100, 4, 10 * time.Second}} {
 		var cl clock
 		n := 0
 		got := Retry(context.Background(), cl.sleep, nil, func() bool { n++; return n <= c.fails })
@@ -77,8 +77,8 @@ func TestPropagatingOrRefused(t *testing.T) {
 	}
 }
 
-// A Gemini key just made: Google answers API_KEY_INVALID for its first calls, then it works (three calls, 2 s and
-// 5 s waited); a key that never settles: four calls, 17 s, the refusal said; a key refused for good (its project's
+// A Gemini key just made: Google answers API_KEY_INVALID for its first calls, then it works (three calls, 1 s and
+// 3 s waited); a key that never settles: four calls, 10 s, the refusal said; a key refused for good (its project's
 // billing): one call. The key is never in what is said.
 func TestAGeminiKeyJustMade(t *testing.T) {
 	var calls, refuse int32
@@ -104,12 +104,12 @@ func TestAGeminiKeyJustMade(t *testing.T) {
 	const key = "AIza-just-made"
 	refuse = 2
 	r, later, tries := CheckGeminiSettled(context.Background(), s, key, nil)
-	if !r.OK || later || tries != 3 || calls != 3 || cl.total() != 7*time.Second {
+	if !r.OK || later || tries != 3 || calls != 3 || cl.total() != 4*time.Second {
 		t.Fatalf("settles: %+v, %d tries, %d calls, waited %v", r, tries, calls, cl.waits)
 	}
 	calls, refuse, cl.waits = 0, 100, nil
 	r, later, tries = CheckGeminiSettled(context.Background(), s, key, nil)
-	if r.OK || !later || tries != 4 || calls != 4 || cl.total() != 17*time.Second || !strings.Contains(r.Detail, "API_KEY_INVALID") && !strings.Contains(r.Detail, "API key not valid") {
+	if r.OK || !later || tries != 4 || calls != 4 || cl.total() != 10*time.Second || !strings.Contains(r.Detail, "API_KEY_INVALID") && !strings.Contains(r.Detail, "API key not valid") {
 		t.Fatalf("never settles: %+v, %d tries, %d calls, waited %v", r, tries, calls, cl.waits)
 	}
 	calls, cl.waits = 0, nil

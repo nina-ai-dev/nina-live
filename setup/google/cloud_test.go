@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/nina-ai-dev/nina-live/setup"
+	creds "github.com/nina-ai-dev/nina-live/signin"
 )
 
 // cloud is Google Cloud for her cloud step (Resource Manager, Service Usage, API Keys), and a Calendar that records
@@ -551,14 +552,14 @@ func TestTheSpousesNewProjectSettles(t *testing.T) {
 		!strings.Contains(d, "Calendar") {
 		t.Fatalf("the cloud step: %v", r)
 	}
-	// her keys 2+5 s each, Calendar 2+5 s, Tasks 2+5+10 s, Photos none, Gmail 2+5 s: 45 s, never waited here (her row's own check,
+	// her keys 1+3 s each, Calendar 1+3 s, Tasks 1+3+6 s, Photos none, Gmail 1+3 s: 26 s, never waited here (her row's own check,
 	// right after, may add its own)
-	if w := cl.total(); w < 45*time.Second {
+	if w := cl.total(); w < 26*time.Second {
 		t.Errorf("waited %v", w)
 	}
 	cl.mu.Lock()
 	for _, w := range cl.waits {
-		if w != 2*time.Second && w != 5*time.Second && w != 10*time.Second {
+		if w != 1*time.Second && w != 3*time.Second && w != 6*time.Second {
 			t.Errorf("a wait of %v", w)
 		}
 	}
@@ -586,8 +587,52 @@ func TestNotFreshNoWaits(t *testing.T) {
 	gOf[s].cloud.mu.Lock()
 	gOf[s].cloud.made = time.Now()
 	gOf[s].cloud.mu.Unlock()
-	if r := gOf[s].on(s).keysWork(context.Background()); r.OK || cl.total() != 17*time.Second {
+	if r := gOf[s].on(s).keysWork(context.Background()); r.OK || cl.total() != 10*time.Second {
 		t.Fatalf("CONTROL: fresh: %v, waited %v", r, cl.total())
+	}
+}
+
+// The maintainer's tablet, 2026-12-20: signed in again (her checks fresh), a YouTube key Google refuses ("API key not
+// valid") was tried again while it might still be settling, and its waits (then 17 s) outlasted her check's limit
+// (then 15 s): Calendar, Tasks, Photos, Gmail, Drive and Contacts were each checked only after, with no time left, and
+// each said "context deadline exceeded". Her keys are checked beside her services now: the refused key is said as
+// refused, and her services as they are. The waits and the limit made short and real here (100 ms each, a 250 ms
+// limit): her keys' retries alone outlast it. CONTROL: her keys checked before her services, Calendar is not reached in
+// time and the test fails.
+func TestARefusedKeyLeavesHerServicesTheirTime(t *testing.T) {
+	s, dir, _ := machine(t, strings.Join(Scopes, " "))
+	tok, _ := json.Marshal(creds.Token{ClientID: "id-1.apps", ClientSecret: "sec-1", RefreshToken: "the-refresh",
+		Scopes: Scopes, Account: "person@example.com", Granted: time.Now()}) // signed in just now: fresh
+	os.WriteFile(filepath.Join(dir, "google-token.json"), tok, 0o600)
+	os.WriteFile(s.P.YouTube, []byte("AIza-stale\n"), 0o600) // Google: "API key not valid"
+	gOf[s].Choose([]string{"calendar", "youtube"})
+	s.Sleep, s.Waits = nil, []time.Duration{100 * time.Millisecond, 100 * time.Millisecond, 100 * time.Millisecond}
+	limit := setup.CheckLimit
+	setup.CheckLimit = 250 * time.Millisecond
+	t.Cleanup(func() { setup.CheckLimit = limit })
+	do(t, s, "setup_status", "")
+	var parts map[string]map[string]any
+	for _, e := range view(s)["integrations"].([]any) {
+		m := e.(map[string]any)
+		if m["id"] != "google" {
+			continue
+		}
+		st := m["status"].(map[string]any)
+		parts = map[string]map[string]any{}
+		ps, _ := st["parts"].([]any)
+		for _, p := range ps {
+			pm := p.(map[string]any)
+			parts[fmt.Sprint(pm["id"])] = pm
+		}
+		if d := fmt.Sprint(st["detail"]); strings.Contains(d, "deadline exceeded") || strings.Contains(d, "AIza-stale") {
+			t.Errorf("her row: %s", d)
+		}
+	}
+	if p := parts["calendar"]; p == nil || p["ok"] != true {
+		t.Errorf("Calendar: %v (every part: %v)", p, parts)
+	}
+	if p := parts["youtube_key"]; p == nil || p["ok"] == true || !strings.Contains(fmt.Sprint(p["detail"]), "API key not valid") {
+		t.Errorf("YouTube's key: %v", p)
 	}
 }
 

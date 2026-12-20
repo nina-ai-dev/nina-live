@@ -507,6 +507,10 @@ func WithAsked(ctx context.Context) context.Context { return context.WithValue(c
 // Asked: the check is one the person asked for (WithAsked).
 func Asked(ctx context.Context) bool { v, _ := ctx.Value(askedKey{}).(bool); return v }
 
+// CheckLimit: how long one integration's check may take in all (the maintainer, 2026-12-20: "20 seconds limit, it's
+// reasonable"): its keys' retries (Settle: 10 s of waits) and its services, checked side by side, fit in it.
+var CheckLimit = 20 * time.Second
+
 func (s *Setup) Refresh(ctx context.Context) {
 	var wg sync.WaitGroup
 	out := make([]Result, len(s.List))
@@ -514,7 +518,7 @@ func (s *Setup) Refresh(ctx context.Context) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			c, cancel := context.WithTimeout(ctx, 15*time.Second)
+			c, cancel := context.WithTimeout(ctx, CheckLimit)
 			defer cancel()
 			out[i] = s.statusOf(c, &s.List[i])
 		}(i)
