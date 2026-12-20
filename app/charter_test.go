@@ -39,8 +39,10 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 	vs := string(v)
 	shared := vs[strings.Index(vs, "- step: they asked"):strings.Index(vs, "Name the act the turn was")]
 	shared += vs[strings.Index(vs, "Name the act the turn was") : strings.Index(vs, "and leave `it` out.\n")+len("and leave `it` out.\n")]
-	// and a yes to her own offer asks for it (Pascal, 2026-12-18: "Yes, keep it." was named a statement, and KEEP refused)
-	today = strings.Replace(today, "- request: they want it, now.\n", "- request: they want it, now (or wish it: \"I would like\", \"I want\"), or they say yes to what you offered or asked them (\"yes, keep it\", \"sure, go ahead\"): their yes to your own question asks for it.\n", 1)
+	// and a yes to her own offer asks for it (Pascal, 2026-12-18: "Yes, keep it." was named a statement, and KEEP refused);
+	// and an ask for later is a request (claudia, Pocket 198, S8c, 2026-12-20: "Remind me next time to call the invented
+	// plumber." was named a statement, refused, and never called again: "now" left out what is asked for later)
+	today = strings.Replace(today, "- request: they want it, now.\n", "- request: they ask for it, for now or for later (\"remind me next time\", \"wake me at seven\"), or wish it (\"I would like\", \"I want\"), or they say yes to what you offered or asked them (\"yes, keep it\", \"sure, go ahead\"): their yes to your own question asks for it.\n", 1)
 	today = strings.Replace(today, "Name the act the turn was, never the one that gets a thing done.\n", shared, 1)
 	// and "go to sleep" said to her is about her (Pascal, 2026-12-14: it set the home's night scene)
 	today = strings.Replace(today, "a request for the night scene where that card is available.", "a request for the night scene where that card is available; \"go to sleep\" or \"sleep now\" said to you is about you, never the home: it changes nothing.", 1)
