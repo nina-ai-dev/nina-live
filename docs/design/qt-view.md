@@ -1,13 +1,24 @@
-# Her screens on Qt: one presenter, pluggable views (proposed, 2026-12-21)
+# Her screens on Qt: her core the presenter, two transports (proposed, 2026-12-21)
 
 The user, 2026-12-20: *"Okay, we have quite stable test suite. do small refactoring. to deploy Nina into AGL linux with
 QT interface. we need to refactor separates view from presentation. Then we can replace config cards and her view
 deploy into car infotainment system. do analyze what it means and how we can do it. Right now everything is in web view
 and model presenter is JavaScript. How would we change architecture to replace web view with Qt based UI?"*
 
-And, the same evening: *"Also, I would prefer that communication protocol, now abstracted as JSON, can be pluggable,
-that on the Qt platform we can reuse OpenQT transport. between presenter and view."* The car integrator's requirements, below,
-settle it: the Qt side is the integrator's own adapter.
+How it was settled, the same night (the user's words):
+
+- *"Also, I would prefer that communication protocol, now abstracted as JSON, can be pluggable, that on the Qt
+  platform we can reuse OpenQT transport. between presenter and view."*
+- The car integrator's requirements for the presenter (NPR-01..12, below): *"extra thing you can ignore, but just for
+  your information, please try to comply."*
+- *"move the presenter into Nina's core - as we figured out now, the automatic grade Linux new version relies on gRPC
+  and protobuf. So we have to sync representation, but the transport is the same as currently can be used by our web
+  view."*
+- *"gRPC and proto both are pluggable in the presenter. Can you do this? quite happy with our HTTP and JSON right now.
+  No need to redesign everything."*
+- *"Actually, we can keep both adapters, and we can do the choice in the compilation time. It's almost the same like
+  Nina core and Nina UI separation. Nina core still keeping the HTTPS session that we can view it in the browser. So
+  this will be extremely useful for the testing."*
 
 It follows [screens-presenter.md](screens-presenter.md) (one presenter, two layouts), [one-screen.md](one-screen.md)
 (host and phone share the screens) and [plugin-cards.md](plugin-cards.md) (a plugin's cards, the catalog of
@@ -37,86 +48,58 @@ its plugin through her panel (`plugin_call`).
 
 **The Android app is already a second platform**: the same files in a WebView, with a bridge (`NinaApp`).
 
-## The goal
+## The design
 
-**A view draws and reports; the presenter owns the state and every decision; the protocol between them is typed and
-versioned, and its transports are plugged in, not built in.** A Qt (QML) view on AGL is then one more view beside the
-web and the phone, and needs no copy of the logic.
+**Her core is the presenter.** It keeps what her screens show and decides; a view draws it and reports what the
+person did. Nothing of this is redesigned: her panel's HTTP and JSON stay as they are.
 
-## The car integrator's requirements (2026-12-21)
-
-The car integration sent its requirements for the presenter the same night (the user: *"extra thing you can ignore,
-but just for your information, please try to comply"*). They are adopted here. Their main point: **Nina's
-presentation logic is independent of its transport and rendering technology**, and the integrator supplies its own
-transport adapters.
-
-**The presenter is its own process**, between her agent runtime and the views, with **two transport boundaries
-plugged in independently and working at the same time** (NPR-02, the most important):
+**Transports are her core's plugins, chosen when she is built.** Her panel's HTTP server is already a plugin of her
+core (fsttm-live `internal/plugin`: `plugin.Register("web", …)`, run with one `Host`: `Status`, `Prefs`, `SetPrefs`,
+`Subscribe`, `Do`, `Choices`, `Log`). A gRPC server is a second plugin on the same `Host`:
 
 ```
- Nina agent runtime (her core, Go): reasoning, conversation, tasks
-        │  semantic presentation interface
- ┌──────┴──────────────────────────────────────────────────────────┐
- │ Nina Presenter (a standalone process, externally supervised)    │
- │   presenter core: presentation state · lifecycle · interactions │
- │   system adapter (pluggable)          view adapter (pluggable)  │
- └──────┬──────────────────────────────────────┬───────────────────┘
-        │ e.g. the integrator's system bus      │ e.g. HTTP+SSE (web), the integrator's Qt RPC
- system orchestration (foreground,       renderers: web view, Pocket's WebView,
- attention, controls; the car's)         the integrator's Qt/QML
+ her core (Go): rules, tools, the presenter (plugin.Host)
+   ├── web plugin: HTTP + SSE + JSON       always built; a browser can look at any build (the tests use it)
+   └── grpc plugin: gRPC + protobuf        built with -tags grpc only (a car's Qt/QML head unit, through QtGrpc)
+ both at once when both are built; either client may come and go
 ```
 
-| ID | Requirement | In this design |
+**One representation.** The gRPC contract (fsttm-live `api/panel/v1/panel.proto`) mirrors the HTTP calls one for one,
+and each payload is the very JSON the HTTP answer carries, as a protobuf `Value`. So there is one model, kept once,
+seen through two transports: what a browser sees on her panel is what a head unit gets.
+
+| HTTP (web plugin) | gRPC (grpc plugin) |
+|---|---|
+| `GET /api/events` (SSE `ev`, `status`) | `Events() → stream Event{kind, data}` |
+| `GET /api/state`, `/api/conversation`, `/api/recent` | `State()`, `Conversation()`, `Recent()` |
+| `POST /api/do {action, arg}` | `Do(Action{action, arg})` |
+| `POST /api/prefs`, `/api/screen`, `/api/guest` | `Prefs(v)`, `Screen(v)`, `Guest(v)` |
+| `/api/audio` (WebSocket) | not carried: a head unit has her core's own audio |
+
+**On the browser side** her screens reach her panel only through `nina-port.js` (step 2): the one place that knows the
+transport, with `use(t)` for another.
+
+## The car integrator's requirements
+
+The integrator asked for the presenter to be independent of transport and rendering, with a system-facing and a
+view-facing transport plugged in at once (NPR-02, its main point). Where this design stands:
+
+| ID | Requirement | Here |
 |---|---|---|
-| NPR-01 | Transport-independent presenter core | the core is a Go package with no I/O; adapters call it |
-| NPR-02 | System-facing and view-facing transports, independently pluggable, concurrent | two adapter interfaces; each may have several instances at once |
-| NPR-03 | Standalone, externally supervised process | `nina-presenter` binary; start, graceful stop, readiness, restart by the supervisor |
-| NPR-04 | Versioned, typed contracts | one definition (`docs/protocol/presentation.yaml`), a version in every message |
-| NPR-05 | Asynchronous, non-blocking | every exchange a message; no call waits on a renderer |
-| NPR-06 | Full snapshot and incremental updates | `PresentationSnapshot` on (re)connection, `PresentationState` deltas with revisions |
-| NPR-07 | Session identity, revisions, correlation IDs, expiration | in every message's envelope |
-| NPR-08 | Reconnection, restart, stale-event rejection | a renderer reconnecting gets the snapshot; an event for an old revision or past its expiry is refused |
-| NPR-09 | Presentation requests apart from operation authority | a selection is an `InteractionEvent`; only an `ActionOutcome` says an operation happened |
-| NPR-10 | Headless; deterministic simulator | the core runs with mock adapters and injected events; contract tests |
-| NPR-11 | No mandatory GUI framework | no Qt, no browser in the presenter |
-| NPR-12 | External configuration, structured logging, health | a config file, JSON logs, `PresenterHealth` |
+| NPR-01 | Transport-independent presenter core | yes: the core knows `plugin.Host`, not HTTP or gRPC |
+| NPR-02 | Independently pluggable transports, at the same time | yes, at build time (web always, grpc by tag); a system-facing one is one more plugin |
+| NPR-03 | A standalone, supervised process | **no, by the user's decision**: the presenter is in her core; her core is the supervised process |
+| NPR-04 | Versioned, typed contracts | versioned (`panel.v1`); typed at the envelope, JSON inside (today's model) |
+| NPR-05 | Asynchronous, non-blocking | yes: a stream and unary calls |
+| NPR-06 | Snapshot and incremental updates | `State()` then `Events()`; a snapshot after reconnecting |
+| NPR-07, 08 | Session, revisions, correlation, expiry; stale events refused | later: the choice cards' `generation` is the start |
+| NPR-09 | Requests apart from operation authority | already: an action is a request; her core and the platform's services decide |
+| NPR-10 | Headless, deterministic simulator | yes: her core runs without a screen; nina-testing's fake panel |
+| NPR-11 | No mandatory GUI framework | yes: no Qt in her core; gRPC only with its tag |
+| NPR-12 | Configuration, structured logging, health | her config, her event log; health: plugin health's pattern |
 
-**The interface primitives** (proposed names, theirs), and what each is today:
-
-| Primitive | Direction | Today |
-|---|---|---|
-| `PresentationRequest` | Nina → system | her tools' screen events (`tool`, `view`, the `screen` tool): shown at once, unasked |
-| `PresentationDecision` | system → Nina | none: accepted, deferred or rejected by the car's foreground and attention arbitration |
-| `PresentationState` / `PresentationSnapshot` | presenter → view | the sticky facts (`/api/state`), `/api/screen`, `/api/conversation` |
-| `InteractionEvent` | view → presenter | `/api/do` actions; the choice cards already carry `card` and `generation` |
-| `PresentationFeedback` | view → presenter | partly: `shown`, `stage_closed`, `stage_audio` |
-| `ActionOutcome` | system → Nina | her tools' results, the domains' confirmed state |
-| `PresenterHealth` | presenter → supervisor | none (plugin health is the pattern) |
-
-**States of a presentation:** requested → accepted (or deferred, rejected) → applied → visible → dismissed, or
-failed. A request does not mean it was shown; a selection does not mean the operation it asks for succeeded.
-
-**What stays out of Nina's repositories:** the integrator's interface definitions and its system-bus adapter, its Qt
-RPC adapter and QML, its deployment manifest and supervisor configuration, attention arbitration and control
-bindings, the car's native service adapters, and its integration scenarios. Nina publishes the contract, the adapter
-extension points and **reference adapters** (HTTP+SSE for views, which her web screens use; a reference system
-adapter that accepts every request, for a home or a desk where nothing arbitrates).
-
-## The pluggable protocol
-
-**One definition, written once** (`docs/protocol/presentation.yaml`, proposed): the envelope (contract version,
-session, revision, correlation ID, expiry), the model's properties (the conversation, her status and prefs, the open
-card and the docked glyphs, the page, the plugins and their cards), the events, the interactions (each `/api/do`
-action with its argument's type) and the feedback. From it:
-
-- **JSON** (the reference adapters'): the JSON schema each message is checked against, in nina-testing's fake panel
-  and in the presenter's contract tests. Today's wire is its first version.
-- **Any other transport** is the adapter author's: the integrator generates its own interface definitions and its Qt
-  side from the same definition. Nina does not depend on Qt, its RPC or the car's bus.
-- **The port** in the browser (`nina-port.js`, step 2) is the web renderer's client of the view adapter.
-
-**The audio does not cross the presentation contract.** On the head unit her runtime has the car's microphone and
-speakers; the views only draw. The audio socket stays for a screen away from her (the phone, the tailnet).
+What stays the integrator's: its Qt/QML renderer and its system-side adapters, its deployment and supervision, its
+attention arbitration and control bindings.
 
 ## Config cards become data
 
@@ -134,27 +117,19 @@ of the screen model (`driving: true` in the model; her rules choose), never by t
 
 ## Steps, each checked by the suite before the next
 
-1. **The protocol written down.** `view.yaml` from today's panel; JSON schemas generated; the fake panel and her
-   panel's tests check every event and action against them. *Small.*
-2. **Every view through the presenter's port** (nina-kiosk `nina-port.js`, 2026-12-21, branch
-   `refactor/view-presenter`). No view builds her panel's URL, opens a stream or posts by itself. The transport is
-   pluggable (`use(t)`: `{stream, call, socket}`). A unit test fails on any direct call outside the port. No change of
-   look. *Small; done on the branch, see below.*
-3. **The presenter pure.** No `window`, DOM or audio inside it, only behind platform adapters (browser, `NinaApp`,
-   Qt). It then runs under node without a browser. *Small to medium.*
-4. **The presenter process.** `nina-presenter`: the core (state, lifecycle, the envelope's rules, stale and expired
-   events refused) as a Go package with no I/O; the two adapter interfaces; the reference adapters (HTTP+SSE views,
-   accept-all system); config, JSON logs, health, graceful stop. Contract tests on mock adapters, headless, with
-   injected events. Her runtime sends `PresentationRequest`s to it instead of screen events; the web screens connect
-   to its view adapter; the JS presenter becomes the web renderer's adapter. *Medium to large.*
-5. **Config cards as data.** The web draws the trees first, with the same look (screenshot tests). Then each plugin
-   moves over, smallest first: host, prana, tuya, kitchen, communication. *Medium to large.*
-6. **The car.** The integrator builds its system-bus and Qt RPC adapters and its QML renderer against the contract;
-   Nina's side is the contract tests they run, and a desktop check that both adapter kinds work at once (the web view
-   and a second view adapter, one disconnecting while the other stays). *Theirs; ours to support.*
+1. **The gRPC contract**, mirroring her panel's HTTP (fsttm-live `api/panel/v1/panel.proto`, branch `panel/grpc`).
+   *Small; written.*
+2. **Every view through one port** (nina-kiosk `nina-port.js`, branch `refactor/view-presenter`). *Small; done, below.*
+3. **The grpc plugin** (fsttm-live, `//go:build grpc`): `Events` from `Host.Subscribe`, the calls answered by the same
+   code as the HTTP ones, so the JSON is the same; a test that a call answers the same over both. A default build is
+   unchanged. *Small to medium.*
+4. **What her screens show, kept in her core** (screens-presenter.md steps 2-3): the open card, the docked ones, the
+   page, so a view that connects (a browser, a head unit) draws the same. *Medium.*
+5. **Config cards as data** (above). *Medium to large.*
+6. **The car**: the integrator's Qt/QML client on the grpc plugin; a desktop check with a browser and a gRPC client
+   at once, one leaving while the other stays. *Theirs; ours to support.*
 
-A shortcut for a first demo in a car: AGL can show today's web screens in a Qt WebEngine view, with no refactoring.
-That separates nothing, so it is a stopgap, not step 6.
+A shortcut for a first demo in a car: AGL can show today's web screens in a Qt WebEngine view, with no change.
 
 ## Step 2, as done (nina-kiosk `refactor/view-presenter`)
 
@@ -175,9 +150,9 @@ voice project alone 123 of 123 twice, and the settings and slot tests alone 17 o
 
 ## Open questions
 
-- **The Qt transport** is the integrator's adapter (their Qt RPC), not Nina's choice: the earlier reading of "OpenQT
-  transport" as Qt Remote Objects is no longer Nina's to decide.
-- **AGL's UI**: AGL's recent demo images ship a Flutter home screen beside the Qt one (from memory, to check). Which
-  release and which home screen do we target, and how does its app framework launch an app?
-- **Where her core runs**: on the head unit (local audio, the Qt view draws only), or elsewhere (the audio over the
+- **AGL's UI**: which release and which home screen (Qt or Flutter) do we target, and how does its app framework
+  launch an app?
+- **Where her core runs**: on the head unit (local audio; the view draws only), or elsewhere (the audio over the
   socket, as for the phone)?
+- **The contract's licence**: `panel.proto` is in fsttm-live; an integrator generating code from it may want it under
+  a permissive licence.
