@@ -1025,7 +1025,6 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.settings = a.live.settingsNow
 		a.Market.choice = func() string { return premisesChoiceNow(c) }
 		a.Market.readsNow = func() map[string]bool { return a.voiceReads }
-		a.Market.offered = liveOffer(procsOf, true) // her voice's facilities while a plugin provides them
 		a.Market.binder = func() (string, string, string) {
 			now := ""
 			if bound != nil {

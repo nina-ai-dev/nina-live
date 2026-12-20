@@ -39,9 +39,6 @@ type marketUI struct {
 	// readsNow: the names of her voice's plugin reads, as her start made them (pluginreads.go): a plugin installed or
 	// turned on with a read not among them is her voice's only from a start (wireReads)
 	readsNow func() map[string]bool
-	// offered: whether her voice is offered one of her facilities now (liveOffer: news, mail, contacts while a plugin
-	// provides them): one the new plugin brings, not offered before it, is hers only from a new session (wireReads)
-	offered   func(string) bool
 	binder    func() (now, next, called string)                      // the plugin whose image she runs, and the one her next start would run ("": her own)
 	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
 	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
@@ -206,7 +203,6 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 		if action == "plugin_enable" {
 			f = m.enable
 		}
-		before := m.offeredNow() // her facilities offered before it is on (wireReads)
 		if f == nil {
 			err = fmt.Errorf("%s: not while she runs here", action)
 		} else if err = f(arg); err == nil {
@@ -214,7 +210,7 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			if p := m.procsNow(); action == "plugin_enable" && p != nil && p.sup(arg) != nil {
 				w := m.wireHome(arg, p.sup(arg).proc.Home) // off at her start: not in her home (its skills: found at each use)
 				if w == "" {
-					w = m.wireReads(p.sup(arg).proc, true, before)
+					w = m.wireReads(p.sup(arg).proc, true)
 				}
 				said += w
 			}
@@ -388,7 +384,6 @@ func (m *marketUI) bring(spec string) string {
 // binds) wait for her next start.
 func (m *marketUI) install(spec string) (string, error) {
 	name, _, _ := strings.Cut(spec, "@")
-	before := m.offeredNow()
 	if at := m.listedElsewhere(name); at != "" && m.shipped[name] {
 		// a plugin she ships (her personality): its later version installed runs in its place from her start (plugins.go
 		// withInstalled), so she starts again now; the same or an earlier one waits beside it
@@ -461,7 +456,7 @@ func (m *marketUI) install(spec string) (string, error) {
 	if w := m.wireHome(in.Name, ok && proc.Home); w != "" {
 		return said + w, nil // her start wires its skills too
 	}
-	if w := m.wireReads(proc, ok, before); w != "" {
+	if w := m.wireReads(proc, ok); w != "" {
 		return said + w, nil
 	}
 	return said, nil // its skills: found among her running plugins at each use (skills.go liveSkill), no restart
@@ -548,8 +543,11 @@ func (m *marketUI) wireHome(name string, home bool) string {
 // wireReads: a plugin installed, upgraded or turned on while she runs whose reads (read: true, pluginreads.go) are not
 // her voice's yet: her voice's tools are declared from her start, so she starts again by herself, a few seconds on, as
 // wireHome does (baseline T1, 2026-12-19: kitchen installed on a running Nina, her pantry question still handed to her
-// tasks and left). What is said; "" when its reads are hers already, or it has none.
-func (m *marketUI) wireReads(proc Process, ok bool, before map[string]bool) string {
+// tasks and left). What is said; "" when its reads are hers already, or it has none. A facility of hers it provides
+// (news, mail, contacts) starts nothing: those tools are declared from her start and offered while a plugin provides
+// them, and her voice's session follows what is offered at its next turn (fsttm-live Voice.Offer; the user,
+// 2026-12-20: the tablet started again at Google's install).
+func (m *marketUI) wireReads(proc Process, ok bool) string {
 	if !ok {
 		return ""
 	}
@@ -563,14 +561,6 @@ func (m *marketUI) wireReads(proc Process, ok bool, before map[string]bool) stri
 			}
 		}
 	}
-	// a facility of hers it provides (news, mail, contacts), not offered to her voice before it came: her session's
-	// tools are declared at its start (Pocket 185: feeds installed in a session, "news" never offered, the question
-	// handed on and refused)
-	for f, has := range facilities(proc.Provides) {
-		if has && before != nil && !before[f] {
-			missing = true
-		}
-	}
 	if !missing {
 		return ""
 	}
@@ -581,22 +571,6 @@ func (m *marketUI) wireReads(proc Process, ok bool, before map[string]bool) stri
 	return "; she starts again in a few seconds, to take its reads"
 }
 
-// facilities: her voice's facilities a plugin's provides: gives (liveOffer's names).
-func facilities(p Provides) map[string]bool {
-	return map[string]bool{"news": hasNewsNow(p), "mail": hasMailNow(p), "contacts": len(p.Contacts) > 0}
-}
-
-// offeredNow: which of her facilities her voice is offered now (nil: unknown here).
-func (m *marketUI) offeredNow() map[string]bool {
-	if m.offered == nil {
-		return nil
-	}
-	out := map[string]bool{}
-	for f := range facilities(Provides{}) {
-		out[f] = m.offered(f)
-	}
-	return out
-}
 
 // rollback puts a plugin's previous version back (its process, if it runs, started at it; not ready: the newer one
 // again).

@@ -100,25 +100,26 @@ func TestAPluginsNewReadStartsHerAgain(t *testing.T) {
 		}
 	}
 	kitchen := Process{Tools: []wasmplug.Tool{{Name: "kitchen_stock", Read: true}, {Name: "kitchen_add"}}}
-	if s := m.wireReads(kitchen, true, nil); !strings.Contains(s, "starts again") || !soon() {
+	if s := m.wireReads(kitchen, true); !strings.Contains(s, "starts again") || !soon() {
 		t.Fatalf("a new read: %q, or no start", s)
 	}
 	host := Process{Tools: []wasmplug.Tool{{Name: "host_temperature", Read: true}}}
-	if s := m.wireReads(host, true, nil); s != "" || soon() {
+	if s := m.wireReads(host, true); s != "" || soon() {
 		t.Fatalf("its read is hers already: %q, or a start", s)
 	}
 	none := Process{Tools: []wasmplug.Tool{{Name: "tuya_control"}}}
-	if s := m.wireReads(none, true, nil); s != "" || soon() {
+	if s := m.wireReads(none, true); s != "" || soon() {
 		t.Fatalf("no reads: %q, or a start", s)
 	}
 }
 
-// A plugin that provides one of her facilities (news) not offered to her voice before it came makes her start again,
-// her session's tools being declared at its start (Pocket 185: feeds installed, "news" never offered); CONTROL: one
-// already offered (another plugin provides news) does not.
-func TestAFacilityNotOfferedBeforeStartsHerAgain(t *testing.T) {
+// A plugin that provides one of her facilities (news, mail, contacts: Google's) starts nothing at its install: those
+// tools are declared from her start and offered while a plugin provides them, and her voice's session follows at its
+// next turn (fsttm-live Voice.Offer; the user, 2026-12-20: the tablet started again at Google's install). CONTROL: a
+// read her voice does not have yet still starts her again.
+func TestAFacilityStartsNothing(t *testing.T) {
 	restarted := make(chan struct{}, 4)
-	m := &marketUI{restart: func() { restarted <- struct{}{} }}
+	m := &marketUI{restart: func() { restarted <- struct{}{} }, readsNow: func() map[string]bool { return map[string]bool{} }}
 	old := HomeRestartAfter
 	HomeRestartAfter = 0
 	defer func() { HomeRestartAfter = old }()
@@ -130,12 +131,13 @@ func TestAFacilityNotOfferedBeforeStartsHerAgain(t *testing.T) {
 			return false
 		}
 	}
-	feeds := Process{Provides: Provides{News: []string{"headlines"}}}
-	if s := m.wireReads(feeds, true, map[string]bool{"news": false, "mail": true, "contacts": true}); !strings.Contains(s, "starts again") || !soon() {
-		t.Fatalf("news not offered before: %q, or no start", s)
+	google := Process{Provides: Provides{Mail: []string{"read", "draft"}, Contacts: []string{"find", "read"}, News: []string{"headlines"}}}
+	if s := m.wireReads(google, true); s != "" || soon() {
+		t.Fatalf("a facility made her start again: %q", s)
 	}
-	if s := m.wireReads(feeds, true, map[string]bool{"news": true}); s != "" || soon() {
-		t.Fatalf("CONTROL: news offered already: %q, or a start", s)
+	kitchen := Process{Tools: []wasmplug.Tool{{Name: "kitchen_stock", Read: true}}}
+	if s := m.wireReads(kitchen, true); !strings.Contains(s, "starts again") || !soon() {
+		t.Fatalf("CONTROL: a read not hers yet, and no start: %q", s)
 	}
 }
 
@@ -148,11 +150,12 @@ func TestHerVoiceIsToldOfAStartAboutToCome(t *testing.T) {
 	old := HomeRestartAfter
 	HomeRestartAfter = 0
 	defer func() { HomeRestartAfter = old }()
-	if s := m.wireReads(Process{Tools: []wasmplug.Tool{{Name: "kitchen_items"}}}, true, nil); s != "" || told != 0 {
+	if s := m.wireReads(Process{Tools: []wasmplug.Tool{{Name: "kitchen_items"}}}, true); s != "" || told != 0 {
 		t.Fatalf("CONTROL: no read, nothing told: %q, told %d", s, told)
 	}
-	feeds := Process{Provides: Provides{News: []string{"headlines"}}}
-	if s := m.wireReads(feeds, true, map[string]bool{"news": false}); !strings.Contains(s, "starts again") || told != 1 {
+	m.readsNow = func() map[string]bool { return map[string]bool{} }
+	pantry := Process{Tools: []wasmplug.Tool{{Name: "kitchen_stock", Read: true}}}
+	if s := m.wireReads(pantry, true); !strings.Contains(s, "starts again") || told != 1 {
 		t.Fatalf("a start to come: %q, told %d", s, told)
 	}
 	if !strings.Contains(restartingWords, "never say anything is done") {
