@@ -774,7 +774,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	reads = append(reads, k.MemoryTool())
 	// her plugins' reads (pluginreads.go): a tool a plugin marks read: true is her voice's own, with no task; given
 	// her voice only (her tasks have the plugin's tools as they are)
-	pr := pluginReads(runtimePlugins, disabled, procsOf, toolNames(reads))
+	pr := pluginReads(runtimePlugins, procsOf, toolNames(reads))
 	for _, t := range pr {
 		a.voiceReads[t.Name] = true
 	}
@@ -876,8 +876,10 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		tools = addChoiceTool(tools, a.gate.ShadowChoose(k.Home.ObserveChoice), false)
 	}
 	tools = withToolDiagnostics(tools, L, k.Cfg.Now)
-	tools.Offer = liveOffer(procsOf, photosLive) // a plugin's skills, declared to each voice session while it runs
-	if a.gate != nil {                           // a question's call refused names her reads offered now (dialoguegate Gate.Reads)
+	// a plugin's skills, declared to each voice session while it runs; its reads and its own rules' card while it is on
+	isOff := func(n string) bool { return a.live != nil && a.live.isOff(n) || a.live == nil && disabled[n] }
+	tools.Offer = bothOffer(liveOffer(procsOf, photosLive), pluginsOn(pr, isOff, k.PackageOn))
+	if a.gate != nil { // a question's call refused names her reads offered now (dialoguegate Gate.Reads)
 		a.gate.Reads = readsOffered(reads, tools)
 	}
 	// her charter, once her voice's tools are known: it names only those (cardsHad; the user, 2026-12-14: "There is no

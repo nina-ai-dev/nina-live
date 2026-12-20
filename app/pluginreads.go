@@ -26,13 +26,15 @@ import (
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
-// pluginReads: the reads of the listed plugins (not the disabled ones), in plugin then tool order; a name another tool
-// of hers has already (taken) is not given again.
-func pluginReads(listed []Plugin, disabled map[string]bool, procsOf func() *procs, taken func(string) bool) []tasks.Tool {
+// pluginReads: the reads of the listed plugins, those turned off too, in plugin then tool order; a name another tool of
+// hers has already (taken) is not given again. Each is offered to her voice only while its plugin is on (pluginsOn):
+// one turned on while she runs is hers from her next turn, with no start of hers again (the user, 2026-12-20: a
+// plugin's tools go with the plugin on, not with it installed).
+func pluginReads(listed []Plugin, procsOf func() *procs, taken func(string) bool) []tasks.Tool {
 	var out []tasks.Tool
 	seen := map[string]bool{}
 	for _, p := range listed {
-		if p.Path == "" || disabled[p.Name] {
+		if p.Path == "" {
 			continue
 		}
 		proc, _, ok, _ := pluginProcess(expand(p.Path))
@@ -77,6 +79,32 @@ func pluginRead(name, tool, description string, schema map[string]any, procsOf f
 			}
 			return "done", text
 		}}
+}
+
+// pluginsOn: whether her voice is offered a tool as its plugin stands now: a plugin's read (reads, its Domain the
+// plugin) or its own package's card (packageOn) only while that plugin is on; any other tool, yes. Her voice's session
+// follows it at its next turn (fsttm-live Voice.Offer: another set offered replaces the session, its context kept).
+func pluginsOn(reads []tasks.Tool, isOff func(plugin string) bool, packageOn func(tool string) (owned, on bool)) func(string) bool {
+	owner := map[string]string{}
+	for _, t := range reads {
+		owner[t.Name] = t.Domain
+	}
+	return func(name string) bool {
+		if p, ok := owner[name]; ok {
+			return !isOff(p)
+		}
+		if packageOn != nil {
+			if owned, on := packageOn(name); owned {
+				return on
+			}
+		}
+		return true
+	}
+}
+
+// bothOffer: offered by both.
+func bothOffer(a, b func(string) bool) func(string) bool {
+	return func(name string) bool { return a(name) && b(name) }
 }
 
 // toolNames: a lookup over tools' names.

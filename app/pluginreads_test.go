@@ -25,12 +25,11 @@ func fakeModule(t *testing.T, name, tools string) Plugin {
 }
 
 // A question needing a plugin's tool reaches it as her voice's own read (T1): a tool marked read is hers, Bound, by
-// its name; CONTROL: an unmarked tool, a disabled plugin's and a name she has already are not.
+// its name; CONTROL: an unmarked tool and a name she has already are not.
 func TestAPluginsReadIsHerVoicesOwn(t *testing.T) {
 	host := fakeModule(t, "host", "    - {name: host_temperature, description: \"How warm the machine is.\", read: true, input_schema: {type: object, properties: {}}}\n    - {name: host_reboot, description: \"Restart it.\"}\n")
-	off := fakeModule(t, "tuya", "    - {name: tuya_devices, description: \"The devices.\", read: true}\n")
 	dup := fakeModule(t, "feeds", "    - {name: news, description: \"Taken.\", read: true}\n")
-	got := pluginReads([]Plugin{host, off, dup}, map[string]bool{"tuya": true}, func() *procs { return nil }, func(n string) bool { return n == "news" })
+	got := pluginReads([]Plugin{host, dup}, func() *procs { return nil }, func(n string) bool { return n == "news" })
 	if len(got) != 1 || got[0].Name != "host_temperature" || !got[0].Bound || got[0].Domain != "host" {
 		t.Fatalf("reads: %+v", got)
 	}
@@ -43,6 +42,31 @@ func TestAPluginsReadIsHerVoicesOwn(t *testing.T) {
 	st, text := r.Call(context.Background(), nil)
 	if st != "error" || !strings.Contains(text, "host") {
 		t.Fatalf("not running: %s %q", st, text)
+	}
+}
+
+// A plugin's tools go with the plugin on, not with it installed (the user, 2026-12-20): a read of a plugin turned off
+// is made, so that turning it on needs no start of hers, but offered to her voice only while it is on; so is its own
+// package's card while its rules are loaded. CONTROL: a tool of no plugin's is offered either way.
+func TestAPluginsToolsAreOfferedWhileItIsOn(t *testing.T) {
+	tuya := fakeModule(t, "tuya", "    - {name: tuya_devices, description: \"The devices.\", read: true}\n")
+	reads := pluginReads([]Plugin{tuya}, func() *procs { return nil }, nil)
+	if len(reads) != 1 || reads[0].Name != "tuya_devices" {
+		t.Fatalf("a plugin turned off has no read to turn on: %+v", reads)
+	}
+	off := map[string]bool{"tuya": true}
+	loaded := false
+	pkg := func(tool string) (bool, bool) { return tool == "home_kitchen", loaded }
+	offer := pluginsOn(reads, func(p string) bool { return off[p] }, pkg)
+	if offer("tuya_devices") || offer("home_kitchen") {
+		t.Fatal("a plugin turned off, and its tools offered to her voice")
+	}
+	off["tuya"], loaded = false, true
+	if !offer("tuya_devices") || !offer("home_kitchen") {
+		t.Fatal("a plugin turned on, and its tools not offered")
+	}
+	if !offer("recall") {
+		t.Fatal("CONTROL: a tool of no plugin's was not offered")
 	}
 }
 

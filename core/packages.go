@@ -61,7 +61,7 @@ func (o *ownRules) report(string) ontolink.Frame {
 type packages struct {
 	mu     sync.Mutex
 	loaded map[string]*ownRules
-	cards  map[string]metishome.Tool // each card made once: kept when it is turned off (her voice's tools are fixed)
+	cards  map[string]metishome.Tool // each card made once: kept when it is turned off, and offered only while on (PackageOn)
 	order  []string
 	waits  map[string][2]string // a timer's subject → the procedure and the wait it carries (WaitOver at its ring)
 	going  map[string]string    // an open procedure of a package → its plugin's package (kept in her log: packages going)
@@ -260,6 +260,20 @@ func (k *Core) PackageCard(pp PluginPackage) error {
 		k.pk.cards[name] = card
 	}
 	return nil
+}
+
+// PackageOn: whether tool is the card of a plugin's own package (owned), and whether its rules are loaded now (on): a
+// card of a plugin turned off is not offered to her voice (app liveOffer; the user, 2026-12-20: a plugin's tools go
+// with the plugin on, not with it installed).
+func (k *Core) PackageOn(tool string) (owned, on bool) {
+	k.pk.mu.Lock()
+	defer k.pk.mu.Unlock()
+	for name, c := range k.pk.cards {
+		if c.Function.Name == tool {
+			return true, k.pk.loaded[name] != nil
+		}
+	}
+	return false, false
 }
 
 // UnloadPackage takes the package a plugin brought away (the plugin turned off, updated, uninstalled; named by the
