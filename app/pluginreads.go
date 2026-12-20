@@ -123,17 +123,21 @@ func contactsRead(procsOf func() *procs) tasks.Tool {
 	return tasks.Tool{Name: "contacts", Domain: "contacts", Bound: true,
 		Description: "The person's contacts (their WhatsApp book, their Google contacts: whichever of her plugins provide " +
 			"them): each entry's name, where it is from, a person or a group, the last four digits of a number. Words narrow " +
-			"it to entries they name (none: every entry, a group's members not listed). It only reads: call it for " +
+			"it to entries they name (none: every entry, a group's members not listed); from, to one book. A book's name " +
+			"(WhatsApp, Google) is never an entry's: it goes in from. It only reads: call it for " +
 			"\"who is in my contacts?\", \"do I have Ana's number?\".",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
-			"words": map[string]any{"type": "string", "description": "a name or part of one (none: all)"}}},
+			"words": map[string]any{"type": "string", "description": "a contact's name or part of one (none: all)"},
+			"from":  map[string]any{"type": "string", "description": "one book only: whatsapp or google (none: every book)"}}},
 		Call: func(ctx context.Context, args map[string]any) (string, string) {
 			p := procsOf()
 			if p == nil {
 				return "error", "Her contacts are not ready yet."
 			}
 			words, _ := args["words"].(string)
+			from, _ := args["from"].(string)
 			cs, unread := p.Contacts(ctx, strings.TrimSpace(words))
+			cs = fromBook(cs, from)
 			var b strings.Builder
 			// every entry: a book with no words gives a bounded few already (Google's favourites, the WhatsApp groups
 			// the person chose: contacts.go)
@@ -154,8 +158,28 @@ func contactsRead(procsOf func() *procs) tasks.Tool {
 				if words != "" {
 					return "done", fmt.Sprintf("No contact named %q. %s", words, b.String())
 				}
+				if strings.TrimSpace(from) != "" {
+					return "done", fmt.Sprintf("No contacts in her %s book. %s", strings.TrimSpace(from), b.String())
+				}
 				return "done", "No contacts in any book of hers. " + b.String()
 			}
 			return "done", b.String()
 		}}
+}
+
+// fromBook: the entries of one book (from: a part they are reached by, whatsapp or mail, or their plugin's name or part
+// of it, google; "": every book). A book's name was taken for a contact's (claudia, Pocket 193, 2026-12-20: "Who do I
+// have in my WhatsApp contacts?" asked for a contact named WhatsApp, and found none).
+func fromBook(cs []Contact, from string) []Contact {
+	f := strings.ToLower(strings.TrimSpace(from))
+	if f == "" {
+		return cs
+	}
+	var out []Contact
+	for _, c := range cs {
+		if strings.Contains(strings.ToLower(c.Provider), f) || slices.Contains(c.Parts, f) {
+			out = append(out, c)
+		}
+	}
+	return out
 }

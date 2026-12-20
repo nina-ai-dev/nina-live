@@ -174,3 +174,22 @@ func TestWhatBecameOfAnAnswerIsInHerContext(t *testing.T) {
 		t.Fatal("CONTROL: nothing answered, no line")
 	}
 }
+
+// One book of her contacts: a book's name picks the book, never a contact named so (Pocket 193, 2026-12-20: "Who do I
+// have in my WhatsApp contacts?" read as a contact named WhatsApp); CONTROL: no book named, every book's.
+func TestABooksNameIsTheBookNotAContact(t *testing.T) {
+	cs := []Contact{{Name: "Ana Invented", Provider: "communication", Parts: []string{"whatsapp"}},
+		{Name: "Bo Invented", Provider: "google-services", Parts: []string{"mail"}}}
+	if got := fromBook(cs, "WhatsApp"); len(got) != 1 || got[0].Name != "Ana Invented" {
+		t.Fatalf("the WhatsApp book: %+v", got)
+	}
+	if got := fromBook(cs, "google"); len(got) != 1 || got[0].Name != "Bo Invented" {
+		t.Fatalf("the Google book: %+v", got)
+	}
+	if got := fromBook(cs, ""); len(got) != 2 {
+		t.Fatalf("CONTROL: every book: %+v", got)
+	}
+	if p := contactsRead(nil).Parameters["properties"].(map[string]any); p["from"] == nil {
+		t.Fatal("no from on her contacts read")
+	}
+}
