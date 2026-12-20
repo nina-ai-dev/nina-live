@@ -39,6 +39,8 @@ type marketUI struct {
 	// readsNow: the names of her voice's plugin reads, as her start made them (pluginreads.go): a plugin installed or
 	// turned on with a read not among them is her voice's only from a start (wireReads)
 	readsNow func() map[string]bool
+	// addReads: a plugin's reads given to her voice while she runs (app.go); nil, or an error: she starts again instead
+	addReads func(name string, proc Process) error
 	// goWired: a plugin's Go part was wired at her start; goLinked: her binary carries one for it. Off is off (the user,
 	// 2026-12-20): a Go part is wired only at her start, so turning off one that runs, or on one that does not, starts
 	// her again (wireGo)
@@ -216,7 +218,7 @@ func (m *marketUI) Action(action, arg string) (bool, error) {
 			} else if p := m.procsNow(); action == "plugin_enable" && p != nil && p.sup(arg) != nil {
 				w := m.wireHome(arg, p.sup(arg).proc.Home) // off at her start: not in her home (its skills: found at each use)
 				if w == "" {
-					w = m.wireReads(p.sup(arg).proc, true)
+					w = m.wireReads(arg, p.sup(arg).proc, true)
 				}
 				said += w
 			}
@@ -462,7 +464,7 @@ func (m *marketUI) install(spec string) (string, error) {
 	if w := m.wireHome(in.Name, ok && proc.Home); w != "" {
 		return said + w, nil // her start wires its skills too
 	}
-	if w := m.wireReads(proc, ok); w != "" {
+	if w := m.wireReads(in.Name, proc, ok); w != "" {
 		return said + w, nil
 	}
 	return said, nil // its skills: found among her running plugins at each use (skills.go liveSkill), no restart
@@ -573,7 +575,7 @@ func (m *marketUI) wireHome(name string, home bool) string {
 // (news, mail, contacts) starts nothing: those tools are declared from her start and offered while a plugin provides
 // them, and her voice's session follows what is offered at its next turn (fsttm-live Voice.Offer; the user,
 // 2026-12-20: the tablet started again at Google's install).
-func (m *marketUI) wireReads(proc Process, ok bool) string {
+func (m *marketUI) wireReads(name string, proc Process, ok bool) string {
 	if !ok {
 		return ""
 	}
@@ -589,6 +591,13 @@ func (m *marketUI) wireReads(proc Process, ok bool) string {
 	}
 	if !missing {
 		return ""
+	}
+	if m.addReads != nil { // given to her voice while she runs, from its next turn (app.go addReads): no start
+		err := m.addReads(name, proc)
+		if err == nil {
+			return "; its reads are her voice's from her next turn"
+		}
+		log.Printf("plugins: %s's reads not given to her voice while she runs (%v): she starts again", name, err)
 	}
 	if m.restart == nil {
 		return "; its reads are her voice's at her next start"

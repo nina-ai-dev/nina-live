@@ -16,6 +16,7 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 
 	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // PackageDecl is a module's own rules, as its plugin.yaml declares them.
@@ -133,7 +134,45 @@ func (a *App) packageAgain(name string) string {
 		stdlog.Printf("plugin %s: its own rules are not loaded: %v", name, err)
 		return "; its own rules are not loaded: " + err.Error()
 	}
+	a.addCards()
 	return "; its own rules are hers now"
+}
+
+// addCards: an installed plugin's own rules' card loaded while she runs (packageAgain), declared to her voice from its
+// next turn (fsttm-live AddTools), gated as her home's cards are; before, only her start declared it (her voice's
+// tools are declared from her start), and a plugin with reads started her again, which hid it.
+func (a *App) addCards() {
+	if a.D == nil || a.K == nil {
+		return
+	}
+	a.readsMu.Lock()
+	var ts []tasks.Tool
+	for _, t := range a.K.PackageTools(core.FromVoice) {
+		if !a.voiceHave[t.Name] {
+			ts = append(ts, t)
+		}
+	}
+	a.readsMu.Unlock()
+	if len(ts) == 0 {
+		return
+	}
+	add := readsTools(ts)
+	if a.gate != nil {
+		asks := map[string]bool{}
+		for _, t := range ts {
+			asks[t.Name] = true
+		}
+		add = gateDecls(add, a.gate, asks)
+	}
+	if err := a.D.AddTools(withToolDiagnostics(withPersonWords(add), a.L, a.K.Cfg.Now)); err != nil {
+		stdlog.Printf("plugins: %d card(s) not declared to her voice while she runs (%v): at her next start", len(ts), err)
+		return
+	}
+	a.readsMu.Lock()
+	for _, t := range ts {
+		a.voiceHave[t.Name] = true
+	}
+	a.readsMu.Unlock()
 }
 
 // unloadPackage: a plugin turned off or uninstalled: its own rules taken away (nothing of them left going).

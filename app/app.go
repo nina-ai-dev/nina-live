@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	stdlog "log"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -376,6 +377,15 @@ type (
 
 // App is Nina assembled: New opens her, Start sets her running, Dialogue is her voice.
 type App struct {
+	// readsMu guards voiceReads and pluginReads: a plugin's reads are added while she runs (addReads)
+	readsMu sync.Mutex
+	// pluginReads: her plugins' reads her voice has, those of her start and those added since (whose plugin each is)
+	pluginReads []tasks.Tool
+	// noDeeds: the gate's reads, to add a plugin's to (gate.go gateRead)
+	noDeeds *noDeeds
+	// voiceHave: every tool declared to her voice, at her start and since (addReads, addCards)
+	voiceHave map[string]bool
+
 	// voiceReads: her voice's plugin reads made at her start (pluginreads.go), for her store's wireReads
 	voiceReads map[string]bool
 	active     []registry.Active // her plugins with a Go part (the registry)
@@ -847,7 +857,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	a.canMu.Lock()
 	a.canSaid = strings.Join(can, "; ")
 	a.canMu.Unlock()
-	tools := withPersonWords(gateTools(voiceTools(k, reads, c.Cards, can), a.gate, k, reads...))
+	gated, nd := gateToolsLive(voiceTools(k, reads, c.Cards, can), a.gate, k, reads...)
+	a.noDeeds = nd
+	tools := withPersonWords(gated)
 	// choose is live for her director's remedy choices where they are configured, and for her plan's ways wherever
 	// she plans (no shadow trial running: a trial records answers and hands none over)
 	choosing := a.gate != nil && (choiceLive || planned && len(c.Home.ChoiceShadowAddressees) == 0)
@@ -882,7 +894,12 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	tools = withToolDiagnostics(tools, L, k.Cfg.Now)
 	// a plugin's skills, declared to each voice session while it runs; its reads and its own rules' card while it is on
 	isOff := func(n string) bool { return a.live != nil && a.live.isOff(n) || a.live == nil && disabled[n] }
-	tools.Offer = bothOffer(liveOffer(procsOf, photosLive), pluginsOn(pr, isOff, k.PackageOn))
+	a.pluginReads = pr
+	tools.Offer = bothOffer(liveOffer(procsOf, photosLive), pluginsOnNow(func() []tasks.Tool {
+		a.readsMu.Lock()
+		defer a.readsMu.Unlock()
+		return a.pluginReads
+	}, isOff, k.PackageOn))
 	if a.gate != nil { // a question's call refused names her reads offered now (dialoguegate Gate.Reads)
 		a.gate.Reads = readsOffered(reads, tools)
 	}
@@ -892,6 +909,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	for name := range tools.Funcs {
 		have[name] = true
 	}
+	a.readsMu.Lock()
+	a.voiceHave = maps.Clone(have)
+	a.readsMu.Unlock()
 	var charterFor func(character, said string) (string, error) // her charter with another character block (personas.go)
 	if nina != nil && c.Voice != "" {                           // the charter: Nina's character, then the voice's protocol, bound to her premises
 		if bound != nil {
@@ -1028,7 +1048,39 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		a.Market.st.Ontology = herOntology(baseRoot) // which of a plugin's listed versions fit her (market fit.go)
 		a.Market.settings = a.live.settingsNow
 		a.Market.choice = func() string { return premisesChoiceNow(c) }
-		a.Market.readsNow = func() map[string]bool { return a.voiceReads }
+		a.Market.readsNow = func() map[string]bool {
+			a.readsMu.Lock()
+			defer a.readsMu.Unlock()
+			return maps.Clone(a.voiceReads)
+		}
+		// a plugin's reads her voice has not: given to it while she runs, from its next turn (fsttm-live AddTools: the
+		// session replaced between turns, resumed), never by a start of hers (the user, 2026-12-20: "for Android build,
+		// all plugins are restarting")
+		a.Market.addReads = func(name string, proc Process) error {
+			a.readsMu.Lock()
+			var ts []tasks.Tool
+			for _, t := range proc.Tools {
+				if t.Read && t.Name != "" && !a.voiceReads[t.Name] && !a.voiceHave[t.Name] {
+					ts = append(ts, pluginRead(name, t.Name, t.Description, t.Schema, procsOf))
+				}
+			}
+			a.readsMu.Unlock()
+			if len(ts) == 0 {
+				return nil
+			}
+			add := withToolDiagnostics(withPersonWords(gateRead(readsTools(ts), a.gate, a.noDeeds, ts...)), L, k.Cfg.Now)
+			if err := d.AddTools(add); err != nil {
+				return err
+			}
+			a.readsMu.Lock()
+			for _, t := range ts {
+				a.voiceReads[t.Name] = true
+				a.voiceHave[t.Name] = true
+			}
+			a.pluginReads = append(a.pluginReads, ts...)
+			a.readsMu.Unlock()
+			return nil
+		}
 		a.Market.goWired = func(n string) bool { return goParts[n] }
 		a.Market.goLinked = func(n string) bool { return slices.Contains(registry.Names(), n) }
 		a.Market.binder = func() (string, string, string) {
@@ -1738,12 +1790,7 @@ func voiceToolsOf(k *core.Core, reads []tasks.Tool, cards string, can []string) 
 		home = append(home, *rt)
 	}
 	for _, t := range append(home, reads...) {
-		t := t
-		decls = append(decls, &genai.FunctionDeclaration{Name: t.Name, Description: t.Description, ParametersJsonSchema: t.Parameters})
-		funcs[t.Name] = func(ctx context.Context, args map[string]any) map[string]any {
-			musicWords(t.Name, args)
-			return core.ToolResult(t.Call(ctx, args))
-		}
+		decls = append(decls, voiceTool(t, funcs))
 	}
 	if del != nil {
 		decls = append(decls, del)
@@ -1938,4 +1985,23 @@ func cardOutcome(o metishome.Outcome) error {
 		return errors.New(o.Text)
 	}
 	return nil
+}
+
+// voiceTool: one of her tools as her voice declares it, its function put in funcs.
+func voiceTool(t tasks.Tool, funcs map[string]dialogue.ToolFunc) *genai.FunctionDeclaration {
+	funcs[t.Name] = func(ctx context.Context, args map[string]any) map[string]any {
+		musicWords(t.Name, args)
+		return core.ToolResult(t.Call(ctx, args))
+	}
+	return &genai.FunctionDeclaration{Name: t.Name, Description: t.Description, ParametersJsonSchema: t.Parameters}
+}
+
+// readsTools: reads as her voice's tools (a plugin's, added while she runs).
+func readsTools(ts []tasks.Tool) dialogue.Tools {
+	var decls []*genai.FunctionDeclaration
+	funcs := map[string]dialogue.ToolFunc{}
+	for _, t := range ts {
+		decls = append(decls, voiceTool(t, funcs))
+	}
+	return dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: decls}}, Funcs: funcs}
 }

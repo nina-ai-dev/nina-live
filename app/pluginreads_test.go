@@ -2,12 +2,17 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
+
+	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/wasmplug"
 )
 
@@ -100,15 +105,15 @@ func TestAPluginsNewReadStartsHerAgain(t *testing.T) {
 		}
 	}
 	kitchen := Process{Tools: []wasmplug.Tool{{Name: "kitchen_stock", Read: true}, {Name: "kitchen_add"}}}
-	if s := m.wireReads(kitchen, true); !strings.Contains(s, "starts again") || !soon() {
+	if s := m.wireReads("", kitchen, true); !strings.Contains(s, "starts again") || !soon() {
 		t.Fatalf("a new read: %q, or no start", s)
 	}
 	host := Process{Tools: []wasmplug.Tool{{Name: "host_temperature", Read: true}}}
-	if s := m.wireReads(host, true); s != "" || soon() {
+	if s := m.wireReads("", host, true); s != "" || soon() {
 		t.Fatalf("its read is hers already: %q, or a start", s)
 	}
 	none := Process{Tools: []wasmplug.Tool{{Name: "tuya_control"}}}
-	if s := m.wireReads(none, true); s != "" || soon() {
+	if s := m.wireReads("", none, true); s != "" || soon() {
 		t.Fatalf("no reads: %q, or a start", s)
 	}
 }
@@ -132,11 +137,11 @@ func TestAFacilityStartsNothing(t *testing.T) {
 		}
 	}
 	google := Process{Provides: Provides{Mail: []string{"read", "draft"}, Contacts: []string{"find", "read"}, News: []string{"headlines"}}}
-	if s := m.wireReads(google, true); s != "" || soon() {
+	if s := m.wireReads("", google, true); s != "" || soon() {
 		t.Fatalf("a facility made her start again: %q", s)
 	}
 	kitchen := Process{Tools: []wasmplug.Tool{{Name: "kitchen_stock", Read: true}}}
-	if s := m.wireReads(kitchen, true); !strings.Contains(s, "starts again") || !soon() {
+	if s := m.wireReads("", kitchen, true); !strings.Contains(s, "starts again") || !soon() {
 		t.Fatalf("CONTROL: a read not hers yet, and no start: %q", s)
 	}
 }
@@ -150,12 +155,12 @@ func TestHerVoiceIsToldOfAStartAboutToCome(t *testing.T) {
 	old := HomeRestartAfter
 	HomeRestartAfter = 0
 	defer func() { HomeRestartAfter = old }()
-	if s := m.wireReads(Process{Tools: []wasmplug.Tool{{Name: "kitchen_items"}}}, true); s != "" || told != 0 {
+	if s := m.wireReads("", Process{Tools: []wasmplug.Tool{{Name: "kitchen_items"}}}, true); s != "" || told != 0 {
 		t.Fatalf("CONTROL: no read, nothing told: %q, told %d", s, told)
 	}
 	m.readsNow = func() map[string]bool { return map[string]bool{} }
 	pantry := Process{Tools: []wasmplug.Tool{{Name: "kitchen_stock", Read: true}}}
-	if s := m.wireReads(pantry, true); !strings.Contains(s, "starts again") || told != 1 {
+	if s := m.wireReads("", pantry, true); !strings.Contains(s, "starts again") || told != 1 {
 		t.Fatalf("a start to come: %q, told %d", s, told)
 	}
 	if !strings.Contains(restartingWords, "never say anything is done") {
@@ -191,5 +196,57 @@ func TestABooksNameIsTheBookNotAContact(t *testing.T) {
 	}
 	if p := contactsRead(nil).Parameters["properties"].(map[string]any); p["from"] == nil {
 		t.Fatal("no from on her contacts read")
+	}
+}
+
+// A plugin's reads her voice has not are given to it while she runs (addReads: fsttm-live AddTools, from her next
+// turn), and she does not start again (the user, 2026-12-20: "for Android build, all plugins are restarting"; the
+// Pocket started again at each install of a plugin with reads). CONTROL: where they cannot be given (an error), she
+// starts again as before.
+func TestAPluginsNewReadIsHerVoicesWithNoStart(t *testing.T) {
+	restarted := make(chan struct{}, 4)
+	var given []string
+	fail := false
+	m := &marketUI{restart: func() { restarted <- struct{}{} }, readsNow: func() map[string]bool { return map[string]bool{} },
+		addReads: func(name string, proc Process) error {
+			if fail {
+				return errors.New("this mind takes no tools while it runs")
+			}
+			given = append(given, name)
+			return nil
+		}}
+	old := HomeRestartAfter
+	HomeRestartAfter = 0
+	defer func() { HomeRestartAfter = old }()
+	soon := func() bool {
+		select {
+		case <-restarted:
+			return true
+		case <-time.After(300 * time.Millisecond):
+			return false
+		}
+	}
+	kitchen := Process{Tools: []wasmplug.Tool{{Name: "kitchen_stock", Read: true}, {Name: "kitchen_add"}}}
+	if s := m.wireReads("kitchen", kitchen, true); !strings.Contains(s, "next turn") || soon() || len(given) != 1 || given[0] != "kitchen" {
+		t.Fatalf("a new read: %q, given %v, or a start", s, given)
+	}
+	fail = true
+	if s := m.wireReads("kitchen", kitchen, true); !strings.Contains(s, "starts again") || !soon() {
+		t.Fatalf("CONTROL: the reads not given, and no start: %q", s)
+	}
+}
+
+// Reads added while she runs are reads to her gate too (a read takes no quote), and her voice's functions answer
+// with what became of them; CONTROL: a tool not added is no read.
+func TestAddedReadsAreReadsToHerGate(t *testing.T) {
+	g := dialoguegate.New(true, func(string, string, any) {})
+	_, nd := gateToolsLive(dialogue.Tools{Funcs: map[string]dialogue.ToolFunc{}}, g, nil)
+	read := tasks.Tool{Name: "kitchen_stock", Bound: true, Call: func(context.Context, map[string]any) (string, string) { return "done", "rice" }}
+	tl := gateRead(readsTools([]tasks.Tool{read}), g, nd, read)
+	if !g.NoDeed("kitchen_stock", nil) || g.NoDeed("kitchen_add", nil) {
+		t.Fatal("the added read is not a read to her gate, or another tool is")
+	}
+	if tl.Funcs["kitchen_stock"] == nil || len(tl.Decls) != 1 {
+		t.Fatalf("her voice's tools: %+v", tl)
 	}
 }

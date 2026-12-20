@@ -85,13 +85,16 @@ func pluginRead(name, tool, description string, schema map[string]any, procsOf f
 // plugin) or its own package's card (packageOn) only while that plugin is on; any other tool, yes. Her voice's session
 // follows it at its next turn (fsttm-live Voice.Offer: another set offered replaces the session, its context kept).
 func pluginsOn(reads []tasks.Tool, isOff func(plugin string) bool, packageOn func(tool string) (owned, on bool)) func(string) bool {
-	owner := map[string]string{}
-	for _, t := range reads {
-		owner[t.Name] = t.Domain
-	}
+	return pluginsOnNow(func() []tasks.Tool { return reads }, isOff, packageOn)
+}
+
+// pluginsOnNow: pluginsOn over her plugins' reads as they are now (reads added while she runs: wireReads).
+func pluginsOnNow(reads func() []tasks.Tool, isOff func(plugin string) bool, packageOn func(tool string) (owned, on bool)) func(string) bool {
 	return func(name string) bool {
-		if p, ok := owner[name]; ok {
-			return !isOff(p)
+		for _, t := range reads() {
+			if t.Name == name {
+				return !isOff(t.Domain)
+			}
 		}
 		if packageOn != nil {
 			if owned, on := packageOn(name); owned {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"strings"
+	"sync"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-live/core"
@@ -72,16 +73,61 @@ func newGate(mode string, L *nlog.Log) *dialoguegate.Gate {
 // reads: her voice's reads. One that is Asked (the web) is judged as a card's call, so it carries the turn's act and
 // is made only on a question or a request; a read (Bound) is no deed, so it takes no quote from a card's call.
 func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core, reads ...tasks.Tool) dialogue.Tools {
-	if g == nil {
+	out, _ := gateToolsLive(t, g, k, reads...)
+	return out
+}
+
+// noDeeds: her reads by name, the gate's NoDeed (a read takes no quote: the same words may carry a request); a plugin's
+// reads added while she runs join it (gateRead).
+type noDeeds struct {
+	mu    sync.RWMutex
+	bound map[string]bool
+	k     *core.Core
+}
+
+func (n *noDeeds) check(tool string, args map[string]any) bool {
+	n.mu.RLock()
+	b := n.bound[tool]
+	n.mu.RUnlock()
+	return b || n.k != nil && n.k.NoDeed(tool, args)
+}
+
+func (n *noDeeds) add(reads ...tasks.Tool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, r := range reads {
+		n.bound[r.Name] = r.Bound
+	}
+}
+
+// gateRead: reads added while she runs (a plugin installed or turned on: wireReads), wrapped as gateTools wraps hers
+// at her start, and told to the gate as reads. With no gate, as they are.
+func gateRead(t dialogue.Tools, g *dialoguegate.Gate, nd *noDeeds, reads ...tasks.Tool) dialogue.Tools {
+	if g == nil || nd == nil {
 		return t
 	}
-	bound, asked := map[string]bool{}, map[string]bool{}
+	nd.add(reads...)
+	asks := map[string]bool{}
 	for _, r := range reads {
-		bound[r.Name], asked[r.Name] = r.Bound, r.Asked
+		if r.Asked && t.Funcs[r.Name] != nil {
+			asks[r.Name], t.Funcs[r.Name] = true, askedOnly(t.Funcs[r.Name])
+		}
 	}
-	g.NoDeed = func(tool string, args map[string]any) bool { // a read takes no quote: the same words may carry a request
-		return bound[tool] || k != nil && k.NoDeed(tool, args)
+	return gateDecls(t, g, asks)
+}
+
+// gateToolsLive: gateTools, and the gate's reads, to add to while she runs (gateRead).
+func gateToolsLive(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core, reads ...tasks.Tool) (dialogue.Tools, *noDeeds) {
+	if g == nil {
+		return t, nil
 	}
+	nd := &noDeeds{bound: map[string]bool{}, k: k}
+	asked := map[string]bool{}
+	for _, r := range reads {
+		asked[r.Name] = r.Asked
+	}
+	nd.add(reads...)
+	g.NoDeed = nd.check
 	// consider (core/loop.go) asks nothing of a device, but what it says of the world is kept as the person's word: it
 	// goes through the same door as a request, so it is said in a person's turn, backed by their words, and claimed and
 	// judged in the gate's journal like everything else she takes from a turn.
@@ -96,6 +142,12 @@ func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core, reads ...ta
 			asks[h.Name] = true
 		}
 	}
+	return gateDecls(t, g, asks), nd
+}
+
+// gateDecls: each tool's gate: one that asks (asks) judged whole (Wrap, its schema with the shared arguments); every
+// other its addressee alone (Addressed); and every result says what became of it.
+func gateDecls(t dialogue.Tools, g *dialoguegate.Gate, asks map[string]bool) dialogue.Tools {
 	for _, tl := range t.Decls {
 		for _, d := range tl.FunctionDeclarations {
 			if !asks[d.Name] { // every other tool of hers: the addressee alone (Addressed); one that has it already as is
@@ -151,6 +203,9 @@ func withAddressee(schema any) any {
 		return schema
 	}
 	out := maps.Clone(s)
+	if out == nil { // a tool with no arguments of its own
+		out = map[string]any{"type": "object"}
+	}
 	props := map[string]any{}
 	if p, ok := s["properties"].(map[string]any); ok {
 		maps.Copy(props, p)
