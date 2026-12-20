@@ -11,10 +11,11 @@ replace (
 )
 
 require (
-	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261216162918-cf3bdb2f2384
-	github.com/nina-ai-dev/fsttm-live v0.0.0-20261215111617-6fba719e5924
+	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261219095832-3cc55f638923
+	github.com/nina-ai-dev/fsttm-live v0.0.0-20261220091345-c8401bd3615e
 	github.com/nina-ai-dev/nina-live v0.6.1-0.20261208202204-3ab7d007e433
 	github.com/sky-valley/pi v1.6.32
+	gopkg.in/yaml.v3 v3.0.1
 )
 
 require (
@@ -36,7 +37,7 @@ require (
 	github.com/k2-fsa/sherpa-onnx-go-windows v1.13.6 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083 // indirect
-	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261216173326-702b4da4f9ae // indirect
+	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261218210356-b0f7f1e6678c // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e // indirect
@@ -57,7 +58,6 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260414002931-afd174a4e478 // indirect
 	google.golang.org/grpc v1.82.1 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
-	gopkg.in/yaml.v3 v3.0.1 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect

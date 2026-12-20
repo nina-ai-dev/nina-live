@@ -48,7 +48,10 @@ radar: false
 # her place for the weather (Met.no) is not here: it is the person's, typed on the app's start page beside her keys
 # and kept in its private files (~/.config/nina/place: "lat, lon"); persona.go adds services.weather from it
 plugins:           # her plugins' cards on her screens (nina-live docs/design/plugin-cards.md): the app ships them in plugins/
-  - {name: google-services, path: ~/plugins/nina-google-plugin}
+  # Google, shipped as her personality is (the user, 2026-12-20: "ship Google as default"): its module built in the APK
+  # (nina-pocket build.sh); her Plugins card turns it on or off, and never uninstalls it; a later version from her
+  # marketplace runs in its place
+  - {name: google-services, path: ~/plugins/nina-google-plugin, shipped: true}
   # her personality (the user, 2026-12-19: "keep personality into plugin. is default into Nina and can be upgraded"):
   # her rules, shipped built in the APK (nina-pocket build.sh), as nina-core ships it; a later version from her
   # marketplace runs in its place (app/plugins.go Shipped)

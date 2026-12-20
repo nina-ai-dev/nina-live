@@ -16,7 +16,8 @@ apt-get install -y -qq curl /tmp/a.deb >/dev/null 2>&1 || { apt-get install -y /
 for f in /opt/nina/bin/nina /opt/nina/bin/nina-start /opt/nina/bin/nina-plugin /opt/nina/bin/nina-radard /opt/nina/bin/nina-radard-start \
          /usr/lib/systemd/user/nina.service /usr/lib/systemd/user/nina-radard.service \
          /opt/nina/etc/desktop/nina.yaml /opt/nina/etc/desktop/dialogue.yaml /opt/nina/lib/libmetis_rt.so.0 \
-         /opt/nina/plugins/personality/plugin.yaml /opt/nina/plugins/personality/domains/image.golden; do [ -e "$f" ] || fail "no $f"; done
+         /opt/nina/plugins/personality/plugin.yaml /opt/nina/plugins/personality/domains/image.golden \
+         /opt/nina/plugins/nina-google-plugin/plugin.yaml /opt/nina/plugins/nina-google-plugin/bin/nina-google.wasm; do [ -e "$f" ] || fail "no $f"; done
 [ "$(readlink /usr/bin/nina)" = /opt/nina/bin/nina ] || fail "/usr/bin/nina"
 [ -L /etc/systemd/user/default.target.wants/nina.service ] || fail "her user service not on for every account"
 [ -L /etc/systemd/user/default.target.wants/nina-radard.service ] || fail "her radar's user service not on for every account"

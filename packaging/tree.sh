@@ -3,13 +3,14 @@
 # and, beside it, nina-narratives (her rules: workspaces/persona), nina-kiosk (her screens only: ha-ui/www/nina) and
 # metis-lang (METIS_LANG_DIR). Built on the machine of its architecture (amd64, arm64: the release's runners). The same
 # script makes the release's and a local one. Her personality plugin, beside them too (nina-personality-plugin), ships in
-# plugins/personality. It refuses a home map that is not empty, and keys. (It was
+# plugins/personality, and Google (nina-google-plugin) in plugins/nina-google-plugin. It refuses a home map that is not empty, and keys. (It was
 # docker/context.sh: Nina has no Docker image since 2026-12-10, the user: nina-core and the kiosk script instead.)
 set -euo pipefail
 cd "$(dirname "$0")/.."; L=$PWD; UP=$(cd .. && pwd); O=${1:?tree.sh OPT}
 export METIS_LANG_DIR="${METIS_LANG_DIR:-$UP/perotheia-packages/metis-lang}" GOWORK=off
 RULES=${NINA_NARRATIVES:-$UP/nina-narratives}; UI=${NINA_UI:-$UP/nina-kiosk/ha-ui/www/nina}; METISC=$METIS_LANG_DIR/src/metisc
 PERSONALITY=${NINA_PERSONALITY:-$UP/nina-personality-plugin}   # her personality: the plugin she ships (nina.yaml shipped: true)
+GOOGLE=${NINA_GOOGLE_PLUGIN:-$UP/nina-google-plugin}   # Google: shipped too (the user, 2026-12-20: "ship Google as default")
 RT=$METIS_LANG_DIR/runtime/build
 [ -f "$RT/CMakeCache.txt" ] || cmake -S "$METIS_LANG_DIR/runtime" -B "$RT" > /dev/null
 [ -f "$RT/libmetis_rt.so.0" ] || cmake --build "$RT" --target metis_rt -j4 > /dev/null
@@ -61,6 +62,18 @@ differ = sorted(u for u in theirs if hers.get(u) != theirs[u])
 if not theirs or differ:
     sys.exit('her personality plugin\'s image is of another ontology than hers: %s' % (differ[:4] or 'none recorded'))
 E
+# Google (the user, 2026-12-20: "ship Google as default"), as the Pocket ships it (nina-pocket build.sh): its
+# plugin.yaml, its adapter, its web part and its WASM module built here (wasip1; reproducible: -trimpath, no build id,
+# no VCS stamp), in plugins/nina-google-plugin; a later version from her marketplace runs in its place.
+[ -f "$GOOGLE/plugin.yaml" ] || { echo "no nina-google-plugin beside ($GOOGLE): Google would be missing" >&2; exit 1; }
+G=$O/plugins/nina-google-plugin; mkdir -p "$G/bin"; cp "$GOOGLE/plugin.yaml" "$G/"
+[ ! -f "$GOOGLE/ontology.yaml" ] || cp "$GOOGLE/ontology.yaml" "$G/"
+[ ! -d "$GOOGLE/web" ] || cp -r "$GOOGLE/web" "$G/"
+wasm=$(sed -n '/^module:/,/^[^ #]/s/^  wasm: *\([A-Za-z0-9._-]*\.wasm\).*/\1/p' "$GOOGLE/plugin.yaml" | head -1)
+cmd=$(cd "$GOOGLE" && ls -d cmd/*-module | head -1)
+[ -n "$wasm" ] && [ -n "$cmd" ] || { echo "nina-google-plugin: no module (wasm $wasm, cmd $cmd)" >&2; exit 1; }
+(cd "$GOOGLE" && GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 GOFLAGS="-mod=readonly -buildvcs=false" go build -buildmode=c-shared -trimpath \
+   -ldflags "-s -w -buildid=" -o "$G/bin/$wasm" "./$cmd")
 cp catalog/character.yaml catalog/persona.yaml "$O/catalog/"; cp packaging/home.map.json "$O/catalog/world/"
 python3 - "$O/catalog/world/home.map.json" <<'E'
 import json, sys
@@ -71,7 +84,7 @@ E
 cp prompts/voice.md prompts/premises.md "$O/prompts/"
 mkdir -p "$O/personas"; cp -r personas/nina "$O/personas/" # Nina herself: her persona plugin (the user, 2026-12-14)
 cp -rL "$UI" "$O/ui"; cp LICENSE packaging/THIRD-PARTY.md "$O/"
-{ echo "nina-live $(git rev-parse HEAD)"; for d in "$RULES" "$(dirname "$UI")" "$METIS_LANG_DIR" "$PERSONALITY"; do echo "$(basename "$(git -C "$d" rev-parse --show-toplevel)") $(git -C "$d" rev-parse HEAD)"; done
+{ echo "nina-live $(git rev-parse HEAD)"; for d in "$RULES" "$(dirname "$UI")" "$METIS_LANG_DIR" "$PERSONALITY" "$GOOGLE"; do echo "$(basename "$(git -C "$d" rev-parse --show-toplevel)") $(git -C "$d" rev-parse HEAD)"; done
   echo "persona image $v"; go list -m -f '{{.Path}} {{.Version}}' github.com/nina-ai-dev/fsttm-live github.com/metis-lang-dev/metis-runtime github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go; } > "$O/VERSIONS"
 chmod -R a+rX "$O"; chmod 755 "$O"/bin/*
 if grep -rIlE 'AIza[0-9A-Za-z_-]{30}|sk-or-v1-[0-9a-f]{20}|-----BEGIN [A-Z ]*PRIVATE KEY' "$O"; then echo "a key is in the tree" >&2; exit 1; fi

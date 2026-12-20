@@ -16,8 +16,10 @@ voice: /opt/nina/prompts/voice.md
 plugin_store: @DATA@/plugins   # as nina-plugin keeps them
 # her personality: the plugin she ships (her cognition's rules over her own); an upgrade installed from her
 # marketplace runs in its place, and uninstalling it brings this one back. Off on her Plugins card: her own five.
+# Google, shipped the same way (the user, 2026-12-20: "ship Google as default"): its module built in the package.
 plugins:
   - {name: personality, path: /opt/nina/plugins/personality, shipped: true}
+  - {name: google-services, path: /opt/nina/plugins/nina-google-plugin, shipped: true}
 # background tasks: Gemini with the person's own key (her setup writes it), read at each use; with none yet she
 # starts without, and says so
 tasks:
