@@ -576,7 +576,7 @@ func (s *gs) googleAPIs(ctx context.Context) setup.Result {
 		tries := setup.Retry(ctx, s.Sleep, waits, func() bool { err = f(); return err != nil && Settling(err) })
 		p := setup.Part{ID: id, Title: title, OK: err == nil, Tries: tries}
 		if err != nil {
-			m := err.Error()
+			m := setup.Words(err.Error()) // in words: no address, no Go error (the user, 2026-12-20)
 			if len(m) > 120 {
 				m = m[:120] + "…"
 			}
@@ -586,7 +586,7 @@ func (s *gs) googleAPIs(ctx context.Context) setup.Result {
 				off = append(off, p.Detail)
 				m = p.Detail
 			}
-			bad = append(bad, id+" ("+m+")")
+			bad = append(bad, title+" ("+m+")")
 		} else {
 			ok = append(ok, id)
 		}

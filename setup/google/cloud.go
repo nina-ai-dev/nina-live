@@ -159,7 +159,7 @@ func (s *gs) keysWork(ctx context.Context) setup.Result {
 		if p.OK {
 			ok = append(ok, works)
 		} else {
-			bad = append(bad, fails+r.Detail)
+			bad = append(bad, fails+p.Detail)
 		}
 		parts = append(parts, p)
 	}
@@ -175,7 +175,7 @@ func (s *gs) keysWork(ctx context.Context) setup.Result {
 	}
 	if s.chose("youtube") {
 		r, p := s.keyPart(ctx, "youtube_key", setup.ReadKey(s.P.YouTube))
-		add(r, p, r.Detail, "")
+		add(r, p, r.Detail, "YouTube's key: ")
 	}
 	if len(bad) > 0 {
 		return setup.Result{Detail: strings.Join(append(bad, ok...), "; "), Parts: parts}
@@ -208,12 +208,37 @@ func (s *gs) keyPart(ctx context.Context, id, key string) (setup.Result, setup.P
 		r, p.Later, p.Tries = setup.CheckGeminiSettled(ctx, s.Setup, key, s.waits())
 		p.OK = r.OK || busy(r)
 	}
+	if !s.fresh() {
+		p.Later = false // nothing of hers made (or signed in) lately: a refusal is a refusal, not a key still settling
+	}
 	if p.OK {
 		p.Later = false
 	} else {
-		p.Detail = r.Detail
+		p.Detail = setup.Words(r.Detail)
+		if !p.Later && keyUnknown(r.Detail) {
+			p.Detail += " (Check all again fetches it again from your Google project)"
+		}
 	}
 	return r, p
+}
+
+// keyUnknown: Google does not know the key at all (deleted, or from a project that is gone): her setup's own key is
+// then fetched again by its name in her project (provision), never retried as it is.
+func keyUnknown(detail string) bool {
+	return strings.Contains(detail, "API key not valid") || strings.Contains(detail, "API_KEY_INVALID") ||
+		strings.Contains(detail, "API key expired")
+}
+
+// keysRefused: a key of hers Google refuses for good (not still settling, not missing): Check all again puts it right
+// (the maintainer's tablet, 2026-12-20: a YouTube key from an older setup, refused at every start, never made again
+// because only a missing key was).
+func keysRefused(r setup.Result) bool {
+	for _, p := range r.Parts {
+		if !p.OK && !p.Later && p.Detail != "not set" {
+			return true
+		}
+	}
+	return false
 }
 
 // checkCloud: the cloud step. The keys she has work: done. Else her projects and keys are made in the background
@@ -250,16 +275,20 @@ func checkCloud(ctx context.Context, s *gs, _ string) setup.Result {
 // chosen turned on, a key still missing made; a key that works is kept (the user, 2026-12-13: "Check all again"
 // checks what is in, and makes what is not ready, the same for any service the person turns on later). Services
 // that answer are left as they are, wherever their calls go. → what to say, and whether it is under way or said.
-func (s *gs) repairCloud(ctx context.Context) (string, bool) {
+func (s *gs) repairCloud(ctx context.Context, refused bool) (string, bool) {
 	j := &s.g.cloud
 	if running, progress, _ := j.state(); running {
 		return "working: " + progress + "…", true
 	}
 	t := s.store().Token()
-	if t == nil || len(s.workspaceAPIs()) == 0 && !s.keysMissing() {
+	if t == nil {
 		return "", false
 	}
-	need := s.keysMissing() // a missing project alone is no reason: services that answer are left as they are
+	// refused: a key of hers Google refuses for good (keysRefused, from her row's own check): fetched again (provision)
+	if len(s.workspaceAPIs()) == 0 && !s.keysMissing() && !refused {
+		return "", false
+	}
+	need := s.keysMissing() || refused // a missing project alone is no reason: services that answer are left as they are
 	if !need {
 		for _, p := range s.googleAPIs(ctx).Parts {
 			need = need || !p.OK // "still turning on" too: turning on again is harmless, and an API never turned on never comes
@@ -362,6 +391,19 @@ func (s *gs) provision(ctx context.Context, repair bool, progress func(string)) 
 			voice = false // her voice's key works: no voice project to make for it
 		}
 	}
+	// YouTube's key: made (or found by its name in her project) when there is none, and when the one she has is refused
+	// (repair: not kept above; the cloud step: checked here), not only when its file is empty (the maintainer's
+	// tablet, 2026-12-20: an older setup's key, refused, stayed for good)
+	yt := setup.ReadKey(s.P.YouTube)
+	ytAgain := s.chose("youtube") && yt == ""
+	if s.chose("youtube") && yt != "" && !keep[setup.Expand(s.P.YouTube)] {
+		if repair {
+			ytAgain = true
+		} else {
+			_, p := s.keyPart(ctx, "youtube_key", yt)
+			ytAgain = !p.OK
+		}
+	}
 	var apis []string
 	for _, id := range s.Chosen() {
 		sv, _ := service(id)
@@ -375,7 +417,7 @@ func (s *gs) provision(ctx context.Context, repair bool, progress func(string)) 
 		known = t.Projects
 	}
 	p := &Provision{Token: tok, HTTP: s.http(), Base: s.g.CloudBase, Poll: s.g.CloudPoll, Waits: s.Waits, Sleep: Sleeper(s.Sleep),
-		TasksAPIs: apis, YouTube: s.chose("youtube") && setup.ReadKey(s.P.YouTube) == "", Progress: progress, NoVoice: !voice,
+		TasksAPIs: apis, YouTube: ytAgain, Progress: progress, NoVoice: !voice,
 		Known: known, Logf: log.Printf,
 		Remember: func(role, id string) { // kept at once: a later run (or this one failing further on) asks for it by id
 			if err := s.store().RememberProject(role, id); err != nil {

@@ -252,6 +252,9 @@ func googleStatus(ctx context.Context, s *gs) setup.Result {
 			ok = ok && h.State == "ok"
 		default:
 			parts = append(parts, h.Detail)
+			if strings.Contains(h.Detail, "://") { // a call that failed (not "not signed in yet"): in words
+				parts[len(parts)-1] = "Google's sign-in service: " + setup.Words(h.Detail)
+			}
 			ok = false
 		}
 	}
@@ -263,11 +266,13 @@ func googleStatus(ctx context.Context, s *gs) setup.Result {
 		keysAt, keysEach = len(parts), len(each)
 		parts = append(parts, "")
 	}
+	var keysR setup.Result // her keys' answer, once in (the repair asks whether one is refused)
 	keysIn := func() {
 		if keysAt < 0 {
 			return
 		}
 		r := <-keys
+		keysR = r
 		each = append(each[:keysEach], append(append([]setup.Part{}, r.Parts...), each[keysEach:]...)...)
 		d := r.Detail
 		if t := s.store().Token(); r.OK && t != nil && len(t.Projects) > 0 {
@@ -284,12 +289,6 @@ func googleStatus(ctx context.Context, s *gs) setup.Result {
 		parts[keysAt] = d
 		ok = ok && r.OK
 		keysAt = -1
-	}
-	if signedIn && setup.Asked(ctx) { // the person's "Check all again": what is not ready put right, then said
-		if d, said := s.repairCloud(ctx); said {
-			keysIn()
-			return setup.Result{Detail: strings.Join(append(parts, d), "; "), Parts: each}
-		}
 	}
 	if signedIn && len(s.scopes()) > 0 {
 		t := s.store().Token()
@@ -308,6 +307,13 @@ func googleStatus(ctx context.Context, s *gs) setup.Result {
 		}
 	}
 	keysIn()
+	// the person's "Check all again": what is not ready put right (a refused key fetched again too), and said after
+	// what was checked; her services are checked either way, never hidden behind it (2026-12-20)
+	if signedIn && setup.Asked(ctx) {
+		if d, said := s.repairCloud(ctx, keysRefused(keysR)); said {
+			return setup.Result{Detail: strings.Join(append(parts, d), "; "), Parts: each}
+		}
+	}
 	if len(parts) == 0 {
 		return setup.Result{Detail: "no Google service chosen"}
 	}

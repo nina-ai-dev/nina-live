@@ -631,8 +631,76 @@ func TestARefusedKeyLeavesHerServicesTheirTime(t *testing.T) {
 	if p := parts["calendar"]; p == nil || p["ok"] != true {
 		t.Errorf("Calendar: %v (every part: %v)", p, parts)
 	}
-	if p := parts["youtube_key"]; p == nil || p["ok"] == true || !strings.Contains(fmt.Sprint(p["detail"]), "API key not valid") {
+	if p := parts["youtube_key"]; p == nil || p["ok"] == true || !strings.Contains(fmt.Sprint(p["detail"]), "Google does not know this key") ||
+		strings.Contains(fmt.Sprint(p["detail"]), "400") {
 		t.Errorf("YouTube's key: %v", p)
+	}
+}
+
+// A service that cannot be reached is said in words (the user, 2026-12-20: "a bunch of URLs which cannot reach, it's
+// not really user friendly"): Calendar "could not be reached", her row naming Calendar, no address anywhere. CONTROL:
+// the raw error (Go's call and its address) fails the test.
+func TestAServiceUnreachableInWords(t *testing.T) {
+	s, dir, _ := machine(t, strings.Join(Scopes, " "))
+	tok, _ := json.Marshal(creds.Token{ClientID: "id-1.apps", ClientSecret: "sec-1", RefreshToken: "the-refresh",
+		Scopes: Scopes, Account: "person@example.com"})
+	os.WriteFile(filepath.Join(dir, "google-token.json"), tok, 0o600)
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close() // Google's services: nothing answers there
+	s.E.Google = gone.URL + "/google"
+	gs := gOf[s].on(s)
+	gs.Choose([]string{"calendar"})
+	r := gs.googleAPIs(context.Background())
+	if r.OK || len(r.Parts) != 1 || r.Parts[0].Detail != "could not be reached: is the network up?" ||
+		!strings.Contains(r.Detail, "Calendar (could not be reached") || strings.Contains(r.Detail, "http") {
+		t.Fatalf("Calendar unreachable: %+v", r)
+	}
+}
+
+// A YouTube key Google does not know (deleted, or from an older setup: the maintainer's tablet, 2026-12-20) is said
+// in words, and "Check all again" fetches it again by its name in her tasks project: the key file then holds the
+// project's key, and it works. CONTROL: a refused key fetched only when its file is empty (as before), the stale key
+// stays and the test fails.
+func TestCheckAllAgainFetchesARefusedKey(t *testing.T) {
+	fresh := Fresh
+	Fresh = 0 // long after her sign-in: a refusal is a refusal, not a key still settling
+	t.Cleanup(func() { Fresh = fresh })
+	scope := strings.Join(append(Scopes, cloudPlatform), " ")
+	s, c, _, _, _ := phone(t, scope)
+	do(t, s, "setup_add", s.KeysGuide())
+	do(t, s, "setup_next", "")
+	signIn(t, s)
+	gOf[s].bg.Wait()
+	gs := gOf[s].on(s)
+	if err := gs.Choose([]string{"calendar", "youtube"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{s.P.Gemini, s.P.GeminiTasks} {
+		os.WriteFile(p, []byte(goodKey+"\n"), 0o600)
+	}
+	os.WriteFile(s.P.YouTube, []byte("AIza-stale\n"), 0o600)
+	r := gs.keysWork(context.Background())
+	if r.OK || !keysRefused(r) || !strings.Contains(r.Detail, "YouTube's key: Google does not know this key") ||
+		!strings.Contains(r.Detail, "Check all again") || strings.Contains(r.Detail, "AIza") {
+		t.Fatalf("the stale key, in words: %+v", r)
+	}
+	do(t, s, "setup_status", "")
+	waitFor(t, "YouTube's key fetched again", func() bool {
+		b, _ := os.ReadFile(s.P.YouTube)
+		return string(b) == ytOnly+"\n"
+	})
+	gOf[s].bg.Wait()
+	c.mu.Lock()
+	var made []string
+	for k := range c.keys {
+		made = append(made, k)
+	}
+	c.mu.Unlock()
+	if !strings.Contains(strings.Join(made, ","), YouTubeKeyName) {
+		t.Errorf("YouTube's key not asked of her project: %v", made)
+	}
+	if r := gs.keysWork(context.Background()); !r.OK {
+		t.Errorf("YouTube's key after Check all again: %+v", r)
 	}
 }
 
