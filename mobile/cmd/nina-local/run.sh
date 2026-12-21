@@ -31,13 +31,31 @@ prepare)
   cp -rL "$NINA/catalog" "$dir/catalog"; rm -rf "$dir/catalog/tests" "$dir/catalog/deploy"
   for old in "$dir"/catalog/domains/build/home.image.v-*; do [ "$old" = "$dir/catalog/domains/build/home.image.$gold" ] || rm -rf "$old"; done
   cp "$mod/home.map.json" "$dir/catalog/world/home.map.json"
+  # her ontology, inside the catalog's domains as the phone's build puts it (nina-pocket build.sh; core.ontologyOf looks
+  # there first): the gate of every composition with intent cards, without which she does not start (nina-live b24358a;
+  # her Qt app's first profile, 2026-12-21: "no ontology for the catalog's cards"). On a desktop it is beside the
+  # narratives' devices that catalog/domains links to
+  ont="$(cd -P "$NINA/catalog/domains" && cd .. && pwd)/ontology"
+  [ -f "$ont/ontology.llp" ] || { echo "no ontology beside $NINA/catalog/domains (her start refuses a catalog with intent cards without it)" >&2; exit 1; }
+  mkdir -p "$dir/catalog/domains/ontology" && cp -rL "$ont/." "$dir/catalog/domains/ontology/"
   cp "$mod/nina.yaml" "$dir/nina/nina.yaml"
   cp "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$dir/nina/"; cp "$NINA/personas/nina/persona.md" "$dir/nina/nina.md" # her character: her persona plugin's
   cp -rL "$REPO_ROOT/nina-kiosk/ha-ui/www/nina" "$dir/nina-ui"
+  # her plugins as the phone's build ships them (nina-pocket build.sh): plugin.yaml, its adapter, its web, and its WASM
+  # module (plugin.yaml's module: wasm:, built from its cmd/*-module with this Go) in bin/; without the module it is not
+  # started ("no nina-google.wasm in its bin/", her Qt app's first profile, 2026-12-21)
   for p in nina-google-plugin nina-ha-plugin; do
     [ -f "$REPO_ROOT/$p/plugin.yaml" ] || continue
     mkdir -p "$dir/plugins/$p" && cp "$REPO_ROOT/$p/plugin.yaml" "$dir/plugins/$p/"
+    [ ! -f "$REPO_ROOT/$p/ontology.yaml" ] || cp "$REPO_ROOT/$p/ontology.yaml" "$dir/plugins/$p/"
     [ -d "$REPO_ROOT/$p/web" ] && cp -r "$REPO_ROOT/$p/web" "$dir/plugins/$p/"
+    wasm=$(sed -n '/^module:/,/^[^ #]/s/^  wasm: *\([A-Za-z0-9._-]*\.wasm\).*/\1/p' "$REPO_ROOT/$p/plugin.yaml" | head -1 || true)
+    cmd=$(cd "$REPO_ROOT/$p" && ls -d cmd/*-module 2>/dev/null | head -1 || true)
+    [ -n "$wasm" ] && [ -n "$cmd" ] || continue
+    mkdir -p "$dir/plugins/$p/bin"
+    (cd "$REPO_ROOT/$p" && GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 GOFLAGS="-mod=readonly -buildvcs=false" GOWORK=off go build \
+       -buildmode=c-shared -trimpath -ldflags "-s -w -buildid=" -o "$dir/plugins/$p/bin/$wasm" "./$cmd") ||
+      { echo "$p: its module $wasm did not build" >&2; exit 1; }
   done
   mkdir -p "$dir/plugins/nina-android" && cp -r "$pocket/plugin/plugin.yaml" "$pocket/plugin/intents.json" "$pocket/plugin/web" "$dir/plugins/nina-android/"
   # the phone's dialogue.yaml for a desktop: no microphone, no sound, her panel on PANEL_PORT, no local models
