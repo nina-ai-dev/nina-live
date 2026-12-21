@@ -272,6 +272,39 @@ adapter, in front of the fake panel) and the app offscreen, a web page on the sa
 **Contract additions for it**: no maps (keyed lists); `Facts.plugins`/`Event.plugins` (a plugin's `cards.json`
 `"data"` slots); `Event.code` (a Code element's image and text); ScreenWrite `put`, `drop`, `open_was`.
 
+## Step 7b: one panel, her own core, her profiles
+
+**One panel** (the user, 2026-12-21): her Qt app is one upright panel, her face's, as her web view upright: Home and
+Settings lay her pages over her face, her name brings her back (and a page's stay, ten minutes, as shell.html).
+1280×400 is the later infotainment port, not this design.
+
+**Her own core** (the user: "the app open Nina core on Unix socket transport unique endpoint, and I can basically start
+as many Nina app Qt UI as I want"; "if we still keep web transport … it should be in randomized port also. and
+somewhere in the settings panel user can see the port"): the app starts her core (`--core`), on a socket in its
+runtime folder (0700, the socket 0600) and HTTP on a random loopback port; her facts' `panel` (Endpoints, as bound)
+shown in her settings ("Her panel"). The core dies with the app (PR_SET_PDEATHSIG), is stopped on its quit; a core
+that cannot start says why in the panel. fsttm-live `web.Listen` (host:0, unix:/path), nina-live `nina` and
+`nina-local` `-web`/`-grpc` (port 0 resolved once: her plugins' NINA_URL the same). Tested with a stand-in core
+(nina-testing tests/qt/core.spec.mjs: two apps, two sockets, quit, kill, a fault).
+
+**Her profiles** (the user: "each user profile get separate data. when i go trough setup i link app to account. account
+create new data profile. when starting we create profiles launch in gnome. like right now i have few chrome
+profiles"). The design proposed, not built yet:
+- a profile is a folder that is her core's HOME (as Nina Pocket's app files: `nina-local -home DIR`, nina-live
+  mobile/cmd/nina-local): her config, keys, Google token, log, plugins, catalog; nothing of another profile's or of
+  the machine's own Nina. Under `~/.local/share/nina-qt/profiles/<id>/`.
+- a new profile: made from Nina Pocket's config (run.sh prepare; later a template the app ships), her core started on
+  it in setup (no keys yet), her guided setup opened (her settings' setup, in the browser at her random web port, or
+  drawn by the Qt view later); her Google account linked there names the profile.
+- each profile a launcher in GNOME (`~/.local/share/applications/nina-<id>.desktop`: Name "Nina — <account>", Exec
+  `nina-qt --profile <id>`, StartupWMClass and the app's desktop file name `nina-<id>`, so its windows group apart).
+  `nina-qt` with no profile: a picker of profiles and "Add", as a browser's.
+- one core per profile: its socket is the profile's (`<runtime>/nina-qt/<id>.sock`); a second window of the same
+  profile attaches to the core that answers there (web.Listen refuses a socket a live core answers on), a window of
+  another profile starts its own core.
+- open: two profiles' cores at once share the machine's microphone and speaker (each her own wake word): a profile not
+  in front is quiet, or one profile hears at a time.
+
 ## Open questions
 
 - **AGL's UI**: which release and which home screen (Qt or Flutter) do we target, and how does its app framework
