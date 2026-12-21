@@ -12,7 +12,7 @@ replace (
 
 require (
 	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261220174300-fdf4d32abcd1
-	github.com/nina-ai-dev/fsttm-live v0.0.0-20261221112309-ee3f562cf22f
+	github.com/nina-ai-dev/fsttm-live v0.0.0-20261221195248-1bc3d5e5c683
 	github.com/nina-ai-dev/nina-live v0.6.1-0.20261208202204-3ab7d007e433
 	github.com/sky-valley/pi v1.6.32
 	gopkg.in/yaml.v3 v3.0.1
