@@ -15,7 +15,7 @@
 # NINA_LOCAL_MIC, NINA_LOCAL_OUT (prepare): a microphone and a sound for her after all (e.g. pulse:nina_ec_source,
 # pulse:nina_ec_sink: the machine's own Nina's, echo cancelled), her mic and voice on: her Qt app's profiles beside
 # the machine's Nina, who is told aside while a profile's window is in front (the user, 2026-12-21: "window in front
-# gets it"; her Qt app's --house).
+# gets it"; her Qt app's --house); with them her wake word and stop words (fsttm-live's models, FSTTM_LIVE).
 set -euo pipefail
 cmd=${1:?prepare|start|stop|state}; dir=${2:?DIR}
 # mod: nina-live's mobile/ (the app's package, its own module); NINA: the nina-live it is in; the phone's plugin files
@@ -65,11 +65,18 @@ prepare)
   # the phone's dialogue.yaml for a desktop: no microphone, no sound, her panel on PANEL_PORT, no local models
   audio=(-e 's|^  device: none.*|  device: none # no microphone (nina-local)\n  out: "pulse:nina-local-no-sink" # no sound: a sink that is not there|'
          -e 's|^  mic: true|  mic: false|' -e 's|^  voice: true|  voice: false|')
+  wake=(-e 's|^    pref: local|    pref: "" # no wake word model here: the mode alone|')
   if [ -n "${NINA_LOCAL_MIC:-}" ]; then # a microphone and a sound of this machine's after all (NINA_LOCAL_MIC, NINA_LOCAL_OUT)
     audio=(-e "s|^  device: none.*|  device: \"$NINA_LOCAL_MIC\" # this machine's (NINA_LOCAL_MIC)\n  out: \"${NINA_LOCAL_OUT:?NINA_LOCAL_OUT with NINA_LOCAL_MIC}\" # (NINA_LOCAL_OUT)|")
+    # and her wake word and stop words, as on the phone (the user, 2026-12-21: "wake word is not working"): the models
+    # are fsttm-live's (FSTTM_LIVE, default beside this nina-live), at ~/models/oww under her HOME (DIR)
+    oww=${FSTTM_LIVE:-$REPO_ROOT/fsttm-live}/models/oww
+    [ -f "$oww/nina.onnx" ] || { echo "$oww: no wake word models (FSTTM_LIVE)" >&2; exit 1; }
+    mkdir -p "$dir/models/oww" && cp "$oww"/*.onnx "$dir/models/oww/"
+    wake=()
   fi
   sed -e "s|addr: \"127.0.0.1:8770\"|addr: \"127.0.0.1:$PANEL_PORT\"|" "${audio[@]}" \
-      -e 's|^    pref: true|    pref: false|' -e 's|^    pref: local|    pref: "" # no wake word model here: the mode alone|' \
+      -e 's|^    pref: true|    pref: false|' ${wake[@]+"${wake[@]}"} \
       "$mod/android.yaml" > "$dir/nina/dialogue.yaml"
   grep -q "127.0.0.1:$PANEL_PORT" "$dir/nina/dialogue.yaml" || { echo "dialogue.yaml: the panel's address not set" >&2; exit 1; }
   if [ -n "${NINA_SIGNIN_JSON:-}" ]; then install -m 600 "$NINA_SIGNIN_JSON" "$dir/nina/nina-signin-desktop.json"; fi
