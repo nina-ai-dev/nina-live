@@ -137,7 +137,9 @@ of the screen model (`driving: true` in the model; her rules choose), never by t
 4. **What her screens show, kept in her core** (fsttm-live `panel/grpc`, nina-kiosk `refactor/view-presenter`,
    nina-testing `screens/shared`, 2026-12-21): the open card, the docked ones, the stage, so every view (a browser, a
    head unit) draws the same, at once and when it connects. *Done on the branches, below.*
-5. **Config cards as data** (above). *Medium to large.*
+5. **Config cards as data** (above; fsttm-live `panel/grpc`, nina-kiosk `refactor/view-presenter`,
+   nina-host-plugin `cards/data`, nina-testing `screens/shared`, 2026-12-21): the host plugin's card first. *Done on
+   the branches, below.* 5b, her tools' cards made by her core (the guests), is next: it closes step 4's limit.
 6. **The car**: the integrator's Qt/QML client on the grpc plugin; a desktop check with a browser and a gRPC client
    at once, one leaving while the other stays. *Theirs; ours to support.*
 
@@ -180,7 +182,7 @@ its count. A glyph's tap is told too (it was not: the record missed it).
 
 **The limit.** Each screen still draws a tool's card from her events by itself and tells it half a second later. A
 person's change on another screen inside that half second can be overwritten by that write. It closes when her core
-draws her tools' cards (step 5: the cards as data, made by her core), and her screens only tell what the person did.
+draws her tools' cards (step 5b: her tools' cards made by her core), and her screens only tell what the person did.
 
 Checked: fsttm-live, a write told to two streams and kept, a stale write refused, fields merged, her core's write
 naming no screen, the epoch (mutation-checked, `-race`, with and without `-tags grpc`); nina-kiosk, 165 unit tests
@@ -191,6 +193,37 @@ the way: a write's `from` stayed in the record, and the page that wrote before t
 
 The payload type is settled: typed messages (the user, 2026-12-21; fsttm-live `a94b4cf`). The AGL image needs `qtgrpc`
 (meta-qt6, PACKAGECONFIG qml) for a QML viewer. Open from nina-qt's review (s-79c601f9): a stream `seq` for gaps in the other events, health and reflection (step 6), the peer address across a VM.
+
+## Step 5, as done
+
+**The data.** `panel.proto` has `Card` (title, sub, icon, scene, alert, content) and `Element`, one of her catalog's
+elements each: row, field (text, number, URL, secret, select), slider, toggle, choice, switch, button, note, warn,
+heading, text, list (items with a time, a name, words, a mark, a button of their own), pill, empty, image, code. A
+button or switch carries an `Act` (a path of the plugin's, and args). A tap calls the plugin (`plugin_call`, its path)
+with the card's named values as strings, the act's args over them; the plugin answers with its card again. The event
+`{ev: plugin, event: ui_card, …the card}` is typed over gRPC as `Event.ui_card` (`PluginCard{plugin, card}`).
+
+**The host plugin first** (`cards/data`): `card.go` builds its card from its state in a buffer made once (a reading
+still allocates nothing): its settings form, its sensors (the chosen one and those over the warning marked), the
+owner's phone (each paired one with its Remove, Pair). Told as `ui_card` before `host_state` (her Sensors card reads
+the state), and on `/ui/card`. A pairing's key is never in the card: a `code` element names the event that brings it
+(`host_pairing`), shown while the pairing is open (tested: no key in any `ui_card`). `web/host-card.js` is retired;
+`cards.json` names her `nina-plugin-card`. The card is pinned (`plugin/testdata/card.golden.json`); fsttm-live reads a
+copy of it strictly against `Card`, so a key the proto lacks fails there.
+
+**The web's view** (`nina-tree.js`, `nina-plugin-card.js`): the tree drawn with her sheet; a value being typed is kept
+through a redraw (a reading every 30 s redrew the old form under the fingers) until an action is answered. Her
+catalog gains heading, text, image and code. A Qt view draws the same data with a QML component per element.
+
+Checked: fsttm-live, the host's real card typed (mutation-checked: a dropped field, the event left untyped); the host
+plugin's Go tests (its card, golden, no allocation, the key not in the card; an alert mutation caught); nina-kiosk, 169
+units (`nina-tree.test.mjs`: every proto element drawn and in her catalog, values, acts, escaping); nina-testing,
+`plugin-card-data.spec.mjs` (drawn from data, Save with the card's values, Remove its own, typing kept, the code from
+its own event; mutation-checked, failing without the card), the full suite 140/140, the settings and catalog looks
+rewritten for the new card.
+
+Left: the other plugins' cards (tuya, prana, home-assistant, communication) move the same way, each with its golden;
+her own cards (settings, models…) stay hers until a Qt view needs them; 5b, her tools' cards.
 
 ## Open questions
 
