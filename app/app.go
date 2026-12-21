@@ -217,6 +217,8 @@ type Config struct {
 	// SimClock: her clock is a harness's simulated one (simclock.go). Set by cmd/nina's -simulated-clock flag alone:
 	// no key of nina.yaml reaches it, so a deployed start has the machine's clock whatever its config says.
 	SimClock bool `yaml:"-"`
+	// Panel: her panel's addresses given at her start (cmd/nina -web, -grpc: panelat.go) over the config's
+	Panel PanelAt `yaml:"-"`
 	// Plugins: the deployment's plugins (their registry names and checkouts: plugin.yaml there), whose cards her
 	// screens add (docs/design/plugin-cards.md); until nina-lead's registry reads them
 	Plugins []Plugin `yaml:"plugins"`
@@ -519,6 +521,9 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	// her voice's config first: its key's file with her tasks' decides her setup mode (keys.go, PROTOTYPE s-5621d2ba)
 	dcfg, err := dialogue.LoadConfig(expand(c.Dialogue))
 	if err != nil {
+		return fail(err)
+	}
+	if err := applyPanel(c.Panel, dcfg); err != nil { // an app's own socket and port, given at her start
 		return fail(err)
 	}
 	voiceKey, tasksKey := dcfg.Key, tasksKeyFile(c, dcfg.Key) // as her config names them: where her setup writes them

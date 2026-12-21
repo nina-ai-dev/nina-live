@@ -18,6 +18,8 @@ import (
 func main() {
 	path := flag.String("config", "~/.config/nina/nina.yaml", "nina.yaml")
 	sim := flag.Bool("simulated-clock", false, "a harness's start only (scripts/harness/office.sh DESK=fake): her clock is set and moved by the invented desk's world; never in a deployed start")
+	web := flag.String("web", "", "her panel's HTTP address over the config's (host:port; port 0: a free one picked at her start, shown in her settings)")
+	grpcAt := flag.String("grpc", "", "her panel's gRPC address over the config's (host:port, or unix:/path: an app's own socket, no port seen from outside)")
 	flag.Parse()
 	var c app.Config
 	b, err := os.ReadFile(app.Expand(*path))
@@ -29,6 +31,10 @@ func main() {
 	}
 	c.Path = *path // a plugin's old section is read there
 	c.SimClock = *sim
+	c.Panel = app.PanelAt{Web: *web, Grpc: *grpcAt}
+	if err := c.ResolvePanel(); err != nil {
+		stdlog.Fatal(err)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	backs, err := app.WithHome(ctx, c, app.Backends{Has: []string{"machine"}, Target: "host"}) // a home only if an installed plugin brings one

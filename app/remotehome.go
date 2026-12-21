@@ -827,6 +827,9 @@ func (r *remoteMoodyHost) MoodNow() string {
 
 // webAddr is her panel's address as her dialogue's config sets it (its web plugin), "" the default.
 func webAddr(c Config) string {
+	if c.Panel.Web != "" { // given at her start (panelat.go)
+		return c.Panel.Web
+	}
 	dcfg, err := dialogue.LoadConfig(expand(c.Dialogue))
 	if err != nil {
 		return ""
