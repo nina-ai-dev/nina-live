@@ -12,6 +12,10 @@
 # PANEL_PORT (default 18870). Her sign-in's loopback is the plugin's: port 8765.
 # Isolated: HOME is DIR for her; no microphone (audio.device none), no sound (prefs voice off, audio.out a sink that
 # is not there); nothing of the machine's own Nina (~/.config/nina, ~/.config/fsttm, ~/.local/share/nina) is used.
+# NINA_LOCAL_MIC, NINA_LOCAL_OUT (prepare): a microphone and a sound for her after all (e.g. pulse:nina_ec_source,
+# pulse:nina_ec_sink: the machine's own Nina's, echo cancelled), her mic and voice on: her Qt app's profiles beside
+# the machine's Nina, who is told aside while a profile's window is in front (the user, 2026-12-21: "window in front
+# gets it"; her Qt app's --house).
 set -euo pipefail
 cmd=${1:?prepare|start|stop|state}; dir=${2:?DIR}
 # mod: nina-live's mobile/ (the app's package, its own module); NINA: the nina-live it is in; the phone's plugin files
@@ -59,9 +63,12 @@ prepare)
   done
   mkdir -p "$dir/plugins/nina-android" && cp -r "$pocket/plugin/plugin.yaml" "$pocket/plugin/intents.json" "$pocket/plugin/web" "$dir/plugins/nina-android/"
   # the phone's dialogue.yaml for a desktop: no microphone, no sound, her panel on PANEL_PORT, no local models
-  sed -e "s|addr: \"127.0.0.1:8770\"|addr: \"127.0.0.1:$PANEL_PORT\"|" \
-      -e 's|^  device: none.*|  device: none # no microphone (nina-local)\n  out: "pulse:nina-local-no-sink" # no sound: a sink that is not there|' \
-      -e 's|^  mic: true|  mic: false|' -e 's|^  voice: true|  voice: false|' \
+  audio=(-e 's|^  device: none.*|  device: none # no microphone (nina-local)\n  out: "pulse:nina-local-no-sink" # no sound: a sink that is not there|'
+         -e 's|^  mic: true|  mic: false|' -e 's|^  voice: true|  voice: false|')
+  if [ -n "${NINA_LOCAL_MIC:-}" ]; then # a microphone and a sound of this machine's after all (NINA_LOCAL_MIC, NINA_LOCAL_OUT)
+    audio=(-e "s|^  device: none.*|  device: \"$NINA_LOCAL_MIC\" # this machine's (NINA_LOCAL_MIC)\n  out: \"${NINA_LOCAL_OUT:?NINA_LOCAL_OUT with NINA_LOCAL_MIC}\" # (NINA_LOCAL_OUT)|")
+  fi
+  sed -e "s|addr: \"127.0.0.1:8770\"|addr: \"127.0.0.1:$PANEL_PORT\"|" "${audio[@]}" \
       -e 's|^    pref: true|    pref: false|' -e 's|^    pref: local|    pref: "" # no wake word model here: the mode alone|' \
       "$mod/android.yaml" > "$dir/nina/dialogue.yaml"
   grep -q "127.0.0.1:$PANEL_PORT" "$dir/nina/dialogue.yaml" || { echo "dialogue.yaml: the panel's address not set" >&2; exit 1; }
