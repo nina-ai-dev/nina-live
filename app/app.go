@@ -813,6 +813,12 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		stdlog.Printf("plugins: cards of %s", pluginNames(plugins))
 	}
 	k.PluginsView = a.live.view
+	k.AccountView = func() string { // her Google sign-in's account, as kept (setup's sign-in restarts her: read at each settings event)
+		if t := GoogleSignIn(c).Token(); t != nil {
+			return t.Account
+		}
+		return ""
+	}
 	var web struct {
 		Addr string `yaml:"addr"`
 	}

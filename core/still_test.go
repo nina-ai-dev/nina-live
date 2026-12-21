@@ -52,3 +52,26 @@ func TestStillFromConfigAndSettings(t *testing.T) {
 		t.Fatal("an argument that is neither on nor off was taken")
 	}
 }
+
+// Her Google account in the settings event, as her sign-in keeps it; none while she is not signed in (her Qt app's
+// profile named by it, the user 2026-12-21).
+func TestHerAccountToldHerScreens(t *testing.T) {
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	acct := ""
+	k := &Core{Log: L, Cfg: Config{Log: L, Now: func() float64 { return 1 }}, AccountView: func() string { return acct }}
+	v := &screensVoice{}
+	k.voice = v
+	k.settingsNow()
+	if _, has := v.last["account"]; has {
+		t.Fatalf("an account told before any sign-in: %v", v.last["account"])
+	}
+	acct = "someone@example.org"
+	k.SetupChanged()
+	if v.last["account"] != acct {
+		t.Fatalf("her account: %v", v.last["account"])
+	}
+}

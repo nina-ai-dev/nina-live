@@ -382,6 +382,11 @@ func (k *Core) settingsNow() {
 	if k.PluginsView != nil {
 		f["plugins"] = k.PluginsView()
 	}
+	if k.AccountView != nil {
+		if a := k.AccountView(); a != "" {
+			f["account"] = a
+		}
+	}
 	if k.BackupsView != nil {
 		f["backups"] = k.BackupsView()
 	}

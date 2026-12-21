@@ -220,6 +220,9 @@ type Core struct {
 	SetupView func() map[string]any
 	// PluginsView: the deployment's plugins as her screens add their cards (the settings event's plugins; nil: none)
 	PluginsView func() any
+	// AccountView: the Google account she is signed in with ("" none): the settings event's account, her Qt app's
+	// profile named by it (the user, 2026-12-21: a data profile per account)
+	AccountView func() string
 	// MarketView: the plugin marketplaces as her settings page shows them (the settings event's market; nil: none)
 	MarketView func() map[string]any
 	// BackupsView: her memory's backups for her settings (newest first; nil: none kept)
