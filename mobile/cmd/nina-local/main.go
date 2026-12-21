@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"syscall"
 
@@ -67,9 +68,27 @@ func main() {
 	if again.Load() {
 		self, _ := os.Executable()
 		stdlog.Printf("nina-local: her setup's restart: %s again", self)
-		stdlog.Fatal(syscall.Exec(self, os.Args, os.Environ()))
+		stdlog.Fatal(syscall.Exec(self, withWeb(os.Args, c.Panel.Web), os.Environ()))
 	}
 	if err != nil {
 		stdlog.Fatal(err)
 	}
+}
+
+// withWeb: her start's arguments with -web the address her panel bound (port 0 resolved at her first start), so her
+// setup's restart comes back where her setup's page waits for her (the user, 2026-12-21: after her setup's restart,
+// "Back to Nina" went to a port no longer hers). No -web given: none added (the config's).
+func withWeb(args []string, web string) []string {
+	out := append([]string(nil), args...)
+	for i := 1; i < len(out); i++ {
+		switch a := out[i]; {
+		case (a == "-web" || a == "--web") && i+1 < len(out):
+			out[i+1] = web
+			return out
+		case strings.HasPrefix(a, "-web=") || strings.HasPrefix(a, "--web="):
+			out[i] = a[:strings.Index(a, "=")+1] + web
+			return out
+		}
+	}
+	return out
 }
