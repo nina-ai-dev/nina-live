@@ -139,7 +139,11 @@ of the screen model (`driving: true` in the model; her rules choose), never by t
    head unit) draws the same, at once and when it connects. *Done on the branches, below.*
 5. **Config cards as data** (above; fsttm-live `panel/grpc`, nina-kiosk `refactor/view-presenter`,
    nina-host-plugin `cards/data`, nina-testing `screens/shared`, 2026-12-21): the host plugin's card first. *Done on
-   the branches, below.* 5b, her tools' cards made by her core (the guests), is next: it closes step 4's limit.
+   the branches, below.* 5b, her tools' cards made by her core (the guests): *done on the branches, below*; it closes
+   step 4's limit.
+7. **Her Qt view, tested here first** (the user, 2026-12-21: "rewrite Nina-UI package as Qt application … reuse the
+   test suite … to be sure that Nina as application with 2 views and 1 presenter with 2 protocols work properly";
+   built locally with CMake, no Yocto yet). nina-kiosk `qt/` (branch `qt/view`, revisor), below. *In progress.*
 6. **The car**: the integrator's Qt/QML client on the grpc plugin; a desktop check with a browser and a gRPC client
    at once, one leaving while the other stays. *Theirs; ours to support.*
 
@@ -229,6 +233,44 @@ descriptors, so her HTTP JSON is unchanged, and a test refuses any map in the pr
 
 Left: the other plugins' cards (tuya, prana, home-assistant, communication) move the same way, each with its golden;
 her own cards (settings, models…) stay hers until a Qt view needs them; 5b, her tools' cards.
+
+## Step 5b, as done
+
+**Her core makes her tools' cards** (nina-live `guests`): a tool's event puts its card in the record (a `screen_set`
+with `put` by key) and opens it; the radio's STOP drops its card; her explanation fills her narrate tool's card within
+3 minutes; none of the weather while its graph is on her stage. The rules are those her web view had, moved unchanged.
+No view makes a card of a tool any more; each shows the card her core opened its own way (over her face; beside her
+pages only with a page of hers, else its glyph).
+
+**Writes by what changed** (fsttm-live): a write may name guests by key against the record as it is (`put`, `drop`),
+and its open card with the one it saw (`openWas`: taken only when the record's is still that one). Her web page tells
+what the person changed that way, from the record it last heard; its own write told back is shown when it carries
+more. So a card her core puts, and a person's dock on any screen at the same moment, both stay: step 4's limit closed.
+
+Checked: nina-live, each rule (mutation-checked), `app` vetted; fsttm-live, put/drop and openWas (-race, both
+builds); nina-kiosk, 170 units (the race: her core's card and a person's dock both kept; failing before the fix);
+nina-testing, the fake panel with her core's rules (`fake/guests.mjs`), a two-screen spec (a tool's event alone makes
+no card; her core's put on both screens; a dock meanwhile and her core's next card both kept, 3/3), the suite 141.
+
+## Step 7: her Qt view
+
+**Toolchain** (Pascal): Qt 6.12.0 at the revisions AGL's meta-qt6 pins, built from the local Yocto mirrors (no
+network): qtbase, shadertools, svg, languageserver, declarative, grpc. CMake 4.3.1 (Qt 6.12 needs 3.25) is Yocto's
+cmake-native, copied; protoc 3.12.4 with proto3 `optional` allowed. qtimageformats (WebP: her scenes) is not in the
+mirrors, nor in the AGL demo image: her card's ground is shown until it is.
+
+**The app** (nina-kiosk `qt/`): a view, no logic of hers. Its port reads panel.v1 over QtGrpc and gives the QML its
+protojson (the fixtures `api/panel/v1/testdata`); one QML component per catalog element; her card frame; her tools'
+cards from the record; her settings (prefs, the plugins' data cards); her pages' navigation. QtQuick.Controls Basic
+under her own look; focusable cards (a car's rotary binding moves through them); the window's size followed
+(1280×400 at first). A probe for the tests, on only with `NINA_QT_PROBE`.
+
+**Tests**: nina-testing's `qt` project runs fsttm-live's `cmd/panel-bridge` (her panel's gRPC through the same typed
+adapter, in front of the fake panel) and the app offscreen, a web page on the same panel: `tests/qt/views.spec.mjs`
+(her core's card on both; docked on one, docked on the other; a preference; a plugin's card from data).
+
+**Contract additions for it**: no maps (keyed lists); `Facts.plugins`/`Event.plugins` (a plugin's `cards.json`
+`"data"` slots); `Event.code` (a Code element's image and text); ScreenWrite `put`, `drop`, `open_was`.
 
 ## Open questions
 
