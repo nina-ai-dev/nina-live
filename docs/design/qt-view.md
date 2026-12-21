@@ -126,8 +126,9 @@ of the screen model (`driving: true` in the model; her rules choose), never by t
    writers' and guests' rules (the caller's address) and the event filter are the same. A build without the tag
    logs that `web.grpc` is not in it and serves HTTP alone. Tests: each call answers the same over both, events
    alike, the token asked alike; mutation-checked, `-race`. *Done on the branch.*
-4. **What her screens show, kept in her core** (screens-presenter.md steps 2-3): the open card, the docked ones, the
-   page, so a view that connects (a browser, a head unit) draws the same. *Medium.*
+4. **What her screens show, kept in her core** (fsttm-live `panel/grpc`, nina-kiosk `refactor/view-presenter`,
+   nina-testing `screens/shared`, 2026-12-21): the open card, the docked ones, the stage, so every view (a browser, a
+   head unit) draws the same, at once and when it connects. *Done on the branches, below.*
 5. **Config cards as data** (above). *Medium to large.*
 6. **The car**: the integrator's Qt/QML client on the grpc plugin; a desktop check with a browser and a gRPC client
    at once, one leaving while the other stays. *Theirs; ours to support.*
@@ -150,6 +151,38 @@ and what each verb sends on a fake transport. nina-testing's browser suite (fake
 against the branch: 134 of 135 in a full run, the one a voice recording's likeness under load (0.60, wants 0.8); the
 voice project alone 123 of 123 twice, and the settings and slot tests alone 17 of 17 twice. Main in the same full run:
 128 passed, 2 failed (the settings screenshots and a slot's scroll, both under load), 5 did not run.
+
+## Step 4, as done
+
+**Her panel keeps one record** of what her screens show: `guests` (the tools' cards, their glyphs), `openGuest`,
+`stg` (the stage). `POST /api/screen` (gRPC `Screen`) replaces the fields it names; each write takes the next revision
+`rev`, its time `at`, the run `epoch` (when her panel started: a restart is told from a change), and the writer's
+`from`, and is told to every screen as an event `screen` with the whole record, over HTTP and gRPC alike. `/api/state`
+carries it (`facts.screen`) for a view starting. Her core writes it too (a host event `screen_set`).
+
+**Two ways to write.** A write may name the `rev` it was made from: when that is no longer the last it is refused
+(HTTP 409; over gRPC the answer `{error, screen}`) with the record as it is now. That is for a client that rebases
+(a head unit, NPR-08's start). Her web screens write without it: the last write is the record.
+
+**Her web screens** (`nina-presenter.js`): a page follows another screen's write or her core's (`nina-card follow`:
+the glyphs, the open card, the stage; a stage that is the same plays on, another comes still, so a video plays where it
+was asked, not on every screen). A page with a change of its own not yet told holds what it hears and tells its own;
+what it held is shown only if it came after. A page that reconnects takes the record it missed; another epoch resets
+its count. A glyph's tap is told too (it was not: the record missed it).
+
+**The limit.** Each screen still draws a tool's card from her events by itself and tells it half a second later. A
+person's change on another screen inside that half second can be overwritten by that write. It closes when her core
+draws her tools' cards (step 5: the cards as data, made by her core), and her screens only tell what the person did.
+
+Checked: fsttm-live, a write told to two streams and kept, a stale write refused, fields merged, her core's write
+naming no screen, the epoch (mutation-checked, `-race`, with and without `-tags grpc`); nina-kiosk, 165 unit tests
+(`nina-screen-shared.test.mjs`: two pages on a fake panel, the race, the held record, the epoch); nina-testing,
+`screens-shared.spec.mjs` (two real pages: docked on one, docked on the other and opened back; her core's write on both;
+a screen starting later), 45/45 repeated, failing on nina-kiosk main as it should; the full suite 138/138. Found on
+the way: a write's `from` stayed in the record, and the page that wrote before took her core's write for its own.
+
+Open from nina-qt's review (s-79c601f9): the payload type for QML (`Value` or a JSON string; QtGrpc's struct.proto
+support), a stream `seq` for gaps in the other events, health and reflection (step 6), the peer address across a VM.
 
 ## Open questions
 
