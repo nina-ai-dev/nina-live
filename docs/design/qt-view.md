@@ -222,6 +222,11 @@ units (`nina-tree.test.mjs`: every proto element drawn and in her catalog, value
 its own event; mutation-checked, failing without the card), the full suite 140/140, the settings and catalog looks
 rewritten for the new card.
 
+**No maps in panel.v1** (from the car client's review, 2026-12-21): QtGrpc makes a proto map a `QHash` QML cannot
+read, and a tap needs `Act.args`. Each of her JSON's keyed objects is a list of a message with a string `key`
+(`Arg{key, value}`, `Choices{key, values}`, `Guest` with its `key`); the adapter reads and writes them from the
+descriptors, so her HTTP JSON is unchanged, and a test refuses any map in the proto.
+
 Left: the other plugins' cards (tuya, prana, home-assistant, communication) move the same way, each with its golden;
 her own cards (settings, models…) stay hers until a Qt view needs them; 5b, her tools' cards.
 
