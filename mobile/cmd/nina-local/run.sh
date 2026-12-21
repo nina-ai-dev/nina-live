@@ -75,7 +75,7 @@ start)
   ML=${METIS_LANG_DIR:?METIS_LANG_DIR}
   mkdir -p "$dir/bin"
   (cd "$mod" && CGO_CFLAGS="-I$ML/runtime/c" CGO_LDFLAGS="-L$ML/runtime/build -Wl,-rpath,$ML/runtime/build" \
-    GOWORK=off go build -o "$dir/bin/nina-local" ./cmd/nina-local)
+    GOWORK=off go build -tags grpc -o "$dir/bin/nina-local" ./cmd/nina-local) # gRPC: her Qt app talks to her only there
   if [ -f "$dir/nina-local.pid" ] && kill -0 "$(cat "$dir/nina-local.pid")" 2>/dev/null; then echo "running: $(cat "$dir/nina-local.pid")"; exit 0; fi
   cd "$dir"
   nohup "$dir/bin/nina-local" -home "$dir" >> "$dir/nina-local.log" 2>&1 < /dev/null &   # $!: her own pid (a restart execs in place)

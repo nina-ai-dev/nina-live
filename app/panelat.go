@@ -20,7 +20,14 @@ type PanelAt struct {
 // ResolvePanel: a web address with port 0 given a free port now, once, so her panel binds it and her plugins'
 // processes are told it (NINA_URL) alike. A port taken by another between this and her panel's start: her start fails
 // and says so (the app that started her starts her again).
+//
+// A gRPC address given at her start (-grpc) to a build without gRPC is refused: the app that gives her its socket
+// talks to her only there (her Qt app waited 30 s for a socket never opened; the user, 2026-12-21). A machine's config
+// asking for gRPC is only logged (fsttm-live's web plugin): its HTTP panel serves on.
 func (c *Config) ResolvePanel() error {
+	if c.Panel.Grpc != "" && !grpcBuilt {
+		return fmt.Errorf("-grpc %s: this build has no gRPC (go build -tags grpc)", c.Panel.Grpc)
+	}
 	host, port, err := net.SplitHostPort(c.Panel.Web)
 	if c.Panel.Web == "" || (err == nil && port != "0") {
 		return nil

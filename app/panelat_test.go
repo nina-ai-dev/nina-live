@@ -12,10 +12,11 @@ import (
 // Her start's panel addresses: port 0 given a free port once (her panel and her plugins told the same); both over the
 // config's web block, its other keys kept; none given: the config as it was.
 func TestHerPanelWhereHerStartSays(t *testing.T) {
-	c := Config{Panel: PanelAt{Web: "127.0.0.1:0", Grpc: "unix:/run/x/a.sock"}}
+	c := Config{Panel: PanelAt{Web: "127.0.0.1:0"}}
 	if err := c.ResolvePanel(); err != nil {
 		t.Fatal(err)
 	}
+	c.Panel.Grpc = "unix:/run/x/a.sock" // resolved after: a build without gRPC refuses it there (grpc_off_test.go)
 	_, port, _ := net.SplitHostPort(c.Panel.Web)
 	if port == "0" || port == "" || !strings.HasPrefix(c.Panel.Web, "127.0.0.1:") {
 		t.Fatalf("not picked: %q", c.Panel.Web)
