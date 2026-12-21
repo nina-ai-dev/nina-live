@@ -64,16 +64,24 @@ core (fsttm-live `internal/plugin`: `plugin.Register("web", …)`, run with one 
  both at once when both are built; either client may come and go
 ```
 
-**One representation.** The gRPC contract (fsttm-live `api/panel/v1/panel.proto`) mirrors the HTTP calls one for one,
-and each payload is the very JSON the HTTP answer carries, as a protobuf `Value`. So there is one model, kept once,
-seen through two transports: what a browser sees on her panel is what a head unit gets.
+**One model, two encodings.** The gRPC contract (fsttm-live `api/panel/v1/panel.proto`) has typed messages, as the car
+platform's own services do (applaunchd, agl-shell, KUKSA: gRPC with typed protobuf). The user, 2026-12-21: "agl
+services communication is already on gRPC in protobuf, and it's more decided than to make Qt job easier." Each message
+is the schema of her panel's HTTP JSON: its fields are named by that JSON's keys, and the HTTP routes and bodies don't
+change. The adapter answers through her HTTP handler and reads its JSON into the messages; its tests read her real JSON
+with unknown keys refused, so a key the proto lacks fails them. Integers stay integers (a protobuf `Value` would have
+made every number a double, and QtProtobuf gives `Struct`/`Value` no QML side). What a viewer doesn't draw yet stays
+HTTP only and is listed in the proto: the guest tickets, the facts and event kinds not typed, `bubble_points`. A
+tool's own values (a card's `args`, the stage's options) are a string map, each a string or a value's JSON text.
 
 | HTTP (web plugin) | gRPC (grpc plugin) |
 |---|---|
-| `GET /api/events` (SSE `ev`, `status`) | `Events() → stream Event{kind, data}` |
-| `GET /api/state`, `/api/conversation`, `/api/recent` | `State()`, `Conversation()`, `Recent()` |
-| `POST /api/do {action, arg}` | `Do(Action{action, arg})` |
-| `POST /api/prefs`, `/api/screen`, `/api/guest` | `Prefs(v)`, `Screen(v)`, `Guest(v)` |
+| `GET /api/events` (SSE `ev`, `status`) | `Stream() → stream Event` (oneof: status, screen, prefs, turn, reply_done, tool, explanation) |
+| `GET /api/state` | `GetState() → State{prefs, status, choices, facts.screen}` |
+| `GET /api/conversation`, `/api/recent` | `GetConversation()`, `GetRecent() → Events` (the typed kinds) |
+| `POST /api/do {action, arg}` | `Do(Action) → Status` |
+| `POST /api/prefs`, `/api/screen` | `SetPrefs(Prefs) → Prefs` (a patch by presence), `SetScreen(ScreenWrite) → ScreenAnswer` |
+| `POST /api/guest` | not carried yet (the guest tickets) |
 | `/api/audio` (WebSocket) | not carried: a head unit has her core's own audio |
 
 **On the browser side** her screens reach her panel only through `nina-port.js` (step 2): the one place that knows the
@@ -89,7 +97,7 @@ view-facing transport plugged in at once (NPR-02, its main point). Where this de
 | NPR-01 | Transport-independent presenter core | yes: the core knows `plugin.Host`, not HTTP or gRPC |
 | NPR-02 | Independently pluggable transports, at the same time | yes, at build time (web always, grpc by tag); a system-facing one is one more plugin |
 | NPR-03 | A standalone, supervised process | **no, by the user's decision**: the presenter is in her core; her core is the supervised process |
-| NPR-04 | Versioned, typed contracts | versioned (`panel.v1`); typed at the envelope, JSON inside (today's model) |
+| NPR-04 | Versioned, typed contracts | yes: `panel.v1`, typed messages, the HTTP JSON's schema |
 | NPR-05 | Asynchronous, non-blocking | yes: a stream and unary calls |
 | NPR-06 | Snapshot and incremental updates | `State()` then `Events()`; a snapshot after reconnecting |
 | NPR-07, 08 | Session, revisions, correlation, expiry; stale events refused | later: the choice cards' `generation` is the start |
@@ -181,8 +189,8 @@ naming no screen, the epoch (mutation-checked, `-race`, with and without `-tags 
 a screen starting later), 45/45 repeated, failing on nina-kiosk main as it should; the full suite 138/138. Found on
 the way: a write's `from` stayed in the record, and the page that wrote before took her core's write for its own.
 
-Open from nina-qt's review (s-79c601f9): the payload type for QML (`Value` or a JSON string; QtGrpc's struct.proto
-support), a stream `seq` for gaps in the other events, health and reflection (step 6), the peer address across a VM.
+The payload type is settled: typed messages (the user, 2026-12-21; fsttm-live `a94b4cf`). The AGL image needs `qtgrpc`
+(meta-qt6, PACKAGECONFIG qml) for a QML viewer. Open from nina-qt's review (s-79c601f9): a stream `seq` for gaps in the other events, health and reflection (step 6), the peer address across a VM.
 
 ## Open questions
 
