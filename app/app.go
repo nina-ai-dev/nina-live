@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/nina-ai-dev/nina-live/explain"
+	"github.com/nina-ai-dev/nina-live/guests"
 	"github.com/nina-ai-dev/nina-live/sun"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
@@ -448,7 +449,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	listed, settings := pluginList(c)
 	UseSignIn("google", GoogleSignIn(c)) // her Google sign-in, for a module that names it (signins.go: the token facility)
 	disabled := disabledAtStart(c)
-	goParts := map[string]bool{} // the plugins whose Go part her start wired (off: none)
+	goParts := map[string]bool{}                              // the plugins whose Go part her start wired (off: none)
 	var taskEmit atomic.Pointer[func(string, map[string]any)] // her tasks' events to her stream, once the dialogue is made
 	if c.Role != "" {
 		stdlog.Printf("role: %s is no longer read: the plugins installed decide her rules (the widest image among them)", c.Role)
@@ -1858,6 +1859,8 @@ func voiceStrain(kind string, e map[string]any) {
 func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func(), g *dialoguegate.Gate, claim *claims, person func(words string, taken func()) (bool, string)) {
 	ch, cancel := d.Subscribe()
 	defer cancel()
+	// her tools' cards, made here and put in the record her screens share (guests: the qt-view design, step 5b)
+	cards := guests.New(func(f map[string]any) { d.Log("screen_set", f) }, nil)
 	quietOf(d.Prefs().Narration, "her settings at start") // as it stands (the world keeps it only when it changed)
 	asleep := true                                        // the voice logs wake for every line typed; a conversation opens only from her sleep
 	for {
@@ -1872,6 +1875,7 @@ func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor f
 			if g != nil {
 				g.Observe(e) // the turns its tool calls belong to
 			}
+			cards.Observe(e)
 			voiceStrain(kind, e)
 			claim.observe(ctx, kind, e)
 			if kind == "prefs" { // what she may bring up by herself, as the person set it: the world's (core/quiet.go)
