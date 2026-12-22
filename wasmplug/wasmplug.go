@@ -72,6 +72,10 @@ type Config struct {
 	Log     io.Writer         // its log lines (and stdout, stderr)
 	Tick    time.Duration     // how often nina_tick (0: a second; <0: never, the caller ticks)
 	Cache   wazero.CompilationCache
+	// Services: where each service its plugin.yaml names (system.services) is here, tcp://host:port or
+	// unix:///path (her setting on a host, the image's table in the car): a module opens service://NAME (stream.go)
+	// and learns no address. A name not here is refused.
+	Services map[string]string
 	// its sockets' connections (nil: the network's; tests give a pipe) and TLS (nil: the system's roots)
 	SockDial func(ctx context.Context, network, addr string) (net.Conn, error)
 	SockTLS  *tls.Config

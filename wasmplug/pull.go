@@ -78,8 +78,8 @@ var errPullValue = errors.New("sock: Pull is yes or no")
 
 // pulledDeliver is a pulled socket's delivery: the event copied into its queue (its reader waits while the queue is
 // full, until the module takes one or closes the socket).
-func pulledDeliver(pl *pulled) func(*sock.Sock, sock.Kind, []byte) {
-	return func(_ *sock.Sock, k sock.Kind, b []byte) {
+func pulledDeliver(pl *pulled) func(sock.Kind, []byte) {
+	return func(k sock.Kind, b []byte) {
 		select {
 		case pl.ch <- pullEvent{k, bytes.Clone(b)}:
 		case <-pl.done:

@@ -6,6 +6,7 @@ package wasmplug
 // are pushed to the module's nina_recv export, under the same lock as its other calls.
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"fmt"
@@ -24,9 +25,9 @@ const MaxSockets = 4
 
 // socketState is a plugin's sockets, codec and schemas.
 type socketState struct {
-	recv    api.Function // its nina_recv (none: no sockets)
-	byID    map[uint32]*sock.Sock
-	ids     map[*sock.Sock]uint32
+	recv    api.Function         // its nina_recv (none: no sockets)
+	byID    map[uint32]modSocket // a websocket (*sock.Sock) or a service's stream (*lineSock, stream.go)
+	ids     map[modSocket]uint32
 	pull    map[uint32]*pulled // its pulled sockets' queues (pull.go)
 	next    uint32
 	tr      *node.Transcoder // node_decode, node_encode
@@ -68,8 +69,8 @@ func (p *Plugin) defSockets(def func(string, api.GoModuleFunc, []api.ValueType, 
 }
 
 // closeSockets closes its sockets (no events follow): to wait for, after its lock is let go.
-func (p *Plugin) closeSockets() []*sock.Sock {
-	var all []*sock.Sock
+func (p *Plugin) closeSockets() []modSocket {
+	var all []modSocket
 	for s := range p.s.ids {
 		s.Close()
 		all = append(all, s)
@@ -83,7 +84,7 @@ func (p *Plugin) closeSockets() []*sock.Sock {
 
 // deliver is a socket's event, pushed to nina_recv(sock, kind, n) with its payload in the in-buffer; its answer, when
 // not empty, is sent on the socket at once. Allocates nothing.
-func (p *Plugin) deliver(s *sock.Sock, k sock.Kind, b []byte) {
+func (p *Plugin) deliver(s modSocket, k sock.Kind, b []byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	id, ok := p.s.ids[s]
@@ -116,7 +117,13 @@ func (p *Plugin) deliver(s *sock.Sock, k sock.Kind, b []byte) {
 	}
 }
 
-func (p *Plugin) sockOf(st []uint64) *sock.Sock { return p.s.byID[uint32(st[0])] }
+func (p *Plugin) sockOf(st []uint64) modSocket { return p.s.byID[uint32(st[0])] }
+
+// wsOf is a websocket by its id (the Noise handshake is a websocket's; a service's stream has none).
+func (p *Plugin) wsOf(st []uint64) *sock.Sock {
+	s, _ := p.s.byID[uint32(st[0])].(*sock.Sock)
+	return s
+}
 
 // sock_open(spec, out) → id: a socket (its events: nina_recv). spec: `URL\n` + headers + `\n` + options.
 func (p *Plugin) fSockOpen(_ context.Context, m api.Module, st []uint64) {
@@ -134,16 +141,21 @@ func (p *Plugin) fSockOpen(_ context.Context, m api.Module, st []uint64) {
 		i32res(st, refuse(m, st[2], st[3], what+": "+strconv.Itoa(MaxSockets)+" sockets open already"))
 		return
 	}
+	if bytes.HasPrefix(raw, []byte("service://")) {
+		i32res(st, p.openService(m, st, raw, pull))
+		return
+	}
 	spec, err := sock.ParseSpec(raw)
 	if err != nil {
 		i32res(st, refuse(m, st[2], st[3], what+": "+err.Error()))
 		return
 	}
-	cfg := sock.Config{Dial: p.s.dial, TLS: p.s.tls, Deliver: p.deliver}
+	cfg := sock.Config{Dial: p.s.dial, TLS: p.s.tls, Deliver: func(s *sock.Sock, k sock.Kind, b []byte) { p.deliver(s, k, b) }}
 	var pl *pulled
 	if pull {
 		pl = &pulled{ch: make(chan pullEvent, pullQueue), done: make(chan struct{})}
-		cfg.Deliver = pulledDeliver(pl)
+		f := pulledDeliver(pl)
+		cfg.Deliver = func(_ *sock.Sock, k sock.Kind, b []byte) { f(k, b) }
 	}
 	if spec.Noise {
 		w, err := p.store()
@@ -160,7 +172,7 @@ func (p *Plugin) fSockOpen(_ context.Context, m api.Module, st []uint64) {
 		cfg.Static = h
 	}
 	if p.s.byID == nil {
-		p.s.byID, p.s.ids = map[uint32]*sock.Sock{}, map[*sock.Sock]uint32{}
+		p.s.byID, p.s.ids = map[uint32]modSocket{}, map[modSocket]uint32{}
 	}
 	p.s.next++
 	id := p.s.next
@@ -218,9 +230,9 @@ func (p *Plugin) fSockClose(_ context.Context, m api.Module, st []uint64) {
 // noise_hello(id, hello, out) → n: hello = the responder's ephemeral key (32), its static key sealed (48), its
 // payload sealed; out: its static key (32) and its payload.
 func (p *Plugin) fNoiseHello(_ context.Context, m api.Module, st []uint64) {
-	s := p.sockOf(st)
+	s := p.wsOf(st)
 	if s == nil {
-		i32res(st, refuse(m, st[3], st[4], "noise_hello: no such socket"))
+		i32res(st, refuse(m, st[3], st[4], "noise_hello: no such websocket"))
 		return
 	}
 	n, err := s.Hello(view(m, st[1], st[2]), out(m, st[3], st[4]))
@@ -230,9 +242,9 @@ func (p *Plugin) fNoiseHello(_ context.Context, m api.Module, st []uint64) {
 // noise_finish(id, payload, out) → n: our static key sealed (48) and the payload sealed. The next frame it sends is
 // the handshake's last, as it is; every frame after it is encrypted, both ways.
 func (p *Plugin) fNoiseFinish(_ context.Context, m api.Module, st []uint64) {
-	s := p.sockOf(st)
+	s := p.wsOf(st)
 	if s == nil {
-		i32res(st, refuse(m, st[3], st[4], "noise_finish: no such socket"))
+		i32res(st, refuse(m, st[3], st[4], "noise_finish: no such websocket"))
 		return
 	}
 	n, err := s.Finish(view(m, st[1], st[2]), out(m, st[3], st[4]))
@@ -318,4 +330,46 @@ func (p *Plugin) fProtoDecode(_ context.Context, m api.Module, st []uint64) {
 func (p *Plugin) fProtoEncode(_ context.Context, m api.Module, st []uint64) {
 	n, err := p.schemas().Encode(view(m, st[0], st[1]), view(m, st[2], st[3]), out(m, st[4], st[5]))
 	done(m, st, st[4], st[5], "proto_encode", n, err)
+}
+
+// openService opens a service's stream (stream.go): its name from the plugin's own (Config.Services, the deployment's
+// addresses of the services its plugin.yaml names), never an address from the module. Returns its id, or a refusal.
+func (p *Plugin) openService(m api.Module, st []uint64, raw []byte, pull bool) int32 {
+	const what = "sock_open"
+	name, err := serviceSpec(raw)
+	if err != nil {
+		return refuse(m, st[2], st[3], what+": "+err.Error())
+	}
+	where, ok := p.c.Services[name]
+	if !ok {
+		return refuse(m, st[2], st[3], what+": no service "+name+" here (its plugin.yaml's system.services, "+
+			"placed by the deployment)")
+	}
+	network, addr, err := serviceAddr(where)
+	if err != nil {
+		fmt.Fprintf(p.c.Log, "sock_open: service %s: %v\n", name, err)
+		return refuse(m, st[2], st[3], what+": service "+name+": its address here is not usable (her log)")
+	}
+	if p.s.byID == nil {
+		p.s.byID, p.s.ids = map[uint32]modSocket{}, map[modSocket]uint32{}
+	}
+	p.s.next++
+	id := p.s.next
+	var s *lineSock
+	if pull {
+		pl := &pulled{ch: make(chan pullEvent, pullQueue), done: make(chan struct{})}
+		if p.s.pull == nil {
+			p.s.pull = map[uint32]*pulled{}
+		}
+		p.s.pull[id] = pl
+		s = dialLine(network, addr, pulledDeliver(pl))
+	} else {
+		var self *lineSock
+		ready := make(chan struct{})
+		s = dialLine(network, addr, func(k sock.Kind, b []byte) { <-ready; p.deliver(self, k, b) })
+		self = s
+		defer close(ready) // its first event waits until it is registered (below)
+	}
+	p.s.byID[id], p.s.ids[s] = s, id
+	return int32(id)
 }
