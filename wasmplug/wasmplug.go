@@ -91,6 +91,8 @@ type Config struct {
 	Interpret   bool
 	MemoryPages uint32
 	Deadline    time.Duration
+	// Audio: the platform's audio service, for a module that plays (audio.go); nil: its audio facility refuses.
+	Audio Audio
 }
 
 // Fault is a call the module did not answer: it trapped (out of memory, a panic), passed its deadline, or was

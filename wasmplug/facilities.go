@@ -45,6 +45,7 @@ func (p *Plugin) facilities(ctx context.Context) error {
 	def("config_get", p.fConfigGet, []api.ValueType{i32, i32}, []api.ValueType{i32})
 	def("config_set", p.fConfigSet, []api.ValueType{i32, i32}, []api.ValueType{i32})
 	def("tell", p.fTell, []api.ValueType{i32, i32, i32, i32, i32, i32}, []api.ValueType{i32})
+	def("audio", p.fAudio, []api.ValueType{i32, i32, i32, i32, i32, i32}, []api.ValueType{i32})
 	def("md5", p.fMD5, []api.ValueType{i32, i32, i32}, nil)
 	def("sha256", p.fSHA256, []api.ValueType{i32, i32, i32}, nil)
 	def("hmac_sha256", p.fHMAC, []api.ValueType{i32, i32, i32, i32, i32}, nil)

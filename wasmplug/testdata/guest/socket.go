@@ -98,6 +98,9 @@ func fields(b []byte, f func(int, []byte)) {
 //go:wasmexport nina_recv
 func ninaRecv(id, kind, n uint32) uint64 {
 	p := in[:n]
+	if kind == 7 { // an audio event (audio.go)
+		return audioEvent(p)
+	}
 	if kind >= 5 || isReq(id) { // an http_start request's end (async.go)
 		return reqEvent(id, kind, p)
 	}

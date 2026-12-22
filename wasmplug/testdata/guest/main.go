@@ -323,6 +323,10 @@ func ninaTool(nlen, alen uint32) uint64 {
 		}
 		held = append(held, b)
 		return answer(append(out[:0], "held"...))
+	case "audio":
+		return audioTool(args)
+	case "audio_events":
+		return answer(out[:copy(out[:], audioEvents)])
 	case "log":
 		l, ln := str("a line from the guest")
 		hostLog(l, ln)
