@@ -15,7 +15,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -31,8 +30,8 @@ func main() {
 	flag.StringVar(&o.UI, "ui", "", "its view's socket's path")
 	flag.StringVar(&o.Audio, "audio", "", "the car's audio service's socket")
 	flag.StringVar(&o.AudioHello, "audio-hello", "", "only for ivx-audiod-fixture: the plugin's name said first")
-	pages := flag.Uint("pages", 1024, "its memory limit, in 64 KiB pages")
-	flag.DurationVar(&o.Deadline, "deadline", 5*time.Second, "each call's deadline")
+	pages := flag.Uint("pages", 0, "its memory limit, in 64 KiB pages (0: its manifest's module.limits, else 1024)")
+	flag.DurationVar(&o.Deadline, "deadline", 0, "each call's deadline (0: its manifest's module.limits, else 5s)")
 	flag.Parse()
 	o.Pages = uint32(*pages)
 	if o.Dir == "" || o.Data == "" || o.MCP == "" || o.UI == "" {

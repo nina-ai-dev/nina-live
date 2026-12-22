@@ -44,8 +44,8 @@ type Options struct {
 	// Audio: the car's audio service's socket ("" none: the facility refuses); AudioHello only for
 	// ivx-audiod-fixture (tests outside a supervisor).
 	Audio, AudioHello string
-	Pages             uint32        // its memory, 64 KiB pages (0: 1024, 64 MiB)
-	Deadline          time.Duration // each call's (0: 5 s)
+	Pages             uint32        // its memory, 64 KiB pages (0: its manifest's module.limits, else 1024, 64 MiB)
+	Deadline          time.Duration // each call's (0: its manifest's, else 5 s)
 	Log               io.Writer
 	// Backoff before a restart: the n-th waits min(Backoff·2^(n-1), 60 s) (0: 1 s)
 	Backoff time.Duration
@@ -58,6 +58,10 @@ type Manifest struct {
 		Wasm   string          `yaml:"wasm"`
 		Tools  []wasmplug.Tool `yaml:"tools"`
 		Routes []string        `yaml:"routes"`
+		Limits struct {
+			MemoryPages uint32 `yaml:"memory_pages"`
+			CallMs      int    `yaml:"call_ms"`
+		} `yaml:"limits"` // IVX-HMI §19 module.limits
 	} `yaml:"module"`
 	System struct {
 		Services []struct {
@@ -116,12 +120,6 @@ type Host struct {
 
 // New reads the plugin and makes its host; nothing runs before Run.
 func New(o Options) (*Host, error) {
-	if o.Pages == 0 {
-		o.Pages = 1024
-	}
-	if o.Deadline <= 0 {
-		o.Deadline = 5 * time.Second
-	}
 	if o.Backoff <= 0 {
 		o.Backoff = time.Second
 	}
@@ -131,6 +129,18 @@ func New(o Options) (*Host, error) {
 	m, err := ReadManifest(o.Dir)
 	if err != nil {
 		return nil, err
+	}
+	if o.Pages == 0 { // its manifest's bounds (module.limits), else the host's
+		o.Pages = m.Module.Limits.MemoryPages
+	}
+	if o.Pages == 0 {
+		o.Pages = 1024
+	}
+	if o.Deadline <= 0 {
+		o.Deadline = time.Duration(m.Module.Limits.CallMs) * time.Millisecond
+	}
+	if o.Deadline <= 0 {
+		o.Deadline = 5 * time.Second
 	}
 	wasm, err := os.ReadFile(filepath.Join(o.Dir, m.Module.Wasm))
 	if err != nil {

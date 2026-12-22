@@ -50,7 +50,7 @@ func install(t *testing.T, services string) string {
 	t.Helper()
 	d := t.TempDir()
 	os.WriteFile(filepath.Join(d, "guest.wasm"), guest(t), 0o644)
-	os.WriteFile(filepath.Join(d, "plugin.yaml"), []byte("name: alpha\nmodule:\n  wasm: guest.wasm\n  tools:\n"+
+	os.WriteFile(filepath.Join(d, "plugin.yaml"), []byte("name: alpha\nmodule:\n  wasm: guest.wasm\n  limits: {memory_pages: 2048, call_ms: 300}\n  tools:\n"+
 		"    - {name: echo, description: echo, input_schema: {type: object}}\n"+
 		"    - {name: spin, description: spin, input_schema: {type: object}}\n"+
 		"    - {name: pull, description: pull, input_schema: {type: object}}\n"+
@@ -85,7 +85,7 @@ func start(t *testing.T, dir string, table map[string]string) *running {
 	var log bytes.Buffer
 	var mu sync.Mutex
 	o := Options{Dir: dir, Data: t.TempDir(), MCP: filepath.Join(sd, "mcp.sock"), UI: filepath.Join(sd, "ui.sock"),
-		Services: table, Deadline: 300 * time.Millisecond, Backoff: 10 * time.Millisecond, Log: lockedWriter{&mu, &log}}
+		Services: table, Backoff: 10 * time.Millisecond, Log: lockedWriter{&mu, &log}}
 	h, err := New(o)
 	if err != nil {
 		t.Fatal(err)
@@ -206,7 +206,7 @@ func TestAFaultRestartsItWithTheCountTold(t *testing.T) {
 			break
 		}
 	}
-	if !strings.Contains(got, `"kind":"plugin_restarted"`) || !strings.Contains(got, `"count":1`) || !strings.Contains(got, "deadline") {
+	if !strings.Contains(got, `"kind":"plugin_restarted"`) || !strings.Contains(got, `"count":1`) || !strings.Contains(got, "deadline of 300ms") { // its manifest's module.limits
 		t.Fatalf("its view was told %q", got)
 	}
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
