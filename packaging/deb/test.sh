@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# packaging/deb/test.sh IMAGE DEB DEB2: nina-core in a clean container of IMAGE (ubuntu:22.04, ubuntu:24.04, debian:12…):
-# installed, her first start in a new account with no key (her settings, her panel's token and address written; her
-# panel answers only with the token), an upgrade to DEB2 (the account's files byte for byte the same), removed and
-# purged (the account's files stay). CONTROL: no key in /opt/nina. Needs Docker and the network (apt, her marketplace).
+# packaging/deb/test.sh IMAGE DEB DEB2 [OLDCORE OLDUI]: nina-ui in a clean container of IMAGE (ubuntu:22.04, ubuntu:24.04,
+# debian:12…): installed (her core and her window), her first start in a new account with no key (her settings, her
+# panel's token and address written; her panel answers only with the token), an upgrade to DEB2 (the account's files
+# byte for byte the same), removed and purged (the account's files stay). CONTROL: no key in /opt/nina.
+# With OLDCORE and OLDUI (the last nina-core package and the last window-only nina-ui, 0.1.5; OLDUI "-": nina-core
+# alone, as on a Raspberry Pi), the way from them, in a second clean container: both installed, her first start in an
+# account, then DEB installed: nina-core goes, nina-ui is DEB's, her services are on, she starts again on the
+# account's files, which are byte for byte the same.
+# Needs Docker and the network (apt, her marketplace).
 set -euo pipefail
 IMAGE=${1:?IMAGE}; DEB=$(realpath "${2:?DEB}"); DEB2=$(realpath "${3:?DEB2 (a later version)}")
+OLDCORE=${4:-}; OLDUI=${5:-}
 HERE=$(cd "$(dirname "$0")" && pwd)
 docker run --rm -i -v "$DEB:/tmp/a.deb:ro" -v "$DEB2:/tmp/b.deb:ro" "$IMAGE" bash -s <<'IN'
 set -euo pipefail
@@ -12,7 +18,7 @@ fail() { echo "FAIL: $*"; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null
 apt-get install -y -qq curl /tmp/a.deb >/dev/null 2>&1 || { apt-get install -y /tmp/a.deb | tail -5; fail "install"; }
-. /etc/os-release; echo "== $PRETTY_NAME: installed $(dpkg-query -W -f '${Version}' nina-core)"
+. /etc/os-release; echo "== $PRETTY_NAME: installed $(dpkg-query -W -f '${Version}' nina-ui)"
 for f in /opt/nina/bin/nina /opt/nina/bin/nina-start /opt/nina/bin/nina-plugin /opt/nina/bin/nina-radard /opt/nina/bin/nina-radard-start \
          /usr/lib/systemd/user/nina.service /usr/lib/systemd/user/nina-radard.service \
          /opt/nina/etc/desktop/nina.yaml /opt/nina/etc/desktop/dialogue.yaml /opt/nina/lib/libmetis_rt.so.0 \
@@ -25,6 +31,13 @@ grep -q "^ConditionPathExists=%h/.config/nina/radar.env" /usr/lib/systemd/user/n
 /opt/nina/bin/nina-radard -h 2>&1 | grep -q -- -nina-token || fail "nina-radard has no -nina-token"
 ldd /opt/nina/bin/nina | grep -q "not found" && { ldd /opt/nina/bin/nina | grep "not found"; fail "a library missing"; }
 echo "ok files, links, unit on, libraries found"
+for f in /usr/bin/nina-ui /usr/share/applications/live.nina.ui.desktop /etc/xdg/autostart/live.nina.ui.desktop \
+         /usr/share/icons/hicolor/48x48/apps/live.nina.ui.png /usr/share/doc/nina-ui/copyright; do
+  [ -e "$f" ] || fail "her window: no $f"; done
+grep -q "Her window's licence" /usr/share/doc/nina-ui/copyright || fail "the copyright file has no licence for her window"
+python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.1"); gi.require_version("AyatanaAppIndicator3", "0.1"); from gi.repository import WebKit2, AyatanaAppIndicator3' \
+  || fail "her window's libraries (GTK 3, WebKitGTK 4.1, the tray's indicator)"
+echo "ok her window: nina-ui, its menu entry, autostart and icons; GTK, WebKitGTK and the indicator load"
 ! grep -rIlE 'AIza[0-9A-Za-z_-]{30}|sk-or-v1-[0-9a-f]{20}|-----BEGIN [A-Z ]*PRIVATE KEY' /opt/nina || fail "a key in /opt/nina"
 echo "ok CONTROL: no key in the package"
 useradd -m -u 1001 ada
@@ -85,11 +98,47 @@ echo "# the person's own change" >> $C/nina.yaml
 before=$(sum)
 apt-get install -y -qq /tmp/b.deb >/dev/null 2>&1 || fail "upgrade"
 [ "$(sum)" = "$before" ] || fail "an upgrade changed the account's files"
-echo "ok upgrade to $(dpkg-query -W -f '${Version}' nina-core): the account's settings, keys and token unchanged"
-apt-get remove -y -qq nina-core >/dev/null 2>&1 || fail "remove"
+echo "ok upgrade to $(dpkg-query -W -f '${Version}' nina-ui): the account's settings, keys and token unchanged"
+apt-get remove -y -qq nina-ui >/dev/null 2>&1 || fail "remove"
 [ ! -e /opt/nina/bin/nina ] && [ ! -L /etc/systemd/user/default.target.wants/nina.service ] || fail "removed: files or the unit's link left"
 [ "$(sum)" = "$before" ] || fail "removal touched the account's files"
-apt-get purge -y -qq nina-core >/dev/null 2>&1; [ "$(sum)" = "$before" ] || fail "purge touched the account's files"
+[ ! -e /usr/bin/nina-ui ] || fail "removed: her window left"
+apt-get purge -y -qq nina-ui >/dev/null 2>&1; [ "$(sum)" = "$before" ] || fail "purge touched the account's files"
 echo "ok removed and purged: the account's files stay"
 echo "PASS $PRETTY_NAME"
+IN
+[ -n "$OLDCORE" ] || exit 0
+OLDCORE=$(realpath "$OLDCORE"); ui=()   # OLDUI "" or "-": nina-core alone (a Raspberry Pi's way, the window never there)
+case "$OLDUI" in ""|-) ;; *) ui=(-v "$(realpath "$OLDUI"):/tmp/ui.deb:ro") ;; esac
+docker run --rm -i -v "$DEB:/tmp/a.deb:ro" -v "$OLDCORE:/tmp/core.deb:ro" "${ui[@]}" "$IMAGE" bash -s <<'IN'
+set -euo pipefail
+fail() { echo "FAIL: $*"; exit 1; }
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq >/dev/null
+old=/tmp/core.deb; [ -e /tmp/ui.deb ] && old="$old /tmp/ui.deb"
+apt-get install -y -qq curl $old >/dev/null 2>&1 || fail "the old packages' install"
+. /etc/os-release; echo "== $PRETTY_NAME, from nina-core $(dpkg-query -W -f '${Version}' nina-core) and nina-ui $(dpkg-query -W -f '${Version}' nina-ui 2>/dev/null || echo none)"
+useradd -m -u 1001 ada
+su ada -c 'timeout 40 /opt/nina/bin/nina-start > /tmp/nina.log 2>&1 &'
+for i in $(seq 1 40); do [ -s /home/ada/.config/nina/panel.url ] && curl -s -o /dev/null "$(cat /home/ada/.config/nina/panel.url)/" && break; sleep 1; done
+C=/home/ada/.config/nina; [ -s $C/panel.token ] || { tail -20 /tmp/nina.log; fail "her first start under nina-core"; }
+pkill -u ada -f nina || true; sleep 2
+echo "a-key-that-is-not-real" > $C/keys/gemini.key; chown ada $C/keys/gemini.key; chmod 600 $C/keys/gemini.key
+sum() { find /home/ada/.config/nina /home/ada/.local/share/nina -type f ! -name 'nina.db*' ! -name charter.md -exec sha256sum {} + | sort; }
+before=$(sum)
+apt-get install -y -qq /tmp/a.deb >/dev/null 2>&1 || { apt-get install -y /tmp/a.deb | tail -8; fail "nina-ui over nina-core"; }
+[ "$(dpkg-query -W -f '${db:Status-Status}' nina-core 2>/dev/null)" != installed ] || fail "nina-core still installed"   # removed (config-files: dpkg's record until a purge)
+echo "ok nina-ui $(dpkg-query -W -f '${Version}' nina-ui) installed; nina-core gone"
+for f in /opt/nina/bin/nina /usr/bin/nina-ui /usr/lib/systemd/user/nina.service; do [ -e "$f" ] || fail "no $f"; done
+[ -L /etc/systemd/user/default.target.wants/nina.service ] || fail "her user service is off after the way from nina-core"
+[ -L /etc/systemd/user/default.target.wants/nina-radard.service ] || fail "her radar's user service is off after the way from nina-core"
+[ "$(sum)" = "$before" ] || fail "the way from nina-core changed the account's files"
+echo "ok her services on, the account's files byte for byte the same"
+su ada -c 'timeout 40 /opt/nina/bin/nina-start > /tmp/nina2.log 2>&1 &'
+url=$(cat $C/panel.url); tok=$(cat $C/panel.token)
+for i in $(seq 1 40); do curl -s -o /dev/null "$url/" && break; sleep 1; done
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $tok" $url/api/state)" = 200 ] || { tail -20 /tmp/nina2.log; fail "she does not start again on the account's files"; }
+echo "ok she starts again under nina-ui, with the account's token"
+pkill -u ada -f nina || true
+echo "PASS from nina-core $PRETTY_NAME"
 IN

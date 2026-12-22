@@ -4,7 +4,7 @@
 **Retired 2026-12-09.** Home Assistant's dashboards, theme and `cmd/ha-ui` below were acasa's (later
 nina-ha-integration); that repository is now **nina-kiosk**, and they are kept only at its tag
 `ha-integration-last`. Her screens today are her panel's own pages, `ha-ui/www/nina` in nina-kiosk: served by her
-panel (`/nina/`; nina-core: `/opt/nina/ui`), shown by the Pi's kiosk (cog) and copied into Nina Pocket. Home
+panel (`/nina/`; the nina-ui package: `/opt/nina/ui`), shown by the Pi's kiosk (cog) and copied into Nina Pocket. Home
 Assistant itself is a plugin (nina-ha-plugin). Change her screens in nina-kiosk (`node --test test/*.test.mjs` in
 `ha-ui`), then nina/machine-update. What follows is the old guide, for that tag.
 

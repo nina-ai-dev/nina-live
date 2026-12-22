@@ -1,4 +1,4 @@
-# Nina on a Linux desktop or a Raspberry Pi (nina-core): written to ~/.config/nina/nina.yaml at her first start in an
+# Nina on a Linux desktop or a Raspberry Pi (nina-ui): written to ~/.config/nina/nina.yaml at her first start in an
 # account, never overwritten (yours to change). /opt/nina is the package's and is never written; the account's own
 # are ~/.config/nina (settings, keys, her panel's token) and ~/.local/share/nina (her memory, installed plugins).
 log: @DATA@/nina.db

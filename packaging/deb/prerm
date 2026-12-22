@@ -1,5 +1,5 @@
 #!/bin/sh
-# nina-core prerm: on removal, her user service off and stopped in the sessions running it. An account's settings,
+# nina-ui prerm: on removal, her user service off and stopped in the sessions running it. An account's settings,
 # keys, memory and plugins stay (~/.config/nina, ~/.local/share/nina: theirs, never the package's).
 set -e
 if [ "$1" = remove ]; then

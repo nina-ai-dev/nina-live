@@ -10,9 +10,9 @@ folder keeps its name; what it described as a role (a `role` file, a workspace p
 
 ## The parts
 
-1. **Configs** (the machine's `~/.config/nina`: nina-core writes a pair at her first start, never again; start from
+1. **Configs** (the machine's `~/.config/nina`: the nina-ui package writes a pair at her first start, never again; start from
    it): `nina.yaml`, the core (catalog root, tasks, search, `agenda:` targets for this machine's calendars and lists,
-   `music.languages`, `youtube`, its `plugins:`, where nina-core lists her personality `shipped: true`), and
+   `music.languages`, `youtube`, its `plugins:`, where the nina-ui package lists her personality `shipped: true`), and
    `dialogue.yaml` (sound devices, models, vocabulary, wake word, panel). They are the machine's own (no repository
    holds them since 2026-12-10); keep a copy before a change. A `role:` line is no longer read (her log says so once).
 2. **Plugins** (her skills, from her Plugins card or `nina-plugin install`): a device plugin for each kind of device

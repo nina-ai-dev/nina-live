@@ -1,21 +1,23 @@
 # Updating a Nina machine
 
-_When:_ Update a running Nina machine — a Raspberry Pi kiosk or a desktop with the nina-core package, or Pascal (the development desktop, built from main) — and recover when an update leaves Nina down (crash loop, image mismatch, old screens in the kiosk). Use after merging changes to nina-live, nina-kiosk or fsttm-live, when asked to deploy or roll out, or when a machine misbehaves after an update.
+_When:_ Update a running Nina machine — a Raspberry Pi kiosk or a desktop with the nina-ui package (nina-core before 2026-12-22), or Pascal (the development desktop, built from main) — and recover when an update leaves Nina down (crash loop, image mismatch, old screens in the kiosk). Use after merging changes to nina-live, nina-kiosk or fsttm-live, when asked to deploy or roll out, or when a machine misbehaves after an update.
 
 Develop on a desktop, merge to main, push. Nina has no Docker image and no update script of a deployment any more
-(both gone 2026-12-10, the user): a machine runs the **nina-core** package, and a Pi's screen is **nina-kiosk**.
+(both gone 2026-12-10, the user): a machine runs the **nina-ui** package (her core and her window; nina-core until nina-split step 7), and a Pi's screen is **nina-kiosk**.
 
-## A machine with nina-core (a Pi, a desktop)
+## A machine with nina-ui (a Pi, a desktop)
 
 Her package is built on GitHub, never on a Pi (little memory, no active cooling): nina-live's release workflow
-builds `nina-core_VERSION_amd64.deb` and `_arm64.deb` on runners of each architecture and tests them. A tag `v*`
+builds `nina-ui_VERSION_amd64.deb` and `_arm64.deb` on runners of each architecture and tests them. A tag `v*`
 attaches both to its release; a run by hand (Actions, release, Run workflow, a version) leaves them as the run's
-artifacts (`nina-core-amd64`, `nina-core-arm64`).
+artifacts (`nina-ui-amd64`, `nina-ui-arm64`). A machine still on the nina-core package takes nina-ui the same way:
+nina-ui replaces it (Conflicts, Replaces), the account's files stay and her services are on again (tested by
+`packaging/deb/test.sh`).
 
 ```sh
-gh release download vX.Y.Z -R nina-ai-dev/nina-live -p 'nina-core_*_arm64.deb' -D /tmp/nina   # or: gh run download RUN -n nina-core-arm64
-scp /tmp/nina/nina-core_*_arm64.deb nina@HOST.local:/tmp/
-ssh nina@HOST.local 'sudo apt install -y /tmp/nina-core_*_arm64.deb && rm /tmp/nina-core_*.deb'
+gh release download vX.Y.Z -R nina-ai-dev/nina-live -p 'nina-ui_*_arm64.deb' -D /tmp/nina   # or: gh run download RUN -n nina-ui-arm64
+scp /tmp/nina/nina-ui_*_arm64.deb nina@HOST.local:/tmp/
+ssh nina@HOST.local 'sudo apt install -y /tmp/nina-ui_*_arm64.deb && rm /tmp/nina-ui_*.deb'
 ```
 
 Its postinst starts her again in every account where she runs, with the new version. The account's own files
@@ -58,7 +60,7 @@ enough, then a reload of the page.
 | symptom | cause | fix |
 |---|---|---|
 | `activating (auto-restart)`, NRestarts climbing | Nina exits at start | `timeout 8 /opt/nina/bin/nina -config ~/.config/nina/nina.yaml` (Pascal: `~/repo/pascal-main/bin/nina -config ~/repo/pascal-main/config/nina.yaml`) shows the first error line |
-| a package broke her | the new version | `sudo apt install ./nina-core_PREVIOUS_arm64.deb` (from its release) puts the one before back; the account's files are the same |
+| a package broke her | the new version | `sudo apt install ./nina-ui_PREVIOUS_arm64.deb` (from its release; up to v0.7.1, `nina-core_…`) puts the one before back; the account's files are the same |
 | "no image.json, and 2 images in build/" | a stale composition image beside the new one | the build removes superseded images now; by hand: keep only `home.image.v-$(cat image.golden)` in `catalog/domains/build/` |
 | "the composition's image (v-X) is not image.golden's" | a rules change without its hash | a nina-live change to commit (nina/persona-build), not a machine fix |
 | `go.mod requires go >= …` | `GOTOOLCHAIN=local` forced with an older Go | leave GOTOOLCHAIN unset (auto) |

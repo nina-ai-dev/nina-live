@@ -12,13 +12,14 @@ which can be read, tested and certified.
 
 ## Install
 
-- **Raspberry Pi or desktop (Debian, Ubuntu, Raspberry Pi OS):** the `nina-core` package from the
-  [latest release](https://github.com/nina-ai-dev/nina-live/releases/latest) (amd64, arm64). It installs Nina in
-  `/opt/nina` and as a user service. At her first start in an account she writes her settings, her panel's token
+- **Raspberry Pi 4 or desktop (Debian, Ubuntu, Raspberry Pi OS):** the `nina-ui` package from the
+  [latest release](https://github.com/nina-ai-dev/nina-live/releases/latest) (arm64, amd64): her core and her window.
+  It installs Nina in `/opt/nina` and as a user service, and her window (`nina-ui`), and replaces the former
+  `nina-core` package. At her first start in an account she writes her settings, her panel's token
   and address. Her setup then asks for a Gemini key, or signs in with Google and makes one. See
   [packaging/deb](packaging/deb/README.md).
 - **A screen on the wall:** [nina-kiosk](https://github.com/nina-ai-dev/nina-kiosk) turns a Pi into her panel in
-  kiosk mode, beside `nina-core`.
+  kiosk mode, beside `nina-ui`.
 - **A phone or tablet:** [Nina Pocket](https://github.com/nina-ai-dev/nina-pocket), the same runtime embedded in an
   Android app.
 
@@ -113,7 +114,7 @@ and are never sent back to a screen.
 | `catalog/` | her own image's catalog |
 | `setup/`, `signin/` | her guided setup: keys, Google sign-in |
 | `mobile/` | the runtime as the Android app embeds it |
-| `packaging/` | her `/opt/nina` tree and the `nina-core` package |
+| `packaging/` | her `/opt/nina` tree and the `nina-ui` package (her core and her window) |
 | `scripts/harness/` | a throwaway Nina on a host for tests (fake home, fake desk, local model) |
 | `skills/nina/` | the maintainers' and agents' guides: build, test, release, plugins, machines |
 
@@ -126,7 +127,7 @@ packaging/tree.sh OPT      # her /opt/nina tree, as a release builds it
 ```
 
 CI runs the Go tests and the checks that her images are the certified ones on every push. The release workflow
-builds `nina-core` for amd64 and arm64. Her browser and release tests live in
+builds `nina-ui` for arm64 and amd64. Her browser and release tests live in
 [nina-testing](https://github.com/nina-ai-dev/nina-testing); her catalog's certification lives in
 [nina-narratives](https://github.com/nina-ai-dev/nina-narratives).
 

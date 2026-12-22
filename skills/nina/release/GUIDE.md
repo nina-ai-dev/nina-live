@@ -1,13 +1,14 @@
-# Releasing Nina: nina-core and the plugins that move with her
+# Releasing Nina: nina-ui and the plugins that move with her
 
-_When:_ Cut a release of nina-core (nina-live, with her rules and screens) and of the plugins that must go with it:
+_When:_ Cut a release of nina-ui (nina-live: her core and her window, with her rules and screens) and of the plugins that must go with it:
 freeze the mains, check the gate, pin, tag, list them in the marketplace, update the machines and check each. Written
 during the 0.7.0 batch (2026-12-16). A release plan (what moved, the version each gets) comes first, from the person
 who certified the batch; this guide is how it goes out.
 
 ## What goes out, and why together
 
-- **nina-core** (nina-live) is one package per architecture (`nina-core_VERSION_amd64.deb`, `_arm64.deb`). It carries
+- **nina-ui** (nina-live; nina-core until 2026-12-22) is one package per architecture (`nina-ui_VERSION_amd64.deb`,
+  `_arm64.deb`). It carries her window (nina-xdg-integration at `PIN_WINDOW`) and
   her rules and images (nina-narratives at `PIN_NARRATIVES`), her screens (nina-kiosk at `PIN_UI`), her personality
   plugin (nina-personality-plugin at `PIN_PERSONALITY`, in /opt/nina/plugins/personality, listed `shipped: true`: a
   later install from her marketplace runs in its place) and the compiler that built them (metis-lang at
@@ -66,7 +67,7 @@ and keep the pin at the frozen commit.
 
 ## 3. Pins and images that must name the release
 
-- **nina-core**: in `release.yml` set `PIN_NARRATIVES`, `PIN_UI` and `PIN_PERSONALITY` to the frozen
+- **nina-ui**: in `release.yml` set `PIN_NARRATIVES`, `PIN_UI`, `PIN_PERSONALITY` and `PIN_WINDOW` to the frozen
   nina-narratives, nina-kiosk and nina-personality-plugin mains (full 40-hex), one commit on main (tree.sh refuses a
   personality image whose ontology is not her core image's: rebuild it first, below); `PIN_METIS_LANG` moves only with the compiler. A main build takes main;
   a tag build takes the pins (the release's `VERSIONS` file lists them: check it).
@@ -96,7 +97,7 @@ One commit on each main: `version:` in `plugin.yaml`, and `const Version` in `pl
 one (kitchen, travel, feeds). Find every place with `git grep -F OLD -- ':!*.sum'`. Then tag `vX.Y.Z` on that
 commit and push the tag; a plugin with a `release.yml` builds its assets on the tag: wait for them before the
 marketplace. Order (the dependencies first): household, home-assistant, google, kitchen, personality, then
-communication, tuya, prana, host, search, travel, feeds; nina-core first of all (its tag builds the packages).
+communication, tuya, prana, host, search, travel, feeds; nina-ui first of all (nina-live's tag builds the packages).
 
 ```sh
 sed -i 's/^version: OLD$/version: NEW/' plugin.yaml && git commit -am "NEW: …" && git push origin HEAD:main
@@ -132,7 +133,7 @@ Machines run the package, never a build; plugins come from the marketplace (mach
 
 | machine | how | reach |
 |---|---|---|
-| a desktop or a Pi (nuc: amd64, nina-home: arm64) | `gh release download vX.Y.Z -R nina-ai-dev/nina-live -p 'nina-core_*_ARCH.deb'`, scp, `sudo apt install -y ./…deb`; then `nina-plugin update` as the account she runs in | `ssh nuc`, `ssh nina-home.local` (the tailnet refuses ssh to nina-home) |
+| a desktop or a Pi (nuc: amd64, nina-home: arm64) | `gh release download vX.Y.Z -R nina-ai-dev/nina-live -p 'nina-ui_*_ARCH.deb'`, scp, `sudo apt install -y ./…deb`; then `nina-plugin update` as the account she runs in | `ssh nuc`, `ssh nina-home.local` (the tailnet refuses ssh to nina-home) |
 | the Fire tablet, the Pixel 7 emulator | Nina Pocket is its own release: a core batch changes them only when the plan says (their plugins come with the app) | `adb -s SERIAL` only, never an unnamed device. The Fire 7 may be on a second adb server: `ANDROID_ADB_SERVER_PORT=5038 adb -s SERIAL` (its serial: `adb devices` on that server); the emulator is `emulator-5554`. Never kill an adb server: another session may own it |
 
 Pascal (the development desktop) is not a package machine: nina/machine-update's Pascal section. Bring every
@@ -142,7 +143,7 @@ packages; a stale one fails the image with an arity mismatch), metis-lang at the
 
 The check, on each machine, in this order (silent: no sound at night, no message to anyone, clean up):
 
-1. The service stays up: `systemctl --user is-active nina` → `active`, again ~15 s later; `dpkg-query -W nina-core`
+1. The service stays up: `systemctl --user is-active nina` → `active`, again ~15 s later; `dpkg-query -W nina-ui`
    names the new version. **Restart her a second time after the plugins' update:** her start replays the events the
    first start wrote (2026-12-16: the first start was fine, the second panicked; 0.7.1).
 2. Her image: her log at start says whose rules she runs (`her rules: household's image and day (the widest

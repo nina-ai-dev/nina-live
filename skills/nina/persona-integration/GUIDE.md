@@ -13,10 +13,10 @@ _When:_ How Nina the persona (nina-live) plugs into a deployment — her two con
 
 | **nina-ha-plugin** | Home Assistant (`hass/`), as a plugin | her home through Home Assistant |
 
-Her package is nina-live's (`packaging/`: nina-core). A new user/role is mostly configs; nina-live changes only when she needs a new
+Her package is nina-live's (`packaging/`: nina-ui). A new user/role is mostly configs; nina-live changes only when she needs a new
 capability. Planned: an external domain catalog, so a role can bring its own domains.
 
-## Her configs (per machine: `~/.config/nina` with nina-core, written at her first start; Pascal: `pascal-main/config`)
+## Her configs (per machine: `~/.config/nina` with the nina-ui package, written at her first start; Pascal: `pascal-main/config`)
 
 - **core** `nina-HOST.yaml` (desktop: `nina.yaml`), passed as `bin/nina -config FILE`:
   `hass` (url + token *file*), `dialogue` (path to the dialogue yaml), `persona`/`voice` (prompts),

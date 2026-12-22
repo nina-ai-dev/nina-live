@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# packaging/tree.sh OPT: Nina's /opt/nina tree (nina-core's: packaging/deb/build.sh packages it), from this checkout
+# packaging/tree.sh OPT: Nina's /opt/nina tree (packaging/deb/build.sh packages it as nina-ui), from this checkout
 # and, beside it, nina-narratives (her rules: workspaces/persona), nina-kiosk (her screens only: ha-ui/www/nina) and
 # metis-lang (METIS_LANG_DIR). Built on the machine of its architecture (amd64, arm64: the release's runners). The same
 # script makes the release's and a local one. Her personality plugin, beside them too (nina-personality-plugin), ships in
 # plugins/personality, and Google (nina-google-plugin) in plugins/nina-google-plugin. It refuses a home map that is not empty, and keys. (It was
-# docker/context.sh: Nina has no Docker image since 2026-12-10, the user: nina-core and the kiosk script instead.)
+# docker/context.sh: Nina has no Docker image since 2026-12-10, the user: nina-ui and the kiosk script instead.)
 set -euo pipefail
 cd "$(dirname "$0")/.."; L=$PWD; UP=$(cd .. && pwd); O=${1:?tree.sh OPT}
 export METIS_LANG_DIR="${METIS_LANG_DIR:-$UP/perotheia-packages/metis-lang}" GOWORK=off

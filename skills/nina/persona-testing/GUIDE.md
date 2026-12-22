@@ -29,7 +29,7 @@ check `reply_done` / `no_reply` in the log.
 
 A second, silent Nina beside the machine's own (never 8770, never the house's mpd on 6600, never Docker). Her rules:
 `SKILLS="personality household"` lists those plugins as they ship (nina-personality-plugin at `PERSONALITY_REF`,
-listed `shipped: true` as nina-core does; nina-household-plugin at `HOUSEHOLD_REF`), and the widest image runs;
+listed `shipped: true` as the nina-ui package does; nina-household-plugin at `HOUSEHOLD_REF`), and the widest image runs;
 `PREMISES=office` (the default without SKILLS) assembles the old office fixture (the last office-worker's files over
 the household's image) for comparisons; neither is a role. `prepare` builds cmd/nina from this nina-live and exports
 the plugins (tuya and host at `TUYA_REF`/`HOST_REF`; WASM built with Go, each image checked against its

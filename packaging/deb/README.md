@@ -1,12 +1,18 @@
-# nina-core: Nina as a Debian package
+# nina-ui: Nina as a Debian package
 
-One package, `nina-core`, for a Linux desktop (Ubuntu 22.04 and later) and a Raspberry Pi (Raspberry Pi OS, Debian 12
-and later). Her window on a GNOME desktop is a separate package, `nina-ui`, from
-[nina-xdg-integration](https://github.com/nina-ai-dev/nina-xdg-integration).
+One package, `nina-ui`, for a Raspberry Pi 4 (arm64: Raspberry Pi OS, Debian 12 and later) and a Linux desktop (Ubuntu
+22.04 and later): her core and her window, her panel in a web view (nina-split step 7, 2026-12-22; the user: "drop
+nina-core deb … deliver pri4 target as nina-ui deb - core and webview pannel").
+- **Her window** comes from [nina-xdg-integration](https://github.com/nina-ai-dev/nina-xdg-integration). Its
+  `packaging/install-window.sh` lays it out (from a checkout beside nina-live, or `NINA_WINDOW`; the release pins it).
+- **It replaces nina-core.** It takes the place of the `nina-core` package (`Conflicts`, `Replaces`, `Provides`).
+  Installing it removes nina-core; the accounts' files stay byte for byte, and her services are on again.
+- **It upgrades the old window.** It is a later version of the window-only `nina-ui` (up to 0.1.5).
 
 | | |
 |---|---|
 | `/opt/nina` | her binary, libraries, rules, screens: `packaging/tree.sh`'s tree |
+| `/usr/bin/nina-ui` | her window (GTK 3, WebKitGTK 4.1, a tray icon): from the app grid, the session's autostart (tray only), or `nina-ui --kiosk` on a wall panel |
 | `/opt/nina/bin/nina-start` | her start in an account: settings written at her first start there, never again |
 | `/usr/lib/systemd/user/nina.service` | a user service, on for every account (`deb-systemd-helper --user`) |
 | `/usr/lib/systemd/user/nina-radard.service` | her presence radar (`nina-radard`: an LD2410C on a Pi's UART), on for every account but running only where `/dev/serial0` is and the account has `~/.config/nina/radar.env` (its tuning, `RADAR_ARGS`); it posts presence to her panel with the token and lifts nina-kiosk's dark screen (`screen-nudge`) |
@@ -33,8 +39,9 @@ and later). Her window on a GNOME desktop is a separate package, `nina-ui`, from
 
 ```sh
 packaging/tree.sh OPT                                         # her /opt/nina tree, on the machine of its architecture
-packaging/deb/build.sh OPT amd64 VERSION OUT                  # nina-core_VERSION_amd64.deb
-packaging/deb/test.sh ubuntu:24.04 OUT/nina-core_A.deb OUT/nina-core_B.deb   # install, first start, upgrade, remove
+packaging/deb/build.sh OPT arm64 VERSION OUT                  # nina-ui_VERSION_arm64.deb (NINA_WINDOW: nina-xdg-integration)
+packaging/deb/test.sh ubuntu:24.04 OUT/nina-ui_A.deb OUT/nina-ui_B.deb \
+  nina-core_0.7.1_ARCH.deb nina-ui_0.1.5_all.deb               # install, first start, upgrade, remove; the way from the old packages ("-" for the old window: nina-core alone)
 ```
 
 Tested 2026-12-09 on clean containers of Ubuntu 22.04, 24.04 and 26.04 and Debian 12 (her radio's MPD on 22.04, 24.04
@@ -44,4 +51,5 @@ and Debian 12), with a package built on Ubuntu
 **The release** (`.github/workflows/release.yml`) builds and tests both packages, `amd64` and `arm64`, each on a
 GitHub runner of its own architecture with Ubuntu 22.04 (`ubuntu-22.04`, `ubuntu-22.04-arm`), and attaches them to the
 tag's release; run by hand (Actions, release, Run workflow), it makes the same two packages as the run's artifacts
-and no release. Nina has no Docker image (the user, 2026-12-10): nina-core, and nina-kiosk's script for a kiosk.
+and no release. Its test also installs nina-ui over the last nina-core (v0.7.1) and window-only nina-ui (v0.1.5) releases.
+Nina has no Docker image (the user, 2026-12-10): nina-ui, and nina-kiosk's script for a kiosk.

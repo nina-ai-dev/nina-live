@@ -1,10 +1,11 @@
 
 # Installing a Nina machine
 
-_When:_ Install a new Nina machine from scratch — a Raspberry Pi 4 kiosk (card, first boot, nina-kiosk's setup.sh, the nina-core package, keys, sound) or a desktop (the nina-core package; nina-ui for her window on GNOME). Use when setting up Nina for a new person, place or role, reflashing a Pi, or when an install step fails. Credentials have their own skills (nina/credentials).
+_When:_ Install a new Nina machine from scratch — a Raspberry Pi 4 kiosk (card, first boot, nina-kiosk's setup.sh, the nina-ui package, keys, sound) or a desktop (the nina-ui package: her core and her window). Use when setting up Nina for a new person, place or role, reflashing a Pi, or when an install step fails. Credentials have their own skills (nina/credentials).
 
-Two pieces since 2026-12-10 (the user: no Docker image, no install script of a deployment): **nina-core**, Nina
-herself (a Debian package from nina-live's releases, `packaging/deb/README.md`), and on a Pi **nina-kiosk**, her
+Two pieces since 2026-12-10 (the user: no Docker image, no install script of a deployment): **nina-ui**, Nina
+herself and her window (a Debian package from nina-live's releases, `packaging/deb/README.md`; it was nina-core, and
+the window a package of its own, until nina-split step 7, 2026-12-22), and on a Pi **nina-kiosk**, her
 screen (`setup.sh`: autologin, labwc, cog, the screensaver, the splash). The earlier scripts (acasa's
 `install/sd-firstboot.sh`, `install/machine.sh`, `live/pipewire/echo-cancel.sh`, `live/ha-mcp/run.sh`) are kept at
 nina-kiosk's tag `ha-integration-last` (`git show ha-integration-last:install/sd-firstboot.sh`).
@@ -30,7 +31,7 @@ never build on a Pi.
 sudo apt-get install -y -qq git && git clone -q https://github.com/nina-ai-dev/nina-kiosk && cd nina-kiosk
 cp config.env.example config.env    # optional: the screen's output and rotation, the screensaver's times
 ./setup.sh
-sudo apt install ./nina-core_VERSION_arm64.deb    # copied here from the desktop
+sudo apt install ./nina-ui_VERSION_arm64.deb      # copied here from the desktop
 sudo reboot
 ```
 
@@ -38,8 +39,8 @@ sudo reboot
 (`~/.config/nina/nina.yaml`, `dialogue.yaml`), her panel's token and address, and installs her search plugin.
 Check: `systemctl --user is-active nina` stays `active` after 15 s; the screen shows her panel.
 
-A desktop: `sudo apt install ./nina-core_VERSION_amd64.deb`, and `nina-ui` (nina-xdg-integration's releases) for her
-window on GNOME.
+A desktop: `sudo apt install ./nina-ui_VERSION_amd64.deb` (her core and her window on GNOME). On a machine with the
+nina-core package (and the old window-only nina-ui), the same command replaces them; the account's files stay.
 
 ## 3. Tailscale (optional, remote access)
 

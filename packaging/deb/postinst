@@ -1,13 +1,25 @@
 #!/bin/sh
-# nina-core postinst: her user services (nina; nina-radard, which runs only where a radar is set up) on for every
+# nina-ui postinst: her window's icons and menu entry known; her user services (nina; nina-radard, which runs only where a radar is set up) on for every
 # account's session; on an upgrade, running ones started again
 # with the new version. Nothing of an account's (~/.config/nina, ~/.local/share/nina) is touched.
 set -e
 if [ "$1" = configure ]; then
+	command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -f /usr/share/icons/hicolor || true
+	command -v update-desktop-database >/dev/null && update-desktop-database -q /usr/share/applications || true
+	# her core's first install: no version before, or the window-only nina-ui (up to 0.1.5, nina-xdg-integration), whose
+	# upgrade brings her core for the first time. From the nina-core package, $2 is empty: dpkg removed it first
+	# (Conflicts), and its prerm turned her services off; they are turned on again here.
+	first=; if [ -z "$2" ] || dpkg --compare-versions "$2" lt 0.2; then first=1; fi
 	# her user service on for every account (Debian's way, as debhelper writes it: works with no systemd running, and
 	# an admin's "off" is kept across upgrades)
+	# On her core's first install the services are turned on outright. From the nina-core package, its prerm turned them
+	# off, and deb-systemd-helper's record of those links (kept until a purge) makes enable leave them off, as an admin's
+	# "off": the record is cleared first (packaging/deb/test.sh's way from nina-core).
 	for s in nina.service nina-radard.service; do
-		if deb-systemd-helper --user debian-installed "$s"; then
+		if [ -n "$first" ]; then
+			deb-systemd-helper --user purge "$s" >/dev/null 2>&1 || true
+			deb-systemd-helper --user enable "$s" >/dev/null || true
+		elif deb-systemd-helper --user debian-installed "$s"; then
 			if deb-systemd-helper --quiet --user was-enabled "$s"; then
 				deb-systemd-helper --user enable "$s" >/dev/null || true
 			fi
@@ -18,7 +30,7 @@ if [ "$1" = configure ]; then
 	# a first install: she starts in the accounts logged in now (her first start: her settings, her plugins, her setup's
 	# guide), not only at their next login; nina-ui waited on "Nina has not started in this account yet" (the NUC, the
 	# user, 2026-12-10)
-	if [ -z "$2" ] && command -v loginctl >/dev/null 2>&1; then
+	if [ -n "$first" ] && command -v loginctl >/dev/null 2>&1; then
 		for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
 			systemctl --user -M "$u@" daemon-reload >/dev/null 2>&1 || true
 			if systemctl --user -M "$u@" is-enabled -q nina.service 2>/dev/null; then
@@ -26,7 +38,7 @@ if [ "$1" = configure ]; then
 			fi
 		done
 	fi
-	if [ -n "$2" ] && command -v loginctl >/dev/null 2>&1; then   # an upgrade (the version before is $2)
+	if [ -z "$first" ] && command -v loginctl >/dev/null 2>&1; then   # an upgrade (the version before is $2)
 		for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
 			systemctl --user -M "$u@" daemon-reload >/dev/null 2>&1 || true
 			systemctl --user -M "$u@" try-restart nina.service >/dev/null 2>&1 || true

@@ -66,7 +66,7 @@ the scripts.
 ## Workflow rules
 
 - A branch per fix (`fix/…`, `feat/…`, `deps/…`), tests green, `git merge --ff-only` to main, push.
-- Then deploy as nina/machine-update says (a nina-core package from GitHub; Pascal: its own build).
+- Then deploy as nina/machine-update says (a nina-ui package from GitHub; Pascal: its own build).
 - After a restart, check the service is `active` a few seconds later: a crash loop shows as
   `activating (auto-restart)`; run the binary by hand for its first error line
   (`timeout 8 bin/nina -config CONFIG`), since a Pi may have no user journal.

@@ -1,4 +1,4 @@
-# Nina's voice and panel (nina-core): written to ~/.config/nina/dialogue.yaml at her first start, never overwritten;
+# Nina's voice and panel (nina-ui): written to ~/.config/nina/dialogue.yaml at her first start, never overwritten;
 # her settings page changes it. Her microphone and voice are the session's own sound (PipeWire or PulseAudio).
 key: @CFG@/keys/gemini.key
 charter: @DATA@/charter.md
