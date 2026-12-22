@@ -24,7 +24,7 @@ first (her output level `audio.level`, the canceller, the distance between speak
 
 ## Rules
 
-- **No test sound after 22:00**, and say before you play anything. Measuring a quiet room and reading events is silent.
+- **Say before you play anything.** Measuring a quiet room and reading events is silent.
 - Restore what you change: speaker volume, the phone's media volume, Bluetooth, her sleep.
 - A synthetic voice is a lower bound, not a verdict: it reaches the microphone quieter than a person and the wake
   word hears it less well. End every tuning with the person saying the phrases themselves.

@@ -101,7 +101,7 @@ A case usually belongs at the desk and in SITL; a scenario alone never shows tha
 - **Numbers stay in the world.** Thresholds, durations, percentages are premises of the case or the map
   (`thresholds:`), quantized by the semantic world into bands; her rules see categories.
 - **Fiction is not data.** A `truth` that a device ignores a command is a case to observe, not a rate.
-- **The house.** Nothing here touches a real device; no test sound after 03:00; never message real people.
+- **The house.** Nothing here touches a real device; never message real people.
 
 ## Pitfalls seen
 

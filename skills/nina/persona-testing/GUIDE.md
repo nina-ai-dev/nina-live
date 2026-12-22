@@ -68,9 +68,8 @@ answered), `silent_after_tool`, `ears_refusal`, `attention` (`awake`, `told`), `
 
 ## Rules
 
-- **No sound after 22:00** (neighbours): wake-cycle is silent, but radio and videos are not — on a
-  Pi they play in the room. Timers and alarms speak when they ring: cancel any you set before you
-  leave, especially if it would ring in quiet hours.
+- **Sound**: wake-cycle is silent, but radio and videos are not — on a Pi they play in the room.
+  Timers and alarms speak when they ring: cancel any you set before you leave.
 - **Clean up what the test created**: list items (`todo.get_items` / `todo.remove_item`), calendar
   events (websocket `calendar/event/delete` by uid, matching summary + start + Nina's mark
   "(set by Nina)"), timers ("cancel my timers" — this cancels *all*, the person's own reminders too:

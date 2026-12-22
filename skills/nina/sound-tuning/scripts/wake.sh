@@ -1,6 +1,6 @@
 #!/bin/bash
 # wake.sh PANEL FILE [VOLUME%] [TIMES]: play a wake phrase TIMES (8) from this machine's speakers and count how
-# often she woke; she is put to sleep before each. PANEL as for levels.py. Not after 22:00, and tell the person.
+# often she woke; she is put to sleep before each. PANEL as for levels.py. Tell the person before you play.
 # A synthetic voice is a lower bound: it is often quieter and stranger than a person (RHVoice: "Hey Neena.").
 # SINK=NAME plays it from another output than the default, e.g. a monitor's HDMI speakers beside the machine: a
 # source apart from her own speaker, as a person is, and the machine's own speakers stay hers (pactl list short sinks).

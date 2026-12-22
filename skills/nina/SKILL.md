@@ -47,7 +47,7 @@ files it names beside it). Sub-skills are not loaded until you open them.
 
 - Secrets live in files (chmod 600), never in chat, configs, commits, URLs or logs; the person signs in, accepts and
   pays; you never type a password, code or client secret.
-- No sound after 22:00; restore volumes and settings you change; cancel test timers; never message real people.
+- Restore volumes and settings you change; cancel test timers; never message real people.
 - These repositories are public: no household data, account emails or device identifiers in commits.
 - A guide may be older than the code: check the file or command it names before relying on it, and fix the guide
   in nina-live `skills/nina/` when it is wrong.

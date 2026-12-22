@@ -57,4 +57,4 @@ page in the app, where her panel is `/api/…` (same origin).
 
 - Never type a secret into the emulator or the app: the person enters keys and tokens; tests skip until they do.
 - Never the physical phones (their serials are not emulator-…), never a PIN or an unlock.
-- No sound after 22:00: the emulator plays through this machine's speakers when her voice is on.
+- The emulator plays through this machine's speakers when her voice is on.

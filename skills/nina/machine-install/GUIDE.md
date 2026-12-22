@@ -9,8 +9,7 @@ the window a package of its own, until nina-split step 7, 2026-12-22), and on a 
 screen (`setup.sh`: autologin, labwc, cog, the screensaver, the splash). The earlier scripts (acasa's
 `install/sd-firstboot.sh`, `install/machine.sh`, `live/pipewire/echo-cancel.sh`, `live/ha-mcp/run.sh`) are kept at
 nina-kiosk's tag `ha-integration-last` (`git show ha-integration-last:install/sd-firstboot.sh`).
-Throughout: **the person signs in, types passwords and Wi-Fi secrets, approves logins and
-downloads**; the agent runs commands and fills non-secret fields.
+Throughout: **the person signs in, types passwords and Wi-Fi secrets, approves logins**; the agent runs commands and fills non-secret fields.
 
 ## 1. The card (desktop with a card reader)
 

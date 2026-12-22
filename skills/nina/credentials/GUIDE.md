@@ -26,7 +26,6 @@ How the first machines were set up, as one skill per credential:
   most the first characters of a non-secret ID.
 - **Creating** a key, client, project or account is the person's decision: say what will be created
   where, then do it with them.
-- Downloads need the person's yes (once per task).
 - Each machine/role has its **own** Google account and Cloud project (its own quota); never reuse
   another person's.
 

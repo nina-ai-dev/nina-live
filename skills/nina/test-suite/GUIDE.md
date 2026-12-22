@@ -65,6 +65,6 @@ never retried until green. An unexpected picture difference: a nina-kiosk checko
 
 ## Rules
 
-- No sound after 22:00 (the voice tests: `persona-testing`); test browsers run muted.
+- Test browsers run muted (the voice tests: `persona-testing`).
 - Secrets (API keys, tokens, pairing keys) never in a test, a log, a case or chat.
 - Commit to each repo's main after the suite passes (the maintainer: no PRs; self-check, then merge).

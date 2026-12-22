@@ -141,7 +141,7 @@ checkout it builds from to the release first, the plugins' too (`pascal-main/nin
 packages; a stale one fails the image with an arity mismatch), metis-lang at the release's `PIN_METIS_LANG`; then
 `bin/nina` (keep the one before), `nina-plugin update`, restart.
 
-The check, on each machine, in this order (silent: no sound at night, no message to anyone, clean up):
+The check, on each machine, in this order (no message to anyone, clean up):
 
 1. The service stays up: `systemctl --user is-active nina` → `active`, again ~15 s later; `dpkg-query -W nina-ui`
    names the new version. **Restart her a second time after the plugins' update:** her start replays the events the

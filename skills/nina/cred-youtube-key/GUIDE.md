@@ -36,5 +36,5 @@ Restart Nina (`nina/machine-update` or `systemctl --user restart nina`).
 - Her log at start has no `youtube: no API key`.
 - A silent test: wake-cycle "Nina, show me a video about how to descale a coffee machine." → tool
   `screen` with `query`, a `stage` event with ~10 video ids, the stage plays the first (set the
-  stage volume to 0 if you watch it; no sound after 22:00).
+  stage volume to 0 if you watch it).
 - Quota: a search costs 100 of the day's 10,000 units.
