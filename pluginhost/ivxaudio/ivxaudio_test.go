@@ -258,3 +258,42 @@ func TestRenewedOnlyWhileItsModuleAnswers(t *testing.T) {
 		t.Fatalf("renewed for a module that does not answer: %d then %d", n, m)
 	}
 }
+
+// A module that calls an op inside an event gets its answer: events are told from a goroutine of their own, not from
+// the reader that brings answers (ivx-plugin, s-5a657c06 step 5: on a pause the radio reported its intent inside the
+// event and waited out its 5 s deadline). Events stay in the order the service sent them, the inner ops' included.
+func TestAnOpInsideAnEventIsAnswered(t *testing.T) {
+	f := serve(t)
+	var c *Client
+	var mu sync.Mutex
+	var seen []string
+	ctx := context.Background()
+	c = New(Options{Socket: f.path(), Stream: "mpd", Hello: "web-radio", Event: func(b []byte) {
+		ictx, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		_, err := c.Do(ictx, "intent", "playing")
+		mu.Lock()
+		seen = append(seen, string(b)+" "+map[bool]string{true: "answered", false: "unanswered"}[err == nil])
+		mu.Unlock()
+	}})
+	defer c.Close()
+	if _, err := c.Do(ctx, "focus", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.focus("Active", "LossTransientCanDuck", "None", false)
+	f.focus("Suspended", "LossTransient", "None", false)
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		mu.Lock()
+		n := len(seen)
+		mu.Unlock()
+		if n >= 3 {
+			break
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := `{"event":"granted"} answered|{"event":"ducked","on":true} answered|{"event":"paused"} answered`
+	if strings.Join(seen, "|") != want {
+		t.Fatalf("the module saw %v", seen)
+	}
+}

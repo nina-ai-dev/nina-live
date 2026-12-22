@@ -33,8 +33,9 @@ type Options struct {
 	// Hello: only for ivx-audiod-fixture, which knows nobody by process: the plugin's name, said first. "" in a
 	// product: the real service would close the connection on it.
 	Hello string
-	// Event: an event for the module (wasmplug Plugin.AudioEvent), JSON. Called from the client's reader, never under
-	// a Do.
+	// Event: an event for the module (wasmplug Plugin.AudioEvent), JSON. Called in order from a goroutine of the
+	// client's own, never from its reader and never under a Do: the module may call an op inside it, whose answer
+	// only the reader brings (ivx-plugin, s-5a657c06: a pause's intent waited 5 s for the reader that called it).
 	Event func(ev []byte)
 	// Alive: when the module last answered a call (the host's); nil: always.
 	Alive func() time.Time
@@ -57,6 +58,10 @@ type Client struct {
 	paused  bool // suspended: the next Restored is a resume
 	done    chan struct{}
 	closed  bool
+
+	tmu  sync.Mutex
+	told [][]byte      // events not yet given to the module, in order
+	wake chan struct{} // something was told
 }
 
 // New is a client; it connects at its first op.
@@ -73,7 +78,53 @@ func New(o Options) *Client {
 	if o.Fresh <= 0 {
 		o.Fresh = Fresh
 	}
-	return &Client{o: o, waiting: map[int]chan map[string]any{}, done: make(chan struct{})}
+	c := &Client{o: o, waiting: map[int]chan map[string]any{}, done: make(chan struct{}), wake: make(chan struct{}, 1)}
+	if o.Event != nil {
+		go c.deliver()
+	}
+	return c
+}
+
+// tell queues an event for the module; the reader never waits on it.
+func (c *Client) tell(ev map[string]any) {
+	if c.o.Event == nil {
+		return
+	}
+	b, _ := json.Marshal(ev)
+	c.tmu.Lock()
+	c.told = append(c.told, b)
+	c.tmu.Unlock()
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
+// deliver gives the module its events one by one, in the order told, until the client is closed.
+func (c *Client) deliver() {
+	for {
+		select {
+		case <-c.done:
+			return
+		case <-c.wake:
+		}
+		for {
+			c.tmu.Lock()
+			if len(c.told) == 0 {
+				c.tmu.Unlock()
+				break
+			}
+			b := c.told[0]
+			c.told = c.told[1:]
+			c.tmu.Unlock()
+			select {
+			case <-c.done:
+				return
+			default:
+			}
+			c.o.Event(b)
+		}
+	}
 }
 
 // Do answers an op of the module's audio facility.
@@ -289,9 +340,8 @@ func (c *Client) focusChanged(m map[string]any) {
 	default: // Pending (also after a pause, before its Restored): nothing for the module
 	}
 	c.mu.Unlock()
-	if ev != nil && c.o.Event != nil {
-		b, _ := json.Marshal(ev)
-		c.o.Event(b)
+	if ev != nil {
+		c.tell(ev)
 	}
 }
 
@@ -311,9 +361,8 @@ func (c *Client) lost(why string) {
 	closed := c.closed
 	c.mu.Unlock()
 	c.o.Log("audio: %s", why)
-	if held && !closed && c.o.Event != nil {
-		b, _ := json.Marshal(map[string]any{"event": "lost", "why": "The car's audio went away."})
-		c.o.Event(b)
+	if held && !closed {
+		c.tell(map[string]any{"event": "lost", "why": "The car's audio went away."})
 	}
 }
 
