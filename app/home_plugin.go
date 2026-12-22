@@ -5,8 +5,8 @@ import (
 	"fmt"
 	stdlog "log"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 
 	"github.com/nina-ai-dev/nina-live/homedomain"
 	registry "github.com/nina-ai-dev/nina-live/plugin"

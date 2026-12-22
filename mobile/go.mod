@@ -40,6 +40,7 @@ require (
 	github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083 // indirect
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222100629-ed4ebfe8292d // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
+	github.com/nina-ai-dev/nina-home v0.0.0-20261222124614-b8c0f9e044fa // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e // indirect
 	github.com/tetratelabs/wazero v1.12.0 // indirect

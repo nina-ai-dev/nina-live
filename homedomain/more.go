@@ -3,7 +3,7 @@ package homedomain
 import (
 	"encoding/json"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 // A room's further thermometers (the maintainer, 2026-12-08, "we have two sensors in the office, they should work";

@@ -28,9 +28,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-core/agenda"
 	"github.com/nina-ai-dev/nina-core/habits"
@@ -38,6 +36,8 @@ import (
 	"github.com/nina-ai-dev/nina-core/port"
 	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-core/timers"
+	semhome "github.com/nina-ai-dev/nina-home/home"
+	"github.com/nina-ai-dev/nina-home/homeworld"
 )
 
 const (

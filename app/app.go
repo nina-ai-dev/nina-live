@@ -31,7 +31,6 @@ import (
 	"github.com/nina-ai-dev/nina-live/sun"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-core/agenda"
@@ -40,6 +39,7 @@ import (
 	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/music"
 	"github.com/nina-ai-dev/nina-core/tasks"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/narration"
 	registry "github.com/nina-ai-dev/nina-live/plugin"

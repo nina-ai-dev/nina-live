@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 // A provider's device list as the world's discovered event: a light is a device switched on and off, in its room;

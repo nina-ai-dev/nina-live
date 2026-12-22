@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 // slowHome: a home's process whose discovery takes as long as the test lets it, and finds the lights it is given.

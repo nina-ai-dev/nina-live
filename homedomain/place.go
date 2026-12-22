@@ -1,8 +1,8 @@
 package homedomain
 
 import (
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 )
 
 // The persona's place contract (nina-narratives workspaces/persona/README.md): her standalone composition reads the

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 
 	"github.com/nina-ai-dev/nina-core/timers"
 	"github.com/nina-ai-dev/nina-core/world"

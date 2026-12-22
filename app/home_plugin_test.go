@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	semhome "github.com/nina-ai-dev/nina-home/home"
 
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
