@@ -17,9 +17,7 @@ RT=$METIS_LANG_DIR/runtime/build
 [ ! -e "$O" ] || { echo "$O is there already" >&2; exit 1; }
 mkdir -p "$O"/{bin,lib,prompts,catalog/world}
 export CGO_CFLAGS="-I$METIS_LANG_DIR/runtime/c" CGO_LDFLAGS="-L$RT -lmetis_rt"
-# her panel's typed gRPC (panel.v1, fsttm-live -tags grpc) built in: served only where her nina.yaml asks (web.grpc,
-# e.g. 127.0.0.1:8771), behind the panel's own checks; a Qt view (nina-qt, a car's nina-car) reads her through it
-go build -tags grpc -trimpath -ldflags "-s -w -r /opt/nina/lib" -o "$O/bin/nina" ./cmd/nina
+go build -trimpath -ldflags "-s -w -r /opt/nina/lib" -o "$O/bin/nina" ./cmd/nina
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$O/bin/nina-plugin" ./cmd/nina-plugin
 # her presence radar (an LD2410C on a Pi's UART): fsttm-live's cmd/radar at go.mod's pin (nina-radard.service runs it)
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$O/bin/nina-radard" github.com/nina-ai-dev/fsttm-live/cmd/radar
@@ -27,7 +25,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$O/bin/nina-radard" github
 # go.mau.fi/libsignal (GPL-3.0) is hers by design: nina-live is GPL-3.0 since 2026-12-08 and her Signal sessions are
 # wire/signal's (docs/design/messaging-layer.md, Q1); the user, 2026-12-10: the guard follows the licence. Any other
 # go.mau.fi module (whatsmeow's own) is still refused.
-if go list -tags grpc -deps ./cmd/nina ./cmd/nina-plugin github.com/nina-ai-dev/fsttm-live/cmd/radar | grep -vE '^go\.mau\.fi/libsignal(/|$)' | grep -E 'go\.mau\.fi|whatsmeow|nina-(ha|google|communication)-plugin'; then
+if go list -deps ./cmd/nina ./cmd/nina-plugin github.com/nina-ai-dev/fsttm-live/cmd/radar | grep -vE '^go\.mau\.fi/libsignal(/|$)' | grep -E 'go\.mau\.fi|whatsmeow|nina-(ha|google|communication)-plugin'; then
   echo "a plugin's code, or a WhatsApp client, is linked into the persona" >&2; exit 1; fi
 case $(go env GOARCH) in amd64) TRIPLE=x86_64-unknown-linux-gnu ;; arm64) TRIPLE=aarch64-unknown-linux-gnu ;; # a Pi 4 builds its own
   *) echo "no sherpa-onnx libraries for $(go env GOARCH)" >&2; exit 1 ;; esac
