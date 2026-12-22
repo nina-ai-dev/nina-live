@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
+	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/metis-lang-dev/metis-runtime/pkg/plan"
@@ -38,12 +39,12 @@ import (
 	"github.com/nina-ai-dev/nina-live/agenda"
 	"github.com/nina-ai-dev/nina-live/cognition"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-live/display"
 	"github.com/nina-ai-dev/nina-live/escalate"
 	"github.com/nina-ai-dev/nina-live/explain"
 	"github.com/nina-ai-dev/nina-live/glow"
 	"github.com/nina-ai-dev/nina-live/habits"
 	"github.com/nina-ai-dev/nina-live/held"
-	"github.com/nina-ai-dev/nina-live/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/persona"
@@ -719,7 +720,7 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 		gateOf = k.gateOf
 	}
 	k.Home, err = metishome.Open(metishome.Options{GateOf: gateOf, Root: c.Root, Packages: c.Packages, Metisc: c.Metisc,
-		Sem: k.World.Home, Apply: k.World.Apply, Now: c.Now, Device: c.Device, Carrier: c.Carrier, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
+		Sem: homeworld.Of(k.World.Home), Apply: homeworld.ApplyOf(k.World.Apply), Now: c.Now, Device: c.Device, Carrier: c.Carrier, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
 		OnSurprise:  func(domain string, r map[string]any) { k.surprise(domain, r) },
 		OnReasoning: k.reasoning, OnTick: k.tick, Choices: c.ChoiceHooks, QuestionSeed: k.questionSeed, Keeps: c.RulesKeep})
 	if err != nil {

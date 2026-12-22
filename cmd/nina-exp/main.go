@@ -28,6 +28,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
@@ -308,7 +309,7 @@ func run(root, metisc, provider, model, key string, delay time.Duration, sc scen
 			"agenda": {New: func() metishome.Host { return &agenda.Host{} }, Outcomes: agenda.Outcomes},
 			"music":  {New: func() metishome.Host { return music.New(nil) }, Outcomes: music.Outcomes},
 			"habits": {New: func() metishome.Host { return habits.New(nil) }, Outcomes: habits.Outcomes}},
-		Sem: h.w, Apply: h.apply, Device: h,
+		Sem: homeworld.Of(h.w), Apply: homeworld.ApplyOf(h.apply), Device: h,
 		OnReasoning: func(r metishome.Reasoning) {
 			h.lines = append(h.lines, r.Line)
 			if h.r != nil {

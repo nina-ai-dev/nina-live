@@ -5,8 +5,8 @@ go 1.26.0
 require (
 	filippo.io/edwards25519 v1.2.0
 	github.com/gorilla/websocket v1.5.3
-	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261220174300-fdf4d32abcd1
-	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261218210356-b0f7f1e6678c
+	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222100121-58afe6685759
+	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222100629-ed4ebfe8292d
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261221195248-1bc3d5e5c683
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/sky-valley/pi v1.6.32
