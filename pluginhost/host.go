@@ -114,6 +114,7 @@ type Host struct {
 	alive    time.Time
 	restarts int
 	faulted  chan string // a call faulted: why
+	pages    uint32      // the module's memory at its last growth told (module_memory)
 
 	subs map[chan []byte]bool
 }
@@ -225,9 +226,17 @@ func (h *Host) call(f func(p *wasmplug.Plugin) error) error {
 		}
 		return err
 	}
+	n := p.Pages()
 	h.mu.Lock()
 	h.alive = time.Now()
+	grew := n > h.pages
+	if grew {
+		h.pages = n
+	}
 	h.mu.Unlock()
+	if grew { // what the module needs, against its limit: told at each growth, never at each call
+		h.logf("module_memory pages=%d of %d", n, h.o.Pages)
+	}
 	return err
 }
 

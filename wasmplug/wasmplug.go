@@ -332,6 +332,15 @@ func (p *Plugin) ticks(every time.Duration) {
 }
 
 // Tick calls nina_tick with the time now (Load's ticker does, unless Config.Tick < 0).
+// Pages: the module's linear memory now, in 64 KiB pages (it only grows: its high-water mark), for a host to measure
+// and report what a module needs against its manifest's module.limits.memory_pages.
+func (p *Plugin) Pages() uint32 {
+	if p.mem == nil {
+		return 0
+	}
+	return p.mem.Size() / 65536
+}
+
 func (p *Plugin) Tick(ctx context.Context) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()

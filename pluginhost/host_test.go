@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/nina-ai-dev/nina-live/wasmplug"
 )
 
 var (
@@ -260,5 +263,42 @@ func TestItCannotOpenAnotherPluginsService(t *testing.T) {
 	}
 	if !strings.Contains(r.log.String(), "its service radar is not placed here") {
 		t.Fatalf("its log: %s", r.log.String())
+	}
+}
+
+// What memory its module takes is told against its limit, at each growth and only then (module_memory), so a plugin's
+// memory_pages can be set from a measurement. CONTROL: a call that grows nothing tells nothing more.
+func TestItTellsTheModulesMemoryAsItGrows(t *testing.T) {
+	r := start(t, install(t, ""), nil)
+	grow := func(mib string) {
+		if err := r.h.call(func(p *wasmplug.Plugin) error {
+			_, err := p.Tool(context.Background(), []byte("grow"), []byte(mib))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	told := func() []string {
+		var out []string
+		for _, l := range strings.Split(r.log.String(), "\n") {
+			if i := strings.Index(l, "module_memory "); i >= 0 {
+				out = append(out, l[i:])
+			}
+		}
+		return out
+	}
+	grow("1")
+	first := told()
+	if len(first) == 0 || !strings.HasSuffix(first[len(first)-1], fmt.Sprintf(" of %d", r.h.o.Pages)) {
+		t.Fatalf("no growth told against its limit: %v", first)
+	}
+	r.callTool(t, "echo", `{"text":"hi"}`)
+	if n := len(told()); n != len(first) {
+		t.Fatalf("a call that grew nothing told it: %v", told())
+	}
+	grow("8")
+	more := told()
+	if len(more) <= len(first) || more[len(more)-1] == first[len(first)-1] {
+		t.Fatalf("8 MiB more not told: %v", more)
 	}
 }
