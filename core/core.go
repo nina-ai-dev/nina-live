@@ -43,7 +43,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/glow"
 	"github.com/nina-ai-dev/nina-live/habits"
 	"github.com/nina-ai-dev/nina-live/held"
-	"github.com/nina-ai-dev/nina-live/internal/display"
+	"github.com/nina-ai-dev/nina-live/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/persona"

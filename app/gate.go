@@ -9,7 +9,7 @@ import (
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/internal/display"
+	"github.com/nina-ai-dev/nina-live/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )

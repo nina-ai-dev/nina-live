@@ -27,7 +27,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/internal/display"
+	"github.com/nina-ai-dev/nina-live/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/safehttp"
 	"github.com/sky-valley/pi/agent"

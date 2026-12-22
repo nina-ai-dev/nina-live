@@ -25,7 +25,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	"github.com/nina-ai-dev/nina-live/internal/display"
+	"github.com/nina-ai-dev/nina-live/display"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 

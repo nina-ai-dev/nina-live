@@ -12,7 +12,7 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
-	"github.com/nina-ai-dev/nina-live/internal/display"
+	"github.com/nina-ai-dev/nina-live/display"
 )
 
 // What a person tells her about somebody ("I'm Ana", "I am the administrator", "Ana is away") is the told card's
