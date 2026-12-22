@@ -13,15 +13,15 @@ import (
 	"sort"
 	"time"
 
-	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	semhome "github.com/nina-ai-dev/nina-home/home"
+	"github.com/nina-ai-dev/nina-home/homehost"
 	"github.com/nina-ai-dev/nina-home/homeworld"
 
 	"github.com/nina-ai-dev/nina-core/world"
 )
 
-// Domain is her home's world: the composition host's (metishome.FamilyWorld: Take, Hash, World, Board, the families)
+// Domain is her home's world: the composition host's (homehost.FamilyWorld: Take, Hash, World, Board, the families)
 // and the world's (world.Domain, world.Self, world.Places).
 type Domain struct {
 	*semhome.Home
@@ -34,7 +34,7 @@ var (
 	_ world.Self   = (*Domain)(nil)
 	_ world.Places = (*Domain)(nil)
 
-	_ metishome.FamilyWorld = (*Domain)(nil)
+	_ homehost.FamilyWorld = (*Domain)(nil)
 )
 
 // New is the home of the map at MAP with P (the zero value: semhome.DefaultParams), the place's ports offered.
@@ -71,7 +71,7 @@ func (d *Domain) World() *sw.World { return d.Home.W }
 func (d *Domain) Board() *sw.Board { return d.Home.B }
 
 // Families are the home's families, as the composition host's home host reads them.
-func (d *Domain) Families() metishome.Families { return homeworld.Of(d.Home).Families() }
+func (d *Domain) Families() homehost.Families { return homeworld.Of(d.Home).Families() }
 
 // Take is the home's Take, a further thermometer's reading read as its room's thermometer's.
 func (d *Domain) Take(n sw.Event) (sw.Out, error) {

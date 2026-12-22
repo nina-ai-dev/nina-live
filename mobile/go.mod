@@ -11,7 +11,7 @@ replace (
 )
 
 require (
-	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222100121-58afe6685759
+	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222131229-7ca02016c91a
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261222113418-6fa7ab862c86
 	github.com/nina-ai-dev/nina-core v0.0.0-20261222114534-6a205b6c5f44
 	github.com/nina-ai-dev/nina-live v0.6.1-0.20261208202204-3ab7d007e433
@@ -40,7 +40,7 @@ require (
 	github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083 // indirect
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222100629-ed4ebfe8292d // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
-	github.com/nina-ai-dev/nina-home v0.0.0-20261222124614-b8c0f9e044fa // indirect
+	github.com/nina-ai-dev/nina-home v0.0.0-20261222132950-cd32bb10a681 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e // indirect
 	github.com/tetratelabs/wazero v1.12.0 // indirect

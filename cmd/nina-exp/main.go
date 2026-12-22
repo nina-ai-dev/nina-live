@@ -37,6 +37,7 @@ import (
 	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-core/timers"
 	semhome "github.com/nina-ai-dev/nina-home/home"
+	"github.com/nina-ai-dev/nina-home/homehost"
 	"github.com/nina-ai-dev/nina-home/homeworld"
 )
 
@@ -155,7 +156,7 @@ func newHome(root string, delay time.Duration) (*home, error) {
 		return nil, err
 	}
 	h := &home{w: semhome.New(m, semhome.DefaultParams), m: m, delay: delay, state: map[string]string{}, preset: map[string]string{}}
-	for _, p := range metishome.Packages {
+	for _, p := range homehost.Packages {
 		man, err := sw.ReadManifest(filepath.Join(root, "domains", p, "domain.yaml"), p)
 		if err == nil && (len(man.Beliefs) > 0 || len(man.Levels) > 0) {
 			h.w.B.Join(man)
@@ -304,7 +305,7 @@ func run(root, metisc, provider, model, key string, delay time.Duration, sc scen
 	}
 	tm := timers.New(now, nil, nil)
 	svc, err := metishome.Open(metishome.Options{Root: root, Metisc: metisc, Records: "off", Composed: true,
-		Packages: append(slices.Clone(metishome.Packages), "timers", "agenda", "music", "habits"), // glow: Home Assistant's (nina-ha-plugin glow/), not hosted here
+		Packages: append(slices.Clone(homehost.Packages), "timers", "agenda", "music", "habits"), // glow: Home Assistant's (nina-ha-plugin glow/), not hosted here
 		Hosts: map[string]metishome.HostSpec{"timers": {New: func() metishome.Host { return tm }, Outcomes: timers.Outcomes},
 			"agenda": {New: func() metishome.Host { return &agenda.Host{} }, Outcomes: agenda.Outcomes},
 			"music":  {New: func() metishome.Host { return music.New(nil) }, Outcomes: music.Outcomes},
