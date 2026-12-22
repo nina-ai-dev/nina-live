@@ -10,6 +10,7 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
+	"github.com/nina-ai-dev/nina-live/homedomain"
 	"github.com/nina-ai-dev/nina-live/world"
 )
 
@@ -240,7 +241,7 @@ func TestHerRoomsCarryTheirVentilation(t *testing.T) {
 	path := t.TempDir() + "/home.map.json"
 	writeIfChanged(path, []byte(mapJSON))
 	t.Setenv("METIS_HOME_MAP", path)
-	p := &procs{logf: t.Logf, world: &world.World{Home: h}}
+	p := &procs{logf: t.Logf, world: &world.World{Dom: &homedomain.Domain{Home: h}}}
 	b, err := p.askHome("rooms")
 	if err != nil {
 		t.Fatal(err)

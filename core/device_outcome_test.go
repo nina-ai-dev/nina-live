@@ -50,11 +50,11 @@ func TestFailedProviderCommandReachesTheVoice(t *testing.T) {
 	defer func() { rigDevice, rigMap = nil, "" }()
 	t.Setenv("METIS_HOME_MAP", mapPath)
 	r := newRig(t, tasks.All)
-	for id, light := range r.k.World.Home.M.Lights {
+	for id, light := range homeOf(r.k.World).M.Lights {
 		if light.Entity == nil {
 			t.Fatalf("the test home has no entity for %s", id)
 		}
-		if _, err := r.k.World.Apply(semhome.Event{At: r.k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: *light.Entity, State: "on"}}); err != nil {
+		if _, err := r.k.World.Apply(hev(semhome.Event{At: r.k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: *light.Entity, State: "on"}})); err != nil {
 			t.Fatal(err)
 		}
 	}

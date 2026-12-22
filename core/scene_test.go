@@ -88,8 +88,8 @@ func TestSceneLightingExceptionsAndHabitReplay(t *testing.T) {
 			defer func() { rigMap = "" }()
 			t.Setenv("METIS_HOME_MAP", mapPath)
 			r := newRig(t, tasks.All)
-			for _, light := range r.k.World.Home.M.Lights {
-				_, err := r.k.World.Apply(semhome.Event{At: r.k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: *light.Entity, State: "on"}})
+			for _, light := range homeOf(r.k.World).M.Lights {
+				_, err := r.k.World.Apply(hev(semhome.Event{At: r.k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: *light.Entity, State: "on"}}))
 				if err != nil {
 					t.Fatal(err)
 				}

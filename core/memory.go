@@ -262,7 +262,7 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 				}
 				return "done", lastText(lastPlayed(ctx, k.Log, 5), now, cur)
 			case "LIKES":
-				if k.Taste == nil || k.Taste.Home == nil {
+				if k.Taste == nil || k.Taste.W == nil {
 					return "error", "no world: no taste kept"
 				}
 				kind, noun := "station", "stations"
@@ -278,7 +278,7 @@ func (k *Core) memoryTool(readOnly bool) tasks.Tool {
 				if readOnly || dialoguegate.PersonWords(ctx) == "" {
 					return "refused", "Tell me your preference in this conversation."
 				}
-				if k.Music == nil || k.Taste == nil || k.Taste.Home == nil {
+				if k.Music == nil || k.Taste == nil || k.Taste.W == nil {
 					return "refused", "no music here"
 				}
 				st, _, _, ok := k.Music.Playing()

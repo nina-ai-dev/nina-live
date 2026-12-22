@@ -31,7 +31,6 @@ import (
 	"sync"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 )
 
@@ -159,7 +158,7 @@ type Host struct {
 	// Read asks a provider's read tool (its JSON answer).
 	Read func(ctx context.Context, provider, tool string, args map[string]any) (json.RawMessage, error)
 	// Apply writes her world (a service's statement, its entry forgotten).
-	Apply func(semhome.Event) error
+	Apply func(sw.Event) error
 	// Tell gives her rules an edge with what the thing is now (nil: no rules, nothing said).
 	Tell func(atoms ...string) ([]string, error)
 	// Say: what she says by herself (its level, the words).
@@ -415,7 +414,7 @@ func (h *Host) read(ctx context.Context, id string) (was, is string) {
 		ev.Error = err.Error()
 	}
 	if ev.Error == "" && h.Apply != nil {
-		if err := h.Apply(semhome.Event{At: h.Now(), Kind: "state", Member: ev.Who, ID: id, Var: t.Spec.Variable,
+		if err := h.Apply(sw.Event{At: h.Now(), Kind: "state", Member: ev.Who, ID: id, Var: t.Spec.Variable,
 			Value: ev.Is, Ref: ev.Words}); err != nil {
 			ev.Error = "her world: " + err.Error()
 		}
@@ -578,7 +577,7 @@ func (h *Host) end(id, kind string) error {
 		errs = append(errs, w.Cancel(id))
 	}
 	if h.Apply != nil {
-		errs = append(errs, h.Apply(semhome.Event{At: h.Now(), Kind: "forget", ID: id}))
+		errs = append(errs, h.Apply(sw.Event{At: h.Now(), Kind: "forget", ID: id}))
 	}
 	h.mu.Lock()
 	h.record(Event{Kind: kind, ID: id})

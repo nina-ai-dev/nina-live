@@ -18,6 +18,8 @@ package core
 // gate. What is lifted can only add what is so; it cannot say who asks, who consented, or that anything is allowed.
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"context"
 	"fmt"
 	"maps"
@@ -36,7 +38,6 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/plan"
 	"gopkg.in/yaml.v3"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/view"
@@ -480,7 +481,7 @@ func (k *Core) loopTellAs(who, relation, value string, long float64) {
 		return
 	}
 	now := k.Cfg.Now()
-	ev := semhome.Event{At: now, Kind: "tell", Person: who, ID: Place, Var: relation, Value: value}
+	ev := sw.Event{At: now, Kind: "tell", Person: who, ID: Place, Var: relation, Value: value}
 	if value != "" {
 		ev.Until, ev.Ref = now+long, k.lastSaid(context.Background())
 	}
@@ -515,10 +516,10 @@ func (k *Core) loopStanding() (atoms []string, ends map[string]string) {
 		return nil, ends
 	}
 	now := k.Cfg.Now()
-	h := k.World.Home
-	h.W.Lock()
-	told := h.W.Tolds(now)
-	h.W.Unlock()
+	h := k.World.Dom
+	h.World().Lock()
+	told := h.World().Tolds(now)
+	h.World().Unlock()
 	for _, s := range told {
 		if s.About != Place || s.Value == "" {
 			continue
@@ -660,14 +661,14 @@ func (k *Core) loopOccurring() map[string]string {
 	if k.World == nil || len(rows) == 0 {
 		return out
 	}
-	h := k.World.Home
-	h.W.Lock()
-	defer h.W.Unlock()
+	h := k.World.Dom
+	h.World().Lock()
+	defer h.World().Unlock()
 	for _, r := range rows {
 		if r.Class == "" || r.Sphere == "" {
 			continue
 		}
-		atoms := h.B.LevelAtoms(r.Reads.Member)
+		atoms := h.Board().LevelAtoms(r.Reads.Member)
 		for pred, name := range r.Reads.Holds {
 			for a, ok := range atoms {
 				if ok && (strings.HasPrefix(a, pred+"("+name+",") || a == pred+"("+name+")") {
@@ -903,16 +904,20 @@ func (k *Core) loopCarry(got *loopGot) {
 // family; a room with none or with several gets no call (never a guess: the person names it). A member that takes a
 // room is given its name. No room in the frame: the call as it was.
 func (k *Core) inRooms(plugin, rooms string, args map[string]any) (out []map[string]any, none string) {
-	if rooms == "" || args["device"] != nil || k.World == nil || k.World.Home == nil || k.World.Home.M == nil {
+	p, ok := k.World.Places()
+	if rooms == "" || args["device"] != nil || !ok {
 		return []map[string]any{args}, ""
 	}
-	m := k.World.Home.M
+	names := map[string]string{}
+	for _, r := range p.Places() {
+		names[r.ID] = r.Name
+	}
 	type dev struct{ room, word string }
 	var family []dev
 	switch plugin {
 	case "air":
-		for _, u := range m.Units {
-			family = append(family, dev{u.Room, first(u.Words, "")})
+		for _, u := range p.Fixtures("unit") {
+			family = append(family, dev{u.Place, first(u.Words, "")})
 		}
 	} // the lights are her member devices' (HOME-MODEL.md §10 step 7): a room is its own slot (the default below)
 	var nones []string
@@ -928,7 +933,7 @@ func (k *Core) inRooms(plugin, rooms string, args map[string]any) (out []map[str
 			}
 			if len(here) != 1 {
 				what := map[string]string{"air": "ventilation unit"}[plugin]
-				room := firstNonEmpty(m.Rooms[r].Name, r)
+				room := firstNonEmpty(names[r], r)
 				n := fmt.Sprintf("there is no %s in the %s", what, room)
 				if len(here) > 1 {
 					n = fmt.Sprintf("the %s has %d of them and none is named", room, len(here))
@@ -939,7 +944,7 @@ func (k *Core) inRooms(plugin, rooms string, args map[string]any) (out []map[str
 			}
 			a["device"] = here[0]
 		default:
-			if name := m.Rooms[r].Name; name != "" && a["room"] == nil {
+			if name := names[r]; name != "" && a["room"] == nil {
 				a["room"] = name
 			}
 		}

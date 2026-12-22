@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 )
 
 // Her world's clock is its settles: a due timer rings, a routine's moment comes and what fades with time fades only
@@ -15,7 +15,7 @@ import (
 // own second keeps the clock going whenever no provider settles it; with one that does, it adds nothing.
 
 // applyFn is her world's one writer (world.World.Apply).
-type applyFn func(semhome.Event) (semhome.Out, error)
+type applyFn func(sw.Event) (sw.Out, error)
 
 // ownSecond: the time of the last settle, from anyone; her own settle when none came for two of its periods.
 type ownSecond struct {
@@ -29,7 +29,7 @@ func newOwnSecond(now func() float64) *ownSecond { return &ownSecond{now: now, e
 
 // wrap: the apply a provider is given, noting each settle it sends.
 func (o *ownSecond) wrap(apply applyFn) applyFn {
-	return func(ev semhome.Event) (semhome.Out, error) {
+	return func(ev sw.Event) (sw.Out, error) {
 		if ev.Kind == "settle" {
 			o.mu.Lock()
 			o.last = time.Now()
@@ -55,7 +55,7 @@ func (o *ownSecond) run(ctx context.Context, apply applyFn) {
 			}
 			o.mu.Unlock()
 			if quiet {
-				_, _ = apply(semhome.Event{At: o.now(), Kind: "settle"})
+				_, _ = apply(sw.Event{At: o.now(), Kind: "settle"})
 			}
 		}
 	}

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-live/agenda"
 	nlog "github.com/nina-ai-dev/nina-live/log"
@@ -195,7 +195,7 @@ func TestOneWeatherLineForOnePlace(t *testing.T) {
 	}
 	b := Backends{Reader: baseReader{},
 		Observed: func() []string { return []string{"weather (Timișoara): partlycloudy, -4 °C", "Kitchen light: on"} },
-		Watch: func(ctx context.Context, _ func(semhome.Event) (semhome.Out, error), line func(key, text string)) {
+		Watch: func(ctx context.Context, _ func(sw.Event) (sw.Out, error), line func(key, text string)) {
 			line("weather.forecast_home", "weather (Timișoara): partlycloudy, -4 °C")
 			line("light.kitchen", "Kitchen light: on")
 		}}

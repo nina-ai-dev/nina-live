@@ -1,13 +1,13 @@
 package core
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"context"
 	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
-
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
 	"github.com/nina-ai-dev/nina-live/held"
 	nlog "github.com/nina-ai-dev/nina-live/log"
@@ -44,7 +44,7 @@ func (k *Core) attachHeld() error {
 	if k.Held == nil {
 		return nil
 	}
-	k.Held.Apply = func(e semhome.Event) error {
+	k.Held.Apply = func(e sw.Event) error {
 		_, err := k.World.Apply(e)
 		return err
 	}

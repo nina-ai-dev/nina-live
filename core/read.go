@@ -35,7 +35,7 @@ func (k *Core) homeReadTool() tasks.Tool {
 // in both channels; the nina-controller's review, 2026-12-11), with their confidence and age, and her rules' levels;
 // narrowed to the lines that name about (every word of it).
 func (k *Core) homeRead(about string) string {
-	if k.World == nil || k.World.Home == nil {
+	if k.World == nil || k.World.Dom == nil {
 		return "The home's model is not running: nothing can be read."
 	}
 	var lines []string
@@ -46,7 +46,7 @@ func (k *Core) homeRead(about string) string {
 	sort.Strings(lines)
 	type line struct{ key, text string }
 	var world []line
-	for _, l := range k.World.Home.Lines(k.Cfg.Now()) {
+	for _, l := range k.World.Dom.Lines(k.Cfg.Now()) {
 		world = append(world, line{l.Key, ages.ReplaceAllString(l.Text, ageWord(l.Age))})
 	}
 	sort.Slice(world, func(i, j int) bool { return world[i].key < world[j].key })

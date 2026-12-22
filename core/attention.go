@@ -14,6 +14,8 @@ package core
 // in them mean, are her rules' (nina-narratives ontology/attention), fed by the host once they are composed.
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,8 +31,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
 // Item is what a card marks as a thing: whose skill, which class, the provider's id, and which part of it was touched
@@ -147,7 +147,7 @@ func (k *Core) attendTo(e Entry, how, via string) bool {
 	k.pointing.entry, k.pointing.at, k.pointing.how, k.pointing.until = &e, now, how, now+pointingFor
 	k.pointing.mu.Unlock()
 	if k.World != nil {
-		ev := semhome.Event{At: now, Kind: "tell", Person: drawer(how, via), ID: Attention, Var: "before",
+		ev := sw.Event{At: now, Kind: "tell", Person: drawer(how, via), ID: Attention, Var: "before",
 			Value: it.Class + " " + it.Skill + ":" + it.ID, Until: now + pointingFor}
 		if _, err := k.World.Apply(ev); err != nil && k.Log != nil {
 			k.Log.Diagnostic(now, "core", "attention: what was touched", err.Error())

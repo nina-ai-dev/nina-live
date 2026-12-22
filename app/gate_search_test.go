@@ -19,7 +19,10 @@ import (
 func TestTheWebIsSearchedOnlyWhenAsked(t *testing.T) {
 	g := dialoguegate.New(true, nil)
 	searched := 0
-	search := func(context.Context, map[string]any) map[string]any { searched++; return map[string]any{"status": "done", "text": "found"} }
+	search := func(context.Context, map[string]any) map[string]any {
+		searched++
+		return map[string]any{"status": "done", "text": "found"}
+	}
 	done := func(context.Context, map[string]any) map[string]any { return map[string]any{"status": "done"} }
 	decl := func(name string) *genai.FunctionDeclaration {
 		return &genai.FunctionDeclaration{Name: name, ParametersJsonSchema: map[string]any{"type": "object", "properties": map[string]any{"query": map[string]any{"type": "string"}}}}

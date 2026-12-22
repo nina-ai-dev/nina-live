@@ -29,7 +29,7 @@ func TestHerMachineOverheatingIsSaidAtOnceEvenInQuiet(t *testing.T) {
 	reading := func(c string) {
 		t.Helper()
 		at += 30
-		if _, err := r.k.World.Apply(semhome.Event{At: at, Kind: "machine", Value: c, Ref: "cpu-thermal", Limit: 75}); err != nil {
+		if _, err := r.k.World.Apply(hev(semhome.Event{At: at, Kind: "machine", Value: c, Ref: "cpu-thermal", Limit: 75})); err != nil {
 			t.Fatal(err)
 		}
 		r.k.checkMachine()

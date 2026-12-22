@@ -31,7 +31,7 @@ import (
 
 // Dirs are the directories read: her decisions and the hosts of her cards (the audit's sweep, cfa1788), and the
 // places like them. Not the plumbing (wasm host, wire, set-up, sign-in, mobile, logs, the market, the commands).
-var Dirs = []string{"agenda", "app", "chat", "cognition", "core", "dialoguegate", "escalate", "explain", "habits", "held",
+var Dirs = []string{"agenda", "app", "chat", "cognition", "core", "dialoguegate", "escalate", "explain", "habits", "held", "homedomain",
 	"music", "narration", "persona", "plugin", "port", "routines", "stage", "strain", "sun", "taste", "tasks", "timers",
 	"view", "websearch", "world"}
 

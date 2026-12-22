@@ -27,6 +27,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/agenda"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/held"
+	"github.com/nina-ai-dev/nina-live/homedomain"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/routines"
@@ -73,7 +74,7 @@ func (d device) Do(kind, role, op string, value any) bool {
 			return
 		}
 		for _, f := range []string{"supply", "extract"} {
-			k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan." + p + "_" + f + "_fan", State: st}})
+			k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan." + p + "_" + f + "_fan", State: st}}))
 		}
 	}()
 	return true
@@ -178,10 +179,10 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 		}
 		dev := cfg.Device
 		r.home = newMapProvider(mp, func() metishome.Device { return dev }, &r.k)
-		cfg.Discovered, cfg.Carrier = r.home.Discovered, r.home
+		cfg.Discovered, cfg.Carrier = homedomain.Discovering(r.home.Discovered), r.home
 	}
 
-	k, err := Open(ctx, cfg)
+	k, err := Open(ctx, withHome(cfg))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,12 +190,12 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	k.SetVoice(r.v)
 	for _, p := range []string{"lab", "bedroom_badriom"} {
 		for _, e := range []string{"fan." + p + "_supply_fan", "fan." + p + "_extract_fan", "switch." + p + "_heater", "switch." + p + "_winter"} {
-			k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}})
+			k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}}))
 		}
 	}
 	if r.home != nil { // its lights as the provider reads them: off
 		for _, d := range r.home.found.Devices {
-			k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: d.Entity, State: "off"}})
+			k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: d.Entity, State: "off"}}))
 		}
 	}
 	go k.Run(ctx, max(rigBeat, 100*time.Millisecond))
@@ -429,7 +430,7 @@ func TestTheCoresLogRebuildsItsWorld(t *testing.T) {
 	r.stop() // the clean stop: a snapshot, the world events before it pruned
 	time.Sleep(200 * time.Millisecond)
 	r.k.World.Flush() // a reading after the stop's snapshot is held, not written (world.HoldMost): written now, as it was before
-	live := r.k.World.Home.Hash()
+	live := homeOf(r.k.World).Hash()
 	after := map[string]int{}
 	r.k.Log.Read(context.Background(), 0, func(e nlog.Event) error { after[e.Stream+"/"+e.Kind]++; return nil })
 	if after["world/settle"] != 0 || after["world/snapshot"] != 1 || after["task/done"] != kinds["task/done"] {
@@ -441,12 +442,12 @@ func TestTheCoresLogRebuildsItsWorld(t *testing.T) {
 		members = append(members, world.Member{Name: p, Manifest: filepath.Join(root, "domains", p, "domain.yaml")})
 	}
 	W, rep, err := world.Open(context.Background(), r.k.Log, world.Config{Map: filepath.Join(root, "world", "home.map.json"),
-		Members: members, Code: "test"})
+		Params: homedomain.Params(), New: homedomain.Of(filepath.Join(root, "world", "home.map.json")), Members: members, Code: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rep.Mismatch) != 0 || rep.Snapshot == 0 || rep.Refused != "" || W.Home.Hash() != live {
-		t.Fatalf("the rebuild: %+v (live %s, rebuilt %s)", rep, live, W.Home.Hash())
+	if len(rep.Mismatch) != 0 || rep.Snapshot == 0 || rep.Refused != "" || W.Dom.Hash() != live {
+		t.Fatalf("the rebuild: %+v (live %s, rebuilt %s)", rep, live, W.Dom.Hash())
 	}
 }
 
@@ -560,7 +561,7 @@ func TestATimerOutlivesARestart(t *testing.T) {
 	root, _ := filepath.Abs("../catalog")
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	k, err := Open(ctx, Config{Log: r.k.Log, Root: root, Metisc: os.Getenv("METISC"), Composed: true, Device: device{&r.k}, Code: "test"})
+	k, err := Open(ctx, withHome(Config{Log: r.k.Log, Root: root, Metisc: os.Getenv("METISC"), Composed: true, Device: device{&r.k}, Code: "test"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -585,9 +586,9 @@ func TestTheTimesAreTheWorlds(t *testing.T) {
 	r := newRig(t, tasks.All)
 	rigRoutines = false
 	sched := func(owner, slot string) (sw.Sched, bool) {
-		r.k.World.Home.W.Lock()
-		defer r.k.World.Home.W.Unlock()
-		return r.k.World.Home.W.Sched.Get(owner, slot)
+		homeOf(r.k.World).W.Lock()
+		defer homeOf(r.k.World).W.Unlock()
+		return homeOf(r.k.World).W.Sched.Get(owner, slot)
 	}
 	for m, c := range map[string]string{"sleep": "0 22 * * *", "wake": "0 7 * * *"} {
 		owner, slot := routineOwner, m
@@ -602,13 +603,13 @@ func TestTheTimesAreTheWorlds(t *testing.T) {
 	waitHeard(t, r.v, "Time's up: stretch (every")
 	var slot string
 	for i := 0; i < 50 && slot == ""; i++ {
-		r.k.World.Home.W.Lock()
-		for _, e := range r.k.World.Home.W.Sched.Of(timers.Owner) {
+		homeOf(r.k.World).W.Lock()
+		for _, e := range homeOf(r.k.World).W.Sched.Of(timers.Owner) {
 			if e.Subject == "stretch" && e.Fired >= 2 {
 				slot = e.Slot
 			}
 		}
-		r.k.World.Home.W.Unlock()
+		homeOf(r.k.World).W.Unlock()
 		time.Sleep(100 * time.Millisecond)
 	}
 	if slot == "" {
@@ -977,7 +978,7 @@ func TestTheHomesCharacterChoosesFirst(t *testing.T) {
 	want := map[string]string{"morning": "news", "afternoon": "lofi", "evening": "jazz", "night": "ambient"}[taste.Part(time.Now())]
 	time.Sleep(300 * time.Millisecond) // a beat: the favourite asserted
 	c, ok := r.k.Taste.Select("station", nil, sw.Context{Part: taste.Part(time.Now())}, nil)
-	t.Logf("the taste selects %+v %v; priors %d", c, ok, len(r.k.World.Home.W.Taste.Priors))
+	t.Logf("the taste selects %+v %v; priors %d", c, ok, len(homeOf(r.k.World).W.Taste.Priors))
 	t.Logf("something: %s", homeCall(t, r.k, "home_music", map[string]any{"intent": "SOMETHING"}))
 	waitHeard(t, r.v, "Something you like now: "+want)
 	for i := 0; i < 30; i++ {

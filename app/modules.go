@@ -163,7 +163,7 @@ func (p *procs) tasteNow() taste.Client {
 	p.mu.Lock()
 	t := p.taste
 	p.mu.Unlock()
-	if t == nil || t.Home == nil {
+	if t == nil || t.W == nil {
 		return nil
 	}
 	return t

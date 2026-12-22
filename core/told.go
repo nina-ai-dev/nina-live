@@ -1,6 +1,8 @@
 package core
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +12,6 @@ import (
 	"unicode"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
 	"github.com/nina-ai-dev/nina-live/display"
 )
@@ -95,9 +96,9 @@ func (k *Core) toldMissing(tool string, args map[string]any, words string) (meti
 	}
 	if which == "FORGET" {
 		id, words := toldAbout(args)
-		k.World.Home.W.Lock()
-		_, stands := k.World.Home.W.Told(id, relation, k.Cfg.Now())
-		k.World.Home.W.Unlock()
+		k.World.Dom.World().Lock()
+		_, stands := k.World.Dom.World().Told(id, relation, k.Cfg.Now())
+		k.World.Dom.World().Unlock()
 		if !stands {
 			return metishome.Outcome{Status: "refused", Text: fmt.Sprintf("I was told nothing of that kind about %s.", words)}, true
 		}
@@ -112,7 +113,7 @@ func (k *Core) keepTold(ctx context.Context, args map[string]any) error {
 	if which := toldAsked("home_told", args); which == "UNLINK" || strings.EqualFold(argText(args, "relation"), "device") { // "you may know me by my phone" (seen.go)
 		return k.keepDevice(ctx, id, toldAsked("home_told", args) == "KEEP")
 	}
-	ev := semhome.Event{At: now, Kind: "tell", Person: "the person", ID: id, Var: strings.ToLower(argText(args, "relation")), Ref: k.lastSaid(ctx)}
+	ev := sw.Event{At: now, Kind: "tell", Person: "the person", ID: id, Var: strings.ToLower(argText(args, "relation")), Ref: k.lastSaid(ctx)}
 	if toldAsked("home_told", args) == "KEEP" {
 		ev.Value = argText(args, "value")
 		if m := number(args["minutes"]); m > 0 {
@@ -157,9 +158,9 @@ func (k *Core) ToldLines() []string {
 		return nil
 	}
 	now := k.Cfg.Now()
-	k.World.Home.W.Lock()
-	all := k.World.Home.W.Tolds(now)
-	k.World.Home.W.Unlock()
+	k.World.Dom.World().Lock()
+	all := k.World.Dom.World().Tolds(now)
+	k.World.Dom.World().Unlock()
 	var out []string
 	for _, s := range all {
 		if s.About == Place {
@@ -206,16 +207,16 @@ func (k *Core) leftHere() {
 		return
 	}
 	now := k.Cfg.Now()
-	k.World.Home.W.Lock()
+	k.World.Dom.World().Lock()
 	var mine []string
-	for _, s := range k.World.Home.W.Tolds(now) {
+	for _, s := range k.World.Dom.World().Tolds(now) {
 		if s.About == Here {
 			mine = append(mine, s.Relation)
 		}
 	}
-	k.World.Home.W.Unlock()
+	k.World.Dom.World().Unlock()
 	for _, rel := range mine {
-		k.World.Apply(semhome.Event{At: now, Kind: "tell", Person: "the person", ID: Here, Var: rel})
+		k.World.Apply(sw.Event{At: now, Kind: "tell", Person: "the person", ID: Here, Var: rel})
 	}
 	if len(mine) > 0 {
 		k.toldContext()
@@ -234,9 +235,9 @@ func (toldHost) OnEvent(string, []string, map[string]any) {}
 func (k *Core) keepDevice(ctx context.Context, id string, keep bool) error {
 	person := id
 	if id == Here {
-		k.World.Home.W.Lock()
-		s, ok := k.World.Home.W.Told(Here, "named", k.Cfg.Now())
-		k.World.Home.W.Unlock()
+		k.World.Dom.World().Lock()
+		s, ok := k.World.Dom.World().Told(Here, "named", k.Cfg.Now())
+		k.World.Dom.World().Unlock()
 		if !ok {
 			return errNotSaid("Tell me your name first; then I can know you by your phone.")
 		}

@@ -27,10 +27,12 @@ import (
 
 	"github.com/nina-ai-dev/nina-live/explain"
 	"github.com/nina-ai-dev/nina-live/guests"
+	"github.com/nina-ai-dev/nina-live/homedomain"
 	"github.com/nina-ai-dev/nina-live/sun"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-live/agenda"
 	"github.com/nina-ai-dev/nina-live/core"
@@ -336,7 +338,7 @@ type Backends struct {
 	Observed      func() []string                          // the integrations' lines now (her silent context)
 	// Watch runs until ctx ends: the house's states folded into her world (apply), the integrations'
 	// lines as they change (line)
-	Watch func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string))
+	Watch func(ctx context.Context, apply func(sw.Event) (sw.Out, error), line func(key, text string))
 	// ViewItems: a list line's items for her screens (the direct services' lists: a numbered list with their times)
 	ViewItems func(key string) []registry.Item
 	// AgendaChanged: something may have changed her calendars or lists: they are read again now, and every card that
@@ -632,7 +634,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 		stdlog.Printf("persona: %v", ninaErr)
 	}
 	cc := core.Config{Workspace: workspaceOf(c), Still: c.Screen.Still, Engage: c.Presence.Engage, ExplainConeOff: ConeOff(c), ExplainConeStop: c.Explain.Stop, Map: MapPath(c), Persona: persona, Agenda: ag, Music: mu, Hosts: b.Hosts, Publish: b.Publish, Log: L, Root: root, Metisc: expand(c.Home.Metisc), Packages: c.Home.Packages, Composed: c.Home.Composed, GlowRoom: c.Home.GlowRoom, NoHome: homeOff, PlanOff: c.Plan.Off, RouteIntents: c.Home.Route == "director", WorldBeat: c.Home.WorldBeat, Escalate: !homeOff && c.Tasks.Enabled && on(c.Tasks.Escalate),
-		Device: b.Device, Carrier: b.Carrier, Discovered: b.Discovered, Rediscover: b.Rediscover, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout, RulesKeep: c.Rules.Keep, Spans: c.Rules.Spans,
+		Device: b.Device, Carrier: b.Carrier, Discovered: homedomain.Discovering(b.Discovered), Domain: homedomain.Make, DomainParams: homedomain.Params(), Rediscover: b.Rediscover, Code: code(), CheckpointEvery: c.Home.CheckpointEvery, CallTimeout: c.Home.CallTimeout, RulesKeep: c.Rules.Keep, Spans: c.Rules.Spans,
 		Levels: c.Levels, Ontology: expand(c.Home.Ontology), GreetAfter: place.GreetAfter, SmallTalkAfter: place.SmallTalkAfter, DeviceSalt: deviceSalt(filepath.Dir(expand(c.Log))), Quiet: func() bool { return place.quietAt(now()) }, Now: now, WakeName: strings.TrimSpace(dcfg.Dialog.Wake.Label)}
 	dialogue.SetClock(voiceClock(c))       // the day her voice's turns carry: her clock's, as her core tells it
 	if clock := clockOf(c); clock != nil { // a harness's simulated clock: her world's time is the desk's world's
@@ -1559,7 +1561,7 @@ func (a *App) Start(ctx context.Context) error {
 		if v == nil {
 			v = newView(d.Log)
 		}
-		w := k.World.Home
+		w := homeOf(k.World)
 		go v.watchRooms(ctx, func() []sensorRoom {
 			path := os.Getenv("METIS_HOME_MAP")
 			if path == "" { // no home map (a deployment with no home): no rooms

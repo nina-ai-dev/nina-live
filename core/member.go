@@ -372,9 +372,11 @@ func (k *Core) placeRooms(q, c, named string) (rooms []string, from string) {
 
 // roomName: a room of her home map by its name (its id when it has none).
 func (k *Core) roomName(id string) string {
-	if k.World != nil && k.World.Home != nil && k.World.Home.M != nil {
-		if r, ok := k.World.Home.M.Rooms[id]; ok && r.Name != "" {
-			return r.Name
+	if p, ok := k.World.Places(); ok {
+		for _, r := range p.Places() {
+			if r.ID == id && r.Name != "" {
+				return r.Name
+			}
 		}
 	}
 	return id
@@ -383,20 +385,20 @@ func (k *Core) roomName(id string) string {
 // classRooms: the rooms of her home map that have a device of the class (a light for lighting; a unit for what a
 // unit does).
 func (k *Core) classRooms(c string) []string {
-	if k.World == nil || k.World.Home == nil || k.World.Home.M == nil {
+	p, ok := k.World.Places()
+	if !ok {
 		return nil
 	}
-	m := k.World.Home.M
-	var out []string
+	var family string
 	switch c {
 	case "lighting":
-		for _, l := range m.Lights {
-			out = append(out, l.Room)
-		}
+		family = "light"
 	case "airing", "heating", "cooling", "dehumidifying":
-		for _, u := range m.Units {
-			out = append(out, u.Room)
-		}
+		family = "unit"
+	}
+	var out []string
+	for _, f := range p.Fixtures(family) {
+		out = append(out, f.Place)
 	}
 	sort.Strings(out)
 	return slices.Compact(out)
@@ -457,12 +459,14 @@ func (k *Core) memberStated(q, words, sphere string) {
 
 // roomNamed: the one room of her home map the words name, by its name or its words ("": none, or several).
 func (k *Core) roomNamed(words string) string {
-	if k.World == nil || k.World.Home == nil || k.World.Home.M == nil || strings.TrimSpace(words) == "" {
+	p, ok := k.World.Places()
+	if !ok || strings.TrimSpace(words) == "" {
 		return ""
 	}
 	low := " " + strings.ToLower(words) + " "
 	var hit []string
-	for id, r := range k.World.Home.M.Rooms {
+	for _, r := range p.Places() {
+		id := r.ID
 		for _, w := range append([]string{r.Name}, r.Words...) {
 			if w = strings.ToLower(strings.TrimSpace(w)); w != "" && regexp.MustCompile(`\b`+regexp.QuoteMeta(w)+`\b`).MatchString(low) {
 				hit = append(hit, id)
@@ -835,10 +839,10 @@ func (k *Core) receipts() map[string]float64 {
 		return out
 	}
 	now := k.Cfg.Now()
-	w := k.World.Home
-	w.W.Lock()
-	defer w.W.Unlock()
-	for _, s := range w.W.Tolds(now) {
+	w := k.World.Dom
+	w.World().Lock()
+	defer w.World().Unlock()
+	for _, s := range w.World().Tolds(now) {
 		t, ok := dagent.ParseTerm(s.Relation)
 		if s.About != Place || !ok || t.Pred != "receipt" || len(t.Args) != 2 || s.Value == "" {
 			continue

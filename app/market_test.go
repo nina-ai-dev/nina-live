@@ -699,7 +699,7 @@ func TestHerPluginsFollowHerOntology(t *testing.T) {
 	restarts := 0
 	m := newMarket(c, func() { restarts++ })
 	m.binder = func() (string, string, string) { return "household", "household", "" } // the image she runs: household's
-	m.st.Codeload, m.st.Releases, m.st.API = srv.URL, srv.URL, srv.URL // never GitHub's: a ref's commit not found here, its archive by the ref
+	m.st.Codeload, m.st.Releases, m.st.API = srv.URL, srv.URL, srv.URL                 // never GitHub's: a ref's commit not found here, its archive by the ref
 	m.reload = func() {}
 	versions := func() map[string]string {
 		in, _ := m.st.Installed()

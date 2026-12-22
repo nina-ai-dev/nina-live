@@ -19,12 +19,12 @@ import (
 )
 
 func cfg(code string) Config {
-	return Config{Map: "testdata/home.wired.map.json", Code: code, Every: 2,
+	return Config{Map: "testdata/home.wired.map.json", Params: semhome.DefaultParams, New: homeAt("testdata/home.wired.map.json"), Code: code, Every: 2,
 		Members: []Member{{"comfort", "testdata/comfort.domain.yaml"}}}
 }
 
 // day is semantic-world's test day (the replay tool's steps) as events.
-func day(t *testing.T) []semhome.Event {
+func day(t *testing.T) []sw.Event {
 	f, err := os.Open("testdata/home.replay.jsonl")
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func day(t *testing.T) []semhome.Event {
 			evs = append(evs, semhome.Event{At: s.T, Kind: "settle"})
 		}
 	}
-	return evs
+	return hevs(evs)
 }
 
 func live(t *testing.T, path string) string {
@@ -92,7 +92,7 @@ func live(t *testing.T, path string) string {
 	if err := w.Checkpoint(1e6); err != nil {
 		t.Fatal(err)
 	}
-	return w.Home.Hash()
+	return homeOf(w).Hash()
 }
 
 // TestTheWorldIsRebuiltFromTheLog: a day through Apply, the process gone, a new one rebuilds the
@@ -112,7 +112,7 @@ func TestTheWorldIsRebuiltFromTheLog(t *testing.T) {
 	if rep.Events < 20 || rep.Checked < 3 || len(rep.Mismatch) != 0 || rep.Genesis {
 		t.Fatalf("the rebuild: %+v", rep)
 	}
-	if got := w.Home.Hash(); got != want {
+	if got := homeOf(w).Hash(); got != want {
 		t.Fatalf("the rebuilt world %s, the live one %s", got, want)
 	}
 	// another code's checkpoints are not held against this one
@@ -212,7 +212,7 @@ func TestTheWorldStartsFromItsSnapshot(t *testing.T) {
 			l.Append(ev.At, "dialog", "heard", "", "", map[string]string{"text": "a word"}, 1)
 		}
 	}
-	want := w.Home.Hash()
+	want := homeOf(w).Hash()
 	if _, err := w.Snapshot(1e6); err != nil {
 		t.Fatal(err)
 	}
@@ -236,8 +236,8 @@ func TestTheWorldStartsFromItsSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Snapshot == 0 || rep.Refused != "" || w2.Home.Hash() != want {
-		t.Fatalf("the restore: %+v (live %s, restored %s)", rep, want, w2.Home.Hash())
+	if rep.Snapshot == 0 || rep.Refused != "" || homeOf(w2).Hash() != want {
+		t.Fatalf("the restore: %+v (live %s, restored %s)", rep, want, homeOf(w2).Hash())
 	}
 	// another map: the snapshot is refused, the world starts empty
 	c2 := c
@@ -258,14 +258,14 @@ func TestTheTasteOutlivesAMemberChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.Apply(semhome.Event{At: 1, Kind: "item", Item: &sw.Item{ID: "vinyl", Kind: "station", Tags: []string{"jazz"}}})
-	w.Apply(semhome.Event{At: 2, Kind: "prefer", ID: "vinyl", Pref: &sw.Context{Part: "evening"}, Delta: 1})
-	want := w.Home.W.Taste.HashText()
+	w.Apply(hev(semhome.Event{At: 1, Kind: "item", Item: &sw.Item{ID: "vinyl", Kind: "station", Tags: []string{"jazz"}}}))
+	w.Apply(hev(semhome.Event{At: 2, Kind: "prefer", ID: "vinyl", Pref: &sw.Context{Part: "evening"}, Delta: 1}))
+	want := homeOf(w).W.Taste.HashText()
 	w.Snapshot(3)
 	c.Members = nil
 	w2, rep, err := Open(ctx, l, c)
-	if err != nil || rep.Refused == "" || w2.Home.W.Taste.HashText() != want {
-		t.Fatalf("other members: %+v %v; taste kept %v", rep, err, w2.Home.W.Taste.HashText() == want)
+	if err != nil || rep.Refused == "" || homeOf(w2).W.Taste.HashText() != want {
+		t.Fatalf("other members: %+v %v; taste kept %v", rep, err, homeOf(w2).W.Taste.HashText() == want)
 	}
 }
 
@@ -292,7 +292,7 @@ func TestWatchable(t *testing.T) {
 	}
 	rank := map[sw.Kind]int{sw.KDevice: 0, sw.KPlace: 1}
 	of := map[string]int{} // each variable's key: its entry's rank (an id may hold a dot)
-	for id, e := range w.Home.W.Entries {
+	for id, e := range homeOf(w).W.Entries {
 		for name := range e.Vars {
 			r, ok := rank[e.Kind]
 			if !ok {
@@ -360,32 +360,32 @@ func TestSettlesAndReadingsAreWrittenTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ha := func(at float64, state string) semhome.Event {
-		return semhome.Event{At: at, Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.kitchen", State: state}}
+	ha := func(at float64, state string) sw.Event {
+		return hev(semhome.Event{At: at, Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.kitchen", State: state}})
 	}
 	w.Apply(ha(1, "on"))
-	w.Apply(semhome.Event{At: 2, Kind: "settle"})
-	w.Apply(semhome.Event{At: 3, Kind: "settle"})
+	w.Apply(hev(semhome.Event{At: 2, Kind: "settle"}))
+	w.Apply(hev(semhome.Event{At: 3, Kind: "settle"}))
 	if k := count(l); len(k) != 0 {
 		t.Fatalf("held: %v written", k)
 	}
-	w.Apply(semhome.Event{At: 4, Kind: "conclude", Member: "comfort", Fact: "f", Rule: "r", On: true})
+	w.Apply(hev(semhome.Event{At: 4, Kind: "conclude", Member: "comfort", Fact: "f", Rule: "r", On: true}))
 	if k := strings.Join(count(l), " "); k != "ha_state settle settle conclude" {
 		t.Fatalf("a decision writes what was held first, in order: %s", k)
 	}
 	for at := 5.0; at < 34; at++ { // the oldest held 30 s old: written
-		w.Apply(semhome.Event{At: at, Kind: "settle"})
+		w.Apply(hev(semhome.Event{At: at, Kind: "settle"}))
 	}
 	if n := len(count(l)); n != 4 {
 		t.Fatalf("held under 30 s: %d written", n)
 	}
-	w.Apply(semhome.Event{At: 35, Kind: "settle"})
+	w.Apply(hev(semhome.Event{At: 35, Kind: "settle"}))
 	if n := len(count(l)); n != 4+30 {
 		t.Fatalf("at 30 s: %d written, want %d", n, 4+30)
 	}
 	w.Apply(ha(36, "off"))
-	w.Apply(semhome.Event{At: 37, Kind: "settle"})
-	want := w.Home.Hash()
+	w.Apply(hev(semhome.Event{At: 37, Kind: "settle"}))
+	want := homeOf(w).Hash()
 	l.Close() // gone, two held never written
 
 	l2, _ := nlog.Open(path)
@@ -394,12 +394,12 @@ func TestSettlesAndReadingsAreWrittenTogether(t *testing.T) {
 	if err != nil || len(rep.Mismatch) != 0 {
 		t.Fatalf("the rebuild: %+v %v", rep, err)
 	}
-	if w2.Home.Hash() == want {
+	if homeOf(w2).Hash() == want {
 		t.Fatal("the two never written reached the rebuild")
 	}
 	w2.Apply(ha(36, "off"))
-	w2.Apply(semhome.Event{At: 37, Kind: "settle"})
-	if w2.Home.Hash() != want {
+	w2.Apply(hev(semhome.Event{At: 37, Kind: "settle"}))
+	if homeOf(w2).Hash() != want {
 		t.Fatal("the rebuilt world, given them again, is not the live one")
 	}
 	if err := w2.Checkpoint(38); err != nil {
@@ -414,7 +414,7 @@ func TestSettlesAndReadingsAreWrittenTogether(t *testing.T) {
 	defer l3.Close()
 	c.HoldMost = -1
 	w3, _, _ := Open(ctx, l3, c)
-	w3.Apply(semhome.Event{At: 1, Kind: "settle"})
+	w3.Apply(hev(semhome.Event{At: 1, Kind: "settle"}))
 	if k := count(l3); len(k) != 1 {
 		t.Fatalf("CONTROL: %v", k)
 	}
@@ -438,7 +438,7 @@ func TestASnapshotNeverAppliesTheHeldTwice(t *testing.T) {
 	if _, err := w.Snapshot(1e6); err != nil {
 		t.Fatal(err)
 	}
-	want := w.Home.Hash()
+	want := homeOf(w).Hash()
 	l.Close()
 	l2, _ := nlog.Open(path)
 	defer l2.Close()
@@ -446,7 +446,7 @@ func TestASnapshotNeverAppliesTheHeldTwice(t *testing.T) {
 	if err != nil || len(rep.Mismatch) != 0 {
 		t.Fatalf("%+v %v", rep, err)
 	}
-	if got := w2.Home.Hash(); got != want {
+	if got := homeOf(w2).Hash(); got != want {
 		t.Fatalf("rebuilt from the snapshot: %s, live %s", got, want)
 	}
 }
@@ -463,7 +463,7 @@ func TestTheTasteRevisionMovesWithTasteEventsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw := &taste.World{Home: w.Home, Apply: w.Apply, Rev: w.TasteRev, Now: func() float64 { return 1000 }}
+	tw := &taste.World{W: w.Dom.World(), Apply: w.Apply, Rev: w.TasteRev, Now: func() float64 { return 1000 }}
 	r0, ok := tw.Revision()
 	if !ok {
 		t.Fatal("an open world's taste tells no revision")

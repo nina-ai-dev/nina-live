@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-live/agenda"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/services/weather"
@@ -88,7 +88,7 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 		// to it: procs.touched), for her Agenda's what's coming (coming.go)
 		b.AgendaChanged, b.AgendaFollow = o.Poke, o.Follow
 		watch := b.Watch
-		b.Watch = func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string)) {
+		b.Watch = func(ctx context.Context, apply func(sw.Event) (sw.Out, error), line func(key, text string)) {
 			go o.Run(ctx, line)
 			if watch != nil {
 				watch(ctx, apply, line)
@@ -103,7 +103,7 @@ func Direct(c Config, b Backends, w registry.Wiring) (Backends, error) {
 	b.AgendaChanged = o.Poke
 	b.AgendaFollow = o.Follow
 	watch := b.Watch
-	b.Watch = func(ctx context.Context, apply func(semhome.Event) (semhome.Out, error), line func(key, text string)) {
+	b.Watch = func(ctx context.Context, apply func(sw.Event) (sw.Out, error), line func(key, text string)) {
 		go o.Run(ctx, line)
 		if watch != nil {
 			theirs := line

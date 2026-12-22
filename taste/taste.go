@@ -16,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"gopkg.in/yaml.v3"
 )
@@ -44,8 +43,8 @@ func Part(t time.Time) string {
 
 // World is the taste of a world kept by the log: changes through apply (the world's one writer).
 type World struct {
-	Home  *semhome.Home
-	Apply func(semhome.Event) (semhome.Out, error)
+	W     *sw.World // the world's beliefs (its domain's World)
+	Apply func(sw.Event) (sw.Out, error)
 	Now   func() float64
 	// Rev counts the taste events the world applied (world.World.TasteRev); nil: no revision known
 	Rev func() uint64
@@ -65,12 +64,12 @@ type Revised interface {
 
 // Revision is the world's taste and the count of its changes (false: the world not open, or no count).
 func (w *World) Revision() (Rev, bool) {
-	if w.Home == nil || w.Rev == nil {
+	if w.W == nil || w.Rev == nil {
 		return Rev{}, false
 	}
-	w.Home.W.Lock()
-	t := w.Home.W.Taste
-	w.Home.W.Unlock()
+	w.W.Lock()
+	t := w.W.Taste
+	w.W.Unlock()
 	return Rev{t, w.Rev()}, true
 }
 
@@ -82,23 +81,23 @@ func (w *World) now() float64 {
 }
 
 func (w *World) Register(it sw.Item) {
-	w.Apply(semhome.Event{At: w.now(), Kind: "item", Item: &it})
+	w.Apply(sw.Event{At: w.now(), Kind: "item", Item: &it})
 }
 
 func (w *World) Prefer(id string, c sw.Context, delta float64) {
-	w.Apply(semhome.Event{At: w.now(), Kind: "prefer", ID: id, Pref: &c, Delta: delta})
+	w.Apply(sw.Event{At: w.now(), Kind: "prefer", ID: id, Pref: &c, Delta: delta})
 }
 
 func (w *World) Select(kind string, tags []string, c sw.Context, exclude []string) (sw.Choice, bool) {
-	w.Home.W.Lock()
-	defer w.Home.W.Unlock()
-	return w.Home.W.Taste.Select(kind, tags, c, exclude, w.now())
+	w.W.Lock()
+	defer w.W.Unlock()
+	return w.W.Taste.Select(kind, tags, c, exclude, w.now())
 }
 
 func (w *World) Get(id string) (sw.Item, bool) {
-	w.Home.W.Lock()
-	defer w.Home.W.Unlock()
-	return w.Home.W.Taste.Get(id)
+	w.W.Lock()
+	defer w.W.Unlock()
+	return w.W.Taste.Get(id)
 }
 
 // Memory is a taste of its own (a test's, a host without a world).
@@ -185,13 +184,13 @@ func (c *Character) MoodTags(kind string) map[string][]string {
 }
 
 // Events are the character as world events (its priors and its curiosity).
-func (c *Character) Events(at float64) []semhome.Event {
-	var out []semhome.Event
+func (c *Character) Events(at float64) []sw.Event {
+	var out []sw.Event
 	if c.Curious > 0 {
-		out = append(out, semhome.Event{At: at, Kind: "curious", Delta: c.Curious})
+		out = append(out, sw.Event{At: at, Kind: "curious", Delta: c.Curious})
 	}
 	for _, p := range c.Priors {
-		out = append(out, semhome.Event{At: at, Kind: "prior", Value: p.Tag, Pref: &sw.Context{Part: p.Part, Mood: p.Mood}, Delta: p.L})
+		out = append(out, sw.Event{At: at, Kind: "prior", Value: p.Tag, Pref: &sw.Context{Part: p.Part, Mood: p.Mood}, Delta: p.L})
 	}
 	return out
 }
@@ -228,9 +227,9 @@ func Top(t *sw.Taste, kind string, c sw.Context, now float64) []Ranked {
 
 // Top: the world's taste of KIND in C (Top).
 func (w *World) Top(kind string, c sw.Context) []Ranked {
-	w.Home.W.Lock()
-	defer w.Home.W.Unlock()
-	return Top(w.Home.W.Taste, kind, c, w.now())
+	w.W.Lock()
+	defer w.W.Unlock()
+	return Top(w.W.Taste, kind, c, w.now())
 }
 
 // Top: the memory's taste of KIND in C (Top).

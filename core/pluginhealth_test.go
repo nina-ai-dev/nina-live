@@ -37,9 +37,9 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	r := newRig(t, tasks.All)
 	k := r.k
 	for e, st := range map[string]string{"light.test_bedroom": "on", "light.test_study": "off"} {
-		k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: st}})
+		k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: st}}))
 	}
-	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "settle"})
+	k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "settle"}))
 	notes := func() (n int, last string) {
 		r.v.mu.Lock()
 		defer r.v.mu.Unlock()
@@ -52,7 +52,7 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	}
 	lines := func() string { return strings.Join(k.WorldLines(), "\n") }
 	ok := func() (study, bedroom bool) {
-		s := k.World.Home.State()
+		s := homeOf(k.World).State()
 		return s.Lights["l2"].OK, s.Lights["l1"].OK
 	}
 	if s, b := ok(); !s || !b {
@@ -72,7 +72,7 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	if strings.Contains(l, "bedroom light (its plugin") {
 		t.Fatalf("CONTROL: the bedroom light named a plugin:\n%s", l)
 	}
-	if w := k.World.Home.B.Weight("plugin"); w([]string{"tuya", "unsigned"}, nil) != 1 {
+	if w := homeOf(k.World).B.Weight("plugin"); w([]string{"tuya", "unsigned"}, nil) != 1 {
 		t.Fatal("her rules' port plugin(tuya, unsigned) is not 1")
 	}
 	// her rules refuse a deed on it, and the refusal carries the plugin's words and its fix (step 4); CONTROL: a
@@ -100,7 +100,7 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	}
 
 	k.PluginHealth("tuya", "link", "well", "")
-	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.test_study", State: "off"}})
+	k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.test_study", State: "off"}}))
 	if s, b := ok(); !s || !b {
 		t.Fatalf("signed in again: study %v, bedroom %v", s, b)
 	}
@@ -123,14 +123,14 @@ func TestAPluginsStateReachesHerWorldHerRulesAndThePerson(t *testing.T) {
 	if l := lines(); !strings.Contains(l, "the tuya plugin's service: not set up yet") || !strings.Contains(l, "add one on her Settings, Tuya") {
 		t.Fatalf("what her tasks read of an unset plugin:\n%s", l)
 	}
-	if w := k.World.Home.B.Weight("plugin"); w([]string{"tuya", "unset"}, nil) != 1 {
+	if w := homeOf(k.World).B.Weight("plugin"); w([]string{"tuya", "unset"}, nil) != 1 {
 		t.Fatal("her rules' port plugin(tuya, unset) is not 1")
 	}
 	k.PluginHealth("tuya", "link", "well", "")
 	k.PluginHealth("tuya", "link", "unsigned", "its token was refused")
 	k.PluginHealth("tuya", "link", "unset", "the account was removed")
 	k.PluginHealth("tuya", "link", "well", "")
-	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.test_study", State: "off"}})
+	k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.test_study", State: "off"}}))
 	time.Sleep(100 * time.Millisecond)
 	if n, last := notes(); n != 3 || !strings.Contains(last, "is no longer signed in") {
 		t.Fatalf("unset and its set-up are no news (only the lapse between them is): %d, %q", n, last)

@@ -58,10 +58,10 @@ func (k *Core) againStamps() map[string]float64 {
 	if k.World == nil {
 		return out
 	}
-	w := k.World.Home
-	w.W.Lock()
-	defer w.W.Unlock()
-	for _, s := range w.W.Tolds(k.Cfg.Now()) {
+	w := k.World.Dom
+	w.World().Lock()
+	defer w.World().Unlock()
+	for _, s := range w.World().Tolds(k.Cfg.Now()) {
 		t, ok := dagent.ParseTerm(s.Relation)
 		if s.About != Place || !ok || t.Pred != againEdge || len(t.Args) != 3 || s.Value == "" {
 			continue

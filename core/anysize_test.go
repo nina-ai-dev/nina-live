@@ -32,7 +32,7 @@ func (d houseDevice) Do(kind, role, op string, value any) bool {
 func (d houseDevice) reads(prefix, state string) {
 	k := *d.k
 	for _, f := range []string{"supply", "extract"} {
-		k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan." + prefix + "_" + f + "_fan", State: state}})
+		k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan." + prefix + "_" + f + "_fan", State: state}}))
 	}
 }
 

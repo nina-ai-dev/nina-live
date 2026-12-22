@@ -73,8 +73,8 @@ func TestARoomsThermometerIsALevelForHerRules(t *testing.T) {
 	at := r.k.Cfg.Now()
 	reads := func(celsius float64) {
 		at += 600
-		if _, err := r.k.World.Apply(semhome.Event{At: at, Kind: "ha_state",
-			HA: &semhome.HAState{EntityID: "sensor.kitchen_echo_dot_temperature", State: strconv.FormatFloat(celsius, 'f', 1, 64)}}); err != nil {
+		if _, err := r.k.World.Apply(hev(semhome.Event{At: at, Kind: "ha_state",
+			HA: &semhome.HAState{EntityID: "sensor.kitchen_echo_dot_temperature", State: strconv.FormatFloat(celsius, 'f', 1, 64)}})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -132,8 +132,8 @@ func TestALevelKnownAgainAfterABorderlineIsAnEdge(t *testing.T) {
 	at := r.k.Cfg.Now()
 	for _, c := range []float64{20.3, 20.4} {
 		at += 600
-		if _, err := r.k.World.Apply(semhome.Event{At: at, Kind: "ha_state",
-			HA: &semhome.HAState{EntityID: "sensor.kitchen_echo_dot_temperature", State: strconv.FormatFloat(c, 'f', 1, 64)}}); err != nil {
+		if _, err := r.k.World.Apply(hev(semhome.Event{At: at, Kind: "ha_state",
+			HA: &semhome.HAState{EntityID: "sensor.kitchen_echo_dot_temperature", State: strconv.FormatFloat(c, 'f', 1, 64)}})); err != nil {
 			t.Fatal(err)
 		}
 	}

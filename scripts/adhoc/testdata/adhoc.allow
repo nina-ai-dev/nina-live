@@ -1341,10 +1341,10 @@ X8	websearch/websearch.go | Searcher.searx | limit | 15 * time.Second
 MECH1	websearch/websearch.go | Searcher.searx | limit | resp.StatusCode != 200
 MECH1	websearch/websearch.go | Searcher.results | test | strings.TrimPrefix(u.Host, "www.")
 MECH1	websearch/websearch.go | Searcher.results | limit | len(r.Published) >= 10
-X3	world/place.go | - | list | map[string]string{"present": "home", "absent": "away", "quiet": "night"}
-MECH2	world/place.go | place.offer | test | v.Src.Kind != "prior"
-MECH2	world/place.go | place.offer | test | v.Src.Kind != "prior"
-MECH2	world/place.go | place.offer | test | v.Src.Kind != "prior"
+X3	homedomain/place.go | - | list | map[string]string{"present": "home", "absent": "away", "quiet": "night"}
+MECH2	homedomain/place.go | place.offer | test | v.Src.Kind != "prior"
+MECH2	homedomain/place.go | place.offer | test | v.Src.Kind != "prior"
+MECH2	homedomain/place.go | place.offer | test | v.Src.Kind != "prior"
 MECH2	world/world.go | Open | switch | switch e.Kind
 X7	world/world.go | Open | limit | n > 10000
 MECH2	world/world.go | World.Apply | test | ev.Kind == "settle"

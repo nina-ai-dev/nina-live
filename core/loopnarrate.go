@@ -130,10 +130,10 @@ func (k *Core) loopConclusions() (out []string) {
 		return nil
 	}
 	now := k.Cfg.Now()
-	h := k.World.Home
-	h.W.Lock()
-	told := h.W.Tolds(now)
-	h.W.Unlock()
+	h := k.World.Dom
+	h.World().Lock()
+	told := h.World().Tolds(now)
+	h.World().Unlock()
 	var word map[string]bool
 	for _, s := range told {
 		if s.About != Place || s.Who != herRules || !strings.HasPrefix(s.Relation, concludedRel) {

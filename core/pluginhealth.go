@@ -1,14 +1,14 @@
 package core
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"context"
 	"encoding/json"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
-
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
@@ -60,7 +60,7 @@ func (k *Core) PluginHealth(name, variable, value, ref string) {
 		k.Log.Append(k.Cfg.Now(), "plugin", "health", name, "", map[string]any{"plugin": name, "var": variable, "value": value, "ref": ref}, 1)
 	}
 	if k.World != nil {
-		if _, err := k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "plugin", ID: name, Var: variable, Value: value, Ref: ref}); err != nil && k.Log != nil {
+		if _, err := k.World.Apply(sw.Event{At: k.Cfg.Now(), Kind: "plugin", ID: name, Var: variable, Value: value, Ref: ref}); err != nil && k.Log != nil {
 			k.Log.Diagnostic(k.Cfg.Now(), "plugin", "health", err.Error())
 		}
 	}
@@ -72,7 +72,8 @@ func (k *Core) PluginHealth(name, variable, value, ref string) {
 // refuse a deed on a device that is not ok (light_missing, unit_missing), and "it does not answer" alone would send
 // the person to the device when its plugin needs them (plugin-health.md step 4). "" when none.
 func (k *Core) unwellWords(ctx context.Context, from int64) string {
-	if k.World == nil || k.World.Home == nil || k.Log == nil {
+	self, ok := k.World.Self()
+	if !ok || k.Log == nil {
 		return ""
 	}
 	seen := map[string]bool{}
@@ -92,7 +93,7 @@ func (k *Core) unwellWords(ctx context.Context, from int64) string {
 				continue
 			}
 			seen[id] = true
-			if _, words, down := k.World.Home.Unwell(id); down {
+			if _, words, down := self.Unwell(id); down {
 				out = append(out, "("+words+".)")
 			}
 		}
@@ -104,7 +105,8 @@ func (k *Core) unwellWords(ctx context.Context, from int64) string {
 // subjectUnwell: a subject package's refusal, the plugin words of its subject's devices whose plugin is down (its
 // rules bind no device: the subject is the world's, the last one framed for it). "": none, or no subject package.
 func (k *Core) subjectUnwell(pkg string) string {
-	if _, ok := k.subjectTakes[pkg]; !ok || k.World == nil || k.World.Home == nil {
+	self, ok := k.World.Self()
+	if _, takes := k.subjectTakes[pkg]; !takes || !ok {
 		return ""
 	}
 	k.framedMu.Lock()
@@ -113,19 +115,19 @@ func (k *Core) subjectUnwell(pkg string) string {
 	if len(members) == 0 {
 		return ""
 	}
-	h := k.World.Home
+	h := k.World.Dom
 	var ids []string
-	h.W.Lock()
-	for id, e := range h.W.Entries {
+	h.World().Lock()
+	for id, e := range h.World().Entries {
 		if slices.Contains(members, e.Attrs["handle"]) {
 			ids = append(ids, id)
 		}
 	}
-	h.W.Unlock()
+	h.World().Unlock()
 	sort.Strings(ids)
 	var out []string
 	for _, id := range ids {
-		if _, words, down := h.Unwell(id); down {
+		if _, words, down := self.Unwell(id); down {
 			out = append(out, "("+words+".)")
 		}
 	}

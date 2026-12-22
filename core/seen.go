@@ -1,6 +1,8 @@
 package core
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -8,8 +10,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
 // The devices people carry (a scanner's report: Bluetooth, the office network, her Pocket app): a constellation that
@@ -70,9 +70,9 @@ func (k *Core) Seen(report []Sighting) {
 			continue
 		}
 		key := k.deviceKey(s.Address)
-		k.World.Home.W.Lock()
-		_, linked := k.World.Home.W.Told(semhome.DevicePrefix+key, semhome.DeviceOf, now)
-		k.World.Home.W.Unlock()
+		k.World.Dom.World().Lock()
+		_, linked := k.World.Dom.World().Told(sw.DevicePrefix+key, sw.DeviceOf, now)
+		k.World.Dom.World().Unlock()
 		if !linked {
 			u, ok := k.unlinked[key]
 			if !ok {
@@ -89,7 +89,7 @@ func (k *Core) Seen(report []Sighting) {
 		if via == "" {
 			via = "scan"
 		}
-		if _, err := k.World.Apply(semhome.Event{At: now, Kind: "seen", ID: key, Value: fmt.Sprintf("%.0f", s.RSSI), Ref: via}); err == nil {
+		if _, err := k.World.Apply(sw.Event{At: now, Kind: "seen", ID: key, Value: fmt.Sprintf("%.0f", s.RSSI), Ref: via}); err == nil {
 			k.lastSeen[key] = [2]float64{now, s.RSSI}
 		}
 	}
@@ -111,7 +111,7 @@ func (k *Core) linkHere(person, ref string) error {
 	if len(keys) == 0 {
 		return fmt.Errorf("no device came in with you that I could tell apart")
 	}
-	if _, err := k.World.Apply(semhome.Event{At: now, Kind: "link", Person: "the person", ID: keys[0], Value: person, Ref: ref}); err != nil {
+	if _, err := k.World.Apply(sw.Event{At: now, Kind: "link", Person: "the person", ID: keys[0], Value: person, Ref: ref}); err != nil {
 		return err
 	}
 	k.seenMu.Lock()
@@ -124,17 +124,17 @@ func (k *Core) linkHere(person, ref string) error {
 func (k *Core) unlinkAll(person, ref string) int {
 	now := k.Cfg.Now()
 	var keys []string
-	k.World.Home.W.Lock()
-	for id := range k.World.Home.W.Entries {
-		if key, ok := strings.CutPrefix(id, semhome.DevicePrefix); ok {
-			if s, linked := k.World.Home.W.Told(id, semhome.DeviceOf, now); linked && s.Value == person {
+	k.World.Dom.World().Lock()
+	for id := range k.World.Dom.World().Entries {
+		if key, ok := strings.CutPrefix(id, sw.DevicePrefix); ok {
+			if s, linked := k.World.Dom.World().Told(id, sw.DeviceOf, now); linked && s.Value == person {
 				keys = append(keys, key)
 			}
 		}
 	}
-	k.World.Home.W.Unlock()
+	k.World.Dom.World().Unlock()
 	for _, key := range keys {
-		k.World.Apply(semhome.Event{At: now, Kind: "link", Person: "the person", ID: key, Ref: ref})
+		k.World.Apply(sw.Event{At: now, Kind: "link", Person: "the person", ID: key, Ref: ref})
 	}
 	return len(keys)
 }
@@ -142,11 +142,12 @@ func (k *Core) unlinkAll(person, ref string) int {
 // nearLines: who may be here by their devices (for her context): the strongest sighting of each person seen in the
 // last two minutes, in words.
 func (k *Core) nearLines() []string {
-	if k.World == nil {
+	self, ok := k.World.Self()
+	if !ok {
 		return nil
 	}
 	var out []string
-	for person, s := range k.World.Home.Constellation(k.Cfg.Now(), SeenSpan) {
+	for person, s := range self.Constellation(k.Cfg.Now(), SeenSpan) {
 		near := "nearby"
 		switch {
 		case s[0].RSSI >= -65:

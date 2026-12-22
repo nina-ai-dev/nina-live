@@ -1,4 +1,4 @@
-package world
+package homedomain
 
 import (
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"

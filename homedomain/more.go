@@ -1,4 +1,4 @@
-package world
+package homedomain
 
 import (
 	"encoding/json"
@@ -27,17 +27,18 @@ func moreThermometers(mapJSON []byte) map[string]string {
 		Humidity    string `json:"humidity"`
 	}
 	var m struct {
-		Thermometers map[string]*struct {
-			therm
-			More []therm `json:"more"`
-		} `json:"thermometers"`
+		Thermometers map[string]json.RawMessage `json:"thermometers"` // a room's, or a note ("_note": a string)
 	}
 	if json.Unmarshal(mapJSON, &m) != nil {
 		return nil
 	}
 	var as map[string]string
-	for _, t := range m.Thermometers {
-		if t == nil || t.Temperature == "" {
+	for _, raw := range m.Thermometers {
+		var t *struct {
+			therm
+			More []therm `json:"more"`
+		}
+		if json.Unmarshal(raw, &t) != nil || t == nil || t.Temperature == "" { // a note, or a room with none
 			continue
 		}
 		for _, o := range t.More {

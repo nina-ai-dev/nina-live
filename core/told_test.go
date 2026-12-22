@@ -27,9 +27,9 @@ func TestWhatSheIsToldIsKeptByTheWorld(t *testing.T) {
 		return "", ""
 	}
 	told := func(id, rel string) (string, bool) {
-		r.k.World.Home.W.Lock()
-		defer r.k.World.Home.W.Unlock()
-		s, ok := r.k.World.Home.W.Told(id, rel, r.k.Cfg.Now())
+		homeOf(r.k.World).W.Lock()
+		defer homeOf(r.k.World).W.Unlock()
+		s, ok := homeOf(r.k.World).W.Told(id, rel, r.k.Cfg.Now())
 		return s.Value, ok
 	}
 	if status, text := call(dialoguegate.Request, map[string]any{"intent": "KEEP", "about": "me", "relation": "named", "value": "Ana"}); status != "done" {

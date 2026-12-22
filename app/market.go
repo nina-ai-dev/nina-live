@@ -21,21 +21,21 @@ import (
 // settings event's market: the marketplaces added, what they offer, what is installed, and whether a restart is
 // wanted to load or let go of what changed. The same store as nina-plugin's (market.Default, or plugin_store).
 type marketUI struct {
-	st       *market.Store
-	restart  func()
+	st      *market.Store
+	restart func()
 	// restarting: told when a start of hers is a few seconds away (restartSoon): her voice, until then, does no deed
 	// and claims none (nil: nobody told)
 	restarting func()
-	Changed  func()
-	dir      func(name string) string // where a plugin of hers is loaded from ("": not loaded)
-	has      []string                 // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
-	settings func() []pluginSettings  // the plugins' settings cards as they are now (pluginconfig.go, livereg.go)
-	reload   func()                   // her plugins read again: what changed started, stopped, shown (livereg.go)
-	rules    func(name string) string // a plugin installed or upgraded: its own rules loaded while she runs (packages.go packageAgain)
-	disable  func(name string) error  // a plugin off while she runs, and on again
-	enable   func(name string) error
-	off      func(name string) bool // turned off by the person
-	choice   func() string          // an installed image hers does not contain: what to do (binding.go premisesChoice; "": nothing)
+	Changed    func()
+	dir        func(name string) string // where a plugin of hers is loaded from ("": not loaded)
+	has        []string                 // the deployment's (Backends.Has): the view says it, her screens match the plugins' needs
+	settings   func() []pluginSettings  // the plugins' settings cards as they are now (pluginconfig.go, livereg.go)
+	reload     func()                   // her plugins read again: what changed started, stopped, shown (livereg.go)
+	rules      func(name string) string // a plugin installed or upgraded: its own rules loaded while she runs (packages.go packageAgain)
+	disable    func(name string) error  // a plugin off while she runs, and on again
+	enable     func(name string) error
+	off        func(name string) bool // turned off by the person
+	choice     func() string          // an installed image hers does not contain: what to do (binding.go premisesChoice; "": nothing)
 	// readsNow: the names of her voice's plugin reads, as her start made them (pluginreads.go): a plugin installed or
 	// turned on with a read not among them is her voice's only from a start (wireReads)
 	readsNow func() map[string]bool
@@ -45,10 +45,10 @@ type marketUI struct {
 	// 2026-12-20): a Go part is wired only at her start, so turning off one that runs, or on one that does not, starts
 	// her again (wireGo)
 	goWired, goLinked func(string) bool
-	binder    func() (now, next, called string)                      // the plugin whose image she runs, and the one her next start would run ("": her own)
-	test      func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
-	discovery string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
-	procs     func() *procs                                          // her plugins' processes (supervisor.go): one restarted alone
+	binder            func() (now, next, called string)                      // the plugin whose image she runs, and the one her next start would run ("": her own)
+	test              func(ctx context.Context, name string) (string, error) // a plugin's own check (plugin_test)
+	discovery         string                                                 // the last home discovery's report (home.discovery.json; "": no discovery)
+	procs             func() *procs                                          // her plugins' processes (supervisor.go): one restarted alone
 	// listed: the plugins her config lists by path (nina.yaml plugins:), which she runs over their installed copies at
 	// her start and at every reload (withInstalled): an upgrade installs the new copy and leaves the listed one running,
 	// unless it is one she ships (shipped: a later installed copy runs in its place)
@@ -605,7 +605,6 @@ func (m *marketUI) wireReads(name string, proc Process, ok bool) string {
 	m.restartSoon()
 	return "; she starts again in a few seconds, to take its reads"
 }
-
 
 // rollback puts a plugin's previous version back (its process, if it runs, started at it; not ready: the newer one
 // again).

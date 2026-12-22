@@ -11,9 +11,7 @@ import (
 	"fmt"
 	stdlog "log"
 	"strings"
-	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
@@ -21,19 +19,8 @@ import (
 func (k *Core) discovered(ctx context.Context, fresh bool) (added, removed []string, renamed [][2]string, findings []string, n int) {
 	k.rediscoverMu.Lock()
 	defer k.rediscoverMu.Unlock()
-	for _, d := range k.Cfg.Discovered(ctx, fresh) {
-		out, err := k.World.Apply(semhome.Event{At: float64(time.Now().UnixNano()) / 1e9, Kind: "discovered", Home: d})
-		if err != nil {
-			stdlog.Printf("home: %s's discovery: %v", d.Source, err)
-			continue
-		}
-		n++
-		if f := out.Found; f != nil {
-			added, removed, renamed = append(added, f.Added...), append(removed, f.Removed...), append(renamed, f.Renamed...)
-			findings = append(findings, f.Findings...)
-		}
-	}
-	return
+	d := k.Cfg.Discovered(ctx, fresh, k.World.Apply)
+	return d.Added, d.Removed, d.Renamed, d.Findings, d.N
 }
 
 // rediscoveries: each provider's ask, its home discovered again (asks that came while one ran are one).

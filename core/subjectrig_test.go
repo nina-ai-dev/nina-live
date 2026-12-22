@@ -107,7 +107,7 @@ func (p *mapProvider) Carry(o semhome.Order) error {
 	go func() {
 		time.Sleep(100 * time.Millisecond)
 		if k := *p.core; k != nil {
-			k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: o.Entity, State: op}})
+			k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: o.Entity, State: op}}))
 		}
 	}()
 	return nil

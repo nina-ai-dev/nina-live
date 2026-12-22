@@ -43,11 +43,11 @@ func (p *pushRig) reads(celsius float64) {
 
 func (p *pushRig) readsAt(entity string, celsius float64) {
 	p.at += 600
-	if _, err := p.k.World.Apply(semhome.Event{At: p.at, Kind: "ha_state",
-		HA: &semhome.HAState{EntityID: entity, State: strconv.FormatFloat(celsius, 'f', 1, 64)}}); err != nil {
+	if _, err := p.k.World.Apply(hev(semhome.Event{At: p.at, Kind: "ha_state",
+		HA: &semhome.HAState{EntityID: entity, State: strconv.FormatFloat(celsius, 'f', 1, 64)}})); err != nil {
 		p.t.Fatal(err)
 	}
-	if _, err := p.k.World.Apply(semhome.Event{At: p.at + 1, Kind: "settle"}); err != nil {
+	if _, err := p.k.World.Apply(hev(semhome.Event{At: p.at + 1, Kind: "settle"})); err != nil {
 		p.t.Fatal(err)
 	}
 }
@@ -498,7 +498,7 @@ func TestHerOwnDeedActsInTheRoomWhoseReadingMoved(t *testing.T) {
 	p.k.Strain("mind", down)
 	p.k.Strain("voice", down)
 	for _, f := range []string{"supply", "extract"} { // the unit runs: its heater may be begun
-		p.k.World.Apply(semhome.Event{At: p.at, Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.bedroom_badriom_" + f + "_fan", State: "on"}})
+		p.k.World.Apply(hev(semhome.Event{At: p.at, Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.bedroom_badriom_" + f + "_fan", State: "on"}}))
 	}
 	for c := 14.0; c <= 16.0; c += 0.5 {
 		p.readsAt("sensor.test_bedroom_temperature", c)
@@ -576,9 +576,9 @@ func TestALevelThatMovesAfterARestartIsAnEdge(t *testing.T) {
 	t.Cleanup(func() { rigLog, rigConfig = "", nil })
 	const rh = "sensor.kitchen_echo_dot_humidity"
 	read := func(p *pushRig, pct float64) { // a reading every 2 s, settled each second
-		for _, e := range []semhome.Event{{At: p.at + 1, Kind: "settle"},
+		for _, e := range hevs([]semhome.Event{{At: p.at + 1, Kind: "settle"},
 			{At: p.at + 2, Kind: "ha_state", HA: &semhome.HAState{EntityID: rh, State: strconv.FormatFloat(pct, 'f', 1, 64)}},
-			{At: p.at + 2, Kind: "settle"}} {
+			{At: p.at + 2, Kind: "settle"}}) {
 			if _, err := p.k.World.Apply(e); err != nil {
 				t.Fatal(err)
 			}
@@ -621,7 +621,7 @@ func TestALevelThatMovesAfterARestartIsAnEdge(t *testing.T) {
 	}
 	for i := 0; i < 20; i++ { // then the sensor holds 58 and says nothing more
 		q.at++
-		q.k.World.Apply(semhome.Event{At: q.at, Kind: "settle"})
+		q.k.World.Apply(hev(semhome.Event{At: q.at, Kind: "settle"}))
 	}
 	got := q.edges(2, 10*time.Second)
 	if len(got) != 2 || got[1] != "became(humidity,here,fair)" {

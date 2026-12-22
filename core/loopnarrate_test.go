@@ -111,7 +111,7 @@ func TestAConclusionStandsInTheWorldAsItsRule(t *testing.T) {
 	rule := "local[Q=freshness,L=low,C=unnamed_a]"
 	k.loopConclude(told{rule: rule, consume: []string{"why(freshness,low)", "at(unnamed_a,here)"}}, holdStands)
 	stmt := func() (v string) {
-		h := k.World.Home
+		h := homeOf(k.World)
 		h.W.Lock()
 		defer h.W.Unlock()
 		for _, s := range h.W.Tolds(k.Cfg.Now()) {

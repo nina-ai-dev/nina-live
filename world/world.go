@@ -39,7 +39,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
@@ -53,8 +52,11 @@ type Member struct {
 
 // Config is the world's genesis.
 type Config struct {
-	Map     string         // home.map.json
-	Params  semhome.Params // the zero value: semhome.DefaultParams
+	// Map is the domain's configuration file (a home's map), Params its parameters as it keeps them (a home's):
+	// both are the genesis's, hashed; New builds the domain fresh on them (and again when a snapshot is refused).
+	Map     string
+	Params  any
+	New     func() (Domain, error)
 	Members []Member
 	Code    string // what computed the checkpoints (a build's id); a checkpoint of other code is not checked
 	Every   int    // a checkpoint every this many settles (0: 60)
@@ -66,9 +68,9 @@ type Config struct {
 	HoldMost float64
 }
 
-// World is the home's world, kept by the log.
+// World is the domain's world, kept by the log.
 type World struct {
-	Home    *semhome.Home
+	Dom     Domain
 	Log     *nlog.Log
 	cfg     Config
 	mu      sync.Mutex
@@ -76,7 +78,6 @@ type World struct {
 	cps     int // checkpoints since the last snapshot
 	gen     genesis
 	genesis string
-	more    map[string]string // a room's further thermometers' entities → its thermometer's (more.go)
 	// hmu orders the world stream's writes: held, written at once and flushed. Taken alone or under mu, never the
 	// other way: a question to her director writes under the home's lock (Asked), where mu may be waited on.
 	hmu     sync.Mutex
@@ -86,7 +87,7 @@ type World struct {
 	taste   atomic.Uint64 // the taste events applied (TasteKinds), live and in a rebuild: TasteRev
 	// OnOut sees every applied event and its outputs (the members' lines, the projection, the
 	// surprises), live and never during the rebuild.
-	OnOut func(ev semhome.Event, out semhome.Out)
+	OnOut func(ev sw.Event, out sw.Out)
 }
 
 // Report is what the rebuild found.
@@ -108,7 +109,7 @@ type snap struct {
 	MapHash  string        `json:"map_hash"`
 	Members  []memberRec   `json:"members"`
 	Hash     string        `json:"hash"`
-	State    []byte        `json:"state"`              // semhome's Snapshot (base64 in the JSON)
+	State    []byte        `json:"state"`              // the domain's Snapshot (base64 in the JSON)
 	Director *DirectorPart `json:"director,omitempty"` // what her director keeps (rules.keep: off, none)
 }
 
@@ -134,12 +135,12 @@ type DirectorPart struct {
 }
 
 type genesis struct {
-	MapHash  string         `json:"map_hash"`
-	Map      string         `json:"map"`
-	Params   semhome.Params `json:"params"`
-	Members  []memberRec    `json:"members"`
-	Code     string         `json:"code"`
-	GenesisH string         `json:"genesis"`
+	MapHash  string      `json:"map_hash"`
+	Map      string      `json:"map"`
+	Params   any         `json:"params"`
+	Members  []memberRec `json:"members"`
+	Code     string      `json:"code"`
+	GenesisH string      `json:"genesis"`
 }
 
 type memberRec struct {
@@ -158,8 +159,8 @@ type checkpoint struct {
 // Open builds the world from its configuration and the log's world stream.
 func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 	var rep Report
-	if c.Params == (semhome.Params{}) {
-		c.Params = semhome.DefaultParams
+	if c.New == nil {
+		return nil, rep, fmt.Errorf("world: no domain to build (Config.New)")
 	}
 	if c.Every <= 0 {
 		c.Every = 60
@@ -174,13 +175,10 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 	if err != nil {
 		return nil, rep, err
 	}
-	m, err := semhome.LoadMap(c.Map)
+	h, err := c.New()
 	if err != nil {
 		return nil, rep, err
 	}
-	h := semhome.New(m, c.Params)
-	pl := &place{}
-	pl.offer(h)
 	g := genesis{MapHash: digest(mb), Map: c.Map, Params: c.Params, Code: c.Code}
 	for _, mem := range c.Members {
 		mf, err := os.ReadFile(mem.Manifest)
@@ -195,17 +193,17 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 		if len(man.Beliefs) == 0 && len(man.Levels) == 0 {
 			continue
 		}
-		if err := h.B.Join(man); err != nil {
+		if err := h.Board().Join(man); err != nil {
 			return nil, rep, err
 		}
 	}
 	gb, _ := json.Marshal(struct {
 		M, C string
-		P    semhome.Params
+		P    any
 		Mem  []memberRec
 	}{g.MapHash, g.Code, g.Params, g.Members})
 	g.GenesisH = digest(gb)
-	w := &World{Home: h, Log: l, cfg: c, genesis: g.GenesisH, gen: g, more: moreThermometers(mb)}
+	w := &World{Dom: h, Log: l, cfg: c, genesis: g.GenesisH, gen: g}
 
 	last := "" // the latest genesis recorded (it may precede the snapshot)
 	if ge, ok, err := l.Latest(ctx, Stream, "genesis"); err != nil {
@@ -236,17 +234,18 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 			}
 		}
 		if rep.Refused != "" { // the events before it are gone: the world starts empty, but for the taste
-			h = semhome.New(m, c.Params)
-			pl.offer(h)
+			if h, err = c.New(); err != nil {
+				return nil, rep, err
+			}
 			for _, mem := range c.Members {
 				if man, err := sw.ReadManifest(mem.Manifest, mem.Name); err == nil && (len(man.Beliefs) > 0 || len(man.Levels) > 0) {
-					h.B.Join(man)
+					h.Board().Join(man)
 				}
 			}
 			if x.State != nil && h.RestoreTaste(x.State) == nil {
 				rep.Refused += " (the taste and the schedule kept)"
 			}
-			w.Home = h
+			w.Dom = h
 		}
 	}
 	err = l.Read(ctx, from, func(e nlog.Event) error {
@@ -284,12 +283,12 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 				}
 			}
 		default:
-			var ev semhome.Event
-			if err := json.Unmarshal(e.Data, &ev); err != nil {
+			ev, err := sw.Decode(e.Data)
+			if err != nil {
 				return fmt.Errorf("world event %d: %w", e.Seq, err)
 			}
 			rep.Events++
-			if _, err := h.Apply(asRoom(w.more, ev)); err != nil {
+			if _, err := h.Take(ev); err != nil {
 				rep.Failed++
 			}
 			w.tasted(ev)
@@ -308,8 +307,7 @@ func Open(ctx context.Context, l *nlog.Log, c Config) (*World, Report, error) {
 	if w.pending != nil {
 		rep.Asked = len(w.pending.Asked)
 	}
-	pl.live = w.now()
-	w.Home.Live(w.now()) // live time begins: a mood set from now on is new (mood_new), the replayed one is not
+	w.Dom.Live(w.now()) // live time begins: a mood set from now on is new (mood_new), the replayed one is not
 	if c.SnapshotEvery > 0 {
 		n, err := w.snapshot(w.now())
 		if err != nil {
@@ -338,7 +336,7 @@ func sameMembers(a, b []memberRec) bool {
 // snapshot writes the world's state and prunes the world stream before it → the events pruned.
 // The caller holds w.mu, or is Open.
 func (w *World) snapshot(at float64) (int64, error) {
-	st, err := w.Home.Snapshot()
+	st, err := w.Dom.Snapshot()
 	if err != nil {
 		return 0, err
 	}
@@ -355,7 +353,7 @@ func (w *World) snapshot(at float64) (int64, error) {
 		return 0, err
 	}
 	e, err := w.Log.Append(at, Stream, "snapshot", "", "", snap{Code: w.cfg.Code, MapHash: w.gen.MapHash,
-		Members: w.gen.Members, Hash: w.Home.Hash(), State: st, Director: d}, 1)
+		Members: w.gen.Members, Hash: w.Dom.Hash(), State: st, Director: d}, 1)
 	if err != nil {
 		return 0, err
 	}
@@ -382,14 +380,18 @@ func (w *World) now() float64 {
 
 // Apply is the world's one writer: the event to the log, then into the world. A settle counts
 // toward the next checkpoint.
-func (w *World) Apply(ev semhome.Event) (semhome.Out, error) {
+func (w *World) Apply(ev sw.Event) (sw.Out, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	// held as given: a rebuild applies it as Apply did (asRoom, a refusal too)
-	if err := w.write(nlog.Entry{At: ev.At, Stream: Stream, Kind: ev.Kind, Key: key(ev), Data: ev, V: 1}, w.holds(ev)); err != nil {
-		return semhome.Out{}, err
+	// held as given: a rebuild applies it as Apply did (the domain's reading of it, a refusal too)
+	line, err := sw.Encode(ev)
+	if err != nil {
+		return sw.Out{}, err
 	}
-	out, err := w.Home.Apply(asRoom(w.more, ev))
+	if err := w.write(nlog.Entry{At: ev.At, Stream: Stream, Kind: ev.Kind, Key: key(ev), Data: json.RawMessage(line), V: 1}, w.holds(ev)); err != nil {
+		return sw.Out{}, err
+	}
+	out, err := w.Dom.Take(ev)
 	w.tasted(ev) // a refused one too: it may have changed the taste before it failed
 	if err != nil {
 		return out, err
@@ -397,7 +399,7 @@ func (w *World) Apply(ev semhome.Event) (semhome.Out, error) {
 	if ev.Kind == "settle" {
 		if w.n++; w.n >= w.cfg.Every {
 			w.n = 0
-			if err := w.write(nlog.Entry{At: ev.At, Stream: Stream, Kind: "checkpoint", Data: checkpoint{w.cfg.Code, w.genesis, w.Home.Hash()}, V: 1}, false); err != nil {
+			if err := w.write(nlog.Entry{At: ev.At, Stream: Stream, Kind: "checkpoint", Data: checkpoint{w.cfg.Code, w.genesis, w.Dom.Hash()}, V: 1}, false); err != nil {
 				return out, err
 			}
 			if w.cps++; w.cfg.SnapshotEvery > 0 && w.cps >= w.cfg.SnapshotEvery {
@@ -417,7 +419,7 @@ func (w *World) Apply(ev semhome.Event) (semhome.Out, error) {
 func (w *World) Checkpoint(at float64) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.write(nlog.Entry{At: at, Stream: Stream, Kind: "checkpoint", Data: checkpoint{w.cfg.Code, w.genesis, w.Home.Hash()}, V: 1}, false)
+	return w.write(nlog.Entry{At: at, Stream: Stream, Kind: "checkpoint", Data: checkpoint{w.cfg.Code, w.genesis, w.Dom.Hash()}, V: 1}, false)
 }
 
 // Flush writes what is held (at a stop that writes no checkpoint).
@@ -428,10 +430,10 @@ func (w *World) Flush() error {
 }
 
 // holds: a settle or a reading, held to be written with the next write (unless HoldMost is negative).
-// TasteKinds are the events that change the taste (semhome's Apply: an item, the curiosity, evidence, a prior).
+// TasteKinds are the events that change the taste (semworld's ApplyNeutral: an item, the curiosity, evidence, a prior).
 var TasteKinds = map[string]bool{"item": true, "curious": true, "prefer": true, "prior": true}
 
-func (w *World) tasted(ev semhome.Event) {
+func (w *World) tasted(ev sw.Event) {
 	if TasteKinds[ev.Kind] {
 		w.taste.Add(1)
 	}
@@ -441,7 +443,7 @@ func (w *World) tasted(ev semhome.Event) {
 // (taste.World.Revision; a restored snapshot is another taste, told by its own identity).
 func (w *World) TasteRev() uint64 { return w.taste.Load() }
 
-func (w *World) holds(ev semhome.Event) bool {
+func (w *World) holds(ev sw.Event) bool {
 	return w.cfg.HoldMost >= 0 && (ev.Kind == "settle" || ev.Kind == "ha_state")
 }
 
@@ -523,11 +525,14 @@ func (w *World) Kept(at float64, d DirectorPart, keeper func() *DirectorPart) er
 	return nil
 }
 
-func key(ev semhome.Event) string {
+func key(ev sw.Event) string {
 	switch ev.Kind {
-	case "ha_state":
-		if ev.HA != nil {
-			return ev.HA.EntityID
+	case "ha_state": // its entity (a home's: semworld keeps its ha in Ext)
+		var st struct {
+			EntityID string `json:"entity_id"`
+		}
+		if json.Unmarshal(ev.Ext["ha"], &st) == nil {
+			return st.EntityID
 		}
 	case "command", "report", "state":
 		return ev.ID + "." + ev.Var
@@ -569,21 +574,21 @@ type Schedule struct {
 // Set enters the owner's entry for its slot (its Owner is the owner's).
 func (s *Schedule) Set(e sw.Sched) error {
 	e.Owner = s.owner
-	_, err := s.w.Apply(semhome.Event{At: s.w.now(), Kind: "schedule", Sched: &e})
+	_, err := s.w.Apply(sw.Event{At: s.w.now(), Kind: "schedule", Sched: &e})
 	return err
 }
 
 // Cancel takes the owner's entry for the slot off.
 func (s *Schedule) Cancel(slot string) error {
-	_, err := s.w.Apply(semhome.Event{At: s.w.now(), Kind: "unschedule", Member: s.owner, ID: slot})
+	_, err := s.w.Apply(sw.Event{At: s.w.now(), Kind: "unschedule", Member: s.owner, ID: slot})
 	return err
 }
 
 // Entries are the owner's entries now.
 func (s *Schedule) Entries() []sw.Sched {
-	s.w.Home.W.Lock()
-	defer s.w.Home.W.Unlock()
-	return s.w.Home.W.Sched.Of(s.owner)
+	s.w.Dom.World().Lock()
+	defer s.w.Dom.World().Unlock()
+	return s.w.Dom.World().Sched.Of(s.owner)
 }
 
 // Watches are the world's watches as OWNER writes them (its own; an owner is a member or a part of Nina's that
@@ -599,21 +604,21 @@ type Watches struct {
 // Set enters the owner's watch for its slot (its Owner is the owner's).
 func (s *Watches) Set(e sw.Watch) error {
 	e.Owner = s.owner
-	_, err := s.w.Apply(semhome.Event{At: s.w.now(), Kind: "watch", Watch: &e})
+	_, err := s.w.Apply(sw.Event{At: s.w.now(), Kind: "watch", Watch: &e})
 	return err
 }
 
 // Cancel takes the owner's watch for the slot off.
 func (s *Watches) Cancel(slot string) error {
-	_, err := s.w.Apply(semhome.Event{At: s.w.now(), Kind: "unwatch", Member: s.owner, ID: slot})
+	_, err := s.w.Apply(sw.Event{At: s.w.now(), Kind: "unwatch", Member: s.owner, ID: slot})
 	return err
 }
 
 // Entries are the owner's watches now.
 func (s *Watches) Entries() []sw.Watch {
-	s.w.Home.W.Lock()
-	defer s.w.Home.W.Unlock()
-	return s.w.Home.W.Watches.Of(s.owner)
+	s.w.Dom.World().Lock()
+	defer s.w.Dom.World().Unlock()
+	return s.w.Dom.World().Watches.Of(s.owner)
 }
 
 // Watchable are the world's variables as a routine can name them, each with the readings it can have: "entry.variable
@@ -623,17 +628,17 @@ func (s *Watches) Entries() []sw.Watch {
 // (people, things, quantities, the members' conclusions); an entry's variables stay together, and only whole entries
 // are left out.
 func (w *World) Watchable(max int) (keys []string, left int) {
-	w.Home.W.Lock()
-	defer w.Home.W.Unlock()
+	w.Dom.World().Lock()
+	defer w.Dom.World().Unlock()
 	rank := map[sw.Kind]int{sw.KDevice: 0, sw.KPlace: 1, sw.KAgent: 2, sw.KThing: 3, sw.KQuantity: 4, sw.KInferred: 5}
-	ids := make([]string, 0, len(w.Home.W.Entries))
-	for id, e := range w.Home.W.Entries {
+	ids := make([]string, 0, len(w.Dom.World().Entries))
+	for id, e := range w.Dom.World().Entries {
 		if len(e.Vars) > 0 {
 			ids = append(ids, id)
 		}
 	}
 	order := func(id string) int {
-		if r, ok := rank[w.Home.W.Entries[id].Kind]; ok {
+		if r, ok := rank[w.Dom.World().Entries[id].Kind]; ok {
 			return r
 		}
 		return len(rank)
@@ -645,7 +650,7 @@ func (w *World) Watchable(max int) (keys []string, left int) {
 		return ids[a] < ids[b]
 	})
 	for _, id := range ids {
-		e := w.Home.W.Entries[id]
+		e := w.Dom.World().Entries[id]
 		var one []string
 		for name, v := range e.Vars {
 			what := "yes|no"
@@ -670,9 +675,9 @@ func (w *World) Watchable(max int) (keys []string, left int) {
 // Var is a copy of the world's variable for a key (entry.variable) as it is believed now; false when the world
 // has none.
 func (w *World) Var(key string) (sw.Var, bool) {
-	w.Home.W.Lock()
-	defer w.Home.W.Unlock()
-	v := w.Home.W.VarOf(key)
+	w.Dom.World().Lock()
+	defer w.Dom.World().Unlock()
+	v := w.Dom.World().VarOf(key)
 	if v == nil {
 		return sw.Var{}, false
 	}

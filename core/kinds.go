@@ -16,6 +16,8 @@ package core
 // which did not.
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"context"
 	"fmt"
 	"maps"
@@ -24,7 +26,6 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
 // meanings: each deed a card's verb is: its own, or each kind's when it is over kinds of device (each said once), as
@@ -54,7 +55,7 @@ func forClass(ctx context.Context, class string) context.Context {
 
 // labelOf: a device's label in her ontology (ha.llp known_as): its entity's domain, and its device class when it has
 // one.
-func labelOf(d semhome.Selected) string {
+func labelOf(d sw.Selected) string {
 	if d.Entity == "" { // a device of the home's own map (a ventilation unit): its kind is its label
 		return d.Kind
 	}
@@ -69,7 +70,8 @@ func labelOf(d semhome.Selected) string {
 // read as byKinds reads it (its label, through the port's known_as): a card with no dehumidifier carries no begin
 // dehumidifying, and a plugin's own tool for it is the route (nina-controller, 6b255d5's regression).
 func (k *Core) homeMeans(r loopRoute) bool {
-	if k.gate == nil || k.World == nil || k.World.Home == nil {
+	places, ok := k.World.Places()
+	if k.gate == nil || !ok {
 		return false
 	}
 	p := k.gate.L.Plugins[r.plugin]
@@ -77,7 +79,7 @@ func (k *Core) homeMeans(r loopRoute) bool {
 		return false
 	}
 	o := p.Bridge.Offers[r.verb]
-	for _, d := range k.World.Home.Resolve(semhome.Selection{Home: true}) {
+	for _, d := range places.Resolve(sw.Selection{Home: true}) {
 		typ := p.Bridge.KnownAs[labelOf(d)]
 		if x, ok := o.For(typ, p.Bridge.Types); ok && typ != "" && x.Deed == r.deed && x.Class == r.class {
 			return true
@@ -92,8 +94,8 @@ func (k *Core) homeMeans(r loopRoute) bool {
 // not admit, and why; nil when her rules swept nothing for this deed (they have no sweep for it, or no asked_all):
 // then each class is asked for itself, as before (as it is when the verb is a different deed on different kinds:
 // SHUT begins the blind's shading and shuts the door).
-func (k *Core) sweepAsk(ctx context.Context, domain, verb string, args map[string]any, sel *semhome.Selection,
-	devs []semhome.Selected, kinds, types, deeds []string) map[string]string {
+func (k *Core) sweepAsk(ctx context.Context, domain, verb string, args map[string]any, sel *sw.Selection,
+	devs []sw.Selected, kinds, types, deeds []string) map[string]string {
 	for _, d := range deeds { // a sweep is one deed over a class: a verb that is two deeds here asks each class
 		if d != "" && d != slices.Max(deeds) {
 			return nil
@@ -146,7 +148,8 @@ func (k *Core) sweepAsk(ctx context.Context, domain, verb string, args map[strin
 // byKinds: a call of a card verb over kinds, split by the classes of the devices it names; split false: not such a
 // call, or one device already named by its handle (it goes on as any call).
 func (k *Core) byKinds(ctx context.Context, tool string, args map[string]any) (out metishome.Outcome, split bool) {
-	if k.gate == nil || k.World == nil || k.World.Home == nil {
+	places, ok := k.World.Places()
+	if k.gate == nil || !ok {
 		return out, false
 	}
 	domain := strings.TrimPrefix(tool, "home_")
@@ -160,7 +163,7 @@ func (k *Core) byKinds(ctx context.Context, tool string, args map[string]any) (o
 		return out, false
 	}
 	sel, _, _ := metishome.SelectionOf(args)
-	devs := k.World.Home.Resolve(*sel)
+	devs := places.Resolve(*sel)
 	if len(devs) == 0 { // it names nothing: the card says so
 		return out, false
 	}
@@ -179,7 +182,7 @@ func (k *Core) byKinds(ctx context.Context, tool string, args map[string]any) (o
 		}
 	})
 	if c, _ := ctx.Value(classKey{}).(string); c != "" { // her own deed on a class: its devices only
-		var keep []semhome.Selected
+		var keep []sw.Selected
 		var of []string
 		for i, d := range devs {
 			if kinds[i] != "" && k.within(kinds[i], c) {
@@ -194,7 +197,7 @@ func (k *Core) byKinds(ctx context.Context, tool string, args map[string]any) (o
 	if len(devs) == 1 && args["device"] == devs[0].Handle {
 		return out, false // named by its handle: its kind is declared, and the card is asked for it alone
 	}
-	one := func(d semhome.Selected) metishome.Outcome {
+	one := func(d sw.Selected) metishome.Outcome {
 		a := maps.Clone(args)
 		a["device"] = d.Handle // a device is the selection's first word: its room, kind and the rest only narrow to it
 		return k.Call(ctx, tool, a)

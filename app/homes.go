@@ -454,10 +454,7 @@ func homeRooms(w *semhome.Home, path string) ([]homeRoom, error) {
 //	entry ID   → the world's entry: {id, kind, name, in, attrs, vars}
 func (p *procs) askHome(q string) ([]byte, error) {
 	verb, arg, _ := strings.Cut(strings.TrimSpace(q), " ")
-	var w *semhome.Home
-	if p.world != nil {
-		w = p.world.Home
-	}
+	w := homeOf(p.world)
 	switch verb {
 	case "rooms":
 		rs, err := homeRooms(w, os.Getenv("METIS_HOME_MAP"))

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	"github.com/nina-ai-dev/nina-live/homedomain"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/world"
 )
@@ -21,7 +22,7 @@ func TestTheHomeIsDiscoveredAgainOnAsk(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	w, _, err := world.Open(context.Background(), l, world.Config{Map: "../world/testdata/home.wired.map.json", Code: "test", Every: 2})
+	w, _, err := world.Open(context.Background(), l, world.Config{Map: "../world/testdata/home.wired.map.json", Params: homedomain.Params(), New: homedomain.Of("../world/testdata/home.wired.map.json"), Code: "test", Every: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,10 +30,10 @@ func TestTheHomeIsDiscoveredAgainOnAsk(t *testing.T) {
 	lights := []semhome.DDevice{{UID: "d1", Name: "Desk lamp", Room: "a1", Kind: "light", Entity: "light.desk", Can: []string{"power"}, Read: onoff}}
 	var fresh []bool
 	asks := make(chan string, 1)
-	k := &Core{World: w, Cfg: Config{Rediscover: asks, Discovered: func(_ context.Context, f bool) []*semhome.Discovered {
+	k := &Core{World: w, Cfg: Config{Rediscover: asks, Discovered: homedomain.Discovering(func(_ context.Context, f bool) []*semhome.Discovered {
 		fresh = append(fresh, f)
 		return []*semhome.Discovered{{Source: "ha", Rooms: []semhome.DRoom{{UID: "a1", Name: "Study"}}, Devices: append([]semhome.DDevice(nil), lights...)}}
-	}}}
+	})}}
 	if a, _, _, _, n := k.discovered(context.Background(), false); n != 1 || len(a) != 2 {
 		t.Fatalf("her start: %d providers, new %v", n, a)
 	}

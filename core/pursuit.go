@@ -81,17 +81,19 @@ const (
 var pursuitKinds = [...]string{keyPursuit, keyBudget, keyPatience, keyAwaits, keyAsker}
 
 // pursuitRel: the key of a pursuit's statement of that kind.
-func pursuitRel(kind string, args ...string) string { return dagent.Term{Pred: kind, Args: args}.String() }
+func pursuitRel(kind string, args ...string) string {
+	return dagent.Term{Pred: kind, Args: args}.String()
+}
 
 func (k *Core) placeSaid(relation string) string {
 	if k.World == nil {
 		return ""
 	}
 	now := k.Cfg.Now()
-	h := k.World.Home
-	h.W.Lock()
-	defer h.W.Unlock()
-	for _, s := range h.W.Tolds(now) {
+	h := k.World.Dom
+	h.World().Lock()
+	defer h.World().Unlock()
+	for _, s := range h.World().Tolds(now) {
 		if s.About == Place && s.Relation == relation {
 			return s.Value
 		}
@@ -175,10 +177,10 @@ func (k *Core) pursuits() []pursuit {
 		return nil
 	}
 	now := k.Cfg.Now()
-	h := k.World.Home
-	h.W.Lock()
-	told := h.W.Tolds(now)
-	h.W.Unlock()
+	h := k.World.Dom
+	h.World().Lock()
+	told := h.World().Tolds(now)
+	h.World().Unlock()
 	by := map[string]*pursuit{}
 	var order []string
 	get := func(aim, q string) *pursuit {

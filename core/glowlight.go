@@ -3,6 +3,8 @@ package core
 import (
 	"slices"
 	"sort"
+
+	"github.com/nina-ai-dev/nina-live/world"
 )
 
 const (
@@ -15,15 +17,19 @@ const (
 // lightIn: the light of her home's map in a room (its slot, its name or one of its words), the first by slot; ""
 // none (no map yet, or no light there).
 func (k *Core) lightIn(room string) string {
-	if k.World == nil || k.World.Home == nil || k.World.Home.M == nil {
+	p, ok := k.World.Places()
+	if !ok {
 		return ""
 	}
-	m := k.World.Home.M
+	rooms := map[string]world.Place{}
+	for _, r := range p.Places() {
+		rooms[r.ID] = r
+	}
 	var slots []string
-	for slot, l := range m.Lights {
-		r := m.Rooms[l.Room]
-		if l.Room == room || r.Name == room || slices.Contains(r.Words, room) {
-			slots = append(slots, slot)
+	for _, l := range p.Fixtures("light") {
+		r := rooms[l.Place]
+		if l.Place == room || r.Name == room || slices.Contains(r.Words, room) {
+			slots = append(slots, l.Slot)
 		}
 	}
 	if len(slots) == 0 {
@@ -39,6 +45,6 @@ func (k *Core) litIn(room string) (lit, known bool) {
 	if slot == "" {
 		return false, false
 	}
-	l, ok := k.World.Home.State().Lights[slot]
-	return l.Lit, ok && l.OK
+	p, _ := k.World.Places()
+	return p.Lit(slot)
 }

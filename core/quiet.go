@@ -1,9 +1,9 @@
 package core
 
 import (
-	"strings"
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	"strings"
 )
 
 // Quiet is the person's own: what her voice may bring up by herself (its narration level: info, important, urgent,
@@ -19,24 +19,18 @@ func (k *Core) Narration(level, ref string) {
 	if level = strings.ToLower(strings.TrimSpace(level)); level == "" {
 		level = "info" // the voice's own default
 	}
-	k.World.Home.W.Lock()
-	same := false
-	if v := k.World.Home.W.Var(semhome.Self, semhome.Narration); v != nil {
-		same = v.P(level) == 1
-	}
-	k.World.Home.W.Unlock()
-	if same {
+	if s, ok := k.World.Self(); ok && s.NarrationIs(level) {
 		return
 	}
-	if _, err := k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "narration", Value: level, Ref: ref}); err != nil {
+	if _, err := k.World.Apply(sw.Event{At: k.Cfg.Now(), Kind: "narration", Value: level, Ref: ref}); err != nil {
 		k.Log.Diagnostic(k.Cfg.Now(), "core", "narration", err.Error())
 	}
 }
 
 // quietNow: is quiet asked now: the person's narration setting (the world's port), or the premises' quiet hours.
 func (k *Core) quietNow() bool {
-	if k.World != nil {
-		if p, known := k.World.Home.Quiet(); known && p >= 0.5 {
+	if s, ok := k.World.Self(); ok {
+		if p, known := s.Quiet(); known && p >= 0.5 {
 			return true
 		}
 	}
@@ -58,6 +52,6 @@ func (k *Core) DND(on bool, ref string) error {
 	if on {
 		v = "on"
 	}
-	_, err := k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "dnd", Value: v, Ref: ref})
+	_, err := k.World.Apply(sw.Event{At: k.Cfg.Now(), Kind: "dnd", Value: v, Ref: ref})
 	return err
 }

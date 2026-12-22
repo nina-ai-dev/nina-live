@@ -1,9 +1,9 @@
 package core
 
 import (
-	"strings"
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	"strings"
 )
 
 // migrateToldKeys is X2's one migration (and the pursuits' keys since: pursuit_A_Q is pursuit(A,Q), and so budget_,
@@ -19,10 +19,10 @@ func (k *Core) migrateToldKeys() int {
 		return 0
 	}
 	now := k.Cfg.Now()
-	h := k.World.Home
-	h.W.Lock()
-	told := h.W.Tolds(now)
-	h.W.Unlock()
+	h := k.World.Dom
+	h.World().Lock()
+	told := h.World().Tolds(now)
+	h.World().Unlock()
 	type move struct {
 		from, to, who, value, ref string
 		until                     float64
@@ -39,8 +39,8 @@ func (k *Core) migrateToldKeys() int {
 		moves = append(moves, move{s.Relation, to, s.Who, s.Value, s.Ref, s.Until})
 	}
 	for _, m := range moves {
-		k.World.Apply(semhome.Event{At: now, Kind: "tell", Person: m.who, ID: Place, Var: m.to, Value: m.value, Ref: m.ref, Until: m.until})
-		k.World.Apply(semhome.Event{At: now, Kind: "tell", Person: m.who, ID: Place, Var: m.from})
+		k.World.Apply(sw.Event{At: now, Kind: "tell", Person: m.who, ID: Place, Var: m.to, Value: m.value, Ref: m.ref, Until: m.until})
+		k.World.Apply(sw.Event{At: now, Kind: "tell", Person: m.who, ID: Place, Var: m.from})
 	}
 	if len(moves) > 0 && k.Log != nil {
 		from := make([]string, len(moves))

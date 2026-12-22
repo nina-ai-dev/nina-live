@@ -12,6 +12,7 @@ import (
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-live/homedomain"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
@@ -48,12 +49,12 @@ func TestASceneIsSweptOnlyOnARequest(t *testing.T) {
 		device.Do(o.Kind, map[string]string{"light.test_bedroom": "l2"}[o.Entity], map[string]string{"turn_on": "on", "turn_off": "off"}[o.Act], nil)
 		return nil
 	})
-	k, err := core.Open(ctx, core.Config{Root: root, Map: path, Log: log, Metisc: metisc, Composed: true, Device: device,
-		Carrier: carrier, Discovered: func(context.Context, bool) []*semhome.Discovered { return []*semhome.Discovered{found} }})
+	k, err := core.Open(ctx, core.Config{Domain: homedomain.Make, DomainParams: homedomain.Params(), Root: root, Map: path, Log: log, Metisc: metisc, Composed: true, Device: device,
+		Carrier: carrier, Discovered: homedomain.Discovering(func(context.Context, bool) []*semhome.Discovered { return []*semhome.Discovered{found} })})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.test_bedroom", State: "on"}}); err != nil {
+	if _, err := homedomain.HomeApply(k.World.Apply)((semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.test_bedroom", State: "on"}})); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan struct{})

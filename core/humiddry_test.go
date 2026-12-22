@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	home "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
@@ -42,8 +42,8 @@ func TestAWordStandsUntilTheReadingMovesAfterIt(t *testing.T) {
 		t.Skip("no ontology to read, no carriers' reads, or the ontology is off")
 	}
 	read := func(pct float64) {
-		if _, err := r.k.World.Apply(home.Event{At: r.k.Cfg.Now(), Kind: "ha_state", HA: &home.HAState{
-			EntityID: "sensor.kitchen_echo_dot_humidity", State: strconv.FormatFloat(pct, 'f', 1, 64)}}); err != nil {
+		if _, err := r.k.World.Apply(hev(semhome.Event{At: r.k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{
+			EntityID: "sensor.kitchen_echo_dot_humidity", State: strconv.FormatFloat(pct, 'f', 1, 64)}})); err != nil {
 			t.Fatal(err)
 		}
 		r.k.World.Flush()

@@ -77,8 +77,8 @@ func TestAWishNothingReadsTakesItsRoom(t *testing.T) {
 			h, r := unreadHome(t, c.change)
 			if c.present != "" {
 				h.clock.pass(1)
-				for _, ev := range []semhome.Event{{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: c.present, State: "on"}},
-					{At: h.clock.now() + 1, Kind: "settle"}} {
+				for _, ev := range hevs([]semhome.Event{{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: c.present, State: "on"}},
+					{At: h.clock.now() + 1, Kind: "settle"}}) {
 					r.k.World.Apply(ev)
 				}
 				waitFor(t, "somebody seen in the living room", func() bool {
@@ -196,8 +196,8 @@ func TestTheRoomTheyNamedIsTheWishsAlsoFromTheirStatement(t *testing.T) {
 	}
 	seen := func(t *testing.T, h *memberHome, r *rig) {
 		h.clock.pass(1)
-		for _, ev := range []semhome.Event{{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "binary_sensor.test_living_motion", State: "on"}},
-			{At: h.clock.now() + 1, Kind: "settle"}} {
+		for _, ev := range hevs([]semhome.Event{{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "binary_sensor.test_living_motion", State: "on"}},
+			{At: h.clock.now() + 1, Kind: "settle"}}) {
 			r.k.World.Apply(ev)
 		}
 		waitFor(t, "somebody seen in the living room", func() bool {
@@ -227,7 +227,7 @@ func TestTheRoomTheyNamedIsTheWishsAlsoFromTheirStatement(t *testing.T) {
 		h := newMemberHome(t)
 		r := h.open(t)
 		for _, f := range []string{"supply", "extract"} { // the living room's unit runs too: it can heat
-			r.k.World.Apply(semhome.Event{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.lab_" + f + "_fan", State: "on"}})
+			r.k.World.Apply(hev(semhome.Event{At: h.clock.now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "fan.lab_" + f + "_fan", State: "on"}}))
 		}
 		h.cold(t, r) // the bedroom reads cold
 		considerSaid(t, r, "make the living room warmer", map[string]any{"what": "wanted", "quality": "temperature", "level": "fair", "where": "here", "words": "warmer"})

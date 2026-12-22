@@ -14,6 +14,7 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+	"github.com/nina-ai-dev/nina-live/homedomain"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -59,7 +60,7 @@ func (h *kindsHome) Carry(o semhome.Order) error {
 	if k := h.core; k != nil && state != "" {
 		go func() {
 			time.Sleep(100 * time.Millisecond)
-			k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: o.Entity, State: state}})
+			k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: o.Entity, State: state}}))
 		}()
 	}
 	return nil
@@ -74,7 +75,7 @@ func (h *kindsHome) orders() []string {
 // kindsRig: a core over kindsHome (and EXTRA things of it), everybody asking as everybody ("": the owner).
 func kindsRig(t *testing.T, everybody string, extra ...semhome.DDevice) (*Core, *kindsHome) {
 	home := &kindsHome{extra: extra}
-	rigConfig = func(c *Config) { c.Discovered, c.Carrier = home.Discovered, home }
+	rigConfig = func(c *Config) { c.Discovered, c.Carrier = homedomain.Discovering(home.Discovered), home }
 	t.Cleanup(func() { rigConfig = nil })
 	r := newRig(t, tasks.All)
 	rigConfig = nil
@@ -96,7 +97,7 @@ func kindsRig(t *testing.T, everybody string, extra ...semhome.DDevice) (*Core, 
 func TestEverythingOffIsAskedForEachKind(t *testing.T) {
 	k, home := kindsRig(t, "")
 	for _, e := range []string{"light.counter", "humidifier.dryer", "humidifier.mister"} {
-		k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "on"}})
+		k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "on"}}))
 	}
 	ctx := context.Background()
 	from := k.Log.Last()
@@ -145,8 +146,8 @@ func TestEverythingOffIsAskedForEachKind(t *testing.T) {
 // with the lamp on as well, both go (TestEverythingOffIsAskedForEachKind).
 func TestEverythingOffAsksOnlyWhatGoesOn(t *testing.T) {
 	k, home := kindsRig(t, "")
-	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.counter", State: "off"}})
-	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "humidifier.dryer", State: "on"}})
+	k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.counter", State: "off"}}))
+	k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "humidifier.dryer", State: "on"}}))
 	out := k.Call(context.Background(), "home_devices", map[string]any{"intent": "OFF", "room": "kitchen"})
 	t.Logf("%s: %s", out.Status, out.Text)
 	if out.Status != "done" || !strings.Contains(out.Text, "kitchen_dryer (dehumidifying)") ||
@@ -166,7 +167,7 @@ func TestOneRefusedClassDoesNotBlockAnother(t *testing.T) {
 	shut := func(everybody string) (metishome.Outcome, []string) {
 		k, home := kindsRig(t, everybody)
 		for _, e := range []string{"cover.garage_blind", "cover.garage_door"} {
-			k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "open"}})
+			k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "open"}}))
 		}
 		out := k.Call(context.Background(), "home_devices", map[string]any{"intent": "SHUT", "room": "garage"})
 		t.Logf("%q: %s: %s", everybody, out.Status, out.Text)
@@ -194,7 +195,7 @@ func TestOneRefusedClassDoesNotBlockAnother(t *testing.T) {
 func TestHerOwnDeedInARoomIsItsClasssDevicesOnly(t *testing.T) {
 	k, home := kindsRig(t, "")
 	for _, e := range []string{"light.counter", "humidifier.dryer", "humidifier.mister"} { // everything off
-		k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}})
+		k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}}))
 	}
 	ctx := metishome.WithRole(context.Background(), FromHer)
 	on := func(class string) (metishome.Outcome, []string) {
@@ -220,15 +221,15 @@ func TestHerOwnDeedInARoomIsItsClasssDevicesOnly(t *testing.T) {
 // the airing goes on there, and no begin follows.
 func TestHerBeginOfAiringInARoomWithNoFanIsProposed(t *testing.T) {
 	k, _ := kindsRig(t, "", kitchenWindow)
-	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "binary_sensor.kitchen_window", State: "off"}})
+	k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "binary_sensor.kitchen_window", State: "off"}}))
 	kitchen := ""
-	k.World.Home.W.Lock()
-	for id, e := range k.World.Home.W.Entries {
+	homeOf(k.World).W.Lock()
+	for id, e := range homeOf(k.World).W.Entries {
 		if e.Name == "Kitchen" && e.Kind == sw.KPlace {
 			kitchen = id
 		}
 	}
-	k.World.Home.W.Unlock()
+	homeOf(k.World).W.Unlock()
 	idea := func() (out []string) {
 		var err error
 		k.Home.Hold(func() { out, err = k.gate.L.Consider(ontolink.Frame{"room": kitchen}, "idea(begin,airing)") })
@@ -240,7 +241,7 @@ func TestHerBeginOfAiringInARoomWithNoFanIsProposed(t *testing.T) {
 	if out := idea(); !slices.Contains(out, "propose(begin,airing)") || !slices.Contains(out, "still(airing,here)") {
 		t.Errorf("her idea to begin the airing in the kitchen (%s), with no fan: %v, want it proposed, the airing still", kitchen, out)
 	}
-	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "binary_sensor.kitchen_window", State: "on"}})
+	k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "binary_sensor.kitchen_window", State: "on"}}))
 	if out := idea(); slices.Contains(out, "propose(begin,airing)") || !slices.Contains(out, "going_on(airing,here)") {
 		t.Errorf("CONTROL: the kitchen window open: %v, want the airing going on and nothing proposed", out)
 	}
@@ -263,7 +264,7 @@ func TestAVentilationUnitKeepsItsAiringAndItsHeating(t *testing.T) {
 		return out
 	}
 	state := func(e, s string) {
-		r.k.World.Apply(semhome.Event{At: r.k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: s}})
+		r.k.World.Apply(hev(semhome.Event{At: r.k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: s}}))
 	}
 	if got := rows("r1"); len(got) != 2 || got["airing"] || got["heating"] {
 		t.Errorf("the bedroom's unit stopped, its heater off: %v, want both still", got)
@@ -301,7 +302,7 @@ func TestAPersonsVerbIsNeverHers(t *testing.T) {
 	set := map[string]any{"intent": "SET", "device": "Boiler", "what": "temperature", "value": "60"}
 	k, home := kindsRig(t, "", boiler)
 	for _, e := range []string{"light.counter", "water_heater.boiler"} {
-		k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}})
+		k.World.Apply(hev(semhome.Event{At: k.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}}))
 	}
 	out := k.Call(metishome.WithRole(context.Background(), FromHerTask), "home_devices", set)
 	t.Logf("her task's SET: %s: %s", out.Status, out.Text)
@@ -316,7 +317,7 @@ func TestAPersonsVerbIsNeverHers(t *testing.T) {
 		t.Errorf("her task's ON on the lamp: %s %q, orders %v", out.Status, out.Text, home.orders())
 	}
 	k2, home2 := kindsRig(t, "", boiler)
-	k2.World.Apply(semhome.Event{At: k2.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "water_heater.boiler", State: "off"}})
+	k2.World.Apply(hev(semhome.Event{At: k2.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "water_heater.boiler", State: "off"}}))
 	out = k2.Call(context.Background(), "home_devices", set)
 	t.Logf("the person's SET: %s: %s, orders %v", out.Status, out.Text, home2.orders())
 	if out.Status != "done" || !slices.Equal(home2.orders(), []string{"set water_heater.boiler"}) {

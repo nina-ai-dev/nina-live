@@ -1,9 +1,10 @@
 package core
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"sync"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-live/strain"
 )
 
@@ -27,7 +28,7 @@ func (k *Core) Strain(source string, err error) {
 	}
 	k.strained[source] = true
 	k.strainMu.Unlock()
-	k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "strain", ID: source, Value: kind, Ref: strain.Gist(err.Error())})
+	k.World.Apply(sw.Event{At: k.Cfg.Now(), Kind: "strain", ID: source, Value: kind, Ref: strain.Gist(err.Error())})
 }
 
 func (k *Core) strainWell(source string) {
@@ -36,7 +37,7 @@ func (k *Core) strainWell(source string) {
 	delete(k.strained, source)
 	k.strainMu.Unlock()
 	if was && k.World != nil { // only after a strain: a success is not news otherwise
-		k.World.Apply(semhome.Event{At: k.Cfg.Now(), Kind: "strain", ID: source, Value: "well"})
+		k.World.Apply(sw.Event{At: k.Cfg.Now(), Kind: "strain", ID: source, Value: "well"})
 	}
 	if was && source == "mind" { // her model is back: what waited for it starts (pursuit.go)
 		go k.pursuitResume()

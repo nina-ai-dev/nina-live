@@ -6,20 +6,20 @@ import (
 	"testing"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 )
 
 // With no provider settling her world, her own second settles it, at her clock; CONTROL: a provider that settles
 // every period gets no settle of hers beside its own.
 func TestHerOwnSecondSettlesHerWorldWhereNoProviderDoes(t *testing.T) {
 	var mu sync.Mutex
-	var mine []semhome.Event
+	var mine []sw.Event
 	count := func() int { mu.Lock(); defer mu.Unlock(); return len(mine) }
-	world := func(ev semhome.Event) (semhome.Out, error) {
+	world := func(ev sw.Event) (sw.Out, error) {
 		mu.Lock()
 		mine = append(mine, ev)
 		mu.Unlock()
-		return semhome.Out{}, nil
+		return sw.Out{}, nil
 	}
 
 	o := newOwnSecond(func() float64 { return 1797711643 })
@@ -45,11 +45,11 @@ func TestHerOwnSecondSettlesHerWorldWhereNoProviderDoes(t *testing.T) {
 	var theirs int
 	o = newOwnSecond(func() float64 { return 1 })
 	o.every = 100 * time.Millisecond
-	provider := o.wrap(func(ev semhome.Event) (semhome.Out, error) {
+	provider := o.wrap(func(ev sw.Event) (sw.Out, error) {
 		mu.Lock()
 		theirs++
 		mu.Unlock()
-		return semhome.Out{}, nil
+		return sw.Out{}, nil
 	})
 	ctx, cancel = context.WithCancel(context.Background())
 	go func() {
@@ -60,11 +60,11 @@ func TestHerOwnSecondSettlesHerWorldWhereNoProviderDoes(t *testing.T) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				_, _ = provider(semhome.Event{Kind: "settle"})
+				_, _ = provider(sw.Event{Kind: "settle"})
 			}
 		}
 	}()
-	_, _ = provider(semhome.Event{Kind: "settle"}) // settled before her first period
+	_, _ = provider(sw.Event{Kind: "settle"}) // settled before her first period
 	go o.run(ctx, world)
 	time.Sleep(600 * time.Millisecond)
 	cancel()

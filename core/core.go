@@ -30,11 +30,9 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
-	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/metis-lang-dev/metis-runtime/pkg/plan"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/nina-live/agenda"
 	"github.com/nina-ai-dev/nina-live/cognition"
@@ -119,9 +117,10 @@ type Config struct {
 	WorldBeat time.Duration
 	Device    metishome.Device
 	// Carrier, Discovered: a subject package's (metishome subject.go; HOME-MODEL.md §10 step 5): where its orders
-	// go, and the home its providers found, told to the world at her start when her composition has one
+	// go, and the homes its providers found, told to the world at her start when her composition has one (the
+	// product's: it tells them through apply, her log first, and says what changed)
 	Carrier         metishome.Carrier
-	Discovered      func(ctx context.Context, fresh bool) []*semhome.Discovered
+	Discovered      func(ctx context.Context, fresh bool, apply func(sw.Event) (sw.Out, error)) world.Discovery
 	Rediscover      <-chan string // a provider's ask: its home discovered again (rediscover.go)
 	Code            string        // the build, for the world's checkpoints
 	CheckpointEvery int
@@ -131,14 +130,18 @@ type Config struct {
 	RulesKeep bool
 	// Spans: the minutes of each span her rules name for how long a deed takes to show (rules.spans; nil or a span left
 	// out: DefaultSpans, core/member.go). A test harness gives fractions of a minute.
-	Spans     map[string]float64
-	Levels    map[string]string // a rule's reply kind → context | info | important | urgent | drop
-	Tasks     *tasks.Config     // nil: no System 2 (its Tools, World, Log, Note and Now are filled here)
-	Timers    bool              // the timers package (catalog/domains/timers), its host rebuilt from the log (always when Composed: the composition has it)
-	Agenda    *agenda.Host      // the agenda package's host (writes through Home Assistant); nil when Composed: one that writes nothing
-	Map       string            // the home's map (home.map.json; "": Root/world/home.map.json): discovered, or written by hand
-	Persona   string            // Nina's character (her persona plugin's, personas/nina/persona.md): the explainer's voice
-	Character string            // the home's character (default Root/character.yaml): the taste's priors, loaded when it changes
+	Spans  map[string]float64
+	Levels map[string]string // a rule's reply kind → context | info | important | urgent | drop
+	Tasks  *tasks.Config     // nil: no System 2 (its Tools, World, Log, Note and Now are filled here)
+	Timers bool              // the timers package (catalog/domains/timers), its host rebuilt from the log (always when Composed: the composition has it)
+	Agenda *agenda.Host      // the agenda package's host (writes through Home Assistant); nil when Composed: one that writes nothing
+	Map    string            // the home's map (home.map.json; "": Root/world/home.map.json): discovered, or written by hand
+	// Domain builds what her world is about (a home: nina-live's homedomain.Make) on its map, DomainParams its
+	// parameters as her world's genesis keeps them (nina-split 2c): nil, no world (NoHome)
+	Domain       func(mapPath string) (world.Domain, error)
+	DomainParams any
+	Persona      string // Nina's character (her persona plugin's, personas/nina/persona.md): the explainer's voice
+	Character    string // the home's character (default Root/character.yaml): the taste's priors, loaded when it changes
 	// Hosts: her plugins' rules' hosts (a package of a plugin's domains with a Go side), each registered when the
 	// composition has its package; a package without one reaches nothing. The glow's is her own (glow/) unless one
 	// is given here
@@ -683,8 +686,11 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 	}
 	k.names = mapNames(c.Map)
 	var err error
-	k.World, k.Report, err = world.Open(ctx, c.Log, world.Config{Map: c.Map,
-		Members: members, Code: c.Code, Every: c.CheckpointEvery, Now: c.Now})
+	if c.Domain == nil {
+		return fmt.Errorf("the world: no domain (Config.Domain)")
+	}
+	k.World, k.Report, err = world.Open(ctx, c.Log, world.Config{Map: c.Map, Params: c.DomainParams,
+		New: func() (world.Domain, error) { return c.Domain(c.Map) }, Members: members, Code: c.Code, Every: c.CheckpointEvery, Now: c.Now})
 	if err != nil {
 		return fmt.Errorf("the world: %w", err)
 	}
@@ -693,7 +699,7 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 	}
 	k.checkContract()   // X3: her port and her host name the same contract (contract.go)
 	k.migrateToldKeys() // X2's one migration: the old keys of three told relations, under their terms (toldkeys.go)
-	k.Taste.Home, k.Taste.Apply, k.Taste.Rev = k.World.Home, k.World.Apply, k.World.TasteRev
+	k.Taste.W, k.Taste.Apply, k.Taste.Rev = k.World.Dom.World(), k.World.Apply, k.World.TasteRev
 	if err := k.attachHeld(); err != nil { // its times, watches and statements are the world's
 		return fmt.Errorf("the things held: %w", err)
 	}
@@ -720,7 +726,7 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 		gateOf = k.gateOf
 	}
 	k.Home, err = metishome.Open(metishome.Options{GateOf: gateOf, Root: c.Root, Packages: c.Packages, Metisc: c.Metisc,
-		Sem: homeworld.Of(k.World.Home), Apply: homeworld.ApplyOf(k.World.Apply), Now: c.Now, Device: c.Device, Carrier: c.Carrier, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
+		Sem: k.World.Dom, Apply: k.World.Apply, Now: c.Now, Device: c.Device, Carrier: c.Carrier, Composed: c.Composed, RouteIntents: c.RouteIntents, OwnClock: c.WorldBeat > 0, Records: c.Records, Hosts: hosts,
 		OnSurprise:  func(domain string, r map[string]any) { k.surprise(domain, r) },
 		OnReasoning: k.reasoning, OnTick: k.tick, Choices: c.ChoiceHooks, QuestionSeed: k.questionSeed, Keeps: c.RulesKeep})
 	if err != nil {
@@ -750,7 +756,7 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 	if err := k.scheduleRoutines(); err != nil {
 		return err
 	}
-	k.World.OnOut = func(e semhome.Event, out semhome.Out) {
+	k.World.OnOut = func(e sw.Event, out sw.Out) {
 		if e.Kind == "focus" && out.Subject != nil && len(out.Subject.Members) > 0 { // a subject package's devices now
 			k.framedMu.Lock()
 			if k.framed == nil {
@@ -776,10 +782,10 @@ func (k *Core) openHome(ctx context.Context, c Config, hosts map[string]metishom
 			k.Home.Occurred(out.Occurred) // what the world saw happen: a subject package's matters (her log writes the world)
 			// what changed is told to her rules from here, the world's update: nobody looks (core/sensing.go)
 			k.senseLines(out.Lines, func(m string) map[string]bool {
-				h := k.World.Home
-				h.W.Lock()
-				defer h.W.Unlock()
-				return h.B.LevelAtoms(m)
+				h := k.World.Dom
+				h.World().Lock()
+				defer h.World().Unlock()
+				return h.Board().LevelAtoms(m)
 			})
 			k.project(out.Projected)
 			for _, d := range out.Due {
@@ -1399,9 +1405,9 @@ func (k *Core) loadCharacter(ctx context.Context) error {
 			last = x.Hash
 		}
 	}
-	k.World.Home.W.Lock()
-	priors := len(k.World.Home.W.Taste.Priors)
-	k.World.Home.W.Unlock()
+	k.World.Dom.World().Lock()
+	priors := len(k.World.Dom.World().Taste.Priors)
+	k.World.Dom.World().Unlock()
 	k.Character = ch
 	if k.Music != nil {
 		k.Music.Moods = ch.MoodTags("station")
@@ -1767,7 +1773,7 @@ func (k *Core) WorldLines() []string {
 		out = append(out, "presence: "+l)
 	}
 	if k.World != nil {
-		for _, l := range k.World.Home.Lines(k.Cfg.Now()) {
+		for _, l := range k.World.Dom.Lines(k.Cfg.Now()) {
 			if l.Stream == "env" {
 				out = append(out, ages.ReplaceAllString(l.Text, ageWord(l.Age)))
 			}
@@ -2623,8 +2629,8 @@ func (k *Core) slotCalls(tool string, args map[string]any) (map[string]any, stri
 		return args, ""
 	}
 	var calls func(string) ([]string, bool)
-	if k.World != nil && k.World.Home != nil {
-		calls = k.World.Home.Calls
+	if p, ok := k.World.Places(); ok {
+		calls = p.Calls
 	}
 	return checkSlotCalls(slots, args, calls)
 }

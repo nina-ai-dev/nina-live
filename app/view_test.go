@@ -10,6 +10,7 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
+	"github.com/nina-ai-dev/nina-live/homedomain"
 	"github.com/nina-ai-dev/nina-live/timers"
 	"github.com/nina-ai-dev/nina-live/world"
 
@@ -147,7 +148,7 @@ func TestHerRoomsOnHerSensorsCard(t *testing.T) {
 		t.Errorf("her Sensors card's rooms: %s", s)
 	}
 	t.Setenv("METIS_HOME_MAP", path)
-	p := &procs{logf: t.Logf, world: &world.World{Home: h}}
+	p := &procs{logf: t.Logf, world: &world.World{Dom: &homedomain.Domain{Home: h}}}
 	if b, _ := p.askHome("rooms"); strings.Contains(string(b), "thermometer") || strings.Contains(string(b), `"unit":true`) ||
 		!strings.Contains(string(b), `"slot":"r3","name":"hall"`) {
 		t.Errorf("CONTROL: her rooms' answer to a plugin changed: %s", b)

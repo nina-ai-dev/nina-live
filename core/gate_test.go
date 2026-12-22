@@ -157,7 +157,7 @@ func TestSheDoesNotStartWithoutTheGateSheIsToHave(t *testing.T) {
 	}
 	defer L.Close()
 	cfg.Log, cfg.Ontology, cfg.Tasks = L, t.TempDir(), nil
-	if k, err := Open(context.Background(), cfg); err == nil || k != nil || !strings.Contains(err.Error(), "the gate") {
+	if k, err := Open(context.Background(), withHome(cfg)); err == nil || k != nil || !strings.Contains(err.Error(), "the gate") {
 		t.Errorf("started %v: %v", k != nil, err)
 	}
 }

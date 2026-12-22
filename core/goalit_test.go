@@ -27,7 +27,7 @@ func TestTheVoicesNameForWhatIsBeforeThemIsItAgain(t *testing.T) {
 		{"send Mara L. a message: hi", "", "send Mara L. a message: hi"},                        // CONTROL: words unknown
 		{"send Erin a message: hi", "send her a message: hi", "send Erin a message: hi"},        // CONTROL: another name
 		{"send it a message: hi", "send her a message: hi", "send it a message: hi"},            // already "it"
-		{"remind Maralyn to call", "remind her to call", "remind Maralyn to call"},            // CONTROL: a longer word
+		{"remind Maralyn to call", "remind her to call", "remind Maralyn to call"},              // CONTROL: a longer word
 	} {
 		if got := k.goalWithIt(c.goal, c.words); got != c.want {
 			t.Errorf("%q after %q: got %q, want %q", c.goal, c.words, got, c.want)

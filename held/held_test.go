@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 )
 
@@ -49,7 +48,7 @@ type rig struct {
 	h        *Host
 	now      float64
 	answer   string
-	applied  []semhome.Event
+	applied  []sw.Event
 	told     [][]string
 	conclude []string
 	said     []string
@@ -68,7 +67,7 @@ func newRig(t *testing.T, past []Event) *rig {
 		}
 		return json.RawMessage(r.answer), nil
 	}
-	r.h.Apply = func(e semhome.Event) error { r.applied = append(r.applied, e); return nil }
+	r.h.Apply = func(e sw.Event) error { r.applied = append(r.applied, e); return nil }
 	r.h.Tell = func(atoms ...string) ([]string, error) { r.told = append(r.told, atoms); return r.conclude, nil }
 	r.h.Say = func(level, text string) { r.said = append(r.said, level+": "+text) }
 	if err := r.h.Attach(r.s, r.w); err != nil {

@@ -9,19 +9,20 @@ package core
 // the rows with $ and never take them. A person's word that something goes on stays her rules' at.
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"maps"
 	"slices"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
 // deviceSigns: the readings of a device that report a class going on, by every port: its power (or playback) for
 // each class a port that knows its kind acts on it as, and each port's sensor that signs a class (signs: a unit's
 // heater, a window's contact), read where the device has that reading.
-func (k *Core) deviceSigns(d semhome.Selected) []semhome.Sign {
-	var out []semhome.Sign
-	add := func(s semhome.Sign) {
+func (k *Core) deviceSigns(d sw.Selected) []sw.Sign {
+	var out []sw.Sign
+	add := func(s sw.Sign) {
 		if !slices.Contains(out, s) {
 			out = append(out, s)
 		}
@@ -32,7 +33,7 @@ func (k *Core) deviceSigns(d semhome.Selected) []semhome.Sign {
 			continue
 		}
 		for _, sensor := range slices.Sorted(maps.Keys(p.Bridge.Signs)) {
-			add(semhome.Sign{Class: p.Bridge.Signs[sensor], Reading: sensor})
+			add(sw.Sign{Class: p.Bridge.Signs[sensor], Reading: sensor})
 		}
 		typ := p.Bridge.KnownAs[labelOf(d)]
 		if typ == "" {
@@ -43,8 +44,8 @@ func (k *Core) deviceSigns(d semhome.Selected) []semhome.Sign {
 			if !ok || len(o.Kinds) == 0 && !ofKind(typ, o.Device, p.Bridge.Types) || m.Class == "" {
 				continue
 			}
-			add(semhome.Sign{Class: m.Class, Reading: "power"})
-			add(semhome.Sign{Class: m.Class, Reading: "playback"})
+			add(sw.Sign{Class: m.Class, Reading: "power"})
+			add(sw.Sign{Class: m.Class, Reading: "playback"})
 		}
 	}
 	return out
@@ -65,16 +66,17 @@ func ofKind(typ, kind string, parent map[string]string) bool {
 
 // goingRows: the family's rows in the place a frame names (its room or floor; none: the home, her here), for each
 // class a device keeps (her table: kept). None when her image has no family (an image before it).
-func (k *Core) goingRows(f ontolink.Frame) []semhome.Going {
-	if k.World == nil || k.World.Home == nil || k.gate == nil || !k.gate.L.T.Preds["still"] || len(k.gate.L.T.Kept) == 0 {
+func (k *Core) goingRows(f ontolink.Frame) []sw.Going {
+	p, ok := k.World.Places()
+	if !ok || k.gate == nil || !k.gate.L.T.Preds["still"] || len(k.gate.L.T.Kept) == 0 {
 		return nil
 	}
 	kept := slices.Sorted(maps.Keys(k.gate.L.T.Kept))
-	return k.World.Home.Going(semhome.Selection{Room: f["room"], Floor: f["floor"]}, kept, k.deviceSigns)
+	return p.Going(sw.Selection{Room: f["room"], Floor: f["floor"]}, kept, k.deviceSigns)
 }
 
 // goingAtoms: the rows as her rules read them, the place as here.
-func goingAtoms(rows []semhome.Going) []string {
+func goingAtoms(rows []sw.Going) []string {
 	var out []string
 	for _, r := range rows {
 		if r.On {

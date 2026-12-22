@@ -14,6 +14,7 @@ import (
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	"github.com/nina-ai-dev/nina-live/core"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-live/homedomain"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -317,7 +318,7 @@ func TestTheWidestImageSelectsTheRuntimeCatalogue(t *testing.T) {
 					t.Fatal("the premise-free fixture lost a plugin task tool")
 				}
 				ev := semhome.Event{At: a.K.Cfg.Now(), Kind: "ha_state", HA: &semhome.HAState{EntityID: "light.test_bedroom", State: "off"}}
-				if _, err := a.K.World.Apply(ev); err != nil {
+				if _, err := homedomain.HomeApply(a.K.World.Apply)(ev); err != nil {
 					t.Fatal(err)
 				}
 				go a.K.Run(ctx, 50*time.Millisecond)
@@ -341,7 +342,7 @@ func TestTheWidestImageSelectsTheRuntimeCatalogue(t *testing.T) {
 			if a.K.Cfg.Root != officePlugin || a.K.Cognition == nil || !tools["home_devices"] || tools["home_lights"] || !tools["home_scenes"] || !tools["home_music"] || !tools["home_told"] {
 				t.Fatalf("the office is running the wrong catalogue: root=%s, tools=%v", a.K.Cfg.Root, tools)
 			}
-			lights := a.K.World.Home.M.Lights
+			lights := homeOf(a.K.World).M.Lights
 			if _, house := lights["l2"]; house || len(lights) != 1 {
 				t.Fatalf("the office inherited the house map: lights %v", lights)
 			}

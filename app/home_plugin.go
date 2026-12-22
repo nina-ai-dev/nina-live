@@ -6,7 +6,9 @@ import (
 	stdlog "log"
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
+	"github.com/nina-ai-dev/nina-live/homedomain"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 
@@ -110,7 +112,11 @@ func homeOver(b Backends, h registry.HomeWiring) Backends {
 		b.Observed = h.Observed
 	}
 	if b.Watch == nil {
-		b.Watch = h.Watch
+		if watch := h.Watch; watch != nil { // a home plugin's (plugin.HomeWiring) writes a home's events
+			b.Watch = func(ctx context.Context, apply func(sw.Event) (sw.Out, error), line func(key, text string)) {
+				watch(ctx, homedomain.HomeApply(apply), line)
+			}
+		}
 	}
 	if b.Presence == nil {
 		b.Presence = h.Presence

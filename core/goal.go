@@ -1,6 +1,8 @@
 package core
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,7 +12,6 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
@@ -79,7 +80,7 @@ func (k *Core) keepGoal(ctx context.Context, from int64, args map[string]any) er
 	if quality = strings.ToLower(strings.TrimSpace(quality)); quality == "" {
 		quality = "temperature"
 	}
-	ev := semhome.Event{At: k.Cfg.Now(), Kind: "aim", Person: "the person", ID: room, Var: quality, Ref: k.lastSaid(ctx)}
+	ev := sw.Event{At: k.Cfg.Now(), Kind: "aim", Person: "the person", ID: room, Var: quality, Ref: k.lastSaid(ctx)}
 	if which == "AIM" {
 		z, _ := goalValue(args)
 		ev.Value = strconv.FormatFloat(z, 'f', -1, 64)

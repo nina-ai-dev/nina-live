@@ -123,7 +123,7 @@ type edgeFrame struct{ rooms, words []string }
 
 func (k *Core) edgeFrameOf(e string) (f edgeFrame) {
 	_, x := atomOf(e)
-	if len(x) != 3 || x[1] != k.herVals().here || k.World == nil || k.World.Home == nil {
+	if len(x) != 3 || x[1] != k.herVals().here || k.World == nil || k.World.Dom == nil {
 		return
 	}
 	f.rooms = k.levelRooms(x[0], x[1], x[2])
@@ -131,7 +131,7 @@ func (k *Core) edgeFrameOf(e string) (f edgeFrame) {
 	for _, r := range f.rooms {
 		want[r+"."+x[0]] = true
 	}
-	for _, l := range k.World.Home.Lines(k.Cfg.Now()) {
+	for _, l := range k.World.Dom.Lines(k.Cfg.Now()) {
 		if want[l.Key] {
 			f.words = append(f.words, ages.ReplaceAllString(l.Text, ageWord(l.Age)))
 		}
@@ -145,13 +145,13 @@ func (k *Core) levelRooms(quality, sphere, level string) []string {
 	if k.World == nil {
 		return nil
 	}
-	h := k.World.Home
-	h.W.Lock()
-	defer h.W.Unlock()
+	h := k.World.Dom
+	h.World().Lock()
+	defer h.World().Unlock()
 	var out []string
 	for _, c := range k.carriers {
 		if c.Quality == quality && c.Sphere == sphere {
-			out = append(out, roomsAt(c, h.B.LevelAtoms(c.Reads.Member), level, k.herVals().fair)...)
+			out = append(out, roomsAt(c, h.Board().LevelAtoms(c.Reads.Member), level, k.herVals().fair)...)
 		}
 	}
 	sort.Strings(out)
@@ -164,14 +164,14 @@ func (k *Core) levels() map[string]string {
 	if k.World == nil || len(k.carriers) == 0 {
 		return out
 	}
-	h := k.World.Home
-	h.W.Lock()
-	defer h.W.Unlock()
+	h := k.World.Dom
+	h.World().Lock()
+	defer h.World().Unlock()
 	byMember := map[string]map[string]bool{}
 	for _, c := range k.carriers {
 		atoms, ok := byMember[c.Reads.Member]
 		if !ok {
-			atoms = h.B.LevelAtoms(c.Reads.Member)
+			atoms = h.Board().LevelAtoms(c.Reads.Member)
 			byMember[c.Reads.Member] = atoms
 		}
 		if l := levelOf(c, atoms); l != "" {

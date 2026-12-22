@@ -19,18 +19,10 @@ const self = "github.com/nina-ai-dev/nina-live/"
 // domain-neutral event and makes home one domain of it; until then the home types stay only where they are used now.
 const homeTypes = "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
-// homeTypesAt are the packages that use the home types (2026-12-22). The list only shrinks: a package that stops
-// using them is taken off it (TestTheHomeTypesAllowanceOnlyShrinks), and a new one is refused.
-var homeTypesAt = map[string]bool{
-	self + "core":  true,
-	self + "held":  true,
-	self + "taste": true,
-	self + "world": true,
-	// metis-runtime's home adapter, for core's wiring of the composition host to the home world until the set's world
-	// takes a domain from the product (nina-split 2c). The host itself (pkg/metishome, internal/host) has named no
-	// domain since metis-runtime 58afe66.
-	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld": true,
-}
+// homeTypesAt are the packages of the set's build that may use the home types: none since nina-split 2c
+// (2026-12-22), when the world took its domain from the product (nina-live's homedomain). The list only shrinks: a
+// package that stops using them is taken off it (TestTheHomeTypesAllowanceOnlyShrinks), and a new one is refused.
+var homeTypesAt = map[string]bool{}
 
 // stays names nina-live's parts that never go into nina-core, by their first directory, with why.
 var stays = map[string]string{

@@ -94,9 +94,9 @@ func TestWhatIsSaidOfTheWorldGoesThroughHerRules(t *testing.T) {
 		t.Fatalf("CONTROL: done, and no light was named: %v", hows)
 	}
 	// what was said is her semantic world's: a person's word about the place, with the turn and its end
-	r.k.World.Home.W.Lock()
-	told := r.k.World.Home.W.Tolds(r.k.Cfg.Now())
-	r.k.World.Home.W.Unlock()
+	homeOf(r.k.World).W.Lock()
+	told := homeOf(r.k.World).W.Tolds(r.k.Cfg.Now())
+	homeOf(r.k.World).W.Unlock()
 	if !slices.ContainsFunc(told, func(s semworld.Statement) bool {
 		return s.About == Place && s.Relation == "coming_storm" && s.Until > 0
 	}) {

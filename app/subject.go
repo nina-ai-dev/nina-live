@@ -20,6 +20,9 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+
+	"github.com/nina-ai-dev/nina-live/homedomain"
+	"github.com/nina-ai-dev/nina-live/world"
 )
 
 // discoveredOf: a provider's devices as the world's discovered event takes them, and what it left out.
@@ -198,3 +201,14 @@ func (h *remoteHome) ask(name string) {
 
 // asked: the same, from its own process's new start.
 func (h *remoteHome) asked(name string) { h.ask(name) }
+
+// homeOf is her world's home (nil: no world, or a world about something else).
+func homeOf(w *world.World) *semhome.Home {
+	if w == nil {
+		return nil
+	}
+	if d, ok := w.Dom.(*homedomain.Domain); ok {
+		return d.Home
+	}
+	return nil
+}

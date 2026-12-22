@@ -15,13 +15,13 @@ import (
 func TestAGoalForARoomIsKeptByTheWorld(t *testing.T) {
 	r := newRig(t, tasks.All)
 	for i := 0; i < 3; i++ {
-		if _, err := r.k.World.Apply(semhome.Event{At: r.k.Cfg.Now(), Kind: "ha_state",
-			HA: &semhome.HAState{EntityID: "sensor.kitchen_echo_dot_temperature", State: "20.3"}}); err != nil {
+		if _, err := r.k.World.Apply(hev(semhome.Event{At: r.k.Cfg.Now(), Kind: "ha_state",
+			HA: &semhome.HAState{EntityID: "sensor.kitchen_echo_dot_temperature", State: "20.3"}})); err != nil {
 			t.Fatal(err)
 		}
 	}
 	goal := func(room string) (float64, bool) {
-		w := r.k.World.Home.W
+		w := homeOf(r.k.World).W
 		w.Lock()
 		defer w.Unlock()
 		return w.Goal(room, "temperature")

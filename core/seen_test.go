@@ -22,10 +22,10 @@ func TestADeviceIsKnownOnlyForANamedPersonWhoAskedAndNeverByAddress(t *testing.T
 	const phone, other = "AA:BB:CC:00:11:22", "DE:AD:BE:EF:00:01"
 	r.k.Seen([]Sighting{{Address: phone, RSSI: -55, Via: "ble"}, {Address: other, RSSI: -80, Via: "ble"}})
 	devices := func() int {
-		r.k.World.Home.W.Lock()
-		defer r.k.World.Home.W.Unlock()
+		homeOf(r.k.World).W.Lock()
+		defer homeOf(r.k.World).W.Unlock()
 		n := 0
-		for id := range r.k.World.Home.W.Entries {
+		for id := range homeOf(r.k.World).W.Entries {
 			if strings.HasPrefix(id, semhome.DevicePrefix) {
 				n++
 			}
@@ -39,7 +39,7 @@ func TestADeviceIsKnownOnlyForANamedPersonWhoAskedAndNeverByAddress(t *testing.T
 	if err := r.k.keepDevice(ctx, Here, true); err == nil || !strings.Contains(err.Error(), "name") {
 		t.Fatalf("linked to nobody's name: %v %v", err, said)
 	}
-	if _, err := r.k.World.Apply(semhome.Event{At: r.k.Cfg.Now(), Kind: "tell", Person: "the person", ID: Here, Var: "named", Value: "Ana", Until: r.k.Cfg.Now() + 600}); err != nil {
+	if _, err := r.k.World.Apply(hev(semhome.Event{At: r.k.Cfg.Now(), Kind: "tell", Person: "the person", ID: Here, Var: "named", Value: "Ana", Until: r.k.Cfg.Now() + 600})); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.k.keepDevice(ctx, Here, true); err != nil {
@@ -49,7 +49,7 @@ func TestADeviceIsKnownOnlyForANamedPersonWhoAskedAndNeverByAddress(t *testing.T
 		t.Fatalf("devices kept: %d", devices())
 	}
 	r.k.Seen([]Sighting{{Address: phone, RSSI: -58, Via: "ble"}, {Address: other, RSSI: -79, Via: "ble"}})
-	c := r.k.World.Home.Constellation(r.k.Cfg.Now(), SeenSpan)
+	c := homeOf(r.k.World).Constellation(r.k.Cfg.Now(), SeenSpan)
 	if len(c["person_ana"]) != 1 {
 		t.Fatalf("Ana's phone, the strongest that came in with her: %+v", c)
 	}

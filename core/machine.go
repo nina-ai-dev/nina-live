@@ -20,10 +20,11 @@ const (
 
 // checkMachine: each beat, whether her machine has just gone past its limit.
 func (k *Core) checkMachine() {
-	if k.World == nil {
+	s, ok := k.World.Self()
+	if !ok {
 		return
 	}
-	p, ok := k.World.Home.Overheating()
+	p, ok := s.Overheating()
 	if !ok {
 		return
 	}
@@ -44,7 +45,10 @@ func (k *Core) checkMachine() {
 
 // overheated: the occasion, to her rules; what is said is hers.
 func (k *Core) overheated() {
-	c, limit, _ := k.World.Home.Machine()
+	var c, limit float64
+	if s, ok := k.World.Self(); ok {
+		c, limit, _ = s.Machine()
+	}
 	said := false
 	if g := k.gate; g != nil {
 		var out []string
