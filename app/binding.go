@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
-	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-core/core"
 	"github.com/nina-ai-dev/nina-live/market"
 	"gopkg.in/yaml.v3"
 )

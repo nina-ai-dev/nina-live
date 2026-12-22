@@ -57,7 +57,8 @@ func main() {
 		fmt.Printf("%s [%v]: %s %v\n", *tool, time.Since(t).Round(time.Microsecond), trim(b), err)
 	}
 	status, b, err := p.UI(ctx, []byte("POST"), []byte(*ui), []byte(*body))
-	fmt.Printf("%s: ", *ui); fmt.Printf("%d %s %v\n", status, trim(b), err)
+	fmt.Printf("%s: ", *ui)
+	fmt.Printf("%d %s %v\n", status, trim(b), err)
 	fmt.Printf("its ticks for %v\n", *wait)
 	time.Sleep(*wait)
 	t0 = time.Now()

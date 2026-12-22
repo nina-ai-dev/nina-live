@@ -22,10 +22,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-live/chat"
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // onLayer: a plugin's channel is on her channel layer (every channel module's).

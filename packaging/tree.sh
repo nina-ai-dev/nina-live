@@ -81,11 +81,16 @@ m = json.load(open(sys.argv[1]))
 bad = [k for k in ('rooms', 'lights', 'units', 'tvs', 'ir', 'unnamed', 'radar', 'thermometers') if m.get(k)]
 sys.exit('the home map is not empty: %s' % bad if bad else 0)
 E
-cp prompts/voice.md prompts/premises.md "$O/prompts/"
-mkdir -p "$O/personas"; cp -r personas/nina "$O/personas/" # Nina herself: her persona plugin (the user, 2026-12-14)
+# her prompts and her persona plugin are nina-core's, at the version go.mod pins (nina-split step 6, 2026-12-22); the
+# module cache's copies are read-only, so the tree's get write permission back for the next build's rm
+go mod download github.com/nina-ai-dev/nina-core; CORE=$(go list -m -f '{{.Dir}}' github.com/nina-ai-dev/nina-core)
+[ -f "$CORE/prompts/voice.md" ] && [ -f "$CORE/personas/nina/persona.md" ] || { echo "nina-core's prompts/ or personas/nina: not in $CORE" >&2; exit 1; }
+cp "$CORE/prompts/voice.md" "$CORE/prompts/premises.md" "$O/prompts/"
+mkdir -p "$O/personas"; cp -r "$CORE/personas/nina" "$O/personas/" # Nina herself: her persona plugin (the user, 2026-12-14)
+chmod -R u+w "$O/prompts" "$O/personas"
 cp -rL "$UI" "$O/ui"; cp LICENSE packaging/THIRD-PARTY.md "$O/"
 { echo "nina-live $(git rev-parse HEAD)"; for d in "$RULES" "$(dirname "$UI")" "$METIS_LANG_DIR" "$PERSONALITY" "$GOOGLE"; do echo "$(basename "$(git -C "$d" rev-parse --show-toplevel)") $(git -C "$d" rev-parse HEAD)"; done
-  echo "persona image $v"; go list -m -f '{{.Path}} {{.Version}}' github.com/nina-ai-dev/fsttm-live github.com/metis-lang-dev/metis-runtime github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go; } > "$O/VERSIONS"
+  echo "persona image $v"; go list -m -f '{{.Path}} {{.Version}}' github.com/nina-ai-dev/nina-core github.com/nina-ai-dev/fsttm-live github.com/metis-lang-dev/metis-runtime github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go; } > "$O/VERSIONS"
 chmod -R a+rX "$O"; chmod 755 "$O"/bin/*
 if grep -rIlE 'AIza[0-9A-Za-z_-]{30}|sk-or-v1-[0-9a-f]{20}|-----BEGIN [A-Z ]*PRIVATE KEY' "$O"; then echo "a key is in the tree" >&2; exit 1; fi
 if [ -z "${CI:-}" ]; then echo "a LOCAL tree: image.lock names this computer's folders. Never publish it."; fi

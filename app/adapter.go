@@ -18,7 +18,7 @@ package app
 import (
 	"context"
 	"fmt"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	"maps"
 	"os"
 	"path/filepath"
@@ -29,9 +29,9 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"gopkg.in/yaml.v3"
 
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/held"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/held"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // toolTie is one tool's place in the ontology.

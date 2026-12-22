@@ -24,12 +24,12 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
-	"github.com/nina-ai-dev/nina-live/agenda"
-	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-core/agenda"
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/music"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-live/mcp"
-	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/setup"
-	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // Plugin is a plugin's Go part: its name is its plugin.yaml name (the registry's key).

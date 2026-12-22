@@ -9,7 +9,7 @@ import (
 	"time"
 
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
-	"github.com/nina-ai-dev/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-core/agenda"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"github.com/nina-ai-dev/nina-live/services/weather"
 )

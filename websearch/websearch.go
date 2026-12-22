@@ -18,9 +18,9 @@ import (
 	"sync"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/safehttp"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/safehttp"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	"google.golang.org/genai"
 )
 

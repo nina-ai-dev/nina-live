@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-core/agenda"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 

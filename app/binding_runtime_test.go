@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
-	"github.com/nina-ai-dev/nina-live/rigenv"
+	"github.com/nina-ai-dev/nina-core/rigenv"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,11 +12,11 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-live/homedomain"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 type bindingDevice chan string

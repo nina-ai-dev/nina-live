@@ -7,11 +7,11 @@ import (
 	"sync"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/display"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/display"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // withPersonWords uses the source turn attached by the dialogue transport in every gate mode.

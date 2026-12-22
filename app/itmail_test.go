@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-live/chat"
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // A message to a contact's mail touched on her People card (Pascal, 2026-12-13, the controller's case 9: "send her a

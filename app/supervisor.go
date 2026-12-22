@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-live/mcp"
-	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // A plugin's lifecycle without restarting her (subject plugin-lifecycle, step 1): each plugin's module under its own

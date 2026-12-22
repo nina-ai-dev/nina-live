@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // her memory's backups: a whole copy, the newest kept, and a restore at her next start that keeps the replaced log

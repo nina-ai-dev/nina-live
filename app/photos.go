@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
-	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/skip2/go-qrcode"
 )
 

@@ -19,9 +19,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/display"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/display"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // Server is one MCP server in Nina's config.

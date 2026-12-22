@@ -52,15 +52,15 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/explain"
+	"github.com/nina-ai-dev/nina-core/tasks"
+	"github.com/nina-ai-dev/nina-core/taste"
+	"github.com/nina-ai-dev/nina-core/world"
 	"github.com/nina-ai-dev/nina-live/chat"
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/explain"
 	"github.com/nina-ai-dev/nina-live/market"
 	"github.com/nina-ai-dev/nina-live/mcp"
-	"github.com/nina-ai-dev/nina-live/tasks"
-	"github.com/nina-ai-dev/nina-live/taste"
 	"github.com/nina-ai-dev/nina-live/wasmplug"
-	"github.com/nina-ai-dev/nina-live/world"
 )
 
 // Process is a plugin's code as its plugin.yaml declares it (module:; a process: only to say it is no longer run).

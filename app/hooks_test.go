@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/chat"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 

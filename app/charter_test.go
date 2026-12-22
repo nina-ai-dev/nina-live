@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 	todayP, _ := os.ReadFile("testdata/charter/today-nina.md")
 	todayV, _ := os.ReadFile("testdata/charter/today-voice.md")
 	today := string(todayP) + "\n\n" + strings.ReplaceAll(string(todayV), "{{home}}", place)
-	persona, voice := filepath.Join("..", "personas", "nina", "persona.md"), filepath.Join("..", "prompts", "voice.md")
+	persona, voice := filepath.Join(coreDir(t), "personas", "nina", "persona.md"), filepath.Join(coreDir(t), "prompts", "voice.md")
 	ha := Plugin{Name: "home-assistant", Path: "testdata/skills/home-assistant"}
 	skills, err := skillsCharter([]Plugin{ha}, nil)
 	if err != nil || !strings.Contains(skills, "ha_automation") {
@@ -112,7 +113,7 @@ func TestHerCharterIsTodaysInAHouseAndHasNoHouseWithout(t *testing.T) {
 // The user, 2026-12-14: "There is no TV": the house's charter named home_media (the TV) where her voice was given no
 // home_media, and her voice called it, unasked (TV: play). Her charter names only the tools she has.
 func TestHerCharterNamesOnlyTheToolsSheHas(t *testing.T) {
-	persona, voice := filepath.Join("..", "personas", "nina", "persona.md"), filepath.Join("..", "prompts", "voice.md")
+	persona, voice := filepath.Join(coreDir(t), "personas", "nina", "persona.md"), filepath.Join(coreDir(t), "prompts", "voice.md")
 	place := "The home: an office (the person's desk)."
 	all := map[string]bool{}
 	for _, n := range []string{"home_air", "home_lights", "home_media", "home_scenes", "home_comfort", "home_timers", "home_agenda",
@@ -178,7 +179,7 @@ func TestHerTaskModelHasTheSkillsAndHerVoiceTheCharacter(t *testing.T) {
 		t.Errorf("with no skills and no place: %q", bare[:200])
 	}
 	line := skillsLine(named)
-	voice, err := charterOf(filepath.Join("..", "personas", "nina", "persona.md"), filepath.Join("..", "prompts", "voice.md"),
+	voice, err := charterOf(filepath.Join(coreDir(t), "personas", "nina", "persona.md"), filepath.Join(coreDir(t), "prompts", "voice.md"),
 		"testdata/charter/house.md", line, place, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +191,7 @@ func TestHerTaskModelHasTheSkillsAndHerVoiceTheCharacter(t *testing.T) {
 	if skillsLine(nil) != "" {
 		t.Error("no skills: a line")
 	}
-	persona, _ := os.ReadFile(filepath.Join("..", "personas", "nina", "persona.md"))
+	persona, _ := os.ReadFile(filepath.Join(coreDir(t), "personas", "nina", "persona.md"))
 	if old := string(persona) + "\n\n# The task runner\n\n" + taskCharter; !strings.Contains(old, "{{premises.intro}}") ||
 		strings.Contains(old, "ha_automation") {
 		t.Error("CONTROL: the task model's prompt as it was")
@@ -203,8 +204,8 @@ func TestHerTaskModelHasTheSkillsAndHerVoiceTheCharacter(t *testing.T) {
 // persona's: it names whoever is here ({{name}}). CONTROLS: no plugin beside a missing file is an error; a stand-in's
 // charter does not call it Nina.
 func TestNinaIsAPersonaPluginAndTheProtocolNamesWhoIsHere(t *testing.T) {
-	dir := filepath.Join("..", "personas", "nina")
-	for _, path := range []string{dir, filepath.Join(dir, "persona.md"), filepath.Join("..", "prompts", "nina.md")} {
+	dir := filepath.Join(coreDir(t), "personas", "nina")
+	for _, path := range []string{dir, filepath.Join(dir, "persona.md"), filepath.Join(coreDir(t), "prompts", "nina.md")} {
 		b, err := ninaOf(path)
 		if err != nil || b.Name != "nina" || b.Said != "Nina" || b.StandsIn || b.Voice.Default != "Zephyr" ||
 			!strings.Contains(b.CharacterMD, "## Who you are") {
@@ -214,7 +215,7 @@ func TestNinaIsAPersonaPluginAndTheProtocolNamesWhoIsHere(t *testing.T) {
 	if _, err := ninaOf(filepath.Join(t.TempDir(), "prompts", "nina.md")); err == nil {
 		t.Error("CONTROL: no character and no plugin beside it")
 	}
-	voice := filepath.Join("..", "prompts", "voice.md")
+	voice := filepath.Join(coreDir(t), "prompts", "voice.md")
 	nina, _ := ninaOf(dir)
 	hers, err := charterWith([]byte(nina.CharacterMD), nina.Said, filepath.Dir(voice), voice, "", "", "", nil)
 	if err != nil || !strings.Contains(hers, "You are Nina: one voice") || !strings.Contains(hers, `("Nina.", "Hey Nina.")`) {
@@ -238,7 +239,7 @@ func TestTheSharedArgumentsAreToldOnce(t *testing.T) {
 			t.Errorf("%s's description on each tool: %d characters", name, len(d))
 		}
 	}
-	v, err := os.ReadFile(filepath.Join("..", "prompts", "voice.md"))
+	v, err := os.ReadFile(filepath.Join(coreDir(t), "prompts", "voice.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,4 +253,15 @@ func TestTheSharedArgumentsAreToldOnce(t *testing.T) {
 	if !strings.Contains(taskCharter, "`it`: true only when the person's words name the deed") {
 		t.Error("the task runner is not told what `it` is")
 	}
+}
+
+// coreDir: nina-core's source as go.mod pins it (her persona plugin and prompts/ live there since nina-split step 6).
+func coreDir(t *testing.T) string {
+	t.Helper()
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/nina-ai-dev/nina-core").Output()
+	if d := strings.TrimSpace(string(out)); err == nil && d != "" {
+		return d
+	}
+	t.Fatalf("nina-core's source: %v (go mod download github.com/nina-ai-dev/nina-core)", err)
+	return ""
 }

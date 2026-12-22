@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
 
 type choiceVoice struct {

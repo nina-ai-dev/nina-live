@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nina-ai-dev/nina-core/routines"
+	"github.com/nina-ai-dev/nina-core/timers"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
-	"github.com/nina-ai-dev/nina-live/routines"
-	"github.com/nina-ai-dev/nina-live/timers"
 )
 
 // A: her Agenda is one "what's coming", by time: her calendar's next two days, her open tasks, her timers with their

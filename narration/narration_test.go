@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/timers"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/timers"
 )
 
 func ev(t *testing.T, L *nlog.Log, at float64, stream, kind, key string, d any) {

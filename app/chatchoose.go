@@ -13,9 +13,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-live/chat"
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // cardsHooks: her open cards, for a direct chat's task (nil: none offered there).

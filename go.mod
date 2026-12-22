@@ -9,7 +9,6 @@ require (
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222100629-ed4ebfe8292d
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261221195248-1bc3d5e5c683
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
-	github.com/sky-valley/pi v1.6.32
 	github.com/tetratelabs/wazero v1.12.0
 	go.mau.fi/libsignal v0.2.3
 	go.mau.fi/whatsmeow v0.0.0-20261125185702-10b99a98616e
@@ -18,6 +17,11 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/libc v1.80.1
 	modernc.org/sqlite v1.63.0
+)
+
+require (
+	github.com/nina-ai-dev/nina-core v0.0.0-20261222113739-cff35d2e156b
+	github.com/sky-valley/pi v1.6.32 // indirect
 )
 
 require (
@@ -36,13 +40,11 @@ require (
 	github.com/k2-fsa/sherpa-onnx-go-linux v1.13.6 // indirect
 	github.com/k2-fsa/sherpa-onnx-go-macos v1.13.6 // indirect
 	github.com/k2-fsa/sherpa-onnx-go-windows v1.13.6 // indirect
-	github.com/kr/text v0.2.0 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
-	github.com/rogpeppe/go-internal v1.16.0 // indirect
 	github.com/rs/zerolog v1.35.1 // indirect
 	github.com/warthog618/go-gpiocdev v0.10.0 // indirect
 	github.com/yalue/onnxruntime_go v1.31.0 // indirect
@@ -54,7 +56,6 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260414002931-afd174a4e478 // indirect
 	google.golang.org/grpc v1.82.1 // indirect
-	gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )

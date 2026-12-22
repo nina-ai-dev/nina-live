@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // Her memory's backups (the user, 2026-11-30, a release blocker: everything she knows is one SQLite file, and a

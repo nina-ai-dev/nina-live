@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/music"
+	"github.com/nina-ai-dev/nina-core/music"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 

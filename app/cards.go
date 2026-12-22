@@ -9,8 +9,8 @@ import (
 	"sync"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	"google.golang.org/genai"
 )
 

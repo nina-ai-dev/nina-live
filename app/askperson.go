@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // A plugin's own check may need the person's yes before its call goes (nina-google-plugin 0.16.0: an address its

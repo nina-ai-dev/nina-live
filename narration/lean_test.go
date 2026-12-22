@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // TestTheLocalModelGetsTheChainsMovesNotTheScripts: the lean prompt (revisor, 2026-12-15). Her local model's system

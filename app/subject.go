@@ -21,8 +21,8 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
+	"github.com/nina-ai-dev/nina-core/world"
 	"github.com/nina-ai-dev/nina-live/homedomain"
-	"github.com/nina-ai-dev/nina-live/world"
 )
 
 // discoveredOf: a provider's devices as the world's discovered event takes them, and what it left out.

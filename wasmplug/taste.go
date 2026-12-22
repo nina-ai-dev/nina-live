@@ -15,7 +15,7 @@ import (
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/tetratelabs/wazero/api"
 
-	"github.com/nina-ai-dev/nina-live/taste"
+	"github.com/nina-ai-dev/nina-core/taste"
 )
 
 // tasteState is the plugin's own taste, made at its first use when Nina gives none.

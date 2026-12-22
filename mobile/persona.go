@@ -15,10 +15,10 @@ import (
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-live/app"
 	"github.com/nina-ai-dev/nina-live/services/weather"
 	"github.com/nina-ai-dev/nina-live/setup"
-	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 func init() {

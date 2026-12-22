@@ -11,7 +11,7 @@ import (
 	"github.com/gorilla/websocket"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
-	"github.com/nina-ai-dev/nina-live/taste"
+	"github.com/nina-ai-dev/nina-core/taste"
 )
 
 // A pulled socket (pull.go) serves an exchange inside one call: the module opens it, takes its open event, says

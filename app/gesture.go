@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-core/core"
 )
 
 // A touch on her cards (docs/design/card-gestures.md, case C; core/attention.go): the panel's action "gesture"

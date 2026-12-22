@@ -19,8 +19,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nina-ai-dev/nina-core/taste"
 	"github.com/nina-ai-dev/nina-live/mcp"
-	"github.com/nina-ai-dev/nina-live/taste"
 	"github.com/nina-ai-dev/nina-live/wasmplug"
 	"github.com/tetratelabs/wazero"
 )

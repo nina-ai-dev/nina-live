@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // A channel module (module: {channel: telegram}) carries only its transport: what it tells through chat_in is hers

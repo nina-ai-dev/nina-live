@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-live/narration"
 	"github.com/nina-ai-dev/nina-live/setup"
 )

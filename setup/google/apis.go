@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-core/agenda"
 )
 
 // Token is the credential file: the OAuth client and the person's refresh token.

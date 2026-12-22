@@ -10,8 +10,8 @@ import (
 
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
-	"github.com/nina-ai-dev/nina-live/agenda"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-core/agenda"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-live/services/weather"
 	"gopkg.in/yaml.v3"
 

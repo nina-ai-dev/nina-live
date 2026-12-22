@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // A plugin whose code is a module (module: {wasm: …, tools: …}) runs in her process under its supervisor: loaded,

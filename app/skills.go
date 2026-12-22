@@ -23,11 +23,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/agenda"
-	"github.com/nina-ai-dev/nina-live/core"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-core/agenda"
+	"github.com/nina-ai-dev/nina-core/core"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
-	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/websearch"
 )
 

@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/nina-ai-dev/nina-core/core"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-live/chat"
-	"github.com/nina-ai-dev/nina-live/core"
-	nlog "github.com/nina-ai-dev/nina-live/log"
 )
 
 // A direct chat answers her open cards (choice-cards step 2): its task is told them numbered, and chat_choose takes

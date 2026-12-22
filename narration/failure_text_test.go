@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/timers"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/timers"
 )
 
 func TestFailureRowsExcludeHostDiagnostics(t *testing.T) {

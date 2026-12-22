@@ -6,7 +6,6 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -31,7 +30,7 @@ const allowHead = `# The ad hoc decisions still in nina-live's Go (scripts/adhoc
 `
 
 func TestAdhocRatchet(t *testing.T) {
-	sites, err := Scan("../..")
+	sites, err := Scan("../..", coreDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,11 +171,22 @@ func f(atom, line string, n int, d time.Duration) string {
 	}
 }
 
-// The tree read is nina-live's: every directory named is there (a renamed one would be read as empty).
+// The trees read are nina-live's and nina-core's: every directory named is in one of them (a renamed one would be read
+// as empty).
 func TestAdhocDirs(t *testing.T) {
+	core := coreDir(t)
 	for _, d := range Dirs {
-		if _, err := os.Stat(filepath.Join("../..", d)); err != nil {
-			t.Errorf("Dirs names %s: %v", d, err)
+		if Where(d, "../..", core) == "" {
+			t.Errorf("Dirs names %s: in neither nina-live nor nina-core (%s)", d, core)
 		}
 	}
+}
+
+func coreDir(t *testing.T) string {
+	t.Helper()
+	d, err := CoreDir("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

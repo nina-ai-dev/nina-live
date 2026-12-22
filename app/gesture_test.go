@@ -4,15 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/core"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-core/core"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // A touch on a contact (gesture.go): the panel's gesture action names the provider's id, and her host reads the entry

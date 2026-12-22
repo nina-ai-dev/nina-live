@@ -14,7 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-live/market"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )

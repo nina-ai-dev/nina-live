@@ -6,10 +6,10 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-live/chat"
-	"github.com/nina-ai-dev/nina-live/core"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
-	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // pluginHooks is what her plugins call back once she runs (registry.Env's Task, Event, Changed, Strain): her plugins

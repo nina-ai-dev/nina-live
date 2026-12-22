@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/explain"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-core/explain"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // TaskList and TaskItem: her Tasks panel's lists and open tasks (the event tasks).

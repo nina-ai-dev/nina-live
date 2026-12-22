@@ -2,8 +2,8 @@ package app
 
 import (
 	"context"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
-	"github.com/nina-ai-dev/nina-live/tasks"
 	"os"
 	"path/filepath"
 	"slices"

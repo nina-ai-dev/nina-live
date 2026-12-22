@@ -17,8 +17,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 func main() {

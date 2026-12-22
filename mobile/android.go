@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	fmobile "github.com/nina-ai-dev/fsttm-live/pkg/mobile"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // The Android plugin (nina-pocket plugin.yaml: name nina-android, kind endpoints, built into the app; the user,

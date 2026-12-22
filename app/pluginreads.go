@@ -22,8 +22,8 @@ import (
 	"slices"
 	"strings"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // pluginReads: the reads of the listed plugins, those turned off too, in plugin then tool order; a name another tool of

@@ -20,7 +20,7 @@ func TestAdhocContract(t *testing.T) {
 	if len(contract) == 0 {
 		t.Fatal("core/contract.go: no hostContract")
 	}
-	sites, err := Scan("../..")
+	sites, err := Scan("../..", coreDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,8 @@ func siteWords(t *testing.T, s Site) []string {
 	}
 	out = nil // read whole from the source: a switch's cases, a list's words, an expression the key cuts short
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, filepath.Join("../..", s.Path), nil, 0)
+	dir, _, _ := strings.Cut(s.Path, "/")
+	f, err := parser.ParseFile(fset, filepath.Join(Where(dir, "../..", coreDir(t)), s.Path), nil, 0) // nina-live's or nina-core's
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +117,7 @@ func siteWords(t *testing.T, s Site) []string {
 // hostContract: the names core/contract.go's hostContract lists.
 func hostContract(t *testing.T) map[string]bool {
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "../../core/contract.go", nil, 0)
+	f, err := parser.ParseFile(fset, filepath.Join(coreDir(t), "core", "contract.go"), nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

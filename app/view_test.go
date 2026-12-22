@@ -10,9 +10,9 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
+	"github.com/nina-ai-dev/nina-core/timers"
+	"github.com/nina-ai-dev/nina-core/world"
 	"github.com/nina-ai-dev/nina-live/homedomain"
-	"github.com/nina-ai-dev/nina-live/timers"
-	"github.com/nina-ai-dev/nina-live/world"
 
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )

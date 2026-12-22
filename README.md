@@ -106,12 +106,11 @@ and are never sent back to a screen.
 |---|---|
 | `cmd/nina`, `cmd/nina-plugin` | her service; the store's command line |
 | `app/` | wiring: her start, the image she runs, plugins, store, panel actions, charter, personas |
-| `core/` | the core: the composition, the gates, greeting, settings, sensing, timers' and routines' hosts |
-| `log/`, `world/` | the event log (SQLite) and the semantic world projected from it |
-| `tasks/`, `escalate/` | background tasks (pi) and what escalates to them |
+| [nina-core](https://github.com/nina-ai-dev/nina-core) (pinned in `go.mod`) | the common part of Nina, Apache-2.0, shared with nina-car: the core (composition, gates, greeting, settings, sensing, timers' and routines' hosts), the event log and the semantic world, background tasks, the dialogue checks, her character, temperament and voice protocol (`personas/`, `persona/`, `prompts/`). `scripts/onesource` keeps nina-live free of copies |
+| `homedomain/` | her world's home: metis-worlds' home model as the domain nina-core's world runs, with its places and fixtures |
 | `wasmplug/`, `market/` | plugin modules on her contract; marketplaces and installs |
-| `dialoguegate/`, `stage/` | the dialogue checks; what her screens show next |
-| `personas/`, `persona/`, `prompts/`, `catalog/` | her character, temperament and voice protocol; her own image's catalog |
+| `stage/` | what her screens show next |
+| `catalog/` | her own image's catalog |
 | `setup/`, `signin/` | her guided setup: keys, Google sign-in |
 | `mobile/` | the runtime as the Android app embeds it |
 | `packaging/` | her `/opt/nina` tree and the `nina-core` package |

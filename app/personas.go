@@ -28,11 +28,11 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-core/core"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/personas"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/personas"
 )
 
 // personaPrefs are a persona's own choices, kept for it.

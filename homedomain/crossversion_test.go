@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
-	"github.com/nina-ai-dev/nina-live/world"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/world"
 )
 
 // pre2c opens a copy of testdata/pre2c/NAME.db (written by her world before nina-split 2c: its README) with her
@@ -49,7 +49,7 @@ func pre2c(t *testing.T, name, mapPath string, edit func(db *sql.DB)) (*world.Wo
 	}
 	t.Cleanup(func() { l.Close() })
 	w, rep, err := world.Open(context.Background(), l, world.Config{Map: mapPath, Params: Params(), New: Of(mapPath),
-		Code: "pre2c", Every: 2, Members: []world.Member{{Name: "comfort", Manifest: "../world/testdata/comfort.domain.yaml"}}})
+		Code: "pre2c", Every: 2, Members: []world.Member{{Name: "comfort", Manifest: "testdata/comfort.domain.yaml"}}})
 	if err != nil {
 		t.Fatalf("%s: her start refused: %v", name, err)
 	}

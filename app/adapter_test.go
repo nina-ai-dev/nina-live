@@ -5,15 +5,15 @@ import (
 	"fmt"
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/dialoguegate"
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	"google.golang.org/genai"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // A plugin's tools reach her tasks by its ontology.yaml: a read as it is; a deed asked of her rules first, called when

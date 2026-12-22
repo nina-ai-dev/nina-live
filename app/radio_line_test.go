@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/music"
+	"github.com/nina-ai-dev/nina-core/music"
 )
 
 // Her radio's line changes with what her Radio card shows from its items (the user, 2026-12-06: a search found 12

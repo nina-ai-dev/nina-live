@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 const zedAsk = `{"ask_person":{"what":"invite to Tea: zed@example.net (spelled: z e d, at example dot net), an address not in the person's contacts","confirm":"zed@example.net"}}`

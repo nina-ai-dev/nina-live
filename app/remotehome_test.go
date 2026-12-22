@@ -15,7 +15,7 @@ import (
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
-	"github.com/nina-ai-dev/nina-live/core"
+	"github.com/nina-ai-dev/nina-core/core"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 )
 

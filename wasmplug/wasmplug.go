@@ -29,7 +29,7 @@ import (
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 
-	"github.com/nina-ai-dev/nina-live/taste"
+	"github.com/nina-ai-dev/nina-core/taste"
 )
 
 // Tool is one of a plugin's MCP tools (plugin.yaml): Nina serves MCP for it and calls nina_tool.

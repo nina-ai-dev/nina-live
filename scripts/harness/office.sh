@@ -212,7 +212,10 @@ prepare)
   # her screens (nina-kiosk's), her prompts
   rm -rf "$DIR/nina-ui"; export_ref nina-kiosk "${KIOSK_REF:-origin/main}" "$DIR/src/nina-kiosk"
   mv "$DIR/src/nina-kiosk/ha-ui/www/nina" "$DIR/nina-ui"; rm -rf "$DIR/src/nina-kiosk"
-  cp "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$DIR/nina/"; cp "$NINA/personas/nina/persona.md" "$DIR/nina/nina.md" # her character: her persona plugin's
+  # her prompts and persona plugin: nina-core's, at the version nina-live's go.mod pins (nina-split step 6)
+  CORE=$(cd "$NINA" && GOWORK=off go mod download github.com/nina-ai-dev/nina-core && GOWORK=off go list -m -f '{{.Dir}}' github.com/nina-ai-dev/nina-core)
+  cp "$CORE/prompts/voice.md" "$CORE/prompts/premises.md" "$DIR/nina/"; cp "$CORE/personas/nina/persona.md" "$DIR/nina/nina.md" # her character: her persona plugin's
+  chmod u+w "$DIR/nina/voice.md" "$DIR/nina/premises.md" "$DIR/nina/nina.md" # the module cache's files are read-only
   # her plugins: exported at their refs, each WASM module built with Go (the READMEs: TinyGo or Go), the office's image
   # built with the pinned metisc and checked against its image.golden (she refuses an uncertified one)
   P=$DIR/plugins

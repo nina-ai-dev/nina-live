@@ -18,7 +18,7 @@ import (
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
-	"github.com/nina-ai-dev/nina-live/world"
+	"github.com/nina-ai-dev/nina-core/world"
 )
 
 // Domain is her home's world: the composition host's (metishome.FamilyWorld: Take, Hash, World, Board, the families)

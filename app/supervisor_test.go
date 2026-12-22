@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // fakePlugin builds the test module (wasmplug/testdata/guest) into a plugin folder (plugin.yaml, bin/echo.wasm), and

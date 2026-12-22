@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/routines"
-	"github.com/nina-ai-dev/nina-live/timers"
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/routines"
+	"github.com/nina-ai-dev/nina-core/timers"
 )
 
 // Her Agenda card is one "what's coming" (the user, choice-cards item A: "put timers and routines on the agenda", and

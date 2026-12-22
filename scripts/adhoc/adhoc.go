@@ -16,12 +16,14 @@
 package adhoc
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/printer"
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -55,11 +57,42 @@ var timeUnits = map[string]bool{"Nanosecond": true, "Microsecond": true, "Millis
 // sentence: a name that holds words said or to be said
 var sentence = regexp.MustCompile(`(?i)(^|[a-z])(line|lines|text|texts|sentence|words|said|doc|note|reply|answer|why)$`)
 
-// Scan reads the directories under root and returns every site, in path and line order.
-func Scan(root string) ([]Site, error) {
+// CoreDir is nina-core's source, as nina-live's go.mod pins it (the module cache's copy), from nina-live's ROOT: the
+// common set's directories are read there since nina-split step 6 (2026-12-22), under the same paths.
+func CoreDir(root string) (string, error) {
+	cmd := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/nina-ai-dev/nina-core")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("nina-core's source: go list -m: %v", err)
+	}
+	d := strings.TrimSpace(string(out))
+	if d == "" {
+		return "", fmt.Errorf("nina-core's source is not in the module cache (go mod download github.com/nina-ai-dev/nina-core)")
+	}
+	return d, nil
+}
+
+// Where is the root of ROOTS that has the directory D ("": none).
+func Where(d string, roots ...string) string {
+	for _, r := range roots {
+		if st, err := os.Stat(filepath.Join(r, d)); err == nil && st.IsDir() {
+			return r
+		}
+	}
+	return ""
+}
+
+// Scan reads each of Dirs under the first of ROOTS that has it (nina-live's, then nina-core's) and returns every
+// site, its path relative to that root, in path and line order.
+func Scan(roots ...string) ([]Site, error) {
 	var out []Site
 	fset := token.NewFileSet()
 	for _, d := range Dirs {
+		root := Where(d, roots...)
+		if root == "" {
+			continue
+		}
 		err := filepath.WalkDir(filepath.Join(root, d), func(p string, e fs.DirEntry, err error) error {
 			if err != nil {
 				if os.IsNotExist(err) {

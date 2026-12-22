@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 func row(t *testing.T, stream, kind, key string, d map[string]any) Row {

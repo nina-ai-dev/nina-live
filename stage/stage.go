@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	nlog "github.com/nina-ai-dev/nina-live/log"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
-	"github.com/nina-ai-dev/nina-live/tasks"
 )
 
 // Tool: her screen's stage (nina-kiosk ha-ui: the Videos and Photos cards fly out large): the videos

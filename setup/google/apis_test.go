@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nina-ai-dev/nina-live/agenda"
+	"github.com/nina-ai-dev/nina-core/agenda"
 )
 
 // fake is Google's three endpoints as the client uses them: the token, one calendar, two task lists.

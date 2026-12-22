@@ -10,8 +10,8 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
+	"github.com/nina-ai-dev/nina-core/world"
 	"github.com/nina-ai-dev/nina-live/homedomain"
-	"github.com/nina-ai-dev/nina-live/world"
 )
 
 // A further provider's devices join the first's map: a light into a free slot of its room, a thermometer into its

@@ -15,8 +15,8 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 
-	"github.com/nina-ai-dev/nina-live/core"
-	"github.com/nina-ai-dev/nina-live/tasks"
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/tasks"
 )
 
 // PackageDecl is a module's own rules, as its plugin.yaml declares them.

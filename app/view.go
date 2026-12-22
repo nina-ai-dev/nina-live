@@ -6,9 +6,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/nina-ai-dev/nina-live/music"
-	"github.com/nina-ai-dev/nina-live/routines"
-	"github.com/nina-ai-dev/nina-live/timers"
+	"github.com/nina-ai-dev/nina-core/music"
+	"github.com/nina-ai-dev/nina-core/routines"
+	"github.com/nina-ai-dev/nina-core/timers"
 
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"sync"
