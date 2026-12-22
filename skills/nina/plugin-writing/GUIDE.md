@@ -131,7 +131,34 @@ provides: {travel: [journey, stop]}
 ```
 
 Every tool is named: Nina hides a tool its adapter does not name, and asks her rules before a deed
-(`app/adapter.go`, `core.JudgeDeed`). `nina_*` tools are her own and are not listed.
+(`app/adapter.go`, nina-core `core/deed.go` `JudgeDeed`). `nina_*` tools are her own and are not listed.
+
+**Writes: she decides, the plugin carries, once.** A tool's reach is never its permission. These are the rules a
+plugin's tools must keep (they come from the proposal-service design, 2026-12-08; the deed path is the maintainer's
+"one path for deeds", 2026-12-15):
+
+- **Only a decided deed writes.** A tool that changes something is named a deed (`{deed, class}`), and it runs only
+  after her rules allow that deed on that class (`JudgeDeed`; a member's verb is carried by a task bounded to it). A
+  plugin keeps no allow-list, consent check or second agency table of its own, and it does not trust an argument that
+  says "approved": her recorded decision is the approval. Rules may still say "already being done": carry it once.
+- **One tool, one effect.** A tool that reads in one case and writes in another, or writes to two kinds of target, is
+  split into separate tools, each named for what it does. A variant the adapter does not name is not offered.
+- **The target is exact before the decision.** Resolve names to the provider's own identities (account, list, item,
+  entity, with its revision where the provider has one) before the deed is asked. Two matches are a question back,
+  never a pick. A target or revision that changed after the decision needs a new one.
+- **Acceptance is not completion.** The provider's "OK" is a receipt: record the operation, the provider's IDs and
+  status. That the light is on, or the item is gone, is known only from a later reading of her world. Report them
+  apart (`JudgeDeed`'s `done(ok)` tells the outcome, not the state).
+- **A timeout is unknown, not failed.** After a write timed out, read the object back before trying again; never
+  repeat a write that is not idempotent on a guess. Use the provider's idempotency key where it has one.
+- **Reads have limits too.** A read within the person's own account and purpose needs no deed. Sending, sharing,
+  marking as read, showing something to another person, or changing what she keeps are effects: name them as deeds.
+  A provider's `readOnlyHint` is evidence for your review, never a permission.
+- **A replay calls nothing.** Replaying a story or a recorded log drives the plugin's recorded answers, never the
+  real service: a replay with any external call is a failing test.
+- **Long effects show their reach.** A scene, an automation or a script that triggers more actions later is a deed
+  whose targets the plugin can name. If it cannot name them, the operation is not offered (Home Assistant's
+  automation writes stay refused in its plugin until they can be).
 
 ## 4b. The port: a rule domain the plugin brings
 

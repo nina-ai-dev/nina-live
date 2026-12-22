@@ -134,6 +134,6 @@ builds `nina-ui` for arm64 and amd64. Her browser and release tests live in
 **Not done yet, honestly:** a new image is taken by a restart of her process, not inside the running one. A task can
 call plugin tools directly; those calls are logged as uncovered and get no Metis decision. A shared
 proposal-to-receipt journal across providers (who asked, what was decided, what the service accepted) is design, not
-code ([proposal service](https://github.com/nina-ai-dev/nina-narratives/blob/main/experiments/interactive/PLUGINS-MCP-AGENT.md)).
+code (the rules a plugin's writes keep: [plugin-writing skill, 4a](skills/nina/plugin-writing/GUIDE.md#4a-the-adapter-the-tools-of-its-module)).
 
 License: [GNU GPL v3](LICENSE).
