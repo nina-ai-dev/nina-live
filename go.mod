@@ -7,7 +7,7 @@ require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222100121-58afe6685759
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222100629-ed4ebfe8292d
-	github.com/nina-ai-dev/fsttm-live v0.0.0-20261221195248-1bc3d5e5c683
+	github.com/nina-ai-dev/fsttm-live v0.0.0-20261222113418-6fa7ab862c86
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/tetratelabs/wazero v1.12.0
 	go.mau.fi/libsignal v0.2.3
@@ -19,8 +19,10 @@ require (
 	modernc.org/sqlite v1.63.0
 )
 
+require github.com/warthog618/go-gpiocdev v0.10.0 // indirect
+
 require (
-	github.com/nina-ai-dev/nina-core v0.0.0-20261222113739-cff35d2e156b
+	github.com/nina-ai-dev/nina-core v0.0.0-20261222114534-6a205b6c5f44
 	github.com/sky-valley/pi v1.6.32 // indirect
 )
 
@@ -46,7 +48,6 @@ require (
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rs/zerolog v1.35.1 // indirect
-	github.com/warthog618/go-gpiocdev v0.10.0 // indirect
 	github.com/yalue/onnxruntime_go v1.31.0 // indirect
 	go.mau.fi/util v0.11.1 // indirect
 	go.opencensus.io v0.24.0 // indirect
