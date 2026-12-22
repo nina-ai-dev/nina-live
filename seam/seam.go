@@ -29,6 +29,7 @@ var Packages = []string{
 	"persona",
 	"personas",
 	"port",
+	"rigenv",
 	"routines",
 	"safehttp",
 	"seam",

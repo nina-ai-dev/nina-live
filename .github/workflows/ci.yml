@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {repository: nina-ai-dev/nina-narratives, ref: main, path: nina-narratives}
       - uses: actions/checkout@v4
-        with: {repository: nina-ai-dev/nina-household-plugin, ref: main, path: nina-household-plugin}   # the home's interface and map (devices/iface, shared link there), and the wide image for its rig (image/: app/binding_runtime_test.go; under CI a rig runs or fails, internal/rigenv)
+        with: {repository: nina-ai-dev/nina-household-plugin, ref: main, path: nina-household-plugin}   # the home's interface and map (devices/iface, shared link there), and the wide image for its rig (image/: app/binding_runtime_test.go; under CI a rig runs or fails, rigenv)
       # her plugins' packages: nina-narratives devices/<pkg> links ../../<plugin>/domains/<pkg> (2026-11-28)
       - uses: actions/checkout@v4
         with: {repository: nina-ai-dev/nina-ha-plugin, ref: main, path: nina-ha-plugin}

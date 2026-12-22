@@ -53,22 +53,29 @@ type module struct {
 }
 
 type pkg struct {
-	ImportPath string
-	Dir        string
-	Standard   bool
-	Imports    []string
-	GoFiles    []string
-	CgoFiles   []string
-	Module     *module
+	ImportPath   string
+	Dir          string
+	Standard     bool
+	Imports      []string
+	TestImports  []string // its tests' (go list without -deps gives them for the set's own packages)
+	XTestImports []string
+	GoFiles      []string
+	CgoFiles     []string
+	Module       *module
 }
 
 // deps lists the set's packages and everything they are built from (go list -deps), from the module's root.
-func deps(t *testing.T) []pkg {
+func deps(t *testing.T) []pkg { return list(t, "-deps") }
+
+// own lists the set's packages alone, with their tests' imports.
+func own(t *testing.T) []pkg { return list(t) }
+
+func list(t *testing.T, flags ...string) []pkg {
 	t.Helper()
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Fatalf("the guard needs the go command: %v", err)
 	}
-	args := []string{"list", "-deps", "-json"}
+	args := append([]string{"list", "-json"}, flags...)
 	for _, p := range Packages {
 		args = append(args, "./"+p)
 	}
@@ -77,7 +84,7 @@ func deps(t *testing.T) []pkg {
 	cmd.Stderr = os.Stderr
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("go list -deps of the set: %v", err)
+		t.Fatalf("go list %v of the set: %v", flags, err)
 	}
 	var all []pkg
 	dec := json.NewDecoder(strings.NewReader(string(out)))
@@ -190,6 +197,47 @@ func TestTheCommonSetStaysClosedAndFreeOfHomePluginsPanelAndMessaging(t *testing
 	found, _ := breaches(deps(t), inSet(), homeTypesAt)
 	for _, f := range found {
 		t.Error(f)
+	}
+}
+
+// testBreaches are the set's tests' imports of nina-live's packages outside the set (nina-split step 3): its tests go
+// to nina-core with it, where nina-live is not. The home types are allowed in a test (a test brings its own home:
+// core's testHome); messaging and the plugin runtime are not.
+func testBreaches(pkgs []pkg, set map[string]bool) (found []string) {
+	for _, p := range pkgs {
+		if !set[p.ImportPath] {
+			continue
+		}
+		for _, i := range append(append([]string(nil), p.TestImports...), p.XTestImports...) {
+			switch {
+			case strings.HasPrefix(i, self) && !set[i]:
+				found = append(found, p.ImportPath+"'s tests import "+i+": not in the set, and not in nina-core")
+			default:
+				for prefix, why := range foreign {
+					if strings.HasPrefix(i, prefix) {
+						found = append(found, p.ImportPath+"'s tests import "+i+": "+why)
+					}
+				}
+			}
+		}
+	}
+	sort.Strings(found)
+	return found
+}
+
+func TestTheSetsTestsImportOnlyTheSet(t *testing.T) {
+	for _, f := range testBreaches(own(t), inSet()) {
+		t.Error(f)
+	}
+}
+
+func TestATestImportingAProductPackageIsRefusedAndTheHomeTypesAreNot(t *testing.T) {
+	set := map[string]bool{self + "core": true, self + "world": true}
+	pkgs := []pkg{{ImportPath: self + "core", TestImports: []string{self + "world", self + "homedomain", homeTypes, "testing"},
+		XTestImports: []string{self + "app"}}}
+	found := testBreaches(pkgs, set)
+	if len(found) != 2 || !strings.Contains(found[0], self+"app") || !strings.Contains(found[1], self+"homedomain") {
+		t.Fatalf("found %q, want the tests' imports of app and homedomain", found)
 	}
 }
 

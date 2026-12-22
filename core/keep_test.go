@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/nina-ai-dev/nina-live/internal/rigenv"
+	"github.com/nina-ai-dev/nina-live/rigenv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
-	"github.com/nina-ai-dev/nina-live/homedomain"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
 	"github.com/nina-ai-dev/nina-live/world"
@@ -179,7 +178,7 @@ func TestAReadingsQuestionIsWrittenWithTheReadings(t *testing.T) {
 		}
 		defer L.Close()
 		root, _ := filepath.Abs("../catalog")
-		W, _, err := world.Open(context.Background(), L, world.Config{Map: filepath.Join(root, "world", "home.map.json"), Params: homedomain.Params(), New: homedomain.Of(filepath.Join(root, "world", "home.map.json")), Code: "test", HoldMost: hold})
+		W, _, err := world.Open(context.Background(), L, world.Config{Map: filepath.Join(root, "world", "home.map.json"), Params: testParams(), New: testHomeAt(filepath.Join(root, "world", "home.map.json")), Code: "test", HoldMost: hold})
 		if err != nil {
 			t.Fatal(err)
 		}

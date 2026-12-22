@@ -14,7 +14,6 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
-	"github.com/nina-ai-dev/nina-live/homedomain"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/tasks"
 )
@@ -75,7 +74,7 @@ func (h *kindsHome) orders() []string {
 // kindsRig: a core over kindsHome (and EXTRA things of it), everybody asking as everybody ("": the owner).
 func kindsRig(t *testing.T, everybody string, extra ...semhome.DDevice) (*Core, *kindsHome) {
 	home := &kindsHome{extra: extra}
-	rigConfig = func(c *Config) { c.Discovered, c.Carrier = homedomain.Discovering(home.Discovered), home }
+	rigConfig = func(c *Config) { c.Discovered, c.Carrier = discovering(home.Discovered), home }
 	t.Cleanup(func() { rigConfig = nil })
 	r := newRig(t, tasks.All)
 	rigConfig = nil

@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nina-ai-dev/nina-live/internal/rigenv"
+	"github.com/nina-ai-dev/nina-live/rigenv"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -27,7 +27,6 @@ import (
 	"github.com/nina-ai-dev/nina-live/agenda"
 	"github.com/nina-ai-dev/nina-live/dialoguegate"
 	"github.com/nina-ai-dev/nina-live/held"
-	"github.com/nina-ai-dev/nina-live/homedomain"
 	nlog "github.com/nina-ai-dev/nina-live/log"
 	"github.com/nina-ai-dev/nina-live/music"
 	"github.com/nina-ai-dev/nina-live/routines"
@@ -179,7 +178,7 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 		}
 		dev := cfg.Device
 		r.home = newMapProvider(mp, func() metishome.Device { return dev }, &r.k)
-		cfg.Discovered, cfg.Carrier = homedomain.Discovering(r.home.Discovered), r.home
+		cfg.Discovered, cfg.Carrier = discovering(r.home.Discovered), r.home
 	}
 
 	k, err := Open(ctx, withHome(cfg))
@@ -442,7 +441,7 @@ func TestTheCoresLogRebuildsItsWorld(t *testing.T) {
 		members = append(members, world.Member{Name: p, Manifest: filepath.Join(root, "domains", p, "domain.yaml")})
 	}
 	W, rep, err := world.Open(context.Background(), r.k.Log, world.Config{Map: filepath.Join(root, "world", "home.map.json"),
-		Params: homedomain.Params(), New: homedomain.Of(filepath.Join(root, "world", "home.map.json")), Members: members, Code: "test"})
+		Params: testParams(), New: testHomeAt(filepath.Join(root, "world", "home.map.json")), Members: members, Code: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}

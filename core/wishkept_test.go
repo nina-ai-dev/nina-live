@@ -2,7 +2,7 @@ package core
 
 import (
 	"fmt"
-	"github.com/nina-ai-dev/nina-live/internal/rigenv"
+	"github.com/nina-ai-dev/nina-live/rigenv"
 	"github.com/sky-valley/pi/ai/providers"
 	"os"
 	"os/exec"

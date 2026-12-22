@@ -3,7 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
-	"github.com/nina-ai-dev/nina-live/internal/rigenv"
+	"github.com/nina-ai-dev/nina-live/rigenv"
 	"os"
 	"path/filepath"
 	"slices"

@@ -2,7 +2,7 @@ package core
 
 import (
 	"context"
-	"github.com/nina-ai-dev/nina-live/internal/rigenv"
+	"github.com/nina-ai-dev/nina-live/rigenv"
 	"os"
 	"os/exec"
 	"path/filepath"
