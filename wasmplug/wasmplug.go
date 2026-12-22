@@ -84,6 +84,36 @@ type Config struct {
 	// true, and the call completes or is declined in itself; else Nina asks the person, and their answer goes to
 	// Plugin.Answer. nil: none asked (the call fails as needing a confirmation).
 	Confirm func(context.Context, Confirmation) (Choice, bool)
+	// Bounds, from a plugin host's first version (s-5a657c06 step 3; cmd/nina-plugin-host). Interpret: wazero's
+	// interpreter, nothing compiled (no executable memory; Cache unused). MemoryPages: its linear memory's limit in
+	// 64 KiB pages (0: wazero's, 4 GiB); a grow past it fails in the module, which then faults. Deadline: each call's
+	// (nina_start, Tool, UI, Tick); past it the module is closed and the call fails with a Fault (0: none).
+	Interpret   bool
+	MemoryPages uint32
+	Deadline    time.Duration
+}
+
+// Fault is a call the module did not answer: it trapped (out of memory, a panic), passed its deadline, or was
+// closed. A plugin host restarts it; a Failure is an answer, and is not a Fault.
+type Fault struct{ Err error }
+
+func (f *Fault) Error() string { return f.Err.Error() }
+func (f *Fault) Unwrap() error { return f.Err }
+
+// bound is a call's context under the Deadline.
+func (p *Plugin) bound(ctx context.Context) (context.Context, context.CancelFunc) {
+	if p.c.Deadline <= 0 {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, p.c.Deadline)
+}
+
+// fault is a call's error from the runtime, as a Fault; a deadline's in words.
+func (p *Plugin) fault(ctx context.Context, err error) error {
+	if ctx.Err() == context.DeadlineExceeded {
+		return &Fault{fmt.Errorf("its call passed its deadline of %v, and it was closed", p.c.Deadline)}
+	}
+	return &Fault{err}
 }
 
 // Plugin is a loaded module.
@@ -119,8 +149,16 @@ func Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
 		c.Out = http.DefaultTransport
 	}
 	rc := wazero.NewRuntimeConfig()
-	if c.Cache != nil {
+	if c.Interpret {
+		rc = wazero.NewRuntimeConfigInterpreter()
+	} else if c.Cache != nil {
 		rc = rc.WithCompilationCache(c.Cache)
+	}
+	if c.MemoryPages > 0 {
+		rc = rc.WithMemoryLimitPages(c.MemoryPages)
+	}
+	if c.Deadline > 0 {
+		rc = rc.WithCloseOnContextDone(true)
 	}
 	p := &Plugin{c: c, rt: wazero.NewRuntimeWithConfig(ctx, rc), stack: make([]uint64, 8),
 		hc: &http.Client{Transport: c.Out, Timeout: 30 * time.Second}}
@@ -154,7 +192,9 @@ func Load(ctx context.Context, wasm []byte, c Config) (*Plugin, error) {
 		return fail(errors.New("not a Nina plugin module (nina_in, nina_start, nina_tick, nina_tool, nina_ui: wasmplug/ABI.md)"))
 	}
 	p.mu.Lock()
-	_, err = p.answer(ctx, p.start)
+	sctx, cancel := p.bound(ctx)
+	_, err = p.answer(sctx, p.start)
+	cancel()
 	p.mu.Unlock()
 	if err != nil {
 		return fail(fmt.Errorf("nina_start: %w", err))
@@ -182,7 +222,7 @@ func (f *Failure) Error() string { return f.Reason }
 // module's memory valid until the next call (no copy). Its parameters are p.stack's first values.
 func (p *Plugin) answer(ctx context.Context, f api.Function) ([]byte, error) {
 	if err := f.CallWithStack(ctx, p.stack); err != nil {
-		return nil, err
+		return nil, p.fault(ctx, err)
 	}
 	r := p.stack[0]
 	b, ok := p.mem.Read(uint32(r>>32)&0x7fffffff, uint32(r))
@@ -203,7 +243,7 @@ func (p *Plugin) put(ctx context.Context, parts ...[]byte) error {
 	}
 	p.stack[0] = uint64(n)
 	if err := p.in.CallWithStack(ctx, p.stack); err != nil {
-		return err
+		return p.fault(ctx, err)
 	}
 	at := uint32(p.stack[0])
 	if at == 0 {
@@ -230,6 +270,8 @@ func (p *Plugin) Tool(ctx context.Context, name, args []byte) ([]byte, error) {
 	if p.mod == nil {
 		return nil, errClosed
 	}
+	ctx, cancel := p.bound(ctx)
+	defer cancel()
 	if err := p.put(ctx, name, args); err != nil {
 		return nil, err
 	}
@@ -248,6 +290,8 @@ func (p *Plugin) UI(ctx context.Context, method, path, body []byte) (int, []byte
 	if p.mod == nil {
 		return 0, nil, errClosed
 	}
+	ctx, cancel := p.bound(ctx)
+	defer cancel()
 	if err := p.put(ctx, method, space, path, newline, body); err != nil {
 		return 0, nil, err
 	}
@@ -297,7 +341,12 @@ func (p *Plugin) Tick(ctx context.Context) error {
 		now = p.c.Now()
 	}
 	p.stack[0] = uint64(now.UnixMilli())
-	return p.tick.CallWithStack(ctx, p.stack)
+	ctx, cancel := p.bound(ctx)
+	defer cancel()
+	if err := p.tick.CallWithStack(ctx, p.stack); err != nil {
+		return p.fault(ctx, err)
+	}
+	return nil
 }
 
 // Close stops its ticks and frees the module (its memory, its compiled code unless cached).

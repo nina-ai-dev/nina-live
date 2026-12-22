@@ -169,6 +169,11 @@ func ninaStart() uint64 {
 
 var starts int // its start's number (a generation's)
 
+var (
+	spun int      // the spin tool's count
+	held [][]byte // the grow tool's memory
+)
+
 //go:wasmexport nina_tick
 func ninaTick(now int64) { ticks++; tickAt = now }
 
@@ -304,6 +309,20 @@ func ninaTool(nlen, alen uint32) uint64 {
 		return wire(string(name), args)
 	case "start", "cancel", "ended", "ends", "chat":
 		return asyncTool(string(name), args)
+	case "spin": // never answers: a plugin host's deadline closes it
+		for spun = 0; ; spun++ {
+		}
+	case "grow": // holds N MiB more (args: N): a host's memory limit faults it
+		n := 0
+		for _, c := range args {
+			n = n*10 + int(c-'0')
+		}
+		b := make([]byte, n<<20)
+		for i := 0; i < len(b); i += 4096 {
+			b[i] = 1
+		}
+		held = append(held, b)
+		return answer(append(out[:0], "held"...))
 	case "log":
 		l, ln := str("a line from the guest")
 		hostLog(l, ln)
