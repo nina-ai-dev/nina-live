@@ -11,9 +11,9 @@ replace (
 )
 
 require (
-	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222131229-7ca02016c91a
+	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222140324-ac0e413fa2cd
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261222113418-6fa7ab862c86
-	github.com/nina-ai-dev/nina-core v0.0.0-20261222114534-6a205b6c5f44
+	github.com/nina-ai-dev/nina-core v0.0.0-20261222141200-deaa2b992bb2
 	github.com/nina-ai-dev/nina-live v0.6.1-0.20261208202204-3ab7d007e433
 	github.com/sky-valley/pi v1.6.32
 	gopkg.in/yaml.v3 v3.0.1
@@ -38,9 +38,9 @@ require (
 	github.com/k2-fsa/sherpa-onnx-go-windows v1.13.6 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083 // indirect
-	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222100629-ed4ebfe8292d // indirect
+	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222125000-42df96947e29 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
-	github.com/nina-ai-dev/nina-home v0.0.0-20261222132950-cd32bb10a681 // indirect
+	github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e // indirect
 	github.com/tetratelabs/wazero v1.12.0 // indirect

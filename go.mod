@@ -5,10 +5,10 @@ go 1.26.0
 require (
 	filippo.io/edwards25519 v1.2.0
 	github.com/gorilla/websocket v1.5.3
-	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222131229-7ca02016c91a
-	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222100629-ed4ebfe8292d
+	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222140324-ac0e413fa2cd
+	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222125000-42df96947e29
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261222113418-6fa7ab862c86
-	github.com/nina-ai-dev/nina-home v0.0.0-20261222132950-cd32bb10a681
+	github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/tetratelabs/wazero v1.12.0
 	go.mau.fi/libsignal v0.2.3
@@ -23,7 +23,7 @@ require (
 require github.com/warthog618/go-gpiocdev v0.10.0 // indirect
 
 require (
-	github.com/nina-ai-dev/nina-core v0.0.0-20261222114534-6a205b6c5f44
+	github.com/nina-ai-dev/nina-core v0.0.0-20261222141200-deaa2b992bb2
 	github.com/sky-valley/pi v1.6.32 // indirect
 )
 
