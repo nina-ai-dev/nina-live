@@ -30,9 +30,9 @@ concurrency:
 
 env:
   PIN_METIS_LANG: ff9f8af65408ac86c07d464e632c35f1d78cc15f
-  PIN_NARRATIVES: 07fa29f923a31d7f42044a7367c957803b62b402
-  PIN_UI: d3d4bf5342d56ec3dbe53bd9a080939c54ec1735   # nina-kiosk: her screens (ha-ui/www/nina)
-  PIN_PERSONALITY: afe0122afaae334a3cd9cc7ed0e5c93c7df9d254   # nina-personality-plugin: the plugin she ships (its image's ontology: PIN_NARRATIVES')
+  PIN_NARRATIVES: 7e14369ba479867dafbbe44fe8a722638ec9dbc5
+  PIN_UI: 5f0c64b1d393d31fa5a8d126a2a12b6ebdeccca6   # nina-kiosk: her screens (ha-ui/www/nina)
+  PIN_PERSONALITY: b1284c20908799ae7b0972356eb8c2f49caf391a   # nina-personality-plugin: the plugin she ships (its image's ontology: PIN_NARRATIVES')
   PIN_WINDOW: dfadd71c262c76bb552f196fbf813e51ad055121   # nina-xdg-integration: her window (packaging/install-window.sh)
   OLD_CORE: v0.7.1   # the last release with the nina-core package: the way from it is tested
   OLD_WINDOW: v0.1.5   # nina-xdg-integration's last window-only nina-ui: the way from it too
