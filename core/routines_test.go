@@ -154,7 +154,9 @@ func TestARoutinesLastingStepNeedsItsYes(t *testing.T) {
 // moment out of the world, on puts it back (the yes: the person's hand on her screen), forget removes it; her own
 // routine is turned off, never forgotten; what is no button is an error for the card.
 func TestTheRoutinesCardsButtons(t *testing.T) {
+	rigRoutines = true // her own routines (sleep, wake) are on the card
 	r := newRig(t, tasks.All)
+	rigRoutines = false
 	if r.k.Routines == nil {
 		t.Skip("the composition has no routines member")
 	}

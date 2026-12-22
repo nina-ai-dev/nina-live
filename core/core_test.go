@@ -36,6 +36,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/world"
 	"github.com/sky-valley/pi/ai"
 	"github.com/sky-valley/pi/ai/providers"
+	"gopkg.in/yaml.v3"
 )
 
 type voice struct {
@@ -99,6 +100,10 @@ var (
 	rigBeat  time.Duration // the next rig's beat (zero: 100 ms)
 	rigRoot  string        // a catalog other than ../catalog (the live workspace's: cognition_test.go)
 	rigMap   string        // a synthetic map for a fixture with reachable devices
+	// rigRoutines: the next rig keeps her character's daily routines (wake 07:00, sleep 22:00). Off by default: they
+	// fire on the wall clock, and a run across 07:00 had the wake mood switch the bedroom light inside whichever test
+	// ran then (the nightly of 2026-12-22, 06:51 UTC: "light l2 on", its kelvin and brightness)
+	rigRoutines bool
 )
 
 type rig struct {
@@ -163,6 +168,9 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	if rigConfig != nil { // a test's own settings, before her loop runs (set after, they raced with it: go test -race)
 		rigConfig(&cfg)
 	}
+	if cfg.Character == "" && !rigRoutines { // her character without its daily routines: no wall-clock mood in a test
+		cfg.Character = characterWithoutRoutines(t, root, dir)
+	}
 	if cfg.Discovered == nil && cfg.Carrier == nil { // the home a provider found, as a deployed one tells it (subjectrig_test.go)
 		mp := cfg.Map
 		if mp == "" {
@@ -192,6 +200,28 @@ func newRig(t *testing.T, mech tasks.Mechanisms, extra ...tasks.Tool) *rig {
 	go k.Run(ctx, max(rigBeat, 100*time.Millisecond))
 	time.Sleep(400 * time.Millisecond)
 	return r
+}
+
+// characterWithoutRoutines: a copy of the catalog's character.yaml in dir, its routines left out.
+func characterWithoutRoutines(t *testing.T, root, dir string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(root, "character.yaml"))
+	if err != nil {
+		return "" // no character in this catalog: none either way
+	}
+	var c map[string]any
+	if err := yaml.Unmarshal(b, &c); err != nil {
+		t.Fatal(err)
+	}
+	delete(c, "routines")
+	if b, err = yaml.Marshal(c); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "character.yaml")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func text(m ai.Message) string {
@@ -551,7 +581,9 @@ func TestATimerOutlivesARestart(t *testing.T) {
 // its firings until cancelled; the character's routines are daily entries of the world's schedule,
 // and a routine's firing turns the home to its mood (W5).
 func TestTheTimesAreTheWorlds(t *testing.T) {
+	rigRoutines = true
 	r := newRig(t, tasks.All)
+	rigRoutines = false
 	sched := func(owner, slot string) (sw.Sched, bool) {
 		r.k.World.Home.W.Lock()
 		defer r.k.World.Home.W.Unlock()
