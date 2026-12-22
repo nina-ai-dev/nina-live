@@ -25,9 +25,11 @@ func TestHerOwnSecondSettlesHerWorldWhereNoProviderDoes(t *testing.T) {
 	o := newOwnSecond(func() float64 { return 1797711643 })
 	o.every = 20 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
-	go o.run(ctx, world)
+	done := make(chan struct{})
+	go func() { o.run(ctx, world); close(done) }()
 	time.Sleep(200 * time.Millisecond)
 	cancel()
+	<-done // stopped: no settle of this run reaches the CONTROL's count (nina-live CI on 6691d58: one did)
 	if n := count(); n < 2 {
 		t.Fatalf("no provider: %d settles of her own in 200 ms, want several", n)
 	}
@@ -65,9 +67,11 @@ func TestHerOwnSecondSettlesHerWorldWhereNoProviderDoes(t *testing.T) {
 		}
 	}()
 	_, _ = provider(sw.Event{Kind: "settle"}) // settled before her first period
-	go o.run(ctx, world)
+	done = make(chan struct{})
+	go func() { o.run(ctx, world); close(done) }()
 	time.Sleep(600 * time.Millisecond)
 	cancel()
+	<-done
 	if n := count(); n != 0 {
 		t.Errorf("CONTROL: a provider settling, and %d settles of hers beside (want none; theirs %d)", n, theirs)
 	}
