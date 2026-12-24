@@ -43,7 +43,13 @@ prepare)
   [ -f "$ont/ontology.llp" ] || { echo "no ontology beside $NINA/catalog/domains (her start refuses a catalog with intent cards without it)" >&2; exit 1; }
   mkdir -p "$dir/catalog/domains/ontology" && cp -rL "$ont/." "$dir/catalog/domains/ontology/"
   cp "$mod/nina.yaml" "$dir/nina/nina.yaml"
-  cp "$NINA/prompts/voice.md" "$NINA/prompts/premises.md" "$dir/nina/"; cp "$NINA/personas/nina/persona.md" "$dir/nina/nina.md" # her character: her persona plugin's
+  # her prompts and her own persona are nina-core's since the split (22 December 2026; they were this repository's,
+  # and prepare failed on a clean checkout: claudia, 24 December): taken from the nina-core this module is built with
+  # (the module cache; its files are read-only, so they are installed 0644), or from NINA_CORE, a checkout
+  core=${NINA_CORE:-$(cd "$mod" && GOWORK=off GOFLAGS=-mod=mod go list -m -f '{{.Dir}}' github.com/nina-ai-dev/nina-core)}
+  [ -f "$core/prompts/voice.md" ] && [ -f "$core/personas/nina/persona.md" ] || { echo "no prompts and persona of hers in nina-core at '$core' (NINA_CORE names a checkout)" >&2; exit 1; }
+  install -m 0644 "$core/prompts/voice.md" "$core/prompts/premises.md" "$dir/nina/"
+  install -m 0644 "$core/personas/nina/persona.md" "$dir/nina/nina.md" # her character: her persona plugin's
   cp -rL "$REPO_ROOT/nina-kiosk/ha-ui/www/nina" "$dir/nina-ui"
   # her plugins as the phone's build ships them (nina-pocket build.sh): plugin.yaml, its adapter, its web, and its WASM
   # module (plugin.yaml's module: wasm:, built from its cmd/*-module with this Go) in bin/; without the module it is not
