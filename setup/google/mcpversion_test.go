@@ -14,23 +14,30 @@ type fixedToken struct{}
 
 func (fixedToken) AccessToken(context.Context) (string, error) { return "t", nil }
 
-// Her setup check of a Google MCP server (Gmail, Drive, Contacts) that refuses the stateless form's protocol version
-// (Gmail's, 2026-12-18: 400 "Unsupported protocol version") still finds the API on, and says the session form's version
-// the server takes (offered newest first: one refused, the next agreed). CONTROL: a server that takes the stateless
-// form is asked nothing more, and no version is said.
-func TestHerSetupCheckSaysTheMCPVersionTheServerTakes(t *testing.T) {
-	serve := func(stateless bool) (*httptest.Server, *[]string) {
+// Her setup check of a Google MCP server (Gmail, Drive, Contacts) asks in the session form only, the protocol her
+// calls speak (the user, 2026-12-24: no stateless try that Gmail's and Drive's servers refuse with 400 "Unsupported
+// protocol version"): initialize, newest version first, the next when one is refused; the API is on, and nothing
+// refused is said. A 403 SERVICE_DISABLED is still the API off. CONTROL: a server taking the newest version is asked
+// once.
+func TestHerSetupCheckAsksInTheSessionFormOnly(t *testing.T) {
+	serve := func(takes string, code int) (*httptest.Server, *[]string) {
 		var asked []string
 		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			b, _ := io.ReadAll(r.Body)
-			v := r.Header.Get("MCP-Protocol-Version")
-			if strings.Contains(string(b), `"initialize"`) {
-				v = strings.SplitN(strings.SplitN(string(b), `"protocolVersion":"`, 2)[1], `"`, 2)[0]
+			if !strings.Contains(string(b), `"initialize"`) || r.Header.Get("MCP-Protocol-Version") != "" {
+				asked = append(asked, "not initialize: "+string(b))
+				w.WriteHeader(400)
+				fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"Unsupported protocol version"}}`)
+				return
 			}
+			v := strings.SplitN(strings.SplitN(string(b), `"protocolVersion":"`, 2)[1], `"`, 2)[0]
 			asked = append(asked, v)
 			switch {
-			case stateless && v == "2026-07-28", !stateless && v == "2025-06-18":
-				fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":%q,"tools":[]}}`, v)
+			case code == 403:
+				w.WriteHeader(403)
+				fmt.Fprint(w, `{"error":{"code":403,"message":"Gmail MCP API has not been used in project 1 before or it is disabled.","status":"PERMISSION_DENIED","details":[{"reason":"SERVICE_DISABLED"}]}}`)
+			case v == takes:
+				fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":%q,"capabilities":{}}}`, v)
 			default:
 				w.WriteHeader(400)
 				fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"Unsupported protocol version"}}`)
@@ -44,19 +51,26 @@ func TestHerSetupCheckSaysTheMCPVersionTheServerTakes(t *testing.T) {
 		return err, strings.Join(said, "\n")
 	}
 
-	old, asked := serve(false)
+	old, asked := serve("2025-06-18", 200)
 	defer old.Close()
-	err, said := check(old)
-	if err != nil || !strings.Contains(said, "MCP protocol version 2025-06-18 agreed") || !strings.Contains(said, "stateless form refused") {
+	if err, said := check(old); err != nil || said != "" {
 		t.Fatalf("a server taking only 2025-06-18: err %v, said:\n%s", err, said)
 	}
-	if got := strings.Join(*asked, " "); got != "2026-07-28 2025-11-25 2025-06-18" {
-		t.Errorf("versions offered: %s", got)
+	if got := strings.Join(*asked, " | "); got != "2025-11-25 | 2025-06-18" {
+		t.Errorf("asked: %s", got)
 	}
 
-	cur, asked2 := serve(true)
+	off, _ := serve("2025-11-25", 403)
+	defer off.Close()
+	if err, _ := check(off); err == nil {
+		t.Fatal("a 403 SERVICE_DISABLED: the API taken as on")
+	} else if title, _, _, ok := APIOff(err); !ok || title != "Gmail MCP" {
+		t.Errorf("a 403 SERVICE_DISABLED: APIOff %q %v (%v)", title, ok, err)
+	}
+
+	cur, asked2 := serve("2025-11-25", 200)
 	defer cur.Close()
-	if err, said := check(cur); err != nil || said != "" || len(*asked2) != 1 {
+	if err, said := check(cur); err != nil || said != "" || strings.Join(*asked2, " ") != "2025-11-25" {
 		t.Fatalf("CONTROL: err %v, said %q, asked %v", err, said, *asked2)
 	}
 }

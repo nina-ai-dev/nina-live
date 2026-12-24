@@ -705,7 +705,7 @@ func TestGmailsMCPOffIsSaidWithThePageThatTurnsItOn(t *testing.T) {
 			return
 		}
 		named = append(named, r.Header.Get("x-goog-user-project"))
-		if b, _ := io.ReadAll(r.Body); !strings.Contains(string(b), `"tools/list"`) || r.Method != "POST" {
+		if b, _ := io.ReadAll(r.Body); !strings.Contains(string(b), `"initialize"`) || r.Method != "POST" { // the session form (2026-12-24)
 			t.Errorf("Gmail's MCP server asked %s %s", r.Method, b)
 		}
 		if off {

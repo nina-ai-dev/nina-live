@@ -232,26 +232,34 @@ const peopleMCPURL = "https://people.googleapis.com/mcp/v1"
 // driveMCPURL: Google's Drive MCP server.
 const driveMCPURL = "https://drivemcp.googleapis.com/mcp/v1"
 
-// MCPOn: Google's MCP server at u takes her calls on her project (x-goog-user-project, as the module names it): a
-// tools/list in the stateless form, the cheapest call it takes. Google refusing it is said (its API off in her project:
-// 403 SERVICE_DISABLED); any answer of the server's own, a 400 for a request it finds wrong among them, says the API is on.
+// MCPOn: Google's MCP server at u takes her calls on her project (x-goog-user-project, as the module names it): an
+// initialize in the session form, the form her calls speak (offered newest first while a version is refused; Gmail's
+// and Drive's servers refuse the stateless form's version, 2026-12-18, the user 2026-12-24: ask in the proper
+// protocol). Google refusing it is said (its API off in her project: 403 SERVICE_DISABLED); any answer of the server's
+// own, a 400 for a request it finds wrong among them, says the API is on.
 func (c *Client) MCPOn(ctx context.Context, u string) error {
-	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`)
-	code, status, b, err := c.send(ctx, "POST", u, body, map[string]string{"Content-Type": "application/json",
-		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list"}, 1<<16)
-	if err != nil {
-		return err
+	for _, v := range mcpSessionVersions {
+		body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{
+			"protocolVersion": v, "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "nina", "version": "1"}}})
+		code, status, b, err := c.send(ctx, "POST", u, body, map[string]string{"Content-Type": "application/json",
+			"Accept": "application/json, text/event-stream"}, 1<<16)
+		if err != nil {
+			return err
+		}
+		if versionRefused(b) {
+			continue
+		}
+		if code/100 == 2 || code == 400 {
+			return nil
+		}
+		e := apiError("POST", u, code, b).(*APIError)
+		e.call = status
+		return e
 	}
-	if code == 400 && versionRefused(b) { // the stateless form's version refused: the session form's, newest first
-		c.sessionVersion(ctx, u, b)
-		return nil
+	if c.Logf != nil {
+		c.Logf("google: %s: MCP: none of %s taken", u, strings.Join(mcpSessionVersions, ", "))
 	}
-	if code/100 == 2 || code == 400 {
-		return nil
-	}
-	e := apiError("POST", u, code, b).(*APIError)
-	e.call = status
-	return e
+	return nil
 }
 
 // mcpSessionVersions: the MCP session form's versions, newest first (wasmplug's sessionVersions: what her calls offer).
@@ -262,44 +270,6 @@ func versionRefused(b []byte) bool {
 	e := strings.ToLower(string(b))
 	return strings.Contains(e, "protocol version") && (strings.Contains(e, "unsupported") || strings.Contains(e, "not supported"))
 }
-
-// sessionVersion: the server at u refused the stateless form's version (refused, its words): the version it takes in
-// the session form (initialize, offered newest first), said, as her calls will agree it (Gmail's MCP server,
-// 2026-12-18: 400 "Unsupported protocol version" for the stateless form).
-func (c *Client) sessionVersion(ctx context.Context, u string, refused []byte) {
-	say := func(f string, a ...any) {
-		if c.Logf != nil {
-			c.Logf(f, a...)
-		}
-	}
-	say("google: %s: the MCP stateless form refused (%s)", u, strings.TrimSpace(string(refused[:min(len(refused), 200)])))
-	for _, v := range mcpSessionVersions {
-		body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{
-			"protocolVersion": v, "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "nina", "version": "1"}}})
-		code, _, b, err := c.send(ctx, "POST", u, body, map[string]string{"Content-Type": "application/json",
-			"Accept": "application/json, text/event-stream"}, 1<<16)
-		if err != nil {
-			say("google: %s: MCP initialize: %v", u, err)
-			return
-		}
-		if versionRefused(b) {
-			continue
-		}
-		if code/100 != 2 {
-			say("google: %s: MCP initialize at %s: %d", u, v, code)
-			return
-		}
-		agreed := v
-		if m := mcpVersionRE.FindSubmatch(b); m != nil {
-			agreed = string(m[1])
-		}
-		say("google: %s: MCP protocol version %s agreed (the session form)", u, agreed)
-		return
-	}
-	say("google: %s: MCP: none of %s taken", u, strings.Join(mcpSessionVersions, ", "))
-}
-
-var mcpVersionRE = regexp.MustCompile(`"protocolVersion"\s*:\s*"([^"]+)"`)
 
 // APIOff: Google refused the call because a service's API is off in a project ("Gmail MCP API has not been used in
 // project N before or it is disabled": 403 SERVICE_DISABLED): its title ("Gmail MCP"), its API
