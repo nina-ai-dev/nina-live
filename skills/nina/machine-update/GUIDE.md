@@ -30,12 +30,22 @@ The kiosk itself (launcher, screensaver, splash: nina-kiosk's `setup.sh`), when 
 
 ## Pascal (development, from main)
 
-Its checkouts are side by side in `~/repo/pascal-main` (nina-live, nina-kiosk, fsttm-live, nina-narratives,
+Its checkouts are side by side in `~/repo/pascal-main` (nina-live, nina-core, nina-kiosk, fsttm-live, nina-narratives,
 `perotheia-packages/metis-lang`, the plugins); its configs in `pascal-main/config` (no repository); her binary in
 `pascal-main/bin`; her service is the user unit `nina` (`~/.config/systemd/user/nina.service`, was `acasa-nina`).
 
+**nina-core** holds Nina herself since the split (nina-live `ddc794c`, 2026-12-22): her persona plugin
+(`personas/nina`: character, name, voice) and her voice's protocol (`prompts/voice.md`). `config/nina.yaml` reads both
+from the nina-core checkout (`persona: ~/repo/pascal-main/nina-core/personas/nina`,
+`voice: ~/repo/pascal-main/nina-core/prompts/voice.md`), and that checkout stands at the revision nina-live's go.mod
+pins (its binary is built with that module), so it moves with every update. A path that is not there is no failure at
+her start: she runs without her persona and her voice's protocol, her panel never sends her personas, and her screen
+waits its full 8 s (`FIRST_FACE_MS`) before a face (2026-12-24).
+
 ```sh
 cd ~/repo/pascal-main && git -C nina-live pull --ff-only && git -C nina-kiosk pull --ff-only
+R=$(cd nina-live && go list -m -f '{{.Version}}' github.com/nina-ai-dev/nina-core | sed -E 's/.*-([0-9a-f]{12})$/\1/')
+git -C nina-core fetch -q && git -C nina-core checkout -q --detach "$R"   # the revision nina-live pins
 nina-live/scripts/persona-build.sh                  # metisc if moved, the image check, the radar
 M=$PWD/perotheia-packages/metis-lang
 (cd nina-live && CGO_CFLAGS="-I$M/runtime/c" CGO_LDFLAGS="-L$M/runtime/build -Wl,-rpath,$M/runtime/build" \
@@ -48,7 +58,9 @@ enough, then a reload of the page.
 
 ## Check after
 
-- `systemctl --user is-active nina` → `active`, still active ~15 s later. Her log on a Pi:
+- `systemctl --user is-active nina` → `active`, still active ~15 s later.
+- Pascal: no `persona: open …: no such file or directory` in her log, and her panel's state has her personas
+  (`/api/state`: `facts.personas.list`); if not, `config/nina.yaml`'s `persona:` and `voice:` point where nina-core is. Her log on a Pi:
   `sudo journalctl _SYSTEMD_USER_UNIT=nina.service` (a Pi's user journal may have no files).
 - Her panel, in a script on the machine (the token never on a command line):
   `curl -s -H @<(printf 'Authorization: Bearer %s\n' "$(cat ~/.config/nina/panel.token)") "$(cat ~/.config/nina/panel.url)/api/state"`
