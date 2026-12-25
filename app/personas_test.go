@@ -322,3 +322,90 @@ func TestEachPersonasNamesArePublished(t *testing.T) {
 		t.Errorf("CONTROL: Nina's names: %v", published(t, f, "nina")["names"])
 	}
 }
+
+// fakeMoods is her core's temperaments, as Live calls them (nina-core core/standin.go).
+type fakeMoods struct {
+	calls    []string
+	ninaHold string
+}
+
+func (m *fakeMoods) StandIn(name, path string) error {
+	m.calls = append(m.calls, "stand-in "+name+" "+filepath.Base(path))
+	return nil
+}
+func (m *fakeMoods) HoldMood(name, mood string) error {
+	m.calls = append(m.calls, "hold "+name+" "+mood)
+	if name == "" {
+		m.ninaHold = mood
+	}
+	return nil
+}
+func (m *fakeMoods) HeldMood(name string) string {
+	if name == "" {
+		return m.ninaHold
+	}
+	return ""
+}
+
+// A stand-in's temperament runs in her core while it stands in, held as kept for it, and Nina's own hold is her look,
+// her core's setting, hers whoever is here (nina-controller's finding 2026-12-25: the hold was kept and shown, never
+// applied; its fence: a stand-in never changes what Nina's settings do when she is back). CONTROL: a stand-in's hold
+// chosen while Nina is here is only kept, and Nina's coming back never sets her look from this host's copy.
+func TestAStandInsHeldMoodRunsInHerCoreAndNinasIsHerLook(t *testing.T) {
+	root := t.TempDir()
+	L, err := nlog.Open(filepath.Join(root, "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	nt := filepath.Join(root, "nina-t.yaml")
+	if err := os.WriteFile(nt, []byte("moods:\n  calm: {artwork: graphite}\n  focus: {artwork: inkblue}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	nina := &personas.Bundle{CharacterMD: "# Nina\nYou are Nina.\n", TempPath: nt}
+	nina.Name, nina.Said, nina.Names, nina.Voice.Default = "nina", "Nina", []string{"Nina"}, "Zephyr"
+	h := newPersonaHost(personas.NewRegistry(nina, []string{standIn(t, root, "solenne")}), L, filepath.Join(root, "personas-web"), "")
+	f, m := &fakePersonaDialogue{}, &fakeMoods{}
+	h.d, h.charter, h.moods = f, func(c, _ string) (string, error) { return "CHARTER\n" + c, nil }, m
+	last := func() string { return strings.Join(m.calls, "; ") }
+
+	if _, err := h.Action("persona_hold", "solenne hush"); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.calls) != 0 {
+		t.Fatalf("CONTROL: Solenne's hold acted while Nina is here: %s", last())
+	}
+	if _, err := h.Action("persona", "solenne"); err != nil {
+		t.Fatal(err)
+	}
+	if got := last(); got != "stand-in solenne t.yaml; hold solenne hush" {
+		t.Fatalf("Solenne here: %s", got)
+	}
+	m.calls = nil
+	if _, err := h.Action("persona_hold", "solenne still"); err != nil {
+		t.Fatal(err)
+	}
+	if got := last(); got != "hold solenne still" {
+		t.Fatalf("Solenne's hold while she is here: %s", got)
+	}
+	m.calls = nil
+	if _, err := h.Action("persona_hold", "nina focus"); err != nil { // Nina's look, while Solenne is here
+		t.Fatal(err)
+	}
+	if got := last(); got != "hold  focus" {
+		t.Fatalf("Nina's hold: %s", got)
+	}
+	m.ninaHold = "calm" // her look changed on her own Settings meanwhile
+	m.calls = nil
+	if _, err := h.Action("persona", "nina"); err != nil {
+		t.Fatal(err)
+	}
+	if got := last(); got != "stand-in  ." {
+		t.Fatalf("CONTROL: Nina back: %s (her core's own temperament, her look never set from Live's copy)", got)
+	}
+	for _, e := range f.personas["list"].([]map[string]any) {
+		if e["name"] == "nina" && e["hold"] != "calm" {
+			t.Errorf("Nina's hold shown %v: her look is calm", e["hold"])
+		}
+	}
+}

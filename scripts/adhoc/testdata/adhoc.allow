@@ -263,7 +263,6 @@ MECH2	app/personas.go | newPersonaHost | switch | switch e.Kind
 MECH1	app/personas.go | personaHost.reload | edit | reg.Nina.Said + " is here now"
 MECH1	app/personas.go | personaHost.Action | switch | switch action
 MECH1	app/personas.go | personaHost.Action | test | action == "persona_voice"
-MECH1	app/personas.go | personaHost.Action | test | action == "persona_voice"
 MECH1	app/photos.go | - | limit | 5 * time.Second
 MECH1	app/photos.go | waitPicking | limit | 30 * time.Minute
 MECH1	app/photos.go | waitPicking | limit | 30 * time.Minute

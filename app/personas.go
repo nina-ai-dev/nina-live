@@ -8,6 +8,7 @@ package app
 //	                         her and her voice change, the voice session opened anew; memory, world and log stay
 //	persona_voice NAME VOICE that persona's voice ("" its own default), kept for it
 //	persona_hold NAME MOOD   that persona's temperament held in one of its moods ("" follow her days), kept for it
+//	                         (a stand-in's runs in her core while it stands in; Nina's hold is her look, her core's setting)
 //
 // Each is an event in her log (stream persona: active, prefs), read back at her start; her screens get the list as the
 // event "personas" (her Settings: Who is here today, Her voice, Her temperament).
@@ -59,7 +60,13 @@ type personaHost struct {
 	mu     sync.Mutex
 	active string
 	prefs  map[string]personaPrefs
-	onHold func(name, mood string) // the temperament held or let go (nil: none)
+	// moods: her core's temperaments (nina-core core/standin.go): a stand-in's runs while it stands in, held as kept
+	// for it; Nina's own hold is her look, her core's setting (nil: no core)
+	moods interface {
+		StandIn(name, path string) error
+		HoldMood(name, mood string) error
+		HeldMood(name string) string
+	}
 	// premises: what she is bound to (office, house; "" premise-free): which attire a persona wears unless chosen
 	premises string
 	faceV    map[string]string // each persona's served face's version (its neutral's digest): her card's ?v=
@@ -256,11 +263,23 @@ func (h *personaHost) apply(b *personas.Bundle) error {
 	if err := h.d.SetWakeWord(model, strings.ToUpper(b.Name), th); err != nil {
 		h.d.Log("persona_wake_error", map[string]any{"name": b.Name, "err": err.Error()})
 	}
-	if h.onHold != nil {
-		h.mu.Lock()
-		hold := h.prefs[b.Name].Hold
-		h.mu.Unlock()
-		h.onHold(b.Name, hold)
+	// its temperament: a stand-in's own runs while it stands in, held as kept for it; Nina's own again when she is back,
+	// her look as her settings have it (never this host's copy: the fence, nina-controller 2026-12-25)
+	if h.moods != nil {
+		name, path := "", ""
+		if b.StandsIn {
+			name, path = b.Name, b.TempPath
+		}
+		if err := h.moods.StandIn(name, path); err != nil {
+			h.d.Log("persona_temperament_error", map[string]any{"name": b.Name, "err": err.Error()})
+		} else if name != "" && path != "" {
+			h.mu.Lock()
+			hold := h.prefs[b.Name].Hold
+			h.mu.Unlock()
+			if err := h.moods.HoldMood(name, hold); err != nil {
+				h.d.Log("persona_temperament_error", map[string]any{"name": b.Name, "err": err.Error()})
+			}
+		}
 	}
 	return nil
 }
@@ -326,7 +345,8 @@ func (h *personaHost) Action(action, arg string) (bool, error) {
 		h.mu.Lock()
 		p := h.prefs[b.Name]
 		h.mu.Unlock()
-		if action == "persona_voice" {
+		voice := action == "persona_voice"
+		if voice {
 			if val != "" && !contains(dialogue.LiveVoices, val) {
 				return true, fmt.Errorf("persona_voice: %q is not one of the Live voices", val)
 			}
@@ -342,13 +362,19 @@ func (h *personaHost) Action(action, arg string) (bool, error) {
 		here := h.active == b.Name || (h.active == "" && !b.StandsIn)
 		h.mu.Unlock()
 		h.append("prefs", map[string]any{"name": b.Name, "voice": p.Voice, "hold": p.Hold, "attire": p.Attire})
-		if here { // the one here now: at once
-			if action == "persona_voice" {
-				if err := h.d.SetVoiceName(h.voiceOf(b)); err != nil {
-					return true, err
-				}
-			} else if h.onHold != nil {
-				h.onHold(b.Name, p.Hold)
+		switch {
+		case !voice && !b.StandsIn && h.moods != nil: // Nina's hold is her look: hers whoever is here
+			if err := h.moods.HoldMood("", p.Hold); err != nil {
+				return true, err
+			}
+		case !here: // a stand-in's, at its next coming
+		case voice: // the one here now: at once
+			if err := h.d.SetVoiceName(h.voiceOf(b)); err != nil {
+				return true, err
+			}
+		case h.moods != nil && b.TempPath != "":
+			if err := h.moods.HoldMood(b.Name, p.Hold); err != nil {
+				return true, err
 			}
 		}
 		h.publish()
@@ -400,6 +426,9 @@ func (h *personaHost) publish() {
 		if p, ok := prefs[b.Name]; ok {
 			e["chosen_voice"], e["hold"] = p.Voice, p.Hold
 		}
+		if !b.StandsIn && h.moods != nil { // Nina's hold is her look, as her settings have it now
+			e["hold"] = h.moods.HeldMood("")
+		}
 		if v := faceV[b.Name]; v != "" {
 			e["face_v"] = v // her card's ?v= for its frames: a new attire, a new version
 		}
@@ -438,6 +467,9 @@ func startPersonas(nina *personas.Bundle, cc core.Config, k *core.Core, d *dialo
 	}
 	h := newPersonaHost(personas.NewRegistry(nina, personaDirs(listed)), L, webDir, premises)
 	h.d, h.charter = d, charter
+	if k != nil {
+		h.moods = k
+	}
 	for _, e := range h.registry().Errors {
 		stdlog.Printf("personas: %s", e)
 	}
