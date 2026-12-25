@@ -280,16 +280,22 @@ func TestAnOpInsideAnEventIsAnswered(t *testing.T) {
 	if _, err := c.Do(ctx, "focus", ""); err != nil {
 		t.Fatal(err)
 	}
-	f.focus("Active", "LossTransientCanDuck", "None", false)
-	f.focus("Suspended", "LossTransient", "None", false)
-	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		mu.Lock()
-		n := len(seen)
-		mu.Unlock()
-		if n >= 3 {
-			break
+	waitSeen := func(want int) {
+		for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+			mu.Lock()
+			n := len(seen)
+			mu.Unlock()
+			if n >= want {
+				return
+			}
 		}
 	}
+	// the fake service sends its grant in a packet of its own after the answer: the test's next events, sent once the
+	// answer is read, could reach the socket before it (4 in 300 runs, 2026-12-25); a real service orders its own
+	waitSeen(1)
+	f.focus("Active", "LossTransientCanDuck", "None", false)
+	f.focus("Suspended", "LossTransient", "None", false)
+	waitSeen(3)
 	mu.Lock()
 	defer mu.Unlock()
 	want := `{"event":"granted"} answered|{"event":"ducked","on":true} answered|{"event":"paused"} answered`
