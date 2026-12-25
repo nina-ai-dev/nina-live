@@ -1436,7 +1436,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 			return true, nil
 		}
-		return k.Action(action, arg)
+		return a.personas.around(func() (bool, error) { return k.Action(action, arg) }) // her look on Who is here today too
 	}
 	stageLog = func(kind string, data map[string]any) { d.Log(kind, data) }
 	return a, nil

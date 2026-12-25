@@ -383,6 +383,20 @@ func (h *personaHost) Action(action, arg string) (bool, error) {
 	return false, nil
 }
 
+// around runs an action of her core's own; if it moved Nina's hold (her look, set on her Settings' Nina card), Who is here
+// today says so at once, not at its next publish (claudia's 'not done' of 2026-12-25, nina-controller's order).
+func (h *personaHost) around(act func() (bool, error)) (bool, error) {
+	if h == nil || h.moods == nil {
+		return act()
+	}
+	before := h.moods.HeldMood("")
+	ok, err := act()
+	if h.moods.HeldMood("") != before {
+		h.publish()
+	}
+	return ok, err
+}
+
 // moodsOf: a persona's moods (its temperament's), in their order.
 func moodsOf(b *personas.Bundle) []string {
 	if b.TempPath == "" {

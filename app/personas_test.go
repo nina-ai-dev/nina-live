@@ -409,3 +409,41 @@ func TestAStandInsHeldMoodRunsInHerCoreAndNinasIsHerLook(t *testing.T) {
 		}
 	}
 }
+
+// Nina's look set on her Settings' Nina card (her core's own action) shows on Who is here today at once: the card's event
+// carries her look's mood. CONTROL: an action of her core's that moves no look publishes nothing.
+func TestNinasLookSetOnHerSettingsIsOnWhoIsHereTodayAtOnce(t *testing.T) {
+	root := t.TempDir()
+	L, err := nlog.Open(filepath.Join(root, "nina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	nina := &personas.Bundle{CharacterMD: "# Nina\nYou are Nina.\n"}
+	nina.Name, nina.Said, nina.Names, nina.Voice.Default = "nina", "Nina", []string{"Nina"}, "Zephyr"
+	h := newPersonaHost(personas.NewRegistry(nina, nil), L, filepath.Join(root, "personas-web"), "")
+	f, m := &fakePersonaDialogue{}, &fakeMoods{}
+	h.d, h.charter, h.moods = f, func(c, _ string) (string, error) { return "CHARTER\n" + c, nil }, m
+	ninaHold := func() any {
+		for _, e := range f.personas["list"].([]map[string]any) {
+			if e["name"] == "nina" {
+				return e["hold"]
+			}
+		}
+		return nil
+	}
+
+	if ok, err := h.around(func() (bool, error) { m.ninaHold = "calm"; return true, nil }); !ok || err != nil { // her look: graphite
+		t.Fatal(ok, err)
+	}
+	if f.personas == nil || ninaHold() != "calm" {
+		t.Fatalf("Who is here today after her look was set: %v", f.personas)
+	}
+	n := len(f.events)
+	if _, err := h.around(func() (bool, error) { return true, nil }); err != nil { // CONTROL: her name, a slider: no look moved
+		t.Fatal(err)
+	}
+	if len(f.events) != n {
+		t.Errorf("CONTROL: published with no look moved: %v", f.events[n:])
+	}
+}
