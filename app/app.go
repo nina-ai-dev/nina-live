@@ -748,7 +748,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			if stageLog != nil {
 				stageLog(kind, d)
 			}
-		}, func(level, text string) { k.View.Say("photos", level, text) })
+		}, func(level, text string) { k.View.Say("photos", level, text, text) }) // its notes are worded for the person already
 		pick = &pt
 		reads = append(reads, pt)
 	}
@@ -1161,7 +1161,7 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			}
 			res, err := k.CardAnswer(t.Card, t.Generation, t.Option)
 			if err == nil && strings.TrimSpace(res) != "" && k.View != nil {
-				k.View.Say("card", "info", res) // what came of it: the call made again, the way's steps
+				k.View.Say("card", "info", res, chosenForThem(res)) // what came of it: the call made again, the way's steps
 			}
 			return true, err
 		}
@@ -2022,4 +2022,13 @@ func readsTools(ts []tasks.Tool) dialogue.Tools {
 		decls = append(decls, voiceTool(t, funcs))
 	}
 	return dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: decls}}, Funcs: funcs}
+}
+
+// chosenForThem: a tapped choice's answer for the person who tapped it, as her core words it (core/shown.go
+// shownChosen): "They chose X. ..." for her model is "You chose X. ..." for them; any other answer as it is.
+func chosenForThem(res string) string {
+	if rest, ok := strings.CutPrefix(res, "They chose "); ok {
+		return "You chose " + rest
+	}
+	return res
 }

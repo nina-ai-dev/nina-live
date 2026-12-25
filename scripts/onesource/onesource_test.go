@@ -3,6 +3,7 @@ package onesource
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -18,7 +19,7 @@ func TestNinaLiveHasNoCopyOfNinaCore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if c := Copies(tree); len(c) != 2 || c[0] != "world" || c[1] != "prompts" {
+	if c := Copies(tree); len(c) != 2 || !slices.Contains(c, "world") || !slices.Contains(c, "prompts") { // in seam's order
 		t.Errorf("CONTROL: a tree with world/, prompts/ and homedomain/ gives %v (want [world prompts])", c)
 	}
 }

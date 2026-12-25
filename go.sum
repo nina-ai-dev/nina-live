@@ -86,6 +86,8 @@ github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083 h1:0JDcvP4
 github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083/go.mod h1:YdrZ05xnooeP54y7m+/UvI23O1Td46PjWkLJu1VLObM=
 github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222140324-ac0e413fa2cd h1:6R8UbEmOis2ZbpeYPn0oLhV6PRVc/IxrHfE77MM+h5E=
 github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222140324-ac0e413fa2cd/go.mod h1:pTTCs3CMPhCpLmhnYYnJY0IWm7JH6xAhZWhRdwu2b0M=
+github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261224081731-8179fbd097b8 h1:knGiEyz5Up+wtxXjsZFO0j1xqUDjjUBsrrtc7rOyLvU=
+github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261224081731-8179fbd097b8/go.mod h1:pTTCs3CMPhCpLmhnYYnJY0IWm7JH6xAhZWhRdwu2b0M=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222125000-42df96947e29 h1:u5LbLVK9vsav+vtjJq1PkexoDSRaPGvZztJfLJUyv3o=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222125000-42df96947e29/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
 github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL47Hk=
@@ -94,6 +96,8 @@ github.com/nina-ai-dev/fsttm-live v0.0.0-20261224000613-b7cda987d063 h1:9ktcd9RO
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261224000613-b7cda987d063/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
 github.com/nina-ai-dev/nina-core v0.0.0-20261222141200-deaa2b992bb2 h1:HM9Dg5GVd+9osD5D5v1Zyc8UuURVNUZp+4M8WnA9shk=
 github.com/nina-ai-dev/nina-core v0.0.0-20261222141200-deaa2b992bb2/go.mod h1:8BK3nWI6YJVa2K7EcaraSyQnw2Jp7crI3Vg4yByV28A=
+github.com/nina-ai-dev/nina-core v0.0.0-20261225034420-c3731da7ef6a h1:GNBGgx5OCBzNySCJQURQO4fyz+C/DdiqZ5zZInku/FQ=
+github.com/nina-ai-dev/nina-core v0.0.0-20261225034420-c3731da7ef6a/go.mod h1:PMSHlrnUg2BepKmcQ8mqcdt+UeskPqfmaNBS9nPlXv8=
 github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5 h1:o7wRfZoBu15j7KzwMDbUXD9vt6R2eHDvKW6DLKHcgcA=
 github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5/go.mod h1:lkq4DzIS//kflT/Ccdx8uwUslIwE1RKsbOrssdpVc6Y=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
