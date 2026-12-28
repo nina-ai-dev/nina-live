@@ -5,7 +5,7 @@ _When:_ Make a Nina persona (a stand-in for the day) from an open character site
 
 A persona is a stand-in for Nina ("Nina is out today"): the same house, memory and rules; another
 name, face, voice and manner. She says who she is and never claims to be Nina, a real person, or to
-have a body or a past. Proposal and decisions: `~/repo/r4t/personas-research/PROPOSAL.md`; dossiers
+have a body or a past. Proposal and decisions: `~/repo/nina-ai-dev/personas-research/PROPOSAL.md`; dossiers
 beside it (a private folder, never a repo).
 
 ## 1. The source and its terms (before anything else)

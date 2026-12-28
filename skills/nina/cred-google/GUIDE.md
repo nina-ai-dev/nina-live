@@ -25,7 +25,7 @@ token, and never prints the token file.
 ## 2. The sign-in (the person, on a desktop with a browser)
 
 ```
-cd ~/repo/nina-live && go run ./cmd/nina-google-auth -client ~/Downloads/client_secret_XXXX.json
+cd ~/repo/nina-ai-dev/nina-live && go run ./cmd/nina-google-auth -client ~/Downloads/client_secret_XXXX.json
 ```
 
 It prints a Google URL. Sign in with the account whose calendar and tasks Nina keeps, and allow both scopes

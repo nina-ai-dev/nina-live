@@ -18,7 +18,11 @@ deployment or restart a service.
 | her voice | `github.com/nina-ai-dev/fsttm-live` (a Go module, pinned in go.mod) | `go get …@main` |
 | the radar | fsttm-live `cmd/radar` | `scripts/persona-build.sh` |
 
-Repos sit side by side under one root (`~/repo`): nina-live, fsttm-live, `perotheia-packages/metis-*`.
+Repos sit side by side in one workspace, `~/repo/nina-ai-dev` (a clone of every nina-ai-dev repository, on main;
+work in a `git worktree`, not by switching the clone's branch: the tester runs from its nina-testing). Beside them
+`perotheia-packages` (a link to `~/repo/perotheia-packages`); build against the toolchain CI pins:
+`nina-narratives/sitl/pinned.sh`, then `METIS_LANG_DIR=~/.cache/nina-sitl/pinned/perotheia-packages/metis-lang ./build.sh`.
+Nina's install on Pascal is `~/repo/nina-ai-dev/pascal` (nina/machine-update).
 `METIS_LANG_DIR` (default `../perotheia-packages/metis-lang`) holds the runtime and `src/metisc`.
 
 ## Commands

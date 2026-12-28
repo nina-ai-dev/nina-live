@@ -30,20 +30,20 @@ The kiosk itself (launcher, screensaver, splash: nina-kiosk's `setup.sh`), when 
 
 ## Pascal (development, from main)
 
-Its checkouts are side by side in `~/repo/pascal-main` (nina-live, nina-core, nina-kiosk, fsttm-live, nina-narratives,
-`perotheia-packages/metis-lang`, the plugins); its configs in `pascal-main/config` (no repository); her binary in
-`pascal-main/bin`; her service is the user unit `nina` (`~/.config/systemd/user/nina.service`, was `acasa-nina`).
+Its checkouts are side by side in `~/repo/nina-ai-dev/pascal` (nina-live, nina-core, nina-kiosk, fsttm-live, nina-narratives,
+`perotheia-packages/metis-lang`, the plugins); its configs in `nina-ai-dev/pascal/config` (no repository); her binary in
+`nina-ai-dev/pascal/bin`; her service is the user unit `nina` (`~/.config/systemd/user/nina.service`, was `acasa-nina`).
 
 **nina-core** holds Nina herself since the split (nina-live `ddc794c`, 2026-12-22): her persona plugin
 (`personas/nina`: character, name, voice) and her voice's protocol (`prompts/voice.md`). `config/nina.yaml` reads both
-from the nina-core checkout (`persona: ~/repo/pascal-main/nina-core/personas/nina`,
-`voice: ~/repo/pascal-main/nina-core/prompts/voice.md`), and that checkout stands at the revision nina-live's go.mod
+from the nina-core checkout (`persona: ~/repo/nina-ai-dev/pascal/nina-core/personas/nina`,
+`voice: ~/repo/nina-ai-dev/pascal/nina-core/prompts/voice.md`), and that checkout stands at the revision nina-live's go.mod
 pins (its binary is built with that module), so it moves with every update. A path that is not there is no failure at
 her start: she runs without her persona and her voice's protocol, her panel never sends her personas, and her screen
 waits its full 8 s (`FIRST_FACE_MS`) before a face (2026-12-24).
 
 ```sh
-cd ~/repo/pascal-main && git -C nina-live pull --ff-only && git -C nina-kiosk pull --ff-only
+cd ~/repo/nina-ai-dev/pascal && git -C nina-live pull --ff-only && git -C nina-kiosk pull --ff-only
 R=$(cd nina-live && go list -m -f '{{.Version}}' github.com/nina-ai-dev/nina-core | sed -E 's/.*-([0-9a-f]{12})$/\1/')
 git -C nina-core fetch -q && git -C nina-core checkout -q --detach "$R"   # the revision nina-live pins
 nina-live/scripts/persona-build.sh                  # metisc if moved, the image check, the radar
@@ -53,7 +53,7 @@ M=$PWD/perotheia-packages/metis-lang
 systemctl --user restart nina
 ```
 
-Her screens are served live from `pascal-main/nina-kiosk/ha-ui/www/nina` (`pascal.yaml`'s `static`): a pull is
+Her screens are served live from `nina-ai-dev/pascal/nina-kiosk/ha-ui/www/nina` (`pascal.yaml`'s `static`): a pull is
 enough, then a reload of the page.
 
 ## Check after
@@ -71,7 +71,8 @@ enough, then a reload of the page.
 
 | symptom | cause | fix |
 |---|---|---|
-| `activating (auto-restart)`, NRestarts climbing | Nina exits at start | `timeout 8 /opt/nina/bin/nina -config ~/.config/nina/nina.yaml` (Pascal: `~/repo/pascal-main/bin/nina -config ~/repo/pascal-main/config/nina.yaml`) shows the first error line |
+| `activating (auto-restart)`, NRestarts climbing | Nina exits at start | `timeout 8 /opt/nina/bin/nina -config ~/.config/nina/nina.yaml` (Pascal: `~/repo/nina-ai-dev/pascal/bin/nina -config ~/repo/nina-ai-dev/pascal/config/nina.yaml`) shows the first error line |
+| `error while loading shared libraries: libsherpa-onnx-c-api.so` | the Go module cache was emptied (her binary's runpath points into it) | in her nina-live: `go mod download github.com/k2-fsa/sherpa-onnx-go-linux` (the version in its go.sum), then restart; a rebuild fetches it too |
 | a package broke her | the new version | `sudo apt install ./nina-ui_PREVIOUS_arm64.deb` (from its release; up to v0.7.1, `nina-core_…`) puts the one before back; the account's files are the same |
 | "no image.json, and 2 images in build/" | a stale composition image beside the new one | the build removes superseded images now; by hand: keep only `home.image.v-$(cat image.golden)` in `catalog/domains/build/` |
 | "the composition's image (v-X) is not image.golden's" | a rules change without its hash | a nina-live change to commit (nina/persona-build), not a machine fix |

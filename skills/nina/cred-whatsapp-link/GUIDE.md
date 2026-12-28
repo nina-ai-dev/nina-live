@@ -27,7 +27,7 @@ may answer are set on the same card (her channel layer's settings).
 ## Link by QR: the command line (fallback)
 
 ```sh
-~/repo/nina-live/bin/nina-whatsapp link-qr
+~/repo/nina-ai-dev/nina-live/bin/nina-whatsapp link-qr
 ```
 
 It writes a page that follows the codes: `http://HOST:8770/nina/wa-link.html`. Open it; on the phone:
@@ -51,7 +51,7 @@ whatsapp:
   per_hour: 30
 ```
 
-Group names: her WhatsApp card lists them (or: stop Nina, `~/repo/nina-live/bin/nina-whatsapp groups`,
+Group names: her WhatsApp card lists them (or: stop Nina, `~/repo/nina-ai-dev/nina-live/bin/nina-whatsapp groups`,
 start her — two connections of one device kick each other off).
 
 ## Check

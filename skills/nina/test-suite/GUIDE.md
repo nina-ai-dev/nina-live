@@ -32,7 +32,7 @@ tests; the queue: nina-testing `QUEUE.md` (open cases, done cases and where each
 - **Go** (unit): beside the code, in the repo's style: a comment naming who asked and when, invented data, a CONTROL
   that shows the check can fail. `app`, `core`, `mobile` link her rules' runtime:
   ```sh
-  M=~/repo/pascal-main/perotheia-packages/metis-lang; RT=$M/runtime/build
+  M=~/repo/nina-ai-dev/pascal/perotheia-packages/metis-lang; RT=$M/runtime/build
   export CGO_CFLAGS="-I$M/runtime/c" CGO_LDFLAGS="-L$RT -Wl,-rpath,$RT"
   go test ./app ./core && (cd mobile && go test ./...)
   ```
