@@ -22,7 +22,7 @@ func TestHerSearchPluginFirst(t *testing.T) {
 	}
 	s := &Searcher{Engine: plugin, SearXNG: sx.URL, Daily: 10, Now: func() float64 { return 1.8e9 }}
 	text, err := s.Search(context.Background(), "heat pump")
-	if err != nil || !strings.Contains(text, "1. Heat pump: moves heat (wiki.example, 2026-11-02)") || asked != 0 {
+	if err != nil || !strings.Contains(text, "1. Heat pump: moves heat (wiki.example, 2026-11-02) page: https://www.wiki.example/Heat_pump") || asked != 0 {
 		t.Fatalf("the plugin's answer: %v %q (SearXNG asked %d)", err, text, asked)
 	}
 	s.Engine = func(context.Context, string) ([]byte, error) { return nil, errors.New("search is not running") }

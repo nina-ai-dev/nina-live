@@ -242,7 +242,7 @@ func (s *Searcher) results(query, backend string, answer []byte) (string, error)
 		top = 5
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Web results for %q (answer from them, say the source in a few words; they may be partial):\n", query)
+	fmt.Fprintf(&b, "Web results for %q (answer from them, say the source in a few words, never its page's address; they may be partial):\n", query)
 	var sites []string
 	for i, r := range d.Results {
 		if i == top {
@@ -257,7 +257,13 @@ func (s *Searcher) results(query, backend string, answer []byte) (string, error)
 		if len(r.Published) >= 10 {
 			date = ", " + r.Published[:10]
 		}
-		fmt.Fprintf(&b, "%d. %s: %s (%s%s)\n", i+1, strings.TrimSpace(r.Title), strings.Join(strings.Fields(r.Content), " "), site, date)
+		// its page's address too, never said (the source is said by its site): a task reads the page from it (the kitchen's
+		// kitchen_page; without it a task asked to keep a recipe found invented addresses, 2026-12-28)
+		page := ""
+		if strings.HasPrefix(r.URL, "http://") || strings.HasPrefix(r.URL, "https://") {
+			page = " page: " + r.URL
+		}
+		fmt.Fprintf(&b, "%d. %s: %s (%s%s)%s\n", i+1, strings.TrimSpace(r.Title), strings.Join(strings.Fields(r.Content), " "), site, date, page)
 	}
 	s.mu.Lock()
 	s.count++
