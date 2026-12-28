@@ -5,7 +5,7 @@ generalised to any name). Same voices, speeds, pitch, trimming and levels as Nin
 """
 import os, sys
 import numpy as np
-sys.path.insert(0, os.path.expanduser(os.environ.get("WAKEWORD_DIR", "~/repo/r4t/fsttm-live/scripts/wakeword")))  # fsttm-live scripts/wakeword
+sys.path.insert(0, os.path.expanduser(os.environ.get("WAKEWORD_DIR", "~/repo/nina-ai-dev/fsttm-live/scripts/wakeword")))  # fsttm-live scripts/wakeword
 import gen_clips as g
 
 NAMES = ["Nina", "Solenne", "Juliette", "Teodor", "Silas", "Elio", "Starla"]

@@ -137,7 +137,7 @@ Machines run the package, never a build; plugins come from the marketplace (mach
 | the Fire tablet, the Pixel 7 emulator | Nina Pocket is its own release: a core batch changes them only when the plan says (their plugins come with the app) | `adb -s SERIAL` only, never an unnamed device. The Fire 7 may be on a second adb server: `ANDROID_ADB_SERVER_PORT=5038 adb -s SERIAL` (its serial: `adb devices` on that server); the emulator is `emulator-5554`. Never kill an adb server: another session may own it |
 
 Pascal (the development desktop) is not a package machine: nina/machine-update's Pascal section. Bring every
-checkout it builds from to the release first, the plugins' too (`pascal-main/nina-*-plugin`: the catalog links their
+checkout it builds from to the release first, the plugins' too (`nina-ai-dev/pascal/nina-*-plugin`: the catalog links their
 packages; a stale one fails the image with an arity mismatch), metis-lang at the release's `PIN_METIS_LANG`; then
 `bin/nina` (keep the one before), `nina-plugin update`, restart.
 
