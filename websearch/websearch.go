@@ -259,11 +259,7 @@ func (s *Searcher) results(query, backend string, answer []byte) (string, error)
 		}
 		// its page's address too, never said (the source is said by its site): a task reads the page from it (the kitchen's
 		// kitchen_page; without it a task asked to keep a recipe found invented addresses, 2026-12-28)
-		page := ""
-		if strings.HasPrefix(r.URL, "http://") || strings.HasPrefix(r.URL, "https://") {
-			page = " page: " + r.URL
-		}
-		fmt.Fprintf(&b, "%d. %s: %s (%s%s)%s\n", i+1, strings.TrimSpace(r.Title), strings.Join(strings.Fields(r.Content), " "), site, date, page)
+		fmt.Fprintf(&b, "%d. %s: %s (%s%s) page: %s\n", i+1, strings.TrimSpace(r.Title), strings.Join(strings.Fields(r.Content), " "), site, date, r.URL)
 	}
 	s.mu.Lock()
 	s.count++
