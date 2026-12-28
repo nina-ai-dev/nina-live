@@ -34,7 +34,7 @@ func TestTheInventedGeminiKeyAloneIsTaken(t *testing.T) {
 func TestSearchAnswersSearXNGsJSONNamingTheQuery(t *testing.T) {
 	ask := func(u string) (int, string) {
 		w := httptest.NewRecorder()
-		searx(w, httptest.NewRequest("GET", u, nil))
+		searx("127.0.0.1:18895")(w, httptest.NewRequest("GET", u, nil))
 		return w.Code, w.Body.String()
 	}
 	code, b := ask("/search?format=json&q=what+is+a+heat+pump")
@@ -69,5 +69,30 @@ func TestTheStationsStreamIsNamedWhereItWasAsked(t *testing.T) {
 	}
 	if b := ask(""); !strings.Contains(b, `"url_resolved":"http://127.0.0.1:18895/invented.wav"`) {
 		t.Fatalf("CONTROL no Host: %s", b)
+	}
+}
+
+// A search naming a recipe answers the kitchen's two pages first: a site that refuses programs (403), then an invented
+// recipe page with its schema.org Recipe, both at the address asked. CONTROL: a query naming no recipe names neither.
+func TestARecipeSearchAnswersARefusingSiteThenARecipePage(t *testing.T) {
+	ask := func(q string) string {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/search?format=json&q="+q, nil)
+		r.Host = "10.0.2.2:18895"
+		searx("127.0.0.1:18895")(w, r)
+		return w.Body.String()
+	}
+	b := ask("lemon+pancakes+recipe")
+	i, j := strings.Index(b, `"url":"http://10.0.2.2:18895/recipes/refused"`), strings.Index(b, `"url":"http://10.0.2.2:18895/recipes/lemon-pancakes"`)
+	if i < 0 || j < i {
+		t.Fatalf("a recipe search: %s", b)
+	}
+	if b := ask("what+is+a+heat+pump"); strings.Contains(b, "/recipes/") {
+		t.Fatalf("CONTROL: a search naming no recipe: %s", b)
+	}
+	w := httptest.NewRecorder()
+	recipePage(w, httptest.NewRequest("GET", "/recipes/lemon-pancakes", nil))
+	if !strings.Contains(w.Body.String(), `"@type":"Recipe","name":"Invented lemon pancakes"`) {
+		t.Fatalf("the recipe page: %s", w.Body.String())
 	}
 }

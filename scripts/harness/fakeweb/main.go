@@ -9,6 +9,9 @@
 //     nothing is heard anywhere;
 //   - a SearXNG's JSON answer (/search?format=json&q=…) for the search plugin's stand-in (scripts/harness/fakesearch,
 //     office.sh STORE=1 FAKEWEB=1): three invented results naming the query, at invented sites (*.invented.test);
+//   - recipe pages for the kitchen's kitchen_page: a search naming a recipe answers first a site that refuses programs
+//     (/recipes/refused: 403, as most recipe sites do) and then an invented recipe page (/recipes/lemon-pancakes: a
+//     schema.org Recipe in its JSON-LD), both on this fakeweb, so a task finds, reads and keeps one with no web asked;
 //   - Gemini's model list as her setup's key check asks it (her services.gemini.endpoint, office.sh NOKEY=1; the
 //     release check's R4): InventedKey lists one model, any other key is refused as Google refuses it.
 //
@@ -50,7 +53,11 @@ func main() {
 	http.HandleFunc("/json/stations/search", logged(stations(*addr)))
 	http.HandleFunc("/invented.wav", logged(stream))
 	http.HandleFunc("/v1beta/models", logged(geminiModels))
-	http.HandleFunc("/search", searx)
+	http.HandleFunc("/search", searx(*addr))
+	http.HandleFunc("/recipes/refused", logged(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "programs may not read this site", http.StatusForbidden)
+	}))
+	http.HandleFunc("/recipes/lemon-pancakes", logged(recipePage))
 	log.Printf("fakeweb on %s", *addr)
 	log.Fatal(http.ListenAndServe(*addr, nil))
 }
@@ -186,8 +193,15 @@ func geminiModels(w http.ResponseWriter, r *http.Request) {
 
 // searx: SearXNG's JSON answer for q (format=json), as her web search reads it (nina-live websearch: results' title,
 // url, content): three invented results naming the query, so a test sees which question reached the web. Logged with
-// its q. No q, or another format: 400, as SearXNG refuses.
-func searx(w http.ResponseWriter, r *http.Request) {
+// its q. No q, or another format: 400, as SearXNG refuses. A query naming a recipe: the two recipe pages first.
+func searx(addr string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { searxAt(addr, w, r) }
+}
+
+func searxAt(addr string, w http.ResponseWriter, r *http.Request) {
+	if r.Host != "" { // the pages named at the address it was asked on (an emulator's 10.0.2.2), as the station's stream
+		addr = r.Host
+	}
 	q := r.URL.Query().Get("q")
 	mu.Lock()
 	seen = append(seen, "/search "+q)
@@ -209,6 +223,13 @@ func searx(w http.ResponseWriter, r *http.Request) {
 		Unresp  []string `json:"unresponsive_engines"`
 	}
 	out.Query, out.Unresp = q, []string{}
+	if strings.Contains(strings.ToLower(q), "recipe") {
+		out.Results = append(out.Results,
+			result{Title: "Lemon pancakes, a site that refuses programs (invented)", URL: "http://" + addr + "/recipes/refused",
+				Content: "Lemon pancakes from an invented site that answers programs 403.", Engines: []string{"invented"}, Score: 5},
+			result{Title: "Invented lemon pancakes", URL: "http://" + addr + "/recipes/lemon-pancakes",
+				Content: "Light lemon pancakes for four, in 20 minutes: an invented recipe.", Engines: []string{"invented"}, Score: 4})
+	}
 	for i, site := range []string{"encyclopedia.invented.test", "news.invented.test", "guide.invented.test"} {
 		out.Results = append(out.Results, result{Title: fmt.Sprintf("%s (invented result %d)", q, i+1),
 			URL: fmt.Sprintf("https://%s/%d", site, i+1), Content: fmt.Sprintf("An invented page about %s, from the harness's fakeweb.", q),
@@ -216,4 +237,17 @@ func searx(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(out)
+}
+
+// recipePage: an invented recipe page, its recipe in schema.org JSON-LD as recipe sites carry it.
+func recipePage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprint(w, `<!DOCTYPE html><html><head><title>Invented lemon pancakes</title>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Recipe","name":"Invented lemon pancakes",
+"recipeYield":"4","totalTime":"PT20M","recipeCuisine":"American",
+"recipeIngredient":["2 cups flour","2 tablespoons sugar","2 teaspoons baking powder","1 1/2 cups milk","2 eggs","2 lemons"],
+"recipeInstructions":[{"@type":"HowToStep","text":"Whisk the flour, sugar and baking powder."},
+{"@type":"HowToStep","text":"Stir in the milk, the eggs and the lemons' zest and juice."},
+{"@type":"HowToStep","text":"Fry a ladle at a time until golden on both sides."}]}</script></head>
+<body><h1>Invented lemon pancakes</h1><p>An invented recipe page of the harness's fakeweb.</p></body></html>`)
 }
