@@ -92,6 +92,8 @@ github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261227214340-08cb00dd00ae h1:WqBnTRiVqBgh4l3obQqBpectLVKpm5oMxwCZ1B3tURU=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261227214340-08cb00dd00ae/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261228075037-da73cdbc6032 h1:09JDDsVQioPwg2veZc/L2aVr79cut/oqwMdyQ24y5FA=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261228075037-da73cdbc6032/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
 github.com/nina-ai-dev/nina-core v0.0.0-20261225042942-a02447bb9890 h1:d9YzAblvRU35QgRzopHxoNOWRSQrvWZE3tjK7CnFg9E=
 github.com/nina-ai-dev/nina-core v0.0.0-20261225042942-a02447bb9890/go.mod h1:PMSHlrnUg2BepKmcQ8mqcdt+UeskPqfmaNBS9nPlXv8=
 github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5 h1:o7wRfZoBu15j7KzwMDbUXD9vt6R2eHDvKW6DLKHcgcA=
