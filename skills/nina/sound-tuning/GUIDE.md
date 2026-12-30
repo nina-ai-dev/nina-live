@@ -100,6 +100,15 @@ room (floor), while she speaks a long answer (her echo), while the person talks 
   −46 dBFS and was thrown away as `vad_noise`: test the wake word with the person's voice there. Her canceller leaves
   her echo at −83 median, but her first half second of each reply leaks (up to −20): those onsets are ignored
   (`barge_onset_ignored`) and her own words come back as `echo`, dropped.
+- **The laptop's own speaker is no judge of wake words (2026-12-30, the car's bench Pi, ReSpeaker array).** Names
+  played from it woke her about 1 in 4 ("Nina." alone 1/4, "Nina, …" 1/4, only one of four test voices ever), while a
+  person in the room woke her at once. One take recorded both ends: the stream left PulseAudio whole (its monitor
+  scored 0.96 and the spotter hit), and all four raw microphones, before any of the array's processing, scored
+  0.02–0.17 with no hit. The speaker loses ~10 dB of the voice's fundamental (80–250 Hz), but that loss, and a room
+  of RT60 0.5 s on top, applied to clean clips still wake her 11–12 of 12. So the cause in that path (its own speaker
+  processing, distortion, placement) is not established. The noon "Stop." count there (2 of 8) came through the same
+  speaker: it says nothing of her either. Judge wake and stop words with a real voice or a proper speaker near the
+  array, and keep any recording until the analysis is finished.
 - **"Her last words are cut"**: read the log before changing anything. `reply_done.said` whole and a recording of the
   speakers (`parec -d <sink>.monitor`) that fades out means the end was played; a `cut` with `heard_s` < `written_s`
   stopped her. Of Pascal's 37 cuts in a week, 32 played nothing (`heard_s` 0); the audible ones were barge-ins, one of
