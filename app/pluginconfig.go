@@ -41,13 +41,21 @@ import (
 type ConfigField struct {
 	Key      string `yaml:"key" json:"key"`
 	Label    string `yaml:"label" json:"label"`
-	Kind     string `yaml:"kind" json:"kind"` // url | text | secret
+	Kind     string `yaml:"kind" json:"kind"` // url | text | secret | switch (its value "on" or "off": her settings' checkbox)
 	Help     string `yaml:"help" json:"help,omitempty"`
 	Default  string `yaml:"default" json:"default,omitempty"`
 	Required bool   `yaml:"required" json:"required,omitempty"`
 }
 
 var configKey = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+
+// configKinds: the kinds of setting her settings' card draws (nina-kiosk nina-cards.js); switchValues: what a switch
+// may hold (none: its default)
+var (
+	configKinds  = map[string]bool{"url": true, "text": true, "secret": true, "switch": true}
+	switchValues = map[string]bool{"": true, "on": true, "off": true}
+	kindValues   = map[string]map[string]bool{"switch": switchValues}
+)
 
 // configFields reads a plugin's declared settings from its plugin.yaml (none: no card); a field with a bad key or
 // kind is left out.
@@ -60,7 +68,7 @@ func configFields(dir string) []ConfigField {
 	}
 	var out []ConfigField
 	for _, f := range m.Config {
-		if !configKey.MatchString(f.Key) || (f.Kind != "url" && f.Kind != "text" && f.Kind != "secret") {
+		if !configKey.MatchString(f.Key) || !configKinds[f.Kind] {
 			continue
 		}
 		if f.Label == "" {
@@ -158,6 +166,9 @@ func savePluginConfig(name string, fields []ConfigField, values map[string]strin
 	}
 	for k, v := range values {
 		f, v := known[k], strings.TrimSpace(v)
+		if only := kindValues[f.Kind]; only != nil && !only[v] { // a switch: on or off
+			return fmt.Errorf("%s: on or off", f.Label)
+		}
 		switch f.Kind {
 		case "secret":
 			p := filepath.Join(dir, k)

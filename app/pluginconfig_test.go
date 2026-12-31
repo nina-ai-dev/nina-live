@@ -220,3 +220,27 @@ config:
 		t.Fatalf("another plugin was given her YouTube key: %v", list[0].Config)
 	}
 }
+
+func TestASwitchSetting(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "plug")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte(`name: camera
+config:
+  - {key: camera, label: "Nina may use the camera", kind: switch, default: "off"}
+`), 0o644)
+	_, cards := withPluginConfig([]Plugin{{Name: "camera", Path: dir}})
+	if len(cards) != 1 || len(cards[0].Fields) != 1 || cards[0].Fields[0].Kind != "switch" {
+		t.Fatalf("cards: %+v", cards)
+	}
+	if _, err := configAction(cards, `{"plugin":"camera","values":{"camera":"maybe"}}`); err == nil {
+		t.Fatal("a switch took maybe")
+	}
+	if _, err := configAction(cards, `{"plugin":"camera","values":{"camera":"on"}}`); err != nil {
+		t.Fatal(err)
+	}
+	if c := PluginConfig("camera"); c["camera"] != "on" {
+		t.Fatalf("PluginConfig: %v", c)
+	}
+}
