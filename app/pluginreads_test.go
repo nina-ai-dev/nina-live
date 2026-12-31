@@ -34,7 +34,7 @@ func fakeModule(t *testing.T, name, tools string) Plugin {
 func TestAPluginsReadIsHerVoicesOwn(t *testing.T) {
 	host := fakeModule(t, "host", "    - {name: host_temperature, description: \"How warm the machine is.\", read: true, input_schema: {type: object, properties: {}}}\n    - {name: host_reboot, description: \"Restart it.\"}\n")
 	dup := fakeModule(t, "feeds", "    - {name: news, description: \"Taken.\", read: true}\n")
-	got := pluginReads([]Plugin{host, dup}, func() *procs { return nil }, func(n string) bool { return n == "news" })
+	got := pluginReads([]Plugin{host, dup}, func() *procs { return nil }, func(n string) bool { return n == "news" }, nil)
 	if len(got) != 1 || got[0].Name != "host_temperature" || !got[0].Bound || got[0].Domain != "host" {
 		t.Fatalf("reads: %+v", got)
 	}
@@ -55,7 +55,7 @@ func TestAPluginsReadIsHerVoicesOwn(t *testing.T) {
 // package's card while its rules are loaded. CONTROL: a tool of no plugin's is offered either way.
 func TestAPluginsToolsAreOfferedWhileItIsOn(t *testing.T) {
 	tuya := fakeModule(t, "tuya", "    - {name: tuya_devices, description: \"The devices.\", read: true}\n")
-	reads := pluginReads([]Plugin{tuya}, func() *procs { return nil }, nil)
+	reads := pluginReads([]Plugin{tuya}, func() *procs { return nil }, nil, nil)
 	if len(reads) != 1 || reads[0].Name != "tuya_devices" {
 		t.Fatalf("a plugin turned off has no read to turn on: %+v", reads)
 	}
@@ -248,5 +248,45 @@ func TestAddedReadsAreReadsToHerGate(t *testing.T) {
 	}
 	if tl.Funcs["kitchen_stock"] == nil || len(tl.Decls) != 1 {
 		t.Fatalf("her voice's tools: %+v", tl)
+	}
+}
+
+// "Please take my picture" is her voice's own deed (the user, 2026-12-31: "do the synchronous tool call ... and keep
+// Nina in the loop"): a tool marked voice is hers, Asked and no read, its deed judged by her rules (its ontology.yaml's
+// tie) before the plugin is called. CONTROLS: refused by her rules, the plugin is never reached; a voice tool with no
+// tie, or with no judge to tie it, is not hers.
+func TestAVoiceDeedIsHersAndJudged(t *testing.T) {
+	cam := fakeModule(t, "camera", "    - {name: camera_photo, description: \"Take a photo.\", voice: true}\n    - {name: camera_loose, description: \"Untied.\", voice: true}\n")
+	os.WriteFile(filepath.Join(cam.Path, "ontology.yaml"), []byte("ontology: nina_ontology\ntools:\n  camera_photo: {deed: add, class: record}\n"), 0o644)
+	var judged []string
+	refuse := ""
+	reached := 0
+	deed := func(plugin, dir string, t tasks.Tool) []tasks.Tool {
+		t.Call = func(context.Context, map[string]any) (string, string) { reached++; return "done", "kept" } // the plugin
+		judge := func(_ context.Context, plugin, tool, deed, class string, _ dialoguegate.Said) (func(bool), string) {
+			judged = append(judged, tool+" "+deed+" "+class)
+			return func(bool) {}, refuse
+		}
+		return tied(plugin, dir, []tasks.Tool{t}, judge, nil, nil, func(string, ...any) {})
+	}
+	got := pluginReads([]Plugin{cam}, func() *procs { return nil }, nil, deed)
+	if len(got) != 1 || got[0].Name != "camera_photo" || got[0].Bound || !got[0].Asked {
+		t.Fatalf("her voice deeds: %+v", got)
+	}
+	if !strings.Contains(got[0].Description, "yours to make in your turn") {
+		t.Fatalf("its words: %q", got[0].Description)
+	}
+	if st, text := got[0].Call(context.Background(), map[string]any{}); st != "done" || text != "kept" || reached != 1 {
+		t.Fatalf("admitted: %s %q (reached %d)", st, text, reached)
+	}
+	if len(judged) != 1 || judged[0] != "camera_photo add record" {
+		t.Fatalf("judged: %v", judged)
+	}
+	refuse = "nobody said yes"
+	if st, text := got[0].Call(context.Background(), map[string]any{}); st != "refused" || text != refuse || reached != 1 {
+		t.Fatalf("refused: %s %q (reached %d)", st, text, reached)
+	}
+	if none := pluginReads([]Plugin{cam}, func() *procs { return nil }, nil, nil); len(none) != 0 {
+		t.Fatalf("no judge, no deed of her voice's: %+v", none)
 	}
 }

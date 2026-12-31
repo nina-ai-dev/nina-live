@@ -24,13 +24,25 @@ import (
 
 	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/tasks"
+
+	"github.com/nina-ai-dev/nina-live/wasmplug"
 )
+
+// A plugin may mark a deed of its own voice: true (the user, 2026-12-31: "please take my picture" was handed to her
+// tasks, and she said she would ask, then told a note later; "do the synchronous tool call ... and keep Nina in the
+// loop"): her voice calls it herself and says what became of it in the same turn. It is no read: her rules judge its
+// deed first (its ontology.yaml's tie, the judge her tasks' calls have, a doubt held for the person's yes), and her
+// gate takes it as a request (Asked, not Bound: the person's words back it).
+
+// deedTier: a plugin's voice deed wrapped by its ontology.yaml's tie (tied, with her rules' judge): none when its tie
+// is missing or it is no deed.
+type deedTier func(plugin, dir string, t tasks.Tool) []tasks.Tool
 
 // pluginReads: the reads of the listed plugins, those turned off too, in plugin then tool order; a name another tool of
 // hers has already (taken) is not given again. Each is offered to her voice only while its plugin is on (pluginsOn):
 // one turned on while she runs is hers from her next turn, with no start of hers again (the user, 2026-12-20: a
 // plugin's tools go with the plugin on, not with it installed).
-func pluginReads(listed []Plugin, procsOf func() *procs, taken func(string) bool) []tasks.Tool {
+func pluginReads(listed []Plugin, procsOf func() *procs, taken func(string) bool, deed deedTier) []tasks.Tool {
 	var out []tasks.Tool
 	seen := map[string]bool{}
 	for _, p := range listed {
@@ -42,14 +54,38 @@ func pluginReads(listed []Plugin, procsOf func() *procs, taken func(string) bool
 			continue
 		}
 		for _, t := range proc.Tools {
-			if !t.Read || t.Name == "" || seen[t.Name] || (taken != nil && taken(t.Name)) {
+			if t.Name == "" || seen[t.Name] || (taken != nil && taken(t.Name)) {
 				continue
 			}
-			seen[t.Name] = true
-			out = append(out, pluginRead(p.Name, t.Name, t.Description, t.Schema, procsOf))
+			if v := pluginVoiceTool(p.Name, expand(p.Path), t, procsOf, deed); v != nil {
+				seen[t.Name] = true
+				out = append(out, *v)
+			}
 		}
 	}
 	return out
+}
+
+// pluginVoiceTool: a plugin's tool as her voice's own, a read or a voice deed (tied by deed); nil: neither, or a deed with
+// no tie.
+func pluginVoiceTool(plugin, dir string, t wasmplug.Tool, procsOf func() *procs, deed deedTier) *tasks.Tool {
+	if t.Read {
+		r := pluginRead(plugin, t.Name, t.Description, t.Schema, procsOf)
+		return &r
+	}
+	if !t.Voice || deed == nil {
+		return nil
+	}
+	r := pluginRead(plugin, t.Name, t.Description, t.Schema, procsOf)
+	r.Description = strings.TrimSpace(t.Description) + " (A deed of " + plugin + "'s, yours to make in your turn: " +
+		"call it yourself, never hand it over, and say what became of it; your rules judge it first.)"
+	ts := deed(plugin, dir, r)
+	if len(ts) != 1 {
+		return nil
+	}
+	v := ts[0]
+	v.Bound, v.Asked = false, true // a deed: the person's words back it (her gate), never a read's free pass
+	return &v
 }
 
 // pluginRead: one read of plugin name's, her voice's: its answer said as it comes.

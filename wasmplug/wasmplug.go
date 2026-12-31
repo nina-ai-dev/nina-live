@@ -39,6 +39,9 @@ type Tool struct {
 	Schema      map[string]any `yaml:"input_schema" json:"inputSchema"`
 	// Read: it only reads, and is her voice's own read too, with no task (app/pluginreads.go); not served over MCP
 	Read bool `yaml:"read" json:"-"`
+	// Voice: a deed her voice makes herself, in her turn, its answer awaited there (app/pluginreads.go): judged by her
+	// rules as her tasks' calls are (its ontology.yaml's deed), and by her gate as a request; her tasks keep it too
+	Voice bool `yaml:"voice" json:"-"`
 }
 
 // Config is how a module is loaded.

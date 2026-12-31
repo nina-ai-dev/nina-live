@@ -583,7 +583,7 @@ func (m *marketUI) wireReads(name string, proc Process, ok bool) string {
 	if m.readsNow != nil {
 		have := m.readsNow()
 		for _, t := range proc.Tools {
-			if t.Read && !have[t.Name] {
+			if (t.Read || t.Voice) && !have[t.Name] {
 				missing = true
 				break
 			}

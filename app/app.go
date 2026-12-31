@@ -804,7 +804,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	reads = append(reads, k.MemoryTool())
 	// her plugins' reads (pluginreads.go): a tool a plugin marks read: true is her voice's own, with no task; given
 	// her voice only (her tasks have the plugin's tools as they are)
-	pr := pluginReads(runtimePlugins, procsOf, toolNames(reads))
+	// and a plugin's voice deeds (voice: true): her voice's own, their deeds judged by her rules as her tasks' are
+	deedOf := func(plugin, dir string, t tasks.Tool) []tasks.Tool {
+		return tied(plugin, dir, []tasks.Tool{t}, k.JudgeDeedIn, nil, nil, stdlog.Printf, k.HoldDoubted)
+	}
+	pr := pluginReads(runtimePlugins, procsOf, toolNames(reads), deedOf)
 	for _, t := range pr {
 		a.voiceReads[t.Name] = true
 	}
@@ -1082,8 +1086,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 			a.readsMu.Lock()
 			var ts []tasks.Tool
 			for _, t := range proc.Tools {
-				if t.Read && t.Name != "" && !a.voiceReads[t.Name] && !a.voiceHave[t.Name] {
-					ts = append(ts, pluginRead(name, t.Name, t.Description, t.Schema, procsOf))
+				if t.Name == "" || a.voiceReads[t.Name] || a.voiceHave[t.Name] {
+					continue
+				}
+				if v := pluginVoiceTool(name, proc.dir, t, procsOf, deedOf); v != nil {
+					ts = append(ts, *v)
 				}
 			}
 			a.readsMu.Unlock()

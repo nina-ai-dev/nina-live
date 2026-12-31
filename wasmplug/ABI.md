@@ -171,6 +171,13 @@ module:
     - {name: tuya_sensors, description: "…", input_schema: {type: object}}
 ```
 
+Each tool is her tasks'. Two marks make one her voice's own too, called in her turn with its answer awaited there:
+
+- `read: true`: it only reads (app/pluginreads.go); no rule is asked.
+- `voice: true`: a deed she makes herself ("please take my picture"), with no task: her rules judge it first by its
+  `ontology.yaml` tie, as a task's call, and her gate takes it as the person's request. Keep it quick: she is silent
+  while it runs.
+
 ## Sizes to check
 
 Each plugin's module size and its cost in a Nina-sized process (the wasm-mem probe with 150 MB live), recorded in its

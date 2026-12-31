@@ -69,6 +69,8 @@ type Process struct {
 	// Wasm: its code as a WASM module in her process (plugin.yaml module: {wasm: x.wasm}, the file at its bin/):
 	// modules.go
 	Wasm string `yaml:"wasm"`
+	// dir: where its plugin is installed (pluginProcess's root): its ontology.yaml, for a voice deed's tie
+	dir string
 	// Tools: a module's MCP tools (name, description, input_schema): Nina serves MCP for it (wasmplug/ABI.md)
 	Tools   []wasmplug.Tool `yaml:"tools"`
 	MCP     bool            `yaml:"mcp"`
@@ -112,7 +114,7 @@ func pluginProcess(root string) (Process, string, bool, error) {
 	}
 	if m.Module != nil && m.Module.Wasm != "" { // a module in her process
 		p := *m.Module
-		p.Exec, p.Provides, p.Attention = "", m.Provides, m.Attention
+		p.Exec, p.Provides, p.Attention, p.dir = "", m.Provides, m.Attention, root
 		p.Provides.Media = providesMedia(p)
 		if strings.ContainsAny(p.Wasm, `/\`) || !strings.HasSuffix(p.Wasm, ".wasm") {
 			return p, "", true, fmt.Errorf("module wasm %q: a file name in its bin/, ending .wasm", p.Wasm)
