@@ -6,8 +6,11 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
+
+	"github.com/nina-ai-dev/nina-live/setup"
 )
 
 // AccessSource is a sign-in's access tokens: refreshed by the source as they near their end; Forget drops the one it
@@ -58,3 +61,21 @@ func signInToken(ctx context.Context, name string, renew bool) (string, error) {
 	}
 	return s.AccessToken(ctx)
 }
+
+// geminiSignIn is her Gemini API key as a sign-in (token facility `gemini`): a module that names it gets the key,
+// read from her key files at each ask (the first with one), so a key her setup writes later is taken.
+type geminiSignIn []string
+
+func (g geminiSignIn) AccessToken(context.Context) (string, error) {
+	for _, f := range g {
+		if f == "" {
+			continue
+		}
+		if k := setup.ReadKey(f); k != "" {
+			return k, nil
+		}
+	}
+	return "", errors.New("no Gemini key yet (her setup makes one)")
+}
+
+func (geminiSignIn) ForgetAccess() {}

@@ -156,6 +156,9 @@ func answerInto(m api.Module, resp *http.Response, outP, outCap uint64, what str
 func (p *Plugin) fHTTP(ctx context.Context, m api.Module, st []uint64) {
 	outP, outCap := st[2], st[3]
 	r, err := request(ctx, view(m, st[0], st[1]))
+	if err == nil {
+		err = p.bodyFile(r)
+	}
 	if err != nil {
 		st[0] = uint64(int64(refuse(m, outP, outCap, "http: "+plain(err))))
 		return
@@ -457,4 +460,46 @@ func (p *Plugin) fHome(_ context.Context, m api.Module, st []uint64) {
 
 func (p *Plugin) fLog(_ context.Context, m api.Module, st []uint64) {
 	p.c.Log.Write(append(bytes.Clone(view(m, st[0], st[1])), '\n'))
+}
+
+// bodyFile: a request with the header Nina-Body-File: NAME (hers, never sent) has its body's {{file}} replaced by the
+// base64 of its data file NAME (a camera's still into a model's JSON), or, with no {{file}} in it, the file itself
+// as its body: a picture sent, never in the module's memory.
+func (p *Plugin) bodyFile(r *http.Request) error {
+	name := r.Header.Get("Nina-Body-File")
+	if name == "" {
+		return nil
+	}
+	r.Header.Del("Nina-Body-File")
+	f, err := p.dataFile(name)
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return errors.New("its file " + strconv.Quote(name) + ": " + plainFileErr(err))
+	}
+	body, _ := io.ReadAll(r.Body)
+	if i := bytes.Index(body, []byte("{{file}}")); i >= 0 {
+		enc := make([]byte, base64.StdEncoding.EncodedLen(len(b)))
+		base64.StdEncoding.Encode(enc, b)
+		body = append(append(append([]byte{}, body[:i]...), enc...), body[i+len("{{file}}"):]...)
+	} else {
+		body = b
+	}
+	r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
+	r.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
+	return nil
+}
+
+// plainFileErr: a file's error without its path (her folders stay out of a module's answer).
+func plainFileErr(err error) string {
+	if errors.Is(err, os.ErrNotExist) {
+		return "none"
+	}
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return pe.Err.Error()
+	}
+	return err.Error()
 }

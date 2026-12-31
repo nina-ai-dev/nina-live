@@ -90,6 +90,15 @@ func (p *Plugin) fHost(_ context.Context, m api.Module, st []uint64) {
 		i32res(st, give(m, st[2], st[3], []byte(p.keepRunning(strings.TrimSpace(strings.TrimPrefix(q, "keep running"))))))
 		return
 	}
+	if q == "camera" || strings.HasPrefix(q, "camera ") { // the device's camera (camera.go)
+		b, err := p.camera(strings.TrimSpace(strings.TrimPrefix(q, "camera")))
+		if err != nil {
+			i32res(st, refuse(m, st[2], st[3], "host: camera: "+err.Error()))
+		} else {
+			i32res(st, give(m, st[2], st[3], b))
+		}
+		return
+	}
 	if b, err, ok := scanQuery(q); ok { // the local network's services of a type (scan.go)
 		if err != nil {
 			i32res(st, refuse(m, st[2], st[3], err.Error()))
@@ -99,7 +108,7 @@ func (p *Plugin) fHost(_ context.Context, m api.Module, st []uint64) {
 		return
 	}
 	if q != "temperature" {
-		i32res(st, refuse(m, st[2], st[3], "host: it answers temperature, keep running, stay running, scan, scanned"))
+		i32res(st, refuse(m, st[2], st[3], "host: it answers temperature, keep running, stay running, scan, scanned, camera"))
 		return
 	}
 	warmest, zones, err := HostTemperature(hostSys)
