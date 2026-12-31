@@ -46,8 +46,11 @@ type Tool struct {
 
 // Config is how a module is loaded.
 type Config struct {
-	Name  string            // the plugin's name (its log lines)
-	Data  string            // its data folder: its settings are its file "config" there
+	Name string // the plugin's name (its log lines)
+	Data string // its data folder: its settings are its file "config" there
+	// Shown: her screens' folder of plugins' pictures (camera show: NAME.jpg), served at /plugin-shown/ to her
+	// household's screens only; "": none shown
+	Shown string
 	Env   map[string]string // its environment
 	Tools []Tool            // its MCP tools
 	// Routes: Nina's own calls that reach its nina_ui besides its card's /ui/…: a path ending in "/" is a prefix

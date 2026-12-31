@@ -143,6 +143,11 @@ func servePlugins(blocks map[string]yaml.Node, dir, ws string, some bool) error 
 		}
 	}
 	static["/personas/"] = filepath.Join(filepath.Dir(dir), "personas-web") // the personas' faces (personas.go)
+	// a plugin's picture on her screens (wasmplug camera show: the photo just taken), her household's only
+	static["/plugin-shown/"] = filepath.Join(filepath.Dir(dir), "plugins-shown")
+	if g, has := web["guests"]; has {
+		denyGuests(web, g, "/plugin-shown/")
+	}
 	web["static"] = static
 	var out yaml.Node
 	if err := out.Encode(web); err != nil {

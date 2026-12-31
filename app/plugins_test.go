@@ -72,7 +72,7 @@ func TestPluginCards(t *testing.T) {
 	}
 	n = blocks["web"]
 	n.Decode(&guarded)
-	if g := guarded.Guests; !slices.Equal(g.Deny, []string{"/records/", "/metis/"}) || !slices.Equal(g.Open, []string{"local"}) {
+	if g := guarded.Guests; !slices.Equal(g.Deny, []string{"/records/", "/metis/", "/plugin-shown/"}) || !slices.Equal(g.Open, []string{"local"}) {
 		t.Errorf("guests: %+v", g)
 	}
 	v := pluginsView(ps)

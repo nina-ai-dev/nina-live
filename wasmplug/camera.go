@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -69,6 +70,39 @@ func (p *Plugin) camera(op string) ([]byte, error) {
 			return nil, errors.New("not removed: " + plainFileErr(err))
 		}
 		return json.Marshal(map[string]any{"file": name})
+	case strings.HasPrefix(op+" ", "show "):
+		return p.show(strings.TrimSpace(strings.TrimPrefix(op, "show")))
 	}
-	return nil, errors.New("it answers camera, camera shot FILE, camera keep FILE NEW, camera drop FILE")
+	return nil, errors.New("it answers camera, camera shot FILE, camera keep FILE NEW, camera drop FILE, camera show [FILE]")
+}
+
+// show: a photo of its data folder on her screens (its card's <img>): copied as the one picture it shows, NAME.jpg
+// in her shown folder (Config.Shown: served to her household's screens, never to a guest's); none named, that one
+// taken away. Her events and her log never carry the picture.
+func (p *Plugin) show(name string) ([]byte, error) {
+	if p.c.Shown == "" {
+		return nil, errors.New("her screens show no plugin's picture here")
+	}
+	to := filepath.Join(p.c.Shown, p.c.Name+".jpg")
+	if name == "" {
+		if err := os.Remove(to); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, errors.New("not taken away: " + plainFileErr(err))
+		}
+		return json.Marshal(map[string]any{"shown": ""})
+	}
+	f, err := p.dataFile(name)
+	if err != nil {
+		return nil, err
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return nil, errors.New("not shown: " + plainFileErr(err))
+	}
+	if err := os.MkdirAll(p.c.Shown, 0o700); err != nil {
+		return nil, errors.New("not shown: " + plainFileErr(err))
+	}
+	if err := p.write(to, b); err != nil {
+		return nil, errors.New("not shown: " + plainFileErr(err))
+	}
+	return json.Marshal(map[string]any{"shown": "/plugin-shown/" + p.c.Name + ".jpg"})
 }

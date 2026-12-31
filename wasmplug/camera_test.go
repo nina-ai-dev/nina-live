@@ -100,3 +100,31 @@ func TestNinaTimeout(t *testing.T) {
 		t.Fatal("a timeout with no header")
 	}
 }
+
+// The photo just taken is shown on her screens (the user, 2026-12-31: "shown in the camera card"): copied as the one
+// picture the plugin shows, under her shown folder; none named, taken away. CONTROLS: with no shown folder nothing is
+// shown; a name leading out of its data folder is refused.
+func TestCameraShow(t *testing.T) {
+	d, shown := t.TempDir(), filepath.Join(t.TempDir(), "plugins-shown")
+	os.WriteFile(filepath.Join(d, "me.jpg"), []byte("jpg"), 0o600)
+	if _, err := (&Plugin{c: Config{Name: "camera", Data: d}}).camera("show me.jpg"); err == nil {
+		t.Fatal("shown with no shown folder")
+	}
+	p := &Plugin{c: Config{Name: "camera", Data: d, Shown: shown}}
+	b, err := p.camera("show me.jpg")
+	if err != nil || !strings.Contains(string(b), `"/plugin-shown/camera.jpg"`) {
+		t.Fatalf("show: %s %v", b, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(shown, "camera.jpg")); string(got) != "jpg" {
+		t.Fatalf("shown: %q", got)
+	}
+	if _, err := p.camera("show ../x.jpg"); err == nil {
+		t.Fatal("a file out of its folder shown")
+	}
+	if _, err := p.camera("show"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(shown, "camera.jpg")); !os.IsNotExist(err) {
+		t.Fatalf("still shown: %v", err)
+	}
+}

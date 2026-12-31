@@ -118,7 +118,7 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 		chatIn = func(msg string) (string, error) { return s.P().chatIn(name, msg) }
 	}
 	var loaded atomic.Pointer[wasmplug.Plugin] // for its confirmations' answers (confirm.go), once loaded
-	m, err := wasmplug.Load(ctx, wasm, wasmplug.Config{Name: s.name, Data: s.data, Env: own, Log: w, Cache: moduleCache,
+	m, err := wasmplug.Load(ctx, wasm, wasmplug.Config{Name: s.name, Data: s.data, Shown: shownDir(s.data), Env: own, Log: w, Cache: moduleCache,
 		Confirm: s.P().confirmFor(s.name, loaded.Load),
 		Tools:   s.proc.Tools, Routes: routes, Chat: chatIn, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) },
 		Home:  func(q string) ([]byte, error) { return s.P().askHome(q) },
@@ -167,4 +167,12 @@ func (p *procs) tasteNow() taste.Client {
 		return nil
 	}
 	return t
+}
+
+// shownDir: her screens' folder of plugins' pictures, beside plugins-data (plugins-shown, served at /plugin-shown/).
+func shownDir(data string) string {
+	if data == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(filepath.Dir(data)), "plugins-shown")
 }
