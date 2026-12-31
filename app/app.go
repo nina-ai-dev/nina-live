@@ -531,7 +531,11 @@ func New(ctx context.Context, c Config, b Backends) (*App, error) {
 	voiceKey, tasksKey := dcfg.Key, tasksKeyFile(c, dcfg.Key) // as her config names them: where her setup writes them
 	// her Gemini key, for a module that names the sign-in gemini (the camera's scene: a picture told in words): her
 	// voice's key file, else her tasks' where they are on Google (geminiFile's choice, her setup's)
-	UseSignIn("gemini", geminiSignIn{geminiFile(c, voiceKey), geminiFile(c, "")})
+	gm := []string{c.Tasks.Model}
+	for _, f := range c.Tasks.Fallback {
+		gm = append(gm, f.Model)
+	}
+	UseSignIn("gemini", geminiSignIn{files: []string{geminiFile(c, voiceKey), geminiFile(c, "")}, models: slices.DeleteFunc(gm, func(m string) bool { return m == "" })})
 	setupOnly, voiceOff := resolveGeminiKeys(&c, &dcfg.Key, liveVoice(dcfg.Models.Mind))
 	if voiceOff {
 		stdlog.Printf("no voice key (%s): her tasks' key alone, her voice off (her microphone off for this start)", voiceKey)

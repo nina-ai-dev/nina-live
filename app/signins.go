@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/nina-ai-dev/nina-live/setup"
@@ -63,11 +64,13 @@ func signInToken(ctx context.Context, name string, renew bool) (string, error) {
 }
 
 // geminiSignIn is her Gemini API key as a sign-in (token facility `gemini`): a module that names it gets the key,
-// read from her key files at each ask (the first with one), so a key her setup writes later is taken.
-type geminiSignIn []string
+// read from her key files at each ask (the first with one), so a key her setup writes later is taken; and her tasks'
+// models in order (`gemini models`: her tasks' model, then their fallbacks), tried in turn by a module whose ask one
+// refuses (the camera's still told in words).
+type geminiSignIn struct{ files, models []string }
 
 func (g geminiSignIn) AccessToken(context.Context) (string, error) {
-	for _, f := range g {
+	for _, f := range g.files {
 		if f == "" {
 			continue
 		}
@@ -79,3 +82,16 @@ func (g geminiSignIn) AccessToken(context.Context) (string, error) {
 }
 
 func (geminiSignIn) ForgetAccess() {}
+
+func (g geminiSignIn) Models() []string { return g.models }
+
+// signInModels: a sign-in's models in order, comma-separated ("" none: the token facility's `NAME models`).
+func signInModels(name string) string {
+	signInMu.Lock()
+	s := signIns[name]
+	signInMu.Unlock()
+	if m, ok := s.(interface{ Models() []string }); ok {
+		return strings.Join(m.Models(), ",")
+	}
+	return ""
+}

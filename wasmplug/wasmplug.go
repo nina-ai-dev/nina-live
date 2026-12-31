@@ -64,6 +64,9 @@ type Config struct {
 	// Project: the project a sign-in's calls count on (Google's x-goog-user-project: the person's own, her setup's
 	// tasks project), by name; "" none known (the token facility's `NAME project`; nil: none). token.go
 	Project func(name string) string
+	// Models: a sign-in's models in order, comma-separated (her Gemini: her tasks' model, then their fallbacks); ""
+	// none (the token facility's `NAME models`; nil: none). token.go
+	Models func(name string) string
 	// SignIns: the sign-ins it may ask Token for (plugin.yaml module: signin:); their files in its data folder
 	// (NAME-token.json) are refused to its data_get
 	SignIns []string

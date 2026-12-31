@@ -18,14 +18,17 @@ import (
 	"github.com/tetratelabs/wazero/api"
 )
 
+// tokenOpts: what may follow a sign-in's name
+var tokenOpts = map[string]bool{"": true, "renew": true, "project": true, "models": true}
+
 // token(name, out) → n: an access token of the sign-in name ("google"), or why not ("not signed in to Google", "…
 // needs you to sign in again"): her words, never a secret.
 func (p *Plugin) fToken(ctx context.Context, m api.Module, st []uint64) {
 	outP, outCap := st[2], st[3]
 	spec := strings.TrimSpace(string(view(m, st[0], st[1])))
 	name, opt, _ := strings.Cut(spec, " ")
-	if name == "" || opt != "" && opt != "renew" && opt != "project" {
-		i32res(st, refuse(m, outP, outCap, "token: NAME, NAME renew or NAME project"))
+	if name == "" || !tokenOpts[opt] {
+		i32res(st, refuse(m, outP, outCap, "token: NAME, NAME renew, NAME project or NAME models"))
 		return
 	}
 	if p.c.Token == nil {
@@ -34,6 +37,14 @@ func (p *Plugin) fToken(ctx context.Context, m api.Module, st []uint64) {
 	}
 	if !slices.Contains(p.c.SignIns, name) {
 		i32res(st, refuse(m, outP, outCap, "token: its plugin.yaml names no sign-in "+name+" (module: signin: ["+name+"])"))
+		return
+	}
+	if opt == "models" { // its models in order, comma-separated: no secret, 0 bytes when none is known
+		ms := ""
+		if p.c.Models != nil {
+			ms = p.c.Models(name)
+		}
+		i32res(st, give(m, outP, outCap, []byte(ms)))
 		return
 	}
 	if opt == "project" { // the project its calls count on: no secret, 0 bytes when none is known

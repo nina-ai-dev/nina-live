@@ -244,3 +244,20 @@ config:
 		t.Fatalf("PluginConfig: %v", c)
 	}
 }
+
+func TestHerGeminiModelsForPlugins(t *testing.T) {
+	d := t.TempDir()
+	key := filepath.Join(d, "gemini.key")
+	os.WriteFile(key, []byte("AIza-test\n"), 0o600)
+	UseSignIn("gemini", geminiSignIn{files: []string{"", key}, models: []string{"gemini-4-hydrogen", "gemini-3.8-flash"}})
+	defer UseSignIn("gemini", nil)
+	if k, err := signInToken(t.Context(), "gemini", false); err != nil || k != "AIza-test" {
+		t.Fatalf("the key: %q %v", k, err)
+	}
+	if m := signInModels("gemini"); m != "gemini-4-hydrogen,gemini-3.8-flash" {
+		t.Fatalf("models: %q", m)
+	}
+	if m := signInModels("google"); m != "" {
+		t.Fatalf("google's models: %q", m)
+	}
+}
