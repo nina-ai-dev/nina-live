@@ -144,7 +144,11 @@ func servePlugins(blocks map[string]yaml.Node, dir, ws string, some bool) error 
 	}
 	static["/personas/"] = filepath.Join(filepath.Dir(dir), "personas-web") // the personas' faces (personas.go)
 	// a plugin's picture on her screens (wasmplug camera show: the photo just taken), her household's only
-	static["/plugin-shown/"] = filepath.Join(filepath.Dir(dir), "plugins-shown")
+	shown := filepath.Join(filepath.Dir(dir), "plugins-shown")
+	if err := os.MkdirAll(shown, 0o700); err != nil { // served only if there at her start (fsttm-live staticFiles)
+		return err
+	}
+	static["/plugin-shown/"] = shown
 	if g, has := web["guests"]; has {
 		denyGuests(web, g, "/plugin-shown/")
 	}

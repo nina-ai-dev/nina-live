@@ -56,6 +56,9 @@ func TestPluginCards(t *testing.T) {
 	if web.Addr != "127.0.0.1:8770" || web.Static["/nina/"] != "/srv/nina" || web.Static["/plugins/"] != webDir || web.Static["/metis/"] != ws {
 		t.Errorf("served: %+v", web)
 	}
+	if st, err := os.Stat(web.Static["/plugin-shown/"]); err != nil || !st.IsDir() { // served only if there at her start
+		t.Errorf("her shown pictures' folder: %v", err)
+	}
 	if web.Guests != nil {
 		t.Errorf("CONTROL: no guests block, none made (it would guard her panel): %+v", web)
 	}
