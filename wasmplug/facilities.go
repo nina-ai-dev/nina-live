@@ -159,6 +159,12 @@ func (p *Plugin) fHTTP(ctx context.Context, m api.Module, st []uint64) {
 	if err == nil {
 		err = p.bodyFile(r)
 	}
+	if err == nil {
+		var cancel context.CancelFunc
+		if r, cancel = shorter(r); cancel != nil {
+			defer cancel()
+		}
+	}
 	if err != nil {
 		st[0] = uint64(int64(refuse(m, outP, outCap, "http: "+plain(err))))
 		return
@@ -502,4 +508,20 @@ func plainFileErr(err error) string {
 		return pe.Err.Error()
 	}
 	return err.Error()
+}
+
+// shorter: a request with the header Nina-Timeout: SECONDS (hers, never sent) waits at most that long, within her own
+// limit (a plugin trying one model after another, each its share of the call's time).
+func shorter(r *http.Request) (*http.Request, context.CancelFunc) {
+	v := r.Header.Get("Nina-Timeout")
+	if v == "" {
+		return r, nil
+	}
+	r.Header.Del("Nina-Timeout")
+	secs, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || secs <= 0 {
+		return r, nil
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(secs)*time.Second)
+	return r.WithContext(ctx), cancel
 }

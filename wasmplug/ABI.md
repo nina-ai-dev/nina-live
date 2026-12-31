@@ -50,7 +50,7 @@ card's `plugin_call` reaches its `/ui/…` alone, so a card cannot forge her ans
 
 | import | what |
 |---|---|
-| `http(req, out) → status<<32 \| n` | an HTTP request (TLS, certificates, HTTP/2, timeouts: Nina's). req: `METHOD URL\n` + `Header: value\n`… + `\n` + body. out: the response body. The header `Nina-Body-File: NAME` (hers, not sent) takes its data file NAME into the body: the base64 of it in place of the body's `{{file}}`, else the file as the body (a camera's still to a model, never in the module's memory). |
+| `http(req, out) → status<<32 \| n` | an HTTP request (TLS, certificates, HTTP/2, timeouts: Nina's). req: `METHOD URL\n` + `Header: value\n`… + `\n` + body. out: the response body. The header `Nina-Body-File: NAME` (hers, not sent) takes its data file NAME into the body: the base64 of it in place of the body's `{{file}}`, else the file as the body (a camera's still to a model, never in the module's memory). The header `Nina-Timeout: SECONDS` (hers, not sent) waits at most that long, within her own limit. |
 | `json(doc, path, out) → n` | a value in a JSON document: path `a.b.3.c`; a string comes unquoted, anything else as its JSON; `path#` is the count of an array or object's members. Missing: failure. |
 | `config_get(out) → n` | its settings as it last saved them (bytes it chose; none: 0). Nina keeps them in its data folder, mode 600. |
 | `config_set(in) → n` | saves its settings, atomically. |

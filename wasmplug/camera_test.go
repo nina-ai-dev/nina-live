@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCameraQueries(t *testing.T) {
@@ -83,4 +84,19 @@ func TestBodyFile(t *testing.T) {
 		t.Fatalf("a missing file: %v", err)
 	}
 	_ = http.MethodPost
+}
+
+func TestNinaTimeout(t *testing.T) {
+	r, _ := request(context.Background(), []byte("GET https://example.invalid/\nNina-Timeout: 7\n\n"))
+	r2, cancel := shorter(r)
+	if cancel == nil || r2.Header.Get("Nina-Timeout") != "" {
+		t.Fatal("no timeout taken")
+	}
+	defer cancel()
+	if d, ok := r2.Context().Deadline(); !ok || time.Until(d) > 7*time.Second {
+		t.Fatalf("deadline %v %v", d, ok)
+	}
+	if _, c := shorter(r2); c != nil {
+		t.Fatal("a timeout with no header")
+	}
 }
