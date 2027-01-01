@@ -23,7 +23,7 @@ require (
 require github.com/warthog618/go-gpiocdev v0.10.0 // indirect
 
 require (
-	github.com/nina-ai-dev/nina-core v0.0.0-20261225042942-a02447bb9890
+	github.com/nina-ai-dev/nina-core v0.0.0-20270101125217-c4621e97658e
 	github.com/sky-valley/pi v1.6.32 // indirect
 )
 

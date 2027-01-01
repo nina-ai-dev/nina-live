@@ -951,7 +951,6 @@ MECH1	dialoguegate/gate.go | Gate.Wrap | switch | switch k
 MECH2	dialoguegate/gate.go | Gate.Wrap | test | p.Kind != "observation"
 MECH1	dialoguegate/gate.go | Gate.Wrap | test | name == "delegate"
 X8	dialoguegate/gate.go | Gate.holdFor | limit | 15 * time.Second
-NAR	dialoguegate/gate.go | refusal | list | map[string]string{ "no person's turn": "Nobody asked for this in this turn: do not act on news alone; say it, and let the person decide.", "no act": "Say what t…
 MECH2	dialoguegate/gate.go | deed | test | p.Kind == "answer"
 MECH2	dialoguegate/gate.go | onceKey | test | p.Kind == "answer"
 MECH1	escalate/escalate.go | Host.Tick | list | []string{"free", "busy", "full"}
@@ -1412,3 +1411,30 @@ MECH2	world/world.go | World.Apply | test | ev.Kind == "settle"
 MECH2	world/world.go | World.holds | test | ev.Kind == "settle"
 MECH2	world/world.go | World.holds | test | ev.Kind == "ha_state"
 MECH2	world/world.go | key | switch | switch ev.Kind
+## revisor: nina-core a02447bb..c4621e9 (1 January 2027)
+MECH1	core/attention.go | Core.ItFor | test | how == "shown"
+MECH1	core/attention.go | Core.Shown | test | k.pointing.how == "rang"
+MECH1	core/attention.go | Core.attend | test | how != "shown"
+MECH1	core/attention.go | Core.attend | test | how == "shown"
+MECH1	core/attention.go | Core.comeBack | test | w.how != "shown"
+MECH1	core/attention.go | pointingLine | test | how == "shown"
+MECH2	core/loop.go | Core.ConsiderTool | test | status == "error"
+MECH2	core/member.go | Core.memberFinish | test | edge == "unreachable"
+M9	core/readings.go | Core.hostReadings | test | n == "at"
+M9	core/readings.go | Core.hostReadings | test | n == "at"
+M9	core/readings.go | Core.hostReadings | test | n == "at"
+M9	core/readings.go | Core.hostReadings | test | n == "going_on"
+M9	core/readings.go | Core.hostReadings | test | n == "level_by"
+M9	core/readings.go | Core.hostReadings | test | n == "level_is"
+M9	core/readings.go | Core.hostReadings | test | n == "still"
+M9	core/readings.go | Core.hostReadings | test | n == "still"
+M9	core/readings.go | Core.hostReadings | test | n == "still"
+M9	core/readings.go | Core.hostReadings | test | n == "suspected"
+M9	core/readings.go | Core.hostReadings | test | n == "unread"
+MECH2	core/verdict.go | Core.memberVerdict | switch | switch edge
+MECH2	core/verdict.go | Core.portVerdict | test | c.Status == "confirmed"
+MECH2	core/verdict.go | Core.portVerdict | test | c.Status == "failed"
+MECH2	core/verdict.go | Core.portVerdict | test | edge == "done"
+MECH2	dialoguegate/gate.go | Gate.Wrap | test | p.Kind != "observation"
+X8	dialoguegate/once.go | Gate.backOf | limit | 15 * time.Second
+MECH2	dialoguegate/once.go | carried.did | test | st != "error"

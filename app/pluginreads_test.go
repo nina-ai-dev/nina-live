@@ -290,3 +290,37 @@ func TestAVoiceDeedIsHersAndJudged(t *testing.T) {
 		t.Fatalf("no judge, no deed of her voice's: %+v", none)
 	}
 }
+
+// How often one wish may call a tool is its plugin's own word (the user, 2027-01-01: one "take my photo" took two and was
+// then told that none was taken): once: true reaches her voice's tool, her gate and her tasks' tools. CONTROL: a tool
+// that says nothing of it may be called again.
+func TestAToolSaysThatOneWishIsOneCall(t *testing.T) {
+	cam := fakeModule(t, "camera", "    - {name: camera_photo, description: \"Take a photo.\", voice: true, once: true}\n    - {name: camera_scene, description: \"Look.\", read: true}\n")
+	if once := onceOf(cam.Path); !once["camera_photo"] || once["camera_scene"] {
+		t.Fatalf("her tasks' tools: %v", once)
+	}
+	calls := map[string]int{}
+	deed := func(_, _ string, t tasks.Tool) []tasks.Tool { return []tasks.Tool{t} }
+	reads := pluginReads([]Plugin{cam}, func() *procs { return nil }, nil, deed)
+	if len(reads) != 2 {
+		t.Fatalf("her voice's: %+v", reads)
+	}
+	for i := range reads {
+		name := reads[i].Name
+		reads[i].Call = func(context.Context, map[string]any) (string, string) { calls[name]++; return "done", name + " did it" }
+	}
+	g := dialoguegate.New(true, nil)
+	tl := gateTools(readsTools(reads), g, nil, reads...)
+	g.Observe(map[string]any{"ev": "turn", "turn": "1", "text": "Nina, take my photo."})
+	var last map[string]any
+	for _, e := range []string{"take my photo", "my photo", "a photo of us two"} {
+		last = tl.Funcs["camera_photo"](context.Background(), map[string]any{"act": "request", "evidence": e})
+		tl.Funcs["camera_scene"](context.Background(), map[string]any{})
+	}
+	if text, _ := last["text"].(string); calls["camera_photo"] != 1 || last["status"] != "done" || !strings.HasPrefix(text, "camera_photo did it") {
+		t.Fatalf("one wish, one photo, and it was taken: %v %v", calls, last)
+	}
+	if calls["camera_scene"] != 3 {
+		t.Fatalf("CONTROL: a look may be made again: %v", calls)
+	}
+}

@@ -82,7 +82,14 @@ func gateTools(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core, reads ...ta
 type noDeeds struct {
 	mu    sync.RWMutex
 	bound map[string]bool
+	once  map[string]bool // those one wish calls once (their plugin's once: true), the gate's Once
 	k     *core.Core
+}
+
+func (n *noDeeds) isOnce(tool string) bool {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	return n.once[tool]
 }
 
 func (n *noDeeds) check(tool string, args map[string]any) bool {
@@ -96,7 +103,7 @@ func (n *noDeeds) add(reads ...tasks.Tool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	for _, r := range reads {
-		n.bound[r.Name] = r.Bound
+		n.bound[r.Name], n.once[r.Name] = r.Bound, r.Once
 	}
 }
 
@@ -121,13 +128,13 @@ func gateToolsLive(t dialogue.Tools, g *dialoguegate.Gate, k *core.Core, reads .
 	if g == nil {
 		return t, nil
 	}
-	nd := &noDeeds{bound: map[string]bool{}, k: k}
+	nd := &noDeeds{bound: map[string]bool{}, once: map[string]bool{}, k: k}
 	asked := map[string]bool{}
 	for _, r := range reads {
 		asked[r.Name] = r.Asked
 	}
 	nd.add(reads...)
-	g.NoDeed = nd.check
+	g.NoDeed, g.Once = nd.check, nd.isOnce
 	// consider (core/loop.go) asks nothing of a device, but what it says of the world is kept as the person's word: it
 	// goes through the same door as a request, so it is said in a person's turn, backed by their words, and claimed and
 	// judged in the gate's journal like everything else she takes from a turn.

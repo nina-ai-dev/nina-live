@@ -71,12 +71,14 @@ func pluginReads(listed []Plugin, procsOf func() *procs, taken func(string) bool
 func pluginVoiceTool(plugin, dir string, t wasmplug.Tool, procsOf func() *procs, deed deedTier) *tasks.Tool {
 	if t.Read {
 		r := pluginRead(plugin, t.Name, t.Description, t.Schema, procsOf)
+		r.Once = t.Once
 		return &r
 	}
 	if !t.Voice || deed == nil {
 		return nil
 	}
 	r := pluginRead(plugin, t.Name, t.Description, t.Schema, procsOf)
+	r.Once = t.Once
 	r.Description = strings.TrimSpace(t.Description) + " (A deed of " + plugin + "'s, yours to make in your turn: " +
 		"call it yourself, never hand it over, and say what became of it; your rules judge it first.)"
 	ts := deed(plugin, dir, r)
@@ -86,6 +88,19 @@ func pluginVoiceTool(plugin, dir string, t wasmplug.Tool, procsOf func() *procs,
 	v := ts[0]
 	v.Bound, v.Asked = false, true // a deed: the person's words back it (her gate), never a read's free pass
 	return &v
+}
+
+// onceOf: the tools of a plugin that one wish calls once (its manifest's once: true).
+func onceOf(dir string) map[string]bool {
+	out := map[string]bool{}
+	if proc, _, ok, _ := pluginProcess(dir); ok {
+		for _, t := range proc.Tools {
+			if t.Once {
+				out[t.Name] = true
+			}
+		}
+	}
+	return out
 }
 
 // pluginRead: one read of plugin name's, her voice's: its answer said as it comes.

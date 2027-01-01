@@ -42,6 +42,9 @@ type Tool struct {
 	// Voice: a deed her voice makes herself, in her turn, its answer awaited there (app/pluginreads.go): judged by her
 	// rules as her tasks' calls are (its ontology.yaml's deed), and by her gate as a request; her tasks keep it too
 	Voice bool `yaml:"voice" json:"-"`
+	// Once: one wish is one call (the user, 2027-01-01: a photo; a search may be made again): a further call for the same
+	// wish, her voice's or a task's, is given the first one's answer (nina-core dialoguegate/once.go, tasks.Tool.Once)
+	Once bool `yaml:"once" json:"-"`
 }
 
 // Config is how a module is loaded.

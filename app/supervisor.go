@@ -330,7 +330,9 @@ func (s *plugSup) listTools(ctx context.Context, gen int) {
 	p := s.P()
 	ts := p.dial(ctx, s.name, "http://"+s.addr+"/mcp")
 	out := make([]tasks.Tool, 0, len(ts))
+	once := onceOf(expand(s.pl.Path))
 	for _, t := range ts {
+		t.Once = once[t.Name]
 		call := t.Call
 		t.Call = func(ctx context.Context, args map[string]any) (string, string) {
 			s.mu.Lock()

@@ -178,6 +178,11 @@ Each tool is her tasks'. Two marks make one her voice's own too, called in her t
   `ontology.yaml` tie, as a task's call, and her gate takes it as the person's request. Keep it quick: she is silent
   while it runs.
 
+A third says how often one wish may call it, for her voice and her tasks alike; no rule is asked about it:
+
+- `once: true`: one wish, one call (a photo). A further call for the same wish is not made: it is given the first one's
+  answer. A first that was refused or failed leaves the wish open. With none said it may be called again (a search).
+
 ## Sizes to check
 
 Each plugin's module size and its cost in a Nina-sized process (the wasm-mem probe with 150 MB live), recorded in its
