@@ -500,3 +500,67 @@ func workspaceOf(c Config) string {
 	}
 	return filepath.Join(filepath.Dir(expand(c.Log)), "metis")
 }
+
+// cardForTool: p's card for its tool (see livePlugins.toolCard), nil when its cards.json's tools map names it not.
+func cardForTool(p plugin, tool string) map[string]any {
+	if len(p.Cards) == 0 {
+		return nil
+	}
+	var c struct {
+		Title    string         `json:"title"`
+		Modules  []string       `json:"modules"`
+		Home     [][]any        `json:"home"`
+		Expanded []any          `json:"expanded"`
+		Tools    map[string]any `json:"tools"`
+		Pages    []struct {
+			Path  string  `json:"path"`
+			Title string  `json:"title"`
+			Cards [][]any `json:"cards"`
+		} `json:"pages"`
+	}
+	if json.Unmarshal(p.Cards, &c) != nil {
+		return nil
+	}
+	page, ok := c.Tools[tool].(string) // a string: the page it brings up ("home" her Home); null or an intent map: none here
+	if !ok || page == "" {
+		return nil
+	}
+	var el []any
+	switch {
+	case len(c.Expanded) >= 1:
+		el = c.Expanded
+	case len(c.Home) > 0 && len(c.Home[0]) >= 1:
+		el = c.Home[0]
+	default:
+		for _, pg := range c.Pages {
+			if pg.Path == page && len(pg.Cards) > 0 && len(pg.Cards[0]) >= 1 {
+				el = pg.Cards[0]
+			}
+		}
+	}
+	if len(el) == 0 {
+		return nil
+	}
+	tag, _ := el[0].(string)
+	conf := map[string]any{}
+	if len(el) > 1 {
+		if m, ok := el[1].(map[string]any); ok {
+			for k, v := range m {
+				conf[k] = v
+			}
+		}
+	}
+	conf["expanded"] = true
+	if tag == "" {
+		return nil
+	}
+	mods := make([]any, len(c.Modules))
+	for i, m := range c.Modules {
+		mods[i] = p.Web + m
+	}
+	title := c.Title
+	if title == "" {
+		title = p.Name
+	}
+	return map[string]any{"plugin": p.Name, "title": title, "sub": "", "scene": "info", "tag": tag, "conf": conf, "modules": mods}
+}

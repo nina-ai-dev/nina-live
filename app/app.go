@@ -1494,7 +1494,11 @@ func (a *App) Start(ctx context.Context) error {
 			L.Append(now(), "gate", "claim", "", "", map[string]any{"turn": words, "said": said, "claim": what}, 1)
 		}}
 	}
-	go logDialogue(ctx, d, L, k.Floor, k.Woke, a.gate, claim, func(words string, taken func()) (bool, string) {
+	var toolCard func(string) map[string]any // a plugin tool's card over her face (guests.Maker.Plugin)
+	if a.live != nil {
+		toolCard = a.live.toolCard
+	}
+	go logDialogue(ctx, d, L, k.Floor, k.Woke, a.gate, claim, toolCard, func(words string, taken func()) (bool, string) {
 		return k.ConfirmSaysTaken(core.ViaRoom, words, taken)
 	})
 	if keep := backupKeep(c); keep > 0 { // her memory copied each day
@@ -1883,11 +1887,12 @@ func voiceStrain(kind string, e map[string]any) {
 
 // logDialogue writes the dialogue's events to the log (stream dialog) and indexes what was
 // heard and said for recall.
-func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func(), g *dialoguegate.Gate, claim *claims, person func(words string, taken func()) (bool, string)) {
+func logDialogue(ctx context.Context, d *dialogue.Dialogue, L *nlog.Log, floor func(string), woke func(), g *dialoguegate.Gate, claim *claims, toolCard func(string) map[string]any, person func(words string, taken func()) (bool, string)) {
 	ch, cancel := d.Subscribe()
 	defer cancel()
 	// her tools' cards, made here and put in the record her screens share (guests: the qt-view design, step 5b)
 	cards := guests.New(func(f map[string]any) { d.Log("screen_set", f) }, nil)
+	cards.Plugin = toolCard
 	quietOf(d.Prefs().Narration, "her settings at start") // as it stands (the world keeps it only when it changed)
 	asleep := true                                        // the voice logs wake for every line typed; a conversation opens only from her sleep
 	for {

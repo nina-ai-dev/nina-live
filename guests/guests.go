@@ -62,6 +62,10 @@ func (w Write) Fields() map[string]any {
 type Maker struct {
 	write func(map[string]any)
 	now   func() time.Time
+	// Plugin: a plugin's card for one of its tools (its cards.json tools map: the tool brings its card up), as a guest's
+	// fields (kind "plugin": its name, its web part, the element and its conf), nil none. The user, 2027-01-01: "even in
+	// the portrait mode all other plugin have to open their card over the Nina image".
+	Plugin func(tool string) map[string]any
 
 	mu      sync.Mutex
 	stage   string         // what her stage shows (the record's stg.what), from the screen events
@@ -101,6 +105,9 @@ func (m *Maker) Observe(e map[string]any) {
 func (m *Maker) tool(e map[string]any) *Write {
 	name, _ := e["name"].(string)
 	scene := Scenes[name]
+	if scene == "" && m.Plugin != nil {
+		return m.plugin(name, e)
+	}
 	if scene == "" || scene == "glow" || scene == "air" {
 		return nil
 	}
@@ -170,6 +177,28 @@ func (m *Maker) tool(e map[string]any) *Write {
 		m.explain = g
 	}
 	return &Write{Open: scene, Put: map[string]map[string]any{scene: g}}
+}
+
+// plugin: a plugin tool's card, in the plugin's own slot (its name), opened: its card draws what the tool did (its own
+// events and calls), so the guest carries only which card it is. A tool that failed or was refused opens nothing.
+func (m *Maker) plugin(name string, e map[string]any) *Write {
+	g := m.Plugin(name)
+	if g == nil {
+		return nil
+	}
+	if status, _ := result(e["result"]); status == "error" || status == "refused" {
+		return nil
+	}
+	args, _ := e["args"].(map[string]any)
+	if args == nil {
+		args = map[string]any{}
+	}
+	out := map[string]any{"kind": "plugin", "at": m.now().UnixMilli(), "tool": name, "args": args}
+	for k, v := range g {
+		out[k] = v
+	}
+	key := "plugin:" + str(g["plugin"])
+	return &Write{Open: key, Put: map[string]map[string]any{key: out}}
 }
 
 // explained: her explanation on the card her narrate tool opened, when it still waits (3 minutes).

@@ -40,6 +40,21 @@ func (l *livePlugins) view() any {
 	return pluginsView(l.plugins)
 }
 
+// toolCard: the card a plugin's tool brings up, as her core's guest (guests.Maker.Plugin): the plugin whose cards.json
+// tools map names the tool, its web part, its title and the element to draw: its expanded slot, else its first Home
+// card opened large (expanded: true), else the first card of the page the tool names. nil: no plugin's tool.
+func (l *livePlugins) toolCard(tool string) map[string]any {
+	l.mu.Lock()
+	ps := l.plugins
+	l.mu.Unlock()
+	for _, p := range ps {
+		if g := cardForTool(p, tool); g != nil {
+			return g
+		}
+	}
+	return nil
+}
+
 func (l *livePlugins) settingsNow() []pluginSettings {
 	l.mu.Lock()
 	defer l.mu.Unlock()

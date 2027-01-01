@@ -131,3 +131,30 @@ func TestTheExplanationsCard(t *testing.T) {
 		t.Errorf("filled after 3 minutes: %v", *got)
 	}
 }
+
+// A plugin's tool brings its card over her face (the user, 2027-01-01: "even in the portrait mode all other plugin have
+// to open their card over the Nina image"): the card the plugin gives for it, in its own slot, opened. CONTROL: a tool
+// of no plugin's, and a plugin's tool refused, open nothing.
+func TestAPluginToolOpensItsCard(t *testing.T) {
+	var got []map[string]any
+	m := New(func(f map[string]any) { got = append(got, f) }, func() time.Time { return time.UnixMilli(1000) })
+	m.Plugin = func(tool string) map[string]any {
+		if tool != "camera_photo" {
+			return nil
+		}
+		return map[string]any{"plugin": "camera", "title": "Camera", "tag": "nina-camera-card", "conf": map[string]any{"expanded": true}}
+	}
+	m.Observe(map[string]any{"ev": "tool", "name": "other_tool", "result": map[string]any{"status": "done"}})
+	m.Observe(map[string]any{"ev": "tool", "name": "camera_photo", "result": map[string]any{"status": "refused"}})
+	if len(got) != 0 {
+		t.Fatalf("opened: %v", got)
+	}
+	m.Observe(map[string]any{"ev": "tool", "name": "camera_photo", "args": map[string]any{"album": "Nina Photos"}, "result": map[string]any{"status": "done"}})
+	if len(got) != 1 || got[0]["openGuest"] != "plugin:camera" {
+		t.Fatalf("not opened: %v", got)
+	}
+	g := got[0]["put"].(map[string]any)["plugin:camera"].(map[string]any)
+	if g["kind"] != "plugin" || g["tag"] != "nina-camera-card" || g["tool"] != "camera_photo" {
+		t.Fatalf("its guest: %v", g)
+	}
+}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/nina-ai-dev/nina-core/tasks"
 	registry "github.com/nina-ai-dev/nina-live/plugin"
 	"os"
@@ -262,3 +263,22 @@ func TestOffIsOffItsGoPartToo(t *testing.T) {
 type offFake struct{ appFake }
 
 func (offFake) Name() string { return "t-off-albums" }
+
+// cardForTool: the card a plugin's tool brings up: its expanded slot, else its Home card opened large, else its page's
+// first card; a tool its tools map names not (or names null) brings none.
+func TestCardForTool(t *testing.T) {
+	p := plugin{Name: "camera", Web: "/plugins/camera/", Cards: json.RawMessage(`{"title":"Camera","modules":["camera-card.js"],
+		"home":[["nina-camera-card",{"size":"s"}]],"tools":{"camera_photo":"home","camera_album":null}}`)}
+	g := cardForTool(p, "camera_photo")
+	if g == nil || g["tag"] != "nina-camera-card" || g["conf"].(map[string]any)["expanded"] != true || g["conf"].(map[string]any)["size"] != "s" ||
+		g["modules"].([]any)[0] != "/plugins/camera/camera-card.js" || g["title"] != "Camera" {
+		t.Fatalf("%v", g)
+	}
+	if cardForTool(p, "camera_album") != nil || cardForTool(p, "camera_scene") != nil {
+		t.Fatal("a card for a tool that names none")
+	}
+	p.Cards = json.RawMessage(`{"pages":[{"path":"visitor","cards":[["nina-visitor-card",{}]]}],"tools":{"visitor_form":"visitor"}}`)
+	if g := cardForTool(p, "visitor_form"); g == nil || g["tag"] != "nina-visitor-card" || g["title"] != "camera" {
+		t.Fatalf("its page's card: %v", g)
+	}
+}
