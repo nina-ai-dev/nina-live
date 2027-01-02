@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -163,6 +164,9 @@ type Config struct {
 	Dial    Dialer       // nil: the network
 	TLS     *tls.Config  // nil: the system's roots
 	Deliver func(s *Sock, k Kind, payload []byte)
+	// Stream, when set, is the socket's connection instead of a websocket at the spec's URL: a plain stream (a
+	// service's, wasmplug stream.go), its frames len24 (required), Noise and the rest as on a websocket.
+	Stream func(ctx context.Context) (net.Conn, error)
 }
 
 // Sock is one socket.
@@ -197,6 +201,9 @@ type Sock struct {
 func Dial(spec *Spec, cfg Config) (*Sock, error) {
 	if cfg.Deliver == nil {
 		return nil, errors.New("sock: no one to deliver to")
+	}
+	if cfg.Stream != nil && (!spec.Len24 || spec.Text || spec.Codec != Raw) {
+		return nil, errors.New("sock: a plain stream's frames are len24, raw bytes")
 	}
 	s := &Sock{spec: spec, cfg: cfg, wake: make(chan struct{}, 1),
 		enc: node.NewTranscoder(MaxFrame), dec: node.NewTranscoder(MaxFrame)}
@@ -244,7 +251,16 @@ func (s *Sock) signal() {
 func (s *Sock) run(ctx context.Context) {
 	defer s.wg.Done()
 	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	w, err := dialWS(dctx, s.spec.URL, s.spec.Header, s.cfg.Dial, s.cfg.TLS)
+	var w *ws
+	var err error
+	if s.cfg.Stream != nil {
+		var c net.Conn
+		if c, err = s.cfg.Stream(dctx); err == nil {
+			w = rawStream(c)
+		}
+	} else {
+		w, err = dialWS(dctx, s.spec.URL, s.spec.Header, s.cfg.Dial, s.cfg.TLS)
+	}
 	cancel()
 	if err != nil {
 		s.end(err)

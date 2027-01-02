@@ -9,7 +9,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
+	"net"
 	"strconv"
 
 	"github.com/tetratelabs/wazero/api"
@@ -119,7 +121,7 @@ func (p *Plugin) deliver(s modSocket, k sock.Kind, b []byte) {
 
 func (p *Plugin) sockOf(st []uint64) modSocket { return p.s.byID[uint32(st[0])] }
 
-// wsOf is a websocket by its id (the Noise handshake is a websocket's; a service's stream has none).
+// wsOf is a Noise-capable socket by its id: a websocket, or a service's stream in len24 frames (a line's has none).
 func (p *Plugin) wsOf(st []uint64) *sock.Sock {
 	s, _ := p.s.byID[uint32(st[0])].(*sock.Sock)
 	return s
@@ -150,49 +152,7 @@ func (p *Plugin) fSockOpen(_ context.Context, m api.Module, st []uint64) {
 		i32res(st, refuse(m, st[2], st[3], what+": "+err.Error()))
 		return
 	}
-	cfg := sock.Config{Dial: p.s.dial, TLS: p.s.tls, Deliver: func(s *sock.Sock, k sock.Kind, b []byte) { p.deliver(s, k, b) }}
-	var pl *pulled
-	if pull {
-		pl = &pulled{ch: make(chan pullEvent, pullQueue), done: make(chan struct{})}
-		f := pulledDeliver(pl)
-		cfg.Deliver = func(_ *sock.Sock, k sock.Kind, b []byte) { f(k, b) }
-	}
-	if spec.Noise {
-		w, err := p.store()
-		if err != nil {
-			i32res(st, refuse(m, st[2], st[3], what+": its store: "+err.Error()))
-			return
-		}
-		h := heldStatic{w.ring, []byte(spec.NoiseKey)}
-		var pub [32]byte
-		if err := h.Public(&pub); err != nil {
-			i32res(st, refuse(m, st[2], st[3], what+": its Noise-Key "+spec.NoiseKey+": "+err.Error()))
-			return
-		}
-		cfg.Static = h
-	}
-	if p.s.byID == nil {
-		p.s.byID, p.s.ids = map[uint32]modSocket{}, map[modSocket]uint32{}
-	}
-	p.s.next++
-	id := p.s.next
-	s, err := sock.Dial(spec, cfg)
-	if err != nil {
-		if pl != nil {
-			close(pl.done)
-		}
-		i32res(st, refuse(m, st[2], st[3], what+": "+err.Error()))
-		return
-	}
-	// its first event waits for this call's lock, so it finds it registered
-	p.s.byID[id], p.s.ids[s] = s, id
-	if pl != nil {
-		if p.s.pull == nil {
-			p.s.pull = map[uint32]*pulled{}
-		}
-		p.s.pull[id] = pl
-	}
-	i32res(st, int32(id))
+	i32res(st, p.openSock(m, st, spec, pull, nil))
 }
 
 // sock_send(id, payload) → n: queued (a node's JSON with a codec, or bytes); -1 closed or no such socket, -2
@@ -336,7 +296,7 @@ func (p *Plugin) fProtoEncode(_ context.Context, m api.Module, st []uint64) {
 // addresses of the services its plugin.yaml names), never an address from the module. Returns its id, or a refusal.
 func (p *Plugin) openService(m api.Module, st []uint64, raw []byte, pull bool) int32 {
 	const what = "sock_open"
-	name, err := serviceSpec(raw)
+	name, spec, err := serviceSpec(raw)
 	if err != nil {
 		return refuse(m, st[2], st[3], what+": "+err.Error())
 	}
@@ -349,6 +309,15 @@ func (p *Plugin) openService(m api.Module, st []uint64, raw []byte, pull bool) i
 	if err != nil {
 		fmt.Fprintf(p.c.Log, "sock_open: service %s: %v\n", name, err)
 		return refuse(m, st[2], st[3], what+": service "+name+": its address here is not usable (her log)")
+	}
+	if spec != nil { // len24, Noise perhaps: the websocket's socket on this stream
+		return p.openSock(m, st, spec, pull, func(ctx context.Context) (net.Conn, error) {
+			c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, errors.New("not reached") // never its address: the deployment's
+			}
+			return c, nil
+		})
 	}
 	if p.s.byID == nil {
 		p.s.byID, p.s.ids = map[uint32]modSocket{}, map[modSocket]uint32{}
@@ -371,5 +340,52 @@ func (p *Plugin) openService(m api.Module, st []uint64, raw []byte, pull bool) i
 		defer close(ready) // its first event waits until it is registered (below)
 	}
 	p.s.byID[id], p.s.ids[s] = s, id
+	return int32(id)
+}
+
+// openSock opens a socket of spec: a websocket, or (stream set) the same over a service's plain stream.
+func (p *Plugin) openSock(m api.Module, st []uint64, spec *sock.Spec, pull bool,
+	stream func(context.Context) (net.Conn, error)) int32 {
+	const what = "sock_open"
+	cfg := sock.Config{Dial: p.s.dial, TLS: p.s.tls, Stream: stream,
+		Deliver: func(s *sock.Sock, k sock.Kind, b []byte) { p.deliver(s, k, b) }}
+	var pl *pulled
+	if pull {
+		pl = &pulled{ch: make(chan pullEvent, pullQueue), done: make(chan struct{})}
+		f := pulledDeliver(pl)
+		cfg.Deliver = func(_ *sock.Sock, k sock.Kind, b []byte) { f(k, b) }
+	}
+	if spec.Noise {
+		w, err := p.store()
+		if err != nil {
+			return refuse(m, st[2], st[3], what+": its store: "+err.Error())
+		}
+		h := heldStatic{w.ring, []byte(spec.NoiseKey)}
+		var pub [32]byte
+		if err := h.Public(&pub); err != nil {
+			return refuse(m, st[2], st[3], what+": its Noise-Key "+spec.NoiseKey+": "+err.Error())
+		}
+		cfg.Static = h
+	}
+	if p.s.byID == nil {
+		p.s.byID, p.s.ids = map[uint32]modSocket{}, map[modSocket]uint32{}
+	}
+	p.s.next++
+	id := p.s.next
+	s, err := sock.Dial(spec, cfg)
+	if err != nil {
+		if pl != nil {
+			close(pl.done)
+		}
+		return refuse(m, st[2], st[3], what+": "+err.Error())
+	}
+	// its first event waits for this call's lock, so it finds it registered
+	p.s.byID[id], p.s.ids[s] = s, id
+	if pl != nil {
+		if p.s.pull == nil {
+			p.s.pull = map[uint32]*pulled{}
+		}
+		p.s.pull[id] = pl
+	}
 	return int32(id)
 }

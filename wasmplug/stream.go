@@ -1,7 +1,8 @@
 package wasmplug
 
 // A service's socket (ABI.md, sock_open `service://NAME`): a plain stream to a service its plugin.yaml names in
-// system.services (the radio's mpd), its frames lines (`Frame: line`). A module names a service, never an address:
+// system.services (the radio's mpd), its frames lines (`Frame: line`), or len24 bytes (`Frame: len24`: wire/sock's
+// socket on the plain stream, so Noise may seal it). A module names a service, never an address:
 // where NAME is (tcp://host:port or unix:///path) is the deployment's (Config.Services: her setting on a host, the
 // image's table in the car), so a plugin reaches no other local port (the car's signal broker, etcd) by a new door.
 // The same calls as a websocket's: sock_send, sock_close, nina_recv or sock_recv (Pull: yes), at most MaxSockets.
@@ -31,20 +32,23 @@ type modSocket interface {
 	Wait()
 }
 
-// serviceSpec reads a `service://NAME` spec: the name, and its options (one: `Frame: line`, required, since a stream
-// has no frames of its own). Headers are a websocket's: none here.
-func serviceSpec(b []byte) (string, error) {
+// serviceSpec reads a `service://NAME` spec: the name, and its options. `Frame: line` (a line a frame, plain) or
+// `Frame: len24` (a 3-byte length before each frame, its bytes raw), one of them required, since a stream has no
+// frames of its own; with len24 also `Noise: XX_25519_AESGCM_SHA256`, `Noise-Key: <held key>` and `Prologue: <hex>`,
+// as on a websocket (wire/sock): the same handshake (noise_hello, noise_finish) and every frame after it sealed.
+// Headers are a websocket's: none here. A len24 spec comes back as the socket's (nil for a line's).
+func serviceSpec(b []byte) (string, *sock.Spec, error) {
 	head, opts, _ := bytes.Cut(b, []byte("\n\n"))
 	first, rest, _ := bytes.Cut(head, []byte("\n"))
 	u, err := url.Parse(strings.TrimSpace(string(first)))
 	if err != nil || u.Scheme != "service" || u.Host == "" || (u.Path != "" && u.Path != "/") || u.User != nil ||
 		u.RawQuery != "" {
-		return "", errors.New("sock: a service is service://NAME")
+		return "", nil, errors.New("sock: a service is service://NAME")
 	}
 	if len(bytes.TrimSpace(rest)) > 0 {
-		return "", errors.New("sock: a service's socket has no headers")
+		return "", nil, errors.New("sock: a service's socket has no headers")
 	}
-	line := false
+	frame, noiseOpts := "", []string{}
 	for _, l := range bytes.Split(opts, []byte("\n")) {
 		if len(bytes.TrimSpace(l)) == 0 {
 			continue
@@ -52,18 +56,31 @@ func serviceSpec(b []byte) (string, error) {
 		k, v, ok := strings.Cut(string(l), ":")
 		k, v = strings.ToLower(strings.TrimSpace(k)), strings.TrimSpace(v)
 		switch {
-		case ok && k == "frame" && v == "line":
-			line = true
+		case ok && k == "frame" && (v == "line" || v == "len24"):
+			frame = v
 		case ok && k == "frame":
-			return "", errors.New("sock: a service's Frame is line")
+			return "", nil, errors.New("sock: a service's Frame is line or len24")
+		case ok && (k == "noise" || k == "noise-key" || k == "prologue"):
+			noiseOpts = append(noiseOpts, strings.TrimSpace(string(l)))
 		default:
-			return "", fmt.Errorf("sock: no option %s for a service", strings.TrimSpace(string(l)))
+			return "", nil, fmt.Errorf("sock: no option %s for a service", strings.TrimSpace(string(l)))
 		}
 	}
-	if !line {
-		return "", errors.New("sock: a service's socket says `Frame: line`")
+	switch {
+	case frame == "":
+		return "", nil, errors.New("sock: a service's socket says `Frame: line` or `Frame: len24`")
+	case frame == "line" && len(noiseOpts) > 0:
+		return "", nil, errors.New("sock: Noise on a service is len24's (its frames are sealed bytes, not lines)")
+	case frame == "line":
+		return u.Host, nil, nil
 	}
-	return u.Host, nil
+	// the socket's own parser, on a stand-in URL: the options mean on a stream what they mean on a websocket
+	spec, err := sock.ParseSpec([]byte("ws://service\n\nFrame: len24\n" + strings.Join(noiseOpts, "\n") + "\n"))
+	if err != nil {
+		return "", nil, err
+	}
+	spec.URL = nil
+	return u.Host, spec, nil
 }
 
 // serviceAddr is where a service is: tcp://host:port or unix:///path, as the deployment says it.

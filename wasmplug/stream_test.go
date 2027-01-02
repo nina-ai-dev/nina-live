@@ -2,6 +2,7 @@ package wasmplug
 
 import (
 	"bufio"
+	"io"
 	"net"
 	"path/filepath"
 	"strings"
@@ -65,6 +66,40 @@ func TestAModuleReachesItsServiceByNameInLines(t *testing.T) {
 	}
 }
 
+// A service's stream may be framed len24 (bytes, a 3-byte length before each frame) instead of lines: the
+// websocket's socket on a plain stream (wire/sock Config.Stream), so Noise may seal it (wire/sock stream_test.go).
+func TestAServiceStreamInLen24Frames(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	heard := make(chan string, 1)
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		var h [3]byte
+		if _, err := io.ReadFull(c, h[:]); err != nil {
+			return
+		}
+		b := make([]byte, int(h[0])<<16|int(h[1])<<8|int(h[2]))
+		io.ReadFull(c, b)
+		heard <- string(b)
+		c.Write([]byte{0, 0, 7, 'S', ' ', '1', ' ', '+', ' ', 'a'})
+	}()
+	p := loadedWith(t, Config{Services: map[string]string{"chair": "tcp://" + l.Addr().String()}})
+	got := tool(t, p, "pull", `{"spec": `+jsonString("service://chair\n\nFrame: len24\nPull: yes\n")+`, "send": "X 1", "n": "2"}`)
+	if want := "1 \n2 S 1 + a\n"; !strings.HasPrefix(got, want) {
+		t.Fatalf("got %q, want it to begin %q", got, want)
+	}
+	if h := <-heard; h != "X 1" {
+		t.Fatalf("the service heard %q", h)
+	}
+}
+
 // CONTROL: a name its deployment does not place is refused, and so is any address from the module (tcp://, unix://,
 // a websocket to a local port is the old door and stays a websocket's): a module names a service, never an address.
 // A service's socket says Frame: line; no other option, no header.
@@ -72,14 +107,17 @@ func TestAServiceIsOnlyANameTheDeploymentPlaces(t *testing.T) {
 	tcpAddr, heard := fakeMPD(t, "tcp", "127.0.0.1:0")
 	p := loadedWith(t, Config{Services: map[string]string{"mpd": "tcp://" + tcpAddr}})
 	for spec, why := range map[string]string{
-		"service://broker\n\nFrame: line\nPull: yes\n":          "no service broker here",
-		"tcp://" + tcpAddr + "\n\nFrame: line\nPull: yes\n":     "ws:// or wss://",
-		"unix:///run/mpd/socket\n\nFrame: line\nPull: yes\n":    "ws:// or wss://",
-		"service://mpd\n\nPull: yes\n":                          "says `Frame: line`",
-		"service://mpd\n\nFrame: len24\nPull: yes\n":            "Frame is line",
-		"service://mpd\nOrigin: x\n\nFrame: line\nPull: yes\n":  "no headers",
-		"service://mpd/a\n\nFrame: line\nPull: yes\n":           "service://NAME",
-		"service://mpd\n\nFrame: line\nCodec: xml\nPull: yes\n": "no option",
+		"service://broker\n\nFrame: line\nPull: yes\n":                                                "no service broker here",
+		"tcp://" + tcpAddr + "\n\nFrame: line\nPull: yes\n":                                           "ws:// or wss://",
+		"unix:///run/mpd/socket\n\nFrame: line\nPull: yes\n":                                          "ws:// or wss://",
+		"service://mpd\n\nPull: yes\n":                                                                "says `Frame: line`",
+		"service://mpd\n\nFrame: message\nPull: yes\n":                                                "Frame is line or len24",
+		"service://mpd\n\nFrame: line\nNoise: XX_25519_AESGCM_SHA256\nNoise-Key: k\nPull: yes\n":      "len24's",
+		"service://mpd\n\nFrame: len24\nNoise: XX_25519_AESGCM_SHA256\nPull: yes\n":                   "needs Noise-Key",
+		"service://mpd\n\nFrame: len24\nNoise: XX_25519_AESGCM_SHA256\nNoise-Key: nokey\nPull: yes\n": "its Noise-Key nokey",
+		"service://mpd\nOrigin: x\n\nFrame: line\nPull: yes\n":                                        "no headers",
+		"service://mpd/a\n\nFrame: line\nPull: yes\n":                                                 "service://NAME",
+		"service://mpd\n\nFrame: line\nCodec: xml\nPull: yes\n":                                       "no option",
 	} {
 		got := tool(t, p, "pull", `{"spec": `+jsonString(spec)+`, "n": "1"}`)
 		if !strings.Contains(got, why) {

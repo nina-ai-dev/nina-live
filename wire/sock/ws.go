@@ -39,7 +39,11 @@ type ws struct {
 	mask  *mrand.ChaCha8
 	pong  func(payload []byte) // the reader's pings, answered by the writer
 	close func(code int, reason string)
+	raw   bool // a plain stream, no websocket framing (Config.Stream: a service's stream with len24 frames)
 }
+
+// rawStream is a plain stream as a ws: its bytes are read and written as they are; len24 frames it.
+func rawStream(c net.Conn) *ws { return &ws{c: c, br: bufio.NewReaderSize(c, 64<<10), raw: true} }
 
 // dialWS connects and upgrades: u is ws:// or wss://, header the caller's (Origin and the like).
 func dialWS(ctx context.Context, u *url.URL, header [][2]string, dial Dialer, tc *tls.Config) (*ws, error) {
@@ -197,6 +201,9 @@ func (w *ws) next() error {
 
 // Read reads a message's data, across its frames and across messages (a stream: len24 frames span them).
 func (w *ws) Read(p []byte) (int, error) {
+	if w.raw {
+		return w.br.Read(p)
+	}
 	for w.left == 0 {
 		if !w.ended && w.fin {
 			w.ended = true
@@ -219,6 +226,9 @@ func (w *ws) Read(p []byte) (int, error) {
 // message reads one whole message into buf (grown up to max, kept): its bytes; past max, its length and errBig
 // (its bytes read and dropped).
 func (w *ws) message(buf *[]byte, max int) ([]byte, int, error) {
+	if w.raw {
+		return nil, 0, errors.New("sock: a plain stream has no messages (its frames are len24)")
+	}
 	b, total, drop := (*buf)[:0], 0, false
 	for {
 		if w.left == 0 {
@@ -263,6 +273,10 @@ func (w *ws) message(buf *[]byte, max int) ([]byte, int, error) {
 
 // discard reads and drops n bytes of the stream.
 func (w *ws) discard(n int) error {
+	if w.raw {
+		_, err := w.br.Discard(n)
+		return err
+	}
 	for n > 0 {
 		if w.left == 0 {
 			if w.fin {
@@ -289,6 +303,12 @@ var errBig = errors.New("too large")
 
 // frame appends one masked frame (FIN, opcode op) of payload p to dst.
 func (w *ws) frame(dst []byte, op byte, p []byte) []byte {
+	if w.raw { // a plain stream: its data as it is; a websocket's control frames (pong, close) have no place in it
+		if op == 1 || op == 2 {
+			dst = append(dst, p...)
+		}
+		return dst
+	}
 	dst = append(dst, 0x80|op)
 	switch n := len(p); {
 	case n < 126:
