@@ -68,6 +68,7 @@ type Spec struct {
 	Noise    bool
 	NoiseKey string // the held key Noise's static key is
 	Standard bool   // Noise-Variant: standard (rev. 34: message 1's empty payload hashed); else WhatsApp's
+	MaxFrame int    // Max-Frame: a len24 frame longer than this closes the socket before it is read (0: MaxFrame, refused)
 	Prologue []byte
 	Codec    string
 	Text     bool // its messages go as text frames (Home Assistant's websocket API takes no binary one); a raw socket's
@@ -135,6 +136,12 @@ func ParseSpec(b []byte) (*Spec, error) {
 			s.Noise = true
 		case "noise-key":
 			s.NoiseKey = v
+		case "max-frame": // a len24 frame past it ends the socket unread (a link where nothing may hold up the next)
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 64 || n > MaxFrame {
+				return nil, fmt.Errorf("sock: Max-Frame is bytes, 64 to %d", MaxFrame)
+			}
+			s.MaxFrame = n
 		case "noise-variant": // whatsapp (its servers', the default) or standard (the specification's, rev. 34)
 			if v != "whatsapp" && v != "standard" {
 				return nil, errors.New("sock: Noise-Variant is whatsapp or standard")
@@ -154,6 +161,9 @@ func ParseSpec(b []byte) (*Spec, error) {
 		default:
 			return nil, fmt.Errorf("sock: no option %s", k)
 		}
+	}
+	if s.MaxFrame > 0 && !s.Len24 {
+		return nil, errors.New("sock: Max-Frame is len24's")
 	}
 	if s.Standard && !s.Noise {
 		return nil, errors.New("sock: Noise-Variant without Noise")
@@ -349,6 +359,9 @@ func (s *Sock) read(w *ws) error {
 				return err
 			}
 			n := int(s.hdr[0])<<16 | int(s.hdr[1])<<8 | int(s.hdr[2])
+			if s.spec.MaxFrame > 0 && n > s.spec.MaxFrame { // its link's bound: the session ends, the frame unread
+				return fmt.Errorf("a frame of %d bytes, past its %d", n, s.spec.MaxFrame)
+			}
 			if n > MaxFrame {
 				if err := w.discard(n); err != nil {
 					return err
@@ -509,6 +522,9 @@ func (s *Sock) Send(payload []byte) error {
 	}
 	s.rawNext = false
 	size := len(f)
+	if s.spec.MaxFrame > 0 && size > s.spec.MaxFrame {
+		return fmt.Errorf("sock: a frame of %d bytes, past its Max-Frame %d", size, s.spec.MaxFrame)
+	}
 	if s.spec.Len24 {
 		if size >= 1<<24 {
 			return errors.New("sock: a frame past len24")

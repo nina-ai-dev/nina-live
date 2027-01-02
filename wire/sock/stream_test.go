@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net"
+	"strings"
 	"testing"
 
 	"github.com/nina-ai-dev/nina-live/wire/noise"
@@ -97,6 +98,39 @@ func TestAPlainStreamIsLen24Raw(t *testing.T) {
 		}
 		if _, err := Dial(spec, Config{Deliver: func(*Sock, Kind, []byte) {}, Stream: stream}); err == nil {
 			t.Fatalf("%q: a plain stream took it", raw)
+		}
+	}
+}
+
+// Max-Frame: a frame past it ends the socket before it is read (its bytes never taken), and a send past it is refused.
+func TestMaxFrameEndsTheSessionUnread(t *testing.T) {
+	cli, srv := net.Pipe()
+	defer srv.Close()
+	spec, err := ParseSpec([]byte("ws://service\n\nFrame: len24\nMax-Frame: 100\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, deliver := events()
+	s, err := Dial(spec, Config{Deliver: deliver, Stream: func(context.Context) (net.Conn, error) { return cli, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Wait()
+	next(t, got, Open)
+	if err := s.Send(make([]byte, 101)); err == nil {
+		t.Fatal("a send past Max-Frame was taken")
+	}
+	go srv.Write(len24(make([]byte, 100)))
+	if b := next(t, got, Frame); len(b) != 100 {
+		t.Fatalf("a frame at the bound: %d bytes", len(b))
+	}
+	go srv.Write([]byte{0, 0, 101}) // only its length: the socket must not wait for its bytes
+	if why := next(t, got, Closed); !strings.Contains(string(why), "past its 100") {
+		t.Fatalf("closed: %q", why)
+	}
+	for _, bad := range []string{"Frame: message\nMax-Frame: 100\n", "Frame: len24\nMax-Frame: 10\n"} {
+		if _, err := ParseSpec([]byte("ws://s\n\n" + bad)); err == nil {
+			t.Fatalf("%q taken", bad)
 		}
 	}
 }
