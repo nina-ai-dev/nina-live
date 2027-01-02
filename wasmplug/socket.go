@@ -312,7 +312,7 @@ func (p *Plugin) openService(m api.Module, st []uint64, raw []byte, pull bool) i
 	}
 	if spec != nil { // len24, Noise perhaps: the websocket's socket on this stream
 		return p.openSock(m, st, spec, pull, func(ctx context.Context) (net.Conn, error) {
-			c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+			c, err := dialService(ctx, network, addr)
 			if err != nil {
 				return nil, errors.New("not reached") // never its address: the deployment's
 			}

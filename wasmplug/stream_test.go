@@ -151,3 +151,35 @@ func TestALineServiceSendsOneLineEach(t *testing.T) {
 		t.Fatalf("queued %q, %v", s.queue, err)
 	}
 }
+
+type pipeOpener struct{ c net.Conn }
+
+func (o pipeOpener) OpenStream(name string) (io.ReadWriteCloser, error) {
+	if name != "chair" {
+		return nil, io.EOF
+	}
+	return o.c, nil
+}
+
+// A service at app://NAME is the app's stream (appstream.go: Nina Pocket's USB accessory): the module opens it by
+// its name as any service; with no opener set, it is not reached.
+func TestAServiceOnTheAppsStream(t *testing.T) {
+	p := loadedWith(t, Config{Services: AppServices([]string{"chair"})})
+	spec := jsonString("service://chair\n\nFrame: line\nPull: yes\n")
+	if got := tool(t, p, "pull", `{"spec": `+spec+`, "n": "1"}`); !strings.Contains(got, "3 not reached") {
+		t.Fatalf("no opener: got %q", got)
+	}
+	cli, srv := net.Pipe()
+	defer srv.Close()
+	SetStreams(pipeOpener{cli})
+	defer SetStreams(nil)
+	go func() {
+		r := bufio.NewScanner(srv)
+		if r.Scan() && r.Text() == "X 1" {
+			srv.Write([]byte("R 1 confirmed\n"))
+		}
+	}()
+	if got := tool(t, p, "pull", `{"spec": `+spec+`, "send": "X 1", "n": "2"}`); !strings.HasPrefix(got, "1 \n2 R 1 confirmed") {
+		t.Fatalf("got %q", got)
+	}
+}

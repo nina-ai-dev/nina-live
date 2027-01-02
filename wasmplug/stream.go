@@ -83,7 +83,7 @@ func serviceSpec(b []byte) (string, *sock.Spec, error) {
 	return u.Host, spec, nil
 }
 
-// serviceAddr is where a service is: tcp://host:port or unix:///path, as the deployment says it.
+// serviceAddr is where a service is: tcp://host:port, unix:///path or app://NAME, as the deployment says it.
 func serviceAddr(where string) (network, addr string, err error) {
 	u, err := url.Parse(where)
 	switch {
@@ -92,8 +92,10 @@ func serviceAddr(where string) (network, addr string, err error) {
 		return "tcp", u.Host, nil
 	case u.Scheme == "unix" && u.Host == "" && u.Path != "":
 		return "unix", u.Path, nil
+	case u.Scheme == "app" && u.Host != "" && (u.Path == "" || u.Path == "/"): // the app's stream (appstream.go)
+		return "app", u.Host, nil
 	}
-	return "", "", fmt.Errorf("its address %q is not tcp://host:port or unix:///path", where)
+	return "", "", fmt.Errorf("its address %q is not tcp://host:port, unix:///path or app://NAME", where)
 }
 
 // lineSock is a service's stream, its frames lines.
@@ -123,7 +125,7 @@ func dialLine(network, addr string, deliver func(sock.Kind, []byte)) *lineSock {
 func (s *lineSock) run(ctx context.Context) {
 	defer s.wg.Done()
 	dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	c, err := (&net.Dialer{}).DialContext(dctx, s.network, s.addr)
+	c, err := dialService(dctx, s.network, s.addr)
 	cancel()
 	if err != nil {
 		s.end(errors.New("not reached")) // never its address: the deployment's, not the module's to learn

@@ -23,6 +23,7 @@ import (
 	"github.com/nina-ai-dev/nina-live/mcp"
 	"github.com/nina-ai-dev/nina-live/wasmplug"
 	"github.com/tetratelabs/wazero"
+	"gopkg.in/yaml.v3"
 )
 
 // moduleHost ends a module plugin's address: tuya.plugin.nina.
@@ -123,7 +124,7 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 		Tools:   s.proc.Tools, Routes: routes, Chat: chatIn, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) },
 		Home:  func(q string) ([]byte, error) { return s.P().askHome(q) },
 		Taste: func() taste.Client { return s.P().tasteNow() }, SignIns: s.proc.SignIn, Token: signInToken, Project: signInProject, Models: signInModels,
-		Now: s.P().moduleClock()})
+		Now: s.P().moduleClock(), Services: wasmplug.AppServices(serviceNames(s.proc.dir))})
 	if err != nil {
 		failed(err)
 		return
@@ -175,4 +176,33 @@ func shownDir(data string) string {
 		return ""
 	}
 	return filepath.Join(filepath.Dir(filepath.Dir(data)), "plugins-shown")
+}
+
+// serviceNames: the services a plugin's plugin.yaml names (system.services), none when it names none. On her they are
+// placed on the app's streams (wasmplug appstream.go: Nina Pocket's USB accessory of that name), never an address.
+func serviceNames(dir string) []string {
+	if dir == "" {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
+	if err != nil {
+		return nil
+	}
+	var m struct {
+		System struct {
+			Services []struct {
+				Name string `yaml:"name"`
+			} `yaml:"services"`
+		} `yaml:"system"`
+	}
+	if yaml.Unmarshal(b, &m) != nil {
+		return nil
+	}
+	var names []string
+	for _, sv := range m.System.Services {
+		if sv.Name != "" {
+			names = append(names, sv.Name)
+		}
+	}
+	return names
 }
