@@ -67,6 +67,7 @@ type Spec struct {
 	Intro    []byte
 	Noise    bool
 	NoiseKey string // the held key Noise's static key is
+	Standard bool   // Noise-Variant: standard (rev. 34: message 1's empty payload hashed); else WhatsApp's
 	Prologue []byte
 	Codec    string
 	Text     bool // its messages go as text frames (Home Assistant's websocket API takes no binary one); a raw socket's
@@ -76,7 +77,7 @@ var reserved = map[string]bool{"host": true, "upgrade": true, "connection": true
 	"sec-websocket-version": true, "sec-websocket-extensions": true, "content-length": true}
 
 // ParseSpec reads a spec: `URL\n` + `Header: value\n`… + `\n` + options, one a line (`Frame: len24`, `Intro: <hex>`,
-// `Noise: XX_25519_AESGCM_SHA256`, `Noise-Key: <held key>`, `Prologue: <hex>`, `Codec: wa-binary | xml | raw`, `Text: yes`).
+// `Noise: XX_25519_AESGCM_SHA256`, `Noise-Key: <held key>`, `Noise-Variant: whatsapp | standard`, `Prologue: <hex>`, `Codec: wa-binary | xml | raw`, `Text: yes`).
 func ParseSpec(b []byte) (*Spec, error) {
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	if !sc.Scan() {
@@ -134,6 +135,11 @@ func ParseSpec(b []byte) (*Spec, error) {
 			s.Noise = true
 		case "noise-key":
 			s.NoiseKey = v
+		case "noise-variant": // whatsapp (its servers', the default) or standard (the specification's, rev. 34)
+			if v != "whatsapp" && v != "standard" {
+				return nil, errors.New("sock: Noise-Variant is whatsapp or standard")
+			}
+			s.Standard = v == "standard"
 		case "text": // its messages as text frames: a server that refuses binary ones (Home Assistant closes the
 			// connection, 1000, without a word; claudia, 2026-12-09)
 			if v != "yes" && v != "no" {
@@ -148,6 +154,9 @@ func ParseSpec(b []byte) (*Spec, error) {
 		default:
 			return nil, fmt.Errorf("sock: no option %s", k)
 		}
+	}
+	if s.Standard && !s.Noise {
+		return nil, errors.New("sock: Noise-Variant without Noise")
 	}
 	if s.Noise && s.NoiseKey == "" {
 		return nil, errors.New("sock: Noise needs Noise-Key (a held key)")
@@ -211,7 +220,11 @@ func Dial(spec *Spec, cfg Config) (*Sock, error) {
 		if cfg.Static == nil {
 			return nil, errors.New("sock: Noise without its static key")
 		}
-		hs, err := noise.New(noise.Name, spec.Prologue, true, cfg.Static)
+		begin := noise.New
+		if spec.Standard {
+			begin = noise.NewStandard
+		}
+		hs, err := begin(noise.Name, spec.Prologue, true, cfg.Static)
 		if err != nil {
 			return nil, err
 		}

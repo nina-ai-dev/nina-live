@@ -60,7 +60,7 @@ func serviceSpec(b []byte) (string, *sock.Spec, error) {
 			frame = v
 		case ok && k == "frame":
 			return "", nil, errors.New("sock: a service's Frame is line or len24")
-		case ok && (k == "noise" || k == "noise-key" || k == "prologue"):
+		case ok && (k == "noise" || k == "noise-key" || k == "noise-variant" || k == "prologue"):
 			noiseOpts = append(noiseOpts, strings.TrimSpace(string(l)))
 		default:
 			return "", nil, fmt.Errorf("sock: no option %s for a service", strings.TrimSpace(string(l)))

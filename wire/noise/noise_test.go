@@ -97,6 +97,41 @@ func TestOurTwoSidesAgree(t *testing.T) {
 	}
 }
 
+// The specification's variant (rev. 34: message 1's empty payload hashed): two such sides agree; it and WhatsApp's do
+// not (the hello does not open), so the two are really different and each end must say which it speaks.
+func TestTheStandardVariant(t *testing.T) {
+	try := func(iStd, rStd bool) error {
+		a, b := newHeld(), newHeld()
+		ni, nr := New, New
+		if iStd {
+			ni = NewStandard
+		}
+		if rStd {
+			nr = NewStandard
+		}
+		i, _ := ni(Name, []byte("chair_link 1"), true, a)
+		r, _ := nr(Name, []byte("chair_link 1"), false, b)
+		e := i.Ephemeral()
+		r.ReadEphemeral(&e)
+		var st [48]byte
+		out, got := make([]byte, 100), make([]byte, 100)
+		n, _ := r.WriteHello([]byte("chair"), &st, out)
+		re := r.Ephemeral()
+		if _, err := i.ReadHello(&re, st[:], out[:n], got); err != nil {
+			return err
+		}
+		n, _ = i.WriteFinish(nil, &st, out)
+		_, err := r.ReadFinish(st[:], out[:n], got)
+		return err
+	}
+	if err := try(true, true); err != nil {
+		t.Fatalf("standard with standard: %v", err)
+	}
+	if try(true, false) == nil || try(false, true) == nil {
+		t.Fatal("CONTROL: standard and WhatsApp's agreed: they would be the same")
+	}
+}
+
 // whatsmeow's own client (its FrameSocket, NoiseHandshake and NoiseSocket, as its handshake.go drives them) against
 // our responder over a websocket: the handshake completes, and frames go both ways through its transport and ours.
 func TestWhatsmeowsClientAgainstOurResponder(t *testing.T) {

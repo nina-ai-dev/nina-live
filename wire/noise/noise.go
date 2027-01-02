@@ -45,7 +45,8 @@ var (
 // Handshake is one XX handshake's state.
 type Handshake struct {
 	initiator bool
-	step      int // 0 begun; 1 the responder's hello read or written; 2 finished
+	standard  bool // message 1's empty payload hashed (Noise rev. 34, 5.2 EncryptAndHash); WhatsApp leaves it out
+	step      int  // 0 begun; 1 the responder's hello read or written; 2 finished
 	h, ck     [32]byte
 	k         cipher.AEAD
 	n         uint64
@@ -61,10 +62,21 @@ type Handshake struct {
 // New begins a handshake: name (Name; a name of 32 bytes or fewer is padded, a longer one hashed, as Noise says),
 // prologue (bytes both sides agree on: WhatsApp's intro), our static key; a fresh ephemeral key.
 func New(name string, prologue []byte, initiator bool, s Static) (*Handshake, error) {
+	return begin(name, prologue, initiator, s, false)
+}
+
+// NewStandard is New as the Noise specification has it (rev. 34): message 1's payload, empty, is hashed too (its
+// EncryptAndHash with no key yet is MixHash). WhatsApp's servers leave that out, and New with them; another end that
+// follows the specification (the chair's link, CH-IF-002 0.9) needs this.
+func NewStandard(name string, prologue []byte, initiator bool, s Static) (*Handshake, error) {
+	return begin(name, prologue, initiator, s, true)
+}
+
+func begin(name string, prologue []byte, initiator bool, s Static, standard bool) (*Handshake, error) {
 	if name != Name && name != Name+"\x00\x00\x00\x00" {
 		return nil, errors.New("noise: only " + Name)
 	}
-	hs := &Handshake{initiator: initiator, s: s, kit: crypt.NewKit(), sha: sha256.New()}
+	hs := &Handshake{initiator: initiator, standard: standard, s: s, kit: crypt.NewKit(), sha: sha256.New()}
 	if len(name) <= 32 {
 		copy(hs.h[:], name)
 	} else {
@@ -77,6 +89,9 @@ func New(name string, prologue []byte, initiator bool, s Static) (*Handshake, er
 	hs.mixHash(prologue)
 	if initiator {
 		hs.mixHash(hs.ep[:]) // → e (the responder mixes theirs, then its own: ReadEphemeral)
+		if standard {
+			hs.mixHash(nil) // message 1's empty payload
+		}
 	}
 	return hs, nil
 }
@@ -210,6 +225,9 @@ func (hs *Handshake) ReadEphemeral(re *[32]byte) error {
 	}
 	hs.re = *re
 	hs.mixHash(re[:])
+	if hs.standard {
+		hs.mixHash(nil) // message 1's empty payload
+	}
 	hs.mixHash(hs.ep[:]) // our e
 	return nil
 }

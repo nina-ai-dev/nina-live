@@ -124,7 +124,7 @@ func (s *plugSup) runModule(ctx context.Context, gen int, file string, env []str
 		Tools:   s.proc.Tools, Routes: routes, Chat: chatIn, Tell: func(action string, arg []byte) error { return s.tell(token, action, arg) },
 		Home:  func(q string) ([]byte, error) { return s.P().askHome(q) },
 		Taste: func() taste.Client { return s.P().tasteNow() }, SignIns: s.proc.SignIn, Token: signInToken, Project: signInProject, Models: signInModels,
-		Now: s.P().moduleClock(), Services: wasmplug.AppServices(serviceNames(s.proc.dir))})
+		Now: s.P().moduleClock(), Services: placedServices(serviceNames(s.proc.dir))})
 	if err != nil {
 		failed(err)
 		return
@@ -205,4 +205,25 @@ func serviceNames(dir string) []string {
 		}
 	}
 	return names
+}
+
+// placedServices: a plugin's services on the app's streams (app://NAME), unless this device's table places one
+// elsewhere: ~/.config/nina/services.yaml, name → tcp://host:port or unix:///path (a developer's, e.g. the chair's
+// link over adb reverse: chair: tcp://127.0.0.1:7600). Only names the plugin declares; read at each start.
+func placedServices(names []string) map[string]string {
+	m := wasmplug.AppServices(names)
+	b, err := os.ReadFile(expand("~/.config/nina/services.yaml"))
+	if err != nil {
+		return m
+	}
+	var table map[string]string
+	if yaml.Unmarshal(b, &table) != nil {
+		return m
+	}
+	for n := range m {
+		if where := strings.TrimSpace(table[n]); where != "" {
+			m[n] = where
+		}
+	}
+	return m
 }
