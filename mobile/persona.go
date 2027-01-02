@@ -26,11 +26,16 @@ func init() {
 	// her own pages only (PROTOTYPE s-5621d2ba; the maintainer, 2026-12-05): with no keys she starts in her setup mode,
 	// and her guided setup (Google's sign-in, her Gemini keys made in the person's own projects, her place for the
 	// weather: placeSetup) is what the app shows; no plain start page before it
-	fmobile.SetSetupPanel("http://127.0.0.1:8770/nina/setup.html")
+	fmobile.SetSetupPanel(setupPanel)
 	// her own screen: her face and the conversation (nina-kiosk's ha-ui/www/nina, put in the app's files as
 	// nina-ui and served by her panel at /nina/), remote: her card alone, no Home Assistant beside it
-	fmobile.SetPanel("http://127.0.0.1:8770/nina/shell.html?remote&fps=20,8&lite&scale=0.7")
+	fmobile.SetPanel(facePanel)
 }
+
+const (
+	setupPanel = "http://127.0.0.1:8770/nina/setup.html"
+	facePanel  = "http://127.0.0.1:8770/nina/shell.html?remote&fps=20,8&lite&scale=0.7"
+)
 
 // start is Nina in the app (2026-11-28): the same persona as at home (nina-live app: her rules, her voice,
 // her tasks, her settings and guided setup, her screen's stage), from the app's files: nina/nina.yaml (the
@@ -45,6 +50,14 @@ func start(ctx context.Context, files string) (*dialogue.Dialogue, error) {
 		return nil, fmt.Errorf("her temporary files: %w", err)
 	}
 	os.Setenv("TMPDIR", tmp)
+	// her panel's token (panel_token.go): made before her panel starts, in her pages' addresses for their cookie
+	token, err := ensurePanelToken(files)
+	if err != nil {
+		return nil, fmt.Errorf("her panel's token: %w", err)
+	}
+	setPanelToken(token)
+	fmobile.SetSetupPanel(setupPanel + "?token=" + token)
+	fmobile.SetPanel(facePanel + "&token=" + token)
 	limitMemory() // her Go memory, within the device's (memory.go)
 	raw, err := os.ReadFile(filepath.Join(files, "nina", "nina.yaml"))
 	if err != nil {
